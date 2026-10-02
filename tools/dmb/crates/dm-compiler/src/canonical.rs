@@ -88,7 +88,7 @@ pub(super) struct SkeletonMetadata {
 pub(super) struct InvocationTemplate {
     pub path: String,
     pub params: Vec<ParsedParameter>,
-    pub metadata: ProcMetadata,
+    pub metadata: Arc<ProcMetadata>,
     pub bindings: Arc<InvocationOverlay>,
     pub frame_digest: String,
     pub statics: Vec<String>,
@@ -901,6 +901,10 @@ impl OwnerFrameQueries {
     }
 }
 
+#[path="invocation_directory.rs"]
+mod invocation_directory;
+pub(super) use invocation_directory::{InvocationDirectory,InvocationHeader};
+
 pub(super) struct FrozenSkeleton {
     pub image: dm_output::wire_image::WireImageBuilder,
     pub metadata: SkeletonMetadata,
@@ -909,12 +913,18 @@ pub(super) struct FrozenSkeleton {
 }
 
 impl FrozenSkeleton {
+    pub(super) fn publish_invocations(&self,root:&Path,key:&str)->std::io::Result<InvocationDirectory> {
+        InvocationDirectory::publish(root,key,&self.metadata.invocations)
+    }
     pub(super) fn new(mut image: dm_output::wire_image::WireImageBuilder, mut metadata: SkeletonMetadata) -> Self {
         image.freeze_resident_lists();
         // Invocation-local overlays are often identical for every procedure on
         // an owner. Hash by value while retaining one immutable allocation.
         let mut overlays=HashMap::<Arc<InvocationOverlay>,Arc<InvocationOverlay>>::new();
+        let mut metadata_values=HashMap::<Arc<ProcMetadata>,Arc<ProcMetadata>>::new();
         for plan in &mut metadata.invocations {
+            let shared_metadata=Arc::clone(metadata_values.entry(Arc::clone(&plan.metadata)).or_insert_with(||Arc::clone(&plan.metadata)));
+            if !Arc::ptr_eq(&shared_metadata,&plan.metadata) {Arc::make_mut(&mut plan.template).metadata=shared_metadata;}
             let shared=Arc::clone(overlays.entry(Arc::clone(&plan.bindings)).or_insert_with(||Arc::clone(&plan.bindings)));
             if !Arc::ptr_eq(&shared,&plan.bindings) { Arc::make_mut(&mut plan.template).bindings=shared; }
         }
@@ -1008,6 +1018,7 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     bytes += vec_heap(&metadata.invocations);
     let mut overlay_seen=HashSet::new();
     let mut template_seen=HashSet::new();
+    let mut proc_metadata_seen=HashSet::new();
     for plan in &metadata.invocations {
         bytes += id_map(&plan.static_ids);
         if !template_seen.insert(Arc::as_ptr(&plan.template) as usize) { continue; }
@@ -1023,12 +1034,11 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
                 + param.source_expression.as_ref().map_or(0, String::capacity)
                 + param.default.as_ref().map_or(0, String::capacity);
         }
-        for value in [
-            &plan.metadata.name,
-            &plan.metadata.description,
-            &plan.metadata.category,
-        ] {
-            bytes += value.as_ref().map_or(0, Vec::capacity);
+        if proc_metadata_seen.insert(Arc::as_ptr(&plan.metadata) as usize) {
+            bytes += std::mem::size_of::<ProcMetadata>()+2*std::mem::size_of::<usize>();
+            for value in [&plan.metadata.name,&plan.metadata.description,&plan.metadata.category] {
+                bytes += value.as_ref().map_or(0, Vec::capacity);
+            }
         }
         let overlay = &plan.bindings;
         if !overlay_seen.insert(Arc::as_ptr(overlay) as usize) {continue;}

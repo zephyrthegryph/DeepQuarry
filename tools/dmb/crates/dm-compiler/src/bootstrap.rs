@@ -421,7 +421,7 @@ impl From<ParameterWire> for ParsedParameter {
     fn from(p: ParameterWire) -> Self { Self { name:p.0,type_flags:p.1,type_path:p.2,value_source:p.3,source_expression:p.4,default:p.5 } }
 }
 
-#[derive(Clone, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, serde::Deserialize)]
 #[serde(from = "ProcMetadataWire")]
 struct ProcMetadata {
     name: Option<Vec<u8>>,
@@ -1824,6 +1824,7 @@ fn bind_builtin_global_vars<I:AssemblyImage>(
             value: 0,
             name,
         }).map_err(|error|error.to_string())?;
+        strings.invalidate_range_tracking();
         strings.5 = Some(id);
         id
     };
@@ -1899,11 +1900,25 @@ fn persist_procedure_range(
     image:&mut dm_output::wire_image::WireImageBuilder,emitted:&[PhysicalEmittedProc],argument_sources:usize,
 ) {
     if argument_sources!=capture.argument_sources||emitted.len().checked_sub(capture.emitted_start)!=Some(capture.end-capture.start) {return;}
-    let Some(proof)=procedure_range_proof(graph,keys,&capture,link_context) else {return;};
-    let Ok(physical)=image.export_range(capture.cursor) else {return;};
+    let started=std::time::Instant::now();
+    let proof=procedure_range_proof(graph,keys,&capture,link_context);
+    fragments.stats.range_proof_seconds+=started.elapsed().as_secs_f64();
+    let Some(proof)=proof else {fragments.stats.range_semantic_misses+=1;return;};
+    let started=std::time::Instant::now();
+    let physical=match image.export_range(capture.cursor) {
+        Ok(physical)=>physical,
+        Err(error)=> {
+            fragments.stats.range_capture_failures+=1;
+            if fragments.stats.range_capture_failures<=3&&std::env::var_os("DM_BUILD_TRACE").is_some() {
+                eprintln!("DM_BUILD_TRACE physical range capture failure: start={} end={} error={error}",capture.start,capture.end);
+            }
+            fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();return;
+        }
+    };
     let row=procedure_fragments::ProcedureRange {version:1,proof:proof.clone(),physical,
         emitted:emitted[capture.emitted_start..].iter().map(|row|row.proc_index).collect()};
     fragments.retain_range(proof,&row);
+    fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();
 }
 /// Recompose a cached authored node using only its explicit output dependencies.
 /// No signature parsing, lower frame, symbolic body, or metadata reconstruction
@@ -3726,6 +3741,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             class,
             initializer: 0xffff,
         });
+        strings.invalidate_range_tracking();
         strings.4.insert(alias.to_owned(), id);
     }
 
@@ -4168,7 +4184,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     if syntax.statics.is_empty() {
                         if let Some((frame,digest))=&syntax.frame {
                             session.invocation_fragments.counters.frame_hits+=1;
-                            let template=Arc::new(canonical::InvocationTemplate {path,params,metadata,bindings:Arc::clone(frame),frame_digest:digest.clone(),
+                            let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings:Arc::clone(frame),frame_digest:digest.clone(),
                                 statics:syntax.statics.clone(),declaration_identity,inherited_identity});
                             session.invocation_queries.remember(Arc::clone(&template));
                             invocation_plans.push(canonical::InvocationPlan {template,static_ids:HashMap::new()});
@@ -4352,7 +4368,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         bindings.owner = None;
         let (bindings, frame_digest) = session.invocation_fragments.frame(&syntax, bindings.into());
         if query_started.elapsed().as_millis()>100&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE slow invocation query: ordinal={} path={} statics={} {:.3}s",invocation_ordinal,path,syntax.statics.len(),query_started.elapsed().as_secs_f64());}
-        let template=Arc::new(canonical::InvocationTemplate {path,params,metadata,bindings,frame_digest,
+        let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings,frame_digest,
             statics:syntax.statics.clone(),declaration_identity,inherited_identity});
         session.invocation_queries.remember(Arc::clone(&template));
         invocation_plans.push(canonical::InvocationPlan {template,static_ids});
@@ -4548,6 +4564,16 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // procedure text or duplicating declaration nodes.
     let parser_spans: Vec<_> = pending.iter().map(PendingProc::span).collect();
     let range_headers:Vec<_>=pending.iter().map(PendingProc::header_span).collect();
+    // Boundaries are a function of current authored order and helper contracts,
+    // independent of whether a preceding proc replays singly or lowers in a batch.
+    let mut range_boundaries=Vec::new();let mut at=0usize;
+    while at<procedure_count {
+        if invocations[at].params.iter().any(|parameter|parameter.source_expression.is_some()) {at+=1;continue;}
+        let start=at;
+        while at<procedure_count&&at-start<1024&&invocations[at].params.iter().all(|parameter|parameter.source_expression.is_none()) {at+=1;}
+        if at-start>=8 {range_boundaries.push((start,at));}
+    }
+
     // Complete lowering context plus physical resource assignments licenses
     // range composition. String membership and authored mapping remain separate
     // current query inputs, rather than being inferred from table lengths.
@@ -4567,6 +4593,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut metadata_start=0usize;
             let mut metadata_window=Vec::new();
             let mut range_capture:Option<ProcedureRangeCapture>=None;
+            let mut range_boundary_index=0usize;
             let mut parser_prefetched_until = 0;
             let mut replay_scratch = ReplayScratch::default();
             let output_started = std::time::Instant::now();
@@ -4579,9 +4606,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut next_progress = 0usize;
             while pending.peek().is_some() {
                 let progress_ordinal = pending.peek().unwrap().0;
+                while range_boundaries.get(range_boundary_index).is_some_and(|(_,end)|*end<=progress_ordinal) {range_boundary_index+=1;}
+                let next_range_boundary=range_boundaries.get(range_boundary_index).map_or(procedure_count,|(start,end)|
+                    if *start>progress_ordinal {*start}else {*end});
+
                 if range_capture.as_ref().is_some_and(|capture|progress_ordinal>=capture.end) {
                     let capture=range_capture.take().unwrap();
-                    if progress_ordinal==capture.end {
+                    if progress_ordinal==capture.end&&strings.range_identity().is_some() {
                         if let Some(context)=&range_link_context {persist_procedure_range(capture,context,&procedure_keys,
                             &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len());}
                     }
@@ -4593,8 +4624,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 if range_capture.is_none()&&reusable&&lowering_audit.is_none()&&outline.is_none() {
                     if let (Some(context),Some(incoming_strings))=(&range_link_context,strings.range_identity()) {
                         let start=progress_ordinal;
-                        let mut end=start;
-                        while end<procedure_count&&end-start<1024&&invocations[end].params.iter().all(|parameter|parameter.source_expression.is_none()) {end+=1;}
+                        let end=range_boundaries.get(range_boundary_index).filter(|(begin,_)|*begin==start).map_or(start,|(_,end)|*end);
                         if end-start>=8 {
                             let mut descriptors=Vec::with_capacity(end-start);
                             for index in start..end {
@@ -4605,23 +4635,43 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations[index].frame_digest.clone()});
                             }
                             let spans:Vec<_>=(start..end).map(|index|(range_headers[index],parser_spans[index])).collect();
+                            let debug_started=std::time::Instant::now();
                             let debug=match source_debug {Some(index)=>index.range_identity(&spans),None=>Some("debug-disabled".into())};
+                            session.procedure_fragments.stats.range_debug_seconds+=debug_started.elapsed().as_secs_f64();
                             if let Some(debug)=debug {
                                 let capture=ProcedureRangeCapture {start,end,cursor:dmb.range_cursor(),incoming_strings,debug,descriptors,
                                     emitted_start:emitted.len(),argument_sources:pending_argument_sources.len()};
+                                session.procedure_fragments.stats.range_attempts+=1;
+                                let proof_started=std::time::Instant::now();
                                 let proof=procedure_range_proof(&mut session.graph,&procedure_keys,&capture,context);
+                                session.procedure_fragments.stats.range_proof_seconds+=proof_started.elapsed().as_secs_f64();
                                 let saved=proof.as_ref().and_then(|proof|session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(proof));
-                                let valid=saved.as_ref().is_some_and(|saved|saved.version==1&&Some(&saved.proof)==proof.as_ref()
+                                let shape=saved.as_ref().is_some_and(|saved|saved.version==1&&Some(&saved.proof)==proof.as_ref()
                                     &&saved.physical.start()==capture.cursor&&saved.emitted.len()==end-start
                                     &&saved.emitted.windows(2).all(|pair|pair[0]<pair[1])
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
-                                    &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs)
-                                    &&strings.validate_range_strings(&saved.physical).is_ok());
+                                    &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs));
+                                let membership=shape&&saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok());
+                                let valid=shape&&membership;
+                                if !valid {
+                                    let reason=if proof.is_none() {session.procedure_fragments.stats.range_semantic_misses+=1;"semantic"}
+                                        else if saved.is_none() {session.procedure_fragments.stats.range_disk_misses+=1;"not-persisted-for-current-proof"}
+                                        else if !shape {session.procedure_fragments.stats.range_shape_misses+=1;"shape-or-allocation"}
+                                        else {session.procedure_fragments.stats.range_membership_misses+=1;"string-membership"};
+                                    if session.procedure_fragments.stats.range_attempts<=6&&std::env::var_os("DM_BUILD_TRACE").is_some() {
+                                        eprintln!("DM_BUILD_TRACE physical range miss: start={start} end={end} reason={reason} strings={} variables={} lists={} procs={} refs={} instances={} prefix={}",capture.cursor.strings,capture.cursor.variables,capture.cursor.lists,capture.cursor.procs,capture.cursor.references,capture.cursor.instances,crate::content_hash::text(capture.incoming_strings));
+                                    }
+                                }
                                 if valid {
                                     let saved=saved.unwrap();
                                     // String membership validates before any image mutation.
                                     strings.validate_range_strings(&saved.physical)?;
                                     dmb.append_range(&saved.physical).map_err(|error|error.to_string())?;
+                                    if dmb.range_cursor()!=saved.physical.end() {return Err("physical range actual allocation disagrees with manifest".into());}
+                                    if session.procedure_fragments.stats.ranges_reused<3&&std::env::var_os("DM_BUILD_TRACE").is_some() {
+                                        let end=saved.physical.end();
+                                        eprintln!("DM_BUILD_TRACE physical range hit: start={} end={} strings={} variables={} lists={} procs={} refs={} instances={}",capture.start,capture.end,end.strings,end.variables,end.lists,end.procs,end.references,end.instances);
+                                    }
                                     strings.replay_range_strings(&saved.physical)?;
                                     for (index,proc_index) in (start..end).zip(saved.emitted) {
                                         session.active_keys.insert(procedure_keys[index].clone());
@@ -4659,7 +4709,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let ordinal = pending.peek().unwrap().0;
                     if ordinal >= prefetched_until {
                         prefetched_until = range_capture.as_ref().map_or(
-                            ordinal.saturating_add(procedure_pipeline::LOWERING_WINDOW).min(procedure_keys.len()),|capture|capture.end);
+                            ordinal.saturating_add(procedure_pipeline::LOWERING_WINDOW).min(next_range_boundary),|capture|capture.end);
                         // Session pressure may discard all encoded/decoded
                         // payloads while retaining valid semantic candidates.
                         // Restore nearby code in bounded reads instead of
@@ -4685,7 +4735,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 let ordinal = pending.peek().unwrap().0;
                 if ordinal >= parser_prefetched_until {
                     parser_prefetched_until = range_capture.as_ref().map_or(
-                        ordinal.saturating_add(procedure_pipeline::LOWERING_WINDOW).min(procedure_keys.len()),|capture|capture.end);
+                        ordinal.saturating_add(procedure_pipeline::LOWERING_WINDOW).min(next_range_boundary),|capture|capture.end);
                     let mut parse_keys = Vec::new();
                     for index in ordinal..parser_prefetched_until {
                         // Existing output handles take the validated replay
@@ -4754,7 +4804,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 let mut cached_results = Vec::new();
                 let mut submitted = 0;
                 let prepare_started = std::time::Instant::now();
-                let lowering_window=range_capture.as_ref().map_or(procedure_pipeline::LOWERING_WINDOW,
+                let lowering_window=range_capture.as_ref().map_or(procedure_pipeline::LOWERING_WINDOW.min(next_range_boundary-ordinal),
                     |capture|procedure_pipeline::LOWERING_WINDOW.min(capture.end-ordinal));
                 for _ in 0..lowering_window {
                     let Some((ordinal, pending)) = pending.next() else {
@@ -4769,7 +4819,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let plan = &invocations[ordinal];
                     let path = plan.path.clone();
                     let params = plan.params.clone();
-                    let metadata = plan.metadata.clone();
+                    let metadata = plan.metadata.as_ref().clone();
                     let static_ids = plan.static_ids.clone();
                     let key = procedure_keys[ordinal].clone();
                     session.active_keys.insert(key.clone());
@@ -5193,10 +5243,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 }
             }
             if let (Some(capture),Some(context))=(range_capture.take(),range_link_context.as_ref()) {
-                if capture.end==procedure_count {persist_procedure_range(capture,context,&procedure_keys,
+                if capture.end==procedure_count&&strings.range_identity().is_some() {persist_procedure_range(capture,context,&procedure_keys,
                     &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len());}
             }
-            trace(&format!("procedure physical ranges: ranges={} procedures={}",session.procedure_fragments.stats.ranges_reused,session.procedure_fragments.stats.range_procedures_reused));
+            let ranges=&session.procedure_fragments.stats;
+            trace(&format!("procedure physical ranges: ranges={} procedures={} attempts={} semantic_misses={} disk_misses={} shape_misses={} membership_misses={} capture_failures={} proof_seconds={:.3} debug_seconds={:.3} capture_seconds={:.3}",ranges.ranges_reused,ranges.range_procedures_reused,ranges.range_attempts,ranges.range_semantic_misses,ranges.range_disk_misses,ranges.range_shape_misses,ranges.range_membership_misses,ranges.range_capture_failures,ranges.range_proof_seconds,ranges.range_debug_seconds,ranges.range_capture_seconds));
             if lowering_audit.is_some() {
                 trace("canonical procedure audit complete; no dynamic initializers or output");
                 return Ok(());
@@ -5827,6 +5878,7 @@ fn ensure_class(
     let id = dmb.classes().len() as u32;
     dmb.classes_mut().push(class);
     classes.insert(path.into(), id);
+    strings.invalidate_range_tracking();
     strings.3.insert(path.into(), id);
     if path == "/particles" {
         let mut defaults = Vec::new();
@@ -6180,7 +6232,8 @@ fn emit_type<'a>(
         let id = dmb.classes().len() as u32;
         dmb.classes_mut().push(class);
         classes.insert(path.into(), id);
-        strings.3.insert(path.into(), id);
+        strings.invalidate_range_tracking();
+    strings.3.insert(path.into(), id);
         id
     };
     let previous_builtin_header = ((class_id as usize) < metadata.first_generated_class)
@@ -6946,6 +6999,7 @@ fn emit_global_var(
     }
     globals.insert(name.into(), variable_id);
     if is_const {
+        strings.invalidate_range_tracking();
         strings.1.insert(name.into(), variable_id);
     }
     Ok(())
@@ -7006,6 +7060,7 @@ fn encode_constant(
                 (6, strings.intern(dmb, &path))
             } else if path.contains("/proc/") || path.contains("/verb/") {
                 let next = 0x8000_0000 | strings.2.len() as u32;
+                if !strings.2.contains_key(&path) {strings.invalidate_range_tracking();}
                 (38, *strings.2.entry(path).or_insert(next))
             } else {
                 type_path_value(dmb, &path, strings)?
@@ -7495,6 +7550,7 @@ mod byte_string_index {
 }
 
 impl StringIndex {
+    fn invalidate_range_tracking(&mut self) {self.7=None;}
     pub(super) fn begin_range_tracking(&mut self)->[u8;32] {
         use sha2::{Digest,Sha256};
         let mut hash=Sha256::new();hash.update(b"canonical-string-index-v1");

@@ -14,7 +14,7 @@ struct MetadataRecord {
     identity: String,
     semantic_identity:String,
 }
-struct Declaration<'a> { item: &'a Item, identity: String, source_offset:usize }
+struct Declaration<'a> { item: &'a Item, identity: String, source_offset:usize, requires_recipe:bool }
 /// Source-order publication overlays the frozen declaration index. A previously
 /// published override has the same precedence as the original ordered resolver.
 pub(crate) struct MetadataContext<'a,'debug> {
@@ -36,6 +36,10 @@ pub(crate) struct MetadataContext<'a,'debug> {
 impl<'a,'debug> MetadataContext<'a,'debug> {
     pub(crate) fn new(dmb:&impl AssemblyImage,pending:&[PendingProc<'a>],source_debug:Option<&'debug crate::source_debug::SourceDebugIndex<'debug>>)->Result<Self,String> {
         let mut parents=HashMap::new();let mut native=HashMap::new();
+        // Inherited class lists often select the same immutable native proc row.
+        // Decode its name/metadata once per row, then share the semantic value
+        // across owner namespaces. No physical row IDs enter persisted queries.
+        let mut native_rows=HashMap::<u32,(String,Arc<ProcMetadata>)>::new();
         for class in dmb.classes() {
             let Some(owner)=dmb.string(class.path_string_id()).and_then(|s|std::str::from_utf8(s).ok())else{continue;};
             let parent=dmb.classes().get(class.parent_class_id() as usize).and_then(|p|dmb.string(p.path_string_id())).and_then(|s|std::str::from_utf8(s).ok()).map(str::to_owned);
@@ -46,9 +50,14 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
                     let ids=dmb.list_words(list).map_err(|error|error.to_string())?;
                     // Reverse lookup selects the last native same-name row.
                     for id in &ids {
-                        let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
-                        if let Some(path)=dmb.string(proc.strings[0]).and_then(|s|std::str::from_utf8(s).ok()) {
-                            native.insert((owner.to_owned(),path.rsplit('/').next().unwrap_or("").to_owned(),verb),Arc::new(proc_metadata(&[],Some((dmb,&proc)))?.0));
+                        if !native_rows.contains_key(id) {
+                            let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
+                            if let Some(path)=dmb.string(proc.strings[0]).and_then(|s|std::str::from_utf8(s).ok()) {
+                                native_rows.insert(*id,(path.rsplit('/').next().unwrap_or("").to_owned(),Arc::new(proc_metadata(&[],Some((dmb,&proc)))?.0)));
+                            }
+                        }
+                        if let Some((name,value))=native_rows.get(id) {
+                            native.insert((owner.to_owned(),name.clone(),verb),Arc::clone(value));
                         }
                     }
                 }
@@ -61,7 +70,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
             let identity=InvocationFragments::declaration_key(proc.item,&path);
             descriptors.insert(proc.item as *const Item as usize,(path.clone(),identity.clone()));
             if proc.owner.is_none(){continue;}
-            declarations.insert((proc.owner_path.clone(),path.rsplit('/').next().unwrap_or("").to_owned(),proc.verb),Declaration {item:proc.item,identity,source_offset:proc.source_offset});
+            declarations.insert((proc.owner_path.clone(),path.rsplit('/').next().unwrap_or("").to_owned(),proc.verb),Declaration {item:proc.item,identity,source_offset:proc.source_offset,requires_recipe:contains_invocation_metadata(&proc.item.children)});
         }
         let default_metadata=Arc::new(proc_metadata(&[],None)?.0);
         let default_identity=crate::lower_cache::shared_binding_fingerprint(default_metadata.as_ref());
@@ -122,7 +131,7 @@ pub(crate) struct InvocationQueries {
     packed_metadata:Option<dm_store::PackedRecords>,
     pending_metadata:Vec<(String,Vec<u8>)>, pending:Vec<Change>, pending_bytes:usize,
     pub hits:usize,pub misses:usize,
-    pub metadata_restored:usize,pub metadata_reused:usize,pub metadata_derived:usize,
+    pub metadata_restored:usize,pub metadata_reused:usize,pub metadata_derived:usize,pub metadata_projected:usize,
     pub persistence_batches:usize,pub persistence_seconds:f64,
 }
 impl InvocationQueries {
@@ -134,7 +143,7 @@ impl InvocationQueries {
         let packed_metadata=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-metadata-packed-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         Self {store,packed_metadata,..Default::default()}
     }
-    pub(crate) fn reset_counters(&mut self){self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
+    pub(crate) fn reset_counters(&mut self){self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
     pub(crate) fn clear(&mut self){if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
     pub(crate) fn release_decoded(&mut self) {
         self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}self.templates.clear();self.order.clear();self.bytes=0;
@@ -193,9 +202,11 @@ impl InvocationQueries {
                 if !visited.insert(owner.clone()){break;}
                 let query=(owner.clone(),(*name).to_owned(),*verb);
                 if context.current.contains_key(&query)||context.published.contains_key(&query){break;}
-                let address=crate::lower_cache::shared_binding_fingerprint(&query);
-                if !self.metadata.contains_key(&query)&&!InvocationFragments::digest_bytes(&address).is_some_and(|key|self.metadata_negative.contains(&key)) {
-                    requested.insert(address,query.clone());
+                if context.declarations.get(&query).is_some_and(|declaration|declaration.requires_recipe)&&!self.metadata.contains_key(&query) {
+                    let address=crate::lower_cache::shared_binding_fingerprint(&query);
+                    if !InvocationFragments::digest_bytes(&address).is_some_and(|key|self.metadata_negative.contains(&key)) {
+                        requested.insert(address,query.clone());
+                    }
                 }
                 if !context.declarations.contains_key(&query)&&context.native.contains_key(&query){break;}
                 parent=context.parents.get(&owner).cloned().flatten();
@@ -290,6 +301,31 @@ impl InvocationQueries {
     fn resolve(&mut self,context:&mut MetadataContext,key:Named,active:&mut HashSet<Named>)->Result<Arc<MetadataRecord>,String> {
         if let Some(record)=context.published.get(&key).or_else(||context.current.get(&key)){return Ok(Arc::clone(record));}
         if !active.insert(key.clone()){return Err("cyclic procedure metadata ancestry".into());}
+        // Persisted recipes already contain the complete observation program.
+        // Restore that DAG directly before constructing a second fresh proof.
+        // Failed local observations do not require any ancestor restoration.
+        let requires_recipe=context.declarations.get(&key).is_some_and(|declaration|declaration.requires_recipe);
+        let candidate=requires_recipe.then(||self.metadata.get(&key).map(|(record,_)|Arc::clone(record))
+            .or_else(||self.requested_metadata.get(&key).cloned())).flatten();
+        if let Some(record)=candidate {
+            let local_valid=crate::observed_dependencies::validate(
+                record.reads.iter().filter(|(read,_)|!matches!(read,MetadataRead::Resolved(_))).map(|(read,value)|(read,value)),
+                |read|context.read(read));
+            if local_valid {
+                for (read,_) in &record.reads {
+                    if let MetadataRead::Resolved(parent)=read {
+                        context.dependents.entry(parent.clone()).or_default().insert(key.clone());
+                        self.resolve(context,parent.clone(),active)?;
+                    }
+                }
+                if self.validity.validate(&record,context) {
+                    self.metadata_reused+=1;
+                    active.remove(&key);
+                    context.current.insert(key,Arc::clone(&record));
+                    return Ok(record);
+                }
+            }
+        }
         let mut reads=BTreeMap::new();
         let declaration=context.declarations.get(&key).map(|d|d.item);
         let declaration_offset=context.declarations.get(&key).map_or(0,|d|d.source_offset);
@@ -309,14 +345,13 @@ impl InvocationQueries {
             }else{None}
         }else{None};
         let parent_identity=parent.as_ref().map(|p|p.semantic_identity.clone()).unwrap_or_default();
-        let old=self.metadata.get(&key).map(|(record,_)|Arc::clone(record)).or_else(||self.requested_metadata.get(&key).cloned());
-        let old=old.filter(|old|old.parent_identity==parent_identity&&self.validity.validate(old,context));
-        let record=if let Some(record)=old{self.metadata_reused+=1;record}else {
+        let record={
             self.metadata_derived+=1;
+            if !requires_recipe {self.metadata_projected+=1;}
             let base=parent.as_ref().and_then(|p|p.value.as_ref().map(Arc::clone));
             let (value,semantic_identity)=if let Some(item)=declaration {
                 let base=base.unwrap_or_else(||Arc::clone(&context.default_metadata));
-                let declarations=invocation_declaration_projection(&item.children);
+                let declarations=if requires_recipe {invocation_declaration_projection(&item.children)}else{Vec::new()};
                 if declarations.is_empty() {
                     // Empty projections forward immutable metadata unchanged.
                     let semantic=parent.as_ref().filter(|parent|parent.value.is_some()).map(|parent|parent.semantic_identity.clone()).unwrap_or_else(||context.default_semantic_identity.clone());
@@ -337,11 +372,19 @@ impl InvocationQueries {
             let reads:Vec<_>=reads.into_iter().collect();
             let identity=crate::lower_cache::shared_binding_fingerprint(&(&reads,&parent_identity,value.as_ref()));
             let record=Arc::new(MetadataRecord {reads,parent_identity,value,identity,semantic_identity});
-            let encoded=rmp_serde::to_vec_named(record.as_ref()).ok();
+            // Forwarding/absence/native nodes are pure projections of inputs
+            // already resident in this immutable model. Persisting and hydrating
+            // them duplicates the ancestor graph without saving semantic work.
+            // Their exact observations remain on the live query record and feed
+            // dependent semantic identities; only authored metadata recipes need
+            // a durable payload.
+            let encoded=if requires_recipe {rmp_serde::to_vec_named(record.as_ref()).ok()}else{None};
             let charge=encoded.as_ref().map_or(192,|bytes|bytes.len()*3+192);
-            if self.metadata_bytes+charge>Self::LIMIT {self.metadata.clear();self.metadata_bytes=0;}
-            if let Some((_,old_charge))=self.metadata.remove(&key){self.metadata_bytes=self.metadata_bytes.saturating_sub(old_charge);}
-            self.metadata_bytes+=charge;self.metadata.insert(key.clone(),(Arc::clone(&record),charge));
+            if requires_recipe {
+                if self.metadata_bytes+charge>Self::LIMIT {self.metadata.clear();self.metadata_bytes=0;}
+                if let Some((_,old_charge))=self.metadata.remove(&key){self.metadata_bytes=self.metadata_bytes.saturating_sub(old_charge);}
+                self.metadata_bytes+=charge;self.metadata.insert(key.clone(),(Arc::clone(&record),charge));
+            }
             if let Some(bytes)=encoded {
                 if bytes.len()<=1024*1024 {
                     if self.pending_bytes+bytes.len()+record.identity.len()>Self::WRITE_BATCH||self.pending.len()+self.pending_metadata.len()>=60_000 {self.flush();}
@@ -440,4 +483,14 @@ impl ValidityArena {
         };
         *valid(&self.db,input)
     }
+}
+
+/// Match the existing declaration projection without cloning source syntax.
+/// Nested authored set/static/const forms still retain a durable recipe.
+fn contains_invocation_metadata(items:&[Item])->bool {
+    items.iter().any(|item| {
+        let header=item.header.trim();
+        header.starts_with("set ")||["var/static/","var/global/","var/const/"].iter().any(|prefix|header.starts_with(prefix))
+            ||contains_invocation_metadata(&item.children)
+    })
 }

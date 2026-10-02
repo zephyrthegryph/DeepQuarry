@@ -357,7 +357,7 @@ impl CompactIdentity {
         } else {Self::Literal(text.to_owned())}
     }
     fn text(&self)->String {match self {
-        Self::Sha256(digest)=>digest.iter().map(|byte|format!("{byte:02x}")).collect(),
+        Self::Sha256(digest)=>crate::content_hash::text(*digest),
         Self::Literal(text)=>text.clone(),
     }}
     fn heap_bytes(&self)->usize {match self {Self::Sha256(_)=>0,Self::Literal(text)=>text.capacity()}}

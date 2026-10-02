@@ -7,8 +7,8 @@ with `read_many`; do CPU work after it returns; publish related records with one
 deletions and newly created keys reject the entire commit without partial writes.
 
 redb does not provide this crate's independent-process sharing. An OS file lock
-serializes database ownership. Each batch opens the database under that lock and
-closes it before releasing the lock. Six processes can use the same store safely;
+serializes database ownership. Batches share short connection leases under that lock; the database closes
+before the lock is released. Multiple processes can use the same store, but
 their database operations serialize. Compilation and analysis run outside it.
 No persistent process owns the database or brokers other clients.
 
@@ -18,8 +18,8 @@ Namespace snapshots report incomplete coverage explicitly when either cap is hit
 alone writes the schema. Commits retain redb's durable defaults. A killed process
 releases the OS lock, and the next database open uses redb's recovery mechanism.
 
-All record payloads carry an internal SHA-256 envelope. Encoding and read
-verification happen outside database ownership. The schema rejects older or
+All record payloads carry an internal SHA-256 envelope. Write encoding happens before database ownership; bounded read
+verification happens while the read transaction observes the exact row. The schema rejects older or
 unknown envelope formats instead of guessing.
 
 Keys in `blob-v1` must equal the SHA-256 of their bytes. `read_blobs` checks that
@@ -31,3 +31,29 @@ dependencies, atomic conflict rejection, restart, timeout and cancellation. The
 Windows six-process test executes 48 read/commit batches containing 3,072 writes;
 its initial debug run took 5.49 seconds. This is correctness and bounded-contention
 evidence, not a compiler performance claim.
+
+## Packed named records
+
+`PackedRecords` packs record bytes into immutable SHA pages (at most1,024 rows
+and8MiB per page). A36-byte locator is a checksum-protected, independent named
+row in the same transactional database. A write publishes pages and locators in
+one transaction; it neither reads nor rewrites a whole hash bucket. Concurrent
+writers preserve unrelated names, and the last committed writer wins for the
+same name. The private transaction allows64,000 named records plus up to1,024
+page rows; the public Store write limit remains64,000 changes.
+
+Locator reads use bounded windows of at most4,096 names and8MiB encoded-key
+scratch. Only requested record pages are hydrated. A missing locator is a cache
+miss; a corrupt locator or missing/corrupt referenced page is an error. The v3
+locator namespace is reserved for this internal direct-row codec. Older bucket
+and v2 locator namespaces are optional caches and are not eagerly migrated.
+There is no second locator index cache: redb provides the index.
+
+Named locator replacement does not currently reclaim old immutable pages or
+old general Store payloads. Reachability/retention policy and bounded collection
+remain to be implemented; deleting a locator must not be confused with proving
+its former page unreferenced. Separate processes serialize database ownership
+through the Store lock and short leases; this is not simultaneous multi-writer
+redb access. These changes have not yet been tested at six-worktree concurrency
+or benchmarked; reduced publication amplification is an architectural change,
+not a measured timing claim.

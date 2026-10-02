@@ -198,21 +198,25 @@ impl ProjectProcedureGraph {
         self.stats.identity_probe_seconds += started.elapsed().as_secs_f64();
         result
     }
-    fn probe_identity_inner(&mut self, key: &ProcKey, descriptor: &ProcDescriptor) -> Option<String> {
-        if let Some(certificate) = self.certificates.get(key).filter(|c| c.valid && c.descriptor.matches(descriptor)) {
-            return Some(certificate.disk.text());
+    fn probe_identity_inner(&mut self,key:&ProcKey,descriptor:&ProcDescriptor)->Option<String> {
+        self.probe_compact_identity(key,descriptor).map(|identity|identity.text())
+    }
+    /// Internal range composition retains binary identities until the public
+    /// boundary. No 64-byte selector strings are allocated for every row.
+    fn probe_compact_identity(&mut self,key:&ProcKey,descriptor:&ProcDescriptor)->Option<CompactIdentity> {
+        if let Some(certificate)=self.certificates.get(key).filter(|c|c.valid&&c.descriptor.matches(descriptor)) {
+            return Some(certificate.disk.clone());
         }
-        if !self.ensure_record(key, descriptor) { return None; }
-        let candidate = current_candidate(&self.db, self.records[key].input).as_ref()?;
-        if let Some(disk) = &candidate.disk { return Some(disk.key.clone()); }
-        let mut digest = Sha256::new();
-        digest.update(candidate.descriptor.body_digest.as_bytes());
-        digest.update(candidate.descriptor.frame_digest.as_bytes());
+        if !self.ensure_record(key,descriptor) {return None;}
+        let candidate=current_candidate(&self.db,self.records[key].input).as_ref()?;
+        if let Some(disk)=&candidate.disk {return Some(CompactIdentity::new(&disk.key));}
+        let mut digest=Sha256::new();
+        digest.update(candidate.descriptor.body_digest.as_bytes());digest.update(candidate.descriptor.frame_digest.as_bytes());
         for witness in candidate.dependencies.iter() {
             digest.update(serde_json::to_vec(self.fact_names[witness.fact as usize].as_ref()).ok()?);
             digest.update(serde_json::to_vec(witness.value.as_ref()).ok()?);
         }
-        Some(format!("{:x}", digest.finalize()))
+        Some(CompactIdentity::Sha256(digest.finalize().into()))
     }
     pub fn probe_validity(&mut self, key: &ProcKey, descriptor: &ProcDescriptor) -> Option<String> { self.probe_identity(key, descriptor) }
 }

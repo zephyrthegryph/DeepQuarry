@@ -22,7 +22,7 @@ pub enum ListObject {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 #[derive(Default)]
 struct ReadWindow {rows:HashMap<String,Arc<[u8]>>,bytes:usize}
 #[derive(Default)]
-struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize}
+struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize,indices:HashMap<String,usize>}
 #[derive(Default,Clone,Copy)]
 pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64}
 pub struct CodeObjectStore {root:PathBuf,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:Mutex<ReadWindow>,pending:Mutex<PendingWrites>,lookahead:Mutex<Vec<VerifiedCodeHandle>>}
@@ -70,10 +70,17 @@ impl CodeObjectStore {
         let handle=VerifiedCodeHandle {digest:digest.clone(),words,width};
         validate_bytes(&handle,&bytes)?;
         let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());
-        if pending.bytes.saturating_add(bytes.len())>BUDGET||pending.rows.len()>=8192 {
+        if let Some(&index)=pending.indices.get(&digest) {
+            if let dm_store::Change::Put(_,previous)=&pending.rows[index] {
+                if previous!=&bytes {return Err(invalid("wire list object digest collision"));}
+            }
+            return Ok(handle);
+        }
+        if pending.bytes.saturating_add(bytes.len()+digest.len()+128)>BUDGET||pending.rows.len()>=8192 {
             self.store.commit(&[],&pending.rows,None)?;*pending=PendingWrites::default();
         }
-        pending.bytes+=bytes.len();pending.rows.push(dm_store::Change::Put(dm_store::Key::new(Self::namespace(),digest),bytes));Ok(handle)
+        let index=pending.rows.len();pending.indices.insert(digest.clone(),index);
+        pending.bytes+=bytes.len()+digest.len()+128;pending.rows.push(dm_store::Change::Put(dm_store::Key::new(Self::namespace(),digest),bytes));Ok(handle)
     }
     pub fn flush(&self)->io::Result<()> {
         let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());

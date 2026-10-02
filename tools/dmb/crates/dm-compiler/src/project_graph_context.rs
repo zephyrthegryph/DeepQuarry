@@ -27,9 +27,31 @@ impl ProjectProcedureGraph {
     /// procedure artifact; changing any descriptor or candidate changes the root.
     pub fn validated_range_identity(&mut self, keys:&[ProcKey], descriptors:&[ProcDescriptor])->Option<String> {
         if keys.is_empty()||keys.len()>1024||keys.len()!=descriptors.len() {return None;}
-        let rows:Option<Vec<_>>=keys.iter().zip(descriptors).map(|(key,descriptor)|
-            self.probe_validity(key,descriptor).map(|identity|(key,descriptor,identity))).collect();
-        crate::content_hash::compact(b"dm-validated-procedure-range-v1",&rows?).map(crate::content_hash::text)
+        let started=std::time::Instant::now();
+        let rows:Option<Vec<_>>=keys.iter().zip(descriptors).map(|(key,descriptor)| {
+            self.stats.identity_probes+=1;
+            self.probe_compact_identity(key,descriptor).map(|identity|(key,descriptor,identity))
+        }).collect();
+        self.stats.identity_probe_seconds+=started.elapsed().as_secs_f64();
+        struct TextIdentity<'a>(&'a CompactIdentity);
+        impl Serialize for TextIdentity<'_> {
+            fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error> {
+                match self.0 {
+                    CompactIdentity::Literal(text)=>serializer.serialize_str(text),
+                    CompactIdentity::Sha256(digest)=> {
+                        const HEX:&[u8;16]=b"0123456789abcdef";
+                        let mut text=[0u8;64];
+                        for (at,byte) in digest.iter().enumerate() {text[at*2]=HEX[(byte>>4) as usize];text[at*2+1]=HEX[(byte&15) as usize];}
+                        serializer.serialize_str(std::str::from_utf8(&text).expect("hex is UTF-8"))
+                    }
+                }
+            }
+        }
+        let rows=rows?;
+        let borrowed:Vec<_>=rows.iter().map(|(key,descriptor,identity)|(*key,*descriptor,TextIdentity(identity))).collect();
+        // The string wire adapter preserves the existing root bytes while
+        // binary candidate identities stay inline throughout the query.
+        crate::content_hash::compact(b"dm-validated-procedure-range-v1",&borrowed).map(crate::content_hash::text)
     }
     /// Revoked context-only certificates have no live dependency inputs yet.
     /// The adapter must prepare their exact persisted readsets and resolver

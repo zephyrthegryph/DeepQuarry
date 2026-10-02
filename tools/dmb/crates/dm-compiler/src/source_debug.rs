@@ -74,7 +74,7 @@ impl<'a> SourceDebugIndex<'a> {
     pub(crate) fn range_identity(&self, spans:&[(dm_syntax::Span,dm_syntax::Span)])->Option<String> {
         let mut digest=sha2::Sha256::new();
         use sha2::Digest;
-        digest.update(b"dm-authored-range-lines-v1");
+        digest.update(b"dm-authored-range-runs-v2");
         digest.update((spans.len() as u64).to_le_bytes());
         for (header,body) in spans {
             for span in [header,body] {
@@ -84,11 +84,31 @@ impl<'a> SourceDebugIndex<'a> {
                 // Include that endpoint as well as every interior line.
                 let last=self.line_number(span.end.min(self.source_len.saturating_sub(1)).max(span.start))?;
                 digest.update((last.checked_sub(first)? as u64+1).to_le_bytes());
-                for line in first..=last {
-                    match self.resolve_line(line) {
-                        Some((file,line))=> {digest.update([1]);digest.update((file.len() as u64).to_le_bytes());digest.update(file.as_bytes());digest.update(line.to_le_bytes());},
-                        None=>digest.update([0]),
+                if let Some(map)=self.origin_map {
+                    let end=last.checked_add(1)?;
+                    if !map.visit_line_runs(first,end,|output,path,source,count,stride| {
+                        // resolve() exposes only u32 authored lines. Invalid
+                        // suffixes remain exact absence gaps in this proof.
+                        if source>u32::MAX as usize {return;}
+                        let count=if stride==0 {count}else {count.min((u32::MAX as usize-source).saturating_add(1))};
+                        if count==0 {return;}
+                        let file=self.normalized_file(path);
+                        digest.update([1]);digest.update(((output-first) as u64).to_le_bytes());
+                        digest.update((file.len() as u64).to_le_bytes());digest.update(file.as_bytes());
+                        digest.update((source as u32).to_le_bytes());digest.update((count as u64).to_le_bytes());
+                        digest.update([if count==1 {0}else {stride as u8}]);
+                    }) {return None;}
+                    digest.update([0]); // end of this span; gaps are implicit.
+                } else {
+                    // Explicit legacy source API has a flat origin vector.
+                    // Canonical production maps use the compressed path above.
+                    for line in first..=last {
+                        match self.resolve_line_borrowed(line) {
+                            Some((file,source))=> {digest.update([1]);digest.update(((line-first) as u64).to_le_bytes());digest.update((file.len() as u64).to_le_bytes());digest.update(file.as_bytes());digest.update(source.to_le_bytes());digest.update(1u64.to_le_bytes());digest.update([0]);},
+                            None=>{},
+                        }
                     }
+                    digest.update([0]);
                 }
             }
         }
@@ -105,7 +125,19 @@ impl<'a> SourceDebugIndex<'a> {
         }
         self.resolve_line(self.line_number(offset)?)
     }
+    fn normalized_file(&self,path:&Path)->std::borrow::Cow<'_,str> {
+        match self.files.get(path) {
+            Some(file)=>std::borrow::Cow::Borrowed(file.as_str()),
+            None=> {
+                let path=absolute_lexical(path,&self.directory);
+                std::borrow::Cow::Owned(path.strip_prefix(&self.project_root).unwrap_or(&path).to_string_lossy().replace('\\',"/"))
+            }
+        }
+    }
     fn resolve_line(&self,line:usize)->Option<(String,u32)> {
+        self.resolve_line_borrowed(line).map(|(file,line)|(file.into_owned(),line))
+    }
+    fn resolve_line_borrowed(&self,line:usize)->Option<(std::borrow::Cow<'_,str>,u32)> {
         let origin = if let Some(map) = self.origin_map {
             map.at_line(line)?
         } else {
@@ -116,10 +148,7 @@ impl<'a> SourceDebugIndex<'a> {
         };
         // A macro expansion may produce several output lines from one authored
         // line. The producer's exact origin wins; adding an output delta is false.
-        let file = self.files.get(origin.path.as_path()).cloned().unwrap_or_else(|| {
-            let path = absolute_lexical(&origin.path, &self.directory);
-            path.strip_prefix(&self.project_root).unwrap_or(&path).to_string_lossy().replace('\\', "/")
-        });
+        let file=self.normalized_file(origin.path.as_path());
         Some((file, u32::try_from(origin.source_line).ok()?))
     }
 }

@@ -35,6 +35,25 @@ impl OriginMap {
         let delta=line.checked_sub(run.output)?;if delta>=run.count {return None;}
         Some(Origin{output_line:line,source_line:run.source+run.stride*delta,path:Arc::clone(&run.path)})
     }
+    /// Visit exact affine authored mappings intersecting [first,end), without
+    /// allocating per-line origins. Gaps are represented by the output positions
+    /// between callbacks. The path borrows the immutable canonical map.
+    pub fn visit_line_runs(&self,first:usize,end:usize,mut visit:impl FnMut(usize,&std::path::Path,usize,usize,usize))->bool {
+        if first>end {return false;}
+        if first==end {return true;}
+        let start=self.runs.partition_point(|run|run.output.saturating_add(run.count)<=first);
+        for run in &self.runs[start..] {
+            if run.output>=end {break;}
+            if run.stride>1 {return false;}
+            let Some(run_end)=run.output.checked_add(run.count) else {return false;};
+            let output=run.output.max(first);let stop=run_end.min(end);
+            if output>=stop {continue;}
+            let Some(delta)=(output-run.output).checked_mul(run.stride) else {return false;};
+            let Some(source)=run.source.checked_add(delta) else {return false;};
+            visit(output,run.path.as_path(),source,stop-output,run.stride);
+        }
+        true
+    }
     pub fn paths(&self)->impl Iterator<Item=&Arc<PathBuf>> { self.runs.iter().map(|run| &run.path) }
     pub fn iter(&self)->impl Iterator<Item=Origin>+'_ {
         self.runs.iter().flat_map(|run|(0..run.count).map(move |delta|Origin{output_line:run.output+delta,source_line:run.source+run.stride*delta,path:Arc::clone(&run.path)}))

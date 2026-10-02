@@ -58,7 +58,16 @@ impl PhysicalRowsDirectory {
   if !image.supports_typed_segments() {self.misses.unsupported+=1;return Ok(false);}
   let digest=fingerprint(proc,variables)?;
   if !self.entries.contains_key(key) {if let (Some(disk),Some(saved))=(&self.disk,self.restored.get(key)) {
-   if saved.digest!=digest {self.misses.digest+=1;return Ok(false);}
+   if saved.digest!=digest {
+    self.misses.digest+=1;
+    if self.misses.digest<=3&&std::env::var_os("DM_BUILD_TRACE").is_some() {
+     let mut previous=TypedTable::default();
+     if previous.append_page_slices(disk.procs.clone(),saved.procs.clone()).is_ok() {
+      if let Ok(previous)=previous.get(0) {eprintln!("DM_BUILD_TRACE durable physical row mismatch: path={} occurrence={} previous={:?} current={:?} variables={}",key.path,key.occurrence,previous,proc,variables.len());}
+     }
+    }
+    return Ok(false);
+   }
    let mut procs=TypedTable::default();let mut vars=TypedTable::default();
    if procs.append_page_slices(disk.procs.clone(),saved.procs.clone()).is_err()||vars.append_page_slices(disk.variables.clone(),saved.variables.clone()).is_err()||vars.len()!=variables.len() {return Ok(false);}
    let Ok(actual)=procs.get(0).and_then(|row|vars.range(0,vars.len()).and_then(|values|fingerprint(&row,&values))) else {self.known.remove(key);return Ok(false);};
@@ -67,7 +76,22 @@ impl PhysicalRowsDirectory {
   }self.misses.noentry+=1;return Ok(false);}
   let Some(location)=self.entries.get(key) else {return Ok(false);};
   if location.variables!=variables.len() {self.misses.variables+=1;return Ok(false);}
-  if location.digest!=digest {self.misses.digest+=1;return Ok(false);}
+   if location.digest!=digest {
+    self.misses.digest+=1;
+    // Bound diagnostics to the first three differences: physical allocation
+    // drift should be visible without producing one log per procedure.
+    if self.misses.digest<=3&&std::env::var_os("DM_BUILD_TRACE").is_some() {
+     if let Some(rows)=&self.procs {if let Ok(previous)=rows.get(location.proc_index) {
+      eprintln!("DM_BUILD_TRACE physical row mismatch: path={} occurrence={} previous={:?} current={:?} variables={}",key.path,key.occurrence,previous,proc,variables.len());
+     }}
+     if let Some(rows)=&self.variables {if let Ok(previous)=rows.range(location.variable_start,location.variable_start+location.variables) {
+      if let Some((index,(before,after)))=previous.iter().zip(variables).enumerate().find(|(_, (before,after))|before!=after) {
+       eprintln!("DM_BUILD_TRACE physical variable mismatch: path={} index={} previous={:?} current={:?}",key.path,index,before,after);
+      }
+     }}
+    }
+    return Ok(false);
+   }
   let (Some(procs),Some(vars))=(&self.procs,&self.variables) else {return Ok(false);};
   let Ok(proc_rows)=procs.slice_segments(location.proc_index,location.proc_index+1) else {self.misses.slices+=1;return Ok(false);};
   let Ok(variable_rows)=vars.slice_segments(location.variable_start,location.variable_start+location.variables) else {self.misses.slices+=1;return Ok(false);};

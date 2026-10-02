@@ -165,22 +165,32 @@ pub(super) fn prefetch(items:&[&Item]) {
  let group_keys:Vec<_>=owners.iter().map(|keys|owner_key(keys)).collect();
  let requested:Vec<_>=group_keys.iter().zip(&owners).filter(|(key,keys)|!keys.is_empty()&&!cache.groups.contains_key(*key)).map(|(key,_)|key.clone()).collect();
  if let Some(groups)=cache.group_store.clone() {
-  let mut offset=0;
-  while offset<requested.len() {
-   let Ok(rows)=groups.read_prefix(&requested[offset..],1024*1024,4*1024*1024,None)else{break;};if rows.is_empty(){break;}
-   let consumed=rows.len();
-   for (group,bytes) in requested[offset..].iter().zip(rows) {let Some(bytes)=bytes else{continue;};let Ok(rows)=rmp_serde::from_slice::<Vec<(String,Vec<u8>)>>(&bytes)else{continue;};
-    let keys:Vec<_>=rows.iter().map(|(key,_)|key.clone()).collect();if owner_key(&keys)!=*group {continue;}
-    let mut plans=HashMap::new();let mut valid=true;
-    for (key,bytes) in rows {let Some(plan)=decode_plan(&bytes)else{valid=false;break;};if plan.object.semantic_identity!=key {valid=false;break;}plans.insert(key,Arc::new(plan));}
-    if valid {retain_group(&mut cache,group.clone(),plans,bytes.len().saturating_mul(2)+128);}
-   }offset+=consumed;
-  }
+  // Publication pages are SHA ordered; source-order prefix reads repeatedly
+  // reload the same pages. Generic grouped reads visit each addressed page
+  // once per bounded window, and budget splits retain optional miss behavior.
+  read_owner_groups(&mut cache,&groups,&requested);
   groups.clear_index_cache();
  }
  let grouped_keys:HashSet<_>=group_keys.iter().filter_map(|key|cache.groups.get(key)).flat_map(|(plans,_)|plans.keys().cloned()).collect();
  let keys:Vec<_>=items.iter().flat_map(|item|item.children.iter().filter(|child|eligible(&child.header)).map(move|child|Key::new(NAMESPACE,key(item.header.trim(),&child.header)))).filter(|key|!grouped_keys.contains(&key.name)&&!cache.rows.contains_key(&key.name)&&!cache.missing.contains(&key.name)).collect();
  for batch in keys.chunks(4096){default_plans::read_stage_batch(&store,batch,64*1024,4*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {if let Some(plan)=decode_plan(&bytes){retain(&mut cache,key.name.clone(),Arc::new(plan),bytes.len()*2+key.name.len()+128);return;}}if cache.missing.len()<16_384 {cache.missing.insert(key.name.clone());}});}
+}
+fn read_owner_groups(cache:&mut Cache,store:&dm_store::PackedRecords,keys:&[String]) {
+ if keys.is_empty(){return;}
+ let rows=match store.read_many(keys,1024*1024,4*1024*1024,None) {
+  Ok(rows)=>rows,
+  Err(error) if error.kind()==std::io::ErrorKind::InvalidInput&&keys.len()>1=>{
+   let middle=keys.len()/2;read_owner_groups(cache,store,&keys[..middle]);read_owner_groups(cache,store,&keys[middle..]);return;
+  }
+  Err(_)=>return,
+ };
+ for (group,bytes) in keys.iter().zip(rows) {
+  let Some(bytes)=bytes else{continue;};let Ok(rows)=rmp_serde::from_slice::<Vec<(String,Vec<u8>)>>(&bytes)else{continue;};
+  let expected:Vec<_>=rows.iter().map(|(key,_)|key.clone()).collect();if owner_key(&expected)!=*group {continue;}
+  let mut plans=HashMap::new();let mut valid=true;
+  for (key,bytes) in rows {let Some(plan)=decode_plan(&bytes)else{valid=false;break;};if plan.object.semantic_identity!=key {valid=false;break;}plans.insert(key,Arc::new(plan));}
+  if valid {retain_group(cache,group.clone(),plans,bytes.len().saturating_mul(2)+128);}
+ }
 }
 pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool {
  if let Some(variable)=&plan.variable {return variable.resource.as_ref().is_none_or(|name|resources.contains_key(name));}

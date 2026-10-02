@@ -270,8 +270,43 @@ impl Store {
         changes: &[Change],
         cancel: Option<&AtomicBool>,
     ) -> io::Result<Commit> {
-        if changes.len() > 64_000 || witnesses.len() > 64_000 {
-            return Err(error("batch exceeds 64000 records"));
+        self.commit_bounded(witnesses,changes,cancel,64_000,None)
+    }
+    /// Private fixed-record path for PackedRecords' versioned inline locator
+    /// namespace. General Store reads can also read these exact SHA envelopes.
+    fn read_packed_locators(&self,keys:&[Key],cancel:Option<&AtomicBool>)->io::Result<Vec<Option<Vec<u8>>>> {
+        if keys.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed locator read count"));}
+        let mut names=Vec::with_capacity(keys.len());let mut scratch=0usize;
+        for key in keys {
+            let name=key.encode()?;
+            scratch=scratch.checked_add(name.len()).ok_or_else(||invalid_data("packed locator key size overflow"))?;
+            if scratch>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed locator keys exceed8MiB"));}
+            names.push(name);
+        }
+        self.access(cancel,|db| {
+            let tx=db.begin_read().map_err(error)?;
+            let table=tx.open_table(RECORDS).map_err(error)?;
+            let mut result=Vec::with_capacity(keys.len());
+            for name in names {
+                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed locator read cancelled"));}
+                let bytes=table.get(name.as_str()).map_err(error)?;
+                let value=bytes.map(|bytes| {
+                    if bytes.value().len()!=68{return Err(invalid_data("invalid inline locator envelope length"));}
+                    decode_record(bytes.value())
+                }).transpose()?;
+                result.push(value);
+            }
+            Ok(result)
+        })
+    }
+    // PackedRecords adds at most1024 immutable pages to its public64000 rows.
+    // This private allowance keeps the general Store API's64000 change limit.
+    fn commit_packed(&self,changes:&[Change],locator_namespace:&str,cancel:Option<&AtomicBool>)->io::Result<Commit> {
+        self.commit_bounded(&[],changes,cancel,65_024,Some(locator_namespace))
+    }
+    fn commit_bounded(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>)->io::Result<Commit> {
+        if changes.len() > max_changes || witnesses.len() > 64_000 {
+            return Err(error("batch exceeds record limit"));
         }
         let bytes = changes.iter().try_fold(0usize, |total, change| {
             let (key, payload) = match change {
@@ -302,10 +337,10 @@ impl Store {
                 }
                 Change::Delete(k) => (k, None),
             };
-            encoded.insert(key.encode()?, value);
+            encoded.insert(key.encode()?, (value,inline_namespace==Some(key.namespace.as_str())));
         }
         let trace = std::env::var_os("DM_BUILD_TRACE").is_some();
-        let encoded_bytes = if trace {encoded.iter().map(|(key,value)|key.len()+value.as_ref().map_or(0,Vec::len)).sum::<usize>()} else {0};
+        let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,Vec::len)).sum::<usize>()} else {0};
         let transaction_started = Instant::now();
         let result = self.access(cancel, |db| {
             let tx = db.begin_write().map_err(error)?;
@@ -322,15 +357,25 @@ impl Store {
                         return Ok(Commit::Conflict);
                     }
                 }
-                for (key, value) in encoded {
+                for (key, (value,inline)) in encoded {
+                    if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {
+                        return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));
+                    }
                     match value {
+                        Some(value) if inline => {
+                            // Tiny named locators need one indexed row, not a
+                            // named head and a separate content-addressed row.
+                            let unchanged=table.get(key.as_str()).map_err(error)?.is_some_and(|old|old.value()==value.as_slice());
+                            if !unchanged {table.insert(key.as_str(),value.as_slice()).map_err(error)?;}
+                        }
                         Some(value) => {
                             let name=immutable_records::hex(&value[..32]);
                             let already=payloads.get(name.as_str()).map_err(error)?.is_some_and(|old|old.value()==value.as_slice());
                             if !already {payloads.insert(name.as_str(),value.as_slice()).map_err(error)?;}
                             let head=immutable_records::encode_head(&value[..32],value.len()-32);
-                            heads.insert(key.as_str(),head.as_slice()).map_err(error)?;
-                            table.remove(key.as_str()).map_err(error)?;
+                            let same_head=heads.get(key.as_str()).map_err(error)?.is_some_and(|old|old.value()==head.as_slice());
+                            if !same_head {heads.insert(key.as_str(),head.as_slice()).map_err(error)?;}
+                            if table.get(key.as_str()).map_err(error)?.is_some() {table.remove(key.as_str()).map_err(error)?;}
                         }
                         None => {
                             table.remove(key.as_str()).map_err(error)?;
