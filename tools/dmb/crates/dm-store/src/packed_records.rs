@@ -7,10 +7,18 @@ const PAGE_ROWS:usize=1024;
 const BATCH_BYTES:usize=32*1024*1024;
 const INDEX_BYTES:usize=64*1024*1024;
 const KEY_BYTES:usize=16*1024;
+// Aggregate process cap, shared by namespaces and clones. Handles can only be
+// reused after Store observes the current authenticated head in a fresh transaction.
+#[derive(Default)]
+struct PageCache { bytes:usize, rows:BTreeMap<(PathBuf,Key),crate::VerifiedRecord> }
+fn page_cache()->&'static std::sync::Mutex<PageCache> {
+    static CACHE:std::sync::OnceLock<std::sync::Mutex<PageCache>>=std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
 #[derive(Clone,Copy,Debug,Default)]
-pub struct PackedReadStats {pub calls:u64,pub records:u64,pub pages:u64,pub physical_bytes:u64,pub requested_bytes:u64,pub locator_ns:u64,pub read_ns:u64,pub verification_ns:u64}
+pub struct PackedReadStats {pub calls:u64,pub records:u64,pub pages:u64,pub cached_pages:u64,pub physical_bytes:u64,pub requested_bytes:u64,pub locator_ns:u64,pub read_ns:u64,pub verification_ns:u64}
 #[derive(Debug,Default)]
-struct ReadCounters {calls:std::sync::atomic::AtomicU64,records:std::sync::atomic::AtomicU64,pages:std::sync::atomic::AtomicU64,physical_bytes:std::sync::atomic::AtomicU64,requested_bytes:std::sync::atomic::AtomicU64,locator_ns:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,verification_ns:std::sync::atomic::AtomicU64}
+struct ReadCounters {calls:std::sync::atomic::AtomicU64,records:std::sync::atomic::AtomicU64,pages:std::sync::atomic::AtomicU64,cached_pages:std::sync::atomic::AtomicU64,physical_bytes:std::sync::atomic::AtomicU64,requested_bytes:std::sync::atomic::AtomicU64,locator_ns:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,verification_ns:std::sync::atomic::AtomicU64}
 #[derive(Clone,Debug)]
 pub struct PackedRecords {store:Store,pages:String,locators:String,reads:std::sync::Arc<ReadCounters>}
 #[derive(Clone,Serialize,Deserialize)]
@@ -23,7 +31,26 @@ impl PackedRecords {
     pub fn read_stats(&self)->PackedReadStats {
         use std::sync::atomic::Ordering::Relaxed;
         let r=&self.reads;
-        PackedReadStats {calls:r.calls.load(Relaxed),records:r.records.load(Relaxed),pages:r.pages.load(Relaxed),physical_bytes:r.physical_bytes.load(Relaxed),requested_bytes:r.requested_bytes.load(Relaxed),locator_ns:r.locator_ns.load(Relaxed),read_ns:r.read_ns.load(Relaxed),verification_ns:r.verification_ns.load(Relaxed)}
+        PackedReadStats {calls:r.calls.load(Relaxed),records:r.records.load(Relaxed),pages:r.pages.load(Relaxed),cached_pages:r.cached_pages.load(Relaxed),physical_bytes:r.physical_bytes.load(Relaxed),requested_bytes:r.requested_bytes.load(Relaxed),locator_ns:r.locator_ns.load(Relaxed),read_ns:r.read_ns.load(Relaxed),verification_ns:r.verification_ns.load(Relaxed)}
+    }
+    fn read_pages(&self,keys:&[Key],budget:usize,cancel:Option<&AtomicBool>)->io::Result<crate::SharedReadBatch> {
+        let cached={let cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
+            keys.iter().filter_map(|key|cache.rows.get(&(self.store.path.clone(),key.clone())).map(|value|(key.clone(),value.clone()))).collect::<BTreeMap<_,_>>()};
+        let batch=self.store.read_cached(keys,&cached,PAGE_BYTES,budget,cancel)?;
+        let mut cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
+        for (key,value) in keys.iter().zip(&batch.values) {
+            let Some(value)=value else{continue;};
+            use std::sync::atomic::Ordering::Relaxed;
+            if cached.get(key).is_some_and(|old|old.identity()==value.identity()&&old.bytes().len()==value.bytes().len()) {self.reads.cached_pages.fetch_add(1,Relaxed);}
+            else {self.reads.physical_bytes.fetch_add(value.bytes().len() as u64,Relaxed);}
+            let identity=(self.store.path.clone(),key.clone());
+            let old=cache.rows.remove(&identity);if let Some(old)=old{cache.bytes=cache.bytes.saturating_sub(old.bytes().len()+identity.0.as_os_str().len()*2+identity.1.namespace.len()+identity.1.name.len()+256);}
+            let cost=value.bytes().len()+identity.0.as_os_str().len()*2+identity.1.namespace.len()+identity.1.name.len()+256;
+            if cost>64*1024*1024{continue;}
+            if cache.bytes+cost>64*1024*1024{cache.rows.clear();cache.bytes=0;}
+            cache.bytes+=cost;cache.rows.insert(identity,value.clone());
+        }
+        Ok(batch)
     }
     fn locator_key(&self,key:&str)->Key {Key::new(&self.locators,key)}
     /// Locators are independent transactional Store rows. redb owns their index;
@@ -115,11 +142,11 @@ impl PackedRecords {
             let mut result=vec![None;keys.len()];let mut total=0usize;
             for group in names.chunks(4) {
                 let read_started=std::time::Instant::now();
-                let batch=self.store.read_cached(group,&BTreeMap::new(),PAGE_BYTES,BATCH_BYTES+4*32,cancel)?;
+                let batch=self.read_pages(group,BATCH_BYTES+4*32,cancel)?;
                 self.reads.read_ns.fetch_add(read_started.elapsed().as_nanos() as u64,Relaxed);
                 for (name,bytes) in group.iter().zip(batch.values) {
                     let bytes=bytes.ok_or_else(||invalid_data("packed locator page missing"))?;
-                    self.reads.pages.fetch_add(1,Relaxed);self.reads.physical_bytes.fetch_add(bytes.bytes().len() as u64,Relaxed);
+                    self.reads.pages.fetch_add(1,Relaxed);
                     let verify_started=std::time::Instant::now();
                     if bytes.identity()!=name.name{return Err(invalid_data("packed page SHA mismatch"));}
                     let bytes=bytes.bytes();
@@ -143,10 +170,10 @@ impl PackedRecords {
             let Some(locator)=locator else {result.push(None);continue;};
             if current.as_ref().is_none_or(|(name,_,_)|name!=&locator.page) {
                 let read_started=std::time::Instant::now();
-                let batch=self.store.read_cached(&[Key::new(&self.pages,&locator.page)],&BTreeMap::new(),PAGE_BYTES,PAGE_BYTES+32,cancel)?;
+                let batch=self.read_pages(&[Key::new(&self.pages,&locator.page)],PAGE_BYTES+32,cancel)?;
                 self.reads.read_ns.fetch_add(read_started.elapsed().as_nanos() as u64,Relaxed);
                 let bytes=batch.values.into_iter().next().flatten().ok_or_else(||invalid_data("packed locator page missing"))?;
-                self.reads.pages.fetch_add(1,Relaxed);self.reads.physical_bytes.fetch_add(bytes.bytes().len() as u64,Relaxed);
+                self.reads.pages.fetch_add(1,Relaxed);
                 let verify_started=std::time::Instant::now();
                 if bytes.identity()!=locator.page {return Err(invalid_data("packed page SHA mismatch"));}
                 let offsets=decode_page(bytes.bytes())?;current=Some((locator.page.clone(),bytes,offsets));

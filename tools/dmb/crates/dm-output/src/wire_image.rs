@@ -479,9 +479,12 @@ impl WireImageBuilder {
         let bytes=store.restore(handle)?;store.stage_encoded(plan.apply(handle,&bytes)?,handle.object_width())
     }
     pub fn finish(self,cache:&mut byond_dmb::dmb::ReferenceValidationCache)->io::Result<WireImage> {
+        let flush_started=std::time::Instant::now();
         if let Some(store)=&self.lists.store {store.flush()?;}
         self.classes.flush_backing()?;self.procs.flush_backing()?;self.variables.flush_backing()?;
+        let flush_seconds=flush_started.elapsed().as_secs_f64();let validation_started=std::time::Instant::now();
         self.metadata.validate_physical_sources(&self.lists,&self,cache)?;
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical finish: flush_seconds={:.3} validation_seconds={:.3}",flush_seconds,validation_started.elapsed().as_secs_f64());}
         Ok(WireImage {metadata:self.metadata,lists:self.lists,classes:self.classes,procs:self.procs,variables:self.variables})
     }
     pub fn materialize(&self)->io::Result<Dmb> {

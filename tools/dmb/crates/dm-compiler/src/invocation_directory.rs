@@ -37,17 +37,17 @@ fn invalid(message:&str)->std::io::Error {std::io::Error::new(std::io::ErrorKind
 fn encode<T:Serialize+?Sized>(value:&T)->std::io::Result<Vec<u8>> {rmp_serde::to_vec_named(value).map_err(std::io::Error::other)}
 fn digest(bytes:&[u8])->String {format!("{:x}",Sha256::digest(bytes))}
 impl InvocationDirectory {
-    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v5-{}",env!("DM_EMISSION_FINGERPRINT")))}
+    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v6-{}",env!("DM_EMISSION_FINGERPRINT")))}
     /// Publish projected outputs before their manifest. Failed
     /// publication leaves unreachable immutable pages, never an incomplete view.
     pub(in crate::bootstrap) fn publish(root:&Path,key:&str,plans:&[InvocationPlan],groups:&[(usize,usize,String)])->std::io::Result<Self> {
-        let started=std::time::Instant::now();let records=Self::records(root)?;let mut pages=Vec::new();let mut pending=Vec::new();let mut pending_bytes=0;let mut reused=0usize;let mut encoded=0usize;let mut encoded_bytes=0usize;let mut selector_seconds=0.0;
+        let started=std::time::Instant::now();let records=Self::records(root)?;let mut pages=Vec::new();let mut pending=Vec::new();let mut pending_bytes=0;let mut summary_pending=Vec::new();let mut summary_pending_bytes=0usize;let mut reused=0usize;let mut encoded=0usize;let mut encoded_bytes=0usize;let mut selector_seconds=0.0;
         let ranges:Vec<_>=if groups.is_empty(){(0..plans.len()).step_by(ROWS).map(|start|(start,(start+ROWS).min(plans.len()))).collect()}else{groups.iter().map(|(start,end,_)|(*start,*end)).collect()};
         let mut cursor=0;for (start,end) in &ranges {if *start!=cursor||*end<=*start||*end-*start>ROWS||*end>plans.len(){return Err(invalid("invocation source group extent"));}cursor=*end;}if cursor!=plans.len(){return Err(invalid("invocation source groups incomplete"));}
         for window in ranges.chunks(128) {
             let selectors:Vec<String>=window.iter().map(|(start,end)|{
                 let identities:Vec<_>=plans[*start..*end].iter().map(|row|(&row.path,&row.declaration_identity,&row.inherited_identity,&row.frame_digest)).collect();
-                format!("group:{}",crate::lower_cache::shared_binding_fingerprint(&("immutable-invocation-header-group-v5",identities)))
+                format!("group:{}",crate::lower_cache::shared_binding_fingerprint(&("immutable-invocation-header-group-v6",identities)))
             }).collect();
             let selector_started=std::time::Instant::now();
             let known=records.read_many(&selectors,4096,128*4096,None)?;
@@ -73,13 +73,19 @@ impl InvocationDirectory {
             pending_bytes+=header_bytes.len();pending.push((header_name.clone(),header_bytes));
             let mut projected:Vec<_>=rows.iter().map(InvocationSummary::from).collect();for summary in &mut projected{summary.static_ids.clear();}
             let summary_bytes=encode(&projected)?;if summary_bytes.len()>PAGE_BYTES{return Err(invalid("invocation summary page exceeds byte bound"));}
-            let summary_name=format!("summaries:{}",digest(&summary_bytes));if pending_bytes+summary_bytes.len()>PAGE_BYTES&&!pending.is_empty(){publish_records(&records,&pending)?;pending.clear();pending_bytes=0;}pending_bytes+=summary_bytes.len();pending.push((summary_name.clone(),summary_bytes));
+            let summary_name=format!("summaries:{}",digest(&summary_bytes));
+            // Keep compact analysis projections on their own packed pages.
+            // Interleaving executable headers here makes small summary reads
+            // fetch and authenticate megabytes of unrelated header payloads.
+            if summary_pending_bytes+summary_bytes.len()>PAGE_BYTES&&!summary_pending.is_empty(){publish_records(&records,&summary_pending)?;summary_pending.clear();summary_pending_bytes=0;}
+            summary_pending_bytes+=summary_bytes.len();summary_pending.push((summary_name.clone(),summary_bytes));
             let page=Page {start,len:rows.len(),headers:header_name,summaries:summary_name};
             pending.push((selector,encode(&page)?));pages.push(page);
             }
         }
         if !pending.is_empty(){publish_records(&records,&pending)?;}
-        let manifest=Manifest {version:5,count:plans.len(),pages,static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
+        if !summary_pending.is_empty(){publish_records(&records,&summary_pending)?;}
+        let manifest=Manifest {version:6,count:plans.len(),pages,static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
         let bytes=encode(&manifest)?;let identity=digest(&bytes);
         if bytes.len()>MANIFEST_BYTES {return Err(invalid("invocation manifest exceeds byte bound"));}
         let mut parts=Vec::new();
@@ -98,7 +104,7 @@ impl InvocationDirectory {
         for names in index.parts.chunks(2) {let rows=records.read_many(names,PAGE_BYTES,2*PAGE_BYTES,None)?;for (name,row) in names.iter().zip(rows) {let row=row.ok_or_else(||invalid("invocation manifest part missing"))?;if name.strip_prefix("manifest-part:")!=Some(digest(&row).as_str())||bytes.len()+row.len()>index.bytes {return Err(invalid("invocation manifest part checksum/extent"));}bytes.extend_from_slice(&row);}}
         if bytes.len()!=index.bytes||digest(&bytes)!=key {return Err(invalid("invocation manifest checksum"));}
         let manifest:Manifest=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;
-        if manifest.version!=5||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
+        if manifest.version!=6||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
         let mut cursor=0;for page in &manifest.pages {if page.start!=cursor||page.len==0||page.len>ROWS||!valid_name(&page.headers,"headers:")||!valid_name(&page.summaries,"summaries:"){return Err(invalid("invocation manifest page"));}cursor+=page.len;}
         if cursor!=manifest.count {return Err(invalid("invocation manifest extent"));}
         let mut previous=None;for (ordinal,slots) in &manifest.static_slots{if *ordinal>=manifest.count||previous.is_some_and(|old|old>=*ordinal)||slots.is_empty(){return Err(invalid("invocation static overlay"));}previous=Some(*ordinal);}
@@ -218,8 +224,8 @@ impl Drop for InvocationView<'_> {
         eprintln!("DM_BUILD_TRACE invocation summary view: calls={} read_batches={} read_bytes={} read_seconds={:.3} hash_seconds={:.3} decode_seconds={:.3} fresh_projection_seconds={:.3}",self.calls.load(Relaxed),delta[0],delta[1],delta[2] as f64/1e9,delta[3] as f64/1e9,delta[4] as f64/1e9,self.projection_ns.load(Relaxed) as f64/1e9);
         if let Some(directory)=self.directory {
             let now=directory.records.read_stats();let before=&self.before_packed;
-            eprintln!("DM_BUILD_TRACE invocation packed reads: calls={} records={} pages={} physical_bytes={} requested_bytes={} locator_seconds={:.3} read_seconds={:.3} verification_seconds={:.3}",
-                now.calls.saturating_sub(before.calls),now.records.saturating_sub(before.records),now.pages.saturating_sub(before.pages),now.physical_bytes.saturating_sub(before.physical_bytes),now.requested_bytes.saturating_sub(before.requested_bytes),now.locator_ns.saturating_sub(before.locator_ns) as f64/1e9,now.read_ns.saturating_sub(before.read_ns) as f64/1e9,now.verification_ns.saturating_sub(before.verification_ns) as f64/1e9);
+            eprintln!("DM_BUILD_TRACE invocation packed reads: calls={} records={} pages={} cached_pages={} physical_bytes={} requested_bytes={} locator_seconds={:.3} read_seconds={:.3} verification_seconds={:.3}",
+                now.calls.saturating_sub(before.calls),now.records.saturating_sub(before.records),now.pages.saturating_sub(before.pages),now.cached_pages.saturating_sub(before.cached_pages),now.physical_bytes.saturating_sub(before.physical_bytes),now.requested_bytes.saturating_sub(before.requested_bytes),now.locator_ns.saturating_sub(before.locator_ns) as f64/1e9,now.read_ns.saturating_sub(before.read_ns) as f64/1e9,now.verification_ns.saturating_sub(before.verification_ns) as f64/1e9);
         }
     }
 }

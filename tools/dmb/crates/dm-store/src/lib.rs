@@ -7,6 +7,8 @@ mod digest;
 pub use digest::Digest256;
 mod packed_records;
 mod immutable_records;
+mod payload_gc;
+pub use payload_gc::PayloadGcStats;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
 pub use packed_records::{PackedRecords,PackedReadStats};
 mod sessions;
@@ -26,7 +28,8 @@ use std::{
 const RECORDS: TableDefinition<&str, &[u8]> = TableDefinition::new("records");
 const SCHEMA_KEY: &str = "@schema";
 const LEGACY_SCHEMA: &[u8] = b"dm-store-v2-sha256";
-const SCHEMA: &[u8] = b"dm-store-v3-immutable-heads";
+const PREVIOUS_SCHEMA: &[u8] = b"dm-store-v3-immutable-heads";
+const SCHEMA: &[u8] = b"dm-store-v4-payload-refs";
 const HEADS: TableDefinition<&str, &[u8]> = TableDefinition::new("named_heads_v3");
 const PAYLOADS: TableDefinition<&str, &[u8]> = TableDefinition::new("immutable_payloads_v3");
 const MAX_RECORD: usize = 256 * 1024 * 1024;
@@ -201,12 +204,13 @@ impl Store {
             }
         };
         match schema {
-            Some(value) if value != SCHEMA && value != LEGACY_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
+            Some(value) if value != SCHEMA && value != PREVIOUS_SCHEMA && value != LEGACY_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
             Some(value) if value == SCHEMA => {},
             _ => {
                 let tx=db.begin_write().map_err(error)?;
                 { let mut table=tx.open_table(RECORDS).map_err(error)?; table.insert(SCHEMA_KEY,SCHEMA).map_err(error)?; }
                 {tx.open_table(HEADS).map_err(error)?;tx.open_table(PAYLOADS).map_err(error)?;}
+                payload_gc::initialize(&tx)?;
                 tx.commit().map_err(error)?;
             }
         }
@@ -350,6 +354,8 @@ impl Store {
                 let mut table = tx.open_table(RECORDS).map_err(error)?;
                 let mut heads=tx.open_table(HEADS).map_err(error)?;
                 let mut payloads=tx.open_table(PAYLOADS).map_err(error)?;
+                let gc_state=payload_gc::load(&tx)?;
+                let mut gc_counts=tx.open_table(payload_gc::COUNTS).map_err(error)?;
                 for witness in witnesses {
                     let name=witness.key.encode()?;
                     let actual=if let Some(head)=heads.get(name.as_str()).map_err(error)? {
@@ -363,12 +369,16 @@ impl Store {
                     if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {
                         return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));
                     }
+                    let old_identity=heads.get(key.as_str()).map_err(error)?.map(|head|immutable_records::decode_head(head.value()).map(|identity|identity.0)).transpose()?;
+                    let new_identity=if inline{None}else{value.as_ref().map(|value|immutable_records::hex(&value[..32]))};
+                    payload_gc::replace(&mut gc_counts,&gc_state,&key,old_identity.as_deref(),new_identity.as_deref())?;
                     match value {
                         Some(value) if inline => {
                             // Tiny named locators need one indexed row, not a
                             // named head and a separate content-addressed row.
                             let unchanged=table.get(key.as_str()).map_err(error)?.is_some_and(|old|old.value()==value.as_slice());
                             if !unchanged {table.insert(key.as_str(),value.as_slice()).map_err(error)?;}
+                            heads.remove(key.as_str()).map_err(error)?;
                         }
                         Some(value) => {
                             let name=immutable_records::hex(&value[..32]);
