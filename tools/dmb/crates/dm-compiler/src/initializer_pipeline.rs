@@ -452,9 +452,87 @@ pub(super) fn emit_initializer_groups_with_pool(
             }
         }
     }
-    if attach && std::env::var_os("DM_BUILD_TRACE").is_some() {
+    if std::env::var_os("DM_BUILD_TRACE").is_some() {
         eprintln!("DM_BUILD_TRACE dynamic initializer phases: {} groups ({} prepared hits, {} lowered), graph prefetch {:.3}s, source restore {:.3}s, parse {:.3}s, bindings {:.3}s, lowering/cache {:.3}s, linking/emission {:.3}s, total {:.3}s", generated.len(), prepared_hits, lowered_groups, graph_prefetch_time.as_secs_f64(), source_restore_time.as_secs_f64(), parse_time.as_secs_f64(), binding_time.as_secs_f64(), lowering_time.as_secs_f64(), linking_time.as_secs_f64(), phase_started.elapsed().as_secs_f64());
     }
+    Ok(generated)
+}
+
+#[derive(serde::Serialize,serde::Deserialize)]
+struct InitializerPhysicalRange {
+    version:u32, proof:String, physical:dm_output::wire_image::PhysicalRange, generated:Vec<u32>,
+}
+
+/// Generated procedures share the ordinary physical range composer. Attachments
+/// are applied after composing the executable range, so the immutable result
+/// contains only allocations; current class/world targets stay explicit inputs.
+pub(super) fn emit_initializer_composition(
+    dmb:&mut dm_output::wire_image::WireImageBuilder,
+    groups:Vec<(Option<u32>,Vec<PendingDynamic>)>,strings:&mut StringIndex,
+    classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    global_procs:&HashMap<String,u32>,project_bindings:&Arc<SharedLowerBindings>,
+    prepared_member_globals:&PreparedMemberGlobals,lowering_cache:&mut crate::lower_cache::ProcLoweringCache,
+    attach:bool,pool:Option<&mut procedure_pipeline::LoweringPool>,
+    mut session:Option<&mut canonical::CanonicalSession>,recipes:&[InitializerRecipe],context:Option<&str>,
+)->Result<Vec<u32>,String> {
+    use dm_output::assembly::AssemblyImage;
+    let started=std::time::Instant::now();
+    if groups.len()!=recipes.len(){return Err("initializer recipe inventory mismatch".into());}
+    let owners:Vec<_>=groups.iter().map(|(owner,_)|*owner).collect();
+    let mut targets=std::collections::BTreeSet::new();
+    if attach {for owner in &owners {
+        if !targets.insert(*owner){return Err(format!("duplicate initializer target {owner:?}"));}
+        let current=match owner {Some(id)=>dmb.class(*id as usize).map_err(|e|e.to_string())?.initializer_proc_id(),
+            None=>dmb.world().global_initializer_proc_id()};
+        if current!=0xffff{return Err(format!("initializer target {owner:?} already has a procedure"));}
+    }}
+    let cursor=dmb.range_cursor();
+    let proof=context.zip(strings.range_identity()).and_then(|(context,prefix)|
+        crate::content_hash::compact(b"dm-initializer-physical-range-v1",&(
+            context,cursor,prefix,attach,&groups,recipes,
+            globals.iter().collect::<BTreeMap<_,_>>(),global_procs.iter().collect::<BTreeMap<_,_>>(),
+        )).map(crate::content_hash::text));
+    let candidate=proof.as_ref().and_then(|proof|session.as_deref_mut()?.procedure_fragments.read_range::<InitializerPhysicalRange>(proof));
+    let candidate=candidate.filter(|row|row.version==1&&Some(&row.proof)==proof.as_ref()
+        &&row.physical.start()==cursor&&row.generated.len()==owners.len()
+        &&row.generated.windows(2).all(|p|p[0]<p[1])
+        &&row.generated.iter().all(|id|(*id as usize)>=cursor.procs&&(*id as usize)<row.physical.end().procs)
+        &&strings.validate_range_strings(&row.physical).is_ok());
+    let candidate=match candidate {Some(row)=>match dmb.append_range(&row.physical) {
+        Ok(())=>Some(row),
+        Err(error) if dmb.range_cursor()==cursor=>{
+            // Source preflight may reject an optional stale/corrupt range.
+            // Derive only while the logical allocation is still untouched.
+            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer range rejected: {error}");}
+            None
+        },
+        Err(error)=>return Err(format!("initializer range composition: {error}")),
+    },None=>None};
+    let reused=candidate.is_some();
+    let generated=if let Some(row)=candidate {
+        strings.replay_range_strings(&row.physical)?;
+        if let Some(session)=session.as_deref_mut(){session.emission_stats.generated_prepared_reused+=row.generated.len();
+            session.active_keys.extend(recipes.iter().map(|recipe|recipe.key.clone()));}
+        row.generated
+    } else {
+        let generated=emit_initializer_groups_with_pool(dmb,groups,strings,classes,resources,globals,
+            global_procs,project_bindings,prepared_member_globals,lowering_cache,false,pool,
+            session.as_deref_mut(),Some(recipes))?;
+        if let (Some(proof),Some(session))=(proof,session.as_deref_mut()) {
+            if strings.range_identity().is_some(){match dmb.export_range(cursor) {
+                Ok(physical)=>{let barrier=physical.publication_barrier();
+                    let row=InitializerPhysicalRange {version:1,proof:proof.clone(),physical,generated:generated.clone()};
+                    session.procedure_fragments.retain_range_with_barrier(proof,&row,barrier);session.procedure_fragments.flush();},
+                Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer range capture unavailable: {error}");},
+            }}
+        }
+        generated
+    };
+    if attach {for (owner,id) in owners.into_iter().zip(&generated) {
+        match owner {Some(owner)=>dmb.class_mut(owner as usize).map_err(|e|e.to_string())?.lists_and_procs[2]=*id,
+            None=>dmb.world_mut().ids[4]=*id};
+    }}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer physical composition: attach={attach} reused={reused} procedures={} seconds={:.3}",generated.len(),started.elapsed().as_secs_f64());}
     Ok(generated)
 }
 

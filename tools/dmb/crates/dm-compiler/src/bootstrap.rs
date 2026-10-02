@@ -1911,9 +1911,10 @@ fn persist_procedure_range(
             fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();return;
         }
     };
+    let barrier=physical.publication_barrier();
     let row=procedure_fragments::ProcedureRange {version:2,proof:proof.clone(),physical,
         emitted:emitted[capture.emitted_start..].iter().map(|row|row.proc_index).collect()};
-    fragments.retain_range(proof,&row);
+    fragments.retain_range_with_barrier(proof,&row,barrier);
     fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();
 }
 /// Recompose a cached authored node using only its explicit output dependencies.
@@ -2150,10 +2151,14 @@ fn replay_procedure_fragment<I:AssemblyImage>(
 
 /// Exact inputs of the five invocation-private binding_fact branches. Shared
 /// namespaces hash once; immutable owner frames hash once while resident.
+fn observed_private_kinds(memo:&crate::ProcedureMemo)->[bool;5] {
+    let mut mask=[false;5];for read in &memo.dependencies{if let Some(kind)=crate::project_graph::private_fact_kind(&read.fact){mask[kind]=true;}}mask
+}
 struct PrivateScopeHasher {
     shared:[Option<[u8;32]>;5],
     shared_model:Arc<SharedLowerBindings>,
     owner_bytes:usize,
+    calls:usize,hashed_kinds:usize,seconds:f64,
     owners:Vec<(Arc<dm_codegen_byond::OwnerLowerBindings>,[Option<[u8;32]>;2])>,
 }
 impl PrivateScopeHasher {
@@ -2166,32 +2171,35 @@ impl PrivateScopeHasher {
             crate::content_hash::compact(b"private-proc-shared-v1",&shared.global_procs),
             crate::content_hash::compact(b"private-fieldtype-shared-v1",&field_types),
             crate::content_hash::compact(b"private-globaltype-shared-v1",&global_types),
-        ],shared_model:Arc::clone(shared),owner_bytes:0,owners:Vec::new()}
+        ],shared_model:Arc::clone(shared),owner_bytes:0,calls:0,hashed_kinds:0,seconds:0.0,owners:Vec::new()}
     }
-    fn scopes(&mut self,bindings:&LowerBindings)->[Option<[u8;32]>;5] {
+    fn scopes(&mut self,bindings:&LowerBindings,mask:[bool;5])->[Option<[u8;32]>;5] {
+        if !mask.iter().any(|needed|*needed){return [None;5];}
+        let started=std::time::Instant::now();self.calls+=1;self.hashed_kinds+=mask.iter().filter(|needed|**needed).count();
         let Some(shared)=&bindings.shared else{return [None;5];};
-        if !Arc::ptr_eq(shared,&self.shared_model){return Self::new(shared).scopes(bindings);}
-        let owner=if let Some(owner)=&bindings.owner {
-            if let Some((_,roots))=self.owners.iter().find(|(saved,_)|Arc::ptr_eq(saved,owner)){*roots}
-            else {
-                let roots=[crate::content_hash::compact(b"private-owner-fields-v1",&owner.fields),
-                    crate::content_hash::compact(b"private-owner-types-v1",&owner.field_types)];
-                let bytes=owner.fields.iter().map(|name|name.len()+64).sum::<usize>()
-                    +owner.field_types.iter().map(|(name,value)|name.len()+value.len()+128).sum::<usize>();
+        if !Arc::ptr_eq(shared,&self.shared_model){return Self::new(shared).scopes(bindings,mask);}
+        let owner=if mask[0]||mask[3] {if let Some(owner)=&bindings.owner {
+            if let Some((_,roots))=self.owners.iter_mut().find(|(saved,_)|Arc::ptr_eq(saved,owner)) {
+                if mask[0]&&roots[0].is_none(){roots[0]=crate::content_hash::compact(b"private-owner-fields-v1",&owner.fields);}
+                if mask[3]&&roots[1].is_none(){roots[1]=crate::content_hash::compact(b"private-owner-types-v1",&owner.field_types);}*roots
+            } else {
+                let roots=[if mask[0]{crate::content_hash::compact(b"private-owner-fields-v1",&owner.fields)}else{None},
+                    if mask[3]{crate::content_hash::compact(b"private-owner-types-v1",&owner.field_types)}else{None}];
+                let bytes=owner.fields.iter().map(|name|name.len()+64).sum::<usize>()+owner.field_types.iter().map(|(name,value)|name.len()+value.len()+128).sum::<usize>();
                 if self.owners.len()>=64||self.owner_bytes.saturating_add(bytes)>4*1024*1024{self.owners.clear();self.owner_bytes=0;}
                 if bytes<=4*1024*1024{self.owner_bytes+=bytes;self.owners.push((Arc::clone(owner),roots));}roots
             }
-        } else {[crate::content_hash::compact(b"private-owner-fields-v1",&Option::<u8>::None),
-            crate::content_hash::compact(b"private-owner-types-v1",&Option::<u8>::None)]};
-        let field_types:BTreeMap<_,_>=bindings.field_types.iter().collect();
-        let global_types:BTreeMap<_,_>=bindings.global_types.iter().collect();
-        [
-            self.shared[0].zip(owner[0]).and_then(|roots|crate::content_hash::compact(b"private-field-scope-v1",&(roots,&bindings.fields,&bindings.hidden_owner_fields))),
-            self.shared[1].and_then(|root|crate::content_hash::compact(b"private-global-scope-v1",&(root,&bindings.globals))),
-            self.shared[2].and_then(|root|crate::content_hash::compact(b"private-proc-scope-v1",&(root,&bindings.global_procs))),
-            self.shared[3].zip(owner[1]).and_then(|roots|crate::content_hash::compact(b"private-fieldtype-scope-v1",&(roots,&field_types))),
-            self.shared[4].and_then(|root|crate::content_hash::compact(b"private-globaltype-scope-v1",&(root,&global_types))),
-        ]
+        } else {[if mask[0]{crate::content_hash::compact(b"private-owner-fields-v1",&Option::<u8>::None)}else{None},
+            if mask[3]{crate::content_hash::compact(b"private-owner-types-v1",&Option::<u8>::None)}else{None}]}}else{[None;2]};
+        let field_types:BTreeMap<_,_>=if mask[3]{bindings.field_types.iter().collect()}else{BTreeMap::new()};
+        let global_types:BTreeMap<_,_>=if mask[4]{bindings.global_types.iter().collect()}else{BTreeMap::new()};
+        let result=[
+            self.shared[0].filter(|_|mask[0]).zip(owner[0]).and_then(|roots|crate::content_hash::compact(b"private-field-scope-v1",&(roots,&bindings.fields,&bindings.hidden_owner_fields))),
+            self.shared[1].filter(|_|mask[1]).and_then(|root|crate::content_hash::compact(b"private-global-scope-v1",&(root,&bindings.globals))),
+            self.shared[2].filter(|_|mask[2]).and_then(|root|crate::content_hash::compact(b"private-proc-scope-v1",&(root,&bindings.global_procs))),
+            self.shared[3].filter(|_|mask[3]).zip(owner[1]).and_then(|roots|crate::content_hash::compact(b"private-fieldtype-scope-v1",&(roots,&field_types))),
+            self.shared[4].filter(|_|mask[4]).and_then(|root|crate::content_hash::compact(b"private-globaltype-scope-v1",&(root,&global_types))),
+        ];self.seconds+=started.elapsed().as_secs_f64();result
     }
 }
 
@@ -3817,7 +3825,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
     }
     trace("type defaults start");
-    let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();
+    let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();
     let mut owner_plan_time=std::time::Duration::ZERO;
     let mut default_plan_time=std::time::Duration::ZERO;
     let mut default_wire_time=std::time::Duration::ZERO;
@@ -3865,6 +3873,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     trace(&format!("type default stages: ownerplans={:.3}s semanticplans={:.3}s operation_prefetch={:.3}s wire={:.3}s",owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64()));
     if std::env::var_os("DM_BUILD_TRACE").is_some(){let(hits,misses)=declaration_operations::stats();eprintln!("DM_BUILD_TRACE typed declaration operations: reused={} derived={}",hits.saturating_sub(operation_stats_before.0),misses.saturating_sub(operation_stats_before.1));}
     let owner_stats=declaration_objects::stats();trace(&format!("declaration owner objects: reused={} derived={}",owner_stats.0.saturating_sub(owner_object_stats_before.0),owner_stats.1.saturating_sub(owner_object_stats_before.1)));
+    let header_stats=declaration_objects::header_stats();trace(&format!("declaration owner headers: reused={} missed={} recorded={}",header_stats.0.saturating_sub(owner_header_stats_before.0),header_stats.1.saturating_sub(owner_header_stats_before.1),header_stats.2.saturating_sub(owner_header_stats_before.2)));
     trace("type defaults complete");
     let source_handles:HashMap<usize,usize>=source_types.iter().enumerate().map(|(index,item)|(*item as *const Item as usize,index)).collect();
     let type_order=type_items.iter().map(|item|source_handles[&(*item as *const Item as usize)]).collect::<Vec<_>>();
@@ -4512,12 +4521,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     session.procedure_fragments.stats = Default::default();
     session.procedure_fragments.set_workers(workers);
     let mut occurrences = HashMap::<String, u32>::new();
-    let procedure_keys: Vec<_> = invocations.summaries().iter().map(|plan| {
-        let occurrence = occurrences.entry(plan.path.clone()).or_default();
-        let key = crate::ProcKey { path: plan.path.clone(), occurrence: *occurrence };
-        *occurrence += 1;
-        key
-    }).collect();
+    let mut procedure_keys=Vec::with_capacity(invocations.len());
+    for index in 0..invocations.len(){let plan=invocations.summary(index).map_err(|error|error.to_string())?;
+        let occurrence=occurrences.entry(plan.path.clone()).or_default();procedure_keys.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence+=1;
+    }
     session.graph.begin_private_scopes();
     let context_started=std::time::Instant::now();
     let context_reused=binding_context.as_ref().is_some_and(|proof|session.graph.accept_context(proof,&procedure_keys).unwrap_or(false));
@@ -4545,6 +4552,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             initializer_globals, session.graph.observed_facts()));
     let mut private_scope_hasher=PrivateScopeHasher::new(&shared_bindings);
     let mut resolved_scopes:[Option<[u8;32]>;5]=[None;5];
+    let mut resolved_scope_ready=[false;5];
     let mut resolve_scoped = |key: &crate::ProcKey, fact: &dm_codegen_byond::BindingFact, expected:Option<[u8;32]>| {
         if fact.is_shared() {
             return (Some(shared_fact_values.entry(fact.clone())
@@ -4579,10 +4587,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             if let Some(owner) = owner {if let Err(error)=fact_frames.populate(owner, &dmb, &shared_bindings, &mut bindings) {
                 fact_resolve_error=Some(error);return (Some(dm_codegen_byond::FactValue::Absent),None);
             }}
-            resolved_scopes=private_scope_hasher.scopes(&bindings);
+            resolved_scopes=[None;5];resolved_scope_ready=[false;5];
             resolved_frame = Some((key.clone(), bindings));
         }
         let kind=crate::project_graph::private_fact_kind(fact);
+        if let Some(kind)=kind {if !resolved_scope_ready[kind]{let mut mask=[false;5];mask[kind]=true;
+            resolved_scopes[kind]=private_scope_hasher.scopes(&resolved_frame.as_ref().unwrap().1,mask)[kind];resolved_scope_ready[kind]=true;}}
         let scope=kind.and_then(|kind|resolved_scopes[kind]);
         if expected.is_some()&&scope==expected {(None,scope)}
         else {(Some(resolved_frame.as_ref().unwrap().1.binding_fact(fact)),scope)}
@@ -4593,7 +4603,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if reusable && !context_reused && (!declarations_current || context_pending) {
         trace("procedure header preparation start");
         let mut graph_keys = procedure_keys.clone();
-        for (index, plan) in invocations.summaries().iter().enumerate() {
+        for index in 0..invocations.len() {let plan=invocations.summary(index).map_err(|error|error.to_string())?;
             for parameter in &plan.argument_sources {
                 {
                     graph_keys.push(crate::ProcKey { path: format!("@argument|{}|{parameter}", procedure_keys[index].path),
@@ -4631,9 +4641,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // independent of whether a preceding proc replays singly or lowers in a batch.
     let mut range_boundaries=Vec::new();let mut at=0usize;
     while at<procedure_count {
-        if !invocations.summaries()[at].argument_sources.is_empty() {at+=1;continue;}
+        if !invocations.summary(at).map_err(|error|error.to_string())?.argument_sources.is_empty() {at+=1;continue;}
         let start=at;
-        while at<procedure_count&&at-start<1024&&invocations.summaries()[at].argument_sources.is_empty() {at+=1;}
+        while at<procedure_count&&at-start<1024&&invocations.summary(at).map_err(|error|error.to_string())?.argument_sources.is_empty() {at+=1;}
         if at-start>=8 {range_boundaries.push((start,at));}
     }
 
@@ -4696,7 +4706,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 let body_digest=frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span)).map(str::to_owned)
                                     .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
                                     .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
-                                descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations.summaries()[index].frame_digest.clone()});
+                                descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations.summary(index).map_err(|error|error.to_string())?.frame_digest.clone()});
                             }
                             let spans:Vec<_>=(start..end).map(|index|(range_headers[index],parser_spans[index])).collect();
                             let debug_started=std::time::Instant::now();
@@ -4739,7 +4749,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     strings.replay_range_strings(&saved.physical)?;
                                     for (index,proc_index) in (start..end).zip(saved.emitted) {
                                         session.active_keys.insert(procedure_keys[index].clone());
-                                        emitted.push(PhysicalEmittedProc {path:invocations.summaries()[index].path.clone(),proc_index});
+                                        emitted.push(PhysicalEmittedProc {path:invocations.summary(index).map_err(|error|error.to_string())?.path.clone(),proc_index});
                                         pending.next();
                                     }
                                     session.procedure_fragments.stats.ranges_reused+=1;
@@ -4780,7 +4790,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         // opening the shared store once for every procedure.
                         let mut keys = procedure_keys[ordinal..prefetched_until].to_vec();
                         for index in ordinal..prefetched_until {
-                            for parameter in &invocations.summaries()[index].argument_sources {
+                            for parameter in &invocations.summary(index).map_err(|error|error.to_string())?.argument_sources {
                                 {
                                     keys.push(crate::ProcKey {
                                         path: format!("@argument|{}|{parameter}", procedure_keys[index].path),
@@ -4811,7 +4821,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let digest = frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(span)).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(span.start,span.end))).cloned())
                             .map(Ok).unwrap_or_else(|| source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
-                        let descriptor = crate::ProcDescriptor { body_digest:digest.clone(), frame_digest:invocations.summaries()[index].frame_digest.clone() };
+                        let descriptor = crate::ProcDescriptor { body_digest:digest.clone(), frame_digest:invocations.summary(index).map_err(|error|error.to_string())?.frame_digest.clone() };
                         if !reusable || session.graph.probe_validity(&procedure_keys[index],&descriptor).is_none() {
                             parse_keys.push(digest);
                         }
@@ -4944,7 +4954,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         if result.compiled.is_err() { continue; }
                     }
                     let bindings = result.bindings;
-                    if result.compiled.is_ok()&&bindings.shared.is_some(){session.graph.capture_private_scopes(&key,captured_scope_hasher.scopes(&bindings));}
+                    if result.compiled.is_ok()&&bindings.shared.is_some(){if let Some(memo)=&result.memo {
+                        session.graph.capture_private_scopes(&key,captured_scope_hasher.scopes(&bindings,observed_private_kinds(memo)));}}
                     let simple = result
                         .compiled
                         .map_err(|errors| errors.iter().map(|error| {
@@ -5105,7 +5116,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 let source = format!("/proc/__argument_source()\n    return {expression}\n");
                                 let helper_key = crate::ProcKey { path: format!("@argument|{}|{index}", key.path), occurrence: key.occurrence };
                                 session.active_keys.insert(helper_key.clone());
-                                session.graph.capture_private_scopes(&helper_key,captured_scope_hasher.scopes(&source_bindings));
                                 let mut frame_identity = source_bindings.clone();
                                 frame_identity.shared = None; frame_identity.owner = None;
                                 let helper_descriptor = crate::ProcDescriptor {
@@ -5137,6 +5147,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             if reusable {
                                 if let Some(memo) = result.memo {
                                     let (helper_key, helper_descriptor) = helper_descriptors.remove(&result.ordinal).unwrap();
+                                    session.graph.capture_private_scopes(&helper_key,captured_scope_hasher.scopes(&result.bindings,observed_private_kinds(&memo)));
                                     session.graph.install_prepared(helper_key, helper_descriptor, Arc::clone(&envelope), memo.dependencies.clone().into(), None);
                                 }
                             }
@@ -5332,7 +5343,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 session.procedure_fragments.stats.encode_seconds, session.procedure_fragments.stats.flush_seconds,
                 session.procedure_fragments.stats.write_batches));
             trace("procedure lowering complete; dynamic initializers start");
-            initializer_pipeline::emit_initializer_groups_with_pool(
+            initializer_pipeline::emit_initializer_composition(
                 &mut dmb,
                 initializer_pipeline::group_assignments(pending_dynamic),
                 &mut strings,
@@ -5346,7 +5357,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 true,
                 Some(pool),
                 reusable.then_some(&mut *session),
-                Some(&state.initializers),
+                &state.initializers,
+                range_link_context.as_deref(),
             )?;
             trace("primary dynamic initializers complete; modified initializers start");
             // Keep modified-instance groups distinct even when their base owner
@@ -5360,10 +5372,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 }).collect();
                 (Some(owner),pending)
             }).collect();
-            let ids=initializer_pipeline::emit_initializer_groups_with_pool(
+            let ids=initializer_pipeline::emit_initializer_composition(
                 &mut dmb,groups,&mut strings,&class_paths,&resource_ids,&initializer_globals,
                 &global_proc_ids,&shared_bindings,&prepared_member_globals,lowering_cache,false,
-                Some(pool),reusable.then_some(&mut *session),Some(&state.modified_initializers))?;
+                Some(pool),reusable.then_some(&mut *session),&state.modified_initializers,range_link_context.as_deref())?;
             for (declaration,id) in modified.declarations.iter().filter(|declaration|!declaration.children.is_empty()).zip(ids) {
                 let instance=strings.4[declaration.header.trim()] as usize;
                 dmb.instances_mut()[instance].initializer=id;
@@ -5373,6 +5385,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         },
     );
     lowering_cache.merge_stats(worker_stats);
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE private scope producers: captured_calls={} captured_kinds={} captured_seconds={:.3} resolver_calls={} resolver_kinds={} resolver_seconds={:.3}",
+        captured_scope_hasher.calls,captured_scope_hasher.hashed_kinds,captured_scope_hasher.seconds,private_scope_hasher.calls,private_scope_hasher.hashed_kinds,private_scope_hasher.seconds);}
     trace("worker finalization complete; semantic cache publication start");
     if reusable {
         session.graph.retain_keys(&session.active_keys);

@@ -277,6 +277,7 @@ pub(super) struct FragmentStats {
     pub decode_seconds: f64,
     pub encode_seconds: f64,
     pub flush_seconds: f64,
+    pub dependency_flush_seconds:f64,
     pub write_batches: usize,
 }
 struct Resident { fragment: Arc<OutputFragment>, charge: usize, used: u64, admitted: bool, revision: u64 }
@@ -288,6 +289,7 @@ pub(super) struct ProcedureFragments {
     recency: VecDeque<(String, u64)>,
     pending: Vec<dm_store::Change>,
     pending_bytes: usize,
+    pending_range_barriers:Vec<dm_output::wire_image::CodePublicationBarrier>,
     pending_metadata:Vec<PendingMetadata>,
     pending_metadata_bytes:usize,
     pages:String,
@@ -326,6 +328,8 @@ impl ProcedureFragments {
     pub fn resident_bytes(&self) -> usize {
         self.resident_bytes + self.pending_bytes + self.pending_metadata_bytes + self.recency.capacity() * 96 + self.metadata_bytes
             +self.code_store.as_ref().map_or(0,|store|store.resident_bytes())
+            +self.pending_range_barriers.capacity()*std::mem::size_of::<dm_output::wire_image::CodePublicationBarrier>()
+            +self.pending_range_barriers.iter().filter(|barrier|self.code_store.as_ref().is_none_or(|store|Arc::as_ptr(store) as usize!=barrier.identity())).map(|barrier|barrier.resident_bytes()).sum::<usize>()
             +self.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.packed_pending.capacity()*64
     }
     pub fn decoded_bytes(&self)->usize {self.resident_bytes}
@@ -388,7 +392,7 @@ impl ProcedureFragments {
         let row=rmp_serde::from_slice(&raw).ok();
         self.stats.decode_seconds+=started.elapsed().as_secs_f64();row
     }
-    pub fn retain_range<T:serde::Serialize>(&mut self,proof:String,value:&T) {
+    pub fn retain_range_with_barrier<T:serde::Serialize>(&mut self,proof:String,value:&T,barrier:Option<dm_output::wire_image::CodePublicationBarrier>) {
         if proof.len()!=64||!proof.bytes().all(|byte|byte.is_ascii_hexdigit()) {return;}
         let started=std::time::Instant::now();
         let mut writer=RangeWriter(Vec::new());
@@ -396,6 +400,13 @@ impl ProcedureFragments {
         let raw=writer.0;
         let mut bytes=b"DMORNG02".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&raw));
         if bytes.len()>8*1024*1024 {return;}
+        if let Some(barrier)=barrier {
+            if !self.pending_range_barriers.iter().any(|old|old.identity()==barrier.identity()) {
+                if self.pending_range_barriers.len()>=8 {self.flush();}
+                if self.pending_range_barriers.len()>=8 {return;}
+                self.pending_range_barriers.push(barrier);
+            }
+        }
         self.stats.encode_seconds+=started.elapsed().as_secs_f64();
         self.pending_bytes+=bytes.len();self.pending.push(dm_store::Change::Put(dm_store::Key::new(&self.ranges,proof),bytes));
         if self.pending_bytes.saturating_add(self.pending_metadata_bytes)>=8*1024*1024 {self.flush();}
@@ -812,10 +823,19 @@ impl ProcedureFragments {
     }
     pub fn flush(&mut self) {
         self.seal_metadata_page();
+        // A range can come from another typed assembly store. Register the
+        // actual source barrier, never assume the local store owns its leaves.
+        let dependency_started=std::time::Instant::now();
+        let dependencies_ok=self.pending_range_barriers.iter().all(|barrier|barrier.commit().is_ok());
+        self.stats.dependency_flush_seconds+=dependency_started.elapsed().as_secs_f64();
+        if !dependencies_ok {
+            if self.pending_bytes>=16*1024*1024 {self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;self.pending_range_barriers.clear();}return;
+        }
         // Never publish a recipe that points at an uncommitted code leaf.
         if let Some(store)=&self.code_store {if store.flush().is_err() {
             if self.pending_bytes>=16*1024*1024 {self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;}return;
         }}
+        self.pending_range_barriers.clear();
         if self.pending.is_empty()&&self.packed_pending.is_empty() { return; }
         if let Some(store) = &self.store {
             let started = std::time::Instant::now();

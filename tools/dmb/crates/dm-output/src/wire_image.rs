@@ -26,6 +26,15 @@ struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize,indices:HashMap<Str
 #[derive(Default,Clone,Copy)]
 pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64}
 pub struct CodeObjectStore {root:PathBuf,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:Mutex<ReadWindow>,pending:Mutex<PendingWrites>,lookahead:Mutex<Vec<VerifiedCodeHandle>>}
+/// Pending addressed dependencies must commit before publishing any locator
+/// which references them. The same store is shared across a bounded build phase.
+#[derive(Clone)]
+pub struct CodePublicationBarrier {store:Arc<CodeObjectStore>}
+impl CodePublicationBarrier {
+    pub fn identity(&self)->usize {Arc::as_ptr(&self.store) as usize}
+    pub fn commit(&self)->io::Result<()> {self.store.flush()}
+    pub fn resident_bytes(&self)->usize {self.store.resident_bytes()}
+}
 impl CodeObjectStore {
     pub fn open(root:&Path)->io::Result<Arc<Self>> {Ok(Arc::new(Self {
         root:root.to_owned(),io_stats:Mutex::new(CodeIoStats::default()),store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,window:Mutex::new(ReadWindow::default()),pending:Mutex::new(PendingWrites::default()),lookahead:Mutex::new(Vec::new())}))}
@@ -290,8 +299,8 @@ fn list_identity(words:&[u32])->[u8;32] {let mut hash=Sha256::new();hash.update(
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq)]
 pub struct PhysicalRangeCursor {pub mutations:usize,pub header_flags:u32,pub classes:usize,pub procs:usize,pub variables:usize,pub lists:usize,pub strings:usize,pub references:usize,pub instances:usize}
 #[derive(Serialize,Deserialize)]
-pub struct PhysicalRange {attachments:Vec<OwnerAttachment>,patches:Vec<OwnerListPatch>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,strings:Vec<byond_dmb::dmb::DmString>,references:Vec<u32>,instances:Vec<byond_dmb::dmb::Instance>}
-impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn start(&self)->PhysicalRangeCursor {self.start}}
+pub struct PhysicalRange {attachments:Vec<OwnerAttachment>,patches:Vec<OwnerListPatch>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,strings:Vec<byond_dmb::dmb::DmString>,references:Vec<u32>,instances:Vec<byond_dmb::dmb::Instance>,#[serde(skip)] publication:Option<CodePublicationBarrier>}
+impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}}
 pub struct WireImage {metadata:Dmb,lists:ListObjectTable,classes:crate::typed_table::TypedTable<Class>,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
 /// Exact live suffix of an immutable declaration prefix. The guard checks
 /// every other physical input; matching dense lengths alone is insufficient.
@@ -347,7 +356,8 @@ impl WireImageBuilder {
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
         for row in &self.lists.rows[start.lists..] {lists.push(match row {ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),ListObject::Resident(words)=>match &self.lists.store {Some(store)=>SnapshotList::Addressed(store.stage_words(words,width)?),None=>SnapshotList::Resident(words.clone())}});}
         let list_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
-        if let Some(store)=&self.lists.store {store.flush()?;}
+        // The range's consumer batches dependency commits before publishing
+        // locators. Do not force one code-leaf transaction per source window.
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             #[derive(Default)]struct Totals {ranges:usize,attachment:f64,typed:f64,lists:f64,flush:f64,pages:usize,objects:usize}
             static TOTALS:std::sync::OnceLock<Mutex<Totals>>=std::sync::OnceLock::new();
@@ -355,7 +365,7 @@ impl WireImageBuilder {
             totals.ranges+=1;totals.attachment+=attachment_seconds;totals.typed+=typed_seconds;totals.lists+=list_seconds;totals.flush+=phase.elapsed().as_secs_f64();totals.pages+=procs.len()+variables.len();totals.objects+=lists.len();
             eprintln!("DM_BUILD_TRACE physical range export totals: ranges={} attachment_seconds={:.3} typed_seconds={:.3} list_seconds={:.3} flush_seconds={:.3} page_slices={} list_objects={}",totals.ranges,totals.attachment,totals.typed,totals.lists,totals.flush,totals.pages,totals.objects);
         }
-        Ok(PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec()})
+        Ok(PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec(),publication:self.lists.store.as_ref().map(|store|CodePublicationBarrier {store:store.clone()})})
     }
     pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {
         if self.range_cursor()!=range.start {return Err(invalid("physical range allocation mismatch"));}
@@ -588,6 +598,7 @@ impl WireImage {
 }
 
 impl WireRecordSource for WireImageBuilder {
+ fn class_range_identity(&self,start:usize,end:usize)->io::Result<Option<String>> {self.classes.range_identity(start,end).map(Some)}
  fn class_count(&self)->usize {self.classes.len()} fn class_row(&self,index:usize)->io::Result<Class> {self.classes.get(index)} fn class_rows(&self,start:usize,end:usize)->io::Result<Vec<Class>> {self.classes.range(start,end)}
  fn proc_count(&self)->usize {self.procs.len()} fn proc_row(&self,index:usize)->io::Result<Proc> {self.procs.get(index)}
  fn variable_count(&self)->usize {self.variables.len()} fn variable_row(&self,index:usize)->io::Result<Variable> {self.variables.get(index)}
@@ -595,6 +606,7 @@ impl WireRecordSource for WireImageBuilder {
  fn variable_rows(&self,start:usize,end:usize)->io::Result<Vec<Variable>> {self.variables.range(start,end)}
 }
 impl WireRecordSource for WireImage {
+ fn class_range_identity(&self,start:usize,end:usize)->io::Result<Option<String>> {self.classes.range_identity(start,end).map(Some)}
  fn class_count(&self)->usize {self.classes.len()} fn class_row(&self,index:usize)->io::Result<Class> {self.classes.get(index)} fn class_rows(&self,start:usize,end:usize)->io::Result<Vec<Class>> {self.classes.range(start,end)}
  fn proc_count(&self)->usize {self.procs.len()} fn proc_row(&self,index:usize)->io::Result<Proc> {self.procs.get(index)}
  fn variable_count(&self)->usize {self.variables.len()} fn variable_row(&self,index:usize)->io::Result<Variable> {self.variables.get(index)}

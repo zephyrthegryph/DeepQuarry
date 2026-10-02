@@ -5,7 +5,9 @@ use super::declaration_operations;
 use dm_syntax::Item;
 use std::sync::atomic::{AtomicUsize,Ordering};
 static REUSED:AtomicUsize=AtomicUsize::new(0);static DERIVED:AtomicUsize=AtomicUsize::new(0);
+static HEADER_REUSED:AtomicUsize=AtomicUsize::new(0);static HEADER_MISSED:AtomicUsize=AtomicUsize::new(0);static HEADER_RECORDED:AtomicUsize=AtomicUsize::new(0);
 pub(super) fn stats()->(usize,usize) {(REUSED.load(Ordering::Relaxed),DERIVED.load(Ordering::Relaxed))}
+pub(super) fn header_stats()->(usize,usize,usize){(HEADER_REUSED.load(Ordering::Relaxed),HEADER_MISSED.load(Ordering::Relaxed),HEADER_RECORDED.load(Ordering::Relaxed))}
 struct OwnerObject {key:String,expected:Vec<String>,keys_by_child:Vec<Option<String>>,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
 thread_local! {static ACTIVE:RefCell<Option<Arc<OwnerObject>>>=const {RefCell::new(None)};}
 pub(super) struct OwnerScope(Option<Arc<OwnerObject>>);
@@ -46,12 +48,12 @@ pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly:
 }
 pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>)->Result<bool,String> {
  use byond_dmb::dmb::ClassReferenceTable as Table;
- let Some(recipe)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.header.borrow().clone()))else{return Ok(false);};
+ let Some(recipe)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.header.borrow().clone()))else{HEADER_MISSED.fetch_add(1,Ordering::Relaxed);return Ok(false);};
  let current=image.class(class as usize).map_err(|error|error.to_string())?;
  let resolve=|table:Table,name:&[u8]|match table {Table::String=>Some(0),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
- if recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,resolve).is_none(){return Ok(false);}
+ if recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,resolve).is_none(){HEADER_MISSED.fetch_add(1,Ordering::Relaxed);return Ok(false);}
  let Some(row)=recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,|table,name|match table {Table::String=>Some(strings.intern_bytes(image,name)),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None})else{return Err("preflighted class recipe rejected".into());};
- image.replace_class(class as usize,row).map_err(|error|error.to_string())?;Ok(true)
+ image.replace_class(class as usize,row).map_err(|error|error.to_string())?;HEADER_REUSED.fetch_add(1,Ordering::Relaxed);Ok(true)
 }
 pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::dmb::Class,image:&impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>)->Result<(),String> {
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};use dm_output::{class_recipe::{ClassOperand,SymbolicClassRecipe},object_directory::{OwnedReference,OwnedTable}};
@@ -65,7 +67,7 @@ pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::
   _=>return Ok(()),
  }};operands.push(operand);}
  let recipe=SymbolicClassRecipe::capture(&input.key,&input.identity,row,operands).map_err(|error|error.to_string())?;
- ACTIVE.with(|active|{if let Some(object)=active.borrow().as_ref(){*object.header.borrow_mut()=Some(Arc::new(recipe));object.header_dirty.set(true);}});Ok(())
+ ACTIVE.with(|active|{if let Some(object)=active.borrow().as_ref(){*object.header.borrow_mut()=Some(Arc::new(recipe));object.header_dirty.set(true);}});HEADER_RECORDED.fetch_add(1,Ordering::Relaxed);Ok(())
 }
 
 pub(super) fn replay_members(item:&Item,plan:&super::default_plans::OwnerDeclarationPlan,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&std::collections::HashMap<String,u32>,metadata:&mut crate::bootstrap::TypeMetadataState,pending:&mut Vec<crate::bootstrap::PendingDynamic>)->Result<bool,String> {

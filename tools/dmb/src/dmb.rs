@@ -670,6 +670,7 @@ pub trait WireRecordSource {
     fn class_count(&self)->usize;
     fn class_row(&self,index:usize)->io::Result<Class>;
     fn class_rows(&self,start:usize,end:usize)->io::Result<Vec<Class>> {if start>end||end>self.class_count()||end-start>1024 {return Err(invalid("class row window exceeds bound"));}(start..end).map(|index|self.class_row(index)).collect()}
+    fn class_range_identity(&self,_start:usize,_end:usize)->io::Result<Option<String>> {Ok(None)}
 
     fn proc_count(&self)->usize;
     fn proc_row(&self,index:usize)->io::Result<Proc>;
@@ -824,6 +825,7 @@ impl DmbWireCache {
 pub struct ReferenceValidationCache {
     procedures: HashMap<usize, ProcedureReferenceProof>,
     classes: HashMap<usize, ClassReferenceProof>,
+    class_windows: HashMap<(usize,usize),ClassWindowProof>,
     other: HashMap<WireRecord, [usize; 7]>,
     bytes: usize,
 }
@@ -832,6 +834,8 @@ struct ClassReferenceProof {
     lists: Vec<(u32, ClassListProof)>,
     bounds: [usize; 6],
 }
+struct ClassWindowProof {identity:String,lists:Vec<(u32,ListReferenceIdentity)>,bounds:[usize;6]}
+impl ClassWindowProof {fn charge(&self)->usize {std::mem::size_of::<Self>()+96+self.identity.capacity()+self.lists.capacity()*std::mem::size_of::<(u32,ListReferenceIdentity)>()+self.lists.iter().map(|(_,identity)|identity.digest.capacity()).sum::<usize>()}}
 enum ClassListProof {Words(Vec<u32>),Identity(ListReferenceIdentity)}
 impl ClassReferenceProof {
     fn charge(&self) -> usize {
@@ -858,7 +862,12 @@ impl ReferenceValidationCache {
         self.other.insert(record, bounds);
     }
     pub fn resident_bytes(&self) -> usize { self.bytes }
-    pub fn clear(&mut self) { self.procedures.clear(); self.classes.clear(); self.other.clear(); self.bytes = 0; }
+    pub fn clear(&mut self) { self.procedures.clear(); self.classes.clear();self.class_windows.clear(); self.other.clear(); self.bytes = 0; }
+    fn remember_class_window(&mut self,start:usize,end:usize,proof:ClassWindowProof) {
+        for index in start..end {if let Some(old)=self.classes.remove(&index){self.bytes=self.bytes.saturating_sub(old.charge());}}
+        if let Some(old)=self.class_windows.remove(&(start,end)){self.bytes=self.bytes.saturating_sub(old.charge());}
+        let charge=proof.charge();if self.bytes.saturating_add(charge)>32*1024*1024{return;}self.bytes+=charge;self.class_windows.insert((start,end),proof);
+    }
     fn remember_class_rows(&mut self, index: usize, record: &Class, lists:Vec<(u32,ClassListProof)>, bounds: [usize; 6]) {
         if let Some(old) = self.classes.remove(&index) { self.bytes = self.bytes.saturating_sub(old.charge()); }
         let proof = ClassReferenceProof { record: record.clone(), lists, bounds };
@@ -1662,9 +1671,11 @@ impl Dmb {
     pub fn validate_references_incremental(&self, cache: &mut ReferenceValidationCache) -> io::Result<()> {
         cache.procedures.retain(|index, _| *index < self.procs.len());
         cache.classes.retain(|index, _| *index < self.classes.len());
+        cache.class_windows.retain(|(start,end),_|start<=end&&*end<=self.classes.len());
         cache.bytes = cache.procedures.values().map(|proof| std::mem::size_of::<ProcedureReferenceProof>() + 64
             + 4 * (proof.locals.len() + proof.arguments.len())).sum::<usize>()
             + cache.classes.values().map(ClassReferenceProof::charge).sum::<usize>()
+            + cache.class_windows.values().map(ClassWindowProof::charge).sum::<usize>()
             + cache.other.len() * (std::mem::size_of::<WireRecord>() + 128);
         self.validate_references_impl(Some(cache))
     }
@@ -1681,6 +1692,10 @@ impl Dmb {
     pub fn validate_physical_sources(&self,lists:&dyn WireListSource,records:&dyn WireRecordSource,cache:&mut ReferenceValidationCache)->io::Result<()> {
         cache.procedures.retain(|index,_|*index<records.proc_count());
         cache.classes.retain(|index,_|*index<records.class_count());
+        cache.class_windows.retain(|(start,end),_|start<=end&&*end<=records.class_count());
+        cache.bytes=cache.procedures.values().map(|proof|std::mem::size_of::<ProcedureReferenceProof>()+64+4*(proof.locals.len()+proof.arguments.len())).sum::<usize>()
+            +cache.classes.values().map(ClassReferenceProof::charge).sum::<usize>()+cache.class_windows.values().map(ClassWindowProof::charge).sum::<usize>()
+            +cache.other.len()*(std::mem::size_of::<WireRecord>()+128);
         self.validate_references_source(Some(cache),Some(lists),Some(records))
     }
     fn validate_references_source(&self, mut cache: Option<&mut ReferenceValidationCache>,source:Option<&dyn WireListSource>,records:Option<&dyn WireRecordSource>) -> io::Result<()> {
@@ -1697,8 +1712,18 @@ impl Dmb {
         }
         let other_bounds = [self.strings.len(), class_count, self.mobs.len(), list_count,
             proc_count, self.instances.len(), self.resources.len()];
-        for class_start in (0..class_count).step_by(1024) {
-        let class_end=(class_start+1024).min(class_count);let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};
+        let mut windows_reused=0usize;let mut rows_checked=0usize;
+        for class_start in (0..class_count).step_by(256) {
+        let class_end=(class_start+256).min(class_count);
+        let bounds=[self.strings.len(),class_count,self.resources.len(),list_count,proc_count,variable_count];
+        let window_identity=records.map(|source|source.class_range_identity(class_start,class_end)).transpose()?.flatten();
+        if let (Some(identity),Some(source),Some(cache))=(window_identity.as_ref(),source,cache.as_ref()) {
+            if cache.class_windows.get(&(class_start,class_end)).is_some_and(|proof|proof.identity==*identity
+                &&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)
+                &&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))) {windows_reused+=1;continue;}
+        }
+        let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};
+        rows_checked+=rows.len();
         for (relative,class) in rows.iter().enumerate() {let class_index=class_start+relative;
             let bounds = [self.strings.len(), class_count, self.resources.len(), list_count,
                 proc_count, variable_count];
@@ -1752,7 +1777,14 @@ impl Dmb {
                 cache.remember_class_rows(class_index,class,rows,bounds);
             }
         }
+        if let (Some(identity),Some(source),Some(cache))=(window_identity,source,cache.as_deref_mut()) {
+            let mut ids=Vec::new();for class in &rows {ids.extend([class.lists_and_procs[0],class.lists_and_procs[1],class.lists_and_procs[3],class.lists_and_procs[4],class.overrides].into_iter().filter(|id|*id!=NONE));}ids.sort_unstable();ids.dedup();
+            let mut lists=Vec::with_capacity(ids.len());let mut complete=true;
+            for id in ids {match source.reference_identity(id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
+            if complete {cache.remember_class_window(class_start,class_end,ClassWindowProof {identity,lists,bounds});}
         }
+        }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE class reference certificates: windows_reused={} rows_checked={} total_rows={}",windows_reused,rows_checked,class_count);}
         for mob in &self.mobs {
             let proof_record = WireRecord::Mob(mob.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }

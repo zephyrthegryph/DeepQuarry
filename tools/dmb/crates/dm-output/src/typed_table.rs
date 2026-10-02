@@ -2,6 +2,10 @@
 use crate::typed_pages::{TypedPages,PageHandle};
 use serde::{Serialize,Deserialize,de::DeserializeOwned};
 use std::{collections::BTreeMap,io,ops::Range,sync::{Arc,Mutex}};
+use sha2::{Digest,Sha256};
+struct IdentitySink(Sha256);
+impl io::Write for IdentitySink {fn write(&mut self,bytes:&[u8])->io::Result<usize>{self.0.update(bytes);Ok(bytes.len())}fn flush(&mut self)->io::Result<()>{Ok(())}}
+fn identity_part<T:Serialize+?Sized>(sink:&mut IdentitySink,value:&T)->io::Result<()> {value.serialize(&mut rmp_serde::Serializer::new(sink)).map_err(io::Error::other)}
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
 pub enum TableSegment<T> {
     Resident(Arc<[T]>),
@@ -40,6 +44,28 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     }
     pub fn len(&self)->usize {self.rows+self.tail.len()}
     pub fn is_empty(&self)->bool {self.len()==0}
+    /// Exact immutable representation proof for a bounded logical range. Pages
+    /// remain addressed; sparse replacements and resident tails contribute their
+    /// actual typed rows. A different page partition may conservatively miss.
+    pub fn range_identity(&self,start:usize,end:usize)->io::Result<String> {
+        if start>end||end>self.len()||end-start>1024 {return Err(invalid("typed identity window exceeds bound"));}
+        let mut sink=IdentitySink(Sha256::new());sink.0.update(b"typed-logical-window-v1");identity_part(&mut sink,&(start,end))?;
+        let mut cursor=start;
+        while cursor<end&&cursor<self.rows {
+            let index=self.starts.partition_point(|base|*base<=cursor)-1;let base=self.starts[index];let segment=&self.segments[index];
+            if !segment.valid(){return Err(invalid("typed identity segment invalid"));}
+            let stop=end.min(base+segment.len());let local=cursor-base..stop-base;
+            match segment {
+                TableSegment::Resident(rows)=>{identity_part(&mut sink,&0u8)?;identity_part(&mut sink,&rows[local])?;},
+                TableSegment::ResidentRange {rows,start,..}=>{identity_part(&mut sink,&0u8)?;identity_part(&mut sink,&rows[start+local.start..start+local.end])?;},
+                TableSegment::Addressed {page,..}=>{identity_part(&mut sink,&1u8)?;identity_part(&mut sink,&(page,local.start,local.end))?;},
+                TableSegment::AddressedRange {page,start,..}=>{identity_part(&mut sink,&1u8)?;identity_part(&mut sink,&(page,start+local.start,start+local.end))?;},
+            }cursor=stop;
+        }
+        if cursor<end {identity_part(&mut sink,&0u8)?;identity_part(&mut sink,&self.tail[cursor-self.rows..end-self.rows])?;}
+        identity_part(&mut sink,&2u8)?;for (&index,row) in self.overlays.range(start..end){identity_part(&mut sink,&(index,row))?;}
+        Ok(format!("{:x}",sink.0.finalize()))
+    }
     pub fn get(&self,index:usize)->io::Result<T> {
         if index>=self.len() {return Err(invalid("typed row index out of range"));}
         if let Some(row)=self.overlays.get(&index) {return Ok(row.clone());}
