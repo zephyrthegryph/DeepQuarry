@@ -3,6 +3,9 @@
 use super::*;
 #[path="project_graph_context_index.rs"]
 mod index;
+#[path="project_graph_range_pages.rs"]
+mod range_pages;
+pub(super) use range_pages::ContextCandidatePages;
 #[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
 pub struct BindingContextProof {identity:String}
 impl BindingContextProof {
@@ -16,7 +19,7 @@ impl BindingContextProof {
     }
 }
 #[derive(Serialize,Deserialize)]
-struct ContextHead {version:u8,proof:BindingContextProof,keys:String,pages:Vec<String>,count:usize}
+pub(super) struct ContextHead {version:u8,proof:BindingContextProof,keys:String,pages:Vec<String>,count:usize}
 #[derive(Serialize,Deserialize)]
 struct ContextRow {key:ProcKey,descriptor:CompactDescriptor,disk:CompactIdentity}
 fn keys_digest(keys:&[ProcKey])->io::Result<String> {
@@ -24,7 +27,7 @@ fn keys_digest(keys:&[ProcKey])->io::Result<String> {
         .ok_or_else(||io::Error::other("context key serialization failed"))
 }
 #[derive(Serialize,Deserialize)]
-pub(super) struct RangeProjectionMemo {context:BindingContextProof,root:String,#[serde(deserialize_with="range_candidates")] candidates:Vec<(ProcKey,CompactIdentity)>}
+pub(super) struct RangeProjectionMemo {context:BindingContextProof,root:String,#[serde(deserialize_with="range_candidates")] candidates:Vec<(ProcKey,CompactIdentity)>,#[serde(default,deserialize_with="range_page_proofs")] pages:Vec<(usize,dm_store::Digest256)>}
 #[derive(Serialize,Deserialize)]
 struct RangeProjectionRecord {version:u8,key:dm_store::Digest256,memo:RangeProjectionMemo}
 fn range_candidates<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(ProcKey,CompactIdentity)>,D::Error>{
@@ -35,7 +38,14 @@ fn range_candidates<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(ProcKey,Co
         fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{if seq.size_hint().is_some_and(|count|count>1024){return Err(serde::de::Error::custom("range candidate count"));}let mut rows=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(1024));while rows.len()<1024{match seq.next_element()?{Some(row)=>rows.push(row),None=>return Ok(rows)}}if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("range candidate count"));}Ok(rows)}
     }d.deserialize_seq(Visitor)
 }
-fn range_projection_cost(memo:&RangeProjectionMemo)->usize {memo.candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+memo.candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+memo.root.capacity()+128}
+fn range_page_proofs<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(usize,dm_store::Digest256)>,D::Error>{
+    struct Visitor;
+    impl<'de> serde::de::Visitor<'de> for Visitor {type Value=Vec<(usize,dm_store::Digest256)>;
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"at most three immutable candidate pages")}
+        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{if seq.size_hint().is_some_and(|n|n>3){return Err(serde::de::Error::custom("range candidate page count"));}let mut rows=Vec::new();while rows.len()<3{match seq.next_element()?{Some(row)=>rows.push(row),None=>return Ok(rows)}}if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("range candidate page count"));}Ok(rows)}
+    }d.deserialize_seq(Visitor)
+}
+fn range_projection_cost(memo:&RangeProjectionMemo)->usize {memo.candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+memo.candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+memo.root.capacity()+memo.context.identity.capacity()+memo.pages.capacity()*std::mem::size_of::<(usize,dm_store::Digest256)>()+std::mem::size_of::<RangeProjectionMemo>()+96}
 
 impl ProjectProcedureGraph {
     /// Source and directory roots are projections of authenticated immutable
@@ -55,6 +65,8 @@ impl ProjectProcedureGraph {
         }
         let memo=self.range_projections.get(key)?;
         if self.accepted_context.as_ref()!=Some(&memo.context){return None;}
+        if !memo.pages.is_empty()&&self.context_candidate_pages.matches(&memo.pages){self.stats.range_page_hits+=1;return Some(memo.root.clone());}
+        self.stats.range_row_fallbacks+=1;
         for (key,disk) in &memo.candidates {
             let certificate=self.certificates.get(key)?;
             if !certificate.valid||certificate.disk!=*disk||self.records.contains_key(key){return None;}
@@ -67,13 +79,13 @@ impl ProjectProcedureGraph {
             if let Some(c)=self.certificates.get(key).filter(|c|c.valid){return Some((key.clone(),c.disk.clone()));}
             let record=self.records.get(key)?;let candidate=current_candidate(&self.db,record.input).as_ref()?;let disk=candidate.disk.as_ref()?;Some((key.clone(),CompactIdentity::new(&disk.key)))
         }).collect::<Option<Vec<_>>>() else{return;};
-        let cost=candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+root.len()+128;
+        let cost=candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+root.len()+context.identity.capacity()+std::mem::size_of::<RangeProjectionMemo>()+96;
         if cost>16*1024*1024{return;}
         if self.range_projection_bytes.saturating_add(cost)>16*1024*1024 {self.range_projections.clear();self.range_projection_bytes=0;}
         if self.range_projections.contains_key(&key){return;}
         self.range_projection_bytes+=cost;
-        let memo=RangeProjectionMemo{context:context.clone(),root:root.to_owned(),candidates};
-        if let Some(p)=self.persistence.as_mut(){if let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:key.into(),memo:RangeProjectionMemo{context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone()}}){if bytes.len()<=512*1024&&p.pending_bytes.saturating_add(bytes.len())<=16*1024*1024 {let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(key));if !p.pending.contains_key(&row){p.pending_bytes+=bytes.len();p.pending.insert(row,bytes);}}}}
+        let memo=RangeProjectionMemo{context:context.clone(),root:root.to_owned(),candidates,pages:Vec::new()};
+        if let Some(p)=self.persistence.as_mut(){if let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:key.into(),memo:RangeProjectionMemo{context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}}){if bytes.len()<=512*1024&&p.pending_bytes.saturating_add(bytes.len())<=16*1024*1024 {let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(key));if !p.pending.contains_key(&row){p.pending_bytes+=bytes.len();p.pending.insert(row,bytes);}}}}
         self.range_projections.insert(key,memo);
     }
     /// A source-ordered range proof is derived from the same validated positive
@@ -114,6 +126,7 @@ impl ProjectProcedureGraph {
         self.certificates.values().any(|certificate|certificate.context_only&&!certificate.valid&&certificate.active)
     }
     fn revoke_context_only(&mut self) {
+        self.context_candidate_pages=ContextCandidatePages::default();
         // A revoked context certificate is already unusable through its valid
         // bit. It has no fact edges to enqueue: cloning every ProcKey into dirty
         // would duplicate the entire 68k-root inventory before exact readsets
@@ -137,7 +150,9 @@ impl ProjectProcedureGraph {
     /// Call before preparing headers/fact deltas. Context changes revoke compact
     /// context-only rows so the ordinary persisted exact readset path restores
     /// their positive and negative facts before any structural invalidation.
-    pub fn accept_context(&mut self,proof:&BindingContextProof,keys:&[ProcKey])->io::Result<bool> {
+    pub fn accept_context(&mut self,proof:&BindingContextProof,keys:&[ProcKey])->io::Result<bool> {self.accept_context_order(proof,keys,None)}
+    pub fn accept_context_order(&mut self,proof:&BindingContextProof,keys:&[ProcKey],order:Option<[u8;32]>)->io::Result<bool> {
+        if self.accepted_context.as_ref()==Some(proof)&&self.context_candidate_pages.complete&&order.map(crate::content_hash::text).as_ref()==Some(&self.context_candidate_pages.order)&&self.dirty.is_empty()&&self.pending_shared.is_empty()&&self.pending_private.is_empty(){self.stats.context_order_hits+=1;return Ok(true);}
         if self.accepted_context.as_ref()==Some(proof)&&keys.iter().all(|key|self.certificates.get(key).is_some_and(|c|c.valid)||self.records.get(key).is_some_and(|r|current_candidate(&self.db,r.input).is_some())) {return Ok(true);}
         self.revoke_context_only();
         // Live full readsets must follow ordinary fact refresh: their current
@@ -158,21 +173,24 @@ impl ProjectProcedureGraph {
             for (name,bytes) in group.iter().zip(batch.values) {
                 let Some(bytes)=bytes else {return Ok(false);};total+=bytes.len();if total>32*1024*1024||format!("{:x}",Sha256::digest(&bytes))!=*name{return Ok(false);}
                 let page:Vec<ContextRow>=match rmp_serde::from_slice(&bytes){Ok(page)=>page,Err(_)=>return Ok(false)};
-                if page.len()>1024||rows.len()+page.len()>head.count{return Ok(false);}
+                if page.len()!=1024.min(head.count.saturating_sub(rows.len()))||rows.len()+page.len()>head.count{return Ok(false);}
                 rows.extend(page);
             }
         }
         if rows.len()!=head.count||rows.iter().take(keys.len()).zip(keys).any(|(row,key)|row.key!=*key||row.disk.text().len()!=64||row.key.path.len()>16384){return Ok(false);}
         if rows.iter().any(|row|!matches!(row.disk,CompactIdentity::Sha256(_))||row.key.path.len()>16384
             ||row.descriptor.body.heap_bytes()>256||row.descriptor.frame.heap_bytes()>256){return Ok(false);}
+        let mut restored_ids=Vec::with_capacity(rows.len());
         for row in rows {
             if self.records.contains_key(&row.key){continue;}
             let id=if let Some(old)=self.certificates.get(&row.key){old.id}else{
                 let id=u32::try_from(self.procedure_names.len()).map_err(io::Error::other)?;self.procedure_names.push(row.key.clone());id
             };
+            restored_ids.push(id);
             self.certificates.insert(row.key.clone(),ValidatedCertificate {id,descriptor:row.descriptor,disk:row.disk,facts:Vec::new(),valid:true,active:true,context_only:true});
             self.dirty.remove(&row.key);self.persistence.as_mut().unwrap().headers_seen.insert(row.key);
         }
+        self.context_candidate_pages=ContextCandidatePages::restore(&head,restored_ids,self.procedure_names.len());
         self.accepted_context=Some(proof.clone());
         self.stats.procedures=self.records.len()+self.certificates.len();
         self.stats.metadata_bytes=self.certificates.iter().map(|(key,c)|certificate_heap(key,c)).sum::<usize>()
@@ -243,7 +261,10 @@ impl ProjectProcedureGraph {
         self.stats.resident_bytes=0;self.stats.facts=0;self.stats.procedures=self.certificates.len();
         self.stats.metadata_bytes=self.certificates.iter().map(|(key,c)|certificate_heap(key,c)).sum::<usize>()
             +self.procedure_names.iter().map(|key|key.path.capacity()+std::mem::size_of::<ProcKey>()).sum::<usize>();
+        self.context_candidate_pages=ContextCandidatePages::restore(&head,(0..head.count).map(|id|id as u32).collect(),self.procedure_names.len());
         self.accepted_context=Some(proof.clone());
+        self.refresh_range_page_proofs();
+        self.flush()?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE sealed graph context retained: procedures={} metadata_bytes={}",self.certificates.len(),self.stats.metadata_bytes);}
         Ok(true)
     }

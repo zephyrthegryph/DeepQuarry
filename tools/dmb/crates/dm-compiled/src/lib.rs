@@ -1973,79 +1973,10 @@ impl Coordinator {
 
     pub fn handle(&mut self, request: Request) -> Response {
         self.clock = self.clock.saturating_add(1);
-        let external = self.serialization_wire.resident_bytes()
-            .saturating_add(self.serialization_validation.resident_bytes())
-            .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
-            .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
-            .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
-        if self.frontend_pool.stats().bytes.saturating_add(external) > self.frontend_pool.retention_budget() {
-            if std::env::var_os("DM_BUILD_TRACE").is_some() {
-                eprintln!("DM_BUILD_TRACE coordinator retention pressure: frontend_bytes={} external_bytes={} budget={} wire_bytes={} validation_bytes={} declaration_bytes={} artifact_bytes={} asset_bytes={}",self.frontend_pool.stats().bytes,external,self.frontend_pool.retention_budget(),self.serialization_wire.resident_bytes(),self.serialization_validation.resident_bytes(),dm_compiler::bootstrap::shared_declaration_cache_bytes(),dm_compiler::shared_artifacts::resident_bytes(),self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
-            }
-            // Reclaim duplicate global lookup ownership first. The pool can
-            // compact source bodies/expansions while preserving graph identities;
-            // discarding every encoded window on each edit defeats their reuse.
-            dm_compiler::bootstrap::trim_shared_declaration_cache(64 * 1024 * 1024);
-            dm_compiler::shared_artifacts::trim();
-            let retained_external=self.serialization_wire.resident_bytes()
-                .saturating_add(self.serialization_validation.resident_bytes())
-                .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
-                .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
-                .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
-            if retained_external>self.frontend_pool.retention_budget() {
-                self.serialization_wire.clear();
-                self.serialization_validation.clear();
-            }
-        }
-        self.frontend_pool.set_external_bytes(
-            self.serialization_wire
-                .resident_bytes()
-                .saturating_add(self.serialization_validation.resident_bytes())
-                .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
-                .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
-                .saturating_add(
-                    self.asset_inventory
-                        .values()
-                        .map(|x| x.resident_bytes())
-                        .sum::<usize>(),
-                ),
-        );
-        self.evict_idle(self.limits.max_idle_requests);
-        // Diagnostic sessions can retain Salsa syntax trees. Bound the number
-        // of worktree configurations held in memory; their disk CAS survives.
-        while self.session_count() >= self.limits.max_diagnostic_sessions {
-            let source = self
-                .sessions
-                .iter()
-                .min_by_key(|(_, value)| value.last_used)
-                .map(|(key, value)| (key.clone(), value.last_used));
-            let project = self
-                .projects
-                .iter()
-                .min_by_key(|(_, value)| value.last_used)
-                .map(|(key, value)| (key.clone(), value.last_used));
-            match (source, project) {
-                (Some((_, used)), Some((other, other_used))) if other_used < used => {
-                    self.projects.remove(&other);
-                }
-                (Some((key, _)), _) => {
-                    self.sessions.remove(&key);
-                }
-                (_, Some((key, _))) => {
-                    self.projects.remove(&key);
-                }
-                _ => break,
-            }
-        }
-        if self.syntax_cache.len() >= self.limits.max_syntax_summaries {
-            if let Some(key) = self
-                .syntax_cache
-                .iter()
-                .min_by_key(|(_, value)| value.last_used)
-                .map(|(key, _)| key.clone())
-            {
-                self.syntax_cache.remove(&key);
-            }
+        // Receipt hits allocate no frontend state. Reclaim retained accelerators
+        // only before a request that can produce new compiler state.
+        if !matches!(&request, Request::BuildProject { .. } | Request::BuildProjectPatch { .. }) {
+            self.maintain_retention();
         }
         match request {
             Request::Ping => Response {
@@ -2156,6 +2087,87 @@ impl Coordinator {
                 rsc,
                 exclusive,
             } => self.patch_project(key, builtins, dmb, rsc, exclusive),
+        }
+    }
+
+    fn maintain_retention(&mut self) {
+        let external = self.serialization_wire.resident_bytes()
+            .saturating_add(self.serialization_validation.resident_bytes())
+            .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
+            .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
+                .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
+            .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
+        if self.frontend_pool.stats().bytes.saturating_add(external) > self.frontend_pool.retention_budget() {
+            if std::env::var_os("DM_BUILD_TRACE").is_some() {
+                eprintln!("DM_BUILD_TRACE coordinator retention pressure: frontend_bytes={} external_bytes={} budget={} wire_bytes={} validation_bytes={} declaration_bytes={} artifact_bytes={} asset_bytes={}",self.frontend_pool.stats().bytes,external,self.frontend_pool.retention_budget(),self.serialization_wire.resident_bytes(),self.serialization_validation.resident_bytes(),dm_compiler::bootstrap::shared_declaration_cache_bytes(),dm_compiler::shared_artifacts::resident_bytes(),self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
+            }
+            // Reclaim duplicate global lookup ownership first. The pool can
+            // compact source bodies/expansions while preserving graph identities;
+            // discarding every encoded window on each edit defeats their reuse.
+            dm_compiler::bootstrap::trim_shared_declaration_cache(64 * 1024 * 1024);
+            dm_compiler::shared_artifacts::trim();
+            let retained_external=self.serialization_wire.resident_bytes()
+                .saturating_add(self.serialization_validation.resident_bytes())
+                .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
+                .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
+                .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
+                .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
+            if retained_external>self.frontend_pool.retention_budget() {
+                self.serialization_wire.clear();
+                self.serialization_validation.clear();
+                dm_output::wire_image::clear_authenticated_payloads();
+            }
+        }
+        self.frontend_pool.set_external_bytes(
+            self.serialization_wire
+                .resident_bytes()
+                .saturating_add(self.serialization_validation.resident_bytes())
+                .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
+                .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
+                .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
+                .saturating_add(
+                    self.asset_inventory
+                        .values()
+                        .map(|x| x.resident_bytes())
+                        .sum::<usize>(),
+                ),
+        );
+        self.evict_idle(self.limits.max_idle_requests);
+        // Diagnostic sessions can retain Salsa syntax trees. Bound the number
+        // of worktree configurations held in memory; their disk CAS survives.
+        while self.session_count() >= self.limits.max_diagnostic_sessions {
+            let source = self
+                .sessions
+                .iter()
+                .min_by_key(|(_, value)| value.last_used)
+                .map(|(key, value)| (key.clone(), value.last_used));
+            let project = self
+                .projects
+                .iter()
+                .min_by_key(|(_, value)| value.last_used)
+                .map(|(key, value)| (key.clone(), value.last_used));
+            match (source, project) {
+                (Some((_, used)), Some((other, other_used))) if other_used < used => {
+                    self.projects.remove(&other);
+                }
+                (Some((key, _)), _) => {
+                    self.sessions.remove(&key);
+                }
+                (_, Some((key, _))) => {
+                    self.projects.remove(&key);
+                }
+                _ => break,
+            }
+        }
+        if self.syntax_cache.len() >= self.limits.max_syntax_summaries {
+            if let Some(key) = self
+                .syntax_cache
+                .iter()
+                .min_by_key(|(_, value)| value.last_used)
+                .map(|(key, _)| key.clone())
+            {
+                self.syntax_cache.remove(&key);
+            }
         }
     }
 
@@ -2586,6 +2598,7 @@ impl Coordinator {
                 }
             }
         }
+        self.maintain_retention();
         let project_root = key.project.parent().unwrap_or(&key.worktree);
         let inventory_key = asset_inventory_key(&key);
         let retained_assets = self.asset_inventory.get(&key).cloned().or_else(|| {

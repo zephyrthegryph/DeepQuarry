@@ -114,13 +114,15 @@ impl RangeRelocationRecipe {
   }
   // Footer appends read no historical membership. Rebase offsets against the
   // actual current footer while preserving its exact existing contents.
-  let mut footer_length=None;
-  for event in &mut projected.attachments {if matches!(event.target,OwnerTarget::VariableFooter) {
-   if event.before!=0xffff&&(event.before as usize)<cursor.lists {let id=builder.metadata.variable_footer;if id==0xffff{return Err(invalid("footer allocation presence changed"));}event.before=id;event.after=id;
-    let length=match footer_length {Some(length)=>length,None=>builder.lists.word_count(id as usize)?};event.before_len=length;footer_length=Some(length.checked_add(2).ok_or_else(||invalid("footer length overflow"))?);
+  let mut append_lengths=std::collections::HashMap::new();
+  for event in &mut projected.attachments {if event.variable_flags.is_some() {
+   if event.before!=0xffff&&(event.before as usize)<cursor.lists {
+    let id=match event.target {OwnerTarget::VariableFooter=>builder.metadata.variable_footer,OwnerTarget::Class{class,slot:4}=>builder.classes.get(class as usize)?.lists_and_procs[4],_=>return Err(invalid("variable append target invalid"))};
+    if id==0xffff{return Err(invalid("variable append allocation presence changed"));}event.before=id;event.after=id;
+    let length=match append_lengths.get(&event.target).copied() {Some(length)=>length,None=>builder.lists.word_count(id as usize)?};event.before_len=length;append_lengths.insert(event.target,length.checked_add(2).ok_or_else(||invalid("variable append length overflow"))?);
    }
   }}
-  for patch in &mut projected.patches {if patch.variable_pairs {let id=builder.metadata.variable_footer;if id==0xffff{return Err(invalid("footer patch target absent"));}patch.id=id;patch.before_len=builder.lists.word_count(id as usize)?;}}
+  for patch in &mut projected.patches {if patch.variable_pairs {patch.before_len=builder.lists.word_count(patch.id as usize)?;}}
   let prefix_seconds=prefix_started.elapsed().as_secs_f64();
   let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
   let io_before=store.io_stats();let code_started=std::time::Instant::now();let mut code_windows=0usize;let mut objects=0usize;
@@ -203,7 +205,7 @@ impl PhysicalRange {
   }}
   for (ordinal,id) in self.references.iter().copied().enumerate(){add(RangeTarget::Reference{ordinal:u32::try_from(ordinal).map_err(io::Error::other)?},TableKind::Procedure,id)?;}
   for (ordinal,row) in self.instances.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;if row.kind==8{return Err(invalid("mob descriptor projection unsupported"));}add(RangeTarget::Instance{ordinal,field:InstanceReferenceSite::Class},TableKind::Class,row.class)?;add(RangeTarget::Instance{ordinal,field:InstanceReferenceSite::Initializer},TableKind::Procedure,row.initializer)?;}
-  for (ordinal,event) in self.attachments.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;if let OwnerTarget::Class{class,..}=event.target {add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Class},TableKind::Class,class)?;}add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Before},TableKind::List,event.before)?;add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::After},TableKind::List,event.after)?;let footer=matches!(event.target,OwnerTarget::VariableFooter);add(RangeTarget::Attachment{ordinal,field:if footer {AttachmentReferenceSite::Variable}else{AttachmentReferenceSite::Procedure}},if footer {TableKind::Variable}else{TableKind::Procedure},event.proc_index)?;}
+  for (ordinal,event) in self.attachments.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;if let OwnerTarget::Class{class,..}=event.target {add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Class},TableKind::Class,class)?;}add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Before},TableKind::List,event.before)?;add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::After},TableKind::List,event.after)?;let variable=event.variable_flags.is_some();add(RangeTarget::Attachment{ordinal,field:if variable {AttachmentReferenceSite::Variable}else{AttachmentReferenceSite::Procedure}},if variable {TableKind::Variable}else{TableKind::Procedure},event.proc_index)?;}
   for (ordinal,patch) in self.patches.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;add(RangeTarget::PatchList{ordinal},TableKind::List,patch.id)?;for (word,id) in patch.words.iter().copied().enumerate(){if patch.variable_pairs&&word%2==1 {continue;}add(RangeTarget::PatchWord{ordinal,word:u32::try_from(word).map_err(io::Error::other)?},if patch.variable_pairs {TableKind::Variable}else{TableKind::Procedure},id)?;}}
   Ok(sites)
  }
@@ -213,7 +215,7 @@ impl PhysicalRange {
  /// Existing owner-member list IDs need semantic owner/slot keys, not captured
  /// numeric ListIDs. Compiler adapters translate these class IDs to paths.
  pub fn owner_list_observations(&self)->Vec<(Option<(u32,u8)>,u32)> {
-  let mut rows=Vec::new();for event in &self.attachments {let owner=match event.target {OwnerTarget::Class{class,slot}=>Some((class,slot)),OwnerTarget::World=>None,OwnerTarget::VariableFooter=>continue};
+  let mut rows=Vec::new();for event in &self.attachments {if event.variable_flags.is_some(){continue;}let owner=match event.target {OwnerTarget::Class{class,slot}=>Some((class,slot)),OwnerTarget::World=>None,OwnerTarget::VariableFooter=>continue};
    for id in [event.before,event.after] {if id!=0xffff&&(id as usize)<self.start.lists&&!rows.contains(&(owner,id)){rows.push((owner,id));}}
   }rows
  }

@@ -53,6 +53,7 @@ pub trait AssemblyImage {
         if start>end||end>self.variable_count()||end-start>1024 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"variable row range exceeds bound"));}
         (start..end).map(|index|self.variable(index)).collect()
     }
+    fn attach_variable_to_owner(&mut self,class:u32,variable:u32,flags:u32)->io::Result<()> where Self:Sized {attach_owner_variable(self,Some(class),variable,flags).map(|_|())}
     fn attach_variable_to_footer(&mut self,variable:u32,flags:u32)->io::Result<()> where Self:Sized {attach_footer_variable(self,variable,flags).map(|_|())}
     fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> where Self:Sized {attach_owner_proc(self,owner,owner_path,verb,proc_index).map(|_|())}
     fn list_count(&self)->usize;
@@ -118,12 +119,14 @@ pub(crate) fn attach_owner_proc(image:&mut impl AssemblyImage,owner:Option<u32>,
  let after=if before==0xffff {let list=image.append_list(vec![proc_index].into())?;match target {OwnerTarget::Class {class,slot}=>image.class_mut(class as usize)?.lists_and_procs[slot as usize]=list,OwnerTarget::World=>image.world_mut().ids[3]=list,OwnerTarget::VariableFooter=>*image.variable_footer_mut()=list};list}else {let words=image.list_mut(before)?;if prepend {words.insert(0,proc_index);}else {words.push(proc_index);}before};
  Ok(Some(OwnerAttachment {target,before,after,before_len,proc_index,prepend,variable_flags:None}))
 }
-fn attach_footer_variable(image:&mut impl AssemblyImage,variable:u32,flags:u32)->io::Result<crate::wire_image::OwnerAttachment> {
+fn attach_footer_variable(image:&mut impl AssemblyImage,variable:u32,flags:u32)->io::Result<crate::wire_image::OwnerAttachment> {attach_owner_variable(image,None,variable,flags)}
+fn attach_owner_variable(image:&mut impl AssemblyImage,class:Option<u32>,variable:u32,flags:u32)->io::Result<crate::wire_image::OwnerAttachment> {
+    let target=class.map_or(crate::wire_image::OwnerTarget::VariableFooter,|class|crate::wire_image::OwnerTarget::Class {class,slot:4});
     if variable as usize>=image.variable_count(){return Err(io::Error::new(io::ErrorKind::InvalidData,"footer variable ID out of range"));}
-    let before=*image.variable_footer();let before_len=if before==0xffff {0}else{image.list_len(before)?};
+    let before=if let Some(class)=class {image.class(class as usize)?.lists_and_procs[4]}else{*image.variable_footer()};let before_len=if before==0xffff {0}else{image.list_len(before)?};
     if before_len%2!=0||before_len.checked_add(2).is_none_or(|len|len>u16::MAX as usize){return Err(io::Error::new(io::ErrorKind::InvalidData,"footer variable pair shape exceeds bound"));}
-    let after=if before==0xffff {let id=image.append_list(vec![variable,flags].into())?;*image.variable_footer_mut()=id;id}else{image.list_mut(before)?.extend_from_slice(&[variable,flags]);before};
-    Ok(crate::wire_image::OwnerAttachment {target:crate::wire_image::OwnerTarget::VariableFooter,before,after,before_len,proc_index:variable,prepend:false,variable_flags:Some(flags)})
+    let after=if before==0xffff {let id=image.append_list(vec![variable,flags].into())?;if let Some(class)=class {image.class_mut(class as usize)?.lists_and_procs[4]=id;}else{*image.variable_footer_mut()=id;}id}else{image.list_mut(before)?.extend_from_slice(&[variable,flags]);before};
+    Ok(crate::wire_image::OwnerAttachment {target,before,after,before_len,proc_index:variable,prepend:false,variable_flags:Some(flags)})
 }
 impl AssemblyImage for Dmb {
     fn class_count(&self)->usize {self.classes.len()}
@@ -151,6 +154,7 @@ impl AssemblyImage for Dmb {
     fn validate_references_cached(&self,cache:&mut ReferenceValidationCache)->io::Result<()> {self.validate_references_incremental(cache)}
 }
 impl AssemblyImage for crate::wire_image::WireImageBuilder {
+    fn attach_variable_to_owner(&mut self,class:u32,variable:u32,flags:u32)->io::Result<()> {let event=attach_owner_variable(self,Some(class),variable,flags)?;self.record_owner_attachment(event);Ok(())}
     fn attach_variable_to_footer(&mut self,variable:u32,flags:u32)->io::Result<()> {let event=attach_footer_variable(self,variable,flags)?;self.record_owner_attachment(event);Ok(())}
 
     fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {Some(self)}

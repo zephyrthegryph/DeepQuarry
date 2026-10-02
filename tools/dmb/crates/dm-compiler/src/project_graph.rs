@@ -182,6 +182,9 @@ pub struct ProjectGraphStats {
     pub metadata_bytes_rebuilt: usize,
     pub header_read_batches: usize,
     pub identity_probes: usize,
+    pub range_page_hits:usize,
+    pub range_row_fallbacks:usize,
+    pub context_order_hits:usize,
     pub prepared_header_seconds: f64,
     pub fact_refresh_seconds: f64,
     pub identity_probe_seconds: f64,
@@ -417,6 +420,7 @@ pub struct ProjectProcedureGraph {
     accepted_context: Option<BindingContextProof>,
     range_projections:BTreeMap<[u8;32],context::RangeProjectionMemo>,
     range_projection_bytes:usize,
+    context_candidate_pages:context::ContextCandidatePages,
     private_scopes:BTreeMap<ProcKey,[Option<[u8;32]>;5]>,
     private_scope_bytes:usize,
 }
@@ -455,7 +459,7 @@ impl ProjectProcedureGraph {
             stats: ProjectGraphStats::default(),
             persistence: None,
             configured_identity: None,
-            accepted_context: None,range_projections:BTreeMap::new(),range_projection_bytes:0,
+            accepted_context: None,range_projections:BTreeMap::new(),range_projection_bytes:0,context_candidate_pages:Default::default(),
             private_scopes:BTreeMap::new(),private_scope_bytes:0,
         }
     }
@@ -683,7 +687,7 @@ impl ProjectProcedureGraph {
             .saturating_add(self.stats.snapshot_bytes)
             .saturating_add(self.persistence.as_ref().map_or(0, |p| p.pending_bytes.saturating_add(p.pending_certificate_bytes).saturating_add(p.witness_memo_bytes).saturating_add(p.committed_witnesses.len().saturating_mul(512))))
             .saturating_add((self.pending_shared.len()+self.pending_private.len()).saturating_mul(64))
-            .saturating_add(self.private_scope_bytes).saturating_add(self.range_projection_bytes)
+            .saturating_add(self.private_scope_bytes).saturating_add(self.range_projection_bytes).saturating_add(self.context_candidate_pages.resident_bytes())
     }
     pub fn release_encoded_snapshot(&mut self) {
         let _ = self.flush();
@@ -842,6 +846,7 @@ impl ProjectProcedureGraph {
             certificate.valid = false;
             Some(key)
         }).collect();
+        for key in &keys {self.invalidate_context_candidate(key);}
         if let Some(p) = self.persistence.as_mut() {
             for key in &keys { p.headers_seen.remove(key); }
         }
@@ -893,6 +898,7 @@ impl ProjectProcedureGraph {
     }
 
     fn ensure_record(&mut self, key: &ProcKey, descriptor: &ProcDescriptor) -> bool {
+        self.invalidate_context_candidate(key);
         if key.path.len() > 16 * 1024
             || descriptor.body_digest.len() > 256
             || descriptor.frame_digest.len() > 256
@@ -968,6 +974,7 @@ impl ProjectProcedureGraph {
                 self.stats.disk_hits += 1;
                 return ProcedureProbe::Resident(ProcedureArtifact::Prepared(envelope));
             }
+            self.invalidate_context_candidate(key);
             if let Some(certificate) = self.certificates.get_mut(key) { certificate.valid = false; }
             self.stats.misses += 1;
             return ProcedureProbe::Miss;
@@ -1141,6 +1148,7 @@ impl ProjectProcedureGraph {
         compact: Vec<CompactWitness>, artifact: Option<ProcedureArtifact>,
         disk: Option<ProcedureMemoRef>, untrusted: bool,
     ) -> bool {
+        self.invalidate_context_candidate(&key);
         let coherent = compact.iter().any(|w| self.fact_names[w.fact as usize].as_ref() == &BindingFact::SharedPresence)
             && compact.windows(2).all(|p| self.fact_names[p[0].fact as usize] < self.fact_names[p[1].fact as usize]);
         if !coherent || disk.as_ref().is_some_and(|r| r.key.is_empty() || r.key.len()>1024)
@@ -1608,6 +1616,7 @@ impl ProjectProcedureGraph {
     /// Deletion immediately removes both resident and disk observations. Input
     /// handles remain bounded and stable if that authored proc later returns.
     pub fn remove(&mut self, key: &ProcKey) {
+        self.invalidate_context_candidate(key);
         if let Some(descriptor) = self.certificates.get(key).map(|c| c.descriptor.expanded()) {
             self.ensure_record(key, &descriptor);
         }

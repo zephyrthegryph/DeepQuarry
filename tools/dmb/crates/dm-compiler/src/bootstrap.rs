@@ -4555,7 +4555,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let procedure_keys=invocations.order().map_err(|error|error.to_string())?;
     session.graph.begin_private_scopes();
     let context_started=std::time::Instant::now();
-    let context_reused=binding_context.as_ref().is_some_and(|proof|session.graph.accept_context(proof,&procedure_keys).unwrap_or(false));
+    let context_reused=binding_context.as_ref().is_some_and(|proof|session.graph.accept_context_order(proof,&procedure_keys,invocations.order_identity()).unwrap_or(false));
     let context_pending=session.graph.has_context_only_pending();
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE complete binding context restore: reused={} pending={} restore_seconds={:.3}",context_reused,context_pending,context_started.elapsed().as_secs_f64());}
     let declarations_current = session.declaration_inputs.as_ref()
@@ -5425,6 +5425,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
             let ranges=&session.procedure_fragments.stats;
             trace(&format!("procedure physical ranges: ranges={} procedures={} attempts={} semantic_misses={} disk_misses={} shape_misses={} membership_misses={} capture_failures={} proof_seconds={:.3} debug_seconds={:.3} capture_seconds={:.3}",ranges.ranges_reused,ranges.range_procedures_reused,ranges.range_attempts,ranges.range_semantic_misses,ranges.range_disk_misses,ranges.range_shape_misses,ranges.range_membership_misses,ranges.range_capture_failures,ranges.range_proof_seconds,ranges.range_debug_seconds,ranges.range_capture_seconds));
+            {let stats=session.graph.stats();trace(&format!("authenticated graph ranges: page_hits={} row_fallbacks={} context_order_hits={}",stats.range_page_hits,stats.range_row_fallbacks,stats.context_order_hits));}
             trace(&format!("portable procedure ranges: captured={} capture_misses={} attempts={} hits={} procedures={} projection_misses={} seconds={:.3}",ranges.portable_captured,ranges.portable_capture_misses,ranges.portable_attempts,ranges.portable_hits,ranges.portable_procedures,ranges.portable_projection_misses,ranges.portable_seconds));
             if lowering_audit.is_some() {
                 trace("canonical procedure audit complete; no dynamic initializers or output");
@@ -7119,13 +7120,7 @@ fn emit_class_var_uncached(
             .insert(class_static_symbol(dmb, class_id, name)?, variable_id);
         dmb.attach_variable_to_footer(variable_id,flags).map_err(|error|error.to_string())?;
     }
-    let existing = dmb.class(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[4];
-    if existing == 0xffff {
-        let list = dmb.append_list((vec![variable_id, flags]).into()).map_err(|error|error.to_string())?;
-        dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[4] = list;
-    } else {
-        dmb.list_mut(existing).map_err(|error|error.to_string())?.extend([variable_id, flags]);
-    }
+    dmb.attach_variable_to_owner(class_id,variable_id,flags).map_err(|error|error.to_string())?;
     Ok(())
 }
 

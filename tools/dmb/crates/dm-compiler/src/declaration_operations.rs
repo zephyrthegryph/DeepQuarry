@@ -92,14 +92,11 @@ fn replay_variable(recipe:&VariableRecipe,class:u32,dmb:&mut impl AssemblyImage,
  }
  let name=strings.intern_bytes(dmb,&recipe.name);
  dmb.append_variable(Variable {kind:recipe.kind,value,name}).map_err(|error|error.to_string())?;
- let mut list_ordinal=0;
  if let Some(name)=&recipe.static_name {
   metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),variable);
   dmb.attach_variable_to_footer(variable,recipe.flags).map_err(|error|error.to_string())?;
-  if footer==0xffff {list_ordinal+=1;}
  }
- if defining==0xffff {let expected=(OwnedReference {table:OwnedTable::List,ordinal:list_ordinal}).resolve(&base);let actual=dmb.append_list(vec![variable,recipe.flags].into()).map_err(|error|error.to_string())?;debug_assert_eq!(expected,Some(actual));dmb.class_mut(class as usize).map_err(|error|error.to_string())?.lists_and_procs[4]=actual;}
- else {let words=dmb.list_mut(defining).map_err(|error|error.to_string())?;words.extend([variable,recipe.flags]);}
+ dmb.attach_variable_to_owner(class,variable,recipe.flags).map_err(|error|error.to_string())?;
  Ok(true)
 }
 #[derive(Default)]

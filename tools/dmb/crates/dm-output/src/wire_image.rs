@@ -23,9 +23,29 @@ pub enum ListObject {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 struct ReadWindow {rows:HashMap<String,Arc<[u8]>>,bytes:usize}
 #[derive(Default)]
 struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize,indices:HashMap<String,usize>}
+// One bounded immutable payload arena for every compiler session/worktree.
+// Entries enter only after SHA address binding, never from shape checks alone.
+const PAYLOAD_ARENA_LIMIT:usize=64*1024*1024;
+#[derive(Default)]
+struct PayloadArena {rows:HashMap<(Arc<PathBuf>,String),Arc<[u8]>>,order:VecDeque<(Arc<PathBuf>,String)>,roots:HashMap<Arc<PathBuf>,usize>,bytes:usize}
+fn payload_arena()->&'static Mutex<PayloadArena> {static ARENA:std::sync::OnceLock<Mutex<PayloadArena>>=std::sync::OnceLock::new();ARENA.get_or_init(||Mutex::new(PayloadArena::default()))}
+fn payload_charge(_root:&Path,digest:&str,bytes:usize)->usize {bytes+digest.len()*2+192}
+fn payload_root_charge(root:&Path)->usize {root.as_os_str().len()*4+128}
+impl PayloadArena {
+ fn insert(&mut self,root:Arc<PathBuf>,digest:&str,bytes:Arc<[u8]>) {
+  let key=(root,digest.to_owned());if self.rows.contains_key(&key){return;}
+  let charge=payload_charge(&key.0,&key.1,bytes.len());let root_charge=payload_root_charge(&key.0);if charge.saturating_add(root_charge)>PAYLOAD_ARENA_LIMIT{return;}
+  while self.bytes.saturating_add(charge).saturating_add(if self.roots.contains_key(&key.0){0}else{root_charge})>PAYLOAD_ARENA_LIMIT {let Some(old)=self.order.pop_front() else {break;};if let Some(value)=self.rows.remove(&old){self.bytes=self.bytes.saturating_sub(payload_charge(&old.0,&old.1,value.len()));if let Some(count)=self.roots.get_mut(&old.0){*count-=1;if *count==0 {self.roots.remove(&old.0);self.bytes=self.bytes.saturating_sub(payload_root_charge(&old.0));}}}}
+  if !self.roots.contains_key(&key.0){self.bytes+=root_charge;}*self.roots.entry(key.0.clone()).or_default()+=1;self.bytes+=charge;self.order.push_back(key.clone());self.rows.insert(key,bytes);
+ }
+}
+/// Aggregate process-wide charge, counted once rather than per code store.
+pub fn authenticated_payload_resident_bytes()->usize {payload_arena().lock().unwrap_or_else(|error|error.into_inner()).bytes}
+/// Explicit memory-pressure trim; active read windows remain independently bounded.
+pub fn clear_authenticated_payloads() {*payload_arena().lock().unwrap_or_else(|error|error.into_inner())=PayloadArena::default();}
 #[derive(Default,Clone,Copy)]
-pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize}
-pub struct CodeObjectStore {root:PathBuf,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:Mutex<ReadWindow>,pending:Mutex<PendingWrites>,lookahead:Mutex<Vec<VerifiedCodeHandle>>}
+pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize,pub authenticated_hits:usize,pub authenticated_bytes:usize}
+pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:Mutex<ReadWindow>,pending:Mutex<PendingWrites>,lookahead:Mutex<Vec<VerifiedCodeHandle>>}
 /// Pending addressed dependencies must commit before publishing any locator
 /// which references them. The same store is shared across a bounded build phase.
 #[derive(Clone)]
@@ -37,8 +57,14 @@ impl CodePublicationBarrier {
     pub fn resident_bytes(&self)->usize {self.store.resident_bytes()}
 }
 impl CodeObjectStore {
-    pub fn open(root:&Path)->io::Result<Arc<Self>> {Ok(Arc::new(Self {
-        root:root.to_owned(),io_stats:Mutex::new(CodeIoStats::default()),store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,window:Mutex::new(ReadWindow::default()),pending:Mutex::new(PendingWrites::default()),lookahead:Mutex::new(Vec::new())}))}
+    pub fn open(root:&Path)->io::Result<Arc<Self>> {
+        if !root.join("wire-list-objects.redb").exists() {
+            let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
+            arena.rows.retain(|(key,_),_|key.as_path()!=root);arena.order.retain(|(key,_)|key.as_path()!=root);
+            arena.roots.retain(|key,_|key.as_path()!=root);arena.rows.shrink_to_fit();arena.order.shrink_to_fit();arena.roots.shrink_to_fit();arena.bytes=arena.rows.iter().map(|((key,digest),bytes)|payload_charge(key,digest,bytes.len())).sum::<usize>()+arena.roots.keys().map(|key|payload_root_charge(key)).sum::<usize>();
+        }
+        Ok(Arc::new(Self {
+        root:root.to_owned(),arena_root:Arc::new(root.to_owned()),repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,window:Mutex::new(ReadWindow::default()),pending:Mutex::new(PendingWrites::default()),lookahead:Mutex::new(Vec::new())}))}
     pub fn cache_root(&self)->&Path {&self.root}
     pub fn io_stats(&self)->CodeIoStats {*self.io_stats.lock().unwrap_or_else(|error|error.into_inner())}
     fn namespace()->&'static str {"wire-list-object-v1"}
@@ -93,6 +119,18 @@ impl CodeObjectStore {
         pending.bytes+=bytes.len()+digest.len()+128;pending.rows.push(dm_store::Change::Put(dm_store::Key::new(Self::namespace(),digest),bytes));Ok(handle)
     }
     pub fn flush(&self)->io::Result<()> {
+        // A removed derived database can be rebuilt from exact authenticated
+        // bytes before publishing another locator. Existing corrupt databases
+        // retain the store's normal error path; they are never declared valid.
+        if self.repair_backing.load(std::sync::atomic::Ordering::Relaxed)||!self.root.join("wire-list-objects.redb").exists() {
+            let rows:Vec<_>={let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());arena.rows.iter().filter(|((root,_),_)|root.as_path()==self.root.as_path()).map(|((_,digest),bytes)|(digest.clone(),bytes.clone())).collect()};
+            let mut batch=Vec::new();let mut bytes=0usize;
+            for (digest,value) in rows {if !batch.is_empty()&&(batch.len()>=WINDOW||bytes+value.len()>BUDGET){self.store.put_many(std::mem::take(&mut batch),None)?;bytes=0;}
+                bytes+=value.len();batch.push((dm_store::Key::new(Self::namespace(),digest),value.to_vec()));
+            }
+            if !batch.is_empty(){self.store.put_many(batch,None)?;}
+            self.repair_backing.store(false,std::sync::atomic::Ordering::Relaxed);
+        }
         let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());
         if !pending.rows.is_empty() {self.store.commit(&[],&pending.rows,None)?;*pending=PendingWrites::default();}Ok(())
     }
@@ -118,12 +156,19 @@ impl CodeObjectStore {
         let wire_bytes=unique.iter().try_fold(0usize,|sum,handle|sum.checked_add(2+handle.words*handle.width)).ok_or_else(||invalid("wire read byte overflow"))?;
         if wire_bytes>BUDGET{return Err(invalid("combined pending/durable wire read exceeds budget"));}
 
+        if !self.root.join("wire-list-objects.redb").exists(){self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
         let mut next=ReadWindow::default();
+        {let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
+            for handle in &unique {if let Some(bytes)=arena.rows.get(&(self.arena_root.clone(),handle.digest.clone())) {
+                validate_bytes(handle,bytes)?;next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.clone());
+            }}
+        }
+        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.authenticated_hits+=next.rows.len();stats.authenticated_bytes+=next.rows.values().map(|bytes|bytes.len()).sum::<usize>();}
         // Staged addressed objects are immediately readable, before their
         // durability barrier. Hold the pending lock only while copying the
         // requested bounded values; commits keep ownership until disk accepts.
         {let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
-            for handle in &unique {if let Some(&index)=pending.indices.get(&handle.digest) {
+            for handle in &unique {if next.rows.contains_key(&handle.digest){continue;}if let Some(&index)=pending.indices.get(&handle.digest) {
                 if let Some(dm_store::Change::Put(_,bytes))=pending.rows.get(index) {
                     validate_bytes(handle,bytes)?;
                     next.bytes+=bytes.len()+handle.digest.len()+128;
@@ -131,7 +176,7 @@ impl CodeObjectStore {
                 }
             }}
         }
-        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.pending_objects+=next.rows.len();stats.pending_bytes+=next.rows.values().map(|bytes|bytes.len()).sum::<usize>();}
+        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());for handle in &unique {if pending.indices.contains_key(&handle.digest){stats.pending_objects+=1;stats.pending_bytes+=2+handle.words*handle.width;}}}
         let missing:Vec<_>=unique.iter().copied().filter(|handle|!next.rows.contains_key(&handle.digest)).collect();
         if !missing.is_empty() {
             let keys:Vec<_>=missing.iter().map(|h|dm_store::Key::new(Self::namespace(),&h.digest)).collect();
@@ -145,6 +190,11 @@ impl CodeObjectStore {
                 validate_bytes(handle,&bytes)?;
                 next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.into());
             }
+        }
+        // Pending objects are not admitted until durable commit. The arena's
+        // authority therefore also certifies publication dependency existence.
+        {let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
+            for handle in &unique {if !pending.indices.contains_key(&handle.digest) {if let Some(bytes)=next.rows.get(&handle.digest){arena.insert(self.arena_root.clone(),&handle.digest,bytes.clone());}}}
         }
         for handle in handles {
             let bytes=next.rows.get(&handle.digest).ok_or_else(||invalid("wire list read observation missing"))?;
@@ -479,9 +529,9 @@ impl WireImageBuilder {
         if range.end.mutations.checked_sub(range.start.mutations)!=Some(range.attachments.len()) {return Err(invalid("physical attachment count mismatch"));}
         let mut targets=HashMap::<OwnerTarget,u32>::new();let mut observed=HashMap::<u32,Vec<&OwnerAttachment>>::new();
         for event in &range.attachments {
-            let footer=matches!(event.target,OwnerTarget::VariableFooter);let (start,end)=if footer {(range.start.variables,range.end.variables)}else{(range.start.procs,range.end.procs)};
-            if (event.proc_index as usize)<start||(event.proc_index as usize)>=end||event.variable_flags.is_some()!=footer||event.prepend!=matches!(event.target,OwnerTarget::World) {return Err(invalid("invalid owner attachment operands"));}
-            let current=match event.target {OwnerTarget::Class {class,slot}=>{if slot>1 {return Err(invalid("owner attachment slot invalid"));}self.classes.get(class as usize)?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer};
+            let variable=matches!(event.target,OwnerTarget::VariableFooter|OwnerTarget::Class{slot:4,..});let (start,end)=if variable {(range.start.variables,range.end.variables)}else{(range.start.procs,range.end.procs)};
+            if (event.proc_index as usize)<start||(event.proc_index as usize)>=end||event.variable_flags.is_some()!=variable||event.prepend!=matches!(event.target,OwnerTarget::World) {return Err(invalid("invalid owner attachment operands"));}
+            let current=match event.target {OwnerTarget::Class {class,slot}=>{if slot>1&&slot!=4 {return Err(invalid("owner attachment slot invalid"));}self.classes.get(class as usize)?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer};
             let expected=targets.entry(event.target).or_insert(current);if *expected!=event.before {return Err(invalid("owner attachment pointer witness mismatch"));}
             if event.before!=event.after {if event.before!=0xffff||(event.after as usize)<range.start.lists||(event.after as usize)>=range.end.lists||event.before_len!=0 {return Err(invalid("owner attachment new list mismatch"));}*expected=event.after;}
             else if (event.after as usize)<range.start.lists {observed.entry(event.after).or_default().push(event);}
@@ -673,7 +723,7 @@ impl WireImage {
         })?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             let after=self.lists.store.as_ref().map(|store|store.io_stats()).unwrap_or_default();
-            eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes);
+            eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={} authenticated_hits={} authenticated_bytes={} authenticated_resident_bytes={}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes,after.authenticated_hits-before.authenticated_hits,after.authenticated_bytes-before.authenticated_bytes,authenticated_payload_resident_bytes());
             eprintln!("DM_BUILD_TRACE physical metadata wire windows: hits={} misses={} resident_bytes={} encode_seconds={:.3}",cache.window_hits-row_windows_before.0,cache.window_misses-row_windows_before.1,cache.resident_bytes(),encode_started.elapsed().as_secs_f64());
         }
         std::sync::Arc::try_unwrap(builder).map_err(|_|invalid("page sink still retained"))?
