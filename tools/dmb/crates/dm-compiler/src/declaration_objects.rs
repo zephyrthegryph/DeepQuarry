@@ -6,25 +6,67 @@ use dm_syntax::Item;
 use std::sync::atomic::{AtomicUsize,Ordering};
 static REUSED:AtomicUsize=AtomicUsize::new(0);static DERIVED:AtomicUsize=AtomicUsize::new(0);
 pub(super) fn stats()->(usize,usize) {(REUSED.load(Ordering::Relaxed),DERIVED.load(Ordering::Relaxed))}
-struct OwnerObject {key:String,expected:Vec<String>,keys_by_child:Vec<Option<String>>,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
+struct OwnerObject {key:String,expected:Vec<String>,keys_by_child:Vec<Option<String>>,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
 thread_local! {static ACTIVE:RefCell<Option<Arc<OwnerObject>>>=const {RefCell::new(None)};}
 pub(super) struct OwnerScope(Option<Arc<OwnerObject>>);
 impl Drop for OwnerScope {fn drop(&mut self) {ACTIVE.with(|active| {
  let current=active.borrow().clone();
- if let Some(current)=current {if current.dirty||!current.encoded.borrow().is_empty() {declaration_operations::publish_owner(&current.key,&current.expected,&current.plans.borrow(),&current.encoded.borrow());}}
+ if let Some(current)=current {if current.dirty||current.header_dirty.get()||!current.encoded.borrow().is_empty() {declaration_operations::publish_owner(&current.key,&current.expected,&current.plans.borrow(),&current.encoded.borrow(),current.header.borrow().clone());}}
  *active.borrow_mut()=self.0.take();
  });}}
 pub(super) fn activate(item:&Item)->OwnerScope {
  let keys_by_child:Vec<_>=item.children.iter().map(|child|declaration_operations::eligible(&child.header).then(||declaration_operations::key(item.header.trim(),&child.header))).collect();
  let expected:Vec<_>=keys_by_child.iter().flatten().cloned().collect();
  let key=declaration_operations::owner_key(&expected);
- let (plans,grouped)=declaration_operations::owner_plans(&key,&expected);
+ let (plans,header,grouped)=declaration_operations::owner_plans(&key,&expected);
  let expected_set=expected.iter().cloned().collect();
- let object=Arc::new(OwnerObject {key,expected,keys_by_child,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),encoded:RefCell::new(HashMap::new()),dirty:!grouped});OwnerScope(ACTIVE.with(|active|active.replace(Some(object))))
+ let object=Arc::new(OwnerObject {key,expected,keys_by_child,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),header:RefCell::new(header),header_dirty:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});OwnerScope(ACTIVE.with(|active|active.replace(Some(object))))
 }
 pub(super) fn current_plan(key:&str)->Option<Arc<declaration_operations::Plan>> {ACTIVE.with(|active| {let active=active.borrow();let object=active.as_ref()?;let plan=object.plans.borrow().get(key).cloned();plan})}
 
 pub(super) fn recorded(key:&str,plan:Arc<declaration_operations::Plan>,bytes:&[u8]) {ACTIVE.with(|active| {if let Some(active)=active.borrow().as_ref() {if active.expected_set.contains(key)&&active.encoded_bytes.get().saturating_add(bytes.len())<=1024*1024 {active.encoded_bytes.set(active.encoded_bytes.get()+bytes.len());active.plans.borrow_mut().insert(key.to_owned(),plan);active.encoded.borrow_mut().insert(key.to_owned(),bytes.to_vec());}}});}
+
+pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:String,base:dm_output::object_directory::AllocationCounts}
+pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
+ use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};
+ // Builtin changes propagate to descendants and are deliberately derived.
+ if (class as usize)<metadata.first_generated_class||item.children.iter().any(|child|matches!(child.kind,dm_syntax::ItemKind::Var|dm_syntax::ItemKind::Unknown|dm_syntax::ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){return Ok(None);}
+ let Some(key)=ACTIVE.with(|active|active.borrow().as_ref().filter(|object|!object.expected.is_empty()).map(|object|object.key.clone()))else{return Ok(None);};
+ let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut neutral=row.clone();let mut reads=Vec::new();
+ for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
+  Table::String=>image.string(id).ok_or("class header string missing")?.to_vec(),
+  Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string(parent.path_string_id()).ok_or("class header parent path missing")?.to_vec()},
+  Table::List=>{let words=image.list_words(id).map_err(|error|error.to_string())?;crate::content_hash::named(b"owner-header-list-v1",words.as_slice()).ok_or("class header list identity failed")?.to_vec()},
+  Table::Resource|Table::Procedure=>id.to_le_bytes().to_vec(),
+ }};reads.push((site,value));}
+ let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string(ancestor.path_string_id()).ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
+ let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v1",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
+ let base=dm_output::object_directory::AllocationCounts {strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
+ Ok(Some(HeaderInput {key,row,identity,base}))
+}
+pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>)->Result<bool,String> {
+ use byond_dmb::dmb::ClassReferenceTable as Table;
+ let Some(recipe)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.header.borrow().clone()))else{return Ok(false);};
+ let current=image.class(class as usize).map_err(|error|error.to_string())?;
+ let resolve=|table:Table,name:&[u8]|match table {Table::String=>Some(0),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
+ if recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,resolve).is_none(){return Ok(false);}
+ let Some(row)=recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,|table,name|match table {Table::String=>Some(strings.intern_bytes(image,name)),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None})else{return Err("preflighted class recipe rejected".into());};
+ image.replace_class(class as usize,row).map_err(|error|error.to_string())?;Ok(true)
+}
+pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::dmb::Class,image:&impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>)->Result<(),String> {
+ use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};use dm_output::{class_recipe::{ClassOperand,SymbolicClassRecipe},object_directory::{OwnedReference,OwnedTable}};
+ let closed=ACTIVE.with(|active|active.borrow().as_ref().is_some_and(|object|object.expected.iter().all(|key|object.plans.borrow().get(key).is_some_and(|plan|declaration_operations::closed_owner_plan(plan,resources)))));if !closed{return Ok(());}
+ let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut operands=Vec::new();
+ for site in Site::ALL {let id=site.read(&row);let operand=if id==site.read(member_row){ClassOperand::Current(site)}else if id==0xffff {ClassOperand::Absent}else if id==site.read(&input.row){ClassOperand::Incoming(site)}else {match site.table() {
+  Table::String=>ClassOperand::Named {table:Table::String,name:image.string(id).ok_or("class recipe string missing")?.to_vec()},
+  Table::Class=>{let target=image.class(id as usize).map_err(|error|error.to_string())?;ClassOperand::Named {table:Table::Class,name:image.string(target.path_string_id()).ok_or("class recipe path missing")?.to_vec()}},
+  Table::Resource=>{let Some(name)=resources.iter().filter(|(_,value)|**value==id).map(|(name,_)|name).min()else{return Ok(());};ClassOperand::Named {table:Table::Resource,name:name.as_bytes().to_vec()}},
+  Table::List if id>=input.base.lists&&(id as usize)<image.list_count()=>{let Some(mut ordinal)=id.checked_sub(input.base.lists)else{return Ok(());};if input.base.lists<=0xffff&&id>0xffff {let Some(value)=ordinal.checked_sub(1)else{return Ok(());};ordinal=value;}ClassOperand::Owned(OwnedReference {table:OwnedTable::List,ordinal})},
+  _=>return Ok(()),
+ }};operands.push(operand);}
+ let recipe=SymbolicClassRecipe::capture(&input.key,&input.identity,row,operands).map_err(|error|error.to_string())?;
+ ACTIVE.with(|active|{if let Some(object)=active.borrow().as_ref(){*object.header.borrow_mut()=Some(Arc::new(recipe));object.header_dirty.set(true);}});Ok(())
+}
 
 pub(super) fn replay_members(item:&Item,plan:&super::default_plans::OwnerDeclarationPlan,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&std::collections::HashMap<String,u32>,metadata:&mut crate::bootstrap::TypeMetadataState,pending:&mut Vec<crate::bootstrap::PendingDynamic>)->Result<bool,String> {
  let is_member=|child:&Item|matches!(child.kind,dm_syntax::ItemKind::Var|dm_syntax::ItemKind::Unknown|dm_syntax::ItemKind::Statement)&&!child.header.trim().starts_with("parent_type");

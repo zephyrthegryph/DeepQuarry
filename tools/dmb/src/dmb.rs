@@ -252,6 +252,29 @@ pub struct Class {
     pub overrides: u32,
 }
 
+/// Schema-defined relocation sites. Unknown class scalars are deliberately
+/// excluded: numeric resemblance to a table ID does not make a relocation.
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum ClassReferenceSite {Path,Parent,Name,Description,Icon,IconState,Text,MapText,Suffix,Verbs,Procedures,Initializer,InitialValues,Declarations,Overrides}
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum ClassReferenceTable {String,Class,Resource,List,Procedure}
+impl ClassReferenceSite {
+    pub const ALL:[Self;15]=[Self::Path,Self::Parent,Self::Name,Self::Description,Self::Icon,Self::IconState,Self::Text,Self::MapText,Self::Suffix,Self::Verbs,Self::Procedures,Self::Initializer,Self::InitialValues,Self::Declarations,Self::Overrides];
+    pub fn table(self)->ClassReferenceTable {match self {
+        Self::Parent=>ClassReferenceTable::Class,Self::Icon=>ClassReferenceTable::Resource,Self::Initializer=>ClassReferenceTable::Procedure,
+        Self::Verbs|Self::Procedures|Self::InitialValues|Self::Declarations|Self::Overrides=>ClassReferenceTable::List,
+        _=>ClassReferenceTable::String,
+    }}
+    pub fn read(self,row:&Class)->u32 {match self {
+        Self::Path=>row.initial_ids[0],Self::Parent=>row.initial_ids[1],Self::Name=>row.initial_ids[2],Self::Description=>row.initial_ids[3],Self::Icon=>row.initial_ids[4],Self::IconState=>row.initial_ids[5],
+        Self::Text=>row.text,Self::MapText=>row.maptext,Self::Suffix=>row.suffix,Self::Verbs=>row.lists_and_procs[0],Self::Procedures=>row.lists_and_procs[1],Self::Initializer=>row.lists_and_procs[2],Self::InitialValues=>row.lists_and_procs[3],Self::Declarations=>row.lists_and_procs[4],Self::Overrides=>row.overrides,
+    }}
+    pub fn write(self,row:&mut Class,id:u32) {match self {
+        Self::Path=>row.initial_ids[0]=id,Self::Parent=>row.initial_ids[1]=id,Self::Name=>row.initial_ids[2]=id,Self::Description=>row.initial_ids[3]=id,Self::Icon=>row.initial_ids[4]=id,Self::IconState=>row.initial_ids[5]=id,
+        Self::Text=>row.text=id,Self::MapText=>row.maptext=id,Self::Suffix=>row.suffix=id,Self::Verbs=>row.lists_and_procs[0]=id,Self::Procedures=>row.lists_and_procs[1]=id,Self::Initializer=>row.lists_and_procs[2]=id,Self::InitialValues=>row.lists_and_procs[3]=id,Self::Declarations=>row.lists_and_procs[4]=id,Self::Overrides=>row.overrides=id,
+    }}
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ClassInterface {
     Regular,
@@ -661,11 +684,16 @@ pub trait WireRecordSource {
         (start..end).map(|index|self.variable_row(index)).collect()
     }
 }
+/// Exact immutable list bytes and shape. Equality licenses reuse of a previous
+/// successful reference check; it does not license publishing unchecked bytes.
+#[derive(Clone,Debug,Eq,PartialEq)]
+pub struct ListReferenceIdentity {pub digest:String,pub words:usize,pub width:usize}
 pub trait WireListSource {
     fn len(&self)->usize;
     fn word_count(&self,index:usize)->io::Result<usize>;
     fn read_wire(&self,index:usize,object_width:usize)->io::Result<Arc<[u8]>>;
     fn resident_words(&self,_index:usize)->Option<&ListWords> {None}
+    fn reference_identity(&self,_index:usize,_width:usize)->io::Result<Option<ListReferenceIdentity>> {Ok(None)}
     fn read_words(&self,index:usize,width:usize)->io::Result<ListWords> {
         if let Some(words)=self.resident_words(index) {return Ok(words.clone());}
         let bytes=self.read_wire(index,width)?;let count=self.word_count(index)?;
@@ -801,13 +829,14 @@ pub struct ReferenceValidationCache {
 }
 struct ClassReferenceProof {
     record: Class,
-    lists: Vec<(u32, Vec<u32>)>,
+    lists: Vec<(u32, ClassListProof)>,
     bounds: [usize; 6],
 }
+enum ClassListProof {Words(Vec<u32>),Identity(ListReferenceIdentity)}
 impl ClassReferenceProof {
     fn charge(&self) -> usize {
-        std::mem::size_of::<Self>() + 64 + self.lists.capacity() * std::mem::size_of::<(u32, Vec<u32>)>()
-            + self.lists.iter().map(|(_, words)| words.capacity() * 4).sum::<usize>()
+        std::mem::size_of::<Self>() + 64 + self.lists.capacity() * std::mem::size_of::<(u32, ClassListProof)>()
+            + self.lists.iter().map(|(_, proof)|match proof {ClassListProof::Words(words)=>words.capacity()*4,ClassListProof::Identity(identity)=>identity.digest.capacity()}).sum::<usize>()
     }
 }
 struct ProcedureReferenceProof {
@@ -830,7 +859,7 @@ impl ReferenceValidationCache {
     }
     pub fn resident_bytes(&self) -> usize { self.bytes }
     pub fn clear(&mut self) { self.procedures.clear(); self.classes.clear(); self.other.clear(); self.bytes = 0; }
-    fn remember_class_rows(&mut self, index: usize, record: &Class, lists:Vec<(u32,Vec<u32>)>, bounds: [usize; 6]) {
+    fn remember_class_rows(&mut self, index: usize, record: &Class, lists:Vec<(u32,ClassListProof)>, bounds: [usize; 6]) {
         if let Some(old) = self.classes.remove(&index) { self.bytes = self.bytes.saturating_sub(old.charge()); }
         let proof = ClassReferenceProof { record: record.clone(), lists, bounds };
         let charge = proof.charge();
@@ -1676,26 +1705,16 @@ impl Dmb {
             if cache.as_ref().and_then(|cache| cache.classes.get(&class_index)).is_some_and(|proof|
                 proof.record == *class
                 && proof.bounds.iter().zip(bounds).all(|(old, current)| *old <= current)
-                && proof.lists.iter().all(|(id, words)| get_words(*id as usize).ok().flatten()
-                    .is_some_and(|actual|actual.as_slice()==words.as_slice()))) {
+                && proof.lists.iter().all(|(id, proof)| match proof {
+                    ClassListProof::Words(words)=>get_words(*id as usize).ok().flatten().is_some_and(|actual|actual.as_slice()==words.as_slice()),
+                    ClassListProof::Identity(identity)=>source.and_then(|source|source.reference_identity(*id as usize,width).ok().flatten()).as_ref()==Some(identity),
+                })) {
                 continue;
             }
-            if !in_table(class.path_string_id(), self.strings.len())
-                || !in_table(class.parent_class_id(), class_count)
-                || !in_table(class.name_string_id(), self.strings.len())
-                || !in_table(class.description_string_id(), self.strings.len())
-                || !in_table(class.icon_resource_id(), self.resources.len())
-                || !in_table(class.icon_state_string_id(), self.strings.len())
-                || !in_table(class.text, self.strings.len())
-                || !in_table(class.maptext, self.strings.len())
-                || !in_table(class.suffix, self.strings.len())
-                || !in_table(class.lists_and_procs[0], list_count)
-                || !in_table(class.lists_and_procs[1], list_count)
-                || !in_table(class.lists_and_procs[2], proc_count)
-                || !in_table(class.lists_and_procs[3], list_count)
-                || !in_table(class.lists_and_procs[4], list_count)
-                || !in_table(class.overrides, list_count)
-            {
+            if ClassReferenceSite::ALL.iter().any(|site|!in_table(site.read(class),match site.table() {
+                ClassReferenceTable::String=>self.strings.len(),ClassReferenceTable::Class=>class_count,
+                ClassReferenceTable::Resource=>self.resources.len(),ClassReferenceTable::List=>list_count,ClassReferenceTable::Procedure=>proc_count,
+            })) {
                 return Err(invalid("class cross-table reference out of range"));
             }
             for list_id in [class.verb_list_id(), class.proc_list_id()] {
@@ -1726,7 +1745,9 @@ impl Dmb {
                 let mut ids=vec![class.lists_and_procs[0],class.lists_and_procs[1],class.lists_and_procs[3],class.lists_and_procs[4],class.overrides];
                 ids.sort_unstable();ids.dedup();
                 let mut rows=Vec::new();for id in ids.into_iter().filter(|&id|id!=NONE) {
-                    if let Some(words)=get_words(id as usize)? {rows.push((id,words.to_vec()));}
+                    if let Some(identity)=source.map(|source|source.reference_identity(id as usize,width)).transpose()?.flatten() {
+                        rows.push((id,ClassListProof::Identity(identity)));
+                    } else if let Some(words)=get_words(id as usize)? {rows.push((id,ClassListProof::Words(words.to_vec())));}
                 }
                 cache.remember_class_rows(class_index,class,rows,bounds);
             }

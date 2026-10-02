@@ -192,7 +192,15 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         // composition can turn it into a resident segment; compare actual rows.
         prefix.tail.len()<=1024&&prefix.tail.iter().enumerate().all(|(offset,row)|self.get(prefix.rows+offset).is_ok_and(|current|current==*row))
     }
-    pub fn shared_snapshot(&self)->io::Result<Self> {let segments=self.slice_segments(0,self.len())?;let mut table=Self::default().with_backing(self.backing.clone());table.append_segments(segments)?;Ok(table)}
+    pub fn shared_snapshot(&self)->io::Result<Self> {
+        // Keep the immutable base and its explicit overlays separate. Folding
+        // overlays into new segments changes the prefix certificate even when
+        // every logical row is identical, forcing a full binding proof on the
+        // first build and a different proof after restoration from disk.
+        // Mutable rows and the bounded append tail are independently cloned.
+        Ok(Self {segments:self.segments.clone(),starts:self.starts.clone(),rows:self.rows,
+            tail:self.tail.clone(),overlays:self.overlays.clone(),backing:self.backing.clone()})
+    }
     pub fn snapshot(&mut self)->io::Result<Self> {let segments=self.segments()?;self.flush_backing()?;let mut result=Self::default().with_backing(self.backing.clone());result.append_segments(segments)?;Ok(result)}
     pub fn address_resident_segments(&mut self)->io::Result<()> {
         let Some(store)=self.backing.clone() else {return Err(io::Error::new(io::ErrorKind::Unsupported,"typed table backing missing"));};

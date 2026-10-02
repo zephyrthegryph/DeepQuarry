@@ -169,6 +169,7 @@ impl ProjectProcedureGraph {
         if let Err(error)=self.publish_context_index(&head,&rows,keys.len()) {
             if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context index unavailable: {error}");}
         }
+        self.private_scopes.clear();self.private_scope_bytes=0;
         // The durable complete-context proof now licenses these descriptors
         // directly. Keep compact candidate identities, not a second resident
         // copy of every unchanged dependency and Salsa input. A context change

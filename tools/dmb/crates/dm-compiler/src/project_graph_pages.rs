@@ -10,7 +10,7 @@ pub(super) struct PendingCertificate {
     pub witnesses: Vec<(WitnessRow, WitnessRow)>,
 }
 #[derive(Serialize, Deserialize)]
-struct Locator { version: u8, page: String, slot: u32 }
+struct Locator { version: u8, page: String, slot: u32, #[serde(default)] witness:Option<[u8;32]>, #[serde(default)] descriptor:Option<CompactDescriptor>, #[serde(default)] payload:Option<CompactIdentity> }
 #[derive(Serialize, Deserialize)]
 struct PackedHeader { header: DiskHeader, witnesses: Vec<(u32, u32)> }
 #[derive(Serialize, Deserialize)]
@@ -56,7 +56,9 @@ fn seal_group(p: &mut Persistence, group: &[PendingCertificate]) {
     for (slot, certificate) in group.iter().enumerate() {
         let Ok(key_bytes) = serde_json::to_vec(&certificate.header.key) else { continue; };
         let name = format!("{:x}", Sha256::digest(key_bytes));
-        let locator = Locator { version: 1, page: digest.clone(), slot: slot as u32 };
+        let names:Vec<_>=certificate.witnesses.iter().map(|(fact,value)|(fact.name.as_str(),value.name.as_str())).collect();
+        let witness=crate::content_hash::compact(b"dm-recorded-readset-v1",&names);
+        let locator = Locator { version: 2, page: digest.clone(), slot: slot as u32,witness,descriptor:Some(CompactDescriptor::new(&certificate.header.descriptor)),payload:Some(CompactIdentity::new(&certificate.header.payload)) };
         if let Ok(bytes) = rmp_serde::to_vec(&locator) {
             records.push((dm_store::Key::new(&p.certificate_heads_namespace, name), bytes));
         }
@@ -83,7 +85,7 @@ impl ProjectProcedureGraph {
         for (key, bytes) in keys.iter().zip(heads.values) {
             let Some(bytes)=bytes else { continue; };
             let Ok(locator)=rmp_serde::from_slice::<Locator>(&bytes) else { continue; };
-            if locator.version==1 && locator.page.len()==64 && locator.slot<1024 {
+            if matches!(locator.version,1|2) && locator.page.len()==64 && locator.slot<1024 {
                 requests.entry(locator.page).or_default().push((key.clone(),locator.slot));
             }
         }
@@ -166,7 +168,7 @@ pub(super) fn visit_witnesses(
     for (key,bytes) in keys.iter().zip(heads.values) {
         let bytes=bytes.ok_or_else(invalid)?;
         let locator:Locator=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
-        if locator.version!=1||locator.page.len()!=64||locator.slot>=1024{return Err(invalid());}
+        if !matches!(locator.version,1|2)||locator.page.len()!=64||locator.slot>=1024{return Err(invalid());}
         requests.entry(locator.page).or_default().push((key,locator.slot));
     }
     let mut count=0;
@@ -196,4 +198,17 @@ pub(super) fn visit_witnesses(
         }
     }
     Ok(count)
+}
+
+/// Producer-authenticated exact recorded readset roots. These roots describe
+/// witness names+values, not bytecode payload equality. Old locators return None.
+pub(super) fn witness_roots(p:&Persistence,keys:&[ProcKey],expected:&[(ProcDescriptor,String)])->io::Result<Vec<Option<[u8;32]>>> {
+    let names:Vec<_>=keys.iter().map(|key|dm_store::Key::new(&p.certificate_heads_namespace,
+        format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key"))))).collect();
+    let batch=p.store.read_grouped_bounded(&names,128,2048,PAGE_RAW_BYTES,PAGE_RAW_BYTES,None)?;
+    if expected.len()!=keys.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"witness root descriptor count"));}
+    Ok(batch.values.into_iter().zip(expected).map(|(bytes,(descriptor,payload))|bytes.and_then(|bytes|rmp_serde::from_slice::<Locator>(&bytes).ok())
+        .filter(|row|row.version==2&&row.page.len()==64&&row.slot<1024
+            &&row.descriptor.as_ref().is_some_and(|saved|saved.matches(descriptor))
+            &&row.payload.as_ref()==Some(&CompactIdentity::new(payload))).and_then(|row|row.witness)).collect())
 }

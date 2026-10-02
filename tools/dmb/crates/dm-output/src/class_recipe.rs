@@ -1,0 +1,42 @@
+//! Symbolic class rows over the shared object witness. Dense row assignments
+//! are projection parameters; all scalar fields and reference sites are exact.
+use byond_dmb::dmb::{Class,ClassReferenceSite,ClassReferenceTable};
+use crate::object_directory::{AllocationCounts,AllocationMask,ObjectWitness,WitnessObservation,OwnedReference,OwnedTable};
+use serde::{Serialize,Deserialize};
+use sha2::{Digest,Sha256};
+use std::io;
+#[derive(Clone,Serialize,Deserialize)]
+pub enum ClassOperand {Absent,Incoming(ClassReferenceSite),Current(ClassReferenceSite),Owned(OwnedReference),Named {table:ClassReferenceTable,name:Vec<u8>}}
+#[derive(Clone,Serialize,Deserialize)]
+pub struct SymbolicClassRecipe {row:Class,sites:Vec<ClassOperand>,witness:ObjectWitness}
+fn identity(row:&Class,sites:&[ClassOperand])->io::Result<String> {let bytes=rmp_serde::to_vec(&(row,sites)).map_err(io::Error::other)?;Ok(format!("{:x}",Sha256::digest(bytes)))}
+impl SymbolicClassRecipe {
+    pub fn capture(semantic_identity:&str,incoming_identity:&str,mut row:Class,sites:Vec<ClassOperand>)->io::Result<Self> {
+        if sites.len()!=ClassReferenceSite::ALL.len(){return Err(io::Error::new(io::ErrorKind::InvalidData,"class recipe footprint incomplete"));}
+        for site in ClassReferenceSite::ALL {site.write(&mut row,0);}
+        let recipe_identity=identity(&row,&sites)?;
+        let witness=ObjectWitness {semantic_identity:semantic_identity.to_owned(),recipe_identity,start:AllocationCounts::default(),allocation_mask:AllocationMask::NONE,
+            symbol_ids:Vec::new(),string_ids:Vec::new(),debug_ids:Vec::new(),read_identities:vec![incoming_identity.to_owned()],scalar_reads:Vec::new(),unresolved_debug:Vec::new()};
+        if !witness.valid(){return Err(io::Error::new(io::ErrorKind::InvalidData,"class recipe identity invalid"));}
+        Ok(Self {row,sites,witness})
+    }
+    pub fn valid(&self)->bool {self.sites.len()==ClassReferenceSite::ALL.len()&&self.witness.valid()
+        &&identity(&self.row,&self.sites).is_ok_and(|identity|identity==self.witness.recipe_identity)
+        &&ClassReferenceSite::ALL.iter().all(|site|site.read(&self.row)==0)}
+    /// Resolve every site before returning a row. Failed optional cache recipes
+    /// cause no class mutation; the caller preflights named interning effects.
+    pub fn project(&self,semantic_identity:&str,incoming_identity:&str,incoming:&Class,current:&Class,base:&AllocationCounts,
+        mut resolve:impl FnMut(ClassReferenceTable,&[u8])->Option<u32>)->Option<Class> {
+        let reads=[incoming_identity.to_owned()];
+        if !self.valid()||!self.witness.matches_observation(&WitnessObservation {semantic_identity,recipe_identity:&self.witness.recipe_identity,start:base.clone(),read_identities:&reads,scalar_reads:&[],unresolved_debug:&[]}){return None;}
+        let mut row=self.row.clone();
+        for (site,operand) in ClassReferenceSite::ALL.into_iter().zip(&self.sites) {
+            let id=match operand {ClassOperand::Absent=>0xffff,ClassOperand::Incoming(source) if source.table()==site.table()=>source.read(incoming),
+                ClassOperand::Current(source) if source.table()==site.table()=>source.read(current),
+                ClassOperand::Owned(reference) if site.table()==ClassReferenceTable::List&&reference.table==OwnedTable::List=>reference.resolve(base)?,
+                ClassOperand::Named {table,name} if *table==site.table()=>resolve(*table,name)?,_=>return None};
+            site.write(&mut row,id);
+        }Some(row)
+    }
+    pub fn named_sites(&self)->impl Iterator<Item=(ClassReferenceTable,&[u8])> {self.sites.iter().filter_map(|operand|match operand {ClassOperand::Named {table,name}=>Some((*table,name.as_slice())),_=>None})}
+}

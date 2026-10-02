@@ -71,12 +71,14 @@ pub(crate) fn prepare_frozen(
     let state=&frozen.metadata;
     if let Some(identity)=frozen.binding_artifact_identity.get() {
         if let Some(delta)=image.append_only_context_delta_from(&frozen.image).ok()? {
+            if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE binding context certificate: mode=append manifest={}",crate::content_hash::text(*identity));}
             return crate::project_graph::BindingContextProof::from_components(&(
                 "authenticated-declaration-context-v2",env!("DM_EMISSION_FINGERPRINT"),
                 identity,delta,builtin_vars,
             )).ok();
         }
         // A non-append mutation requires the complete current image certificate.
+        if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE binding context certificate: mode=full manifest={}",crate::content_hash::text(*identity));}
         return crate::project_graph::BindingContextProof::from_components(&(
             "authenticated-declaration-context-full-v2",env!("DM_EMISSION_FINGERPRINT"),
             identity,image_identity(image)?,builtin_vars,

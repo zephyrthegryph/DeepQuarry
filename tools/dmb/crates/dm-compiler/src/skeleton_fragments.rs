@@ -157,7 +157,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton)->Option<()> {
     let started=std::time::Instant::now();
     let store=Store::open(root.join("skeleton.redb")).ok()?;
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0};
-    let directory=value.publish_invocations(root,key).ok().map(Arc::new);
+    let directory=match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}};
     let metadata=&value.metadata;
     let manifest=Manifest {
         image:put(&mut writes,&value.image.snapshot().ok()?.export_snapshot().ok()?)?, strings:put(&mut writes,&metadata.strings)?,

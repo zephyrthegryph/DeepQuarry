@@ -1,6 +1,6 @@
 //! Physical images with fallible addressed list objects. No logical Dmb is
 //! exposed until all actual lists have been explicitly materialized.
-use byond_dmb::dmb::{Dmb,ListWords,ChunkedDmb,DmbWireCache,WireListSource,ReferenceValidatedImage,Class,Proc,Variable,WireRecordSource};
+use byond_dmb::dmb::{Dmb,ListWords,ChunkedDmb,DmbWireCache,WireListSource,ListReferenceIdentity,ReferenceValidatedImage,Class,Proc,Variable,WireRecordSource};
 use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
@@ -208,6 +208,15 @@ impl ListObjectTable {
 impl WireListSource for ListObjectTable {
     fn len(&self)->usize {self.len()}
     fn resident_words(&self,index:usize)->Option<&ListWords> {match self.rows.get(index)? {ListObject::Resident(words)=>Some(words),_=>None}}
+    fn reference_identity(&self,index:usize,width:usize)->io::Result<Option<ListReferenceIdentity>> {
+        let identity=match self.rows.get(index).ok_or_else(||invalid("wire list index out of bounds"))? {
+            ListObject::Resident(words)=>ListReferenceIdentity {digest:format!("{:x}",Sha256::digest(encode(words,width)?)),words:words.len(),width},
+            ListObject::Addressed(handle)=>{
+                if !handle.valid()||handle.width!=width||self.store.is_none() {return Err(invalid("wire list identity witness mismatch"));}
+                ListReferenceIdentity {digest:handle.digest.clone(),words:handle.words,width}
+            }
+        };Ok(Some(identity))
+    }
     fn word_count(&self,index:usize)->io::Result<usize> {match self.rows.get(index).ok_or_else(||invalid("wire list index out of bounds"))? {
         ListObject::Resident(words)=>Ok(words.len()),ListObject::Addressed(h)=>Ok(h.words)}}
     fn read_wire(&self,index:usize,width:usize)->io::Result<Arc<[u8]>> {
@@ -310,6 +319,7 @@ impl WireImageBuilder {
     pub(crate) fn record_owner_attachment(&mut self,event:OwnerAttachment) {self.mutation_count=self.mutation_count.saturating_add(1);self.attachments.push_back(event);while self.attachments.len()>4096 {self.attachments.pop_front();}}
     pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {mutations:self.mutation_count,header_flags:self.metadata.header.flags,classes:self.classes.len(),procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.metadata.strings.len(),references:self.metadata.proc_references.len(),instances:self.metadata.instances.len()}}
     pub fn export_range(&mut self,start:PhysicalRangeCursor)->io::Result<PhysicalRange> {
+        let phase=std::time::Instant::now();
         let end=self.range_cursor();
         if end.header_flags&!0x4000_0000!=start.header_flags&!0x4000_0000 {return Err(invalid("physical range changes unsupported header flags"));}
         if start.classes!=end.classes {return Err(invalid("physical range changes class table"));}
@@ -330,11 +340,21 @@ impl WireImageBuilder {
             if added!=words {return Err(invalid("owner list mutation content mismatch"));}
             patches.push(OwnerListPatch {id,before_len:before.len(),before_digest:list_identity(before),prepend:first.prepend,words});
         }
+        let attachment_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         let procs=self.procs.export_portable_slices(start.procs,end.procs)?;let variables=self.variables.export_portable_slices(start.variables,end.variables)?;
+        let typed_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         let mut lists=Vec::with_capacity(end.lists-start.lists);
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
         for row in &self.lists.rows[start.lists..] {lists.push(match row {ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),ListObject::Resident(words)=>match &self.lists.store {Some(store)=>SnapshotList::Addressed(store.stage_words(words,width)?),None=>SnapshotList::Resident(words.clone())}});}
+        let list_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         if let Some(store)=&self.lists.store {store.flush()?;}
+        if std::env::var_os("DM_BUILD_TRACE").is_some() {
+            #[derive(Default)]struct Totals {ranges:usize,attachment:f64,typed:f64,lists:f64,flush:f64,pages:usize,objects:usize}
+            static TOTALS:std::sync::OnceLock<Mutex<Totals>>=std::sync::OnceLock::new();
+            let mut totals=TOTALS.get_or_init(||Mutex::new(Totals::default())).lock().unwrap_or_else(|error|error.into_inner());
+            totals.ranges+=1;totals.attachment+=attachment_seconds;totals.typed+=typed_seconds;totals.lists+=list_seconds;totals.flush+=phase.elapsed().as_secs_f64();totals.pages+=procs.len()+variables.len();totals.objects+=lists.len();
+            eprintln!("DM_BUILD_TRACE physical range export totals: ranges={} attachment_seconds={:.3} typed_seconds={:.3} list_seconds={:.3} flush_seconds={:.3} page_slices={} list_objects={}",totals.ranges,totals.attachment,totals.typed,totals.lists,totals.flush,totals.pages,totals.objects);
+        }
         Ok(PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec()})
     }
     pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {

@@ -415,13 +415,27 @@ pub struct ProjectProcedureGraph {
     persistence: Option<Persistence>,
     configured_identity: Option<String>,
     accepted_context: Option<BindingContextProof>,
+    private_scopes:BTreeMap<ProcKey,[Option<[u8;32]>;5]>,
+    private_scope_bytes:usize,
 }
 impl Default for ProjectProcedureGraph {
     fn default() -> Self {
         Self::new(ProjectGraphLimits::default())
     }
 }
+pub(crate) fn private_fact_kind(fact:&BindingFact)->Option<usize> {
+    match fact {BindingFact::Field(_)=>Some(0),BindingFact::Global(_)=>Some(1),BindingFact::GlobalProc(_)=>Some(2),
+        BindingFact::FieldType(_)=>Some(3),BindingFact::GlobalType(_)=>Some(4),_=>None}
+}
 impl ProjectProcedureGraph {
+    pub(crate) fn begin_private_scopes(&mut self) {self.private_scopes.clear();self.private_scope_bytes=0;}
+    pub(crate) fn capture_private_scopes(&mut self,key:&ProcKey,scopes:[Option<[u8;32]>;5]) {
+        if let Some(saved)=self.private_scopes.get_mut(key){*saved=scopes;return;}
+        let bytes=key.path.len()+384;
+        if self.private_scopes.len()<128000&&self.private_scope_bytes.saturating_add(bytes)<=32*1024*1024 {
+            self.private_scopes.insert(key.clone(),scopes);self.private_scope_bytes+=bytes;
+        }
+    }
     pub fn new(limits: ProjectGraphLimits) -> Self {
         Self {
             db: Database::default(),
@@ -440,6 +454,7 @@ impl ProjectProcedureGraph {
             persistence: None,
             configured_identity: None,
             accepted_context: None,
+            private_scopes:BTreeMap::new(),private_scope_bytes:0,
         }
     }
     pub fn stats(&self) -> ProjectGraphStats {
@@ -666,6 +681,7 @@ impl ProjectProcedureGraph {
             .saturating_add(self.stats.snapshot_bytes)
             .saturating_add(self.persistence.as_ref().map_or(0, |p| p.pending_bytes.saturating_add(p.pending_certificate_bytes).saturating_add(p.witness_memo_bytes).saturating_add(p.committed_witnesses.len().saturating_mul(512))))
             .saturating_add((self.pending_shared.len()+self.pending_private.len()).saturating_mul(64))
+            .saturating_add(self.private_scope_bytes)
     }
     pub fn release_encoded_snapshot(&mut self) {
         let _ = self.flush();
