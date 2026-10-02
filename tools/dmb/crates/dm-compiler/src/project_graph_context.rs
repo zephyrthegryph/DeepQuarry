@@ -60,8 +60,23 @@ impl ProjectProcedureGraph {
         self.certificates.values().any(|certificate|certificate.context_only&&!certificate.valid&&certificate.active)
     }
     fn revoke_context_only(&mut self) {
-        for (key,certificate) in &mut self.certificates {
-            if certificate.context_only {certificate.valid=false;self.dirty.insert(key.clone());if let Some(p)=&mut self.persistence {p.headers_seen.remove(key);}}
+        // A revoked context certificate is already unusable through its valid
+        // bit. It has no fact edges to enqueue: cloning every ProcKey into dirty
+        // would duplicate the entire 68k-root inventory before exact readsets
+        // are restored. Ordinary candidates still use the recorded fact queue.
+        let mut revoked=false;
+        for certificate in self.certificates.values_mut() {
+            if certificate.context_only&&certificate.valid {certificate.valid=false;revoked=true;}
+        }
+        if revoked {
+            if let Some(p)=&mut self.persistence {
+                if self.records.is_empty()&&self.certificates.values().all(|certificate|certificate.context_only) {
+                    // The successful sealed thin frontier owns every seen head.
+                    p.headers_seen.clear();
+                } else {
+                    p.headers_seen.retain(|key|!self.certificates.get(key).is_some_and(|certificate|certificate.context_only&&!certificate.valid));
+                }
+            }
         }
         self.accepted_context=None;
     }

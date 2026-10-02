@@ -171,18 +171,15 @@ impl ProjectProcedureGraph {
             for mut header in headers {
                 if let Some(readset) = &header.readset {
                     let Some(set) = readsets.get(readset) else { self.stats.corrupt_records += 1; continue; };
-                    let decoded: Option<Vec<BindingWitness>> = set.witnesses.iter().map(|(fact, value)| {
-                        Some(BindingWitness {
-                            fact: (*self.fact_names[*self.decoded_nodes.facts.get(fact).or_else(|| page_facts.get(fact))? as usize]).clone(),
-                            value: (**self.decoded_nodes.values.get(value).or_else(|| page_values.get(value))?).clone(),
-                        })
-                    }).collect();
-                    let Some(decoded) = decoded else { self.stats.corrupt_records += 1; continue; };
-                    header.dependencies = decoded;
-                }
-                if self.install_candidate(header.key, header.descriptor, header.dependencies.into(), None, Some(ProcedureMemoRef { key: header.payload }), true) {
-                    restored += 1;
-                }
+                    let decoded:Option<Vec<CompactWitness>>=set.witnesses.iter().map(|(fact,value)|Some(CompactWitness {
+                        fact:*self.decoded_nodes.facts.get(fact).or_else(||page_facts.get(fact))?,
+                        value:Arc::clone(self.decoded_nodes.values.get(value).or_else(||page_values.get(value))?),
+                    })).collect();
+                    let Some(decoded)=decoded else {self.stats.corrupt_records+=1;continue;};
+                    if self.install_compact_candidate(header.key,header.descriptor,decoded,None,
+                        Some(ProcedureMemoRef {key:header.payload}),true) {restored+=1;}
+                } else if self.install_candidate(header.key,header.descriptor,header.dependencies.into(),None,
+                    Some(ProcedureMemoRef {key:header.payload}),true) {restored+=1;}
             }
             timings.2 += install_started.elapsed().as_secs_f64();
         Ok((restored, timings))

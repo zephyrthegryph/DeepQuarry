@@ -13,20 +13,24 @@ pub(in crate::bootstrap) struct InvocationHeader {
     pub frame_digest:String,
     pub static_ids:HashMap<String,u32>,
     pub declaration_identity:String,
+    pub bindings:Arc<InvocationOverlay>,
 }
 impl From<&InvocationPlan> for InvocationHeader {
-    fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),params:plan.params.clone(),metadata:Arc::clone(&plan.metadata),frame_digest:plan.frame_digest.clone(),static_ids:plan.static_ids.clone(),declaration_identity:plan.declaration_identity.clone()}}
+    fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),params:plan.params.clone(),metadata:Arc::clone(&plan.metadata),frame_digest:plan.frame_digest.clone(),static_ids:plan.static_ids.clone(),declaration_identity:plan.declaration_identity.clone(),bindings:Arc::clone(&plan.bindings)}}
 }
 #[derive(Clone,Serialize,Deserialize)]
 struct Page {start:usize,len:usize,headers:String,plans:String}
 #[derive(Clone,Serialize,Deserialize)]
-struct Manifest {version:u32,count:usize,pages:Vec<Page>}
-pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest}
+struct Manifest {version:u32,count:usize,pages:Vec<Page>,summaries:Vec<InvocationSummary>}
+#[derive(Clone,Serialize,Deserialize)]
+pub(in crate::bootstrap) struct InvocationSummary {pub path:String,pub frame_digest:String,pub argument_sources:Vec<usize>}
+impl From<&InvocationPlan> for InvocationSummary {fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),frame_digest:plan.frame_digest.clone(),argument_sources:plan.params.iter().enumerate().filter_map(|(index,param)|param.source_expression.as_ref().map(|_|index)).collect()}}}
+pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest,identity:String,headers:Mutex<Option<(usize,Vec<Arc<InvocationHeader>>,usize)>>}
 fn invalid(message:&str)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message)}
 fn encode<T:Serialize+?Sized>(value:&T)->std::io::Result<Vec<u8>> {rmp_serde::to_vec_named(value).map_err(std::io::Error::other)}
 fn digest(bytes:&[u8])->String {format!("{:x}",Sha256::digest(bytes))}
 impl InvocationDirectory {
-    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v1-{}",env!("DM_EMISSION_FINGERPRINT")))}
+    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v2-{}",env!("DM_EMISSION_FINGERPRINT")))}
     /// Publish projected and full outputs together before their manifest. Failed
     /// publication leaves unreachable immutable pages, never an incomplete view.
     pub(in crate::bootstrap) fn publish(root:&Path,key:&str,plans:&[InvocationPlan])->std::io::Result<Self> {
@@ -41,18 +45,34 @@ impl InvocationDirectory {
             pages.push(Page {start:ordinal*ROWS,len:rows.len(),headers:header_name,plans:plan_name});
         }
         if !pending.is_empty(){publish_records(&records,&pending)?;}
-        let manifest=Manifest {version:1,count:plans.len(),pages};
-        publish_records(&records,&[(format!("manifest:{key}"),encode(&manifest)?)])?;
-        Ok(Self {records,manifest})
+        let manifest=Manifest {version:2,count:plans.len(),pages,summaries:plans.iter().map(InvocationSummary::from).collect()};
+        let bytes=encode(&manifest)?;let identity=digest(&bytes);
+        publish_records(&records,&[(format!("manifest:{identity}"),bytes)])?;
+        let _=key;Ok(Self {records,manifest,identity,headers:Mutex::new(None)})
     }
     pub(in crate::bootstrap) fn open(root:&Path,key:&str)->std::io::Result<Option<Self>> {
-        let records=Self::records(root)?;let mut rows=records.read_many(&[format!("manifest:{key}")],2*1024*1024,2*1024*1024,None)?;
+        let records=Self::records(root)?;let mut rows=records.read_many(&[format!("manifest:{key}")],32*1024*1024,32*1024*1024,None)?;
         let Some(bytes)=rows.pop().flatten()else{return Ok(None);};
+        if digest(&bytes)!=key {return Err(invalid("invocation manifest checksum"));}
         let manifest:Manifest=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;
-        if manifest.version!=1||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
+        if manifest.version!=2||manifest.count>2_000_000||manifest.summaries.len()!=manifest.count {return Err(invalid("invocation manifest schema/count"));}
         let mut cursor=0;for page in &manifest.pages {if page.start!=cursor||page.len==0||page.len>ROWS||!valid_name(&page.headers,"headers:")||!valid_name(&page.plans,"plans:"){return Err(invalid("invocation manifest page"));}cursor+=page.len;}
         if cursor!=manifest.count {return Err(invalid("invocation manifest extent"));}
-        Ok(Some(Self {records,manifest}))
+        Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None)}))
+    }
+    pub(in crate::bootstrap) fn identity(&self)->&str {&self.identity}
+    pub(in crate::bootstrap) fn summaries(&self)->&[InvocationSummary] {&self.manifest.summaries}
+    pub(in crate::bootstrap) fn header(&self,index:usize)->std::io::Result<Arc<InvocationHeader>> {
+        if index>=self.len(){return Err(invalid("invocation header index"));}
+        let start=(index/ROWS)*ROWS;let mut cache=self.headers.lock().map_err(|_|invalid("invocation header cache poisoned"))?;
+        if cache.as_ref().is_none_or(|(cached,_,_)|*cached!=start) {
+            let mut rows=self.header_range(start,(start+ROWS).min(self.len()))?;
+            let mut metadata=HashMap::<Arc<ProcMetadata>,Arc<ProcMetadata>>::new();let mut overlays=HashMap::<Arc<InvocationOverlay>,Arc<InvocationOverlay>>::new();
+            for row in &mut rows {row.metadata=Arc::clone(metadata.entry(Arc::clone(&row.metadata)).or_insert_with(||Arc::clone(&row.metadata)));row.bindings=Arc::clone(overlays.entry(Arc::clone(&row.bindings)).or_insert_with(||Arc::clone(&row.bindings)));}
+            let charge=header_heap(&rows);
+            *cache=Some((start,rows.into_iter().map(Arc::new).collect(),charge));
+        }
+        Ok(Arc::clone(&cache.as_ref().unwrap().1[index-start]))
     }
     pub(in crate::bootstrap) fn len(&self)->usize {self.manifest.count}
     pub(in crate::bootstrap) fn header_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationHeader>> {self.range(start,end,true)}
@@ -75,8 +95,8 @@ impl InvocationDirectory {
         }
         if result.len()!=end-start {return Err(invalid("invocation restore incomplete"));}Ok(result)
     }
-    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.plans.capacity()).sum::<usize>()+self.records.retained_index_bytes()}
-    pub(in crate::bootstrap) fn trim(&self){self.records.clear_index_cache();}
+    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.plans.capacity()).sum::<usize>()+self.manifest.summaries.capacity()*std::mem::size_of::<InvocationSummary>()+self.manifest.summaries.iter().map(|row|row.path.capacity()+row.frame_digest.capacity()+row.argument_sources.capacity()*std::mem::size_of::<usize>()).sum::<usize>()+self.records.retained_index_bytes()+self.headers.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)}
+    pub(in crate::bootstrap) fn trim(&self){self.records.clear_index_cache();if let Ok(mut headers)=self.headers.lock(){*headers=None;}}
 }
 fn valid_name(name:&str,prefix:&str)->bool {name.strip_prefix(prefix).is_some_and(|hash|hash.len()==64&&hash.bytes().all(|byte|byte.is_ascii_hexdigit()))}
 
@@ -85,4 +105,32 @@ fn publish_records(records:&PackedRecords,rows:&[(String,Vec<u8>)])->std::io::Re
         dm_store::Commit::Applied=>Ok(()),
         dm_store::Commit::Conflict=>Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"invocation directory publication conflicted")),
     }
+}
+
+impl InvocationHeader {
+    pub(in crate::bootstrap) fn lower_bindings(&self)->LowerBindings {
+        LowerBindings {current_proc_path:Some(self.path.clone()),current_type_path:self.bindings.current_type_path.clone(),parameters:self.params.iter().map(|p|p.name.clone()).collect(),parameter_type_flags:self.params.iter().map(|p|p.type_flags).collect(),parameter_value_sources:self.params.iter().map(|p|p.value_source).collect(),parameter_defaults:self.params.iter().map(|p|p.default.clone()).collect(),parameter_types:self.params.iter().filter_map(|p|p.type_path.as_ref().map(|ty|(p.name.clone(),ty.clone()))).collect(),fields:self.bindings.fields.iter().cloned().collect(),globals:self.bindings.globals.iter().cloned().collect(),field_types:self.bindings.field_types.iter().cloned().collect(),global_types:self.bindings.global_types.iter().cloned().collect(),global_procs:self.bindings.global_procs.iter().cloned().collect(),hidden_owner_fields:self.bindings.hidden_owner_fields.iter().cloned().collect(),..Default::default()}
+    }
+}
+pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>,summaries:Vec<InvocationSummary>}
+impl<'a> InvocationView<'a> {
+    pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory,summaries:if directory.is_none(){plans.iter().map(InvocationSummary::from).collect()}else{Vec::new()}}}
+    pub(in crate::bootstrap) fn summaries(&self)->&[InvocationSummary] {self.directory.map_or(self.summaries.as_slice(),InvocationDirectory::summaries)}
+    pub(in crate::bootstrap) fn header(&self,index:usize)->std::io::Result<Arc<InvocationHeader>> {if let Some(directory)=self.directory {directory.header(index)}else{self.plans.get(index).map(|plan|Arc::new(InvocationHeader::from(plan))).ok_or_else(||invalid("invocation view index"))}}
+    pub(in crate::bootstrap) fn overlays(&self)->std::io::Result<Vec<Arc<InvocationOverlay>>> {
+        let mut intern=HashMap::<Arc<InvocationOverlay>,Arc<InvocationOverlay>>::new();let mut outputs=Vec::with_capacity(self.summaries().len());
+        for index in 0..self.summaries().len(){let header=self.header(index)?;let shared=intern.entry(Arc::clone(&header.bindings)).or_insert_with(||Arc::clone(&header.bindings));outputs.push(Arc::clone(shared));}Ok(outputs)
+    }
+}
+
+fn header_heap(rows:&[InvocationHeader])->usize {
+    fn strings(rows:&Vec<String>)->usize {rows.capacity()*std::mem::size_of::<String>()+rows.iter().map(String::capacity).sum::<usize>()}
+    fn pairs(rows:&Vec<(String,String)>)->usize {rows.capacity()*std::mem::size_of::<(String,String)>()+rows.iter().map(|(a,b)|a.capacity()+b.capacity()).sum::<usize>()}
+    let mut bytes=rows.len()*(std::mem::size_of::<InvocationHeader>()+4*std::mem::size_of::<usize>());let mut values=HashSet::new();let mut overlays=HashSet::new();
+    for row in rows {
+        bytes+=row.path.capacity()+row.frame_digest.capacity()+row.declaration_identity.capacity()+row.params.capacity()*std::mem::size_of::<ParsedParameter>()+row.static_ids.capacity()*(std::mem::size_of::<(String,u32)>()+16)+row.static_ids.keys().map(String::capacity).sum::<usize>();
+        for param in &row.params {bytes+=param.name.capacity()+param.type_path.as_ref().map_or(0,String::capacity)+param.source_expression.as_ref().map_or(0,String::capacity)+param.default.as_ref().map_or(0,String::capacity);}
+        if values.insert(Arc::as_ptr(&row.metadata) as usize) {bytes+=std::mem::size_of::<ProcMetadata>()+16+row.metadata.name.as_ref().map_or(0,Vec::capacity)+row.metadata.description.as_ref().map_or(0,Vec::capacity)+row.metadata.category.as_ref().map_or(0,Vec::capacity);}
+        if overlays.insert(Arc::as_ptr(&row.bindings) as usize) {let overlay=&row.bindings;bytes+=std::mem::size_of::<InvocationOverlay>()+16+overlay.current_type_path.as_ref().map_or(0,String::capacity)+strings(&overlay.fields)+strings(&overlay.globals)+strings(&overlay.global_procs)+strings(&overlay.hidden_owner_fields)+pairs(&overlay.field_types)+pairs(&overlay.global_types);}
+    }bytes
 }

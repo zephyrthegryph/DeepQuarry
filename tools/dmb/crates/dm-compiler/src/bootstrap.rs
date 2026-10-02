@@ -1890,7 +1890,7 @@ fn procedure_range_proof(
     link_context:&str,
 )->Option<String> {
     let semantic=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors)?;
-    crate::content_hash::compact(b"dm-physical-procedure-range-v1",&(
+    crate::content_hash::compact(b"dm-physical-procedure-range-v2",&(
         link_context,semantic,&capture.debug,capture.cursor,capture.incoming_strings,
     )).map(crate::content_hash::text)
 }
@@ -1915,7 +1915,7 @@ fn persist_procedure_range(
             fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();return;
         }
     };
-    let row=procedure_fragments::ProcedureRange {version:1,proof:proof.clone(),physical,
+    let row=procedure_fragments::ProcedureRange {version:2,proof:proof.clone(),physical,
         emitted:emitted[capture.emitted_start..].iter().map(|row|row.proc_index).collect()};
     fragments.retain_range(proof,&row);
     fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();
@@ -1930,7 +1930,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
     procedure_key:&crate::ProcKey,
     scratch: &mut ReplayScratch,
     pending: &PendingProc<'_>,
-    plan: &canonical::InvocationPlan,
+    plan: &canonical::InvocationHeader,
     dmb: &mut I,
     strings: &mut StringIndex,
     class_paths: &HashMap<String, u32>,
@@ -2152,20 +2152,9 @@ fn replay_procedure_fragment<I:AssemblyImage>(
     Ok(Some((proc_index, Some(words), relocated,false)))
 }
 
-fn attach_emitted_proc<I:AssemblyImage>(dmb: &mut I, owner: Option<u32>, owner_path: &str, verb: bool, proc_index: usize) -> Result<(),String> {
-    if let Some(class_id) = owner {
-        let slot = if verb { 0 } else { 1 };
-        let list_id = dmb.classes()[class_id as usize].lists_and_procs[slot];
-        if list_id == 0xffff {
-            let list = dmb.append_list(vec![proc_index as u32].into()).map_err(|error|error.to_string())?;
-            dmb.classes_mut()[class_id as usize].lists_and_procs[slot] = list;
-        } else { dmb.list_mut(list_id).map_err(|error|error.to_string())?.push(proc_index as u32); }
-    } else if owner_path == "/world" {
-        let list_id = dmb.world().ids[3];
-        if list_id == 0xffff { let list=dmb.append_list(vec![proc_index as u32].into()).map_err(|error|error.to_string())?; dmb.world_mut().ids[3] = list; }
-        else { dmb.list_mut(list_id).map_err(|error|error.to_string())?.insert(0, proc_index as u32); }
-    }
-    Ok(())
+fn attach_emitted_proc<I:AssemblyImage>(dmb:&mut I,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:usize)->Result<(),String> {
+    let proc_index=u32::try_from(proc_index).map_err(|_|"procedure attachment ID exceeds u32")?;
+    dmb.attach_proc_to_owner(owner,owner_path,verb,proc_index).map_err(|error|error.to_string())
 }
 
 fn static_symbol(prefix: &str, owner: &str, name: &str) -> String {
@@ -4375,7 +4364,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE parameter queries: hits={} derived={} restored={} errors={} batches={} parse_seconds={:.3}",c.parameter_hits,c.parameter_derived,c.parameter_restored,c.parameter_errors,c.parameter_batches,c.parameter_parse_seconds);}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE invocation queries: signature_hits={} signature_misses={} syntax_hits={} syntax_misses={} frame_hits={} frame_misses={} point_reads={} batch_records={}",c.signature_hits,c.signature_misses,c.syntax_hits,c.syntax_misses,c.frame_hits,c.frame_misses,c.point_reads,c.batch_records);}
-        trace(&format!("invocation templates: reused={} derived={} metadata_restored={} metadata_reused={} metadata_derived={} persistence_batches={} persistence_seconds={:.3} resident_bytes={}",session.invocation_queries.hits,session.invocation_queries.misses,session.invocation_queries.metadata_restored,session.invocation_queries.metadata_reused,session.invocation_queries.metadata_derived,session.invocation_queries.persistence_batches,session.invocation_queries.persistence_seconds,session.invocation_queries.resident_bytes()));
+        trace(&format!("invocation templates: reused={} derived={} metadata_restored={} metadata_reused={} metadata_derived={} metadata_projected={} persistence_batches={} persistence_seconds={:.3} resident_bytes={}",session.invocation_queries.hits,session.invocation_queries.misses,session.invocation_queries.metadata_restored,session.invocation_queries.metadata_reused,session.invocation_queries.metadata_derived,session.invocation_queries.metadata_projected,session.invocation_queries.persistence_batches,session.invocation_queries.persistence_seconds,session.invocation_queries.resident_bytes()));
         drop(metadata_context);
         trace("invocation plans complete; wire metadata start");
         apply_mouse_proc_flags(&mut dmb, &pending, &invocation_plans);
@@ -4417,7 +4406,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let class_paths = &state.class_paths;
     let initializer_globals = &state.initializer_globals;
     let global_proc_ids = &state.global_proc_ids;
-    let invocations = &state.invocations;
+    let invocations=canonical::InvocationView::new(&state.invocations,frozen.invocation_directory.as_deref());
     // Locations follow current syntax; semantic plans remain shared and immutable.
     fn current_procedures<'a>(items: &'a [Item], offset: usize, output: &mut Vec<(&'a Item, usize)>) {
         for item in items {
@@ -4463,7 +4452,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     session.procedure_fragments.stats = Default::default();
     session.procedure_fragments.set_workers(workers);
     let mut occurrences = HashMap::<String, u32>::new();
-    let procedure_keys: Vec<_> = invocations.iter().map(|plan| {
+    let procedure_keys: Vec<_> = invocations.summaries().iter().map(|plan| {
         let occurrence = occurrences.entry(plan.path.clone()).or_default();
         let key = crate::ProcKey { path: plan.path.clone(), occurrence: *occurrence };
         *occurrence += 1;
@@ -4483,9 +4472,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if reusable && !context_reused && (!declarations_current || context_pending) {
         trace("procedure header preparation start");
         let mut graph_keys = procedure_keys.clone();
-        for (index, plan) in invocations.iter().enumerate() {
-            for (parameter, param) in plan.params.iter().enumerate() {
-                if param.source_expression.is_some() {
+        for (index, plan) in invocations.summaries().iter().enumerate() {
+            for parameter in &plan.argument_sources {
+                {
                     graph_keys.push(crate::ProcKey { path: format!("@argument|{}|{parameter}", procedure_keys[index].path),
                         occurrence: procedure_keys[index].occurrence });
                 }
@@ -4504,8 +4493,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     };
     let mut shared_fact_values = BTreeMap::new();
     let mut fact_resolve_error=None;
+    let invocation_overlays=if !declarations_current&&!context_reused {invocations.overlays().map_err(|error|error.to_string())?}else{Vec::new()};
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|
-        previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, invocations,
+        previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
             initializer_globals, session.graph.observed_facts()));
     let mut resolve_fact = |key: &crate::ProcKey, fact: &dm_codegen_byond::BindingFact| {
         if fact.is_shared() {
@@ -4522,13 +4512,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut bindings;
             let owner;
             if let Some(&index) = invocation_indices.get(key) {
-                bindings = invocations[index].lower_bindings();
+                bindings = match invocations.header(index) {Ok(header)=>header.lower_bindings(),Err(error)=>{fact_resolve_error=Some(error.to_string());return dm_codegen_byond::FactValue::Absent;}};
                 owner = pending[index].owner;
             } else if let Some(raw) = key.path.strip_prefix("@argument|") {
                 let Some(parent) = raw.rsplit_once('|').map(|(parent, _)| parent) else { return dm_codegen_byond::FactValue::Absent; };
                 let parent = crate::ProcKey { path: parent.to_owned(), occurrence: key.occurrence };
                 let Some(&index) = invocation_indices.get(&parent) else { return dm_codegen_byond::FactValue::Absent; };
-                bindings = invocations[index].lower_bindings();
+                bindings = match invocations.header(index) {Ok(header)=>header.lower_bindings(),Err(error)=>{fact_resolve_error=Some(error.to_string());return dm_codegen_byond::FactValue::Absent;}};
                 bindings.parameter_defaults.clear(); bindings.parameter_value_sources.clear();
                 owner = pending[index].owner;
             } else if let Some(raw) = key.path.strip_prefix("@initializer|") {
@@ -4556,9 +4546,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     trace("procedure fact refresh complete");
     if let Some(error)=fact_resolve_error {return Err(error);}
-    if !session.declaration_inputs.as_ref().is_some_and(|inputs|inputs.has_revision(&skeleton_key)) {
+    if !context_reused&&!session.declaration_inputs.as_ref().is_some_and(|inputs|inputs.has_revision(&skeleton_key)) {
         session.declaration_inputs = Some(canonical::DeclarationInputs::snapshot(
-            &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, invocations, initializer_globals));
+            &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, &invocation_overlays, initializer_globals));
     }
     // Compact coordinates permit source-order parser prefetch without retaining
     // procedure text or duplicating declaration nodes.
@@ -4568,9 +4558,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // independent of whether a preceding proc replays singly or lowers in a batch.
     let mut range_boundaries=Vec::new();let mut at=0usize;
     while at<procedure_count {
-        if invocations[at].params.iter().any(|parameter|parameter.source_expression.is_some()) {at+=1;continue;}
+        if !invocations.summaries()[at].argument_sources.is_empty() {at+=1;continue;}
         let start=at;
-        while at<procedure_count&&at-start<1024&&invocations[at].params.iter().all(|parameter|parameter.source_expression.is_none()) {at+=1;}
+        while at<procedure_count&&at-start<1024&&invocations.summaries()[at].argument_sources.is_empty() {at+=1;}
         if at-start>=8 {range_boundaries.push((start,at));}
     }
 
@@ -4632,7 +4622,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 let body_digest=frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span)).map(str::to_owned)
                                     .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
                                     .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
-                                descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations[index].frame_digest.clone()});
+                                descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations.summaries()[index].frame_digest.clone()});
                             }
                             let spans:Vec<_>=(start..end).map(|index|(range_headers[index],parser_spans[index])).collect();
                             let debug_started=std::time::Instant::now();
@@ -4646,7 +4636,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 let proof=procedure_range_proof(&mut session.graph,&procedure_keys,&capture,context);
                                 session.procedure_fragments.stats.range_proof_seconds+=proof_started.elapsed().as_secs_f64();
                                 let saved=proof.as_ref().and_then(|proof|session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(proof));
-                                let shape=saved.as_ref().is_some_and(|saved|saved.version==1&&Some(&saved.proof)==proof.as_ref()
+                                let shape=saved.as_ref().is_some_and(|saved|saved.version==2&&Some(&saved.proof)==proof.as_ref()
                                     &&saved.physical.start()==capture.cursor&&saved.emitted.len()==end-start
                                     &&saved.emitted.windows(2).all(|pair|pair[0]<pair[1])
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
@@ -4675,7 +4665,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     strings.replay_range_strings(&saved.physical)?;
                                     for (index,proc_index) in (start..end).zip(saved.emitted) {
                                         session.active_keys.insert(procedure_keys[index].clone());
-                                        emitted.push(PhysicalEmittedProc {path:invocations[index].path.clone(),proc_index});
+                                        emitted.push(PhysicalEmittedProc {path:invocations.summaries()[index].path.clone(),proc_index});
                                         pending.next();
                                     }
                                     session.procedure_fragments.stats.ranges_reused+=1;
@@ -4716,8 +4706,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         // opening the shared store once for every procedure.
                         let mut keys = procedure_keys[ordinal..prefetched_until].to_vec();
                         for index in ordinal..prefetched_until {
-                            for (parameter, param) in invocations[index].params.iter().enumerate() {
-                                if param.source_expression.is_some() {
+                            for parameter in &invocations.summaries()[index].argument_sources {
+                                {
                                     keys.push(crate::ProcKey {
                                         path: format!("@argument|{}|{parameter}", procedure_keys[index].path),
                                         occurrence: procedure_keys[index].occurrence,
@@ -4747,7 +4737,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let digest = frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(span)).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(span.start,span.end))).cloned())
                             .map(Ok).unwrap_or_else(|| source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
-                        let descriptor = crate::ProcDescriptor { body_digest:digest.clone(), frame_digest:invocations[index].frame_digest.clone() };
+                        let descriptor = crate::ProcDescriptor { body_digest:digest.clone(), frame_digest:invocations.summaries()[index].frame_digest.clone() };
                         if !reusable || session.graph.probe_validity(&procedure_keys[index],&descriptor).is_none() {
                             parse_keys.push(digest);
                         }
@@ -4760,7 +4750,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 if reusable && lowering_audit.is_none() && outline.is_none() {
                     let (ordinal, next) = pending.peek().unwrap();
                     let ordinal = *ordinal;
-                    let plan = &invocations[ordinal];
+                    let plan=invocations.header(ordinal).map_err(|error|error.to_string())?;
                     let key = &procedure_keys[ordinal];
                     let descriptor = crate::ProcDescriptor {
                         body_digest: frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(next.span())).map(str::to_owned)
@@ -4774,7 +4764,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             .or_else(||session.procedure_fragments.get(key,&descriptor,&candidate));
                         if let Some(fragment) = fragment {
                             let started = std::time::Instant::now();
-                            if let Some((proc_index, words, relocated, linked_rows)) = replay_procedure_fragment(&fragment, &candidate, &mut session.physical_rows, key, &mut replay_scratch, next, plan,
+                            if let Some((proc_index, words, relocated, linked_rows)) = replay_procedure_fragment(&fragment, &candidate, &mut session.physical_rows, key, &mut replay_scratch, next, &plan,
                                 &mut dmb, &mut strings, class_paths, &resource_ids, initializer_globals, global_proc_ids,
                                 source_debug, &mut session.graph, &mut session.active_keys,
                                 &mut argument_source_indices, &mut pending_argument_sources)? {
@@ -4816,7 +4806,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             pending.item.header
                         ));
                     }
-                    let plan = &invocations[ordinal];
+                    let plan=invocations.header(ordinal).map_err(|error|error.to_string())?;
                     let path = plan.path.clone();
                     let params = plan.params.clone();
                     let metadata = plan.metadata.as_ref().clone();

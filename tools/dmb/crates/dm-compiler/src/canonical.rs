@@ -903,16 +903,19 @@ impl OwnerFrameQueries {
 
 #[path="invocation_directory.rs"]
 mod invocation_directory;
-pub(super) use invocation_directory::{InvocationDirectory,InvocationHeader};
+pub(super) use invocation_directory::{InvocationDirectory,InvocationHeader,InvocationView};
 
 pub(super) struct FrozenSkeleton {
     pub image: dm_output::wire_image::WireImageBuilder,
     pub metadata: SkeletonMetadata,
     resident_charge: AtomicUsize,
+    pub(super) invocation_directory:Option<Arc<InvocationDirectory>>,
     pub(super) binding_artifact_identity: OnceLock<[u8;32]>,
 }
 
 impl FrozenSkeleton {
+    pub(super) fn refresh_resident_charge(&self) {self.resident_charge.store(skeleton_heap(&self.image,&self.metadata),Ordering::Relaxed);}
+    pub(super) fn directory_bytes(&self)->usize {self.invocation_directory.as_ref().map_or(0,|directory|directory.resident_bytes())}
     pub(super) fn publish_invocations(&self,root:&Path,key:&str)->std::io::Result<InvocationDirectory> {
         InvocationDirectory::publish(root,key,&self.metadata.invocations)
     }
@@ -933,6 +936,7 @@ impl FrozenSkeleton {
             image,
             metadata,
             resident_charge: AtomicUsize::new(charge),
+            invocation_directory:None,
             binding_artifact_identity: OnceLock::new(),
         }
     }
@@ -1207,9 +1211,7 @@ impl CanonicalSession {
                     .resident_bytes(),
             )
             .saturating_add(self.skeleton.as_ref().map_or(0, |(_, prefix)| {
-                prefix
-                    .resident_charge
-                    .load(Ordering::Relaxed)
+                (prefix.resident_charge.load(Ordering::Relaxed)+prefix.directory_bytes())
                     .div_ceil(Arc::strong_count(prefix).max(1))
             }))
     }
@@ -1230,7 +1232,7 @@ impl CanonicalSession {
         declaration_operations::flush();
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             eprintln!("DM_BUILD_TRACE canonical retained: frozen={} invocation={} owner={} semantic={} declarations={} maps={}",
-                self.skeleton.as_ref().map_or(0,|(_,skeleton)|skeleton.resident_charge.load(Ordering::Relaxed)),
+                self.skeleton.as_ref().map_or(0,|(_,skeleton)|skeleton.resident_charge.load(Ordering::Relaxed)+skeleton.directory_bytes()),
                 self.invocation_fragments.resident_bytes(),
                 self.owner_frames.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes(),
                 self.semantic_declarations.as_ref().map_or(0,|model|model.resident_bytes()),
@@ -1255,6 +1257,7 @@ impl CanonicalSession {
         let before=self.resident_bytes();
         self.invocation_fragments.release_decoded();
         self.invocation_queries.release_decoded();
+        if let Some((_,prefix))=&self.skeleton {if let Some(directory)=&prefix.invocation_directory {directory.trim();}}
         before.saturating_sub(self.resident_bytes())
     }
     pub(crate) fn release_declaration_replay_buffer(&mut self) -> usize {
@@ -1364,7 +1367,7 @@ impl CanonicalSession {
     pub(super) fn store(
         &mut self,
         key: String,
-        value: FrozenSkeleton,
+        mut value: FrozenSkeleton,
         root: Option<&Path>,
     ) -> Arc<FrozenSkeleton> {
         self.invocation_fragments.flush();
@@ -1376,7 +1379,7 @@ impl CanonicalSession {
         semantic_declarations::flush_cache();
         default_plans::flush_cache();
         declaration_operations::flush();
-        if let Some(root) = root { let _ = skeleton_fragments::store(root, &key, &value); }
+        if let Some(root) = root { let _ = skeleton_fragments::store(root, &key, &mut value); }
         let value = shared_skeletons()
             .lock()
             .unwrap_or_else(|e| e.into_inner())

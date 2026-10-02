@@ -219,11 +219,19 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
 fn counts(dmb:&impl AssemblyImage)->AllocationCounts {AllocationCounts {strings:dmb.strings().len() as u32,variables:dmb.variable_count() as u32,lists:dmb.list_count() as u32,procedures:dmb.proc_count() as u32,references:dmb.proc_references().len() as u32,instances:dmb.instances().len() as u32}}
 fn scalars(witness:&Witness,dmb:Option<&dyn AssemblyImage>,class:u32,resource:Option<&(String,u32)>)->Vec<u64> {
  let mut reads=Vec::new();
- if witness.allocation {reads.push(dmb.map_or(witness.defining_list,|dmb|dmb.classes()[class as usize].lists_and_procs[4]) as u64);reads.push(dmb.map_or(witness.footer,|dmb|*dmb.variable_footer()) as u64);for(id,length)in &witness.list_lengths {reads.push(*id as u64);reads.push(dmb.and_then(|dmb|dmb.list_words(*id).ok()).map_or(*length,|words|words.len()) as u64);}}
+ if witness.allocation {reads.push(dmb.map_or(witness.defining_list,|dmb|dmb.classes()[class as usize].lists_and_procs[4]) as u64);reads.push(dmb.map_or(witness.footer,|dmb|*dmb.variable_footer()) as u64);for(id,length)in &witness.list_lengths {reads.push(*id as u64);reads.push(dmb.and_then(|dmb|dmb.list_len(*id).ok()).unwrap_or(*length) as u64);}}
  reads.push(resource.map_or(u64::MAX,|(_,id)|*id as u64));reads
 }
 fn recipe_identity(operations:&[Operation],variable:Option<&VariableRecipe>,property:Option<&PropertyRecipe>)->Option<String>{Some(crate::content_hash::text(crate::content_hash::named(b"",&(operations,variable,property))?))}
 fn decode_plan(bytes:&[u8])->Option<Plan>{let plan:Plan=rmp_serde::from_slice(bytes).ok()?;if !plan.object.valid()||(plan.variable.is_some()&&plan.property.is_some())||recipe_identity(&plan.operations,plan.variable.as_ref(),plan.property.as_ref())?!=plan.object.recipe_identity {return None;}Some(plan)}
+pub(super) fn replay_closed_program(program:&[(String,Arc<Plan>)],class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,metadata:&mut TypeMetadataState,pending:&mut Vec<PendingDynamic>)->Result<(),String> {
+ if class as usize>=dmb.classes().len()||program.iter().any(|(key,plan)|plan.object.semantic_identity!=*key||!closed_owner_plan(plan,resources)) {return Err("closed owner program witness mismatch".into());}
+ for (_,plan) in program {
+  let accepted=if let Some(recipe)=&plan.variable {replay_variable(recipe,class,dmb,strings,resources,Some(&mut *metadata),pending)?}else if let Some(recipe)=&plan.property {replay_property(recipe,class,dmb,strings,resources)}else {false};
+  if !accepted {return Err("closed owner program unexpectedly rejected".into());}
+ }
+ let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.hits=cache.hits.saturating_add(program.len());Ok(())
+}
 pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,mut metadata:Option<&mut TypeMetadataState>,pending:&mut Vec<PendingDynamic>)->Result<bool,String> {
  let Some(owner)=owner(dmb,class)else{return Ok(false);};let key=key(owner,source);
  let plan=super::declaration_objects::current_plan(&key).or_else(||{let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses+=1;cache.rows.get(&key).map(|(plan,_)|Arc::clone(plan))});let Some(plan)=plan else{return Ok(false);};
@@ -236,7 +244,7 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
   if !replay_property(recipe,class,dmb,strings,resources){return Ok(false);}
   let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;return Ok(true);
  }
- if resource(source,resources)!=plan.witness.resource||plan.witness.list_lengths.iter().any(|(id,_)|dmb.list_words(*id).is_err()){return Ok(false);}
+ if resource(source,resources)!=plan.witness.resource||plan.witness.list_lengths.iter().any(|(id,_)|dmb.list_len(*id).is_err()){return Ok(false);}
  let scalar_reads=scalars(&plan.witness,Some(dmb),class,resource(source,resources).as_ref());
  let observation=WitnessObservation {semantic_identity:&key,recipe_identity:&plan.object.recipe_identity,start:counts(dmb),read_identities:&plan.object.read_identities,scalar_reads:&scalar_reads,unresolved_debug:&[]};
  if metadata.is_none()&&plan.operations.iter().any(|operation|matches!(operation,Operation::StaticId {..})){return Ok(false);}
@@ -252,13 +260,13 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
 }
 pub(super) fn begin(source:&str,class:u32,dmb:&impl AssemblyImage,resources:&HashMap<String,u32>)->Snapshot {
  let defining_list=dmb.classes()[class as usize].lists_and_procs[4];let mut list_lengths=Vec::new();
- for id in [defining_list,*dmb.variable_footer()] {if id!=0xffff&&!list_lengths.iter().any(|(other,_)|*other==id) {if let Ok(words)=dmb.list_words(id){list_lengths.push((id,words.len()));}}}
+ for id in [defining_list,*dmb.variable_footer()] {if id!=0xffff&&!list_lengths.iter().any(|(other,_)|*other==id) {if let Ok(length)=dmb.list_len(id){list_lengths.push((id,length));}}}
  Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources)}}
 }
 pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyImage,strings:Vec<procedure_fragments::StringRecipe>,metadata:Option<&TypeMetadataState>){
  let Some(owner)=owner(dmb,class)else{return;};let key=key(owner,source);
  let mut operations=Vec::new();for operation in strings {match operation {procedure_fragments::StringRecipe::Bytes {old_id,bytes}=>operations.push(Operation::Intern {bytes:bytes.to_vec(),id:old_id}),procedure_fragments::StringRecipe::Debug {..}=>return,}}
- for (id,length) in &snapshot.witness.list_lengths {let Ok(words)=dmb.list_words(*id)else{return;};if words.len()<*length{return;}if words.len()>*length {operations.push(Operation::ExtendList {id:*id,words:words[*length..].to_vec()});}}
+ for (id,length) in &snapshot.witness.list_lengths {let Ok(end)=dmb.list_len(*id)else{return;};if end<*length{return;}if end>*length {let Ok(words)=dmb.list_range(*id,*length,end)else{return;};operations.push(Operation::ExtendList {id:*id,words});}}
  for id in snapshot.witness.variables..dmb.variable_count() {let Ok(row)=dmb.variable(id)else{return;};operations.push(Operation::AppendVariable(row));}
  for id in snapshot.witness.lists..dmb.list_count() {let Ok(words)=dmb.list_words(id as u32)else{return;};operations.push(Operation::AppendList(words.to_vec()));}
  if *dmb.variable_footer()!=snapshot.witness.footer {operations.push(Operation::SetFooter(*dmb.variable_footer()));}

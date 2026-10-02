@@ -316,7 +316,7 @@ impl ProcedureFragments {
             crate::incremental::digest(identity.as_bytes())),
             blobs: format!("output-blobs-v3-{}", env!("DM_EMISSION_FINGERPRINT")),
             pages:format!("output-metadata-pages-v1-{}",env!("DM_EMISSION_FINGERPRINT")),
-            ranges:format!("output-ranges-v1-{}-{}",env!("DM_EMISSION_FINGERPRINT"),crate::incremental::digest(identity.as_bytes())),
+            ranges:format!("output-ranges-v2-{}-{}",env!("DM_EMISSION_FINGERPRINT"),crate::incremental::digest(identity.as_bytes())),
             code_blobs: format!("output-code-v1-{}",env!("DM_EMISSION_FINGERPRINT")), ..Self::default() }
     }
     pub fn set_workers(&mut self, workers: usize) {
@@ -380,7 +380,7 @@ impl ProcedureFragments {
         self.stats.read_seconds+=started.elapsed().as_secs_f64();
         let bytes=batch.values.into_iter().next()??;
         self.stats.disk_bytes+=bytes.len();self.stats.batches+=1;
-        if bytes.get(..8)!=Some(b"DMORNG01".as_slice()) {return None;}
+        if bytes.get(..8)!=Some(b"DMORNG02".as_slice()) {return None;}
         let expanded=u32::from_le_bytes(bytes.get(8..12)?.try_into().ok()?) as usize;
         if expanded>16*1024*1024 {return None;}
         let started=std::time::Instant::now();
@@ -394,7 +394,7 @@ impl ProcedureFragments {
         let mut writer=RangeWriter(Vec::new());
         if value.serialize(&mut rmp_serde::Serializer::new(&mut writer)).is_err() {return;}
         let raw=writer.0;
-        let mut bytes=b"DMORNG01".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&raw));
+        let mut bytes=b"DMORNG02".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&raw));
         if bytes.len()>8*1024*1024 {return;}
         self.stats.encode_seconds+=started.elapsed().as_secs_f64();
         self.pending_bytes+=bytes.len();self.pending.push(dm_store::Change::Put(dm_store::Key::new(&self.ranges,proof),bytes));

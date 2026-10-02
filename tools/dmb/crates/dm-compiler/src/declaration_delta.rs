@@ -32,10 +32,10 @@ fn changed_inventories(old:&im::OrdMap<String,dm_codegen_byond::CompactSet<Strin
     }}names
 }
 impl DeclarationInputs {
-    pub(crate) fn snapshot(revision:&str,shared:Arc<SharedLowerBindings>,keys:&[crate::ProcKey],plans:&[InvocationPlan],initializers:&HashMap<String,u32>)->Self {
-        Self {revision:revision.to_owned(),shared,overlays:keys.iter().cloned().zip(plans.iter().map(|plan|Arc::clone(&plan.bindings))).collect(),initializer_names:initializers.keys().cloned().collect()}
+    pub(crate) fn snapshot(revision:&str,shared:Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>)->Self {
+        Self {revision:revision.to_owned(),shared,overlays:keys.iter().cloned().zip(overlays.iter().cloned()).collect(),initializer_names:initializers.keys().cloned().collect()}
     }
-    pub(crate) fn changes<'a>(&self,revision:&str,current:&Arc<SharedLowerBindings>,keys:&[crate::ProcKey],plans:&[InvocationPlan],initializers:&HashMap<String,u32>,observed:impl Iterator<Item=&'a F>)->BTreeSet<F> {
+    pub(crate) fn changes<'a>(&self,revision:&str,current:&Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>,observed:impl Iterator<Item=&'a F>)->BTreeSet<F> {
         if self.revision==revision {return BTreeSet::new();}
         let old=&self.shared;
         let mut fields=changed_set(&old.fields,&current.fields);
@@ -53,9 +53,8 @@ impl DeclarationInputs {
         let edges=changed_persistent_map(&old.parent_types,&current.parent_types);
         let aliases=changed_map(&old.modified_instances,&current.modified_instances);
         let mut ancestry_field_change=false;
-        for (key,plan) in keys.iter().zip(plans) {
+        for (key,overlay) in keys.iter().zip(overlays) {
             let Some(previous)=self.overlays.get(key) else {continue;};
-            let overlay=&plan.bindings;
             if previous.as_ref()==overlay.as_ref() {continue;}
             fields.extend(previous.fields.iter().chain(overlay.fields.iter()).cloned());
             fields.extend(previous.hidden_owner_fields.iter().chain(overlay.hidden_owner_fields.iter()).cloned());

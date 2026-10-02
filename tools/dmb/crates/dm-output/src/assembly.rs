@@ -35,8 +35,16 @@ pub trait AssemblyImage {
         if start>end||end>self.variable_count()||end-start>1024 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"variable row range exceeds bound"));}
         (start..end).map(|index|self.variable(index)).collect()
     }
+    fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> where Self:Sized {attach_owner_proc(self,owner,owner_path,verb,proc_index).map(|_|())}
     fn list_count(&self)->usize;
     fn list_words(&self,id:u32)->io::Result<ListWords>;
+    fn list_len(&self,id:u32)->io::Result<usize> {if let Some(words)=self.resident_list(id) {return Ok(words.len());}Ok(self.list_words(id)?.len())}
+    fn list_range(&self,id:u32,start:usize,end:usize)->io::Result<Vec<u32>> {
+        if start>end||end-start>1024 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"list row range exceeds bound"));}
+        if let Some(words)=self.resident_list(id) {return words.get(start..end).map(|words|words.to_vec()).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"list row range out of bounds"));}
+        let words=self.list_words(id)?;words.get(start..end).map(|words|words.to_vec()).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"list row range out of bounds"))
+    }
+
     fn resident_list(&self,id:u32)->Option<&ListWords>;
     fn list_mut(&mut self,id:u32)->io::Result<&mut ListWords>;
     fn append_list(&mut self,words:ListWords)->io::Result<u32>;
@@ -82,6 +90,15 @@ pub trait AssemblyImage {
         Ok(Some(values))
     }
 }
+pub(crate) fn attach_owner_proc(image:&mut impl AssemblyImage,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<Option<crate::wire_image::OwnerAttachment>> {
+ use crate::wire_image::{OwnerTarget,OwnerAttachment};
+ let target=if let Some(class)=owner {OwnerTarget::Class {class,slot:if verb {0}else {1}}}else if owner_path=="/world" {OwnerTarget::World}else {return Ok(None);};
+ let before=match target {OwnerTarget::Class {class,slot}=>image.classes().get(class as usize).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"proc owner class missing"))?.lists_and_procs[slot as usize],OwnerTarget::World=>image.world().ids[3]};
+ let prepend=matches!(target,OwnerTarget::World);
+ let before_len=if before==0xffff {0}else {image.list_len(before)?};
+ let after=if before==0xffff {let list=image.append_list(vec![proc_index].into())?;match target {OwnerTarget::Class {class,slot}=>image.classes_mut()[class as usize].lists_and_procs[slot as usize]=list,OwnerTarget::World=>image.world_mut().ids[3]=list};list}else {let words=image.list_mut(before)?;if prepend {words.insert(0,proc_index);}else {words.push(proc_index);}before};
+ Ok(Some(OwnerAttachment {target,before,after,before_len,proc_index,prepend}))
+}
 impl AssemblyImage for Dmb {
     sections!(native);
     fn proc_count(&self)->usize {self.procs.len()}
@@ -102,6 +119,8 @@ impl AssemblyImage for Dmb {
     fn validate_references_cached(&self,cache:&mut ReferenceValidationCache)->io::Result<()> {self.validate_references_incremental(cache)}
 }
 impl AssemblyImage for crate::wire_image::WireImageBuilder {
+    fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> {if let Some(event)=attach_owner_proc(self,owner,owner_path,verb,proc_index)? {self.record_owner_attachment(event);}Ok(())}
+
     sections!(physical);
     fn supports_typed_segments(&self)->bool {true}
     fn append_proc_source_segments(&mut self,rows:Vec<crate::typed_table::TableSegment<Proc>>)->io::Result<std::ops::Range<usize>> {self.append_proc_segments(rows)}
@@ -118,6 +137,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
 
     fn list_count(&self)->usize {self.lists.len()}
     fn list_words(&self,id:u32)->io::Result<ListWords> {self.lists.read_words(id as usize)}
+    fn list_len(&self,id:u32)->io::Result<usize> {WireListSource::word_count(&self.lists,id as usize)}
     fn resident_list(&self,id:u32)->Option<&ListWords> {self.lists.resident_words(id as usize)}
     fn list_mut(&mut self,id:u32)->io::Result<&mut ListWords> {self.lists.materialize_mut(id as usize)}
     fn append_list(&mut self,words:ListWords)->io::Result<u32> {if self.lists.len()==0xffff {self.lists.append_resident(Vec::new());}

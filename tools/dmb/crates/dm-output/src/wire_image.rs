@@ -3,7 +3,7 @@
 use byond_dmb::dmb::{Dmb,ListWords,ChunkedDmb,DmbWireCache,WireListSource,ReferenceValidatedImage,Proc,Variable,WireRecordSource};
 use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
-use std::{collections::HashMap,io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
+use std::{collections::{HashMap,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
 const WINDOW:usize=1024;
 const ROW_WINDOW:usize=4096;
 const BUDGET:usize=8*1024*1024;
@@ -94,17 +94,26 @@ impl CodeObjectStore {
     /// Owned exact read observation; independent of the synchronous replay cache.
     fn read_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {
         if handles.len()>WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire list read window"));}
-        let keys:Vec<_>=handles.iter().map(|h|dm_store::Key::new(Self::namespace(),&h.digest)).collect();
+        // Many physical lists share an immutable object (especially empty
+        // locals/argument lists). Observe each object once in this read session.
+        // Every caller handle still receives its own shape validation below.
+        let mut seen=std::collections::HashSet::new();
+        let unique:Vec<_>=handles.iter().filter(|handle|seen.insert(handle.digest.as_str())).collect();
+        let keys:Vec<_>=unique.iter().map(|h|dm_store::Key::new(Self::namespace(),&h.digest)).collect();
         let started=std::time::Instant::now();
         let batch=self.store.read_many_bounded(&keys,2+u16::MAX as usize*4,BUDGET,None)?;
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.windows+=1;
             stats.bytes+=batch.values.iter().filter_map(|value|value.as_ref()).map(Vec::len).sum::<usize>();stats.read_seconds+=started.elapsed().as_secs_f64();}
         let mut next=ReadWindow::default();
-        for ((handle,bytes),witness) in handles.iter().zip(batch.values).zip(batch.witnesses) {
+        for ((handle,bytes),witness) in unique.into_iter().zip(batch.values).zip(batch.witnesses) {
             let bytes=bytes.ok_or_else(||invalid("missing wire list object"))?;
             if witness.value_digest.as_deref()!=Some(handle.digest.as_str()) {return Err(invalid("wire list digest mismatch"));}
             validate_bytes(handle,&bytes)?;
             if !next.rows.contains_key(&handle.digest) {next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.into());}
+        }
+        for handle in handles {
+            let bytes=next.rows.get(&handle.digest).ok_or_else(||invalid("wire list read observation missing"))?;
+            validate_bytes(handle,bytes)?;
         }
         if next.bytes>BUDGET+WINDOW*256 {return Err(invalid("wire list resident window exceeds bound"));}
         Ok(next)
@@ -259,13 +268,20 @@ impl WireListSource for PipelinedLists<'_> {
     }
 }
 #[derive(Serialize,Deserialize)]
-pub struct PhysicalSnapshot {version:u32,metadata:Dmb,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>}
+pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>}
 #[derive(Serialize,Deserialize)]
 enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
-#[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq)]
-pub struct PhysicalRangeCursor {pub header_flags:u32,pub procs:usize,pub variables:usize,pub lists:usize,pub strings:usize,pub references:usize,pub instances:usize}
+#[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Hash)]
+pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World}
+#[derive(Clone,Serialize,Deserialize)]
+pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool}
 #[derive(Serialize,Deserialize)]
-pub struct PhysicalRange {start:PhysicalRangeCursor,end:PhysicalRangeCursor,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,strings:Vec<byond_dmb::dmb::DmString>,references:Vec<u32>,instances:Vec<byond_dmb::dmb::Instance>}
+struct OwnerListPatch {id:u32,before_len:usize,before_digest:[u8;32],prepend:bool,words:Vec<u32>}
+fn list_identity(words:&[u32])->[u8;32] {let mut hash=Sha256::new();hash.update(b"physical-owner-list-v1");hash.update((words.len() as u64).to_le_bytes());for word in words {hash.update(word.to_le_bytes());}hash.finalize().into()}
+#[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq)]
+pub struct PhysicalRangeCursor {pub mutations:usize,pub header_flags:u32,pub procs:usize,pub variables:usize,pub lists:usize,pub strings:usize,pub references:usize,pub instances:usize}
+#[derive(Serialize,Deserialize)]
+pub struct PhysicalRange {attachments:Vec<OwnerAttachment>,patches:Vec<OwnerListPatch>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,strings:Vec<byond_dmb::dmb::DmString>,references:Vec<u32>,instances:Vec<byond_dmb::dmb::Instance>}
 impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn start(&self)->PhysicalRangeCursor {self.start}}
 pub struct WireImage {metadata:Dmb,lists:ListObjectTable,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
 /// Exact live suffix of an immutable declaration prefix. The guard checks
@@ -279,7 +295,7 @@ pub struct BindingAppendDelta<'a> {
 }
 /// Mutable physical assembly. Actual list objects occupy every table slot;
 /// code handles never masquerade as empty logical lists.
-pub struct WireImageBuilder {pub(crate) metadata:Dmb,pub(crate) lists:ListObjectTable,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
+pub struct WireImageBuilder {mutation_count:usize,attachments:VecDeque<OwnerAttachment>,pub(crate) metadata:Dmb,pub(crate) lists:ListObjectTable,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
 impl WireImageBuilder {
     pub fn from_native(mut image:Dmb,store:Option<Arc<CodeObjectStore>>)->Self {
         // Canonical assembly uses one fixed physical operand width, independent
@@ -288,19 +304,36 @@ impl WireImageBuilder {
         let lists=std::mem::take(&mut image.lists);
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0).ok()).map(|pages|Arc::new(Mutex::new(pages))));
-        Self {metadata:image,procs,variables,lists:ListObjectTable {rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
+        Self {mutation_count:0,attachments:VecDeque::new(),metadata:image,procs,variables,lists:ListObjectTable {rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
     }
-    pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {header_flags:self.metadata.header.flags,procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.metadata.strings.len(),references:self.metadata.proc_references.len(),instances:self.metadata.instances.len()}}
+    pub(crate) fn record_owner_attachment(&mut self,event:OwnerAttachment) {self.mutation_count=self.mutation_count.saturating_add(1);self.attachments.push_back(event);while self.attachments.len()>4096 {self.attachments.pop_front();}}
+    pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {mutations:self.mutation_count,header_flags:self.metadata.header.flags,procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.metadata.strings.len(),references:self.metadata.proc_references.len(),instances:self.metadata.instances.len()}}
     pub fn export_range(&mut self,start:PhysicalRangeCursor)->io::Result<PhysicalRange> {
         let end=self.range_cursor();
         if end.header_flags&!0x4000_0000!=start.header_flags&!0x4000_0000 {return Err(invalid("physical range changes unsupported header flags"));}
         if start.procs>end.procs||start.variables>end.variables||start.lists>end.lists||start.strings>end.strings||start.references>end.references||start.instances>end.instances {return Err(invalid("invalid physical range cursor"));}
+        let count=end.mutations.checked_sub(start.mutations).ok_or_else(||invalid("physical mutation cursor reversed"))?;
+        if count>self.attachments.len() {return Err(invalid("physical mutation window expired"));}
+        let attachments:Vec<_>=self.attachments.iter().skip(self.attachments.len()-count).cloned().collect();
+        let mut final_targets=HashMap::new();for event in &attachments {final_targets.insert(event.target,event.after);}
+        for (target,expected) in final_targets {let actual=match target {OwnerTarget::Class {class,slot}=>self.metadata.classes.get(class as usize).ok_or_else(||invalid("owner class vanished during range"))?.lists_and_procs[slot as usize],OwnerTarget::World=>self.metadata.world.ids[3]};if actual!=expected {return Err(invalid("owner pointer changed outside recorded attachments"));}}
+        let mut groups=HashMap::<u32,Vec<&OwnerAttachment>>::new();
+        for event in &attachments {if event.before==event.after&&(event.after as usize)<start.lists {groups.entry(event.after).or_default().push(event);}}
+        let mut ids:Vec<_>=groups.keys().copied().collect();ids.sort_unstable();let mut patches=Vec::new();
+        for id in ids {let events=&groups[&id];let first=events[0];if events.iter().enumerate().any(|(index,event)|event.prepend!=first.prepend||first.before_len.checked_add(index)!=Some(event.before_len)) {return Err(invalid("owner list mutation sequence mismatch"));}
+            if self.lists.word_count(id as usize)?.checked_mul(4).is_none_or(|bytes|bytes>BUDGET) {return Err(invalid("owner mutation list exceeds bound"));}
+            let current=self.lists.read_words(id as usize)?;if current.len()!=first.before_len+events.len() {return Err(invalid("owner list changed outside recorded attachments"));}
+            let mut words:Vec<_>=events.iter().map(|event|event.proc_index).collect();if first.prepend {words.reverse();}
+            let (before,added)=if first.prepend {(&current[words.len()..],&current[..words.len()])}else {(&current[..first.before_len],&current[first.before_len..])};
+            if added!=words {return Err(invalid("owner list mutation content mismatch"));}
+            patches.push(OwnerListPatch {id,before_len:before.len(),before_digest:list_identity(before),prepend:first.prepend,words});
+        }
         let procs=self.procs.export_portable_slices(start.procs,end.procs)?;let variables=self.variables.export_portable_slices(start.variables,end.variables)?;
         let mut lists=Vec::with_capacity(end.lists-start.lists);
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
         for row in &self.lists.rows[start.lists..] {lists.push(match row {ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),ListObject::Resident(words)=>match &self.lists.store {Some(store)=>SnapshotList::Addressed(store.stage_words(words,width)?),None=>SnapshotList::Resident(words.clone())}});}
         if let Some(store)=&self.lists.store {store.flush()?;}
-        Ok(PhysicalRange {start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec()})
+        Ok(PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec()})
     }
     pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {
         if self.range_cursor()!=range.start {return Err(invalid("physical range allocation mismatch"));}
@@ -311,6 +344,28 @@ impl WireImageBuilder {
         let promotes=[self.metadata.classes.len(),self.metadata.mobs.len(),self.metadata.map_objects.len(),self.metadata.resources.len(),range.end.procs,range.end.variables,range.end.lists,range.end.strings,range.end.references,range.end.instances].into_iter().any(|count|count>u16::MAX as usize);
         let expected_flags=range.start.header_flags|if promotes {0x4000_0000}else {0};
         if range.end.header_flags!=expected_flags {return Err(invalid("physical range header promotion mismatch"));}
+        if range.end.mutations.checked_sub(range.start.mutations)!=Some(range.attachments.len()) {return Err(invalid("physical attachment count mismatch"));}
+        let mut targets=HashMap::<OwnerTarget,u32>::new();let mut observed=HashMap::<u32,Vec<&OwnerAttachment>>::new();
+        for event in &range.attachments {
+            if (event.proc_index as usize)<range.start.procs||(event.proc_index as usize)>=range.end.procs||event.prepend!=matches!(event.target,OwnerTarget::World) {return Err(invalid("invalid owner attachment operands"));}
+            let current=match event.target {OwnerTarget::Class {class,slot}=>{if slot>1 {return Err(invalid("owner attachment slot invalid"));}self.metadata.classes.get(class as usize).ok_or_else(||invalid("owner attachment class missing"))?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3]};
+            let expected=targets.entry(event.target).or_insert(current);if *expected!=event.before {return Err(invalid("owner attachment pointer witness mismatch"));}
+            if event.before!=event.after {if event.before!=0xffff||(event.after as usize)<range.start.lists||(event.after as usize)>=range.end.lists||event.before_len!=0 {return Err(invalid("owner attachment new list mismatch"));}*expected=event.after;}
+            else if (event.after as usize)<range.start.lists {observed.entry(event.after).or_default().push(event);}
+        }
+        let mut replacements=Vec::new();let mut bytes=0usize;let mut patch_ids=std::collections::HashSet::new();
+        for patch in &range.patches {
+            if !patch_ids.insert(patch.id) {return Err(invalid("duplicate owner list patch"));}
+            let events=observed.get(&patch.id).ok_or_else(||invalid("owner list patch lacks attachments"))?;
+            if events.len()!=patch.words.len()||events.iter().enumerate().any(|(index,event)|patch.before_len.checked_add(index)!=Some(event.before_len)||event.prepend!=patch.prepend) {return Err(invalid("owner list patch observation mismatch"));}
+            let mut expected:Vec<_>=events.iter().map(|event|event.proc_index).collect();if patch.prepend {expected.reverse();}if expected!=patch.words {return Err(invalid("owner list patch operand mismatch"));}
+            let current=self.lists.materialize_mut(patch.id as usize)?;
+            if current.len()!=patch.before_len||list_identity(current)!=patch.before_digest {return Err(invalid("owner list prefix witness mismatch"));}
+            let length=current.len().checked_add(patch.words.len()).ok_or_else(||invalid("owner list size overflow"))?;bytes=bytes.checked_add(length.checked_mul(4).ok_or_else(||invalid("owner list byte overflow"))?).ok_or_else(||invalid("owner patch byte overflow"))?;
+            if bytes>BUDGET {return Err(invalid("owner patch replay exceeds bound"));}
+            let mut words=Vec::with_capacity(length);if patch.prepend {words.extend_from_slice(&patch.words);words.extend_from_slice(current);}else {words.extend_from_slice(current);words.extend_from_slice(&patch.words);}replacements.push((patch.id,words));
+        }
+        if patch_ids.len()!=observed.len() {return Err(invalid("owner list patch omitted prefix mutation"));}
         let store=self.lists.store.clone().ok_or_else(||invalid("physical range requires addressed store"))?;
         // Construct and validate all source slices before mutating the target.
         let proc_store=self.procs.backing_store().ok_or_else(||invalid("physical range proc backing missing"))?;
@@ -325,6 +380,11 @@ impl WireImageBuilder {
         for (current,added) in [(self.metadata.strings.len(),range.strings.len()),(self.metadata.proc_references.len(),range.references.len()),(self.metadata.instances.len(),range.instances.len())] {u32::try_from(current.checked_add(added).ok_or_else(||invalid("physical range count overflow"))?).map_err(io::Error::other)?;}
         self.procs.append_segments(proc_segments)?;self.variables.append_segments(variable_segments)?;self.lists.append_source_segments(list_segments)?;
         self.metadata.strings.extend_from_slice(&range.strings);self.metadata.proc_references.extend_from_slice(&range.references);self.metadata.instances.extend_from_slice(&range.instances);
+        // All fallible source reads completed during preflight. These slots
+        // remain resident and all pointer indices were checked above.
+        for (id,words) in replacements {*self.lists.materialize_mut(id as usize)?=words.into();}
+        for (target,value) in targets {match target {OwnerTarget::Class {class,slot}=>self.metadata.classes[class as usize].lists_and_procs[slot as usize]=value,OwnerTarget::World=>self.metadata.world.ids[3]=value};}
+        self.mutation_count=range.end.mutations;self.attachments.clear();
         crate::assembly::AssemblyImage::promote_object_ids(self);
         Ok(())
     }
@@ -333,7 +393,7 @@ impl WireImageBuilder {
     }
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
-        std::mem::size_of::<Self>()+self.typed_resident_bytes()+self.lists.rows.capacity()*std::mem::size_of::<ListObject>()
+        std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.typed_resident_bytes()+self.lists.rows.capacity()*std::mem::size_of::<ListObject>()
         +self.lists.rows.iter().map(|row|match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.digest.capacity()}).sum::<usize>()
         +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()+metadata.classes.capacity()*std::mem::size_of::<byond_dmb::dmb::Class>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
@@ -343,7 +403,7 @@ impl WireImageBuilder {
     pub fn freeze_resident_lists(&mut self) {for row in &mut self.lists.rows {if let ListObject::Resident(words)=row {if matches!(words,ListWords::Owned(_)) {let old=std::mem::take(words);if let ListWords::Owned(old)=old {*words=ListWords::Shared(old.into());}}}}}
     pub fn snapshot(&self)->io::Result<Self> {
         let rows=self.lists.rows.iter().map(|row|match row {ListObject::Addressed(handle)=>ListObject::Addressed(handle.clone()),ListObject::Resident(words)=>ListObject::Resident(match words {ListWords::Shared(words)=>ListWords::Shared(words.clone()),ListWords::Owned(words)=>ListWords::Shared(words.clone().into())})}).collect();
-        Ok(Self {metadata:self.metadata.clone(),lists:ListObjectTable {rows,store:self.lists.store.clone()},procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
+        Ok(Self {mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),lists:ListObjectTable {rows,store:self.lists.store.clone()},procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
     pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot> {
         self.freeze_resident_lists();self.procs.address_resident_segments()?;self.variables.address_resident_segments()?;
@@ -360,16 +420,16 @@ impl WireImageBuilder {
             });
         }
         if let Some(store)=&self.lists.store {store.flush()?;}
-        Ok(PhysicalSnapshot {version:1,metadata:self.metadata.clone(),lists,procs,variables})
+        Ok(PhysicalSnapshot {version:2,mutation_count:self.mutation_count,metadata:self.metadata.clone(),lists,procs,variables})
     }
     pub fn restore_snapshot(snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>)->io::Result<Self> {
-        if snapshot.version!=1||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
+        if snapshot.version!=2||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
         let proc_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0)?));
         let variable_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0)?));
         let mut procs=crate::typed_table::TypedTable::default().with_backing(Some(proc_store.clone()));procs.append_page_slices(proc_store,snapshot.procs)?;
         let mut variables=crate::typed_table::TypedTable::default().with_backing(Some(variable_store.clone()));variables.append_page_slices(variable_store,snapshot.variables)?;
         let mut lists=ListObjectTable::new(Some(store));for row in snapshot.lists {match row {SnapshotList::Resident(words)=>{lists.append_resident(words);},SnapshotList::Addressed(handle)=>{lists.append_verified(handle)?;}}}
-        Ok(Self {metadata:snapshot.metadata,lists,procs,variables})
+        Ok(Self {mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists,procs,variables})
     }
     pub fn append_verified_code(&mut self,handle:VerifiedCodeHandle)->io::Result<u32> {
         if self.lists.len()==0xffff {self.lists.append_resident(Vec::new());}
