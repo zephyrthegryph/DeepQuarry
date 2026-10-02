@@ -11,15 +11,28 @@ const KEY_BYTES:usize=16*1024;
 // Aggregate process cap, shared by namespaces and clones. Handles can only be
 // reused after Store observes the current authenticated head in a fresh transaction.
 #[derive(Default)]
-struct PageCache { bytes:usize, rows:BTreeMap<(PathBuf,Key),crate::VerifiedRecord> }
+struct PageCache { bytes:usize, clock:u64, rows:BTreeMap<(PathBuf,Key),CachedPage> }
+struct CachedPage {record:crate::VerifiedRecord,decoded:Option<DecodedPage>,charge:usize,touched:u64}
+#[derive(Clone)]
+struct DecodedPage {bytes:std::sync::Arc<[u8]>,offsets:std::sync::Arc<[(usize,usize,usize,usize)]>}
+impl PageCache {
+    fn make_room(&mut self,extra:usize) {
+        while self.bytes.saturating_add(extra)>64*1024*1024 {
+            let Some(key)=self.rows.iter().min_by_key(|(_,row)|row.touched).map(|(key,_)|key.clone())else{break;};
+            if let Some(row)=self.rows.remove(&key){self.bytes=self.bytes.saturating_sub(row.charge);}
+        }
+    }
+}
 fn page_cache()->&'static std::sync::Mutex<PageCache> {
     static CACHE:std::sync::OnceLock<std::sync::Mutex<PageCache>>=std::sync::OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
+pub fn packed_page_resident_bytes()->usize {page_cache().lock().unwrap_or_else(|e|e.into_inner()).bytes}
+pub fn clear_packed_pages(){*page_cache().lock().unwrap_or_else(|e|e.into_inner())=PageCache::default();}
 #[derive(Clone,Copy,Debug,Default)]
-pub struct PackedReadStats {pub calls:u64,pub records:u64,pub pages:u64,pub cached_pages:u64,pub physical_bytes:u64,pub requested_bytes:u64,pub locator_ns:u64,pub read_ns:u64,pub verification_ns:u64}
+pub struct PackedReadStats {pub calls:u64,pub records:u64,pub pages:u64,pub cached_pages:u64,pub decoded_hits:u64,pub decoded_bytes:u64,pub physical_bytes:u64,pub requested_bytes:u64,pub locator_ns:u64,pub read_ns:u64,pub verification_ns:u64}
 #[derive(Debug,Default)]
-struct ReadCounters {calls:std::sync::atomic::AtomicU64,records:std::sync::atomic::AtomicU64,pages:std::sync::atomic::AtomicU64,cached_pages:std::sync::atomic::AtomicU64,physical_bytes:std::sync::atomic::AtomicU64,requested_bytes:std::sync::atomic::AtomicU64,locator_ns:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,verification_ns:std::sync::atomic::AtomicU64}
+struct ReadCounters {calls:std::sync::atomic::AtomicU64,records:std::sync::atomic::AtomicU64,pages:std::sync::atomic::AtomicU64,cached_pages:std::sync::atomic::AtomicU64,decoded_hits:std::sync::atomic::AtomicU64,decoded_bytes:std::sync::atomic::AtomicU64,physical_bytes:std::sync::atomic::AtomicU64,requested_bytes:std::sync::atomic::AtomicU64,locator_ns:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,verification_ns:std::sync::atomic::AtomicU64}
 #[derive(Clone,Debug)]
 pub struct PackedRecords {store:Store,pages:String,locators:String,reads:std::sync::Arc<ReadCounters>}
 #[derive(Clone,Serialize,Deserialize)]
@@ -32,11 +45,11 @@ impl PackedRecords {
     pub fn read_stats(&self)->PackedReadStats {
         use std::sync::atomic::Ordering::Relaxed;
         let r=&self.reads;
-        PackedReadStats {calls:r.calls.load(Relaxed),records:r.records.load(Relaxed),pages:r.pages.load(Relaxed),cached_pages:r.cached_pages.load(Relaxed),physical_bytes:r.physical_bytes.load(Relaxed),requested_bytes:r.requested_bytes.load(Relaxed),locator_ns:r.locator_ns.load(Relaxed),read_ns:r.read_ns.load(Relaxed),verification_ns:r.verification_ns.load(Relaxed)}
+        PackedReadStats {calls:r.calls.load(Relaxed),records:r.records.load(Relaxed),pages:r.pages.load(Relaxed),cached_pages:r.cached_pages.load(Relaxed),decoded_hits:r.decoded_hits.load(Relaxed),decoded_bytes:r.decoded_bytes.load(Relaxed),physical_bytes:r.physical_bytes.load(Relaxed),requested_bytes:r.requested_bytes.load(Relaxed),locator_ns:r.locator_ns.load(Relaxed),read_ns:r.read_ns.load(Relaxed),verification_ns:r.verification_ns.load(Relaxed)}
     }
     fn read_pages(&self,keys:&[Key],budget:usize,cancel:Option<&AtomicBool>)->io::Result<crate::SharedReadBatch> {
         let cached={let cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
-            keys.iter().filter_map(|key|cache.rows.get(&(self.store.path.clone(),key.clone())).map(|value|(key.clone(),value.clone()))).collect::<BTreeMap<_,_>>()};
+            keys.iter().filter_map(|key|cache.rows.get(&(self.store.path.clone(),key.clone())).map(|value|(key.clone(),value.record.clone()))).collect::<BTreeMap<_,_>>()};
         let batch=self.store.read_cached(keys,&cached,PAGE_BYTES,budget,cancel)?;
         let mut cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
         for (key,value) in keys.iter().zip(&batch.values) {
@@ -45,13 +58,39 @@ impl PackedRecords {
             if cached.get(key).is_some_and(|old|old.identity()==value.identity()&&old.bytes().len()==value.bytes().len()) {self.reads.cached_pages.fetch_add(1,Relaxed);}
             else {self.reads.physical_bytes.fetch_add(value.bytes().len() as u64,Relaxed);}
             let identity=(self.store.path.clone(),key.clone());
-            let old=cache.rows.remove(&identity);if let Some(old)=old{cache.bytes=cache.bytes.saturating_sub(old.bytes().len()+identity.0.as_os_str().len()*2+identity.1.namespace.len()+identity.1.name.len()+256);}
-            let cost=value.bytes().len()+identity.0.as_os_str().len()*2+identity.1.namespace.len()+identity.1.name.len()+256;
+            cache.clock=cache.clock.saturating_add(1);let touched=cache.clock;
+            if let Some(old)=cache.rows.get_mut(&identity) {
+                if old.record.identity()==value.identity()&&old.record.bytes().len()==value.bytes().len(){old.touched=touched;continue;}
+            }
+            if let Some(old)=cache.rows.remove(&identity){cache.bytes=cache.bytes.saturating_sub(old.charge);}
+            let cost=value.bytes().len()+identity.0.as_os_str().len()*2+identity.1.namespace.len()+identity.1.name.len()+320;
             if cost>64*1024*1024{continue;}
-            if cache.bytes+cost>64*1024*1024{cache.rows.clear();cache.bytes=0;}
-            cache.bytes+=cost;cache.rows.insert(identity,value.clone());
+            cache.make_room(cost);cache.bytes+=cost;
+            cache.rows.insert(identity,CachedPage{record:value.clone(),decoded:None,charge:cost,touched});
         }
         Ok(batch)
+    }
+    fn decode_cached_page(&self,key:&Key,record:&crate::VerifiedRecord)->io::Result<DecodedPage> {
+        let identity=(self.store.path.clone(),key.clone());
+        {
+            let mut cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
+            cache.clock=cache.clock.saturating_add(1);let touched=cache.clock;
+            if let Some(row)=cache.rows.get_mut(&identity){
+                if row.record.identity()==record.identity(){row.touched=touched;if let Some(decoded)=&row.decoded{self.reads.decoded_hits.fetch_add(1,std::sync::atomic::Ordering::Relaxed);return Ok(decoded.clone());}}
+            }
+        }
+        let compressed=record.bytes().starts_with(COMPRESSED_MAGIC);
+        let bytes=if compressed {std::sync::Arc::from(decode_page_storage(record.bytes())?.into_owned())}else{record.shared_bytes()};
+        self.reads.decoded_bytes.fetch_add(bytes.len() as u64,std::sync::atomic::Ordering::Relaxed);
+        let offsets:std::sync::Arc<[_]>=decode_page(&bytes)?.into();
+        let extra=offsets.len()*std::mem::size_of::<(usize,usize,usize,usize)>()+if compressed{bytes.len()}else{0};
+        let decoded=DecodedPage{bytes,offsets};
+        let mut cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
+        cache.make_room(extra);
+        if let Some(row)=cache.rows.get_mut(&identity){
+            if row.record.identity()==record.identity()&&row.decoded.is_none(){row.decoded=Some(decoded.clone());row.charge+=extra;cache.bytes+=extra;}
+        }
+        Ok(decoded)
     }
     fn locator_key(&self,key:&str)->Key {Key::new(&self.locators,key)}
     /// Locators are independent transactional Store rows. redb owns their index;
@@ -150,9 +189,9 @@ impl PackedRecords {
                     self.reads.pages.fetch_add(1,Relaxed);
                     let verify_started=std::time::Instant::now();
                     if bytes.identity()!=name.name{return Err(invalid_data("packed page SHA mismatch"));}
-                    let decoded=decode_page_storage(bytes.bytes())?;
-                    let bytes=decoded.as_ref();
-                    let offsets=decode_page(bytes)?;
+                    let decoded=self.decode_cached_page(name,&bytes)?;
+                    let bytes=decoded.bytes.as_ref();
+                    let offsets=&decoded.offsets;
                     self.reads.verification_ns.fetch_add(verify_started.elapsed().as_nanos() as u64,Relaxed);
                     for &(index,slot) in &requests[&name.name] {
                         let &(key_start,key_end,start,end)=offsets.get(slot as usize).ok_or_else(||invalid_data("packed locator slot out of bounds"))?;
@@ -167,10 +206,10 @@ impl PackedRecords {
         }
         let mut result=Vec::new();let mut total=0usize;
         // One bounded page window; adjacent locators reuse its verified bytes.
-        let mut current:Option<(String,Vec<u8>,Vec<(usize,usize,usize,usize)>)>=None;
+        let mut current:Option<(String,DecodedPage)>=None;
         for (key,locator) in keys.iter().zip(&locators) {
             let Some(locator)=locator else {result.push(None);continue;};
-            if current.as_ref().is_none_or(|(name,_,_)|name!=&locator.page) {
+            if current.as_ref().is_none_or(|(name,_)|name!=&locator.page) {
                 let read_started=std::time::Instant::now();
                 let batch=self.read_pages(&[Key::new(&self.pages,&locator.page)],PAGE_BYTES+32,cancel)?;
                 self.reads.read_ns.fetch_add(read_started.elapsed().as_nanos() as u64,Relaxed);
@@ -178,11 +217,11 @@ impl PackedRecords {
                 self.reads.pages.fetch_add(1,Relaxed);
                 let verify_started=std::time::Instant::now();
                 if bytes.identity()!=locator.page {return Err(invalid_data("packed page SHA mismatch"));}
-                let decoded=decode_page_storage(bytes.bytes())?.into_owned();let offsets=decode_page(&decoded)?;current=Some((locator.page.clone(),decoded,offsets));
+                let decoded=self.decode_cached_page(&Key::new(&self.pages,&locator.page),&bytes)?;current=Some((locator.page.clone(),decoded));
                 self.reads.verification_ns.fetch_add(verify_started.elapsed().as_nanos() as u64,Relaxed);
             }
-            let (_,record,offsets)=current.as_ref().unwrap();
-            let bytes=record.as_slice();
+            let (_,decoded)=current.as_ref().unwrap();
+            let bytes=decoded.bytes.as_ref();let offsets=&decoded.offsets;
             let &(key_start,key_end,start,end)=offsets.get(locator.slot as usize).ok_or_else(||invalid_data("packed locator slot out of bounds"))?;
             if &bytes[key_start..key_end]!=key.as_bytes() {return Err(invalid_data("packed locator key mismatch"));}
             let len=end-start;

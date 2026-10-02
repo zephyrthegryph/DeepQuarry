@@ -141,7 +141,7 @@ impl RangeRelocationRecipe {
    for (ordinal,sites,handle) in group {
     let plan=RelocationPlan::new(&handle,sites)?;let bytes=store.restore(&handle)?;
     // Even unchanged sites check actual old operands; no address-only trust.
-    if plan.changed(){let output=plan.apply(&handle,&bytes)?;changed_bytes=changed_bytes.checked_add(output.len()).ok_or_else(||invalid("range relocation byte overflow"))?;if changed_bytes>8*1024*1024{return Err(invalid("range relocation exceeds byte bound"));}projected.lists[ordinal]=SnapshotList::Addressed(store.stage_encoded(output,handle.object_width())?);}
+    if plan.changed(){changed_bytes=changed_bytes.checked_add(2+handle.word_count()*handle.object_width()).ok_or_else(||invalid("range relocation byte overflow"))?;if changed_bytes>8*1024*1024{return Err(invalid("range relocation exceeds byte bound"));}projected.lists[ordinal]=SnapshotList::Addressed(store.stage_projection(&handle,&plan,&bytes)?);}
     else {plan.validate(&handle,&bytes)?;}
    }
   }

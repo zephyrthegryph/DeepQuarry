@@ -8,17 +8,21 @@ pub(in crate::project_graph) struct ContextCandidatePages {
     pub(in crate::project_graph) complete:bool,
     pages:Vec<Option<dm_store::Digest256>>,
     positions:Vec<usize>,
+    pub(super) row_ids:Vec<u32>,
+    pub(super) durable_pages:Vec<String>,
 }
 impl ContextCandidatePages {
     pub(in crate::project_graph) fn restore(head:&ContextHead,ids:Vec<u32>,count:usize)->Self {
         if ids.len()!=head.count||count>128000||head.pages.len()!=head.count.div_ceil(1024){return Self::default();}
         let mut positions=vec![usize::MAX;count];
-        for (position,id) in ids.into_iter().enumerate(){let Some(slot)=positions.get_mut(id as usize)else{return Self::default();};if *slot!=usize::MAX{return Self::default();}*slot=position;}
+        for (position,id) in ids.iter().copied().enumerate(){let Some(slot)=positions.get_mut(id as usize)else{return Self::default();};if *slot!=usize::MAX{return Self::default();}*slot=position;}
         let pages=head.pages.iter().map(|name|match CompactIdentity::new(name){CompactIdentity::Sha256(bytes)=>Some(bytes.into()),_=>None}).collect();
-        Self{order:head.keys.clone(),complete:true,pages,positions}
+        Self{order:head.keys.clone(),complete:true,pages,positions,row_ids:ids,durable_pages:head.pages.clone()}
     }
-    pub(in crate::project_graph) fn resident_bytes(&self)->usize{self.order.capacity()+self.pages.capacity()*std::mem::size_of::<Option<dm_store::Digest256>>()+self.positions.capacity()*std::mem::size_of::<usize>()}
+    pub(in crate::project_graph) fn resident_bytes(&self)->usize{self.row_ids.capacity()*4+self.durable_pages.capacity()*std::mem::size_of::<String>()+self.durable_pages.iter().map(|p|p.capacity()).sum::<usize>()+self.order.capacity()+self.pages.capacity()*std::mem::size_of::<Option<dm_store::Digest256>>()+self.positions.capacity()*std::mem::size_of::<usize>()}
     pub(in crate::project_graph) fn invalidate(&mut self,id:Option<u32>){self.complete=false;if let Some(position)=id.and_then(|id|self.positions.get(id as usize)).filter(|position|**position!=usize::MAX){if let Some(page)=self.pages.get_mut(*position/1024){*page=None;}}else {for page in &mut self.pages{*page=None;}}}
+    pub(super) fn revoked(&self,id:u32)->bool{self.positions.get(id as usize).and_then(|position|self.pages.get(*position/1024)).is_some_and(|page|page.is_none())}
+    pub(super) fn dirty_pages(&self)->impl Iterator<Item=usize>+'_ {self.pages.iter().enumerate().filter_map(|(i,p)|p.is_none().then_some(i))}
     pub(in crate::project_graph) fn matches(&self,proofs:&[(usize,dm_store::Digest256)])->bool{!proofs.is_empty()&&proofs.len()<=3&&proofs.windows(2).all(|pair|pair[0].0+1==pair[1].0)&&proofs.iter().all(|(page,digest)|self.pages.get(*page)==Some(&Some(*digest)))}
     fn proof(&self,ids:&[u32])->Option<Vec<(usize,dm_store::Digest256)>>{
         let first=*self.positions.get(*ids.first()? as usize)?;if first==usize::MAX{return None;}
@@ -38,6 +42,7 @@ impl ProjectProcedureGraph {
         let Some(context)=self.accepted_context.as_ref()else{return;};let Some(p)=self.persistence.as_mut()else{return;};
         for (key,memo) in &mut self.range_projections {
             if &memo.context!=context{continue;}
+            if self.context_candidate_pages.matches(&memo.pages){continue;}
             let Some(ids)=memo.candidates.iter().map(|(key,disk)|self.certificates.get(key).filter(|certificate|certificate.valid&&certificate.disk==*disk).map(|certificate|certificate.id)).collect::<Option<Vec<_>>>()else{memo.pages.clear();continue;};
             let Some(pages)=self.context_candidate_pages.proof(&ids)else{memo.pages.clear();continue;};memo.pages=pages;
             let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:(*key).into(),memo:RangeProjectionMemo{context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}})else{continue;};

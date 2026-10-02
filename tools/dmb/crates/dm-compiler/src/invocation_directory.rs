@@ -257,8 +257,8 @@ impl Drop for InvocationView<'_> {
         eprintln!("DM_BUILD_TRACE invocation summary view: calls={} read_batches={} read_bytes={} read_seconds={:.3} hash_seconds={:.3} decode_seconds={:.3} fresh_projection_seconds={:.3}",self.calls.load(Relaxed),delta[0],delta[1],delta[2] as f64/1e9,delta[3] as f64/1e9,delta[4] as f64/1e9,self.projection_ns.load(Relaxed) as f64/1e9);
         if let Some(directory)=self.directory {
             let now=directory.records.read_stats();let before=&self.before_packed;
-            eprintln!("DM_BUILD_TRACE invocation packed reads: calls={} records={} pages={} cached_pages={} physical_bytes={} requested_bytes={} locator_seconds={:.3} read_seconds={:.3} verification_seconds={:.3}",
-                now.calls.saturating_sub(before.calls),now.records.saturating_sub(before.records),now.pages.saturating_sub(before.pages),now.cached_pages.saturating_sub(before.cached_pages),now.physical_bytes.saturating_sub(before.physical_bytes),now.requested_bytes.saturating_sub(before.requested_bytes),now.locator_ns.saturating_sub(before.locator_ns) as f64/1e9,now.read_ns.saturating_sub(before.read_ns) as f64/1e9,now.verification_ns.saturating_sub(before.verification_ns) as f64/1e9);
+            eprintln!("DM_BUILD_TRACE invocation packed reads: calls={} records={} pages={} cached_pages={} decoded_hits={} decoded_bytes={} physical_bytes={} requested_bytes={} locator_seconds={:.3} read_seconds={:.3} verification_seconds={:.3}",
+                now.calls.saturating_sub(before.calls),now.records.saturating_sub(before.records),now.pages.saturating_sub(before.pages),now.cached_pages.saturating_sub(before.cached_pages),now.decoded_hits.saturating_sub(before.decoded_hits),now.decoded_bytes.saturating_sub(before.decoded_bytes),now.physical_bytes.saturating_sub(before.physical_bytes),now.requested_bytes.saturating_sub(before.requested_bytes),now.locator_ns.saturating_sub(before.locator_ns) as f64/1e9,now.read_ns.saturating_sub(before.read_ns) as f64/1e9,now.verification_ns.saturating_sub(before.verification_ns) as f64/1e9);
         }
     }
 }

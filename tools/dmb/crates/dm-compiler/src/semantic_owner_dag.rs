@@ -5,9 +5,9 @@ use dm_store::{Store,Key,Change};
 const LIMIT:usize=32*1024*1024;
 #[derive(Default)]
 struct Artifacts {
-    root:Option<std::path::PathBuf>,store:Option<Store>,
+    root:Option<std::path::PathBuf>,store:Option<Store>,packed:BTreeMap<String,dm_store::PackedRecords>,
     owners:BTreeMap<String,(Arc<Owner>,usize)>,seeds:BTreeMap<String,(Arc<BuiltinModel>,usize)>,
-    missing:BTreeSet<String>,bytes:usize,pending:BTreeMap<Key,Vec<u8>>,pending_bytes:usize,
+    missing:BTreeSet<String>,bytes:usize,pending:Vec<(Key,Vec<u8>)>,pending_bytes:usize,
 }
 fn artifacts()->&'static Mutex<Artifacts> {
     static CACHE:OnceLock<Mutex<Artifacts>>=OnceLock::new();
@@ -19,19 +19,26 @@ pub(super) fn bind(root:&std::path::Path) {
     let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
     if cache.root.as_deref()==Some(root) {return;}
     flush_locked(&mut cache);
-    *cache=Artifacts {root:Some(root.to_owned()),store:Store::open(root.join("resolved-declarations.redb")).ok(),..Default::default()};
+    let store=Store::open(root.join("resolved-declarations.redb")).ok();let mut packed=BTreeMap::new();
+    if let Some(store)=&store{for namespace in [namespace(),shard_namespace()]{if let Ok(records)=dm_store::PackedRecords::new(store.clone(),format!("{namespace}-packed-v1")){packed.insert(namespace,records);}}}
+    *cache=Artifacts {root:Some(root.to_owned()),store,packed,..Default::default()};
 }
 fn flush_locked(cache:&mut Artifacts) {
-    let Some(store)=&cache.store else {cache.pending.clear();cache.pending_bytes=0;return;};
-    let changes:Vec<_>=cache.pending.iter().map(|(key,bytes)|Change::Put(key.clone(),bytes.clone())).collect();
-    if store.commit(&[],&changes,None).is_ok() {cache.pending.clear();cache.pending_bytes=0;}
+ if cache.pending.is_empty(){return;}
+ let mut batches=BTreeMap::<String,Vec<(String,Vec<u8>)>>::new();for (key,bytes) in &cache.pending{batches.entry(key.namespace.clone()).or_default().push((key.name.clone(),bytes.clone()));}
+ for (namespace,records) in batches{let Some(store)=cache.packed.get(&namespace)else{return;};if !matches!(store.write_many(&records,None),Ok(dm_store::Commit::Applied)){return;}}
+ cache.pending.clear();cache.pending_bytes=0;
 }
 pub(super) fn flush() {flush_locked(&mut artifacts().lock().unwrap_or_else(|error|error.into_inner()));}
 fn queue(cache:&mut Artifacts,key:Key,bytes:Vec<u8>) {
-    if cache.pending_bytes.saturating_add(bytes.len())>4*1024*1024 {flush_locked(cache);}
-    cache.pending_bytes+=bytes.len();
-    if let Some(old)=cache.pending.insert(key,bytes) {cache.pending_bytes=cache.pending_bytes.saturating_sub(old.len());}
+ let charge=bytes.len()+key.name.len()+key.namespace.len()+96;
+ // Native schema seeds and unusually large source shards remain bounded single
+ // legacy records. Ordinary owner/shard rows use the same packed authority.
+ if !cache.packed.contains_key(&key.namespace)||charge>4*1024*1024 {flush_locked(cache);if let Some(store)=&cache.store{let _=store.commit(&[],&[Change::Put(key,bytes)],None);}return;}
+ if cache.pending_bytes.saturating_add(charge)>4*1024*1024{flush_locked(cache);}
+ if cache.pending_bytes.saturating_add(charge)>4*1024*1024{return;}cache.pending_bytes+=charge;cache.pending.push((key,bytes));
 }
+
 fn charge(owner:&Owner)->usize {
     128+owner.parent.as_ref().map_or(0,String::capacity)+owner.fields.iter().map(|(name,field)|
         128+name.capacity()+field.expression.as_ref().map_or(0,String::capacity)+match &field.imported {
@@ -51,10 +58,10 @@ fn retain(cache:&mut Artifacts,key:String,owner:Arc<Owner>) {
 }
 fn hydrate(identities:&[String]) {
     let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-    let Some(store)=cache.store.clone() else {return;};
+    let Some(store)=cache.store.clone() else {return;};let packed=cache.packed.get(&namespace()).cloned();
     let keys:Vec<_>=identities.iter().filter(|identity|!cache.owners.contains_key(*identity)&&!cache.missing.contains(*identity)).map(|identity|Key::new(namespace(),identity)).collect();
     for keys in keys.chunks(4096) {
-        default_plans::read_stage_batch(&store,keys,2*1024*1024,8*1024*1024,&mut |key,bytes| {
+        default_plans::read_named_stage(packed.as_ref(),&store,keys,2*1024*1024,8*1024*1024,&mut |key,bytes| {
             if let Some(bytes)=bytes {
                 if let Ok(owner)=rmp_serde::from_slice::<Owner>(&bytes) {retain(&mut cache,key.name.clone(),Arc::new(owner));}
             } else if cache.missing.len()<128_000 {cache.missing.insert(key.name.clone());}
@@ -210,7 +217,7 @@ fn retain_shard(ast:&Arc<dm_syntax::AstFile>,shard:&Arc<SourceShard>) {
     if bytes<=16*1024*1024 {cache.bytes+=bytes;cache.entries.insert(pointer,SourceShardEntry {source:Arc::downgrade(ast),shard:Arc::downgrade(shard),bytes});}
 }
 fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Vec<Arc<SourceShard>> {
-    let store=artifacts().lock().unwrap_or_else(|e|e.into_inner()).store.clone();
+    let (store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone(),cache.packed.get(&shard_namespace()).cloned())};
     let previous_shards:BTreeMap<_,_>=previous.and_then(|model|model.source_index.as_ref()).into_iter().flat_map(|index|index.shards.iter()).map(|shard|(shard.identity.as_str(),shard)).collect();
     let mut result=Vec::with_capacity(asts.len());
     // Address only changed source fragments. Hydration has one shared bounded
@@ -221,7 +228,7 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
         for ((ast,candidate),identity) in window.iter().zip(candidates.iter_mut()).zip(&identities) {if candidate.is_none() {if let Some(shard)=identity.as_ref().and_then(|identity|previous_shards.get(identity.as_str())) {retain_shard(ast,shard);*candidate=Some(Arc::clone(shard));}}}
         let keys:Vec<_>=identities.iter().zip(&candidates).filter_map(|(identity,candidate)|candidate.is_none().then(||identity.as_ref()).flatten()).map(|identity|Key::new(shard_namespace(),identity)).collect();
         let mut restored=BTreeMap::new();
-        if let Some(store)=&store {default_plans::read_stage_batch(store,&keys,8*1024*1024,8*1024*1024,&mut |key,bytes| {
+        if let Some(store)=&store {default_plans::read_named_stage(packed.as_ref(),store,&keys,8*1024*1024,8*1024*1024,&mut |key,bytes| {
             if let Some(mut shard)=bytes.as_deref().and_then(|bytes|rmp_serde::from_slice::<SourceShard>(bytes).ok()).filter(|shard|shard.identity==key.name) {shard.retained_bytes=shard_charge(&shard);restored.insert(key.name.clone(),Arc::new(shard));}
         });}
         // Batch pure syntax derivation for all missing shards in this window.
@@ -318,10 +325,18 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut authored=old_index.map(|index|index.authored_globals.clone()).unwrap_or_default();
     let mut requested=BTreeMap::<String,Vec<Arc<default_plans::OwnerDeclarationPlan>>>::new();
     let mut selected_globals=BTreeMap::new();
-    for shard in &current {
-        for (path,plan) in &shard.owners {if affected.contains(path) {requested.entry(path.clone()).or_default().push(Arc::clone(plan));}}
+    // Address the existing authenticated per-shard owner index for a narrow
+    // declaration delta. Broad/cold changes keep one linear ordered traversal.
+    let indexed_work=affected.len().saturating_mul(current.len());
+    let linear_work=current.iter().map(|shard|shard.owners.len()).sum::<usize>();
+    if indexed_work<linear_work {
+        for path in &affected {for shard in &current {if let Some(slots)=shard.owner_slots.get(path){
+            for slot in slots {if let Some((actual,plan))=shard.owners.get(*slot).filter(|(actual,_)|actual==path){requested.entry(actual.clone()).or_default().push(Arc::clone(plan));}}
+        }}}
+    } else {
+        for shard in &current {for (path,plan) in &shard.owners {if affected.contains(path) {requested.entry(path.clone()).or_default().push(Arc::clone(plan));}}}
     }
-    for shard in shards {for (name,field) in &shard.globals {if affected_globals.contains(name) {selected_globals.insert(name.clone(),field.clone());}}}
+    if !affected_globals.is_empty(){for shard in shards {for (name,field) in &shard.globals {if affected_globals.contains(name) {selected_globals.insert(name.clone(),field.clone());}}}}
     let mut next=BTreeMap::new();
     for path in &affected {
         let Some(plans)=requested.remove(path) else {groups.remove(path);continue;};
@@ -358,7 +373,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
 }
 pub(super) fn resident_bytes()->usize {
     let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-    source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.pending_bytes+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()
+    source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.pending_bytes+cache.packed.values().map(dm_store::PackedRecords::retained_index_bytes).sum::<usize>()+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()
         +cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()+cache.missing.len()*96
 }
 pub(super) fn trim_to(max_bytes:usize) {
@@ -370,7 +385,7 @@ pub(super) fn trim_to(max_bytes:usize) {
             if let Some(entry)=shards.entries.remove(&key) {shards.bytes=shards.bytes.saturating_sub(entry.bytes);}
         }
     }
-    let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);
+    let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);for store in cache.packed.values(){store.clear_index_cache();}
     // Decoded lookup ownership is expendable; immutable models keep their Arc
     // fragments. Negative inventories and native seeds also count toward the
     // same requested budget, rather than escaping a trim of owner rows alone.

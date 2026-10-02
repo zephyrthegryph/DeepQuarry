@@ -9,18 +9,29 @@ const ROW_WINDOW:usize=4096;
 const BUDGET:usize=8*1024*1024;
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
 #[derive(Clone,Serialize,Deserialize)]
-pub struct VerifiedCodeHandle {digest:String,words:usize,width:usize}
+pub struct VerifiedCodeHandle {digest:String,words:usize,width:usize,#[serde(default,skip_serializing_if="Option::is_none")] projection:Option<Arc<SparseCodeProjection>>}
+const MAX_PROJECTION_SITES:usize=8192;
+#[derive(Clone,Eq,PartialEq,Serialize,Deserialize)]
+struct SparseCodeProjection {version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>}
+fn decode_projection_sites<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<Vec<crate::wire_relocation::RelocationSite>,D::Error> {
+ struct Sites;impl<'de> serde::de::Visitor<'de> for Sites {type Value=Vec<crate::wire_relocation::RelocationSite>;
+  fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result {write!(f,"bounded sparse code sites")}
+  fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut sites=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MAX_PROJECTION_SITES));while let Some(site)=seq.next_element()? {if sites.len()>=MAX_PROJECTION_SITES{return Err(serde::de::Error::custom("sparse code site bound exceeded"));}sites.push(site);}Ok(sites)}
+ }deserializer.deserialize_seq(Sites)
+}
 impl VerifiedCodeHandle {
     pub fn digest(&self)->&str {&self.digest}
     pub fn word_count(&self)->usize {self.words}
     pub fn object_width(&self)->usize {self.width}
-    fn valid(&self)->bool {self.digest.len()==64&&self.digest.bytes().all(|c|c.is_ascii_hexdigit())
+    pub fn resident_bytes(&self)->usize {self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>())}
+    fn base_handle(&self)->Self {Self {digest:self.projection.as_ref().map_or_else(||self.digest.clone(),|recipe|recipe.base_digest.clone()),words:self.words,width:self.width,projection:None}}
+    fn valid(&self)->bool {self.projection.as_ref().is_none_or(|recipe|recipe.version==1&&recipe.base_digest.len()==64&&recipe.base_digest.bytes().all(|c|c.is_ascii_hexdigit())&&recipe.sites.len()<=MAX_PROJECTION_SITES)&&self.digest.len()==64&&self.digest.bytes().all(|c|c.is_ascii_hexdigit())
         &&self.words<=u16::MAX as usize&&matches!(self.width,2|4)}
 }
 #[derive(Clone)]
 pub enum ListObject {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 #[derive(Default)]
-struct ReadWindow {rows:HashMap<String,Arc<[u8]>>,bytes:usize}
+struct ReadWindow {rows:HashMap<String,Arc<[u8]>>,projections:HashMap<String,Vec<Arc<SparseCodeProjection>>>,bytes:usize}
 #[derive(Default)]
 struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize,indices:HashMap<String,usize>}
 // One bounded immutable payload arena for every compiler session/worktree.
@@ -51,7 +62,7 @@ fn payload_arena_stats()->PayloadArenaStats {let arena=payload_arena().lock().un
 /// Explicit memory-pressure trim; active read windows remain independently bounded.
 pub fn clear_authenticated_payloads() {*payload_arena().lock().unwrap_or_else(|error|error.into_inner())=PayloadArena::default();}
 #[derive(Default,Clone,Copy)]
-pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize,pub authenticated_hits:usize,pub authenticated_bytes:usize,pub durable_stage_skips:usize,pub durable_stage_skipped_bytes:usize,pub committed_objects:usize,pub committed_bytes:usize,pub committed_batches:usize}
+pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize,pub authenticated_hits:usize,pub authenticated_bytes:usize,pub durable_stage_skips:usize,pub durable_stage_skipped_bytes:usize,pub committed_objects:usize,pub committed_bytes:usize,pub committed_batches:usize,pub projected_staged:usize,pub projected_staged_bytes:usize,pub projected_rendered:usize,pub projection_render_seconds:f64}
 pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:Mutex<ReadWindow>,pending:Mutex<PendingWrites>,lookahead:Mutex<Vec<VerifiedCodeHandle>>}
 /// Pending addressed dependencies must commit before publishing any locator
 /// which references them. The same store is shared across a bounded build phase.
@@ -77,7 +88,7 @@ impl CodeObjectStore {
     fn namespace()->&'static str {"wire-list-object-v1"}
     pub fn resident_bytes(&self)->usize {self.window.lock().unwrap_or_else(|e|e.into_inner()).bytes
         +self.pending.lock().unwrap_or_else(|e|e.into_inner()).bytes
-        +self.lookahead.lock().unwrap_or_else(|e|e.into_inner()).len()*128}
+        +self.lookahead.lock().unwrap_or_else(|e|e.into_inner()).iter().map(|handle|std::mem::size_of::<VerifiedCodeHandle>()+handle.resident_bytes()).sum::<usize>()}
     pub fn clear(&self) { *self.window.lock().unwrap_or_else(|e|e.into_inner())=ReadWindow::default(); }
     pub fn set_lookahead(&self,handles:Vec<VerifiedCodeHandle>)->io::Result<()> {
         if handles.len()>WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire code lookahead"));}
@@ -108,7 +119,7 @@ impl CodeObjectStore {
         let count=bytes.get(..2).ok_or_else(||invalid("wire list length missing"))?;
         let words=u16::from_le_bytes(count.try_into().unwrap()) as usize;
         let digest=format!("{:x}",Sha256::digest(&bytes));
-        let handle=VerifiedCodeHandle {digest:digest.clone(),words,width};
+        let handle=VerifiedCodeHandle {digest:digest.clone(),words,width,projection:None};
         validate_bytes(&handle,&bytes)?;
         let backing_present=self.root.join("wire-list-objects.redb").exists();
         if !backing_present {self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
@@ -131,6 +142,34 @@ impl CodeObjectStore {
         }
         let index=pending.rows.len();pending.indices.insert(digest.clone(),index);
         pending.bytes+=bytes.len()+digest.len()+128;pending.rows.push(dm_store::Change::Put(dm_store::Key::new(Self::namespace(),digest),bytes));Ok(handle)
+    }
+    /// Persist only a compact, authenticated typed patch recipe. The immutable
+    /// base remains the publication dependency; dense variants are rendered by
+    /// the same bounded raw-byte source used by validation and serialization.
+    pub fn stage_projection(&self,source:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan,bytes:&[u8])->io::Result<VerifiedCodeHandle> {
+        if !source.valid(){return Err(invalid("invalid projection source"));}
+        if source.projection.is_some() {let authenticated=self.restore(source)?;if authenticated.as_ref()!=bytes{return Err(invalid("projection source observation changed"));}}
+        let output=plan.apply(source,bytes)?;if !plan.changed(){return Ok(source.clone());}
+        let mut sites=std::collections::BTreeMap::new();
+        if let Some(recipe)=&source.projection {for site in &recipe.sites {sites.insert(site.offset(),site.clone());}}
+        for next in plan.sites() {
+            let mut composed=next.clone();if let Some(old)=sites.get(&next.offset()) {
+                if old.count()!=next.count()||old.values().1!=next.values().0{return self.stage_encoded(output,source.width);}
+                let expected=old.values().0;let current=next.values().1;
+                composed=match (old,next) {
+                    (crate::wire_relocation::RelocationSite::Direct{offset,..},crate::wire_relocation::RelocationSite::Direct{..})=>crate::wire_relocation::RelocationSite::Direct{offset:*offset,expected,current},
+                    (crate::wire_relocation::RelocationSite::Tagged{offset,tag,..},crate::wire_relocation::RelocationSite::Tagged{tag:next_tag,..}) if tag==next_tag=>crate::wire_relocation::RelocationSite::Tagged{offset:*offset,tag:*tag,expected,current},_=>return self.stage_encoded(output,source.width),
+                };
+            }
+            sites.insert(next.offset(),composed);
+        }
+        let sites:Vec<_>=sites.into_values().filter(|site|site.values().0!=site.values().1).collect();
+        if sites.len()>MAX_PROJECTION_SITES{return self.stage_encoded(output,source.width);}
+        let base=source.base_handle();if crate::wire_relocation::RelocationPlan::new(&base,sites.clone()).is_err(){return self.stage_encoded(output,source.width);}
+        let digest=format!("{:x}",Sha256::digest(&output));
+        if sites.is_empty(){if digest!=base.digest{return Err(invalid("composed projection base mismatch"));}return Ok(base);}
+        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
+        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {version:1,base_digest:base.digest,sites}))})
     }
     /// Admit only after an accepted durable transaction. Moving the committed
     /// payloads into shared ownership avoids keeping a second Vec pool.
@@ -168,6 +207,7 @@ impl CodeObjectStore {
     }
     /// Owned exact read observation; independent of the synchronous replay cache.
     fn read_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {
+        if handles.iter().any(|handle|handle.projection.is_some()){return self.read_projected_owned(handles);}
         if handles.len()>ROW_WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire list read window"));}
         // Limit logical source rows separately from actual addressed objects.
         // Repeated objects must agree in shape before allocating any payload.
@@ -231,15 +271,38 @@ impl CodeObjectStore {
         if next.bytes>BUDGET+WINDOW*256 {return Err(invalid("wire list resident window exceeds bound"));}
         Ok(next)
     }
+    fn read_projected_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {
+        if handles.len()>ROW_WINDOW||handles.iter().any(|handle|!handle.valid()){return Err(invalid("invalid projected read window"));}
+        let mut unique=HashMap::<&str,VerifiedCodeHandle>::new();let mut bases=HashMap::new();let mut bytes=0usize;let mut recipes=0usize;let started=std::time::Instant::now();let mut rendered=0usize;
+        for handle in handles {
+            recipes=recipes.checked_add(handle.resident_bytes()).ok_or_else(||invalid("projection recipe charge overflow"))?;if recipes>BUDGET{return Err(invalid("projection recipe window exceeds bound"));}
+            if let Some(previous)=unique.get(handle.digest()) {let previous:&VerifiedCodeHandle=previous;if previous.words!=handle.words||previous.width!=handle.width{return Err(invalid("projected shape conflict"));}}
+            else {if unique.len()>=WINDOW{return Err(invalid("projected object count exceeds bound"));}bytes=bytes.checked_add(2+handle.words*handle.width).ok_or_else(||invalid("projected read overflow"))?;if bytes>BUDGET{return Err(invalid("projected read exceeds byte budget"));}unique.insert(handle.digest(),handle.clone());}
+            let base=handle.base_handle();bases.entry(base.digest.clone()).or_insert(base);
+        }
+        let bases:Vec<_>=bases.into_values().collect();let base_window=self.read_owned(&bases)?;let mut next=ReadWindow::default();
+        for handle in handles {
+            if let Some(recipe)=&handle.projection {if next.projections.get(handle.digest()).is_some_and(|recipes|recipes.iter().any(|previous|previous==recipe)){continue;}}
+            else if next.rows.contains_key(handle.digest()){continue;}
+            let base=handle.base_handle();let input=base_window.rows.get(base.digest()).ok_or_else(||invalid("projected base missing"))?;
+            let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;rendered+=1;if format!("{:x}",Sha256::digest(&output))!=handle.digest{return Err(invalid("projected output digest mismatch"));}Arc::<[u8]>::from(output)}else{input.clone()};
+            validate_bytes(handle,&output)?;
+            if !next.rows.contains_key(handle.digest()) {next.bytes+=output.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),output);}
+            if let Some(recipe)=&handle.projection {next.projections.entry(handle.digest.clone()).or_default().push(recipe.clone());next.bytes+=32+handle.resident_bytes();}
+        }
+        if next.bytes>BUDGET*2+WINDOW*256+ROW_WINDOW*32{return Err(invalid("projected window resident bound exceeded"));}{let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_rendered+=rendered;stats.projection_render_seconds+=started.elapsed().as_secs_f64();}Ok(next)
+    }
     pub fn restore(&self,handle:&VerifiedCodeHandle)->io::Result<Arc<[u8]>> {
         if !handle.valid() {return Err(invalid("invalid wire list handle"));}
-        if let Some(bytes)=self.window.lock().unwrap_or_else(|e|e.into_inner()).rows.get(&handle.digest).cloned() {
-            validate_bytes(handle,&bytes)?;return Ok(bytes);
+        {let window=self.window.lock().unwrap_or_else(|e|e.into_inner());
+            if handle.projection.as_ref().is_none_or(|recipe|window.projections.get(handle.digest()).is_some_and(|recipes|recipes.iter().any(|previous|previous==recipe))) {
+                if let Some(bytes)=window.rows.get(&handle.digest).cloned(){validate_bytes(handle,&bytes)?;return Ok(bytes);}
+            }
         }
         let nearby={let handles=self.lookahead.lock().unwrap_or_else(|e|e.into_inner());
-            if let Some(start)=handles.iter().position(|h|h.digest==handle.digest) {
+            if let Some(start)=handles.iter().position(|h|h.digest==handle.digest&&h.projection==handle.projection) {
                 let mut end=start;let mut bytes=0;while end<handles.len() {
-                    let charge=2+handles[end].words*handles[end].width;
+                    let charge=2+handles[end].words*handles[end].width+handles[end].resident_bytes();
                     if end>start&&bytes+charge>BUDGET {break;}bytes+=charge;end+=1;
                 }handles[start..end].to_vec()
             } else {vec![handle.clone()]}};
@@ -263,7 +326,7 @@ fn validate_bytes(handle:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()> {
 pub struct ListSourceSegment {rows:Arc<[ListObject]>,store:Option<Arc<CodeObjectStore>>}
 impl ListSourceSegment {
  pub fn len(&self)->usize {self.rows.len()}
- pub fn resident_bytes(&self)->usize {self.rows.len()*std::mem::size_of::<ListObject>()+self.rows.iter().map(|row|match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.digest.capacity()}).sum::<usize>()}
+ pub fn resident_bytes(&self)->usize {self.rows.len()*std::mem::size_of::<ListObject>()+self.rows.iter().map(|row|match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()}
 }
 pub struct ListObjectTable {pub(crate) rows:Vec<ListObject>,pub(crate) store:Option<Arc<CodeObjectStore>>}
 impl ListObjectTable {
@@ -343,7 +406,7 @@ impl WireListSource for ListObjectTable {
         for &index in indices {match self.rows.get(index).ok_or_else(||invalid("reference list index out of bounds"))? {
             ListObject::Resident(_)=>{},ListObject::Addressed(handle)=>{
                 if !handle.valid(){return Err(invalid("reference list handle invalid"));}
-                if seen.insert(handle.digest.as_str()){bytes=bytes.checked_add(2+handle.words*handle.width).ok_or_else(||invalid("reference list byte overflow"))?;}
+                if seen.insert(handle.digest.as_str()){bytes=bytes.checked_add(2+handle.words*handle.width+handle.resident_bytes()).ok_or_else(||invalid("reference list byte overflow"))?;}
                 handles.push(handle.clone());
             }
         }}
@@ -368,7 +431,7 @@ impl ListObjectTable {
             if let Some(handle)=handle {
                 if !handle.valid(){return Err(invalid("invalid wire source handle"));}
                 if !seen.contains(handle.digest.as_str()) {
-                    let charge=2+handle.words*handle.width;
+                    let charge=2+handle.words*handle.width+handle.projection.as_ref().map_or(0,|_|handle.resident_bytes());
                     if end>start&&(bytes+charge>BUDGET||seen.len()>=WINDOW){break;}
                     bytes+=charge;seen.insert(handle.digest.as_str());
                 }
@@ -396,6 +459,7 @@ impl WireListSource for PipelinedLists<'_> {
                 if handle.width!=width {return Err(invalid("pipelined list width mismatch"));}
                 let current=self.current.lock().map_err(|_|invalid("pipelined source lock poisoned"))?;
                 if index<current.0||index>=current.1 {return Err(invalid("pipelined list outside current window"));}
+                if let Some(recipe)=&handle.projection {if !current.2.projections.get(handle.digest()).is_some_and(|recipes|recipes.iter().any(|verified|verified==recipe)){return Err(invalid("pipelined projection certificate missing"));}}
                 let bytes=current.2.rows.get(handle.digest()).cloned().ok_or_else(||invalid("pipelined code object missing"))?;
                 validate_bytes(handle,&bytes)?;Ok(bytes)
             }
@@ -438,7 +502,7 @@ impl RangeCaptureToken {
     /// Conservative own payload charge. Shared producer store buffers are owned
     /// by the live assembly image and its one publication-barrier arena.
     pub fn resident_bytes(&self)->usize {
-        self.range.lists.len()*128+self.range.attachments.len()*128+self.range.patches.iter().map(|patch|patch.words.capacity()*4+128).sum::<usize>()
+        self.range.lists.iter().map(|list|128+match list {SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.range.attachments.len()*128+self.range.patches.iter().map(|patch|patch.words.capacity()*4+128).sum::<usize>()
         +self.range.strings.iter().map(|row|row.data.capacity()+64).sum::<usize>()+self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
         +self.procs.len()*std::mem::size_of::<Proc>()+self.variables.len()*std::mem::size_of::<Variable>()+256
     }
@@ -632,7 +696,7 @@ impl WireImageBuilder {
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
         std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.typed_resident_bytes()+self.lists.rows.capacity()*std::mem::size_of::<ListObject>()
-        +self.lists.rows.iter().map(|row|match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.digest.capacity()}).sum::<usize>()
+        +self.lists.rows.iter().map(|row|match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()
         +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
@@ -678,7 +742,7 @@ impl WireImageBuilder {
     pub fn relink_code(&self,handle:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan)->io::Result<VerifiedCodeHandle> {
         if !plan.changed() {return Ok(handle.clone());}
         let store=self.lists.store.as_ref().ok_or_else(||invalid("wire code store missing"))?;
-        let bytes=store.restore(handle)?;store.stage_encoded(plan.apply(handle,&bytes)?,handle.object_width())
+        let bytes=store.restore(handle)?;store.stage_projection(handle,plan,&bytes)
     }
     pub fn finish(self,cache:&mut byond_dmb::dmb::ReferenceValidationCache)->io::Result<WireImage> {
         let flush_started=std::time::Instant::now();
@@ -769,7 +833,7 @@ impl WireImage {
         })?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             let after=self.lists.store.as_ref().map(|store|store.io_stats()).unwrap_or_default();
-            let arena=payload_arena_stats();eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={} authenticated_hits={} authenticated_bytes={} authenticated_resident_bytes={} durable_stage_skips={} durable_stage_skipped_bytes={} committed_objects={} committed_bytes={} committed_batches={} arena_objects={} arena_payload_bytes={} arena_evictions={} arena_rejected_small={}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes,after.authenticated_hits-before.authenticated_hits,after.authenticated_bytes-before.authenticated_bytes,authenticated_payload_resident_bytes(),after.durable_stage_skips-before.durable_stage_skips,after.durable_stage_skipped_bytes-before.durable_stage_skipped_bytes,after.committed_objects-before.committed_objects,after.committed_bytes-before.committed_bytes,after.committed_batches-before.committed_batches,arena.objects,arena.payload_bytes,arena.evictions,arena.rejected_small);
+            let arena=payload_arena_stats();eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={} authenticated_hits={} authenticated_bytes={} authenticated_resident_bytes={} durable_stage_skips={} durable_stage_skipped_bytes={} committed_objects={} committed_bytes={} committed_batches={} arena_objects={} arena_payload_bytes={} arena_evictions={} arena_rejected_small={} projected_staged={} projected_staged_bytes={} projected_rendered={} projection_render_seconds={:.3}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes,after.authenticated_hits-before.authenticated_hits,after.authenticated_bytes-before.authenticated_bytes,authenticated_payload_resident_bytes(),after.durable_stage_skips-before.durable_stage_skips,after.durable_stage_skipped_bytes-before.durable_stage_skipped_bytes,after.committed_objects-before.committed_objects,after.committed_bytes-before.committed_bytes,after.committed_batches-before.committed_batches,arena.objects,arena.payload_bytes,arena.evictions,arena.rejected_small,after.projected_staged-before.projected_staged,after.projected_staged_bytes-before.projected_staged_bytes,after.projected_rendered-before.projected_rendered,after.projection_render_seconds-before.projection_render_seconds);
             eprintln!("DM_BUILD_TRACE physical metadata wire windows: hits={} misses={} resident_bytes={} encode_seconds={:.3}",cache.window_hits-row_windows_before.0,cache.window_misses-row_windows_before.1,cache.resident_bytes(),encode_started.elapsed().as_secs_f64());
         }
         std::sync::Arc::try_unwrap(builder).map_err(|_|invalid("page sink still retained"))?
@@ -787,7 +851,7 @@ impl WireImageBuilder {
         for (a,b) in self.lists.rows.iter().zip(&prefix.lists.rows) {
             let same=match (a,b) {
                 (ListObject::Resident(a),ListObject::Resident(b))=>a==b,
-                (ListObject::Addressed(a),ListObject::Addressed(b))=>a.digest==b.digest&&a.width==b.width&&a.words==b.words,
+                (ListObject::Addressed(a),ListObject::Addressed(b))=>a.digest==b.digest&&a.width==b.width&&a.words==b.words&&a.projection==b.projection,
                 _=>false,
             };
             if !same {return Ok(None);}

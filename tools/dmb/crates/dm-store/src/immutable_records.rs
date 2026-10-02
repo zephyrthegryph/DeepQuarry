@@ -6,6 +6,7 @@ use std::sync::Arc;
 pub struct VerifiedRecord {bytes:Arc<[u8]>,identity:String}
 impl VerifiedRecord {
     pub fn bytes(&self)->&[u8] {&self.bytes}
+    pub(crate) fn shared_bytes(&self)->Arc<[u8]> {Arc::clone(&self.bytes)}
     pub fn identity(&self)->&str {&self.identity}
 }
 #[derive(Clone,Debug)]

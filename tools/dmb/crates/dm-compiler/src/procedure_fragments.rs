@@ -203,7 +203,7 @@ impl OutputFragment {
                 +linked.semantic_identity.capacity()+linked.recipe_identity.capacity()+linked.unresolved_debug.capacity()*std::mem::size_of::<usize>()+256)
             + self.code_digest.as_ref().map_or(0,|digest|digest.capacity())
             + self.allocated_rows.as_ref().map_or(0,|_|64)
-            + self.wire_code.as_ref().map_or(0,|handle|handle.digest().len()+96)
+            + self.wire_code.as_ref().map_or(0,|handle|handle.resident_bytes()+96)
             + self.helpers.iter().map(|h| h.key.path.capacity() + h.identity.capacity() + h.dedup.capacity()
                 + h.descriptor.body_digest.capacity() + h.descriptor.frame_digest.capacity()
                 + h.statics.keys().map(|key| key.capacity() + 64).sum::<usize>() + 160).sum::<usize>() + 256

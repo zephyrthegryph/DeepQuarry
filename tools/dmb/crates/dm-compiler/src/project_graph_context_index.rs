@@ -163,6 +163,16 @@ fn private_rows(p:&Persistence,blobs:&str,names:&[String],stats:&mut PageReadSta
     }Ok(())
 }
 impl ProjectProcedureGraph {
+    pub(super) fn reusable_context_index(&self,proof:&BindingContextProof,keys:&str,primary:usize)->bool {
+        let Some(p)=self.persistence.as_ref()else{return false;};
+        let namespace=format!("{}-reverse-v1",p.headers_namespace);
+        let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");
+        let Ok(index)=latest(p,&namespace)else{return false;};
+        if !matches!(index.version,4|5|6)||index.primary!=primary{return false;}
+        let Ok(bytes)=read_blob(&p.store,&blobs,&index.context,1024*1024)else{return false;};
+        let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes)else{return false;};
+        saved.version==1&&saved.count==index.rows&&saved.proof==*proof&&saved.keys==keys
+    }
     pub(super) fn publish_context_index(&self,head:&ContextHead,rows:&[ContextRow],primary:usize)->io::Result<()> {
         let Some(p)=self.persistence.as_ref() else{return Ok(());};let started=std::time::Instant::now();
         let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");

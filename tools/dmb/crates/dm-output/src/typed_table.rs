@@ -31,6 +31,26 @@ impl<T> TableSegment<T> {
   Self::AddressedRange {store,page,start:base,..}=>Self::AddressedRange {store:store.clone(),page:page.clone(),start:base+start,end:base+end},
  }}
 }
+// Hash logical immutable runs, not incidental append/slice boundaries.
+// Equal addressed handles authenticate identical typed rows; resident runs
+// coalesce only when they share the exact immutable allocation and offsets.
+enum IdentitySpan<'a,T> {Resident(&'a Arc<[T]>,usize,usize),Addressed(&'a PageHandle,usize,usize)}
+impl<'a,T> IdentitySpan<'a,T> {
+ fn from_segment(segment:&'a TableSegment<T>,start:usize,end:usize)->Self {match segment {
+  TableSegment::Resident(rows)=>Self::Resident(rows,start,end),
+  TableSegment::ResidentRange {rows,start:base,..}=>Self::Resident(rows,base+start,base+end),
+  TableSegment::Addressed {page,..}=>Self::Addressed(page,start,end),
+  TableSegment::AddressedRange {page,start:base,..}=>Self::Addressed(page,base+start,base+end),
+ }}
+ fn extend(&mut self,next:&Self)->bool {match (self,next) {
+  (Self::Resident(a,_,end),Self::Resident(b,start,stop)) if Arc::ptr_eq(*a,*b)&&*end==*start=>{*end=*stop;true},
+  (Self::Addressed(a,_,end),Self::Addressed(b,start,stop)) if *a==*b&&*end==*start=>{*end=*stop;true},_=>false,
+ }}
+ fn write(&self,sink:&mut IdentitySink)->io::Result<()> where T:Serialize {match self {
+  Self::Resident(rows,start,end)=>{identity_part(sink,&0u8)?;identity_part(sink,&rows[*start..*end])},
+  Self::Addressed(page,start,end)=>{identity_part(sink,&1u8)?;identity_part(sink,&(page,start,end))},
+ }}
+}
 pub struct TypedTable<T> {segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>}
 impl<T> Default for TypedTable<T> {fn default()->Self {Self {segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None}}}
 impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
@@ -49,18 +69,18 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     /// actual typed rows. A different page partition may conservatively miss.
     pub fn range_identity(&self,start:usize,end:usize)->io::Result<String> {
         if start>end||end>self.len()||end-start>1024 {return Err(invalid("typed identity window exceeds bound"));}
-        let mut sink=IdentitySink(Sha256::new());sink.0.update(b"typed-logical-window-v1");identity_part(&mut sink,&(start,end))?;
+        let mut sink=IdentitySink(Sha256::new());sink.0.update(b"typed-logical-window-v2");identity_part(&mut sink,&(start,end))?;
         let mut cursor=start;
         while cursor<end&&cursor<self.rows {
-            let index=self.starts.partition_point(|base|*base<=cursor)-1;let base=self.starts[index];let segment=&self.segments[index];
+            let mut index=self.starts.partition_point(|base|*base<=cursor)-1;let base=self.starts[index];let segment=&self.segments[index];
             if !segment.valid(){return Err(invalid("typed identity segment invalid"));}
-            let stop=end.min(base+segment.len());let local=cursor-base..stop-base;
-            match segment {
-                TableSegment::Resident(rows)=>{identity_part(&mut sink,&0u8)?;identity_part(&mut sink,&rows[local])?;},
-                TableSegment::ResidentRange {rows,start,..}=>{identity_part(&mut sink,&0u8)?;identity_part(&mut sink,&rows[start+local.start..start+local.end])?;},
-                TableSegment::Addressed {page,..}=>{identity_part(&mut sink,&1u8)?;identity_part(&mut sink,&(page,local.start,local.end))?;},
-                TableSegment::AddressedRange {page,start,..}=>{identity_part(&mut sink,&1u8)?;identity_part(&mut sink,&(page,start+local.start,start+local.end))?;},
-            }cursor=stop;
+            let stop=end.min(base+segment.len());let mut span=IdentitySpan::from_segment(segment,cursor-base,stop-base);cursor=stop;
+            while cursor<end&&index+1<self.segments.len()&&self.starts[index+1]==cursor {
+                let next=&self.segments[index+1];if !next.valid(){return Err(invalid("typed identity segment invalid"));}
+                let stop=end.min(cursor+next.len());let candidate=IdentitySpan::from_segment(next,0,stop-cursor);
+                if !span.extend(&candidate){break;}cursor=stop;index+=1;
+            }
+            span.write(&mut sink)?;
         }
         if cursor<end {identity_part(&mut sink,&0u8)?;identity_part(&mut sink,&self.tail[cursor-self.rows..end-self.rows])?;}
         identity_part(&mut sink,&2u8)?;for (&index,row) in self.overlays.range(start..end){identity_part(&mut sink,&(index,row))?;}

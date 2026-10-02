@@ -199,12 +199,67 @@ impl ProjectProcedureGraph {
             +self.compact_reverse.values().map(|ids|96+ids.capacity()*4).sum::<usize>();
         Ok(true)
     }
+    /// Compose the completed generation from its immutable candidate pages.
+    /// Only revoked pages are rebuilt; historical reverse edges remain licensed
+    /// by the exact namespace/order baseline and individual candidate checks.
+    fn seal_changed_context_pages(&mut self,proof:&BindingContextProof,keys:&[ProcKey])->io::Result<bool> {
+        let order=keys_digest(keys)?;
+        if self.accepted_context.as_ref()!=Some(proof)||self.context_candidate_pages.order!=order
+            ||self.context_candidate_pages.row_ids.len()!=self.procedure_names.len()
+            ||self.context_candidate_pages.row_ids.is_empty()
+            ||!self.reusable_context_index(proof,&order,keys.len()){return Ok(false);}
+        // Unknown/inactive helpers change the context roster and use full seal.
+        for (position,id) in self.context_candidate_pages.row_ids.iter().enumerate(){
+            let Some(key)=self.procedure_names.get(*id as usize)else{return Ok(false);};
+            if position<keys.len()&&keys.get(position)!=Some(key){return Ok(false);}
+            if let Some(record)=self.records.get(key){
+                if record.id!=*id||!record.active||!self.context_candidate_pages.revoked(*id)||current_candidate(&self.db,record.input).as_ref().and_then(|c|c.disk.as_ref()).is_none(){return Ok(false);}
+            }else if !self.certificates.get(key).is_some_and(|c|c.id==*id&&c.valid&&c.active){return Ok(false);}
+        }
+        let dirty:Vec<_>=self.context_candidate_pages.dirty_pages().collect();
+        let mut pages=self.context_candidate_pages.durable_pages.clone();let mut writes=Vec::new();let mut bytes_written=0usize;
+        let namespace=format!("graph-context-pages-v1-{DISK_STAGE}");
+        for page in &dirty {
+            let mut rows=Vec::new();
+            for id in self.context_candidate_pages.row_ids.iter().skip(*page*1024).take(1024){
+                let key=&self.procedure_names[*id as usize];
+                let row=if let Some(record)=self.records.get(key){
+                    let Some(candidate)=current_candidate(&self.db,record.input).as_ref()else{return Ok(false);};
+                    let Some(disk)=&candidate.disk else{return Ok(false);};
+                    ContextRow{key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)}
+                }else{let c=&self.certificates[key];ContextRow{key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()}};
+                if !matches!(row.disk,CompactIdentity::Sha256(_)){return Ok(false);}rows.push(row);
+            }
+            let bytes=rmp_serde::to_vec(&rows).map_err(io::Error::other)?;
+            bytes_written+=bytes.len();if bytes.len()>4*1024*1024||bytes_written>32*1024*1024{return Ok(false);}
+            let name=format!("{:x}",Sha256::digest(&bytes));pages[*page]=name.clone();writes.push((dm_store::Key::new(&namespace,name),bytes));
+        }
+        let head=ContextHead{version:1,proof:proof.clone(),keys:order,pages,count:self.context_candidate_pages.row_ids.len()};
+        let p=self.persistence.as_ref().unwrap();
+        writes.push((dm_store::Key::new(format!("{}-contexts-v1",p.headers_namespace),&proof.identity),rmp_serde::to_vec(&head).map_err(io::Error::other)?));
+        p.store.put_many(writes,None)?;
+        for (key,record) in &self.records {
+            let candidate=current_candidate(&self.db,record.input);let candidate=candidate.as_ref().expect("validated before publication");
+            self.certificates.insert(key.clone(),ValidatedCertificate{id:record.id,descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&candidate.disk.as_ref().unwrap().key),facts:Vec::new(),valid:true,active:true,context_only:true});
+        }
+        for certificate in self.certificates.values_mut(){certificate.facts=Vec::new();certificate.context_only=true;}
+        self.records.clear();self.shared_facts.clear();self.fact_ids.clear();self.fact_names=Vec::new();self.values.clear();self.reverse.clear();self.compact_reverse.clear();self.readsets.clear();
+        self.decoded_nodes=DecodedDagNodes::default();self.dirty.clear();self.pending_shared.clear();self.pending_private.clear();self.lru.clear();self.db=Database::default();self.private_scopes.clear();self.private_scope_bytes=0;
+        if let Some(p)=&mut self.persistence{p.fact_rows.clear();p.value_rows.clear();p.witness_memo_bytes=0;}
+        self.stats.resident_bytes=0;self.stats.facts=0;self.stats.procedures=self.certificates.len();
+        self.stats.metadata_bytes=self.certificates.iter().map(|(k,c)|certificate_heap(k,c)).sum::<usize>()+self.procedure_names.iter().map(|k|k.path.capacity()+std::mem::size_of::<ProcKey>()).sum::<usize>();
+        let ids=self.context_candidate_pages.row_ids.clone();self.context_candidate_pages=ContextCandidatePages::restore(&head,ids,self.procedure_names.len());
+        self.refresh_range_page_proofs();self.flush()?;
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context page composition: rebuilt={} reused={} bytes={}",dirty.len(),head.pages.len().saturating_sub(dirty.len()),bytes_written);}
+        Ok(true)
+    }
     /// Seal only a completed validated graph. Page+head publication is one
     /// transaction; concurrent builds may replace the head only with their own
     /// fully published generation, and descriptor checks disambiguate bodies.
     pub fn seal_context(&mut self,proof:&BindingContextProof,keys:&[ProcKey])->io::Result<bool> {
         if self.persistence.is_none(){return Ok(false);}
         self.flush()?;
+        if self.seal_changed_context_pages(proof,keys)?{return Ok(true);}
         let mut rows=Vec::with_capacity(keys.len());
         for key in keys {
             let row=if let Some(c)=self.certificates.get(key).filter(|c|c.valid) {ContextRow {key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()}}

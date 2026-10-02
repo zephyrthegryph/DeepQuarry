@@ -10,7 +10,7 @@ mod immutable_records;
 mod payload_gc;
 pub use payload_gc::PayloadGcStats;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
-pub use packed_records::{PackedRecords,PackedReadStats};
+pub use packed_records::{PackedRecords,PackedReadStats,packed_page_resident_bytes,clear_packed_pages};
 mod sessions;
 use redb::{Database, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};

@@ -3870,11 +3870,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers);
     owner_plan_time+=started.elapsed();
     let started=std::time::Instant::now();
-    semantic_declarations::prefetch_owner_defaults(window,&owner_plans,workers);
-    default_plan_time+=started.elapsed();
-    let started=std::time::Instant::now();
     declaration_operations::prefetch(window);
+    let closed_candidates=declaration_operations::closed_prefetch_candidates(window,&resource_ids);
     operation_prefetch_time+=started.elapsed();
+    let started=std::time::Instant::now();
+    semantic_declarations::prefetch_owner_defaults(window,&owner_plans,&closed_candidates,workers);
+    default_plan_time+=started.elapsed();
     let wire_started=std::time::Instant::now();
     for (item,owner_plan) in window.iter().zip(&owner_plans) {
         // One requested owner fragment supplies both analysis annotations and

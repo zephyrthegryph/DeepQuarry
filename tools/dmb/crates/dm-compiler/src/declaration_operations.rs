@@ -196,6 +196,18 @@ fn read_owner_groups(cache:&mut Cache,store:&dm_store::PackedRecords,keys:&[Stri
   if valid {retain_group(cache,group.clone(),plans,header,output,bytes.len().saturating_mul(2)+128);}
  }
 }
+/// Speculative default preparation may be omitted only when every authored
+/// member has an authenticated, dependency-free operation recipe. Emission
+/// still resolves current bindings and validates the recipe before applying it.
+pub(super) fn closed_prefetch_candidates(items:&[&Item],resources:&HashMap<String,u32>)->Vec<bool> {
+ let cache=cache().lock().unwrap_or_else(|error|error.into_inner());
+ items.iter().map(|item| {
+  let keys:Vec<_>=item.children.iter().filter(|child|eligible(&child.header)).map(|child|key(item.header.trim(),&child.header)).collect();
+  if keys.is_empty(){return false;}
+  let group=owner_key(&keys);
+  keys.iter().all(|key|cache.groups.get(&group).and_then(|(plans,_,_,_)|plans.get(key)).or_else(||cache.rows.get(key).map(|(plan,_)|plan)).is_some_and(|plan|plan.object.semantic_identity==*key&&closed_owner_plan(plan,resources)))
+ }).collect()
+}
 pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool {
  if let Some(variable)=&plan.variable {return variable.resource.as_ref().is_none_or(|name|resources.contains_key(name));}
  if let Some(property)=&plan.property {return match &property.value {PropertyValue::Resource(name)=>resources.contains_key(name),_=>true};}

@@ -2096,6 +2096,7 @@ impl Coordinator {
             .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
             .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
                 .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
+                .saturating_add(dm_store::packed_page_resident_bytes())
             .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
         if self.frontend_pool.stats().bytes.saturating_add(external) > self.frontend_pool.retention_budget() {
             if std::env::var_os("DM_BUILD_TRACE").is_some() {
@@ -2111,11 +2112,13 @@ impl Coordinator {
                 .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
                 .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
                 .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
+                .saturating_add(dm_store::packed_page_resident_bytes())
                 .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
             if retained_external>self.frontend_pool.retention_budget() {
                 self.serialization_wire.clear();
                 self.serialization_validation.clear();
                 dm_output::wire_image::clear_authenticated_payloads();
+                dm_store::clear_packed_pages();
             }
         }
         self.frontend_pool.set_external_bytes(
@@ -2125,6 +2128,7 @@ impl Coordinator {
                 .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
                 .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
                 .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
+                .saturating_add(dm_store::packed_page_resident_bytes())
                 .saturating_add(
                     self.asset_inventory
                         .values()

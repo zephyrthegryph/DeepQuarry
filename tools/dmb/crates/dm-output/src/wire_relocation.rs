@@ -5,15 +5,15 @@ use crate::wire_image::VerifiedCodeHandle;
 use sha2::{Digest,Sha256};
 use std::io;
 fn invalid(message:&'static str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,message)}
-#[derive(Clone,Debug,Eq,PartialEq)]
+#[derive(Clone,Debug,Eq,PartialEq,serde::Serialize,serde::Deserialize)]
 pub enum RelocationSite {
  Direct {offset:u32,expected:u32,current:u32},
  Tagged {offset:u32,tag:u8,expected:u32,current:u32},
 }
 impl RelocationSite {
- fn offset(&self)->u32{match self {Self::Direct{offset,..}|Self::Tagged{offset,..}=>*offset}}
- fn count(&self)->u32{if matches!(self,Self::Tagged{..}){2}else{1}}
- fn values(&self)->(u32,u32){match self{Self::Direct{expected,current,..}|Self::Tagged{expected,current,..}=>(*expected,*current)}}
+ pub(crate) fn offset(&self)->u32{match self {Self::Direct{offset,..}|Self::Tagged{offset,..}=>*offset}}
+ pub(crate) fn count(&self)->u32{if matches!(self,Self::Tagged{..}){2}else{1}}
+ pub(crate) fn values(&self)->(u32,u32){match self{Self::Direct{expected,current,..}|Self::Tagged{expected,current,..}=>(*expected,*current)}}
 }
 /// A checked relocation layout. Semantic candidate validity and current symbol
 /// resolution remain obligations of the caller; old sites are checked against
@@ -31,6 +31,7 @@ impl RelocationPlan {
   }
   Ok(Self {digest:source.digest().to_owned(),words,width,sites})
  }
+ pub(crate) fn sites(&self)->&[RelocationSite]{&self.sites}
  pub fn changed(&self)->bool{self.sites.iter().any(|site|{let(old,new)=site.values();old!=new})}
  pub fn validate(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()>{
   if source.digest()!=self.digest||source.word_count()!=self.words||source.object_width()!=self.width
