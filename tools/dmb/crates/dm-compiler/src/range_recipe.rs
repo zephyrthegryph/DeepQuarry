@@ -1,0 +1,182 @@
+//! Portable range inputs derived from the ordinary object witness producer.
+//! This keeps physical relocation independent of the project's dense layout.
+use super::*;
+use serde::{Deserialize,Serialize};
+const MAX_BYTES:usize=16*1024*1024;
+const MAX_SITES:usize=262144;
+#[derive(Clone,Serialize,Deserialize)]
+pub(super) struct StringRead {pub old:u32,pub bytes:Arc<[u8]>}
+#[derive(Clone,Serialize,Deserialize)]
+pub(super) struct CodeRead {
+    pub list:u32,pub offset:u32,pub tag:Option<u8>,pub expected:u32,
+    pub invocation:u32,pub symbol:Option<Symbol>,
+}
+#[derive(Default)]
+pub(super) struct Capture {pub strings:Vec<StringRead>,pub code:Vec<CodeRead>,bytes:usize,pub procedures:usize,pub failed:bool}
+impl Capture {
+    /// Exact current operands come from replay's assignment witness or a newly
+    /// linked object's witness, never from an integer scan of bytecode.
+    pub fn observe<I:AssemblyImage>(&mut self,invocation:usize,fragment:&procedure_fragments::OutputFragment,
+        proc_index:usize,image:&I,current_symbols:&[Option<u32>],string_ids:&[(u32,u32)],debug_ids:&[(u32,u32)]) {
+        if self.failed{return;}
+        if !fragment.helpers.is_empty()||current_symbols.len()!=fragment.relocations.len()||debug_ids.len()!=fragment.debug.len(){self.failed=true;return;}
+        let Ok(record)=image.proc(proc_index) else{self.failed=true;return;};
+        let Some(invocation)=u32::try_from(invocation).ok() else{self.failed=true;return;};
+        let map_string=|old:u32|if old==0xffff{Some(old)}else{string_ids.iter().find(|(saved,_)|*saved==old).map(|(_,current)|*current)};
+        for recipe in &fragment.strings {
+            let id=match recipe {
+                procedure_fragments::StringRecipe::Bytes{old_id,..}=>map_string(*old_id),
+                procedure_fragments::StringRecipe::Debug{index}=>debug_ids.get(*index).map(|(file,_)|*file),
+            };
+            let Some(id)=id else{self.failed=true;return;};
+            if crate::native_reserved_string_id(id){continue;}
+            let Some(bytes)=image.string(id) else{self.failed=true;return;};
+            self.bytes=self.bytes.saturating_add(bytes.len()+64);
+            if self.bytes>MAX_BYTES||self.strings.len()>=65536{self.failed=true;return;}
+            self.strings.push(StringRead{old:id,bytes:Arc::from(bytes)});
+        }
+        for (slot,relocation) in fragment.relocations.iter().enumerate() {
+            let expected=if relocation.symbol.table==Table::String {
+                fragment.linked.as_ref().and_then(|linked|linked.symbol_ids.get(slot)).and_then(|old|map_string(*old))
+            }else{current_symbols[slot]};
+            let Some(expected)=expected else{self.failed=true;return;};
+            self.bytes=self.bytes.saturating_add(relocation.symbol.key.len()+128);
+            if self.bytes>MAX_BYTES||self.code.len()>=MAX_SITES{self.failed=true;return;}
+            self.code.push(CodeRead{list:record.code_locals_args[0],offset:relocation.offset,tag:relocation.packed_tag,expected,invocation,
+                symbol:(relocation.symbol.table!=Table::String).then(||relocation.symbol.clone())});
+        }
+        for (mark,(file,_)) in fragment.debug.iter().zip(debug_ids) {
+            self.bytes=self.bytes.saturating_add(96);
+            if self.bytes>MAX_BYTES||self.code.len()>=MAX_SITES{self.failed=true;return;}
+            self.code.push(CodeRead{list:record.code_locals_args[0],offset:mark.file_offset,tag:None,expected:*file,invocation,symbol:None});
+        }
+        self.procedures+=1;
+    }
+}
+pub(super) struct StringPlan {pub assignments:HashMap<u32,u32>,pub additions:Vec<DmString>,pub by_bytes:HashMap<Arc<[u8]>,u32>}
+/// Simulate exactly the normal interner's first-ID and reserved-slot rules.
+/// The live StringIndex and output image remain unchanged until all relocation
+/// operands and owner mutations have passed physical preflight.
+pub(super) fn plan_strings(reads:&[StringRead],index:&StringIndex,start:usize)->Result<StringPlan,String> {
+    if reads.len()>65536{return Err("portable range string read budget".into());}
+    let mut by_bytes=HashMap::<Arc<[u8]>,u32>::new();let mut assignments=HashMap::new();let mut additions=Vec::new();let mut bytes=0usize;
+    for read in reads {
+        bytes=bytes.saturating_add(read.bytes.len()+96);
+        if bytes>MAX_BYTES{return Err("portable range string byte budget".into());}
+        let current=if let Some(id)=index.0.get(read.bytes.as_ref()){*id}else if let Some(id)=by_bytes.get(&read.bytes){*id}else {
+            loop {
+                let id=u32::try_from(start.checked_add(additions.len()).ok_or("portable range string overflow")?).map_err(|_|"portable range string overflow")?;
+                if crate::native_reserved_string_id(id){additions.push(DmString{data:Vec::new(),long_chunks:0});continue;}
+                additions.push(DmString{long_chunks:u16::try_from(read.bytes.len()/u16::MAX as usize).unwrap_or(u16::MAX),data:read.bytes.to_vec()});
+                break id;
+            }
+        };
+        by_bytes.insert(Arc::clone(&read.bytes),current);
+        if assignments.insert(read.old,current).is_some_and(|old|old!=current){return Err("portable range ambiguous old string ID".into());}
+    }
+    Ok(StringPlan{assignments,additions,by_bytes})
+}
+#[derive(Serialize,Deserialize)]
+pub(super) struct PortableRange {
+    pub version:u32,pub proof:String,pub physical_proof:String,
+    pub recipe:dm_output::range_relocation::RangeRelocationRecipe,
+    pub strings:Vec<StringRead>,pub emitted:Vec<dm_output::object_directory::OwnedReference>,
+}
+pub(super) fn proof(semantic:&str,debug:&str)->Option<String> {
+    crate::content_hash::compact(b"portable-procedure-range-v1",&(semantic,debug)).map(crate::content_hash::text)
+}
+fn table_kind(table:Table)->dm_output::range_relocation::TableKind {
+    use dm_output::range_relocation::TableKind as Kind;
+    match table {Table::String=>Kind::String,Table::Class=>Kind::Class,Table::Proc=>Kind::Procedure,
+        Table::Variable=>Kind::Variable,Table::List=>Kind::List,Table::Resource=>Kind::Resource,Table::Instance=>Kind::Instance}
+}
+pub(super) fn owned(table:dm_output::object_directory::OwnedTable,id:u32,start:usize,end:usize)->Option<dm_output::object_directory::OwnedReference> {
+    use dm_output::object_directory::{OwnedTable,OwnedReference};
+    let id=id as usize;if id<start||id>=end{return None;}
+    let mut ordinal=id-start;
+    if matches!(table,OwnedTable::List|OwnedTable::Procedure)&&start<=0xffff&&id>0xffff{ordinal=ordinal.checked_sub(1)?;}
+    Some(OwnedReference{table,ordinal:ordinal.try_into().ok()?})
+}
+impl Capture {
+    pub fn code_sites(&self,source:&dm_output::wire_image::PhysicalRange)->Result<Vec<dm_output::range_relocation::RangeSite>,String> {
+        use dm_output::range_relocation::{RangeSite,RangeTarget,RangeOperand,ListSiteEncoding};
+        if self.failed||self.code.len()>MAX_SITES{return Err("portable range producer incomplete".into());}
+        let mut sites=Vec::with_capacity(self.code.len());
+        for read in &self.code {
+            // Targets index actual range list slots, including a reserved hole;
+            // operands use the core OwnedReference sentinel-aware ordinal rule.
+            let ordinal=(read.list as usize).checked_sub(source.start().lists).filter(|ordinal|*ordinal<source.end().lists-source.start().lists)
+                .and_then(|ordinal|u32::try_from(ordinal).ok()).ok_or("portable code list outside range")?;
+            let operand=if let Some(symbol)=&read.symbol {
+                if symbol.table==Table::List{return Err("portable symbolic list lookup unsupported".into());}
+                RangeOperand::External{table:table_kind(symbol.table),key:serde_json::to_string(&(read.invocation,symbol)).map_err(|error|error.to_string())?}
+            }else{RangeOperand::String{key:read.expected.to_string()}};
+            sites.push(RangeSite{target:RangeTarget::List{ordinal,offset:read.offset,encoding:read.tag.map_or(ListSiteEncoding::Direct,|tag|ListSiteEncoding::Tagged{tag})},expected:read.expected,operand});
+        }
+        Ok(sites)
+    }
+}
+#[derive(Serialize,Deserialize)]
+enum SchemaKey {Class(String),OwnerList(Option<(String,u8)>),Resource(String),Variable(String),Procedure(String),Instance(String)}
+fn schema_key(key:&SchemaKey)->std::io::Result<String> {Ok(format!("schema:{}",serde_json::to_string(key).map_err(std::io::Error::other)?))}
+fn invalid(message:impl std::fmt::Display)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message.to_string())}
+pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRange,image:&dm_output::wire_image::WireImageBuilder,
+    proof:String,physical_proof:String,emitted:&[usize],resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,strings:&StringIndex)->Result<PortableRange,String> {
+    use dm_output::{range_relocation::{RangeOperand,TableKind,RangeRelocationRecipe},object_directory::OwnedTable};
+    if capture.failed||capture.procedures!=emitted.len(){return Err("portable range capture coverage incomplete".into());}
+    let mut owners=HashMap::new();
+    let class_path=|id:u32|->std::io::Result<String> {let class=image.class(id as usize)?;let bytes=image.string(class.path_string_id()).ok_or_else(||invalid("portable class path missing"))?;Ok(std::str::from_utf8(bytes).map_err(invalid)?.to_owned())};
+    for (owner,id) in source.owner_list_observations(){let owner=owner.map(|(class,slot)|class_path(class).map(|path|(path,slot))).transpose().map_err(|error|error.to_string())?;
+        let key=schema_key(&SchemaKey::OwnerList(owner)).map_err(|error|error.to_string())?;
+        if owners.insert(id,key.clone()).is_some_and(|previous|previous!=key){return Err("portable owner list has ambiguous ownership".into());}}
+    let mut sites=source.schema_sites(image,|table,id|{
+        let key=match table {
+            TableKind::Class=>SchemaKey::Class(class_path(id)?),
+            TableKind::List=>return Ok(RangeOperand::External{table,key:owners.get(&id).cloned().ok_or_else(||invalid("portable prefix list has no owner slot"))?}),
+            TableKind::Procedure=>{let row=image.proc(id as usize)?;SchemaKey::Procedure(std::str::from_utf8(image.string(row.strings[0]).ok_or_else(||invalid("portable proc path missing"))?).map_err(invalid)?.to_owned())},
+            TableKind::Resource=>SchemaKey::Resource(resources.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable resource name missing"))?),
+            TableKind::Variable=>SchemaKey::Variable(globals.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable global name missing"))?),
+            TableKind::Instance=>SchemaKey::Instance(strings.4.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable instance name missing"))?),
+            _=>return Err(invalid("unsupported portable schema external operand")),
+        };Ok(RangeOperand::External{table,key:schema_key(&key)?})
+    }).map_err(|error|error.to_string())?;
+    sites.extend(capture.code_sites(source)?);
+    let dictionary:HashSet<_>=capture.strings.iter().map(|read|read.old).collect();
+    for site in &sites {if let RangeOperand::String{key}=&site.operand {
+        let old=key.parse::<u32>().map_err(|_|"portable string operand malformed")?;
+        if !dictionary.contains(&old){return Err("portable string recipe coverage incomplete".into());}
+    }}
+    let recipe=RangeRelocationRecipe::new(source,sites).map_err(|error|error.to_string())?;
+    let emitted=emitted.iter().map(|id|u32::try_from(*id).ok().and_then(|id|owned(OwnedTable::Procedure,id,source.start().procs,source.end().procs))
+        .ok_or("portable emitted procedure outside range")).collect::<Result<Vec<_>,_>>()?;
+    Ok(PortableRange{version:1,proof,physical_proof,recipe,strings:capture.strings,emitted})
+}
+pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:usize,invocations:&canonical::InvocationView<'_>,
+    image:&dm_output::wire_image::WireImageBuilder,classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
+    index:&StringIndex,strings:&StringPlan)->std::io::Result<u32> {
+    use dm_output::range_relocation::RangeOperand;
+    match operand {
+        RangeOperand::String{key}=>strings.assignments.get(&key.parse::<u32>().map_err(invalid)?).copied().ok_or_else(||invalid("portable string assignment missing")),
+        RangeOperand::External{key,..}=> {
+            let current=if let Some(key)=key.strip_prefix("schema:") {
+                match serde_json::from_str::<SchemaKey>(key).map_err(invalid)? {
+                    SchemaKey::Class(path)=>classes.get(&path).copied(),
+                    SchemaKey::OwnerList(Some((path,slot)))=>classes.get(&path).and_then(|class|image.class(*class as usize).ok()).and_then(|class|match slot{0=>Some(class.verb_list_id()),1=>Some(class.proc_list_id()),_=>None}),
+                    SchemaKey::OwnerList(None)=>Some(image.world().proc_list_id()),
+                    SchemaKey::Resource(key)=>resources.get(&key).copied(),SchemaKey::Variable(key)=>globals.get(&key).copied(),
+                    SchemaKey::Procedure(key)=>procedures.get(&key).copied(),SchemaKey::Instance(key)=>index.4.get(&key).copied(),
+                }
+            }else {
+                let (ordinal,symbol): (u32,Symbol)=serde_json::from_str(key).map_err(invalid)?;
+                let at=start.checked_add(ordinal as usize).ok_or_else(||invalid("portable invocation index overflow"))?;
+                match symbol.table {
+                    Table::Class=>class_link_id(image,classes,&symbol.key),Table::Resource=>resources.get(&symbol.key).copied(),
+                    Table::Variable if symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL=>index.5,
+                    Table::Variable=>invocations.summary(at)?.static_ids.get(&symbol.key).or_else(||globals.get(&symbol.key)).copied(),
+                    Table::Proc=>procedures.get(&symbol.key).copied(),Table::Instance=>index.4.get(&symbol.key).copied(),_=>None,
+                }
+            };current.ok_or_else(||invalid("portable external symbol no longer resolved"))
+        }
+        _=>Err(invalid("portable operand must be resolved by output core")),
+    }
+}

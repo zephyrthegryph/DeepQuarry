@@ -1,0 +1,164 @@
+//! Sparse typed relocation for immutable physical allocation ranges.
+//! Compiler adapters supply authoritative sites; no word-pattern scanning occurs.
+use crate::{object_directory::{AllocationCounts,OwnedReference},typed_table::TypedTable,
+ wire_image::{PhysicalRange,PhysicalRangeCursor,WireImageBuilder,SnapshotList,OwnerTarget,CodePublicationBarrier},
+ wire_relocation::{RelocationPlan,RelocationSite}};
+use byond_dmb::dmb::{Proc,Variable,DmString};
+use serde::{Serialize,Deserialize};use sha2::{Digest,Sha256};
+use std::{io,collections::{BTreeMap,HashSet}};
+fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
+const MAX_SITES:usize=262144;
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum TableKind {String,Variable,List,Procedure,ProcedureReference,Instance,Class,Resource}
+#[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
+pub enum RangeOperand {Owned(OwnedReference),External{table:TableKind,key:String},String{key:String},Debug{key:String},Absent}
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum ProcReferenceSite {String(u8),List(u8)}
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum VariableReferenceSite {Name,Value{tag:u8}}
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum InstanceReferenceSite {Class,Initializer}
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum AttachmentReferenceSite {Class,Before,After,Procedure}
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum ListSiteEncoding {Direct,Tagged{tag:u8}}
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
+pub enum RangeTarget {
+ Proc{ordinal:u32,field:ProcReferenceSite},Variable{ordinal:u32,field:VariableReferenceSite},
+ List{ordinal:u32,offset:u32,encoding:ListSiteEncoding},Reference{ordinal:u32},
+ Instance{ordinal:u32,field:InstanceReferenceSite},Attachment{ordinal:u32,field:AttachmentReferenceSite},
+ PatchList{ordinal:u32},PatchWord{ordinal:u32,word:u32},
+}
+#[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
+pub struct RangeSite {pub target:RangeTarget,pub expected:u32,pub operand:RangeOperand}
+#[derive(Clone,Serialize,Deserialize)]
+pub struct RangeRelocationRecipe {pub version:u32,pub payload_digest:String,pub sites:Vec<RangeSite>}
+struct HashSink(Sha256);impl io::Write for HashSink {fn write(&mut self,bytes:&[u8])->io::Result<usize>{self.0.update(bytes);Ok(bytes.len())}fn flush(&mut self)->io::Result<()>{Ok(())}}
+impl PhysicalRange {
+ pub fn relocation_identity(&self)->io::Result<String>{let mut sink=HashSink(Sha256::new());sink.0.update(b"physical-relocation-range-v1");self.serialize(&mut rmp_serde::Serializer::new(&mut sink)).map_err(io::Error::other)?;Ok(format!("{:x}",sink.0.finalize()))}
+}
+/// Opaque fully preflighted projection; allocation and publication still use the
+/// existing append path and the source store's durability barrier.
+pub struct ProjectedPhysicalRange {range:PhysicalRange}
+impl ProjectedPhysicalRange {pub fn range(&self)->&PhysicalRange {&self.range}pub fn into_range(self)->PhysicalRange {self.range}}
+fn tables(builder:&WireImageBuilder,range:&PhysicalRange)->io::Result<(TypedTable<Proc>,TypedTable<Variable>)>{
+ let ps=builder.procs.backing_store().ok_or_else(||invalid("range proc backing missing"))?;
+ let vs=builder.variables.backing_store().ok_or_else(||invalid("range variable backing missing"))?;
+ let mut procs=TypedTable::default().with_backing(Some(ps.clone()));procs.append_page_slices(ps,range.procs.clone())?;
+ let mut vars=TypedTable::default().with_backing(Some(vs.clone()));vars.append_page_slices(vs,range.variables.clone())?;
+ if Some(procs.len())!=range.end.procs.checked_sub(range.start.procs)||Some(vars.len())!=range.end.variables.checked_sub(range.start.variables){return Err(invalid("range typed count mismatch"));}Ok((procs,vars))
+}
+fn proc_operand(row:&Proc,field:ProcReferenceSite)->io::Result<u32>{match field{ProcReferenceSite::String(slot)=>row.strings.get(slot as usize),ProcReferenceSite::List(slot)=>row.code_locals_args.get(slot as usize)}.copied().ok_or_else(||invalid("invalid proc reference site"))}
+fn replace_proc_operand(row:&mut Proc,field:ProcReferenceSite,id:u32)->io::Result<()>{let slot=match field{ProcReferenceSite::String(slot)=>row.strings.get_mut(slot as usize),ProcReferenceSite::List(slot)=>row.code_locals_args.get_mut(slot as usize)}.ok_or_else(||invalid("invalid proc reference site"))?;*slot=id;Ok(())}
+fn variable_operand(row:&Variable,field:VariableReferenceSite)->io::Result<u32>{match field{VariableReferenceSite::Name=>Ok(row.name),VariableReferenceSite::Value{tag} if row.kind==tag=>Ok(row.value),_=>Err(invalid("variable kind witness mismatch"))}}
+fn replace_variable_operand(row:&mut Variable,field:VariableReferenceSite,id:u32)->io::Result<()>{match field{VariableReferenceSite::Name=>row.name=id,VariableReferenceSite::Value{tag} if row.kind==tag=>row.value=id,_=>return Err(invalid("variable kind witness mismatch"))}Ok(())}
+fn rebase_end(old_start:usize,old_end:usize,new_start:usize)->io::Result<usize>{new_start.checked_add(old_end.checked_sub(old_start).ok_or_else(||invalid("range cursor reversed"))?).ok_or_else(||invalid("range cursor overflow"))}
+impl RangeRelocationRecipe {
+ pub fn new(source:&PhysicalRange,sites:Vec<RangeSite>)->io::Result<Self>{if sites.len()>MAX_SITES{return Err(invalid("range relocation site bound exceeded"));}let mut seen=HashSet::new();if sites.iter().any(|site|!seen.insert(&site.target)){return Err(invalid("duplicate range relocation target"));}Ok(Self {version:1,payload_digest:source.relocation_identity()?,sites})}
+ /// Resolves strings in a compiler-side membership overlay before calling this
+ /// method. `strings` contains only actual new strings in canonical intern order.
+ /// The resolver must also authorize every external semantic/debug dependency.
+ pub fn project<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,mut resolve:F)->io::Result<ProjectedPhysicalRange>
+ where F:FnMut(&RangeOperand)->io::Result<u32> {
+  if self.version!=1||self.sites.len()>MAX_SITES||source.relocation_identity()?!=self.payload_digest{return Err(invalid("range recipe source witness mismatch"));}
+  let cursor=builder.range_cursor();
+  // Crossing the reserved physical slots changes inventory shape. Derive that
+  // affected object instead of silently shifting dense rows or inventing holes.
+  for (a,b,c) in [(source.start.procs,source.end.procs,cursor.procs),(source.start.lists,source.end.lists,cursor.lists)] {if ((a<=0xffff&&b>0xffff)||(c<=0xffff&&rebase_end(a,b,c)?>0xffff))&&a!=c{return Err(invalid("range projection crosses reserved slot policy"));}}
+  let (mut procs,mut vars)=tables(builder,source)?;let mut projected=source.clone();let mut changed_procs=false;let mut changed_vars=false;
+  let base=AllocationCounts {strings:u32::try_from(cursor.strings).map_err(io::Error::other)?,variables:u32::try_from(cursor.variables).map_err(io::Error::other)?,lists:u32::try_from(cursor.lists).map_err(io::Error::other)?,procedures:u32::try_from(cursor.procs).map_err(io::Error::other)?,references:u32::try_from(cursor.references).map_err(io::Error::other)?,instances:u32::try_from(cursor.instances).map_err(io::Error::other)?};
+  let mut seen=HashSet::new();let mut list_sites=BTreeMap::<usize,Vec<RelocationSite>>::new();let mut changed_bytes=0usize;
+  for site in &self.sites {
+   if !seen.insert(&site.target){return Err(invalid("duplicate range relocation target"));}
+   let current=match &site.operand {RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||invalid("range owned operand overflow"))?,RangeOperand::Absent=>0xffff,_=>resolve(&site.operand)?};
+   let expected=site.expected;
+   match site.target {
+    RangeTarget::Proc{ordinal,field}=>{let mut row=procs.get(ordinal as usize)?;if proc_operand(&row,field)?!=expected{return Err(invalid("proc operand witness mismatch"));}if current!=expected {replace_proc_operand(&mut row,field,current)?;procs.replace(ordinal as usize,row)?;changed_procs=true;}},
+    RangeTarget::Variable{ordinal,field}=>{let mut row=vars.get(ordinal as usize)?;if variable_operand(&row,field)?!=expected{return Err(invalid("variable operand witness mismatch"));}if current!=expected {replace_variable_operand(&mut row,field,current)?;vars.replace(ordinal as usize,row)?;changed_vars=true;}},
+    RangeTarget::List{ordinal,offset,encoding}=>{if ordinal as usize>=source.lists.len(){return Err(invalid("range list ordinal invalid"));}list_sites.entry(ordinal as usize).or_default().push(match encoding{ListSiteEncoding::Direct=>RelocationSite::Direct{offset,expected,current},ListSiteEncoding::Tagged{tag}=>RelocationSite::Tagged{offset,tag,expected,current}});},
+    RangeTarget::Reference{ordinal}=>{let id=projected.references.get_mut(ordinal as usize).ok_or_else(||invalid("range reference ordinal invalid"))?;if *id!=expected{return Err(invalid("reference witness mismatch"));}*id=current;},
+    RangeTarget::Instance{ordinal,field}=>{let row=projected.instances.get_mut(ordinal as usize).ok_or_else(||invalid("range instance ordinal invalid"))?;let id=match field {InstanceReferenceSite::Class=>&mut row.class,InstanceReferenceSite::Initializer=>&mut row.initializer};if *id!=expected{return Err(invalid("instance witness mismatch"));}*id=current;},
+    RangeTarget::Attachment{ordinal,field}=>{let event=projected.attachments.get_mut(ordinal as usize).ok_or_else(||invalid("range attachment ordinal invalid"))?;let id=match field {AttachmentReferenceSite::Before=>&mut event.before,AttachmentReferenceSite::After=>&mut event.after,AttachmentReferenceSite::Procedure=>&mut event.proc_index,AttachmentReferenceSite::Class=>match &mut event.target {OwnerTarget::Class{class,..}=>class,_=>return Err(invalid("world has no class attachment site"))}};if *id!=expected{return Err(invalid("attachment witness mismatch"));}*id=current;},
+    RangeTarget::PatchList{ordinal}=>{let patch=projected.patches.get_mut(ordinal as usize).ok_or_else(||invalid("range patch ordinal invalid"))?;if patch.id!=expected{return Err(invalid("patch list witness mismatch"));}patch.id=current;},
+    RangeTarget::PatchWord{ordinal,word}=>{let id=projected.patches.get_mut(ordinal as usize).and_then(|patch|patch.words.get_mut(word as usize)).ok_or_else(||invalid("range patch operand invalid"))?;if *id!=expected{return Err(invalid("patch word witness mismatch"));}*id=current;},
+   }
+  }
+  let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
+  for (ordinal,sites) in list_sites {
+   let handle=match &source.lists[ordinal] {SnapshotList::Addressed(handle)=>handle.clone(),SnapshotList::Resident(words)=>store.stage_words(words,if cursor.header_flags&0x4000_0000!=0 {4}else{2})?};
+   let plan=RelocationPlan::new(&handle,sites)?;let bytes=store.restore(&handle)?;
+   // Even unchanged sites check actual old operands; no address-only trust.
+   let output=plan.apply(&handle,&bytes)?;
+   if plan.changed(){changed_bytes=changed_bytes.checked_add(output.len()).ok_or_else(||invalid("range relocation byte overflow"))?;if changed_bytes>8*1024*1024{return Err(invalid("range relocation exceeds byte bound"));}projected.lists[ordinal]=SnapshotList::Addressed(store.stage_encoded(output,handle.object_width())?);}
+  }
+  if changed_procs {projected.procs=procs.export_page_slices(0,procs.len())?;}if changed_vars {projected.variables=vars.export_page_slices(0,vars.len())?;}
+  projected.start=cursor;projected.end=PhysicalRangeCursor {mutations:rebase_end(source.start.mutations,source.end.mutations,cursor.mutations)?,header_flags:cursor.header_flags|source.end.header_flags&0x4000_0000,classes:cursor.classes,
+   procs:rebase_end(source.start.procs,source.end.procs,cursor.procs)?,variables:rebase_end(source.start.variables,source.end.variables,cursor.variables)?,lists:rebase_end(source.start.lists,source.end.lists,cursor.lists)?,strings:cursor.strings.checked_add(strings.len()).ok_or_else(||invalid("string range overflow"))?,references:rebase_end(source.start.references,source.end.references,cursor.references)?,instances:rebase_end(source.start.instances,source.end.instances,cursor.instances)?};
+  projected.strings=strings;projected.publication=Some(CodePublicationBarrier::from_store(store));builder.preflight_range(&projected)?;Ok(ProjectedPhysicalRange{range:projected})
+ }
+}
+impl WireImageBuilder {
+ pub fn append_projected_range(&mut self,range:&ProjectedPhysicalRange)->io::Result<()> {self.append_range(&range.range)}
+ /// Bounded schema view for compiler adapters. Code instructions stay raw;
+ /// only actual proc metadata rows are decoded, at most 1024 per call.
+ pub fn range_proc_rows(&self,range:&PhysicalRange,start:usize,end:usize)->io::Result<Vec<Proc>> {tables(self,range)?.0.range(start,end)}
+ pub fn range_variable_rows(&self,range:&PhysicalRange,start:usize,end:usize)->io::Result<Vec<Variable>> {tables(self,range)?.1.range(start,end)}
+}
+
+fn captured_operand<F>(range:&PhysicalRange,table:TableKind,id:u32,external:&mut F)->io::Result<RangeOperand>
+where F:FnMut(TableKind,u32)->io::Result<RangeOperand> {
+ if id==0xffff{return Ok(RangeOperand::Absent);}
+ if table==TableKind::String{return Ok(RangeOperand::String{key:id.to_string()});}
+ let owned=match table {TableKind::Variable=>Some((crate::object_directory::OwnedTable::Variable,range.start.variables,range.end.variables)),TableKind::List=>Some((crate::object_directory::OwnedTable::List,range.start.lists,range.end.lists)),TableKind::Procedure=>Some((crate::object_directory::OwnedTable::Procedure,range.start.procs,range.end.procs)),TableKind::ProcedureReference=>Some((crate::object_directory::OwnedTable::ProcedureReference,range.start.references,range.end.references)),TableKind::Instance=>Some((crate::object_directory::OwnedTable::Instance,range.start.instances,range.end.instances)),_=>None};
+ if let Some((table,start,end))=owned {if (id as usize)>=start&&(id as usize)<end {let mut ordinal=id as usize-start;if matches!(table,crate::object_directory::OwnedTable::List|crate::object_directory::OwnedTable::Procedure)&&start<=0xffff&&id>0xffff{ordinal=ordinal.checked_sub(1).ok_or_else(||invalid("reserved ordinal inverse invalid"))?;}return Ok(RangeOperand::Owned(OwnedReference{table,ordinal:u32::try_from(ordinal).map_err(io::Error::other)?}));}}
+ external(table,id)
+}
+fn metadata_list_words(builder:&WireImageBuilder,range:&PhysicalRange,id:u32)->io::Result<Vec<u32>> {
+ let ordinal=(id as usize).checked_sub(range.start.lists).filter(|ordinal|*ordinal<range.lists.len()).ok_or_else(||invalid("proc metadata list outside captured range"))?;
+ match &range.lists[ordinal] {SnapshotList::Resident(words)=>Ok(words.to_vec()),SnapshotList::Addressed(handle)=>{
+  let store=builder.lists.store.as_ref().ok_or_else(||invalid("range metadata store missing"))?;let bytes=store.restore(handle)?;let width=handle.object_width();
+  Ok(bytes[2..].chunks_exact(width).map(|word|if width==2 {u16::from_le_bytes(word.try_into().unwrap()) as u32}else {u32::from_le_bytes(word.try_into().unwrap())}).collect())
+ }}
+}
+impl PhysicalRange {
+ /// Enumerates only schema-known metadata/list operands. Instruction sites are
+ /// supplied separately by the compiler's authoritative relocation recorder.
+ pub fn schema_sites<F>(&self,builder:&WireImageBuilder,mut external:F)->io::Result<Vec<RangeSite>>
+ where F:FnMut(TableKind,u32)->io::Result<RangeOperand> {
+  let (procs,variables)=tables(builder,self)?;let mut sites=Vec::new();
+  let mut add=|target,table,id|->io::Result<()>{if sites.len()>=MAX_SITES{return Err(invalid("range schema site limit exceeded"));}sites.push(RangeSite{target,expected:id,operand:captured_operand(self,table,id,&mut external)?});Ok(())};
+  let mut list_roles=HashSet::new();
+  for start in (0..procs.len()).step_by(1024){let end=(start+1024).min(procs.len());for (relative,row) in procs.range(start,end)?.into_iter().enumerate(){let ordinal=u32::try_from(start+relative).map_err(io::Error::other)?;
+   if self.start.procs+start+relative==0xffff {continue;}
+   for (slot,id) in row.strings.iter().copied().enumerate(){add(RangeTarget::Proc{ordinal,field:ProcReferenceSite::String(slot as u8)},TableKind::String,id)?;}
+   for (slot,id) in row.code_locals_args.iter().copied().enumerate(){add(RangeTarget::Proc{ordinal,field:ProcReferenceSite::List(slot as u8)},TableKind::List,id)?;}
+   for slot in [1usize,2] {let id=row.code_locals_args[slot];if !list_roles.insert((id,slot)){continue;}let words=metadata_list_words(builder,self,id)?;
+    if slot==2&&words.len()%4!=0{return Err(invalid("argument metadata shape invalid"));}
+    if slot==2&&words.chunks_exact(4).any(|argument|argument[1]&0xff==0x40){return Err(invalid("packed argument source projection unsupported"));}
+    for offset in if slot==1 {(0..words.len()).collect::<Vec<_>>()}else{(2..words.len()).step_by(4).collect()} {
+     let list_ordinal=u32::try_from(id as usize-self.start.lists).map_err(io::Error::other)?;
+     add(RangeTarget::List{ordinal:list_ordinal,offset:u32::try_from(offset).map_err(io::Error::other)?,encoding:ListSiteEncoding::Direct},TableKind::Variable,words[offset])?;
+    }
+   }
+  }}
+  for start in (0..variables.len()).step_by(1024){let end=(start+1024).min(variables.len());for (relative,row) in variables.range(start,end)?.into_iter().enumerate(){let ordinal=u32::try_from(start+relative).map_err(io::Error::other)?;add(RangeTarget::Variable{ordinal,field:VariableReferenceSite::Name},TableKind::String,row.name)?;
+   let table=match row.kind {0|42|62=>None,6=>Some(TableKind::String),12=>Some(TableKind::Resource),_=>return Err(invalid("unsupported variable tag in portable range"))};
+   if let Some(table)=table {add(RangeTarget::Variable{ordinal,field:VariableReferenceSite::Value{tag:row.kind}},table,row.value)?;}
+  }}
+  for (ordinal,id) in self.references.iter().copied().enumerate(){add(RangeTarget::Reference{ordinal:u32::try_from(ordinal).map_err(io::Error::other)?},TableKind::Procedure,id)?;}
+  for (ordinal,row) in self.instances.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;if row.kind==8{return Err(invalid("mob descriptor projection unsupported"));}add(RangeTarget::Instance{ordinal,field:InstanceReferenceSite::Class},TableKind::Class,row.class)?;add(RangeTarget::Instance{ordinal,field:InstanceReferenceSite::Initializer},TableKind::Procedure,row.initializer)?;}
+  for (ordinal,event) in self.attachments.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;if let OwnerTarget::Class{class,..}=event.target {add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Class},TableKind::Class,class)?;}add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Before},TableKind::List,event.before)?;add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::After},TableKind::List,event.after)?;add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Procedure},TableKind::Procedure,event.proc_index)?;}
+  for (ordinal,patch) in self.patches.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;add(RangeTarget::PatchList{ordinal},TableKind::List,patch.id)?;for (word,id) in patch.words.iter().copied().enumerate(){add(RangeTarget::PatchWord{ordinal,word:u32::try_from(word).map_err(io::Error::other)?},TableKind::Procedure,id)?;}}
+  Ok(sites)
+ }
+}
+
+impl PhysicalRange {
+ /// Existing owner-member list IDs need semantic owner/slot keys, not captured
+ /// numeric ListIDs. Compiler adapters translate these class IDs to paths.
+ pub fn owner_list_observations(&self)->Vec<(Option<(u32,u8)>,u32)> {
+  let mut rows=Vec::new();for event in &self.attachments {let owner=match event.target {OwnerTarget::Class{class,slot}=>Some((class,slot)),OwnerTarget::World=>None};
+   for id in [event.before,event.after] {if id!=0xffff&&(id as usize)<self.start.lists&&!rows.contains(&(owner,id)){rows.push((owner,id));}}
+  }rows
+ }
+}

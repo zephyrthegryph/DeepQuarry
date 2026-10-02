@@ -25,6 +25,8 @@ pub(crate) mod procedure_pipeline;
 pub(crate) mod resource_scan;
 #[path = "procedure_fragments.rs"]
 mod procedure_fragments;
+#[path = "range_recipe.rs"]
+mod range_recipe;
 #[path = "emission_plans.rs"]
 mod emission_plans;
 #[path = "canonical.rs"]
@@ -1880,6 +1882,7 @@ struct ProcedureRangeCapture {
     descriptors:Vec<crate::ProcDescriptor>,
     emitted_start:usize,
     argument_sources:usize,
+    portable:range_recipe::Capture,
 }
 fn procedure_range_proof(
     graph:&mut crate::ProjectProcedureGraph,keys:&[crate::ProcKey],capture:&ProcedureRangeCapture,
@@ -1894,6 +1897,7 @@ fn persist_procedure_range(
     capture:ProcedureRangeCapture,link_context:&str,keys:&[crate::ProcKey],
     graph:&mut crate::ProjectProcedureGraph,fragments:&mut procedure_fragments::ProcedureFragments,
     image:&mut dm_output::wire_image::WireImageBuilder,emitted:&[PhysicalEmittedProc],argument_sources:usize,
+    strings:&StringIndex,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
 ) {
     if argument_sources!=capture.argument_sources||emitted.len().checked_sub(capture.emitted_start)!=Some(capture.end-capture.start) {return;}
     let started=std::time::Instant::now();
@@ -1914,7 +1918,14 @@ fn persist_procedure_range(
     let barrier=physical.publication_barrier();
     let row=procedure_fragments::ProcedureRange {version:2,proof:proof.clone(),physical,
         emitted:emitted[capture.emitted_start..].iter().map(|row|row.proc_index).collect()};
-    fragments.retain_range_with_barrier(proof,&row,barrier);
+    fragments.retain_range_with_barrier(proof.clone(),&row,barrier.clone());
+    if let Some(portable_proof)=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors)
+        .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug)) {
+        match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings) {
+            Ok(portable)=>{fragments.stats.portable_captured+=1;fragments.retain_range_with_barrier(portable_proof,&portable,barrier);}
+            Err(error)=>{fragments.stats.portable_capture_misses+=1;if fragments.stats.portable_capture_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range capture miss: {error}");}}
+        }
+    }
     fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();
 }
 /// Recompose a cached authored node using only its explicit output dependencies.
@@ -3585,11 +3596,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     };
     let mut captured_procedures = BTreeMap::new();
     trace("declaration snapshot complete");
+    let modified_started=std::time::Instant::now();
     let modified = if let Some(segmented) = &segmented_source {
         collect_modified_types_segmented(segmented)?
     } else { collect_modified_types(source)? };
     rewrite_modified_items(&mut ast.items, &modified);
-
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE skeleton modified declarations: seconds={:.3}",modified_started.elapsed().as_secs_f64());}
+    let native_started=std::time::Instant::now();
     let mut dmb = Dmb::from_bytes(builtin_image).map_err(|error| error.to_string())?;
     if source_debug.is_some() { dmb.header.flags |= 0x0002_0000; }
     let mut resource_ids = HashMap::new();
@@ -3620,11 +3633,14 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 .or_insert(0);
         });
     }
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE skeleton builtin and resources: seconds={:.3}",native_started.elapsed().as_secs_f64());}
+    let skeleton_key_started=std::time::Instant::now();
     let skeleton_key = if let Some(fragments) = &shared_declarations {
         canonical::skeleton_key_fragments(fragments, &modified, builtin_image, world_name, &resource_ids, source_debug.is_some())
     } else {
         canonical::skeleton_key(&ast, &modified, builtin_image, world_name, &resource_ids, source_debug.is_some())
     };
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE skeleton key hashing: seconds={:.3}",skeleton_key_started.elapsed().as_secs_f64());}
     trace("skeleton identity complete");
     let current_resource_refs = dmb.resources.clone();
     let reusable = capture.is_none() && audit.is_none() && lowering_audit.is_none();
@@ -3829,7 +3845,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
     }
     trace("type defaults start");
-    let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();
+    let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();let owner_output_stats_before=declaration_objects::output_stats();
     let mut owner_plan_time=std::time::Duration::ZERO;
     let mut default_plan_time=std::time::Duration::ZERO;
     let mut default_wire_time=std::time::Duration::ZERO;
@@ -3876,6 +3892,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     trace(&format!("type default stages: ownerplans={:.3}s semanticplans={:.3}s operation_prefetch={:.3}s wire={:.3}s",owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64()));
     if std::env::var_os("DM_BUILD_TRACE").is_some(){let(hits,misses)=declaration_operations::stats();eprintln!("DM_BUILD_TRACE typed declaration operations: reused={} derived={}",hits.saturating_sub(operation_stats_before.0),misses.saturating_sub(operation_stats_before.1));}
+    let output_stats=declaration_objects::output_stats();trace(&format!("declaration owner output fragments: reused={} missed={} recorded={} unsupported={}",output_stats.0.saturating_sub(owner_output_stats_before.0),output_stats.1.saturating_sub(owner_output_stats_before.1),output_stats.2.saturating_sub(owner_output_stats_before.2),output_stats.3.saturating_sub(owner_output_stats_before.3)));
     let owner_stats=declaration_objects::stats();trace(&format!("declaration owner objects: reused={} derived={}",owner_stats.0.saturating_sub(owner_object_stats_before.0),owner_stats.1.saturating_sub(owner_object_stats_before.1)));
     let header_stats=declaration_objects::header_stats();trace(&format!("declaration owner headers: reused={} missed={} recorded={}",header_stats.0.saturating_sub(owner_header_stats_before.0),header_stats.1.saturating_sub(owner_header_stats_before.1),header_stats.2.saturating_sub(owner_header_stats_before.2)));
     trace("type defaults complete");
@@ -4695,7 +4712,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let capture=range_capture.take().unwrap();
                     if progress_ordinal==capture.end&&strings.range_identity().is_some() {
                         if let Some(context)=&range_link_context {persist_procedure_range(capture,context,&procedure_keys,
-                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len());}
+                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals);}
                     }
                 }
                 // A manifest hit composes a complete immutable physical range;
@@ -4721,19 +4738,66 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             session.procedure_fragments.stats.range_debug_seconds+=debug_started.elapsed().as_secs_f64();
                             if let Some(debug)=debug {
                                 let capture=ProcedureRangeCapture {start,end,cursor:dmb.range_cursor(),incoming_strings,debug,descriptors,
-                                    emitted_start:emitted.len(),argument_sources:pending_argument_sources.len()};
+                                    emitted_start:emitted.len(),argument_sources:pending_argument_sources.len(),portable:range_recipe::Capture::default()};
                                 session.procedure_fragments.stats.range_attempts+=1;
                                 let proof_started=std::time::Instant::now();
                                 let proof=procedure_range_proof(&mut session.graph,&procedure_keys,&capture,context);
                                 session.procedure_fragments.stats.range_proof_seconds+=proof_started.elapsed().as_secs_f64();
-                                let saved=proof.as_ref().and_then(|proof|session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(proof));
+                                let mut saved=proof.as_ref().and_then(|proof|session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(proof));
                                 let shape=saved.as_ref().is_some_and(|saved|saved.version==2&&Some(&saved.proof)==proof.as_ref()
                                     &&saved.physical.start()==capture.cursor&&saved.emitted.len()==end-start
                                     &&saved.emitted.windows(2).all(|pair|pair[0]<pair[1])
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
                                     &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs));
                                 let membership=shape&&saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok());
-                                let valid=shape&&membership;
+                                let mut valid=shape&&membership;let mut projected_hit=false;
+                                if !valid&&proof.is_some() {
+                                    let portable_started=std::time::Instant::now();
+                                    session.procedure_fragments.stats.portable_attempts+=1;
+                                    let portable_proof=session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors)
+                                        .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug));
+                                    let portable=portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range::<range_recipe::PortableRange>(key))
+                                        .filter(|row|row.version==1&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
+                                    if let Some(portable)=portable {
+                                        let source=session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(&portable.physical_proof)
+                                            .filter(|source|source.version==2&&source.proof==portable.physical_proof&&source.emitted.len()==end-start);
+                                        if let Some(source)=source {
+                                            let projection=(||->Result<procedure_fragments::ProcedureRange,String>{
+                                                let mut plan=range_recipe::plan_strings(&portable.strings,&strings,capture.cursor.strings)?;
+                                                let additions=std::mem::take(&mut plan.additions);
+                                                let mut external=HashMap::new();let mut external_bytes=0usize;
+                                                for site in &portable.recipe.sites {
+                                                    if let dm_output::range_relocation::RangeOperand::External{table,key}=&site.operand {
+                                                        if !external.contains_key(&(*table,key.as_str())) {
+                                                            external_bytes=external_bytes.saturating_add(key.len()+96);
+                                                            if external_bytes>16*1024*1024{return Err("portable resolved dependency budget".into());}
+                                                            let id=range_recipe::resolve(&site.operand,start,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,&plan)
+                                                                .map_err(|error|error.to_string())?;
+                                                            external.insert((*table,key.as_str()),id);
+                                                        }
+                                                    }
+                                                }
+                                                let projected=portable.recipe.project(&source.physical,&mut dmb,additions,|operand|match operand {
+                                                    dm_output::range_relocation::RangeOperand::External{table,key}=>external.get(&(*table,key.as_str())).copied().ok_or_else(||std::io::Error::other("portable external assignment missing")),
+                                                    dm_output::range_relocation::RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|id|plan.assignments.get(&id).copied()).ok_or_else(||std::io::Error::other("portable string assignment missing")),
+                                                    _=>Err(std::io::Error::other("unsupported portable resolved operand")),
+                                                })
+                                                    .map_err(|error|error.to_string())?;
+                                                strings.validate_range_strings(projected.range())?;
+                                                let base=dm_output::object_directory::AllocationCounts {strings:capture.cursor.strings.try_into().map_err(|_|"portable string base overflow")?,variables:capture.cursor.variables.try_into().map_err(|_|"portable variable base overflow")?,lists:capture.cursor.lists.try_into().map_err(|_|"portable list base overflow")?,procedures:capture.cursor.procs.try_into().map_err(|_|"portable proc base overflow")?,references:capture.cursor.references.try_into().map_err(|_|"portable reference base overflow")?,instances:capture.cursor.instances.try_into().map_err(|_|"portable instance base overflow")?};
+                                                let emitted=portable.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize).ok_or("portable emitted ID overflow"))
+                                                    .collect::<Result<Vec<_>,_>>()?;
+                                                if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=projected.range().end().procs){return Err("portable emitted shape mismatch".into());}
+                                                Ok(procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:projected.into_range(),emitted})
+                                            })();
+                                            match projection {
+                                                Ok(row)=>{saved=Some(row);valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;}
+                                                Err(error)=>{session.procedure_fragments.stats.portable_projection_misses+=1;if session.procedure_fragments.stats.portable_projection_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range projection miss: start={start} end={end} error={error}");}}
+                                            }
+                                        }
+                                    }
+                                    session.procedure_fragments.stats.portable_seconds+=portable_started.elapsed().as_secs_f64();
+                                }
                                 if !valid {
                                     let reason=if proof.is_none() {session.procedure_fragments.stats.range_semantic_misses+=1;"semantic"}
                                         else if saved.is_none() {session.procedure_fragments.stats.range_disk_misses+=1;"not-persisted-for-current-proof"}
@@ -4754,6 +4818,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         eprintln!("DM_BUILD_TRACE physical range hit: start={} end={} strings={} variables={} lists={} procs={} refs={} instances={}",capture.start,capture.end,end.strings,end.variables,end.lists,end.procs,end.references,end.instances);
                                     }
                                     strings.replay_range_strings(&saved.physical)?;
+                                    if projected_hit {let barrier=saved.physical.publication_barrier();session.procedure_fragments.retain_range_with_barrier(saved.proof.clone(),&saved,barrier);}
                                     for (index,proc_index) in (start..end).zip(saved.emitted) {
                                         session.active_keys.insert(procedure_keys[index].clone());
                                         emitted.push(PhysicalEmittedProc {path:invocations.summary(index).map_err(|error|error.to_string())?.path.clone(),proc_index});
@@ -4867,6 +4932,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 session.procedure_fragments.stats.metadata_only_reused+=usize::from(words.is_none());
                                 session.procedure_fragments.stats.wire_relinked+=usize::from(words.is_none()&&relocated);
                                 session.procedure_fragments.stats.replay_seconds += started.elapsed().as_secs_f64();
+                                if let Some(capture)=range_capture.as_mut() {
+                                    capture.portable.observe(ordinal-capture.start,&fragment,proc_index,&dmb,
+                                        &replay_scratch.assignments,&replay_scratch.strings,&replay_scratch.debug_ids);
+                                }
                                 emitted.push(PhysicalEmittedProc { path: plan.path.clone(), proc_index });
                                 pending.next();
                                 continue;
@@ -5287,6 +5356,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     record: relative_record, relocations, debug,
                                     helpers: output_helpers, linked, code_digest:None, code_word_count:None, allocated_rows:Some(allocated_rows),wire_code:fresh_wire_code.clone(), words: Arc::clone(&linked_words),
                                 };
+                                if let Some(capture)=range_capture.as_mut() {
+                                    if let Some(linked)=&fragment.linked {
+                                        let symbols:Vec<_>=linked.symbol_ids.iter().copied().map(Some).collect();
+                                        let strings:Vec<_>=linked.string_ids.iter().copied().map(|id|(id,id)).collect();
+                                        capture.portable.observe(ordinal-capture.start,&fragment,proc_index,&dmb,&symbols,&strings,&linked.debug_ids);
+                                    }else{capture.portable.failed=true;}
+                                }
                                 session.procedure_fragments.retain(key.clone(), descriptor.clone(), candidate, fragment);
                             }
                         }
@@ -5328,10 +5404,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
             if let (Some(capture),Some(context))=(range_capture.take(),range_link_context.as_ref()) {
                 if capture.end==procedure_count&&strings.range_identity().is_some() {persist_procedure_range(capture,context,&procedure_keys,
-                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len());}
+                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals);}
             }
             let ranges=&session.procedure_fragments.stats;
             trace(&format!("procedure physical ranges: ranges={} procedures={} attempts={} semantic_misses={} disk_misses={} shape_misses={} membership_misses={} capture_failures={} proof_seconds={:.3} debug_seconds={:.3} capture_seconds={:.3}",ranges.ranges_reused,ranges.range_procedures_reused,ranges.range_attempts,ranges.range_semantic_misses,ranges.range_disk_misses,ranges.range_shape_misses,ranges.range_membership_misses,ranges.range_capture_failures,ranges.range_proof_seconds,ranges.range_debug_seconds,ranges.range_capture_seconds));
+            trace(&format!("portable procedure ranges: captured={} capture_misses={} attempts={} hits={} procedures={} projection_misses={} seconds={:.3}",ranges.portable_captured,ranges.portable_capture_misses,ranges.portable_attempts,ranges.portable_hits,ranges.portable_procedures,ranges.portable_projection_misses,ranges.portable_seconds));
             if lowering_audit.is_some() {
                 trace("canonical procedure audit complete; no dynamic initializers or output");
                 return Ok(());
@@ -6357,7 +6434,9 @@ fn emit_type<'a>(
     };
     let mutable_names = &owner_plan.mutable_names;
     let header_input=if audit.is_none(){declaration_objects::begin_header(item,class_id,dmb,metadata)?}else{None};
-    let owner_replayed=declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?;
+    let output_capture=header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic));
+    let output_replayed=match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic)?,None=>false};
+    let owner_replayed=output_replayed||declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?;
     let mut unresolved: Vec<_> = owner_plan.const_indexes.iter()
         .map(|index| &item.children[*index]).collect();
     if owner_replayed {unresolved.clear();}
@@ -6470,7 +6549,7 @@ fn emit_type<'a>(
         }
     }
     let member_row=if header_input.is_some(){Some(dmb.class(class_id as usize).map_err(|error|error.to_string())?)}else{None};
-    let header_replayed=if owner_replayed {match header_input.as_ref(){Some(input)=>declaration_objects::replay_header(input,class_id,dmb,strings,resources,classes)?,None=>false}}else{false};
+    let header_replayed=if output_replayed{true}else if owner_replayed {match header_input.as_ref(){Some(input)=>declaration_objects::replay_header(input,class_id,dmb,strings,resources,classes)?,None=>false}}else{false};
     if !header_replayed&&class_inherits(dmb, class_id, b"/atom") {
         let mut ancestor = class_id;
         let mut explicit_text = false;
@@ -6512,6 +6591,7 @@ fn emit_type<'a>(
         )?;
     }
     if !header_replayed {if let (Some(input),Some(member_row))=(header_input.as_ref(),member_row.as_ref()){declaration_objects::record_header(input,class_id,member_row,dmb,resources)?;}}
+    if owner_replayed&&!output_replayed {if let (Some(input),Some(capture))=(header_input.as_ref(),output_capture){declaration_objects::record_output(input,capture,class_id,dmb,resources,pending_dynamic)?;}}
     Ok(())
 }
 

@@ -22,6 +22,9 @@ pub trait AssemblyImage {
     fn variable_row_identity(&self,_index:usize)->io::Result<Option<String>> {Ok(None)}
     /// Exact encoded words, word count and encoding width; not referenced rows.
     fn list_reference_identity(&self,_id:u32)->io::Result<Option<ListReferenceIdentity>> {Ok(None)}
+    fn physical_range_cursor(&self)->Option<crate::wire_image::PhysicalRangeCursor> {None}
+    fn export_physical_range(&mut self,_start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::PhysicalRange>> {Ok(None)}
+    fn append_physical_range(&mut self,_range:&crate::wire_image::PhysicalRange)->io::Result<bool> {Ok(false)}
     fn supports_typed_segments(&self)->bool {false}
     fn append_proc_source_segments(&mut self,_rows:Vec<crate::typed_table::TableSegment<Proc>>)->io::Result<std::ops::Range<usize>> {Err(io::Error::new(io::ErrorKind::Unsupported,"native typed segments"))}
     fn append_variable_source_segments(&mut self,_rows:Vec<crate::typed_table::TableSegment<Variable>>)->io::Result<std::ops::Range<usize>> {Err(io::Error::new(io::ErrorKind::Unsupported,"native typed segments"))}
@@ -137,6 +140,10 @@ impl AssemblyImage for Dmb {
     fn validate_references_cached(&self,cache:&mut ReferenceValidationCache)->io::Result<()> {self.validate_references_incremental(cache)}
 }
 impl AssemblyImage for crate::wire_image::WireImageBuilder {
+    fn physical_range_cursor(&self)->Option<crate::wire_image::PhysicalRangeCursor> {Some(self.range_cursor())}
+    fn export_physical_range(&mut self,start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::PhysicalRange>> {self.export_range(start).map(Some)}
+    fn append_physical_range(&mut self,range:&crate::wire_image::PhysicalRange)->io::Result<bool> {self.append_range(range).map(|()|true)}
+
     fn proc_row_identity(&self,index:usize)->io::Result<Option<String>> {let end=index.checked_add(1).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"proc identity overflow"))?;WireRecordSource::proc_range_identity(self,index,end)}
     fn variable_row_identity(&self,index:usize)->io::Result<Option<String>> {let end=index.checked_add(1).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"variable identity overflow"))?;WireRecordSource::variable_range_identity(self,index,end)}
     fn list_reference_identity(&self,id:u32)->io::Result<Option<ListReferenceIdentity>> {let width=if self.header().flags&0x4000_0000!=0 {4}else{2};WireListSource::reference_identity(&self.lists,id as usize,width)}

@@ -103,9 +103,9 @@ fn replay_variable(recipe:&VariableRecipe,class:u32,dmb:&mut impl AssemblyImage,
  Ok(true)
 }
 #[derive(Default)]
-struct Cache {groups:HashMap<String,(HashMap<String,Arc<Plan>>,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_store:Option<dm_store::PackedRecords>,group_pending:Vec<(String,Vec<u8>)>,group_pending_bytes:usize,root:Option<std::path::PathBuf>,store:Option<Store>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<Change>,pending_bytes:usize,hits:usize,misses:usize}
+struct Cache {groups:HashMap<String,(HashMap<String,Arc<Plan>>,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_store:Option<dm_store::PackedRecords>,group_pending:Vec<(String,Vec<u8>)>,group_pending_bytes:usize,group_barriers:HashMap<usize,dm_output::wire_image::CodePublicationBarrier>,root:Option<std::path::PathBuf>,store:Option<Store>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<Change>,pending_bytes:usize,hits:usize,misses:usize}
 #[derive(Serialize,Deserialize)]
-struct OwnerEnvelope {members:Vec<(String,Vec<u8>)>,header:Option<dm_output::class_recipe::SymbolicClassRecipe>}
+struct OwnerEnvelope {members:Vec<(String,Vec<u8>)>,header:Option<dm_output::class_recipe::SymbolicClassRecipe>,#[serde(default)] output:Option<declaration_objects::OwnerOutput>}
 fn cache()->&'static Mutex<Cache>{static CACHE:OnceLock<Mutex<Cache>>=OnceLock::new();CACHE.get_or_init(||Mutex::new(Cache::default()))}
 pub(super) fn key(owner:&str,source:&str)->String {let mut hash=Sha256::new();hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update((owner.len() as u64).to_le_bytes());hash.update(owner);hash.update(source);format!("{:x}",hash.finalize())}
 fn owner(dmb:&impl AssemblyImage,id:u32)->Option<&str>{std::str::from_utf8(dmb.string(dmb.class(id as usize).ok()?.path_string_id())?).ok()}
@@ -154,7 +154,8 @@ pub(super) fn eligible(source:&str)->bool {
 }
 fn flush_groups_locked(cache:&mut Cache) {
  if cache.group_pending.is_empty(){return;}
- if let Some(store)=&cache.group_store {if matches!(store.write_many(&cache.group_pending,None),Ok(dm_store::Commit::Applied)){cache.group_pending.clear();cache.group_pending_bytes=0;}store.clear_index_cache();}
+ for barrier in cache.group_barriers.values(){if barrier.commit().is_err(){return;}}
+ if let Some(store)=&cache.group_store {if matches!(store.write_many(&cache.group_pending,None),Ok(dm_store::Commit::Applied)){cache.group_pending.clear();cache.group_pending_bytes=0;cache.group_barriers.clear();}store.clear_index_cache();}
 }
 fn flush_locked(cache:&mut Cache){if cache.pending.is_empty(){return;}if let Some(store)=&cache.store {if store.commit(&[],&cache.pending,None).is_err(){return;}}cache.pending.clear();cache.pending_bytes=0;}
 pub(super) fn flush(){let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);flush_groups_locked(&mut cache);}
@@ -176,7 +177,7 @@ pub(super) fn prefetch(items:&[&Item]) {
   read_owner_groups(&mut cache,&groups,&requested);
   groups.clear_index_cache();
  }
- let grouped_keys:HashSet<_>=group_keys.iter().filter_map(|key|cache.groups.get(key)).flat_map(|(plans,_,_)|plans.keys().cloned()).collect();
+ let grouped_keys:HashSet<_>=group_keys.iter().filter_map(|key|cache.groups.get(key)).flat_map(|(plans,_,_,_)|plans.keys().cloned()).collect();
  let keys:Vec<_>=items.iter().flat_map(|item|item.children.iter().filter(|child|eligible(&child.header)).map(move|child|Key::new(NAMESPACE,key(item.header.trim(),&child.header)))).filter(|key|!grouped_keys.contains(&key.name)&&!cache.rows.contains_key(&key.name)&&!cache.missing.contains(&key.name)).collect();
  for batch in keys.chunks(4096){default_plans::read_stage_batch(&store,batch,64*1024,4*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {if let Some(plan)=decode_plan(&bytes){retain(&mut cache,key.name.clone(),Arc::new(plan),bytes.len()*2+key.name.len()+128);return;}}if cache.missing.len()<16_384 {cache.missing.insert(key.name.clone());}});}
 }
@@ -191,11 +192,11 @@ fn read_owner_groups(cache:&mut Cache,store:&dm_store::PackedRecords,keys:&[Stri
  };
  for (group,bytes) in keys.iter().zip(rows) {
   let Some(bytes)=bytes else{continue;};
-  let (rows,header)=match rmp_serde::from_slice::<OwnerEnvelope>(&bytes) {Ok(envelope)=>(envelope.members,envelope.header.filter(|recipe|recipe.valid()).map(Arc::new)),Err(_)=>match rmp_serde::from_slice::<Vec<(String,Vec<u8>)>>(&bytes){Ok(rows)=>(rows,None),Err(_)=>continue}};
+  let (rows,header,output)=match rmp_serde::from_slice::<OwnerEnvelope>(&bytes) {Ok(envelope)=>(envelope.members,envelope.header.filter(|recipe|recipe.valid()).map(Arc::new),envelope.output.filter(|output|output.recipe.valid()).map(Arc::new)),Err(_)=>match rmp_serde::from_slice::<Vec<(String,Vec<u8>)>>(&bytes){Ok(rows)=>(rows,None,None),Err(_)=>continue}};
   let expected:Vec<_>=rows.iter().map(|(key,_)|key.clone()).collect();if owner_key(&expected)!=*group {continue;}
   let mut plans=HashMap::new();let mut valid=true;
   for (key,bytes) in rows {let Some(plan)=decode_plan(&bytes)else{valid=false;break;};if plan.object.semantic_identity!=key {valid=false;break;}plans.insert(key,Arc::new(plan));}
-  if valid {retain_group(cache,group.clone(),plans,header,bytes.len().saturating_mul(2)+128);}
+  if valid {retain_group(cache,group.clone(),plans,header,output,bytes.len().saturating_mul(2)+128);}
  }
 }
 pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool {
@@ -203,23 +204,29 @@ pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool
  if let Some(property)=&plan.property {return match &property.value {PropertyValue::Resource(name)=>resources.contains_key(name),_=>true};}
  false
 }
-pub(super) fn owner_key(keys:&[String])->String {let mut hash=Sha256::new();hash.update(b"closed-owner-operations-v1");hash.update(env!("DM_EMISSION_FINGERPRINT"));for key in keys {hash.update((key.len() as u64).to_le_bytes());hash.update(key);}format!("{:x}",hash.finalize())}
-fn retain_group(cache:&mut Cache,key:String,plans:HashMap<String,Arc<Plan>>,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,charge:usize) {
- if charge>LIMIT {return;}if let Some((_,_,old))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(old);cache.group_order.retain(|old|old!=&key);}
- while cache.group_bytes.saturating_add(charge)>LIMIT {let Some(old)=cache.group_order.pop_front()else{break;};if let Some((_,_,charge))=cache.groups.remove(&old){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}}
- cache.group_bytes+=charge;cache.group_order.push_back(key.clone());cache.groups.insert(key,(plans,header,charge));
+pub(super) fn fragment_safe(plan:&Plan)->bool{plan.variable.as_ref().is_some_and(|value|value.static_name.is_none())||plan.property.is_some()}
+pub(super) fn fragment_resources(plans:&HashMap<String,Arc<Plan>>,resources:&HashMap<String,u32>)->Option<Vec<(String,u32)>>{
+ let mut reads=BTreeMap::new();for plan in plans.values(){if !fragment_safe(plan){return None;}let name=plan.variable.as_ref().and_then(|value|value.resource.as_ref()).or_else(||plan.property.as_ref().and_then(|value|match &value.value{PropertyValue::Resource(name)=>Some(name),_=>None}));if let Some(name)=name{reads.insert(name.clone(),*resources.get(name)?);}}Some(reads.into_iter().collect())
 }
-pub(super) fn owner_plans(group:&str,keys:&[String])->(HashMap<String,Arc<Plan>>,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,bool) {let cache=cache().lock().unwrap_or_else(|error|error.into_inner());if let Some((plans,header,_))=cache.groups.get(group) {return(plans.clone(),header.clone(),true);} (keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),None,false)}
-pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>) {
+pub(super) fn owner_key(keys:&[String])->String {let mut hash=Sha256::new();hash.update(b"closed-owner-operations-v1");hash.update(env!("DM_EMISSION_FINGERPRINT"));for key in keys {hash.update((key.len() as u64).to_le_bytes());hash.update(key);}format!("{:x}",hash.finalize())}
+fn retain_group(cache:&mut Cache,key:String,plans:HashMap<String,Arc<Plan>>,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,charge:usize) {
+ if charge>LIMIT {return;}if let Some((_,_,_,old))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(old);cache.group_order.retain(|old|old!=&key);}
+ while cache.group_bytes.saturating_add(charge)>LIMIT {let Some(old)=cache.group_order.pop_front()else{break;};if let Some((_,_,_,charge))=cache.groups.remove(&old){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}}
+ cache.group_bytes+=charge;cache.group_order.push_back(key.clone());cache.groups.insert(key,(plans,header,output,charge));
+}
+pub(super) fn owner_plans(group:&str,keys:&[String])->(HashMap<String,Arc<Plan>>,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,bool) {let cache=cache().lock().unwrap_or_else(|error|error.into_inner());if let Some((plans,header,output,_))=cache.groups.get(group) {return(plans.clone(),header.clone(),output.clone(),true);} (keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),None,None,false)}
+pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>) {
  if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)){return;}
  let mut rows=Vec::new();let mut total=0usize;
  for key in expected {let bytes=match encoded.get(key){Some(bytes)=>bytes.clone(),None=>{let Ok(bytes)=rmp_serde::to_vec_named(plans[key].as_ref())else{return;};bytes}};total=total.saturating_add(bytes.len()+key.len()+32);if total>1024*1024{return;}rows.push((key.clone(),bytes));}
- let Ok(bytes)=rmp_serde::to_vec(&OwnerEnvelope {members:rows,header:header.as_deref().cloned()})else{return;};if bytes.len()>1024*1024{return;}
+ let Ok(bytes)=rmp_serde::to_vec(&OwnerEnvelope {members:rows,header:header.as_deref().cloned(),output:output.as_deref().cloned()})else{return;};if bytes.len()>1024*1024{return;}
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
  if cache.group_pending_bytes.saturating_add(bytes.len())>4*1024*1024 {flush_groups_locked(&mut cache);}
  if cache.group_pending_bytes.saturating_add(bytes.len())>4*1024*1024 {return;}
+ let mut output=output;
+ if let Some(barrier)=output.as_ref().and_then(|output|output.physical.publication_barrier()){cache.group_barriers.insert(barrier.identity(),barrier);if let Some(output)=output.as_mut(){Arc::make_mut(output).physical.release_publication();}}
  let charge=bytes.len().saturating_mul(2);cache.group_pending_bytes+=bytes.len();cache.group_pending.push((group.to_owned(),bytes));
- retain_group(&mut cache,group.to_owned(),plans.clone(),header,charge);
+ retain_group(&mut cache,group.to_owned(),plans.clone(),header,output,charge);
 }
 
 fn counts(dmb:&impl AssemblyImage)->AllocationCounts {AllocationCounts {strings:dmb.strings().len() as u32,variables:dmb.variable_count() as u32,lists:dmb.list_count() as u32,procedures:dmb.proc_count() as u32,references:dmb.proc_references().len() as u32,instances:dmb.instances().len() as u32}}
@@ -312,7 +319,7 @@ pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyI
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());retain(&mut cache,key.clone(),plan,bytes.len()*2+key.len()+128);
  if cache.store.is_some(){if cache.pending_bytes.saturating_add(bytes.len())>1024*1024{flush_locked(&mut cache);}if cache.pending_bytes.saturating_add(bytes.len())>1024*1024 {cache.pending.clear();cache.pending_bytes=0;}cache.pending_bytes+=bytes.len();cache.pending.push(Change::Put(Key::new(NAMESPACE,key),bytes));}
 }
-pub(super) fn resident_bytes()->usize{let cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.bytes+cache.pending_bytes+cache.group_bytes+cache.group_pending_bytes+cache.group_order.iter().map(|key|key.capacity()+32).sum::<usize>()+cache.order.iter().map(|key|key.capacity()+32).sum::<usize>()+cache.missing.iter().map(|key|key.len()+40).sum::<usize>()}
+pub(super) fn resident_bytes()->usize{let cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.bytes+cache.pending_bytes+cache.group_bytes+cache.group_pending_bytes+cache.group_barriers.values().map(|barrier|barrier.resident_bytes()+128).sum::<usize>()+cache.group_order.iter().map(|key|key.capacity()+32).sum::<usize>()+cache.order.iter().map(|key|key.capacity()+32).sum::<usize>()+cache.missing.iter().map(|key|key.len()+40).sum::<usize>()}
 pub(super) fn trim(){let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);flush_groups_locked(&mut cache);cache.rows.clear();cache.order.clear();cache.missing.clear();cache.bytes=0;cache.groups.clear();cache.group_order.clear();cache.group_bytes=0;if let Some(store)=&cache.group_store {store.clear_index_cache();}}
 
 pub(super) fn stats()->(usize,usize){let cache=cache().lock().unwrap_or_else(|error|error.into_inner());(cache.hits,cache.misses)}

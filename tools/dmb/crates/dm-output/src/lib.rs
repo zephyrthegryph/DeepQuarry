@@ -14,6 +14,7 @@ pub mod typed_pages;
 pub mod wire_image;
 pub mod assembly;
 pub mod wire_relocation;
+pub mod range_relocation;
 pub mod class_recipe;
 
 use serde::{Deserialize, Serialize};

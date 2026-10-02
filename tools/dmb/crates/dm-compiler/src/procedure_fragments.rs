@@ -249,6 +249,13 @@ pub(super) struct ProcedureRange {
 }
 #[derive(Default)]
 pub(super) struct FragmentStats {
+    pub portable_captured:usize,
+    pub portable_capture_misses:usize,
+    pub portable_attempts:usize,
+    pub portable_hits:usize,
+    pub portable_procedures:usize,
+    pub portable_projection_misses:usize,
+    pub portable_seconds:f64,
     pub reused: usize,
     pub relocated: usize,
     pub linked_rows_reused: usize,

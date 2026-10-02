@@ -24,13 +24,14 @@ struct ReadWindow {rows:HashMap<String,Arc<[u8]>>,bytes:usize}
 #[derive(Default)]
 struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize,indices:HashMap<String,usize>}
 #[derive(Default,Clone,Copy)]
-pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64}
+pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize}
 pub struct CodeObjectStore {root:PathBuf,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:Mutex<ReadWindow>,pending:Mutex<PendingWrites>,lookahead:Mutex<Vec<VerifiedCodeHandle>>}
 /// Pending addressed dependencies must commit before publishing any locator
 /// which references them. The same store is shared across a bounded build phase.
 #[derive(Clone)]
 pub struct CodePublicationBarrier {store:Arc<CodeObjectStore>}
 impl CodePublicationBarrier {
+    pub(crate) fn from_store(store:Arc<CodeObjectStore>)->Self {Self {store}}
     pub fn identity(&self)->usize {Arc::as_ptr(&self.store) as usize}
     pub fn commit(&self)->io::Result<()> {self.store.flush()}
     pub fn resident_bytes(&self)->usize {self.store.resident_bytes()}
@@ -108,17 +109,33 @@ impl CodeObjectStore {
         // Every caller handle still receives its own shape validation below.
         let mut seen=std::collections::HashSet::new();
         let unique:Vec<_>=handles.iter().filter(|handle|seen.insert(handle.digest.as_str())).collect();
-        let keys:Vec<_>=unique.iter().map(|h|dm_store::Key::new(Self::namespace(),&h.digest)).collect();
-        let started=std::time::Instant::now();
-        let batch=self.store.read_many_bounded(&keys,2+u16::MAX as usize*4,BUDGET,None)?;
-        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.windows+=1;
-            stats.bytes+=batch.values.iter().filter_map(|value|value.as_ref()).map(Vec::len).sum::<usize>();stats.read_seconds+=started.elapsed().as_secs_f64();}
         let mut next=ReadWindow::default();
-        for ((handle,bytes),witness) in unique.into_iter().zip(batch.values).zip(batch.witnesses) {
-            let bytes=bytes.ok_or_else(||invalid("missing wire list object"))?;
-            if witness.value_digest.as_deref()!=Some(handle.digest.as_str()) {return Err(invalid("wire list digest mismatch"));}
-            validate_bytes(handle,&bytes)?;
-            if !next.rows.contains_key(&handle.digest) {next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.into());}
+        // Staged addressed objects are immediately readable, before their
+        // durability barrier. Hold the pending lock only while copying the
+        // requested bounded values; commits keep ownership until disk accepts.
+        {let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
+            for handle in &unique {if let Some(&index)=pending.indices.get(&handle.digest) {
+                if let Some(dm_store::Change::Put(_,bytes))=pending.rows.get(index) {
+                    validate_bytes(handle,bytes)?;
+                    next.bytes+=bytes.len()+handle.digest.len()+128;
+                    next.rows.insert(handle.digest.clone(),Arc::<[u8]>::from(bytes.as_slice()));
+                }
+            }}
+        }
+        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.pending_objects+=next.rows.len();stats.pending_bytes+=next.rows.values().map(|bytes|bytes.len()).sum::<usize>();}
+        let missing:Vec<_>=unique.iter().copied().filter(|handle|!next.rows.contains_key(&handle.digest)).collect();
+        if !missing.is_empty() {
+            let keys:Vec<_>=missing.iter().map(|h|dm_store::Key::new(Self::namespace(),&h.digest)).collect();
+            let started=std::time::Instant::now();
+            let batch=self.store.read_many_bounded(&keys,2+u16::MAX as usize*4,BUDGET,None)?;
+            {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.windows+=1;
+                stats.bytes+=batch.values.iter().filter_map(|value|value.as_ref()).map(Vec::len).sum::<usize>();stats.read_seconds+=started.elapsed().as_secs_f64();}
+            for ((handle,bytes),witness) in missing.into_iter().zip(batch.values).zip(batch.witnesses) {
+                let bytes=bytes.ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,format!("missing wire list object: digest={} words={} width={}",handle.digest,handle.words,handle.width)))?;
+                if witness.value_digest.as_deref()!=Some(handle.digest.as_str()) {return Err(invalid("wire list digest mismatch"));}
+                validate_bytes(handle,&bytes)?;
+                next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.into());
+            }
         }
         for handle in handles {
             let bytes=next.rows.get(&handle.digest).ok_or_else(||invalid("wire list read observation missing"))?;
@@ -161,7 +178,7 @@ impl ListSourceSegment {
  pub fn len(&self)->usize {self.rows.len()}
  pub fn resident_bytes(&self)->usize {self.rows.len()*std::mem::size_of::<ListObject>()+self.rows.iter().map(|row|match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.digest.capacity()}).sum::<usize>()}
 }
-pub struct ListObjectTable {rows:Vec<ListObject>,store:Option<Arc<CodeObjectStore>>}
+pub struct ListObjectTable {pub(crate) rows:Vec<ListObject>,pub(crate) store:Option<Arc<CodeObjectStore>>}
 impl ListObjectTable {
     pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {rows:Vec::new(),store}}
     pub fn len(&self)->usize {self.rows.len()}
@@ -287,20 +304,20 @@ impl WireListSource for PipelinedLists<'_> {
 }
 #[derive(Serialize,Deserialize)]
 pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>}
-#[derive(Serialize,Deserialize)]
-enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
+#[derive(Clone,Serialize,Deserialize)]
+pub(crate) enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Hash)]
 pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool}
-#[derive(Serialize,Deserialize)]
-struct OwnerListPatch {id:u32,before_len:usize,before_digest:[u8;32],prepend:bool,words:Vec<u32>}
+#[derive(Clone,Serialize,Deserialize)]
+pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>}
 fn list_identity(words:&[u32])->[u8;32] {let mut hash=Sha256::new();hash.update(b"physical-owner-list-v1");hash.update((words.len() as u64).to_le_bytes());for word in words {hash.update(word.to_le_bytes());}hash.finalize().into()}
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq)]
 pub struct PhysicalRangeCursor {pub mutations:usize,pub header_flags:u32,pub classes:usize,pub procs:usize,pub variables:usize,pub lists:usize,pub strings:usize,pub references:usize,pub instances:usize}
-#[derive(Serialize,Deserialize)]
-pub struct PhysicalRange {attachments:Vec<OwnerAttachment>,patches:Vec<OwnerListPatch>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,strings:Vec<byond_dmb::dmb::DmString>,references:Vec<u32>,instances:Vec<byond_dmb::dmb::Instance>,#[serde(skip)] publication:Option<CodePublicationBarrier>}
-impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}}
+#[derive(Clone,Serialize,Deserialize)]
+pub struct PhysicalRange {pub(crate) attachments:Vec<OwnerAttachment>,pub(crate) patches:Vec<OwnerListPatch>,pub(crate) start:PhysicalRangeCursor,pub(crate) end:PhysicalRangeCursor,pub(crate) procs:Vec<crate::typed_table::PageSliceRef>,pub(crate) variables:Vec<crate::typed_table::PageSliceRef>,pub(crate) lists:Vec<SnapshotList>,pub(crate) strings:Vec<byond_dmb::dmb::DmString>,pub(crate) references:Vec<u32>,pub(crate) instances:Vec<byond_dmb::dmb::Instance>,#[serde(skip)] pub(crate) publication:Option<CodePublicationBarrier>}
+impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}pub fn release_publication(&mut self) {self.publication=None;}}
 pub struct WireImage {metadata:Dmb,lists:ListObjectTable,classes:crate::typed_table::TypedTable<Class>,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
 /// Exact live suffix of an immutable declaration prefix. The guard checks
 /// every other physical input; matching dense lengths alone is insufficient.
@@ -376,7 +393,12 @@ impl WireImageBuilder {
         }
         Ok(PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec(),publication:self.lists.store.as_ref().map(|store|CodePublicationBarrier {store:store.clone()})})
     }
-    pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {
+    pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {self.apply_range(range,true)}
+    /// Same complete preparation as append, including exact owner-prefix
+    /// observations. This may hydrate/seal representations but changes no
+    /// logical row, allocation count, string membership or owner pointer.
+    pub fn preflight_range(&mut self,range:&PhysicalRange)->io::Result<()> {self.apply_range(range,false)}
+    fn apply_range(&mut self,range:&PhysicalRange,commit:bool)->io::Result<()> {
         if self.range_cursor()!=range.start {return Err(invalid("physical range allocation mismatch"));}
         if range.end.header_flags&!0x4000_0000!=range.start.header_flags&!0x4000_0000 {return Err(invalid("unsupported physical range header flags"));}
         let proc_count=range.procs.iter().try_fold(0usize,|n,p|n.checked_add(p.end.checked_sub(p.start)?)).ok_or_else(||invalid("invalid proc page range"))?;
@@ -421,6 +443,7 @@ impl WireImageBuilder {
         // All backing IO and bounds checks finish before any target append.
         self.procs.prepare_append_segments(&proc_segments)?;self.variables.prepare_append_segments(&variable_segments)?;self.lists.prepare_append_source_segments(&list_segments)?;
         for (current,added) in [(self.metadata.strings.len(),range.strings.len()),(self.metadata.proc_references.len(),range.references.len()),(self.metadata.instances.len(),range.instances.len())] {u32::try_from(current.checked_add(added).ok_or_else(||invalid("physical range count overflow"))?).map_err(io::Error::other)?;}
+        if !commit {return Ok(());}
         self.procs.append_segments(proc_segments)?;self.variables.append_segments(variable_segments)?;self.lists.append_source_segments(list_segments)?;
         self.metadata.strings.extend_from_slice(&range.strings);self.metadata.proc_references.extend_from_slice(&range.references);self.metadata.instances.extend_from_slice(&range.instances);
         // All fallible source reads completed during preflight. These slots
@@ -574,7 +597,7 @@ impl WireImage {
         })?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             let after=self.lists.store.as_ref().map(|store|store.io_stats()).unwrap_or_default();
-            eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds);
+            eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes);
             eprintln!("DM_BUILD_TRACE physical metadata wire windows: hits={} misses={} resident_bytes={} encode_seconds={:.3}",cache.window_hits-row_windows_before.0,cache.window_misses-row_windows_before.1,cache.resident_bytes(),encode_started.elapsed().as_secs_f64());
         }
         std::sync::Arc::try_unwrap(builder).map_err(|_|invalid("page sink still retained"))?
