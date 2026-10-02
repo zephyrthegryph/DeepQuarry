@@ -60,7 +60,9 @@ impl RangeRelocationRecipe {
  /// The resolver must also authorize every external semantic/debug dependency.
  pub fn project<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,mut resolve:F)->io::Result<ProjectedPhysicalRange>
  where F:FnMut(&RangeOperand)->io::Result<u32> {
+  let projection_started=std::time::Instant::now();let identity_started=std::time::Instant::now();
   if self.version!=1||self.sites.len()>MAX_SITES||source.relocation_identity()?!=self.payload_digest{return Err(invalid("range recipe source witness mismatch"));}
+  let identity_seconds=identity_started.elapsed().as_secs_f64();let sites_started=std::time::Instant::now();
   let cursor=builder.range_cursor();
   // Crossing the reserved physical slots changes inventory shape. Derive that
   // affected object instead of silently shifting dense rows or inventing holes.
@@ -68,13 +70,14 @@ impl RangeRelocationRecipe {
   let (mut procs,mut vars)=tables(builder,source)?;let mut projected=source.clone();let mut changed_procs=false;let mut changed_vars=false;
   let base=AllocationCounts {strings:u32::try_from(cursor.strings).map_err(io::Error::other)?,variables:u32::try_from(cursor.variables).map_err(io::Error::other)?,lists:u32::try_from(cursor.lists).map_err(io::Error::other)?,procedures:u32::try_from(cursor.procs).map_err(io::Error::other)?,references:u32::try_from(cursor.references).map_err(io::Error::other)?,instances:u32::try_from(cursor.instances).map_err(io::Error::other)?};
   let mut seen=HashSet::new();let mut list_sites=BTreeMap::<usize,Vec<RelocationSite>>::new();let mut changed_bytes=0usize;
+  let mut proc_row:Option<(u32,Proc)>=None;let mut variable_row:Option<(u32,Variable)>=None;
   for site in &self.sites {
    if !seen.insert(&site.target){return Err(invalid("duplicate range relocation target"));}
    let current=match &site.operand {RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||invalid("range owned operand overflow"))?,RangeOperand::Absent=>0xffff,_=>resolve(&site.operand)?};
    let expected=site.expected;
    match site.target {
-    RangeTarget::Proc{ordinal,field}=>{let mut row=procs.get(ordinal as usize)?;if proc_operand(&row,field)?!=expected{return Err(invalid("proc operand witness mismatch"));}if current!=expected {replace_proc_operand(&mut row,field,current)?;procs.replace(ordinal as usize,row)?;changed_procs=true;}},
-    RangeTarget::Variable{ordinal,field}=>{let mut row=vars.get(ordinal as usize)?;if variable_operand(&row,field)?!=expected{return Err(invalid("variable operand witness mismatch"));}if current!=expected {replace_variable_operand(&mut row,field,current)?;vars.replace(ordinal as usize,row)?;changed_vars=true;}},
+    RangeTarget::Proc{ordinal,field}=>{let mut row=match &proc_row {Some((previous,row)) if *previous==ordinal=>row.clone(),_=>procs.get(ordinal as usize)?};if proc_operand(&row,field)?!=expected{return Err(invalid("proc operand witness mismatch"));}if current!=expected {replace_proc_operand(&mut row,field,current)?;procs.replace(ordinal as usize,row.clone())?;changed_procs=true;}proc_row=Some((ordinal,row));},
+    RangeTarget::Variable{ordinal,field}=>{let mut row=match &variable_row {Some((previous,row)) if *previous==ordinal=>row.clone(),_=>vars.get(ordinal as usize)?};if variable_operand(&row,field)?!=expected{return Err(invalid("variable operand witness mismatch"));}if current!=expected {replace_variable_operand(&mut row,field,current)?;vars.replace(ordinal as usize,row.clone())?;changed_vars=true;}variable_row=Some((ordinal,row));},
     RangeTarget::List{ordinal,offset,encoding}=>{if ordinal as usize>=source.lists.len(){return Err(invalid("range list ordinal invalid"));}list_sites.entry(ordinal as usize).or_default().push(match encoding{ListSiteEncoding::Direct=>RelocationSite::Direct{offset,expected,current},ListSiteEncoding::Tagged{tag}=>RelocationSite::Tagged{offset,tag,expected,current}});},
     RangeTarget::Reference{ordinal}=>{let id=projected.references.get_mut(ordinal as usize).ok_or_else(||invalid("range reference ordinal invalid"))?;if *id!=expected{return Err(invalid("reference witness mismatch"));}*id=current;},
     RangeTarget::Instance{ordinal,field}=>{let row=projected.instances.get_mut(ordinal as usize).ok_or_else(||invalid("range instance ordinal invalid"))?;let id=match field {InstanceReferenceSite::Class=>&mut row.class,InstanceReferenceSite::Initializer=>&mut row.initializer};if *id!=expected{return Err(invalid("instance witness mismatch"));}*id=current;},
@@ -83,18 +86,36 @@ impl RangeRelocationRecipe {
     RangeTarget::PatchWord{ordinal,word}=>{let id=projected.patches.get_mut(ordinal as usize).and_then(|patch|patch.words.get_mut(word as usize)).ok_or_else(||invalid("range patch operand invalid"))?;if *id!=expected{return Err(invalid("patch word witness mismatch"));}*id=current;},
    }
   }
+  let sites_seconds=sites_started.elapsed().as_secs_f64();
   let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
-  for (ordinal,sites) in list_sites {
-   let handle=match &source.lists[ordinal] {SnapshotList::Addressed(handle)=>handle.clone(),SnapshotList::Resident(words)=>store.stage_words(words,if cursor.header_flags&0x4000_0000!=0 {4}else{2})?};
-   let plan=RelocationPlan::new(&handle,sites)?;let bytes=store.restore(&handle)?;
-   // Even unchanged sites check actual old operands; no address-only trust.
-   let output=plan.apply(&handle,&bytes)?;
-   if plan.changed(){changed_bytes=changed_bytes.checked_add(output.len()).ok_or_else(||invalid("range relocation byte overflow"))?;if changed_bytes>8*1024*1024{return Err(invalid("range relocation exceeds byte bound"));}projected.lists[ordinal]=SnapshotList::Addressed(store.stage_encoded(output,handle.object_width())?);}
+  let io_before=store.io_stats();let code_started=std::time::Instant::now();let mut code_windows=0usize;let mut objects=0usize;
+  let mut pending=list_sites.into_iter().peekable();
+  while pending.peek().is_some() {
+   let mut group=Vec::new();let mut bytes=0usize;
+   while group.len()<256 {
+    let Some((ordinal,_))=pending.peek() else {break;};
+    let charge=match &source.lists[*ordinal] {SnapshotList::Addressed(handle)=>2+handle.word_count()*handle.object_width(),SnapshotList::Resident(words)=>2+words.len()*if cursor.header_flags&0x4000_0000!=0 {4}else{2}};
+    if !group.is_empty()&&bytes+charge>8*1024*1024 {break;}
+    let (ordinal,sites)=pending.next().ok_or_else(||invalid("range list iterator disappeared"))?;
+    let handle=match &source.lists[ordinal] {SnapshotList::Addressed(handle)=>handle.clone(),SnapshotList::Resident(words)=>store.stage_words(words,if cursor.header_flags&0x4000_0000!=0 {4}else{2})?};
+    bytes+=charge;group.push((ordinal,sites,handle));
+   }
+   let handles:Vec<_>=group.iter().map(|(_,_,handle)|handle.clone()).collect();store.prefetch(&handles)?;code_windows+=1;objects+=group.len();
+   for (ordinal,sites,handle) in group {
+    let plan=RelocationPlan::new(&handle,sites)?;let bytes=store.restore(&handle)?;
+    // Even unchanged sites check actual old operands; no address-only trust.
+    if plan.changed(){let output=plan.apply(&handle,&bytes)?;changed_bytes=changed_bytes.checked_add(output.len()).ok_or_else(||invalid("range relocation byte overflow"))?;if changed_bytes>8*1024*1024{return Err(invalid("range relocation exceeds byte bound"));}projected.lists[ordinal]=SnapshotList::Addressed(store.stage_encoded(output,handle.object_width())?);}
+    else {plan.validate(&handle,&bytes)?;}
+   }
   }
+  let code_seconds=code_started.elapsed().as_secs_f64();let rows_started=std::time::Instant::now();
   if changed_procs {projected.procs=procs.export_page_slices(0,procs.len())?;}if changed_vars {projected.variables=vars.export_page_slices(0,vars.len())?;}
   projected.start=cursor;projected.end=PhysicalRangeCursor {mutations:rebase_end(source.start.mutations,source.end.mutations,cursor.mutations)?,header_flags:cursor.header_flags|source.end.header_flags&0x4000_0000,classes:cursor.classes,
    procs:rebase_end(source.start.procs,source.end.procs,cursor.procs)?,variables:rebase_end(source.start.variables,source.end.variables,cursor.variables)?,lists:rebase_end(source.start.lists,source.end.lists,cursor.lists)?,strings:cursor.strings.checked_add(strings.len()).ok_or_else(||invalid("string range overflow"))?,references:rebase_end(source.start.references,source.end.references,cursor.references)?,instances:rebase_end(source.start.instances,source.end.instances,cursor.instances)?};
-  projected.strings=strings;projected.publication=Some(CodePublicationBarrier::from_store(store));builder.preflight_range(&projected)?;Ok(ProjectedPhysicalRange{range:projected})
+  projected.strings=strings;projected.publication=Some(CodePublicationBarrier::from_store(store.clone()));
+  let rows_seconds=rows_started.elapsed().as_secs_f64();let preflight_started=std::time::Instant::now();builder.preflight_range(&projected)?;
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){let io_after=store.io_stats();eprintln!("DM_BUILD_TRACE range sparse projection: sites={} objects={} code_windows={} identity_seconds={:.3} sites_seconds={:.3} code_seconds={:.3} durable_read_seconds={:.3} durable_windows={} rows_seconds={:.3} preflight_seconds={:.3} total_seconds={:.3}",self.sites.len(),objects,code_windows,identity_seconds,sites_seconds,code_seconds,io_after.read_seconds-io_before.read_seconds,io_after.windows-io_before.windows,rows_seconds,preflight_started.elapsed().as_secs_f64(),projection_started.elapsed().as_secs_f64());}
+  Ok(ProjectedPhysicalRange{range:projected})
  }
 }
 impl WireImageBuilder {

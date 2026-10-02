@@ -1982,13 +1982,20 @@ impl Coordinator {
             if std::env::var_os("DM_BUILD_TRACE").is_some() {
                 eprintln!("DM_BUILD_TRACE coordinator retention pressure: frontend_bytes={} external_bytes={} budget={} wire_bytes={} validation_bytes={} declaration_bytes={} artifact_bytes={} asset_bytes={}",self.frontend_pool.stats().bytes,external,self.frontend_pool.retention_budget(),self.serialization_wire.resident_bytes(),self.serialization_validation.resident_bytes(),dm_compiler::bootstrap::shared_declaration_cache_bytes(),dm_compiler::shared_artifacts::resident_bytes(),self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
             }
-            // Recreating physical encoding indexes is cheaper than reloading a
-            // worktree's dependency graph. Shared semantic nodes held by a session
-            // survive dropping optional global lookup ownership.
-            self.serialization_wire.clear();
-            self.serialization_validation.clear();
+            // Reclaim duplicate global lookup ownership first. The pool can
+            // compact source bodies/expansions while preserving graph identities;
+            // discarding every encoded window on each edit defeats their reuse.
             dm_compiler::bootstrap::trim_shared_declaration_cache(0);
             dm_compiler::shared_artifacts::trim();
+            let retained_external=self.serialization_wire.resident_bytes()
+                .saturating_add(self.serialization_validation.resident_bytes())
+                .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
+                .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
+                .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
+            if retained_external>self.frontend_pool.retention_budget() {
+                self.serialization_wire.clear();
+                self.serialization_validation.clear();
+            }
         }
         self.frontend_pool.set_external_bytes(
             self.serialization_wire

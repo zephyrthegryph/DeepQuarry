@@ -5,7 +5,7 @@ use serde::{Deserialize,Serialize};
 const MAX_BYTES:usize=16*1024*1024;
 const MAX_SITES:usize=262144;
 #[derive(Clone,Serialize,Deserialize)]
-pub(super) struct StringRead {pub old:u32,pub bytes:Arc<[u8]>}
+pub(super) struct StringRead {pub old:u32,#[serde(deserialize_with="bounded_string_bytes")] pub bytes:Arc<[u8]>}
 #[derive(Clone,Serialize,Deserialize)]
 pub(super) struct CodeRead {
     pub list:u32,pub offset:u32,pub tag:Option<u8>,pub expected:u32,
@@ -80,8 +80,47 @@ pub(super) fn plan_strings(reads:&[StringRead],index:&StringIndex,start:usize)->
 pub(super) struct PortableRange {
     pub version:u32,pub proof:String,pub physical_proof:String,
     pub recipe:dm_output::range_relocation::RangeRelocationRecipe,
-    pub strings:Vec<StringRead>,pub emitted:Vec<dm_output::object_directory::OwnedReference>,
+    #[serde(deserialize_with="bounded_strings")]
+    pub strings:Vec<StringRead>,
+    #[serde(deserialize_with="bounded_emitted")]
+    pub emitted:Vec<dm_output::object_directory::OwnedReference>,
 }
+// Reject encoded count hints before reserving; unknown-length formats are
+// capped before each element decode. Derived cache corruption is a miss.
+fn bounded_vec<'de,D,T,const LIMIT:usize>(deserializer:D)->Result<Vec<T>,D::Error>
+where D:serde::Deserializer<'de>,T:Deserialize<'de> {
+    struct Visitor<T,const LIMIT:usize>(std::marker::PhantomData<T>);
+    impl<'de,T:Deserialize<'de>,const LIMIT:usize> serde::de::Visitor<'de> for Visitor<T,LIMIT> {
+        type Value=Vec<T>;
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result {write!(f,"at most {LIMIT} range records")}
+        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error> {
+            if seq.size_hint().is_some_and(|count|count>LIMIT){return Err(serde::de::Error::custom("portable range record count exceeds bound"));}
+            let mut out=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(LIMIT));
+            while out.len()<LIMIT {match seq.next_element()?{Some(value)=>out.push(value),None=>return Ok(out)}}
+            if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("portable range record count exceeds bound"));}
+            Ok(out)
+        }
+    }
+    deserializer.deserialize_seq(Visitor::<T,LIMIT>(std::marker::PhantomData))
+}
+fn bounded_string_bytes<'de,D:serde::Deserializer<'de>>(d:D)->Result<Arc<[u8]>,D::Error> {
+    struct Bytes;
+    impl<'de> serde::de::Visitor<'de> for Bytes {
+        type Value=Arc<[u8]>;
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded string bytes")}
+        fn visit_bytes<E:serde::de::Error>(self,value:&[u8])->Result<Self::Value,E>{if value.len()>MAX_BYTES{return Err(E::custom("portable string bytes exceed bound"));}Ok(Arc::from(value))}
+        fn visit_byte_buf<E:serde::de::Error>(self,value:Vec<u8>)->Result<Self::Value,E>{self.visit_bytes(&value)}
+        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{
+            if seq.size_hint().is_some_and(|n|n>MAX_BYTES){return Err(serde::de::Error::custom("portable string bytes exceed bound"));}
+            let mut bytes=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MAX_BYTES));
+            while bytes.len()<MAX_BYTES{match seq.next_element::<u8>()?{Some(byte)=>bytes.push(byte),None=>return Ok(bytes.into())}}
+            if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("portable string bytes exceed bound"));}Ok(bytes.into())
+        }
+    }
+    d.deserialize_any(Bytes)
+}
+fn bounded_strings<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<StringRead>,D::Error>{bounded_vec::<D,StringRead,65536>(d)}
+fn bounded_emitted<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<dm_output::object_directory::OwnedReference>,D::Error>{bounded_vec::<D,dm_output::object_directory::OwnedReference,1024>(d)}
 pub(super) fn proof(semantic:&str,debug:&str)->Option<String> {
     crate::content_hash::compact(b"portable-procedure-range-v1",&(semantic,debug)).map(crate::content_hash::text)
 }
@@ -151,7 +190,7 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
         .ok_or("portable emitted procedure outside range")).collect::<Result<Vec<_>,_>>()?;
     Ok(PortableRange{version:1,proof,physical_proof,recipe,strings:capture.strings,emitted})
 }
-pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:usize,invocations:&canonical::InvocationView<'_>,
+pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
     image:&dm_output::wire_image::WireImageBuilder,classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
     index:&StringIndex,strings:&StringPlan)->std::io::Result<u32> {
     use dm_output::range_relocation::RangeOperand;
@@ -168,7 +207,7 @@ pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:u
                 }
             }else {
                 let (ordinal,symbol): (u32,Symbol)=serde_json::from_str(key).map_err(invalid)?;
-                let at=start.checked_add(ordinal as usize).ok_or_else(||invalid("portable invocation index overflow"))?;
+                let at=start.checked_add(ordinal as usize).filter(|at|*at<end).ok_or_else(||invalid("portable invocation outside range"))?;
                 match symbol.table {
                     Table::Class=>class_link_id(image,classes,&symbol.key),Table::Resource=>resources.get(&symbol.key).copied(),
                     Table::Variable if symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL=>index.5,

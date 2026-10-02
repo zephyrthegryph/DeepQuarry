@@ -23,6 +23,7 @@ pub trait AssemblyImage {
     /// Exact encoded words, word count and encoding width; not referenced rows.
     fn list_reference_identity(&self,_id:u32)->io::Result<Option<ListReferenceIdentity>> {Ok(None)}
     fn physical_range_cursor(&self)->Option<crate::wire_image::PhysicalRangeCursor> {None}
+    fn capture_physical_range(&mut self,_start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::RangeCaptureToken>> {Ok(None)}
     fn export_physical_range(&mut self,_start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::PhysicalRange>> {Ok(None)}
     fn append_physical_range(&mut self,_range:&crate::wire_image::PhysicalRange)->io::Result<bool> {Ok(false)}
     fn supports_typed_segments(&self)->bool {false}
@@ -141,6 +142,7 @@ impl AssemblyImage for Dmb {
 }
 impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn physical_range_cursor(&self)->Option<crate::wire_image::PhysicalRangeCursor> {Some(self.range_cursor())}
+    fn capture_physical_range(&mut self,start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::RangeCaptureToken>> {self.capture_range(start).map(Some)}
     fn export_physical_range(&mut self,start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::PhysicalRange>> {self.export_range(start).map(Some)}
     fn append_physical_range(&mut self,range:&crate::wire_image::PhysicalRange)->io::Result<bool> {self.append_range(range).map(|()|true)}
 

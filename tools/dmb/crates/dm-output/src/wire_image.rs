@@ -109,6 +109,9 @@ impl CodeObjectStore {
         // Every caller handle still receives its own shape validation below.
         let mut seen=std::collections::HashSet::new();
         let unique:Vec<_>=handles.iter().filter(|handle|seen.insert(handle.digest.as_str())).collect();
+        let wire_bytes=unique.iter().try_fold(0usize,|sum,handle|sum.checked_add(2+handle.words*handle.width)).ok_or_else(||invalid("wire read byte overflow"))?;
+        if wire_bytes>BUDGET{return Err(invalid("combined pending/durable wire read exceeds budget"));}
+
         let mut next=ReadWindow::default();
         // Staged addressed objects are immediately readable, before their
         // durability barrier. Hold the pending lock only while copying the
@@ -318,6 +321,43 @@ pub struct PhysicalRangeCursor {pub mutations:usize,pub header_flags:u32,pub cla
 #[derive(Clone,Serialize,Deserialize)]
 pub struct PhysicalRange {pub(crate) attachments:Vec<OwnerAttachment>,pub(crate) patches:Vec<OwnerListPatch>,pub(crate) start:PhysicalRangeCursor,pub(crate) end:PhysicalRangeCursor,pub(crate) procs:Vec<crate::typed_table::PageSliceRef>,pub(crate) variables:Vec<crate::typed_table::PageSliceRef>,pub(crate) lists:Vec<SnapshotList>,pub(crate) strings:Vec<byond_dmb::dmb::DmString>,pub(crate) references:Vec<u32>,pub(crate) instances:Vec<byond_dmb::dmb::Instance>,#[serde(skip)] pub(crate) publication:Option<CodePublicationBarrier>}
 impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}pub fn release_publication(&mut self) {self.publication=None;}}
+/// Immediate immutable effect/list snapshot with typed rows still staged.
+/// Finalize one bounded source-order owner window before publishing locators.
+pub struct RangeCaptureToken {range:PhysicalRange,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
+impl RangeCaptureToken {
+    pub fn start(&self)->PhysicalRangeCursor {self.range.start}
+    pub fn end(&self)->PhysicalRangeCursor {self.range.end}
+    /// Conservative own payload charge. Shared producer store buffers are owned
+    /// by the live assembly image and its one publication-barrier arena.
+    pub fn resident_bytes(&self)->usize {
+        self.range.lists.len()*128+self.range.attachments.len()*128+self.range.patches.iter().map(|patch|patch.words.capacity()*4+128).sum::<usize>()
+        +self.range.strings.iter().map(|row|row.data.capacity()+64).sum::<usize>()+self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
+        +self.procs.len()*std::mem::size_of::<Proc>()+self.variables.len()*std::mem::size_of::<Variable>()+256
+    }
+    pub fn finish_batch(tokens:Vec<Self>)->io::Result<Vec<PhysicalRange>> {
+        let started=std::time::Instant::now();
+        if tokens.len()>1024||tokens.iter().try_fold(0usize,|sum,token|sum.checked_add(token.resident_bytes())).ok_or_else(||invalid("range capture charge overflow"))?>BUDGET {return Err(invalid("range capture window exceeds budget"));}
+        if tokens.is_empty(){return Ok(Vec::new());}
+        let proc_store=tokens[0].procs.backing_store().ok_or_else(||invalid("range capture proc backing missing"))?;
+        let variable_store=tokens[0].variables.backing_store().ok_or_else(||invalid("range capture variable backing missing"))?;
+        let mut procs=crate::typed_table::TypedTable::default().with_backing(Some(proc_store.clone()));
+        let mut variables=crate::typed_table::TypedTable::default().with_backing(Some(variable_store.clone()));
+        let mut ranges=Vec::with_capacity(tokens.len());let mut offsets=Vec::with_capacity(tokens.len());
+        for mut token in tokens {
+            if !token.procs.backing_store().is_some_and(|store|Arc::ptr_eq(&store,&proc_store))||!token.variables.backing_store().is_some_and(|store|Arc::ptr_eq(&store,&variable_store)){return Err(invalid("range capture window mixes typed stores"));}
+            let p=procs.len();let v=variables.len();procs.append_segments(token.procs.segments()?)?;variables.append_segments(token.variables.segments()?)?;
+            offsets.push((p,procs.len(),v,variables.len()));ranges.push(token.range);
+        }
+        // Stage all resident rows before the two durability barriers. Returning
+        // only addressed slices ensures later owner reopening cannot change them.
+        let proc_pages=procs.export_portable_slices(0,procs.len())?;let variable_pages=variables.export_portable_slices(0,variables.len())?;
+        let mut sealed_procs=crate::typed_table::TypedTable::default().with_backing(Some(proc_store.clone()));sealed_procs.append_page_slices(proc_store,proc_pages)?;
+        let mut sealed_variables=crate::typed_table::TypedTable::default().with_backing(Some(variable_store.clone()));sealed_variables.append_page_slices(variable_store,variable_pages)?;
+        for (range,(p0,p1,v0,v1)) in ranges.iter_mut().zip(offsets) {range.procs=sealed_procs.export_page_slices(p0,p1)?;range.variables=sealed_variables.export_page_slices(v0,v1)?;}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE typed range capture batch: ranges={} proc_rows={} variable_rows={} seconds={:.3}",ranges.len(),sealed_procs.len(),sealed_variables.len(),started.elapsed().as_secs_f64());}
+        Ok(ranges)
+    }
+}
 pub struct WireImage {metadata:Dmb,lists:ListObjectTable,classes:crate::typed_table::TypedTable<Class>,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
 /// Exact live suffix of an immutable declaration prefix. The guard checks
 /// every other physical input; matching dense lengths alone is insufficient.
@@ -345,6 +385,9 @@ impl WireImageBuilder {
     pub(crate) fn record_owner_attachment(&mut self,event:OwnerAttachment) {self.mutation_count=self.mutation_count.saturating_add(1);self.attachments.push_back(event);while self.attachments.len()>4096 {self.attachments.pop_front();}}
     pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {mutations:self.mutation_count,header_flags:self.metadata.header.flags,classes:self.classes.len(),procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.metadata.strings.len(),references:self.metadata.proc_references.len(),instances:self.metadata.instances.len()}}
     pub fn export_range(&mut self,start:PhysicalRangeCursor)->io::Result<PhysicalRange> {
+        RangeCaptureToken::finish_batch(vec![self.capture_range(start)?])?.pop().ok_or_else(||invalid("range capture disappeared"))
+    }
+    pub fn capture_range(&mut self,start:PhysicalRangeCursor)->io::Result<RangeCaptureToken> {
         let phase=std::time::Instant::now();
         let end=self.range_cursor();
         if end.header_flags&!0x4000_0000!=start.header_flags&!0x4000_0000 {return Err(invalid("physical range changes unsupported header flags"));}
@@ -367,7 +410,11 @@ impl WireImageBuilder {
             patches.push(OwnerListPatch {id,before_len:before.len(),before_digest:list_identity(before),prepend:first.prepend,words});
         }
         let attachment_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
-        let procs=self.procs.export_portable_slices(start.procs,end.procs)?;let variables=self.variables.export_portable_slices(start.variables,end.variables)?;
+        let proc_store=self.procs.backing_store().ok_or_else(||invalid("range capture proc backing missing"))?;
+        let variable_store=self.variables.backing_store().ok_or_else(||invalid("range capture variable backing missing"))?;
+        let mut proc_rows=crate::typed_table::TypedTable::default().with_backing(Some(proc_store));proc_rows.append_segments(self.procs.slice_segments(start.procs,end.procs)?)?;
+        let mut variable_rows=crate::typed_table::TypedTable::default().with_backing(Some(variable_store));variable_rows.append_segments(self.variables.slice_segments(start.variables,end.variables)?)?;
+        let procs=Vec::new();let variables=Vec::new();
         let typed_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         let mut lists=Vec::with_capacity(end.lists-start.lists);
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
@@ -388,10 +435,10 @@ impl WireImageBuilder {
             #[derive(Default)]struct Totals {ranges:usize,attachment:f64,typed:f64,lists:f64,flush:f64,pages:usize,objects:usize}
             static TOTALS:std::sync::OnceLock<Mutex<Totals>>=std::sync::OnceLock::new();
             let mut totals=TOTALS.get_or_init(||Mutex::new(Totals::default())).lock().unwrap_or_else(|error|error.into_inner());
-            totals.ranges+=1;totals.attachment+=attachment_seconds;totals.typed+=typed_seconds;totals.lists+=list_seconds;totals.flush+=phase.elapsed().as_secs_f64();totals.pages+=procs.len()+variables.len();totals.objects+=lists.len();
-            eprintln!("DM_BUILD_TRACE physical range export totals: ranges={} attachment_seconds={:.3} typed_seconds={:.3} list_seconds={:.3} flush_seconds={:.3} page_slices={} list_objects={}",totals.ranges,totals.attachment,totals.typed,totals.lists,totals.flush,totals.pages,totals.objects);
+            totals.ranges+=1;totals.attachment+=attachment_seconds;totals.typed+=typed_seconds;totals.lists+=list_seconds;totals.flush+=phase.elapsed().as_secs_f64();totals.pages+=proc_rows.len()+variable_rows.len();totals.objects+=lists.len();
+            eprintln!("DM_BUILD_TRACE physical range export totals: ranges={} attachment_seconds={:.3} typed_seconds={:.3} list_seconds={:.3} flush_seconds={:.3} typed_rows={} list_objects={}",totals.ranges,totals.attachment,totals.typed,totals.lists,totals.flush,totals.pages,totals.objects);
         }
-        Ok(PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec(),publication:self.lists.store.as_ref().map(|store|CodePublicationBarrier {store:store.clone()})})
+        Ok(RangeCaptureToken {range:PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec(),publication:self.lists.store.as_ref().map(|store|CodePublicationBarrier {store:store.clone()})},procs:proc_rows,variables:variable_rows})
     }
     pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {self.apply_range(range,true)}
     /// Same complete preparation as append, including exact owner-prefix

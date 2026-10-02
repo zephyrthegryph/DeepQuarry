@@ -2435,6 +2435,7 @@ fn collect_modified_types_segmented(source: &dm_syntax::SegmentedSource) -> Resu
             Err(error) => failure = Some(error),
         }
     });
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE modified declaration transitions: hits={} misses={} uncached={} scanned_bytes={} resident_bytes={}",layout.transition_hits,layout.transition_misses,layout.transition_uncached,layout.scanned_bytes,layout.resident_bytes());}
     *modified_layout().lock().unwrap_or_else(|e| e.into_inner()) = layout;
     scanned?;
     if let Some(error) = failure { return Err(error); }
@@ -3844,6 +3845,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             ));
         }
     }
+    declaration_objects::discard_output_window();
     trace("type defaults start");
     let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();let owner_output_stats_before=declaration_objects::output_stats();
     let mut owner_plan_time=std::time::Duration::ZERO;
@@ -3888,6 +3890,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
         }
     }
+    declaration_objects::flush_output_window()?;
     default_wire_time+=wire_started.elapsed();
     }
     trace(&format!("type default stages: ownerplans={:.3}s semanticplans={:.3}s operation_prefetch={:.3}s wire={:.3}s",owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64()));
@@ -4771,7 +4774,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                         if !external.contains_key(&(*table,key.as_str())) {
                                                             external_bytes=external_bytes.saturating_add(key.len()+96);
                                                             if external_bytes>16*1024*1024{return Err("portable resolved dependency budget".into());}
-                                                            let id=range_recipe::resolve(&site.operand,start,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,&plan)
+                                                            let id=range_recipe::resolve(&site.operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,&plan)
                                                                 .map_err(|error|error.to_string())?;
                                                             external.insert((*table,key.as_str()),id);
                                                         }
@@ -6591,7 +6594,7 @@ fn emit_type<'a>(
         )?;
     }
     if !header_replayed {if let (Some(input),Some(member_row))=(header_input.as_ref(),member_row.as_ref()){declaration_objects::record_header(input,class_id,member_row,dmb,resources)?;}}
-    if owner_replayed&&!output_replayed {if let (Some(input),Some(capture))=(header_input.as_ref(),output_capture){declaration_objects::record_output(input,capture,class_id,dmb,resources,pending_dynamic)?;}}
+    if !output_replayed {if let (Some(input),Some(capture))=(header_input.as_ref(),output_capture){declaration_objects::record_output(input,capture,class_id,dmb,resources,pending_dynamic)?;}}
     Ok(())
 }
 

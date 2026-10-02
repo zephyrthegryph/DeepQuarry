@@ -32,7 +32,7 @@ impl RelocationPlan {
   Ok(Self {digest:source.digest().to_owned(),words,width,sites})
  }
  pub fn changed(&self)->bool{self.sites.iter().any(|site|{let(old,new)=site.values();old!=new})}
- pub fn apply(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<Vec<u8>>{
+ pub fn validate(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()>{
   if source.digest()!=self.digest||source.word_count()!=self.words||source.object_width()!=self.width
    ||bytes.len()!=2+self.words*self.width||bytes.get(..2)!=Some((self.words as u16).to_le_bytes().as_slice())
    ||format!("{:x}",Sha256::digest(bytes))!=self.digest{return Err(invalid("relocation source proof mismatch"));}
@@ -42,6 +42,10 @@ impl RelocationPlan {
    RelocationSite::Direct{offset,expected,..}=>if read(*offset)!=*expected{return Err(invalid("relocation operand witness mismatch"));},
    RelocationSite::Tagged{offset,tag,expected,..}=>if read(*offset)!=(u32::from(*tag)|((*expected>>16)<<8))||read(*offset+1)!=(*expected&0xffff){return Err(invalid("tagged relocation operand witness mismatch"));},
   }}
+  Ok(())
+ }
+ pub fn apply(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<Vec<u8>>{
+  self.validate(source,bytes)?;
   let mut output=bytes.to_vec();
   let write=|output:&mut [u8],offset:u32,value:u32| {let start=2+offset as usize*self.width;if self.width==2{output[start..start+2].copy_from_slice(&(value as u16).to_le_bytes());}else{output[start..start+4].copy_from_slice(&value.to_le_bytes());}};
   for site in &self.sites {match site {

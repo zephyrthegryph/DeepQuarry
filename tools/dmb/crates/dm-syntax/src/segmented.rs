@@ -7,6 +7,9 @@ pub struct SegmentedChunkSession {
     transitions: HashMap<(PieceIdentity, u64, bool, usize, usize), PieceTransition>,
     bytes: usize,
     pub scanned_bytes: usize,
+    pub transition_hits:usize,
+    pub transition_misses:usize,
+    pub transition_uncached:usize,
 }
 #[derive(Clone, Copy, Hash, Eq, PartialEq)]
 enum PieceIdentity {
@@ -24,6 +27,7 @@ struct PieceTransition {
     skipped: Vec<Span>,
     digests: Vec<String>,
     outgoing: Arc<str>,
+    charge:usize,
 }
 impl SegmentedChunkSession {
     pub fn resident_bytes(&self) -> usize { self.bytes }
@@ -191,7 +195,7 @@ impl SegmentedSource {
     /// unfinished declaration text. An edit rescans through lexical changes
     /// until the incoming state converges with an unchanged piece.
     pub fn for_each_chunk_cached(&self, session: &mut SegmentedChunkSession, target: usize, limit: usize, mut visit: impl FnMut(&str, usize)) -> Result<ChunkReport, String> {
-        session.scanned_bytes = 0;
+        session.scanned_bytes = 0;session.transition_hits=0;session.transition_misses=0;session.transition_uncached=0;
         let limit = limit.max(1);
         let mut carry = String::new();
         let mut base = 0;
@@ -203,6 +207,8 @@ impl SegmentedSource {
             carry.hash(&mut hasher);
             let key = (identity, hasher.finish(), index+1 == self.pieces.len(), target, limit);
             let hit = session.transitions.get(&key).is_some_and(|entry| (matches!(identity,PieceIdentity::Content(..)) || entry.piece.upgrade().is_some_and(|cached|Arc::ptr_eq(&cached,&self.pieces[index]))) && &*entry.carry == carry);
+            let mut uncached=None;
+            if hit {session.transition_hits+=1;} else {session.transition_misses+=1;}
             if !hit {
                 let incoming: Arc<str> = Arc::from(carry.as_str());
                 let mut window = String::with_capacity(carry.len()+piece.len());
@@ -220,12 +226,17 @@ impl SegmentedSource {
                 use sha2::Digest;
                 let digests: Vec<_> = spans.iter().map(|span| format!("{:x}",sha2::Sha256::digest(window[span.range()].as_bytes()))).collect();
                 let outgoing: Arc<str> = Arc::from(&window[boundary..]);
-                let charge = incoming.len()+outgoing.len()+spans.capacity()*std::mem::size_of::<Span>()+digests.iter().map(|digest|digest.capacity()+std::mem::size_of::<String>()).sum::<usize>()+256;
-                if session.bytes+charge > 32*1024*1024 || session.transitions.len() >= 8192 { session.clear(); }
-                session.bytes += charge;
-                session.transitions.insert(key, PieceTransition { piece: Arc::downgrade(&self.pieces[index]), carry: incoming, boundary, spans, skipped, digests, outgoing });
+                let charge = incoming.len()+outgoing.len()+spans.capacity()*std::mem::size_of::<Span>()+digests.iter().map(|digest|digest.capacity()+std::mem::size_of::<String>()).sum::<usize>()+384;
+                let entry=PieceTransition {piece:Arc::downgrade(&self.pieces[index]),carry:incoming,boundary,spans,skipped,digests,outgoing,charge};
+                if let Some(old)=session.transitions.remove(&key){session.bytes=session.bytes.saturating_sub(old.charge);}
+                // Preserve reusable transitions under pressure instead of clearing
+                // the entire source proof mid-scan. Oversized/new overflow rows
+                // remain bounded ephemeral work for this piece only.
+                if charge<=32*1024*1024&&session.bytes+charge<=32*1024*1024&&session.transitions.len()<65536 {
+                    session.bytes+=charge;session.transitions.insert(key,entry);
+                } else {session.transition_uncached+=1;uncached=Some(entry);}
             }
-            let transition = &session.transitions[&key];
+            let transition=uncached.as_ref().unwrap_or_else(||&session.transitions[&key]);
             let incoming_len = carry.len();
             if let Some(span) = transition.skipped.first() {
                 return Err(format!("declaration at expanded offset {} exceeds the parse chunk limit of {limit} bytes", base+span.start));
@@ -258,7 +269,7 @@ impl SegmentedSource {
     /// disk-backed pieces. Only cache misses hydrate source; consumers materialize
     /// ranges solely when their semantic query misses.
     pub fn for_each_chunk_identity_cached(&self, session: &mut SegmentedChunkSession, target: usize, limit: usize, mut visit: impl FnMut(Span, &str)) -> Result<ChunkReport, String> {
-        session.scanned_bytes = 0;
+        session.scanned_bytes = 0;session.transition_hits=0;session.transition_misses=0;session.transition_uncached=0;
         let limit = limit.max(1);
         let mut carry = String::new();
         let mut base = 0;
@@ -269,6 +280,8 @@ impl SegmentedSource {
             carry.hash(&mut hasher);
             let key = (identity, hasher.finish(), index+1 == self.pieces.len(), target, limit);
             let hit = session.transitions.get(&key).is_some_and(|entry| (matches!(identity,PieceIdentity::Content(..)) || entry.piece.upgrade().is_some_and(|cached|Arc::ptr_eq(&cached,&self.pieces[index]))) && &*entry.carry == carry);
+            let mut uncached=None;
+            if hit {session.transition_hits+=1;} else {session.transition_misses+=1;}
             if !hit {
                 let piece=self.content(index)?;
                 let incoming: Arc<str> = Arc::from(carry.as_str());
@@ -287,12 +300,17 @@ impl SegmentedSource {
                 use sha2::Digest;
                 let digests: Vec<_> = spans.iter().map(|span| format!("{:x}",sha2::Sha256::digest(window[span.range()].as_bytes()))).collect();
                 let outgoing: Arc<str> = Arc::from(&window[boundary..]);
-                let charge = incoming.len()+outgoing.len()+spans.capacity()*std::mem::size_of::<Span>()+digests.iter().map(|digest|digest.capacity()+std::mem::size_of::<String>()).sum::<usize>()+256;
-                if session.bytes+charge > 32*1024*1024 || session.transitions.len() >= 8192 { session.clear(); }
-                session.bytes += charge;
-                session.transitions.insert(key, PieceTransition { piece: Arc::downgrade(&self.pieces[index]), carry: incoming, boundary, spans, skipped, digests, outgoing });
+                let charge = incoming.len()+outgoing.len()+spans.capacity()*std::mem::size_of::<Span>()+digests.iter().map(|digest|digest.capacity()+std::mem::size_of::<String>()).sum::<usize>()+384;
+                let entry=PieceTransition {piece:Arc::downgrade(&self.pieces[index]),carry:incoming,boundary,spans,skipped,digests,outgoing,charge};
+                if let Some(old)=session.transitions.remove(&key){session.bytes=session.bytes.saturating_sub(old.charge);}
+                // Preserve reusable transitions under pressure instead of clearing
+                // the entire source proof mid-scan. Oversized/new overflow rows
+                // remain bounded ephemeral work for this piece only.
+                if charge<=32*1024*1024&&session.bytes+charge<=32*1024*1024&&session.transitions.len()<65536 {
+                    session.bytes+=charge;session.transitions.insert(key,entry);
+                } else {session.transition_uncached+=1;uncached=Some(entry);}
             }
-            let transition = &session.transitions[&key];
+            let transition=uncached.as_ref().unwrap_or_else(||&session.transitions[&key]);
             if let Some(span) = transition.skipped.first() {
                 return Err(format!("declaration at expanded offset {} exceeds the parse chunk limit of {limit} bytes", base+span.start));
             }
