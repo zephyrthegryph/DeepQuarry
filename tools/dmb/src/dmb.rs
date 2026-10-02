@@ -670,12 +670,16 @@ pub trait WireRecordSource {
     fn class_count(&self)->usize;
     fn class_row(&self,index:usize)->io::Result<Class>;
     fn class_rows(&self,start:usize,end:usize)->io::Result<Vec<Class>> {if start>end||end>self.class_count()||end-start>1024 {return Err(invalid("class row window exceeds bound"));}(start..end).map(|index|self.class_row(index)).collect()}
+    /// Exact SHA over every typed field, source slice and replacement in this
+    /// window. Implementers without immutable provenance must return None.
     fn class_range_identity(&self,_start:usize,_end:usize)->io::Result<Option<String>> {Ok(None)}
 
     fn proc_count(&self)->usize;
     fn proc_row(&self,index:usize)->io::Result<Proc>;
+    fn proc_range_identity(&self,_start:usize,_end:usize)->io::Result<Option<String>> {Ok(None)}
     fn variable_count(&self)->usize;
     fn variable_row(&self,index:usize)->io::Result<Variable>;
+    fn variable_range_identity(&self,_start:usize,_end:usize)->io::Result<Option<String>> {Ok(None)}
     fn proc_rows(&self,start:usize,end:usize)->io::Result<Vec<Proc>> {
         if start>end||end>self.proc_count()||end-start>1024 {return Err(invalid("proc row window exceeds bound"));}
         (start..end).map(|index|self.proc_row(index)).collect()
@@ -734,9 +738,13 @@ impl<'a> ReferenceValidatedImage<'a> {
 pub struct DmbWireCache {
     records: HashMap<(u8, usize, u16, u64), Vec<(WireRecord, Arc<[u8]>)>>,
     active: HashSet<(u8, usize, u16, u64)>,
+    windows:HashMap<(u8,usize,u16,usize,String),Arc<[u8]>>,
+    active_windows:HashSet<(u8,usize,u16,usize,String)>,
     bytes: usize,
     pub hits: u64,
     pub misses: u64,
+    pub window_hits:u64,
+    pub window_misses:u64,
 }
 #[derive(Clone, Eq, PartialEq, Hash)]
 enum WireRecord {
@@ -745,10 +753,11 @@ enum WireRecord {
     Resource(ResourceRef), Grid(GridRun),
 }
 impl DmbWireCache {
-    pub fn resident_bytes(&self) -> usize { self.bytes }
-    pub fn clear(&mut self) { self.records.clear(); self.active.clear(); self.bytes = 0; }
+    pub fn resident_bytes(&self) -> usize { self.bytes+self.active_windows.iter().map(|key|key.4.capacity()+128).sum::<usize>() }
+    pub fn clear(&mut self) { self.records.clear(); self.active.clear();self.windows.clear();self.active_windows.clear(); self.bytes = 0; }
     fn finish_generation(&mut self) {
         self.records.retain(|key, _| self.active.contains(key));
+        self.windows.retain(|key,_|self.active_windows.contains(key));
         self.bytes = self.records.values().flat_map(|bucket| bucket.iter()).map(|(record, bytes)| {
             let dynamic = match record {
                 WireRecord::List(words) => words.capacity() * 4,
@@ -756,8 +765,20 @@ impl DmbWireCache {
                 _ => 0,
             };
             bytes.len() + dynamic + std::mem::size_of::<WireRecord>() + 96
-        }).sum();
+        }).sum::<usize>()+self.windows.iter().map(|(key,bytes)|bytes.len()+key.4.capacity()+160).sum::<usize>();
         self.active.clear();
+        self.active_windows.clear();
+    }
+    fn window(&mut self,writer:&Writer,section:u8,rows:usize,identity:&str)->Option<Arc<[u8]>> {
+        if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit()){return None;}
+        let key=(section,writer.object_size,writer.compatibility_version,rows,identity.to_owned());self.active_windows.insert(key.clone());
+        if let Some(bytes)=self.windows.get(&key){self.window_hits+=1;Some(bytes.clone())}else{self.window_misses+=1;None}
+    }
+    fn remember_window(&mut self,writer:&Writer,section:u8,rows:usize,identity:String,bytes:Arc<[u8]>) {
+        if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit()){return;}
+        let key=(section,writer.object_size,writer.compatibility_version,rows,identity);let charge=bytes.len()+key.4.capacity()+160;
+        if bytes.len()>1024*1024||self.windows.contains_key(&key)||self.bytes.saturating_add(charge)>64*1024*1024{return;}
+        self.bytes+=charge;self.windows.insert(key,bytes);
     }
     fn append_list(&mut self, writer: &mut Writer, words: &ListWords) {
         let mut hash = std::collections::hash_map::DefaultHasher::new();
@@ -1712,17 +1733,17 @@ impl Dmb {
         }
         let other_bounds = [self.strings.len(), class_count, self.mobs.len(), list_count,
             proc_count, self.instances.len(), self.resources.len()];
-        let mut windows_reused=0usize;let mut rows_checked=0usize;
+        let mut windows_reused=0usize;let mut rows_checked=0usize;let class_validation_started=std::time::Instant::now();let mut identity_seconds=0.0f64;let mut certificate_seconds=0.0f64;let mut class_read_seconds=0.0f64;
         for class_start in (0..class_count).step_by(256) {
         let class_end=(class_start+256).min(class_count);
         let bounds=[self.strings.len(),class_count,self.resources.len(),list_count,proc_count,variable_count];
-        let window_identity=records.map(|source|source.class_range_identity(class_start,class_end)).transpose()?.flatten();
-        if let (Some(identity),Some(source),Some(cache))=(window_identity.as_ref(),source,cache.as_ref()) {
+        let identity_started=std::time::Instant::now();let window_identity=records.map(|source|source.class_range_identity(class_start,class_end)).transpose()?.flatten();identity_seconds+=identity_started.elapsed().as_secs_f64();
+        let certificate_started=std::time::Instant::now();if let (Some(identity),Some(source),Some(cache))=(window_identity.as_ref(),source,cache.as_ref()) {
             if cache.class_windows.get(&(class_start,class_end)).is_some_and(|proof|proof.identity==*identity
                 &&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)
-                &&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))) {windows_reused+=1;continue;}
+                &&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))) {certificate_seconds+=certificate_started.elapsed().as_secs_f64();windows_reused+=1;continue;}
         }
-        let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};
+        certificate_seconds+=certificate_started.elapsed().as_secs_f64();let class_read_started=std::time::Instant::now();let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};class_read_seconds+=class_read_started.elapsed().as_secs_f64();
         rows_checked+=rows.len();
         for (relative,class) in rows.iter().enumerate() {let class_index=class_start+relative;
             let bounds = [self.strings.len(), class_count, self.resources.len(), list_count,
@@ -1784,7 +1805,7 @@ impl Dmb {
             if complete {cache.remember_class_window(class_start,class_end,ClassWindowProof {identity,lists,bounds});}
         }
         }
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE class reference certificates: windows_reused={} rows_checked={} total_rows={}",windows_reused,rows_checked,class_count);}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE class reference certificates: windows_reused={} rows_checked={} total_rows={} identity_seconds={:.3} certificate_seconds={:.3} read_seconds={:.3} total_seconds={:.3}",windows_reused,rows_checked,class_count,identity_seconds,certificate_seconds,class_read_seconds,class_validation_started.elapsed().as_secs_f64());}
         for mob in &self.mobs {
             let proof_record = WireRecord::Mob(mob.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
@@ -2390,16 +2411,6 @@ impl Dmb {
                 "savefile version has no field at this compatibility level",
             ));
         }
-        for class_start in (0..class_count).step_by(1024) {let class_end=(class_start+1024).min(class_count);let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};
-        for class in &rows {
-            if (class.interface == 15) != class.extended_interface.is_some()
-                || (class.transform_flag != 0) != class.transform.is_some()
-                || (class.color_matrix_flag != 0) != class.color_matrix.is_some()
-            {
-                return Err(invalid("class presence flag disagrees with data"));
-            }
-        }
-        }
         if self
             .mobs
             .iter()
@@ -2479,8 +2490,16 @@ impl Dmb {
         })?;
         w.u32(u32::try_from(total_string_bytes).map_err(|_| invalid("string total exceeds u32"))?);
         w.object(u32::try_from(class_count).map_err(|_|invalid("class table count exceeds u32"))?);
-        for start in (0..class_count).step_by(1024) {let end=(start+1024).min(class_count);let rows=match records {Some(source)=>source.class_rows(start,end)?,None=>self.classes[start..end].to_vec()};
-            for item in &rows {if let Some(cache)=wire_cache.as_deref_mut() {cache.append(&mut w,1,WireRecord::Class(item.clone()),|w|item.write(w));}else {item.write(&mut w);}}
+        for start in (0..class_count).step_by(256) {let end=(start+256).min(class_count);
+            let identity=records.map(|source|source.class_range_identity(start,end)).transpose()?.flatten();
+            if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,1,end-start,identity){w.shared(&bytes);continue;}}
+            let rows=match records {Some(source)=>source.class_rows(start,end)?,None=>self.classes[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("class row window count mismatch"));}
+            if identity.is_none(){for item in &rows {if (item.interface==15)!=item.extended_interface.is_some()||(item.transform_flag!=0)!=item.transform.is_some()||(item.color_matrix_flag!=0)!=item.color_matrix.is_some(){return Err(invalid("class presence flag disagrees with data"));}if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,1,WireRecord::Class(item.clone()),|w|item.write(w));}else{item.write(&mut w);}}continue;}
+            let mut encoded=Writer::new(w.object_size,w.compatibility_version);
+            for item in &rows {if (item.interface==15)!=item.extended_interface.is_some()||(item.transform_flag!=0)!=item.transform.is_some()||(item.color_matrix_flag!=0)!=item.color_matrix.is_some(){return Err(invalid("class presence flag disagrees with data"));}item.write(&mut encoded);}
+            if encoded.object_overflow{return Err(invalid("class row window object overflow"));}
+            let bytes:Arc<[u8]>=encoded.bytes.into();w.shared(&bytes);
+            if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,1,end-start,identity,bytes);}
         }
         w.table(&self.mobs, |w, item| {
             if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 2, WireRecord::Mob(item.clone()), |w| item.write(w)); } else { item.write(w); }
@@ -2550,24 +2569,30 @@ impl Dmb {
             w.bounded_page();
         }
         w.object(u32::try_from(proc_count).map_err(|_|invalid("proc table count exceeds u32"))?);
-        for start in (0..proc_count).step_by(1024) {
-          let end=(start+1024).min(proc_count);
+        for start in (0..proc_count).step_by(256) {
+          let end=(start+256).min(proc_count);let identity=records.map(|source|source.proc_range_identity(start,end)).transpose()?.flatten();
+          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,4,end-start,identity){w.shared(&bytes);continue;}}
           let rows=match records {Some(source)=>source.proc_rows(start,end)?,None=>self.procs[start..end].to_vec()};
           if rows.len()!=end-start {return Err(invalid("proc row window count mismatch"));}
+          if identity.is_none(){for item in rows {if (item.flags&0x80!=0)!=item.extended_flags.is_some(){return Err(invalid("proc flag disagrees with data"));}if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,4,WireRecord::Proc(item.clone()),|w|item.write(w));}else{item.write(&mut w);}w.bounded_page();}continue;}
+          let mut encoded=Writer::new(w.object_size,w.compatibility_version);
           for item in rows {
             if (item.flags&0x80!=0)!=item.extended_flags.is_some() {return Err(invalid("proc flag disagrees with data"));}
-            if let Some(cache)=wire_cache.as_deref_mut() {cache.append(&mut w,4,WireRecord::Proc(item.clone()),|w|item.write(w));}else{item.write(&mut w);}w.bounded_page();
+            item.write(&mut encoded);
           }
+          if encoded.object_overflow{return Err(invalid("proc row window object overflow"));}let bytes:Arc<[u8]>=encoded.bytes.into();w.shared(&bytes);
+          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,4,end-start,identity,bytes);}
         }
         w.object(u32::try_from(variable_count).map_err(|_|invalid("variable table count exceeds u32"))?);
-        for start in (0..variable_count).step_by(1024) {
-          let end=(start+1024).min(variable_count);
+        for start in (0..variable_count).step_by(256) {
+          let end=(start+256).min(variable_count);let identity=records.map(|source|source.variable_range_identity(start,end)).transpose()?.flatten();
+          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,5,end-start,identity){w.shared(&bytes);continue;}}
           let rows=match records {Some(source)=>source.variable_rows(start,end)?,None=>self.variables[start..end].to_vec()};
           if rows.len()!=end-start {return Err(invalid("variable row window count mismatch"));}
-          for item in rows {
-            let encode=|w:&mut Writer| {w.u8(item.kind);w.u32(item.value);w.object(item.name);};
-            if let Some(cache)=wire_cache.as_deref_mut() {cache.append(&mut w,5,WireRecord::Variable(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();
-          }
+          if identity.is_none(){for item in rows {let encode=|w:&mut Writer|{w.u8(item.kind);w.u32(item.value);w.object(item.name);};if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,5,WireRecord::Variable(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();}continue;}
+          let mut encoded=Writer::new(w.object_size,w.compatibility_version);for item in rows {encoded.u8(item.kind);encoded.u32(item.value);encoded.object(item.name);}
+          if encoded.object_overflow{return Err(invalid("variable row window object overflow"));}let bytes:Arc<[u8]>=encoded.bytes.into();w.shared(&bytes);
+          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,5,end-start,identity,bytes);}
         }
         w.u32(self.variable_footer);
         w.table(&self.proc_references, |w, value| {

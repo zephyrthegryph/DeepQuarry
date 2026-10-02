@@ -538,6 +538,8 @@ impl WireImage {
     }
     pub fn serialize_stored(&self,root:&std::path::Path,cache:&mut DmbWireCache)->io::Result<crate::chunks::StoredDmb> {
         let before=self.lists.store.as_ref().map(|store|store.io_stats()).unwrap_or_default();
+        let row_windows_before=(cache.window_hits,cache.window_misses);
+        let encode_started=std::time::Instant::now();
         let builder=std::sync::Arc::new(std::sync::Mutex::new(crate::chunks::PageBuilder::new(root)));
         let sink=std::sync::Arc::clone(&builder);
         let encode_sink=Box::new(move |bytes:&[u8]|sink.lock().map_err(|_|invalid("page sink lock poisoned"))?.append(bytes));
@@ -563,6 +565,7 @@ impl WireImage {
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             let after=self.lists.store.as_ref().map(|store|store.io_stats()).unwrap_or_default();
             eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds);
+            eprintln!("DM_BUILD_TRACE physical metadata wire windows: hits={} misses={} resident_bytes={} encode_seconds={:.3}",cache.window_hits-row_windows_before.0,cache.window_misses-row_windows_before.1,cache.resident_bytes(),encode_started.elapsed().as_secs_f64());
         }
         std::sync::Arc::try_unwrap(builder).map_err(|_|invalid("page sink still retained"))?
             .into_inner().map_err(|_|invalid("page sink lock poisoned"))?.finish(len,spans)
@@ -598,6 +601,8 @@ impl WireImage {
 }
 
 impl WireRecordSource for WireImageBuilder {
+ fn proc_range_identity(&self,start:usize,end:usize)->io::Result<Option<String>> {self.procs.range_identity(start,end).map(Some)}
+ fn variable_range_identity(&self,start:usize,end:usize)->io::Result<Option<String>> {self.variables.range_identity(start,end).map(Some)}
  fn class_range_identity(&self,start:usize,end:usize)->io::Result<Option<String>> {self.classes.range_identity(start,end).map(Some)}
  fn class_count(&self)->usize {self.classes.len()} fn class_row(&self,index:usize)->io::Result<Class> {self.classes.get(index)} fn class_rows(&self,start:usize,end:usize)->io::Result<Vec<Class>> {self.classes.range(start,end)}
  fn proc_count(&self)->usize {self.procs.len()} fn proc_row(&self,index:usize)->io::Result<Proc> {self.procs.get(index)}
@@ -606,6 +611,8 @@ impl WireRecordSource for WireImageBuilder {
  fn variable_rows(&self,start:usize,end:usize)->io::Result<Vec<Variable>> {self.variables.range(start,end)}
 }
 impl WireRecordSource for WireImage {
+ fn proc_range_identity(&self,start:usize,end:usize)->io::Result<Option<String>> {self.procs.range_identity(start,end).map(Some)}
+ fn variable_range_identity(&self,start:usize,end:usize)->io::Result<Option<String>> {self.variables.range_identity(start,end).map(Some)}
  fn class_range_identity(&self,start:usize,end:usize)->io::Result<Option<String>> {self.classes.range_identity(start,end).map(Some)}
  fn class_count(&self)->usize {self.classes.len()} fn class_row(&self,index:usize)->io::Result<Class> {self.classes.get(index)} fn class_rows(&self,start:usize,end:usize)->io::Result<Vec<Class>> {self.classes.range(start,end)}
  fn proc_count(&self)->usize {self.procs.len()} fn proc_row(&self,index:usize)->io::Result<Proc> {self.procs.get(index)}

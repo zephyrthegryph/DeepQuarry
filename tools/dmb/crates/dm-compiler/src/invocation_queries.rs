@@ -14,6 +14,13 @@ struct MetadataRecord {
     identity: String,
     semantic_identity:String,
 }
+type NativeMembers=HashMap<String,Arc<ProcMetadata>>;
+#[derive(Default)]
+struct NativeNamespace {owners:HashMap<String,[Arc<NativeMembers>;2]>}
+impl NativeNamespace {
+    fn get(&self,key:&Named)->Option<&Arc<ProcMetadata>> {self.owners.get(&key.0)?.get(usize::from(!key.2))?.get(&key.1)}
+    fn contains_key(&self,key:&Named)->bool {self.get(key).is_some()}
+}
 struct Declaration<'a> { item: &'a Item, identity: Arc<(String,String)>, source_offset:usize, requires_recipe:bool }
 /// Source-order publication overlays the frozen declaration index. A previously
 /// published override has the same precedence as the original ordered resolver.
@@ -22,7 +29,7 @@ pub(crate) struct MetadataContext<'a,'debug> {
     parents: HashMap<String, Option<String>>,
     declarations: HashMap<Named, Declaration<'a>>,
     descriptors: HashMap<usize,Arc<(String,String)>>,
-    native: HashMap<Named, Arc<ProcMetadata>>,
+    native: NativeNamespace,
     observations: HashMap<MetadataRead, String>,
     current: HashMap<Named, Arc<MetadataRecord>>,
     published: HashMap<Named, Arc<MetadataRecord>>,
@@ -36,7 +43,7 @@ pub(crate) struct MetadataContext<'a,'debug> {
 }
 impl<'a,'debug> MetadataContext<'a,'debug> {
     pub(crate) fn new(dmb:&impl AssemblyImage,pending:&[PendingProc<'a>],source_debug:Option<&'debug crate::source_debug::SourceDebugIndex<'debug>>,queries:&mut InvocationQueries,fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>)->Result<Self,String> {
-        let mut parents=HashMap::new();let mut native=HashMap::new();
+        let namespace_started=std::time::Instant::now();let mut parents=HashMap::new();let mut native=NativeNamespace::default();let mut native_lists=HashMap::<u32,Arc<NativeMembers>>::new();let empty_native=Arc::new(NativeMembers::new());
         // Inherited class lists often select the same immutable native proc row.
         // Decode its name/metadata once per row, then share the semantic value
         // across owner namespaces. No physical row IDs enter persisted queries.
@@ -48,26 +55,27 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
             let Some(owner)=dmb.string(class.path_string_id()).and_then(|s|std::str::from_utf8(s).ok())else{continue;};
             let parent=class_paths.get(class.parent_class_id() as usize).and_then(|path|dmb.string(*path)).and_then(|s|std::str::from_utf8(s).ok()).map(str::to_owned);
             parents.insert(owner.to_owned(),parent);
-            for (slot,verb) in [(0,true),(1,false)] {
-                let list=class.lists_and_procs[slot];
-                if list!=0xffff {
-                    let ids=dmb.list_words(list).map_err(|error|error.to_string())?;
-                    // Reverse lookup selects the last native same-name row.
+            let mut roots=[Arc::clone(&empty_native),Arc::clone(&empty_native)];
+            for slot in 0..2 {
+                let list=class.lists_and_procs[slot];if list==0xffff {continue;}
+                if !native_lists.contains_key(&list){
+                    let ids=dmb.list_words(list).map_err(|error|error.to_string())?;let mut members=NativeMembers::new();
                     for id in &ids {
-                        if !native_rows.contains_key(id) {
-                            let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
-                            if let Some(path)=dmb.string(proc.strings[0]).and_then(|s|std::str::from_utf8(s).ok()) {
+                        if !native_rows.contains_key(id){let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
+                            if let Some(path)=dmb.string(proc.strings[0]).and_then(|s|std::str::from_utf8(s).ok()){
                                 native_rows.insert(*id,(path.rsplit('/').next().unwrap_or("").to_owned(),Arc::new(proc_metadata(&[],Some((dmb,&proc)))?.0)));
                             }
                         }
-                        if let Some((name,value))=native_rows.get(id) {
-                            native.insert((owner.to_owned(),name.clone(),verb),Arc::clone(value));
-                        }
+                        if let Some((name,value))=native_rows.get(id){members.insert(name.clone(),Arc::clone(value));}
                     }
+                    native_lists.insert(list,Arc::new(members));
                 }
+                roots[slot]=Arc::clone(&native_lists[&list]);
             }
+            if roots.iter().any(|root|!root.is_empty()){native.owners.insert(owner.to_owned(),roots);}
         }
         }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE invocation native namespace: owners={} list_roots={} proc_rows={} seconds={:.3}",native.owners.len(),native_lists.len(),native_rows.len(),namespace_started.elapsed().as_secs_f64());}
         let shards=queries.descriptor_shards(fragments);
         let mut declarations=HashMap::new();let mut descriptors=HashMap::new();
         for proc in pending {

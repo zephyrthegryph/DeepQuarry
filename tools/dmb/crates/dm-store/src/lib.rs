@@ -3,10 +3,12 @@
 //! An idle/age reaper releases OS locks for independent compiler processes.
 use fs2::FileExt;
 mod shared_artifacts;
+mod digest;
+pub use digest::Digest256;
 mod packed_records;
 mod immutable_records;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
-pub use packed_records::PackedRecords;
+pub use packed_records::{PackedRecords,PackedReadStats};
 mod sessions;
 use redb::{Database, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};

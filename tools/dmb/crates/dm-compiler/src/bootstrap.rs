@@ -2154,24 +2154,28 @@ fn replay_procedure_fragment<I:AssemblyImage>(
 fn observed_private_kinds(memo:&crate::ProcedureMemo)->[bool;5] {
     let mut mask=[false;5];for read in &memo.dependencies{if let Some(kind)=crate::project_graph::private_fact_kind(&read.fact){mask[kind]=true;}}mask
 }
+fn hash_private_scope<T:serde::Serialize+?Sized>(domain:&[u8],value:&T,bytes:&mut usize)->Option<[u8;32]> {
+    let (digest,count)=crate::content_hash::compact_with_bytes(domain,value)?;*bytes=bytes.saturating_add(count);Some(digest)
+}
 struct PrivateScopeHasher {
     shared:[Option<[u8;32]>;5],
     shared_model:Arc<SharedLowerBindings>,
     owner_bytes:usize,
-    calls:usize,hashed_kinds:usize,seconds:f64,
+    calls:usize,hashed_kinds:usize,seconds:f64,bytes:usize,
     owners:Vec<(Arc<dm_codegen_byond::OwnerLowerBindings>,[Option<[u8;32]>;2])>,
 }
 impl PrivateScopeHasher {
     fn new(shared:&Arc<SharedLowerBindings>)->Self {
+        let mut bytes=0usize;
         let field_types:BTreeMap<_,_>=shared.field_types.iter().collect();
         let global_types:BTreeMap<_,_>=shared.global_types.iter().collect();
         Self {shared:[
-            crate::content_hash::compact(b"private-field-shared-v1",&shared.fields),
-            crate::content_hash::compact(b"private-global-shared-v1",&shared.globals),
-            crate::content_hash::compact(b"private-proc-shared-v1",&shared.global_procs),
-            crate::content_hash::compact(b"private-fieldtype-shared-v1",&field_types),
-            crate::content_hash::compact(b"private-globaltype-shared-v1",&global_types),
-        ],shared_model:Arc::clone(shared),owner_bytes:0,calls:0,hashed_kinds:0,seconds:0.0,owners:Vec::new()}
+            hash_private_scope(b"private-field-shared-v1",&shared.fields,&mut bytes),
+            hash_private_scope(b"private-global-shared-v1",&shared.globals,&mut bytes),
+            hash_private_scope(b"private-proc-shared-v1",&shared.global_procs,&mut bytes),
+            hash_private_scope(b"private-fieldtype-shared-v1",&field_types,&mut bytes),
+            hash_private_scope(b"private-globaltype-shared-v1",&global_types,&mut bytes),
+        ],shared_model:Arc::clone(shared),owner_bytes:0,calls:0,hashed_kinds:0,seconds:0.0,bytes,owners:Vec::new()}
     }
     fn scopes(&mut self,bindings:&LowerBindings,mask:[bool;5])->[Option<[u8;32]>;5] {
         if !mask.iter().any(|needed|*needed){return [None;5];}
@@ -2180,25 +2184,25 @@ impl PrivateScopeHasher {
         if !Arc::ptr_eq(shared,&self.shared_model){return Self::new(shared).scopes(bindings,mask);}
         let owner=if mask[0]||mask[3] {if let Some(owner)=&bindings.owner {
             if let Some((_,roots))=self.owners.iter_mut().find(|(saved,_)|Arc::ptr_eq(saved,owner)) {
-                if mask[0]&&roots[0].is_none(){roots[0]=crate::content_hash::compact(b"private-owner-fields-v1",&owner.fields);}
-                if mask[3]&&roots[1].is_none(){roots[1]=crate::content_hash::compact(b"private-owner-types-v1",&owner.field_types);}*roots
+                if mask[0]&&roots[0].is_none(){roots[0]=hash_private_scope(b"private-owner-fields-v1",&owner.fields,&mut self.bytes);}
+                if mask[3]&&roots[1].is_none(){roots[1]=hash_private_scope(b"private-owner-types-v1",&owner.field_types,&mut self.bytes);}*roots
             } else {
-                let roots=[if mask[0]{crate::content_hash::compact(b"private-owner-fields-v1",&owner.fields)}else{None},
-                    if mask[3]{crate::content_hash::compact(b"private-owner-types-v1",&owner.field_types)}else{None}];
+                let roots=[if mask[0]{hash_private_scope(b"private-owner-fields-v1",&owner.fields,&mut self.bytes)}else{None},
+                    if mask[3]{hash_private_scope(b"private-owner-types-v1",&owner.field_types,&mut self.bytes)}else{None}];
                 let bytes=owner.fields.iter().map(|name|name.len()+64).sum::<usize>()+owner.field_types.iter().map(|(name,value)|name.len()+value.len()+128).sum::<usize>();
                 if self.owners.len()>=64||self.owner_bytes.saturating_add(bytes)>4*1024*1024{self.owners.clear();self.owner_bytes=0;}
                 if bytes<=4*1024*1024{self.owner_bytes+=bytes;self.owners.push((Arc::clone(owner),roots));}roots
             }
-        } else {[if mask[0]{crate::content_hash::compact(b"private-owner-fields-v1",&Option::<u8>::None)}else{None},
-            if mask[3]{crate::content_hash::compact(b"private-owner-types-v1",&Option::<u8>::None)}else{None}]}}else{[None;2]};
+        } else {[if mask[0]{hash_private_scope(b"private-owner-fields-v1",&Option::<u8>::None,&mut self.bytes)}else{None},
+            if mask[3]{hash_private_scope(b"private-owner-types-v1",&Option::<u8>::None,&mut self.bytes)}else{None}]}}else{[None;2]};
         let field_types:BTreeMap<_,_>=if mask[3]{bindings.field_types.iter().collect()}else{BTreeMap::new()};
         let global_types:BTreeMap<_,_>=if mask[4]{bindings.global_types.iter().collect()}else{BTreeMap::new()};
         let result=[
-            self.shared[0].filter(|_|mask[0]).zip(owner[0]).and_then(|roots|crate::content_hash::compact(b"private-field-scope-v1",&(roots,&bindings.fields,&bindings.hidden_owner_fields))),
-            self.shared[1].filter(|_|mask[1]).and_then(|root|crate::content_hash::compact(b"private-global-scope-v1",&(root,&bindings.globals))),
-            self.shared[2].filter(|_|mask[2]).and_then(|root|crate::content_hash::compact(b"private-proc-scope-v1",&(root,&bindings.global_procs))),
-            self.shared[3].filter(|_|mask[3]).zip(owner[1]).and_then(|roots|crate::content_hash::compact(b"private-fieldtype-scope-v1",&(roots,&field_types))),
-            self.shared[4].filter(|_|mask[4]).and_then(|root|crate::content_hash::compact(b"private-globaltype-scope-v1",&(root,&global_types))),
+            self.shared[0].filter(|_|mask[0]).zip(owner[0]).and_then(|roots|hash_private_scope(b"private-field-scope-v1",&(roots,&bindings.fields,&bindings.hidden_owner_fields),&mut self.bytes)),
+            self.shared[1].filter(|_|mask[1]).and_then(|root|hash_private_scope(b"private-global-scope-v1",&(root,&bindings.globals),&mut self.bytes)),
+            self.shared[2].filter(|_|mask[2]).and_then(|root|hash_private_scope(b"private-proc-scope-v1",&(root,&bindings.global_procs),&mut self.bytes)),
+            self.shared[3].filter(|_|mask[3]).zip(owner[1]).and_then(|roots|hash_private_scope(b"private-fieldtype-scope-v1",&(roots,&field_types),&mut self.bytes)),
+            self.shared[4].filter(|_|mask[4]).and_then(|root|hash_private_scope(b"private-globaltype-scope-v1",&(root,&global_types),&mut self.bytes)),
         ];self.seconds+=started.elapsed().as_secs_f64();result
     }
 }
@@ -4544,7 +4548,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         prepared_member_globals: prepared_member_globals.clone(),
         ..LowerBindings::default()
     };
-    let mut shared_fact_values = BTreeMap::new();
     let mut fact_resolve_error=None;
     let invocation_overlays=if !declarations_current&&!context_reused {invocations.overlays().map_err(|error|error.to_string())?}else{Vec::new()};
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|
@@ -4555,8 +4558,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut resolved_scope_ready=[false;5];
     let mut resolve_scoped = |key: &crate::ProcKey, fact: &dm_codegen_byond::BindingFact, expected:Option<[u8;32]>| {
         if fact.is_shared() {
-            return (Some(shared_fact_values.entry(fact.clone())
-                .or_insert_with(|| shared_fact_frame.binding_fact(fact)).clone()),None);
+            // Shared resolution is pure. The graph owns its bounded digest
+            // memo; retaining a second full fact/value inventory here defeats
+            // streaming admission and is unnecessary for ordinary fact replay.
+            return (Some(shared_fact_frame.binding_fact(fact)),None);
         }
         if key.path.starts_with("@initializer|") {
             if let dm_codegen_byond::BindingFact::Global(name) = fact {
@@ -5385,8 +5390,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         },
     );
     lowering_cache.merge_stats(worker_stats);
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE private scope producers: captured_calls={} captured_kinds={} captured_seconds={:.3} resolver_calls={} resolver_kinds={} resolver_seconds={:.3}",
-        captured_scope_hasher.calls,captured_scope_hasher.hashed_kinds,captured_scope_hasher.seconds,private_scope_hasher.calls,private_scope_hasher.hashed_kinds,private_scope_hasher.seconds);}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE private scope producers: captured_calls={} captured_kinds={} captured_seconds={:.3} captured_bytes={} resolver_calls={} resolver_kinds={} resolver_seconds={:.3} resolver_bytes={}",
+        captured_scope_hasher.calls,captured_scope_hasher.hashed_kinds,captured_scope_hasher.seconds,captured_scope_hasher.bytes,private_scope_hasher.calls,private_scope_hasher.hashed_kinds,private_scope_hasher.seconds,private_scope_hasher.bytes);}
     trace("worker finalization complete; semantic cache publication start");
     if reusable {
         session.graph.retain_keys(&session.active_keys);

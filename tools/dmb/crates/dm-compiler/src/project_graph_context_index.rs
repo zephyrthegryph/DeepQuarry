@@ -6,18 +6,57 @@ const HEAD_BYTES:usize=8*1024*1024;
 const ARENA_BYTES:usize=64*1024*1024;
 const MAX_PAGES:usize=4096;
 #[derive(Clone,Copy,Eq,PartialEq,Ord,PartialOrd,Serialize,Deserialize)]
-struct ValueIdentity([u8;32]);
+#[serde(transparent)]
+struct ValueIdentity(dm_store::Digest256);
+mod scope_wire {
+    use super::*;
+    pub fn serialize<S:serde::Serializer>(value:&[Option<[u8;32]>;5],serializer:S)->Result<S::Ok,S::Error>{
+        value.map(|digest|digest.map(dm_store::Digest256::new)).serialize(serializer)
+    }
+    pub fn deserialize<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<[Option<[u8;32]>;5],D::Error>{
+        let values=<[Option<dm_store::Digest256>;5]>::deserialize(deserializer)?;Ok(values.map(|digest|digest.map(dm_store::Digest256::into_bytes)))
+    }
+}
+mod witness_wire {
+    use super::*;
+    pub fn serialize<S:serde::Serializer>(values:&[Option<[u8;32]>],serializer:S)->Result<S::Ok,S::Error>{
+        use serde::ser::SerializeSeq;
+        let mut seq=serializer.serialize_seq(Some(values.len()))?;
+        for value in values {seq.serialize_element(&value.map(dm_store::Digest256::new))?;}
+        seq.end()
+    }
+    pub fn deserialize<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<Vec<Option<[u8;32]>>,D::Error>{
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value=Vec<Option<[u8;32]>>;
+            fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("at most 128000 optional digest roots")}
+            fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{
+                let hint=seq.size_hint().unwrap_or(0);
+                if hint>128000{return Err(serde::de::Error::custom("too many witness roots"));}
+                let mut values=Vec::with_capacity(hint);
+                while let Some(value)=seq.next_element::<Option<dm_store::Digest256>>()? {
+                    if values.len()==128000{return Err(serde::de::Error::custom("too many witness roots"));}
+                    values.push(value.map(dm_store::Digest256::into_bytes));
+                }
+                Ok(values)
+            }
+        }
+        deserializer.deserialize_seq(Visitor)
+    }
+}
 impl ValueIdentity {
-    fn of(value:&FactValue)->io::Result<Self> {crate::content_hash::compact(b"dm-binding-value-identity-v1",value).map(Self).ok_or_else(invalid)}
+    fn of(value:&FactValue)->io::Result<Self> {crate::content_hash::compact(b"dm-binding-value-identity-v1",value).map(|bytes|Self(bytes.into())).ok_or_else(invalid)}
 }
 type Inventory=BTreeMap<[u8;32],(BindingFact,BTreeMap<ValueIdentity,Vec<u32>>) >;
+#[derive(Clone,Serialize,Deserialize)]
+struct PrivatePage {name:String,readers:Vec<u32>,edges:usize}
 #[derive(Serialize,Deserialize)]
 struct IndexHead {version:u8,context:String,pages:Vec<String>,rows:usize,primary:usize,edges:usize,
-    #[serde(default)] witness_roots:Vec<Option<[u8;32]>>,#[serde(default)] private_pages:Vec<String>}
+    #[serde(default,with="witness_wire")] witness_roots:Vec<Option<[u8;32]>>,#[serde(default)] private_pages:Vec<String>,#[serde(default)] private_shapes:Vec<PrivatePage>}
 #[derive(Serialize,Deserialize)]
 struct EdgeRow {fact:BindingFact,value:ValueIdentity,readers:Vec<u32>}
 #[derive(Serialize,Deserialize)]
-struct PrivateRow {reader:u32,scopes:[Option<[u8;32]>;5],witnesses:Vec<(BindingFact,ValueIdentity)>}
+struct PrivateRow {reader:u32,#[serde(with="scope_wire")] scopes:[Option<[u8;32]>;5],witnesses:Vec<(BindingFact,ValueIdentity)>}
 fn invalid()->io::Error {io::Error::new(io::ErrorKind::InvalidData,"invalid durable context dependency index")}
 fn limited(site:&str)->io::Error {io::Error::new(io::ErrorKind::InvalidInput,format!("context dependency index exceeds bounded budget: {site}"))}
 fn address(bytes:&[u8])->String {crate::content_hash::text(Sha256::digest(bytes).into())}
@@ -29,8 +68,11 @@ fn read_blob(store:&dm_store::Store,namespace:&str,name:&str,limit:usize)->io::R
 fn latest(p:&Persistence,namespace:&str)->io::Result<IndexHead> {
     let bytes=p.store.read_many_bounded(&[dm_store::Key::new(namespace,"latest")],HEAD_BYTES,HEAD_BYTES,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
     let head:IndexHead=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
-    if !matches!(head.version,1|2|3|4)||head.rows>128000||head.primary>head.rows||head.pages.len()>MAX_PAGES||head.private_pages.len()>MAX_PAGES
-        ||head.edges>16_000_000||(head.version>=2&&head.witness_roots.len()!=head.rows){return Err(invalid());}Ok(head)
+    if !matches!(head.version,1|2|3|4|5|6)||head.rows>128000||head.primary>head.rows||head.pages.len()>MAX_PAGES||head.private_pages.len()>MAX_PAGES
+        ||head.edges>16_000_000||(head.version>=2&&head.witness_roots.len()!=head.rows){return Err(invalid());}
+    if matches!(head.version,5|6)&&(head.private_shapes.len()!=head.private_pages.len()||head.private_shapes.iter().zip(&head.private_pages).any(|(shape,name)|
+        shape.name!=*name||shape.edges>head.edges||shape.readers.is_empty()||shape.readers.len()>1024
+        ||shape.readers.iter().any(|id|*id as usize>=head.rows)||!shape.readers.windows(2).all(|p|p[0]<p[1]))){return Err(invalid());}Ok(head)
 }
 fn context_rows(p:&Persistence,blobs:&str,index:&IndexHead)->io::Result<(ContextHead,Vec<ContextRow>)> {
     let bytes=read_blob(&p.store,blobs,&index.context,1024*1024)?;
@@ -52,9 +94,9 @@ fn context_rows(p:&Persistence,blobs:&str,index:&IndexHead)->io::Result<(Context
 }
 /// Immutable pages publish in bounded transactions; only the final locator
 /// makes the complete generation visible. Failed publication leaves no head.
-struct PageSink<T> {store:dm_store::Store,namespace:String,rows:Vec<T>,charge:usize,ids:Vec<String>,wire:usize,pending:Vec<(dm_store::Key,Vec<u8>)>,pending_bytes:usize}
+struct PageSink<T> {store:dm_store::Store,namespace:String,rows:Vec<T>,charge:usize,ids:Vec<String>,wire:usize,pending:Vec<(dm_store::Key,Vec<u8>)>,pending_bytes:usize,shapes:Vec<PrivatePage>,summarize:fn(&[T])->Option<(Vec<u32>,usize)>}
 impl<T:Serialize> PageSink<T> {
-    fn new(p:&Persistence,namespace:&str)->Self {Self{store:p.store.clone(),namespace:namespace.into(),rows:Vec::new(),charge:0,ids:Vec::new(),wire:0,pending:Vec::new(),pending_bytes:0}}
+    fn new(p:&Persistence,namespace:&str,summarize:fn(&[T])->Option<(Vec<u32>,usize)>)->Self {Self{store:p.store.clone(),namespace:namespace.into(),rows:Vec::new(),charge:0,ids:Vec::new(),wire:0,pending:Vec::new(),pending_bytes:0,shapes:Vec::new(),summarize}}
     fn push(&mut self,row:T,charge:usize)->io::Result<()> {
         if !self.rows.is_empty()&&(self.rows.len()>=1024||self.charge.saturating_add(charge)>PAGE_BYTES/2){self.flush()?;}
         if charge>16*1024*1024{return Err(limited("single page decoded charge"));}self.rows.push(row);self.charge+=charge;Ok(())
@@ -68,12 +110,17 @@ impl<T:Serialize> PageSink<T> {
         let name=address(&bytes);self.wire+=bytes.len();
         if self.pending_bytes.saturating_add(bytes.len())>8*1024*1024{self.commit_pages()?;}
         self.pending_bytes+=bytes.len();self.pending.push((dm_store::Key::new(&self.namespace,&name),bytes));
+        if let Some((readers,edges))=(self.summarize)(&self.rows){self.shapes.push(PrivatePage{name:name.clone(),readers,edges});}
         self.ids.push(name);self.rows.clear();self.charge=0;Ok(())
     }
     fn commit_pages(&mut self)->io::Result<()> {
         if !self.pending.is_empty(){self.store.put_many(std::mem::take(&mut self.pending),None)?;self.pending_bytes=0;}Ok(())
     }
     fn finish(&mut self)->io::Result<()> {self.flush()?;self.commit_pages()}
+}
+fn private_shape(rows:&[PrivateRow])->Option<(Vec<u32>,usize)> {
+    let mut readers:Vec<_>=rows.iter().map(|row|row.reader).collect();readers.sort_unstable();readers.dedup();
+    Some((readers,rows.iter().map(|row|row.witnesses.len()).sum()))
 }
 fn arena_add(arena:&mut Inventory,charge:&mut usize,fact:BindingFact,value:ValueIdentity,readers:impl IntoIterator<Item=u32>)->io::Result<usize> {
     let name=crate::content_hash::compact(b"dm-binding-fact-identity-v1",&fact).ok_or_else(invalid)?;
@@ -89,21 +136,27 @@ fn drain_arena(arena:&mut Inventory,charge:&mut usize,sink:&mut PageSink<EdgeRow
             sink.push(EdgeRow{fact:fact.clone(),value,readers:readers.to_vec()},bytes)?;}
     }}*charge=0;Ok(())
 }
-fn edges(p:&Persistence,blobs:&str,names:&[String],mut visit:impl FnMut(EdgeRow)->io::Result<()>)->io::Result<()> {
+#[derive(Default)]
+struct PageReadStats {wire:usize,pages:usize,rows:usize,read_seconds:f64,decode_seconds:f64}
+fn edges(p:&Persistence,blobs:&str,names:&[String],stats:&mut PageReadStats,mut visit:impl FnMut(EdgeRow)->io::Result<()>)->io::Result<()> {
     for name in names {
-        let bytes=read_blob(&p.store,blobs,name,PAGE_BYTES)?;
-        let page:Vec<EdgeRow>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
+        let started=std::time::Instant::now();let bytes=read_blob(&p.store,blobs,name,PAGE_BYTES)?;
+        stats.read_seconds+=started.elapsed().as_secs_f64();stats.wire+=bytes.len();stats.pages+=1;
+        let started=std::time::Instant::now();let page:Vec<EdgeRow>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
         if page.len()>1024||page.iter().map(|row|fact_heap(&row.fact)+32+row.readers.capacity()*4+128).sum::<usize>()>16*1024*1024{return Err(limited("decoded edge page"));}
+        stats.decode_seconds+=started.elapsed().as_secs_f64();stats.rows+=page.len();
         for row in page {if row.readers.is_empty()||row.readers.len()>4096||!row.readers.windows(2).all(|p|p[0]<p[1]){return Err(invalid());}visit(row)?;}
     }Ok(())
 }
-fn private_rows(p:&Persistence,blobs:&str,names:&[String],mut visit:impl FnMut(PrivateRow)->io::Result<()>)->io::Result<()> {
+fn private_rows(p:&Persistence,blobs:&str,names:&[String],stats:&mut PageReadStats,mut visit:impl FnMut(PrivateRow)->io::Result<()>)->io::Result<()> {
     for name in names {
-        let bytes=read_blob(&p.store,blobs,name,PAGE_BYTES)?;
-        let page:Vec<PrivateRow>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
+        let started=std::time::Instant::now();let bytes=read_blob(&p.store,blobs,name,PAGE_BYTES)?;
+        stats.read_seconds+=started.elapsed().as_secs_f64();stats.wire+=bytes.len();stats.pages+=1;
+        let started=std::time::Instant::now();let page:Vec<PrivateRow>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
         if page.len()>1024{return Err(invalid());}
         let charge:usize=page.iter().map(|row|256+row.witnesses.iter().map(|(f,v)|fact_heap(f)+32+64).sum::<usize>()).sum();
         if charge>16*1024*1024{return Err(limited("single page decoded charge"));}
+        stats.decode_seconds+=started.elapsed().as_secs_f64();stats.rows+=page.len();
         for row in page {if row.witnesses.len()>64000||row.witnesses.iter().any(|(f,_)|f.is_shared())
             ||!row.witnesses.windows(2).all(|p|p[0].0<p[1].0){return Err(invalid());}visit(row)?;}
     }Ok(())
@@ -114,49 +167,63 @@ impl ProjectProcedureGraph {
         let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");
         let previous=latest(p,&namespace).ok();
         if let Some(index)=&previous {
-            if index.version==4&&index.primary==primary {if let Ok(bytes)=read_blob(&p.store,&blobs,&index.context,1024*1024) {
+            if matches!(index.version,4|5|6)&&index.primary==primary {if let Ok(bytes)=read_blob(&p.store,&blobs,&index.context,1024*1024) {
                 if let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes) {if saved.version==1&&saved.count==index.rows&&saved.proof==head.proof&&saved.keys==head.keys {
                     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index historical baseline reused: rows={} seconds={:.3}",index.rows,started.elapsed().as_secs_f64());}return Ok(());
                 }}
             }}
         }
         let current:BTreeMap<_,_>=rows.iter().enumerate().map(|(id,row)|(&row.key,id as u32)).collect();
-        let mut roots=vec![None;rows.len()];
-        if previous.as_ref().is_some_and(|index|index.version==4) {
+        let mut roots=vec![None;rows.len()];let mut root_seconds=0.0f64;
+        if previous.as_ref().is_some_and(|index|matches!(index.version,4|5|6)) {
             // A baseline uses compact current roots to avoid decoding retained
             // arenas. A fully cold seal gets roots directly from its one
             // authoritative witness-page pass, without reading locators twice.
+            let roots_started=std::time::Instant::now();
             for (window,group) in rows.chunks(1024).enumerate() {let keys:Vec<_>=group.iter().map(|row|row.key.clone()).collect();let expected:Vec<_>=group.iter().map(|row|(row.descriptor.expanded(),row.disk.text())).collect();
-                let current_roots=pages::witness_roots(p,&keys,&expected)?;roots[window*1024..window*1024+group.len()].copy_from_slice(&current_roots);}
+                let current_roots=pages::witness_roots(p,&keys,&expected)?;roots[window*1024..window*1024+group.len()].copy_from_slice(&current_roots);}root_seconds=roots_started.elapsed().as_secs_f64();
         }
-        let mut arena=Inventory::new();let mut charge=0;let mut edge_count=0usize;let mut retained=BTreeSet::new();let mut private=PageSink::<PrivateRow>::new(p,&blobs);let mut shared=PageSink::<EdgeRow>::new(p,&blobs);
+        let mut arena=Inventory::new();let mut charge=0;let mut edge_count=0usize;let mut retained=BTreeSet::new();let mut reused_private_pages=0usize;let mut reread_private_pages=0usize;let mut private=PageSink::<PrivateRow>::new(p,&blobs,private_shape);let mut shared=PageSink::<EdgeRow>::new(p,&blobs,|_|None);
+        let mut shared_read=PageReadStats::default();let mut private_read=PageReadStats::default();
+        let mut witness_seconds=0.0f64;
         // Carry historical witnesses only when their exact current producer root
         // matches. Private rows stream directly; no all-private decoded arena.
-        if let Some(index)=previous.as_ref().filter(|index|index.version==4) {
+        if let Some(index)=previous.as_ref().filter(|index|matches!(index.version,4|5|6)) {
             if let Ok((_,old))=context_rows(p,&blobs,index) {
                 let mapping:Vec<_>=old.iter().enumerate().map(|(id,row)|current.get(&row.key).copied().filter(|new|index.witness_roots[id].is_some()&&index.witness_roots[id]==roots[*new as usize])).collect();
                 let mut covered=BTreeSet::new();let mut old_edges=0usize;
-                let result=edges(p,&blobs,&index.pages,|edge| {
+                let result=edges(p,&blobs,&index.pages,&mut shared_read,|edge| {
                     if !edge.fact.is_shared(){return Err(invalid());}old_edges+=edge.readers.len();
                     let mut readers=Vec::new();for id in edge.readers{if let Some(new)=*mapping.get(id as usize).ok_or_else(invalid)?{readers.push(new);retained.insert(new);if edge.fact==BindingFact::SharedPresence{covered.insert(new);}}}
                     if !readers.is_empty(){edge_count+=arena_add(&mut arena,&mut charge,edge.fact,edge.value,readers)?;
                         if charge>=8*1024*1024{drain_arena(&mut arena,&mut charge,&mut shared)?;}}Ok(())
-                }).and_then(|_|private_rows(p,&blobs,&index.private_pages,|mut row| {
-                    old_edges+=row.witnesses.len();if let Some(new)=*mapping.get(row.reader as usize).ok_or_else(invalid)? {
-                        row.reader=new;edge_count+=row.witnesses.len();let bytes=256+row.witnesses.iter().map(|(f,v)|fact_heap(f)+32+64).sum::<usize>();
-                        private.push(row,bytes)?;
-                    }Ok(())
-                }));
+                }).and_then(|_| {
+                    // Immutable pages with unchanged reader ordinals and exact
+                    // witness roots compose directly. No decode/hash/rewrite.
+                    let mut read=Vec::new();
+                    for (slot,name) in index.private_pages.iter().enumerate() {
+                        let shape=index.private_shapes.get(slot).filter(|shape|shape.name==*name);
+                        if let Some(shape)=shape.filter(|shape|shape.readers.iter().all(|id|mapping.get(*id as usize).is_some_and(|mapped|*mapped==Some(*id)))) {
+                            if private.ids.len()>=MAX_PAGES{return Err(limited("reused private page count"));}
+                            old_edges+=shape.edges;edge_count+=shape.edges;reused_private_pages+=1;private.ids.push(name.clone());private.shapes.push(shape.clone());
+                        } else {reread_private_pages+=1;read.push(name.clone());}
+                    }
+                    private_rows(p,&blobs,&read,&mut private_read,|mut row| {
+                        old_edges+=row.witnesses.len();if let Some(new)=*mapping.get(row.reader as usize).ok_or_else(invalid)? {
+                            row.reader=new;edge_count+=row.witnesses.len();let bytes=256+row.witnesses.iter().map(|(f,_)|fact_heap(f)+96).sum::<usize>();private.push(row,bytes)?;
+                        }Ok(())
+                    })
+                });
                 if result.is_err()||old_edges!=index.edges||retained!=covered {
                     // Derived-page failure is a full fresh index rebuild. Any
                     // already published immutable pages remain unreachable.
-                    arena.clear();charge=0;edge_count=0;retained.clear();private=PageSink::new(p,&blobs);shared=PageSink::new(p,&blobs);
+                    arena.clear();charge=0;edge_count=0;retained.clear();reused_private_pages=0;reread_private_pages=0;private=PageSink::new(p,&blobs,private_shape);shared=PageSink::new(p,&blobs,|_|None);
                 }
             }
         }
         for group in rows.chunks(1024) {
             let keys:Vec<_>=group.iter().filter(|row|!retained.contains(current.get(&row.key).unwrap())).map(|row|row.key.clone()).collect();if keys.is_empty(){continue;}
-            let count=pages::visit_witnesses(p,&keys,|key,descriptor,disk,witnesses,witness_root| {
+            let witness_started=std::time::Instant::now();let count=pages::visit_witnesses(p,&keys,|key,descriptor,disk,witnesses,witness_root| {
                 let id=*current.get(key).ok_or_else(invalid)?;let row=&rows[id as usize];
                 roots[id as usize]=Some(witness_root);
                 if !row.descriptor.matches(descriptor)||row.disk!=CompactIdentity::new(disk)||!witnesses.iter().any(|w|w.fact==BindingFact::SharedPresence)
@@ -166,15 +233,16 @@ impl ProjectProcedureGraph {
                         if charge>=8*1024*1024{drain_arena(&mut arena,&mut charge,&mut shared)?;}}
                     else{bytes+=fact_heap(&witness.fact)+96;local.push((witness.fact.clone(),ValueIdentity::of(&witness.value)?));edge_count+=1;}}
                 if !local.is_empty(){private.push(PrivateRow{reader:id,scopes:self.private_scopes.get(key).copied().unwrap_or([None;5]),witnesses:local},bytes)?;}Ok(())
-            })?;if count!=keys.len(){return Err(invalid());}
+            })?;witness_seconds+=witness_started.elapsed().as_secs_f64();if count!=keys.len(){return Err(invalid());}
         }
         private.finish()?;
         drain_arena(&mut arena,&mut charge,&mut shared)?;shared.finish()?;
         let bytes=rmp_serde::to_vec(head).map_err(io::Error::other)?;let context=address(&bytes);
-        let index=IndexHead{version:4,context:context.clone(),pages:shared.ids,rows:rows.len(),primary,edges:edge_count,witness_roots:roots,private_pages:private.ids};
-        let index_bytes=rmp_serde::to_vec(&index).map_err(io::Error::other)?;if index_bytes.len()>HEAD_BYTES{return Err(limited("index head wire"));}
+        let index=IndexHead{version:6,context:context.clone(),pages:shared.ids,rows:rows.len(),primary,edges:edge_count,witness_roots:roots,private_pages:private.ids,private_shapes:private.shapes};
+        let head_started=std::time::Instant::now();let index_bytes=rmp_serde::to_vec(&index).map_err(io::Error::other)?;if index_bytes.len()>HEAD_BYTES{return Err(limited("index head wire"));}
         p.store.put_many(vec![(dm_store::Key::new(&blobs,context),bytes),(dm_store::Key::new(namespace,"latest"),index_bytes)],None)?;
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index sealed: rows={} edges={} retained_readsets={} reread_readsets={} bytes={} seconds={:.3}",rows.len(),edge_count,retained.len(),rows.len()-retained.len(),shared.wire+private.wire,started.elapsed().as_secs_f64());}Ok(())
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index seal components: current_root_seconds={root_seconds:.3} certificate_seconds={witness_seconds:.3} carried_shared_bytes={} carried_shared_read_seconds={:.3} carried_shared_decode_seconds={:.3} carried_private_bytes={} carried_private_read_seconds={:.3} carried_private_decode_seconds={:.3} head_seconds={:.3}",shared_read.wire,shared_read.read_seconds,shared_read.decode_seconds,private_read.wire,private_read.read_seconds,private_read.decode_seconds,head_started.elapsed().as_secs_f64());}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index sealed: rows={} edges={} retained_readsets={} reread_readsets={} reused_private_pages={} reread_private_pages={} bytes={} seconds={:.3}",rows.len(),edge_count,retained.len(),rows.len()-retained.len(),reused_private_pages,reread_private_pages,shared.wire+private.wire,started.elapsed().as_secs_f64());}Ok(())
     }
     pub fn admit_context_delta(&mut self,proof:&BindingContextProof,keys:&[ProcKey],mut resolve:impl FnMut(&ProcKey,&BindingFact)->FactValue)->io::Result<bool> {
         self.admit_context_delta_scoped(proof,keys,|key,fact,_|(Some(resolve(key,fact)),None))
@@ -188,23 +256,35 @@ impl ProjectProcedureGraph {
         let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");let index=latest(p,&namespace)?;
         // Previous all-private formats remain optional rebuildable caches. The
         // streamed format is the sole scalable production admission route.
-        if index.version!=4{return Ok(false);}let (_,rows)=context_rows(p,&blobs,&index)?;
+        if !matches!(index.version,4|5|6){return Ok(false);}let context_started=std::time::Instant::now();let (_,rows)=context_rows(p,&blobs,&index)?;let context_seconds=context_started.elapsed().as_secs_f64();
+        let mut shared_read=PageReadStats::default();let mut private_read=PageReadStats::default();let mut shared_resolve_seconds=0.0f64;let mut private_resolve_seconds=0.0f64;
         let mut changed=BTreeSet::<u32>::new();let mut covered=vec![false;rows.len()];let mut edge_count=0usize;
-        let mut shared=BTreeMap::<BindingFact,ValueIdentity>::new();
-        edges(p,&blobs,&index.pages,|edge| {
+        let mut shared=BTreeMap::<[u8;32],ValueIdentity>::new();
+        // Inline digest keys/values plus conservative B-tree node allowance.
+        // Clearing only loses an accelerator: the pure resolver rechecks facts.
+        const MEMO_ROW_BYTES:usize=192;const MEMO_BYTES:usize=8*1024*1024;
+        let mut memo_hits=0usize;let mut memo_misses=0usize;let mut memo_clears=0usize;
+        edges(p,&blobs,&index.pages,&mut shared_read,|edge| {
             if !edge.fact.is_shared(){return Err(invalid());}
-            for id in edge.readers{let row=rows.get(id as usize).ok_or_else(invalid)?;edge_count+=1;if edge.fact==BindingFact::SharedPresence{covered[id as usize]=true;}
-                let current=if let Some(value)=shared.get(&edge.fact){value.clone()}else{let value=ValueIdentity::of(&resolve(&row.key,&edge.fact,None).0.ok_or_else(invalid)?)?;shared.insert(edge.fact.clone(),value);value};
+            let name=crate::content_hash::compact(b"dm-binding-fact-identity-v1",&edge.fact).ok_or_else(invalid)?;
+            let current=if let Some(value)=shared.get(&name){memo_hits+=1;*value}else {
+                memo_misses+=1;
+                let first=*edge.readers.first().ok_or_else(invalid)?;let row=rows.get(first as usize).ok_or_else(invalid)?;
+                let resolve_started=std::time::Instant::now();let value=ValueIdentity::of(&resolve(&row.key,&edge.fact,None).0.ok_or_else(invalid)?)?;shared_resolve_seconds+=resolve_started.elapsed().as_secs_f64();
+                if shared.len()>=MEMO_BYTES/MEMO_ROW_BYTES{shared.clear();memo_clears+=1;}
+                shared.insert(name,value);value
+            };
+            for id in edge.readers{rows.get(id as usize).ok_or_else(invalid)?;edge_count+=1;if edge.fact==BindingFact::SharedPresence{covered[id as usize]=true;}
                 if current!=edge.value{changed.insert(id);}
             }Ok(())
         })?;
         let mut scopes=BTreeMap::<ProcKey,[Option<[u8;32]>;5]>::new();let mut scope_bytes=0usize;let mut skipped=0usize;
-        private_rows(p,&blobs,&index.private_pages,|row| {
+        private_rows(p,&blobs,&index.private_pages,&mut private_read,|row| {
             let owner=rows.get(row.reader as usize).ok_or_else(invalid)?;
             let capture=scopes.contains_key(&owner.key)||scope_bytes.saturating_add(owner.key.path.len()+384)<=32*1024*1024;
             if capture&&!scopes.contains_key(&owner.key){scope_bytes+=owner.key.path.len()+384;scopes.insert(owner.key.clone(),[None;5]);}
             for (fact,value) in row.witnesses{edge_count+=1;let kind=private_fact_kind(&fact).ok_or_else(invalid)?;let expected=row.scopes[kind];
-                let (current,scope)=resolve(&owner.key,&fact,expected);if let Some(captured)=scopes.get_mut(&owner.key){captured[kind]=scope;}
+                let resolve_started=std::time::Instant::now();let (current,scope)=resolve(&owner.key,&fact,expected);private_resolve_seconds+=resolve_started.elapsed().as_secs_f64();if let Some(captured)=scopes.get_mut(&owner.key){captured[kind]=scope;}
                 if expected.is_some()&&scope==expected&&current.is_none(){skipped+=1;}
                 else if ValueIdentity::of(&current.ok_or_else(invalid)?)?!=value{changed.insert(row.reader);}
             }Ok(())
@@ -220,6 +300,7 @@ impl ProjectProcedureGraph {
         self.private_scopes=scopes;self.private_scope_bytes=scope_bytes;self.accepted_context=None;self.stats.procedures=self.records.len()+self.certificates.len();
         self.stats.metadata_bytes=self.certificates.iter().map(|(key,c)|certificate_heap(key,c)).sum::<usize>()+self.procedure_names.iter().map(|key|key.path.capacity()+96).sum::<usize>();
         self.prepare_keys(&restore)?;
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse context admission: edges={} scoped_private_skips={} changed_readers={} restored_keys={} seconds={:.3}",edge_count,skipped,changed.len(),restore.len(),started.elapsed().as_secs_f64());}Ok(true)
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse admission components: context_seconds={context_seconds:.3} shared_bytes={} shared_read_seconds={:.3} shared_decode_seconds={:.3} shared_resolve_seconds={shared_resolve_seconds:.3} private_bytes={} private_read_seconds={:.3} private_decode_seconds={:.3} private_resolve_seconds={private_resolve_seconds:.3}",shared_read.wire,shared_read.read_seconds,shared_read.decode_seconds,private_read.wire,private_read.read_seconds,private_read.decode_seconds);}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse context admission: edges={} scoped_private_skips={} changed_readers={} restored_keys={} shared_memo_hits={} shared_memo_misses={} shared_memo_clears={} seconds={:.3}",edge_count,skipped,changed.len(),restore.len(),memo_hits,memo_misses,memo_clears,started.elapsed().as_secs_f64());}Ok(true)
     }
 }

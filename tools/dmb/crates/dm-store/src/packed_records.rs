@@ -7,14 +7,23 @@ const PAGE_ROWS:usize=1024;
 const BATCH_BYTES:usize=32*1024*1024;
 const INDEX_BYTES:usize=64*1024*1024;
 const KEY_BYTES:usize=16*1024;
+#[derive(Clone,Copy,Debug,Default)]
+pub struct PackedReadStats {pub calls:u64,pub records:u64,pub pages:u64,pub physical_bytes:u64,pub requested_bytes:u64,pub locator_ns:u64,pub read_ns:u64,pub verification_ns:u64}
+#[derive(Debug,Default)]
+struct ReadCounters {calls:std::sync::atomic::AtomicU64,records:std::sync::atomic::AtomicU64,pages:std::sync::atomic::AtomicU64,physical_bytes:std::sync::atomic::AtomicU64,requested_bytes:std::sync::atomic::AtomicU64,locator_ns:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,verification_ns:std::sync::atomic::AtomicU64}
 #[derive(Clone,Debug)]
-pub struct PackedRecords {store:Store,pages:String,locators:String}
+pub struct PackedRecords {store:Store,pages:String,locators:String,reads:std::sync::Arc<ReadCounters>}
 #[derive(Clone,Serialize,Deserialize)]
 struct Locator {page:String,slot:u32}
 impl PackedRecords {
     pub fn new(store:Store,namespace:impl Into<String>)->io::Result<Self> {
         let namespace=namespace.into();Key::new(&namespace,"probe").encode()?;
-        Ok(Self {store,pages:format!("{namespace}-packed-pages-v1"),locators:format!("{namespace}-packed-locators-v3")})
+        Ok(Self {store,pages:format!("{namespace}-packed-pages-v1"),locators:format!("{namespace}-packed-locators-v3"),reads:std::sync::Arc::default()})
+    }
+    pub fn read_stats(&self)->PackedReadStats {
+        use std::sync::atomic::Ordering::Relaxed;
+        let r=&self.reads;
+        PackedReadStats {calls:r.calls.load(Relaxed),records:r.records.load(Relaxed),pages:r.pages.load(Relaxed),physical_bytes:r.physical_bytes.load(Relaxed),requested_bytes:r.requested_bytes.load(Relaxed),locator_ns:r.locator_ns.load(Relaxed),read_ns:r.read_ns.load(Relaxed),verification_ns:r.verification_ns.load(Relaxed)}
     }
     fn locator_key(&self,key:&str)->Key {Key::new(&self.locators,key)}
     /// Locators are independent transactional Store rows. redb owns their index;
@@ -43,7 +52,13 @@ impl PackedRecords {
     /// Concurrent writes to the same name retain the last committed locator.
     pub fn write_many(&self,records:&[(String,Vec<u8>)],cancel:Option<&AtomicBool>)->io::Result<Commit> {
         if records.len()>64000 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
-        let ordered:BTreeMap<_,_>=records.iter().map(|(key,value)|(key.as_str(),value.as_slice())).collect();
+        // Query producers supply their consumption order. Sorting content SHA
+        // names scatters adjacent source queries across large physical pages,
+        // making a bounded four-query read hydrate several megabytes per row.
+        // Preserve locality while retaining the existing last-duplicate-wins
+        // contract. Packing is private storage layout, not semantic identity.
+        let last:std::collections::HashMap<_,_>=records.iter().enumerate()
+            .map(|(index,(key,_))|(key.as_str(),index)).collect();
         let mut changes=Vec::new();let mut locators=BTreeMap::<String,Locator>::new();
         let mut page=MAGIC.to_vec();page.extend_from_slice(&0u32.to_le_bytes());let mut rows=Vec::<String>::new();let mut bytes=0usize;
         fn seal(page:&mut Vec<u8>,rows:&mut Vec<String>,namespace:&str,changes:&mut Vec<Change>,locators:&mut BTreeMap<String,Locator>) {
@@ -52,7 +67,9 @@ impl PackedRecords {
             for (slot,key) in rows.drain(..).enumerate(){locators.insert(key,Locator {page:name.clone(),slot:slot as u32});}
             changes.push(Change::Put(Key::new(namespace,name),std::mem::replace(page,MAGIC.to_vec())));page.extend_from_slice(&0u32.to_le_bytes());
         }
-        for (key,value) in ordered {
+        for (index,(key,value)) in records.iter().enumerate() {
+            if last.get(key.as_str())!=Some(&index){continue;}
+            let key=key.as_str();let value=value.as_slice();
             let size=12usize.checked_add(key.len()).and_then(|n|n.checked_add(value.len())).ok_or_else(||invalid_data("packed record size overflow"))?;
             if key.len()>KEY_BYTES || size>PAGE_BYTES-12 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record exceeds page limits"));}
             if rows.len()==PAGE_ROWS || page.len()+size>PAGE_BYTES {seal(&mut page,&mut rows,&self.pages,&mut changes,&mut locators);}
@@ -78,12 +95,16 @@ impl PackedRecords {
         self.read_inner(keys,max_payload_bytes,max_batch_bytes,cancel,true)
     }
     fn read_inner(&self,keys:&[String],max_payload_bytes:usize,max_batch_bytes:usize,cancel:Option<&AtomicBool>,prefix:bool)->io::Result<Vec<Option<Vec<u8>>>> {
+        use std::sync::atomic::Ordering::Relaxed;
         if keys.len()>64000 || keys.iter().any(|key|key.len()>KEY_BYTES) {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed read key limits exceeded"));}
+        self.reads.calls.fetch_add(1,Relaxed);self.reads.records.fetch_add(keys.len() as u64,Relaxed);
+        let locator_started=std::time::Instant::now();
         let locators=self.read_locators(keys,cancel)?;
+        self.reads.locator_ns.fetch_add(locator_started.elapsed().as_nanos() as u64,Relaxed);
         let max_batch_bytes=max_batch_bytes.min(INDEX_BYTES);
         if !prefix {
-            // Group by immutable identity so source-order requests cannot
-            // repeatedly hydrate the same SHA-sorted publication page.
+            // Group by immutable identity so repeated locators share a read,
+            // including historical pages packed in SHA-name order.
             let mut requests=BTreeMap::<String,Vec<(usize,u32)>>::new();
             for index in 0..keys.len() {
                 if let Some(locator)=&locators[index] {
@@ -93,17 +114,23 @@ impl PackedRecords {
             let names:Vec<_>=requests.keys().map(|name|Key::new(&self.pages,name)).collect();
             let mut result=vec![None;keys.len()];let mut total=0usize;
             for group in names.chunks(4) {
-                let batch=self.store.read_many_bounded(group,PAGE_BYTES,BATCH_BYTES+4*32,cancel)?;
+                let read_started=std::time::Instant::now();
+                let batch=self.store.read_cached(group,&BTreeMap::new(),PAGE_BYTES,BATCH_BYTES+4*32,cancel)?;
+                self.reads.read_ns.fetch_add(read_started.elapsed().as_nanos() as u64,Relaxed);
                 for (name,bytes) in group.iter().zip(batch.values) {
                     let bytes=bytes.ok_or_else(||invalid_data("packed locator page missing"))?;
-                    if digest(&bytes)!=name.name{return Err(invalid_data("packed page SHA mismatch"));}
-                    let offsets=decode_page(&bytes)?;
+                    self.reads.pages.fetch_add(1,Relaxed);self.reads.physical_bytes.fetch_add(bytes.bytes().len() as u64,Relaxed);
+                    let verify_started=std::time::Instant::now();
+                    if bytes.identity()!=name.name{return Err(invalid_data("packed page SHA mismatch"));}
+                    let bytes=bytes.bytes();
+                    let offsets=decode_page(bytes)?;
+                    self.reads.verification_ns.fetch_add(verify_started.elapsed().as_nanos() as u64,Relaxed);
                     for &(index,slot) in &requests[&name.name] {
                         let &(key_start,key_end,start,end)=offsets.get(slot as usize).ok_or_else(||invalid_data("packed locator slot out of bounds"))?;
                         if &bytes[key_start..key_end]!=keys[index].as_bytes(){return Err(invalid_data("packed locator key mismatch"));}
                         let len=end-start;
                         if len>max_payload_bytes||total.checked_add(len).is_none_or(|sum|sum>max_batch_bytes){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed payload hydration budget exceeded"));}
-                        total+=len;result[index]=Some(bytes[start..end].to_vec());
+                        total+=len;self.reads.requested_bytes.fetch_add(len as u64,Relaxed);result[index]=Some(bytes[start..end].to_vec());
                     }
                 }
             }
@@ -111,23 +138,29 @@ impl PackedRecords {
         }
         let mut result=Vec::new();let mut total=0usize;
         // One bounded page window; adjacent locators reuse its verified bytes.
-        let mut current:Option<(String,Vec<u8>,Vec<(usize,usize,usize,usize)>)>=None;
+        let mut current:Option<(String,crate::VerifiedRecord,Vec<(usize,usize,usize,usize)>)>=None;
         for (key,locator) in keys.iter().zip(&locators) {
             let Some(locator)=locator else {result.push(None);continue;};
             if current.as_ref().is_none_or(|(name,_,_)|name!=&locator.page) {
-                let batch=self.store.read_many_bounded(&[Key::new(&self.pages,&locator.page)],PAGE_BYTES,PAGE_BYTES+32,cancel)?;
+                let read_started=std::time::Instant::now();
+                let batch=self.store.read_cached(&[Key::new(&self.pages,&locator.page)],&BTreeMap::new(),PAGE_BYTES,PAGE_BYTES+32,cancel)?;
+                self.reads.read_ns.fetch_add(read_started.elapsed().as_nanos() as u64,Relaxed);
                 let bytes=batch.values.into_iter().next().flatten().ok_or_else(||invalid_data("packed locator page missing"))?;
-                if digest(&bytes)!=locator.page {return Err(invalid_data("packed page SHA mismatch"));}
-                let offsets=decode_page(&bytes)?;current=Some((locator.page.clone(),bytes,offsets));
+                self.reads.pages.fetch_add(1,Relaxed);self.reads.physical_bytes.fetch_add(bytes.bytes().len() as u64,Relaxed);
+                let verify_started=std::time::Instant::now();
+                if bytes.identity()!=locator.page {return Err(invalid_data("packed page SHA mismatch"));}
+                let offsets=decode_page(bytes.bytes())?;current=Some((locator.page.clone(),bytes,offsets));
+                self.reads.verification_ns.fetch_add(verify_started.elapsed().as_nanos() as u64,Relaxed);
             }
-            let (_,bytes,offsets)=current.as_ref().unwrap();
+            let (_,record,offsets)=current.as_ref().unwrap();
+            let bytes=record.bytes();
             let &(key_start,key_end,start,end)=offsets.get(locator.slot as usize).ok_or_else(||invalid_data("packed locator slot out of bounds"))?;
             if &bytes[key_start..key_end]!=key.as_bytes() {return Err(invalid_data("packed locator key mismatch"));}
             let len=end-start;
             if len>max_payload_bytes || total.checked_add(len).is_none_or(|sum|sum>max_batch_bytes) {
                 if prefix {break;}return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed payload hydration budget exceeded"));
             }
-            total+=len;result.push(Some(bytes[start..end].to_vec()));
+            total+=len;self.reads.requested_bytes.fetch_add(len as u64,Relaxed);result.push(Some(bytes[start..end].to_vec()));
         }
         Ok(result)
     }

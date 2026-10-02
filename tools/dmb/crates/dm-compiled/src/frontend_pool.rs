@@ -225,6 +225,13 @@ impl FrontendPool {
         }
     }
     fn trim(&mut self, active_bytes: usize) {
+        let started=std::time::Instant::now();
+        self.trim_impl(active_bytes);
+        if std::env::var_os("DM_BUILD_TRACE").is_some() {
+            eprintln!("DM_BUILD_TRACE frontend retention trim: sessions={} seconds={:.3}",self.entries.len(),started.elapsed().as_secs_f64());
+        }
+    }
+    fn trim_impl(&mut self, active_bytes: usize) {
         let budget = self.limits.max_bytes.saturating_sub(
             self.active_bytes()
                 .saturating_add(active_bytes)

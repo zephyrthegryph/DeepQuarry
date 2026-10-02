@@ -34,3 +34,16 @@ pub(crate) fn text(digest: [u8; 32]) -> String {
     for byte in digest { let _ = write!(output, "{byte:02x}"); }
     output
 }
+
+/// Canonical digest plus exact encoded byte count, without retaining a buffer.
+/// Used for attributing large component proofs; ordinary hashes stay uncounted.
+pub(crate) fn compact_with_bytes<T:Serialize+?Sized>(domain:&[u8],value:&T)->Option<([u8;32],usize)> {
+    struct Counted {hash:Sha256,bytes:usize}
+    impl Write for Counted {
+        fn write(&mut self,bytes:&[u8])->io::Result<usize>{self.hash.update(bytes);self.bytes=self.bytes.saturating_add(bytes.len());Ok(bytes.len())}
+        fn flush(&mut self)->io::Result<()>{Ok(())}
+    }
+    let mut sink=Counted {hash:Sha256::new(),bytes:0};sink.write_all(domain).ok()?;
+    value.serialize(&mut rmp_serde::Serializer::new(&mut sink)).ok()?;
+    Some((sink.hash.finalize().into(),sink.bytes))
+}

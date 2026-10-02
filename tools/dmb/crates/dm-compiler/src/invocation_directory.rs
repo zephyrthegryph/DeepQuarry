@@ -29,7 +29,10 @@ struct ManifestIndex {version:u32,bytes:usize,parts:Vec<String>}
 #[derive(Clone,Serialize,Deserialize)]
 pub(in crate::bootstrap) struct InvocationSummary {pub path:String,pub frame_digest:String,pub argument_sources:Vec<usize>,pub static_ids:HashMap<String,u32>}
 impl From<&InvocationPlan> for InvocationSummary {fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),frame_digest:plan.frame_digest.clone(),argument_sources:plan.params.iter().enumerate().filter_map(|(index,param)|param.source_expression.as_ref().map(|_|index)).collect(),static_ids:plan.static_ids.clone()}}}
-pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest,identity:String,headers:Mutex<Option<(usize,Vec<Arc<InvocationHeader>>,usize)>>,summaries:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>}
+#[derive(Default)]
+struct SummaryStats {reads:std::sync::atomic::AtomicU64,bytes:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,hash_ns:std::sync::atomic::AtomicU64,decode_ns:std::sync::atomic::AtomicU64}
+impl SummaryStats {fn snapshot(&self)->[u64;5]{use std::sync::atomic::Ordering::Relaxed;[self.reads.load(Relaxed),self.bytes.load(Relaxed),self.read_ns.load(Relaxed),self.hash_ns.load(Relaxed),self.decode_ns.load(Relaxed)]}}
+pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest,identity:String,summary_stats:SummaryStats,headers:Mutex<Option<(usize,Vec<Arc<InvocationHeader>>,usize)>>,summaries:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>}
 fn invalid(message:&str)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message)}
 fn encode<T:Serialize+?Sized>(value:&T)->std::io::Result<Vec<u8>> {rmp_serde::to_vec_named(value).map_err(std::io::Error::other)}
 fn digest(bytes:&[u8])->String {format!("{:x}",Sha256::digest(bytes))}
@@ -84,7 +87,7 @@ impl InvocationDirectory {
         let index=ManifestIndex {version:1,bytes:bytes.len(),parts};
         publish_records(&records,&[(format!("manifest:{identity}"),encode(&index)?)])?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation directory: reused={reused} encoded={encoded} encoded_bytes={encoded_bytes} manifest_bytes={} selector_seconds={selector_seconds:.3} total_seconds={:.3}",bytes.len(),started.elapsed().as_secs_f64());}
-        let _=key;Ok(Self {records,manifest,identity,headers:Mutex::new(None),summaries:Mutex::new(None)})
+        let _=key;Ok(Self {records,manifest,identity,headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default()})
     }
     pub(in crate::bootstrap) fn open(root:&Path,key:&str)->std::io::Result<Option<Self>> {
         let records=Self::records(root)?;let mut rows=records.read_many(&[format!("manifest:{key}")],4096,4096,None)?;
@@ -99,7 +102,7 @@ impl InvocationDirectory {
         let mut cursor=0;for page in &manifest.pages {if page.start!=cursor||page.len==0||page.len>ROWS||!valid_name(&page.headers,"headers:")||!valid_name(&page.summaries,"summaries:"){return Err(invalid("invocation manifest page"));}cursor+=page.len;}
         if cursor!=manifest.count {return Err(invalid("invocation manifest extent"));}
         let mut previous=None;for (ordinal,slots) in &manifest.static_slots{if *ordinal>=manifest.count||previous.is_some_and(|old|old>=*ordinal)||slots.is_empty(){return Err(invalid("invocation static overlay"));}previous=Some(*ordinal);}
-        Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None),summaries:Mutex::new(None)}))
+        Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default()}))
     }
     pub(in crate::bootstrap) fn identity(&self)->&str {&self.identity}
     pub(in crate::bootstrap) fn summary(&self,index:usize)->std::io::Result<Arc<InvocationSummary>> {
@@ -108,12 +111,13 @@ impl InvocationDirectory {
         let mut cache=self.summaries.lock().map_err(|_|invalid("invocation summary cache poisoned"))?;
         if cache.as_ref().is_none_or(|(start,rows,_)|index<*start||index>=*start+rows.len()){
             let first=page_index/4*4;let pages=&self.manifest.pages[first..(first+4).min(self.manifest.pages.len())];
-            let names:Vec<_>=pages.iter().map(|page|page.summaries.clone()).collect();let values=self.records.read_many(&names,PAGE_BYTES,4*PAGE_BYTES,None)?;
+            let names:Vec<_>=pages.iter().map(|page|page.summaries.clone()).collect();let read_started=std::time::Instant::now();let values=self.records.read_many(&names,PAGE_BYTES,4*PAGE_BYTES,None)?;
+            use std::sync::atomic::Ordering::Relaxed;self.summary_stats.reads.fetch_add(1,Relaxed);self.summary_stats.read_ns.fetch_add(read_started.elapsed().as_nanos() as u64,Relaxed);
             let mut rows=Vec::new();
             for (page,bytes) in pages.iter().zip(values){
                 let bytes=bytes.ok_or_else(||invalid("invocation summary page missing"))?;
-                if page.summaries.strip_prefix("summaries:")!=Some(digest(&bytes).as_str()){return Err(invalid("invocation summary checksum"));}
-                let mut projected:Vec<InvocationSummary>=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;
+                self.summary_stats.bytes.fetch_add(bytes.len() as u64,Relaxed);let hash_started=std::time::Instant::now();let valid=page.summaries.strip_prefix("summaries:")==Some(digest(&bytes).as_str());self.summary_stats.hash_ns.fetch_add(hash_started.elapsed().as_nanos() as u64,Relaxed);if !valid{return Err(invalid("invocation summary checksum"));}
+                let decode_started=std::time::Instant::now();let mut projected:Vec<InvocationSummary>=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;self.summary_stats.decode_ns.fetch_add(decode_started.elapsed().as_nanos() as u64,Relaxed);
                 if projected.len()!=page.len||projected.iter().any(|row|!row.static_ids.is_empty()){return Err(invalid("invocation summary extent/overlay"));}
                 for (offset,row) in projected.iter_mut().enumerate(){if let Ok(slot)=self.manifest.static_slots.binary_search_by_key(&(page.start+offset),|(ordinal,_)|*ordinal){row.static_ids=self.manifest.static_slots[slot].1.clone();}}
                 rows.extend(projected);
@@ -170,11 +174,20 @@ impl InvocationHeader {
         LowerBindings {current_proc_path:Some(self.path.clone()),current_type_path:self.bindings.current_type_path.clone(),parameters:self.params.iter().map(|p|p.name.clone()).collect(),parameter_type_flags:self.params.iter().map(|p|p.type_flags).collect(),parameter_value_sources:self.params.iter().map(|p|p.value_source).collect(),parameter_defaults:self.params.iter().map(|p|p.default.clone()).collect(),parameter_types:self.params.iter().filter_map(|p|p.type_path.as_ref().map(|ty|(p.name.clone(),ty.clone()))).collect(),fields:self.bindings.fields.iter().cloned().collect(),globals:self.bindings.globals.iter().cloned().collect(),field_types:self.bindings.field_types.iter().cloned().collect(),global_types:self.bindings.global_types.iter().cloned().collect(),global_procs:self.bindings.global_procs.iter().cloned().collect(),hidden_owner_fields:self.bindings.hidden_owner_fields.iter().cloned().collect(),..Default::default()}
     }
 }
-pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>}
+pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>,fresh:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>)>>,calls:std::sync::atomic::AtomicU64,projection_ns:std::sync::atomic::AtomicU64,before:[u64;5],before_packed:dm_store::PackedReadStats}
 impl<'a> InvocationView<'a> {
-    pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory}}
+    pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory,fresh:Mutex::new(None),calls:Default::default(),projection_ns:Default::default(),before:directory.map_or([0;5],|directory|directory.summary_stats.snapshot()),before_packed:directory.map_or_else(Default::default,|directory|directory.records.read_stats())}}
     pub(in crate::bootstrap) fn len(&self)->usize {self.directory.map_or(self.plans.len(),InvocationDirectory::len)}
-    pub(in crate::bootstrap) fn summary(&self,index:usize)->std::io::Result<Arc<InvocationSummary>> {if let Some(directory)=self.directory{directory.summary(index)}else{self.plans.get(index).map(|plan|Arc::new(InvocationSummary::from(plan))).ok_or_else(||invalid("invocation summary index"))}}
+    pub(in crate::bootstrap) fn summary(&self,index:usize)->std::io::Result<Arc<InvocationSummary>> {
+        use std::sync::atomic::Ordering::Relaxed;self.calls.fetch_add(1,Relaxed);
+        if let Some(directory)=self.directory{return directory.summary(index);}
+        if index>=self.plans.len(){return Err(invalid("invocation summary index"));}
+        let mut cache=self.fresh.lock().map_err(|_|invalid("invocation fresh summary cache poisoned"))?;
+        if cache.as_ref().is_none_or(|(start,rows)|index<*start||index>=*start+rows.len()){
+            let started=std::time::Instant::now();let start=index/512*512;let rows=self.plans[start..(start+512).min(self.plans.len())].iter().map(|plan|Arc::new(InvocationSummary::from(plan))).collect();*cache=Some((start,rows));self.projection_ns.fetch_add(started.elapsed().as_nanos() as u64,Relaxed);
+        }
+        Ok(Arc::clone(&cache.as_ref().unwrap().1[index-cache.as_ref().unwrap().0]))
+    }
     pub(in crate::bootstrap) fn header(&self,index:usize)->std::io::Result<Arc<InvocationHeader>> {if let Some(directory)=self.directory {directory.header(index)}else{self.plans.get(index).map(|plan|Arc::new(InvocationHeader::from(plan))).ok_or_else(||invalid("invocation view index"))}}
     pub(in crate::bootstrap) fn overlays(&self)->std::io::Result<Vec<Arc<InvocationOverlay>>> {
         let mut intern=HashMap::<Arc<InvocationOverlay>,Arc<InvocationOverlay>>::new();let mut outputs=Vec::with_capacity(self.len());
@@ -195,3 +208,18 @@ fn header_heap(rows:&[InvocationHeader])->usize {
 }
 
 fn summary_heap(rows:&[InvocationSummary])->usize {rows.len()*(std::mem::size_of::<InvocationSummary>()+32)+rows.iter().map(|row|row.path.capacity()+row.frame_digest.capacity()+row.argument_sources.capacity()*std::mem::size_of::<usize>()+row.static_ids.capacity()*(std::mem::size_of::<(String,u32)>()+16)+row.static_ids.keys().map(String::capacity).sum::<usize>()).sum::<usize>()}
+
+impl Drop for InvocationView<'_> {
+    fn drop(&mut self) {
+        if std::env::var_os("DM_BUILD_TRACE").is_none(){return;}
+        use std::sync::atomic::Ordering::Relaxed;
+        let now=self.directory.map_or([0;5],|directory|directory.summary_stats.snapshot());
+        let delta:Vec<_>=now.iter().zip(self.before).map(|(now,before)|now.saturating_sub(before)).collect();
+        eprintln!("DM_BUILD_TRACE invocation summary view: calls={} read_batches={} read_bytes={} read_seconds={:.3} hash_seconds={:.3} decode_seconds={:.3} fresh_projection_seconds={:.3}",self.calls.load(Relaxed),delta[0],delta[1],delta[2] as f64/1e9,delta[3] as f64/1e9,delta[4] as f64/1e9,self.projection_ns.load(Relaxed) as f64/1e9);
+        if let Some(directory)=self.directory {
+            let now=directory.records.read_stats();let before=&self.before_packed;
+            eprintln!("DM_BUILD_TRACE invocation packed reads: calls={} records={} pages={} physical_bytes={} requested_bytes={} locator_seconds={:.3} read_seconds={:.3} verification_seconds={:.3}",
+                now.calls.saturating_sub(before.calls),now.records.saturating_sub(before.records),now.pages.saturating_sub(before.pages),now.physical_bytes.saturating_sub(before.physical_bytes),now.requested_bytes.saturating_sub(before.requested_bytes),now.locator_ns.saturating_sub(before.locator_ns) as f64/1e9,now.read_ns.saturating_sub(before.read_ns) as f64/1e9,now.verification_ns.saturating_sub(before.verification_ns) as f64/1e9);
+        }
+    }
+}
