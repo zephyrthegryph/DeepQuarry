@@ -82,6 +82,7 @@ pub(super) struct SkeletonMetadata {
     pub global_proc_ids: HashMap<String, u32>,
     pub shared: Arc<SharedLowerBindings>,
     pub invocations: Vec<InvocationPlan>,
+    #[serde(default)] pub invocation_groups:Vec<(usize,usize,String)>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -801,7 +802,7 @@ impl OwnerFrameQueries {
         if !visited.insert(owner) {
             return Ok((String::new(), Arc::new(Default::default())));
         }
-        let class = dmb.classes().get(owner as usize).ok_or_else(||format!("owner class out of range: {owner}"))?;
+        let class = dmb.class(owner as usize).map_err(|error|error.to_string())?;
         let path = String::from_utf8_lossy(dmb.string(class.path_string_id()).unwrap_or_default())
             .into_owned();
         let parent = class.parent_class_id();
@@ -917,7 +918,7 @@ impl FrozenSkeleton {
     pub(super) fn refresh_resident_charge(&self) {self.resident_charge.store(skeleton_heap(&self.image,&self.metadata),Ordering::Relaxed);}
     pub(super) fn directory_bytes(&self)->usize {self.invocation_directory.as_ref().map_or(0,|directory|directory.resident_bytes())}
     pub(super) fn publish_invocations(&self,root:&Path,key:&str)->std::io::Result<InvocationDirectory> {
-        InvocationDirectory::publish(root,key,&self.metadata.invocations)
+        InvocationDirectory::publish(root,key,&self.metadata.invocations,&self.metadata.invocation_groups)
     }
     pub(super) fn new(mut image: dm_output::wire_image::WireImageBuilder, mut metadata: SkeletonMetadata) -> Self {
         image.freeze_resident_lists();

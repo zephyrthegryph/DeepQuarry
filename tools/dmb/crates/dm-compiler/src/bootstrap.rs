@@ -210,7 +210,7 @@ fn collect_owner_fields(
     let mut visited=HashSet::new();
     loop {
         if !visited.insert(class_id){return Err(format!("cycle in owner inheritance at {class_id}"));}
-        let class=dmb.classes().get(class_id as usize).ok_or_else(||format!("owner class out of range: {class_id}"))?;
+        let class=dmb.class(class_id as usize).map_err(|error|error.to_string())?;
         if let Some(path) = dmb.string(class.path_string_id()) {
             seed_builtin_fields(&String::from_utf8_lossy(path), bindings);
             if let Some(types) = shared
@@ -263,13 +263,12 @@ pub(super) struct TypeMetadataState {
 
 impl TypeMetadataState {
     fn inherits_authored_name(&mut self, mut class: u32, dmb: &impl AssemblyImage) -> Result<bool, String> {
-        self.inherited_names.resize(dmb.classes().len(), 0);
+        self.inherited_names.resize(dmb.class_count(), 0);
         let mut chain = Vec::new();
         let mut visited = HashSet::new();
         let named = loop {
             if class == 0xffff { break false; }
-            let row = dmb.classes().get(class as usize)
-                .ok_or_else(|| format!("invalid inherited name class {class}"))?;
+            let row = dmb.class(class as usize).map_err(|error|error.to_string())?;
             match self.inherited_names[class as usize] {
                 1 => break false,
                 2 => break true,
@@ -288,19 +287,11 @@ impl TypeMetadataState {
         Ok(named)
     }
 
-    fn builtin_children(&mut self, dmb: &impl AssemblyImage) -> &HashMap<u32, Vec<usize>> {
-        let limit = self.first_generated_class;
-        self.builtin_children.get_or_insert_with(|| {
-            let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
-            for (id, class) in dmb.classes().iter().take(limit).enumerate() {
-                let parent = class.parent_class_id();
-                if parent != 0xffff && parent != id as u32 {
-                    children.entry(parent).or_default().push(id);
-                }
-            }
-            children
-        })
+    fn builtin_children(&mut self,dmb:&impl AssemblyImage)->Result<&HashMap<u32,Vec<usize>>,String> {
+        if self.builtin_children.is_none() {let mut children=HashMap::<u32,Vec<usize>>::new();for id in 0..self.first_generated_class {let class=dmb.class(id).map_err(|error|error.to_string())?;let parent=class.parent_class_id();if parent!=0xffff&&parent!=id as u32 {children.entry(parent).or_default().push(id);}}self.builtin_children=Some(children);}
+        Ok(self.builtin_children.as_ref().unwrap())
     }
+
 }
 
 /// Recognize the setting by tokens rather than formatting around its assignment.
@@ -329,7 +320,7 @@ fn apply_mouse_proc_flags(
     dmb: &mut impl AssemblyImage,
     pending: &[PendingProc<'_>],
     plans: &[canonical::InvocationPlan],
-) {
+) -> Result<(),String> {
     let mut own_bits = HashMap::<u32, u64>::new();
     for (proc, plan) in pending.iter().zip(plans) {
         let Some(owner) = proc.owner else { continue; };
@@ -345,21 +336,22 @@ fn apply_mouse_proc_flags(
     }
     // Memoize inherited flags so a deep type tree is traversed once.
     let mut inherited = HashMap::<u32, u64>::new();
-    for id in 0..dmb.classes().len() {
+    for id in 0..dmb.class_count() {
         let mut ancestor = id as u32;
         let mut chain = Vec::new();
         let mut bits = 0;
         while ancestor != 0xffff {
             if let Some(&cached) = inherited.get(&ancestor) { bits = cached; break; }
             chain.push(ancestor);
-            ancestor = dmb.classes()[ancestor as usize].parent_class_id();
+            ancestor = dmb.class(ancestor as usize).map_err(|error|error.to_string())?.parent_class_id();
         }
         for ancestor in chain.into_iter().rev() {
             bits |= own_bits.get(&ancestor).copied().unwrap_or(0);
             inherited.insert(ancestor, bits);
         }
-        dmb.classes_mut()[id].flags |= inherited[&(id as u32)];
+        dmb.class_mut(id).map_err(|error|error.to_string())?.flags |= inherited[&(id as u32)];
     }
+    Ok(())
 }
 
 fn collect_type_items<'a>(items: &'a [Item], output: &mut Vec<&'a Item>) {
@@ -965,7 +957,9 @@ pub fn compile_preprocessed_project_with_resource_catalog_physical(
             .ok_or_else(|| format!("selected skin not attached: {name}"))? as u32;
         dmb.world_mut().hub_channel_skin[2]=skin_id;
     }
+    let maps_started=std::time::Instant::now();
     crate::maps::emit_maps_with_catalog_cached(&mut dmb, maps, resources, &mut frontend.canonical.maps)?;
+    if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical wrapper maps: seconds={:.3}",maps_started.elapsed().as_secs_f64());}
     // Capture finalized rows after helper/constants/map finalization. The optional
     // directory never authorizes semantic reuse; exact relocated row bytes gate it.
     let physical_capture_started=std::time::Instant::now();
@@ -975,7 +969,9 @@ pub fn compile_preprocessed_project_with_resource_catalog_physical(
         if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row capture failed: {error}");}
     }
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row directory: reused={} capture_seconds={:.3} resident_bytes={}",physical_rows_reused,physical_capture_started.elapsed().as_secs_f64(),frontend.canonical.physical_rows.resident_bytes());}
+    let finish_started=std::time::Instant::now();
     let dmb=dmb.finish(&mut frontend.canonical.output_validation).map_err(|error|error.to_string())?;
+    if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical wrapper finish: seconds={:.3}",finish_started.elapsed().as_secs_f64());}
     Ok(PhysicalCompiledProject { dmb, emitted, rsc_bytes, resource_fingerprint: resources.fingerprint,
         resource_catalog: resources.clone(), map_fingerprint: maps.fingerprint,
         lowering_cache_stats: lowering_cache.stats(), artifact_reuse: frontend.canonical.emission_stats })
@@ -1421,7 +1417,7 @@ pub fn replace_existing_procs(
         return Err(format!("syntax diagnostics: {:?}", ast.diagnostics));
     }
     let mut dmb = Dmb::from_bytes(template).map_err(|error| error.to_string())?;
-    let mut strings = StringIndex::new(&dmb);
+    let mut strings = StringIndex::new(&dmb)?;
     let mut emitted = Vec::new();
     for item in &ast.items {
         if item.kind != ItemKind::Proc {
@@ -2161,9 +2157,9 @@ fn static_symbol(prefix: &str, owner: &str, name: &str) -> String {
     format!("{prefix}{}", crate::lower_cache::shared_binding_fingerprint(&(owner, name)))
 }
 
-fn class_static_symbol(dmb: &impl AssemblyImage, class: u32, name: &str) -> String {
-    let owner = dmb.string(dmb.classes()[class as usize].path_string_id()).unwrap_or_default();
-    static_symbol("__dm_class_static_", &String::from_utf8_lossy(owner), name)
+fn class_static_symbol(dmb: &impl AssemblyImage, class: u32, name: &str) -> Result<String,String> {
+    let owner = dmb.string(dmb.class(class as usize).map_err(|error|error.to_string())?.path_string_id()).unwrap_or_default();
+    Ok(static_symbol("__dm_class_static_", &String::from_utf8_lossy(owner), name))
 }
 
 /// Typed global/static members belong to global storage, even for a null receiver.
@@ -3629,22 +3625,14 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
         (base.strings.decode()?,base.proc_paths,base.class_paths,base.metadata,pending,base.dynamic,base.globals,base.global_types,base.field_types)
     } else {
-    let mut strings = StringIndex::new(&dmb);
+    let mut strings = StringIndex::new(&dmb)?;
     dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name);
     let proc_paths:HashSet<Vec<u8>>=(0..dmb.proc_count()).map(|index|dmb.proc(index)).collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())?.iter().filter_map(|proc|dmb.string(proc.strings[0]).map(|bytes|bytes.to_vec())).collect();
-    let mut class_paths: HashMap<String, u32> = dmb
-        .classes()
-        .iter()
-        .enumerate()
-        .filter_map(|(id, class)| {
-            dmb.string(class.path_string_id())
-                .map(|bytes| (String::from_utf8_lossy(bytes).into_owned(), id as u32))
-        })
-        .collect();
+    let mut class_paths=HashMap::<String,u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string(class.path_string_id()){class_paths.insert(String::from_utf8_lossy(path).into_owned(),id as u32);}}
     let mut type_items:Vec<_>=declaration_types.iter().map(|item|item.item).collect();
     let source_types=type_items.clone();
     let mut type_metadata = TypeMetadataState {
-        first_generated_class: dmb.classes().len(),
+        first_generated_class: dmb.class_count(),
         emitted: HashSet::new(),
         authored_names: HashSet::new(),
         authored_texts: HashSet::new(),
@@ -3684,7 +3672,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let parent = *class_paths
                         .get(value.trim())
                         .ok_or_else(|| format!("unresolved parent type {}", value.trim()))?;
-                    dmb.classes_mut()[class as usize].initial_ids[1] = parent;
+                    dmb.class_mut(class as usize).map_err(|error|error.to_string())?.initial_ids[1] = parent;
                 }
                 if key.trim() == "text" {
                     type_metadata.authored_texts.insert(class);
@@ -3710,7 +3698,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 return Err(format!("cyclic type ancestry: {}", item.header));
             }
             chain.push(class);
-            class = dmb.classes()[class as usize].parent_class_id();
+            class = dmb.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
         }
         for class in chain.into_iter().rev() { depth += 1; depth_by_class.insert(class, depth); }
         depths.insert(item.header.trim().to_owned(), depth_by_class[&class_paths[item.header.trim()]]);
@@ -3981,7 +3969,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         trace("initializer audit complete; no procedure lowering or output");
         return Ok((dmb, Vec::new(), Vec::new()));
     }
-    for class_id in 0..dmb.classes().len() as u32 {
+    for class_id in 0..dmb.class_count() as u32 {
         if class_inherits(&dmb, class_id, b"/mob") {
             ensure_mob_record(&mut dmb, class_id)?;
         }
@@ -4114,9 +4102,21 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let invocation_preparation_started=std::time::Instant::now();
     let invocation_total = pending.len();
     let authored_pending=&pending;
+    let mut invocation_groups=Vec::new();
+    let mut semantic_group_start=0usize;let mut semantic_group_end=0usize;let mut semantic_group_key=String::new();
+    let mut semantic_group_templates:Option<Vec<Arc<canonical::InvocationTemplate>>>=None;
     for (invocation_ordinal,pending) in authored_pending.iter().enumerate() {
-                    if invocation_ordinal%1024==0 {
-                        let window_end=invocation_ordinal.saturating_add(1024).min(invocation_total);
+                    if invocation_ordinal==semantic_group_end {
+                        if invocation_ordinal!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end]);invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
+                        semantic_group_start=invocation_ordinal;semantic_group_end=invocation_ordinal;
+                        while semantic_group_end<invocation_total&&semantic_group_end-semantic_group_start<128&&authored_pending[semantic_group_end].source_offset==pending.source_offset {semantic_group_end+=1;}
+                        semantic_group_key=canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[semantic_group_start..semantic_group_end]);
+                        semantic_group_templates=session.invocation_queries.group(&semantic_group_key,&mut metadata_context)
+                            .filter(|templates|templates.len()==semantic_group_end-semantic_group_start);
+                        if semantic_group_templates.is_none(){metadata_context.begin_group();}
+                    }
+                    if invocation_ordinal==semantic_group_start&&semantic_group_templates.is_none() {
+                        let window_end=semantic_group_end;
                         let hydration_started=std::time::Instant::now();
                         let window=&authored_pending[invocation_ordinal..window_end];
                         let keys:Vec<_>=window.iter().map(|procedure|metadata_context.descriptor(procedure.item).1.clone()).collect();
@@ -4144,8 +4144,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     generated_proc_paths.insert(path.clone());
                     let name=path.rsplit('/').next().unwrap_or("");
-                    let (base_metadata,inherited_identity)=session.invocation_queries.base(&mut metadata_context,pending.owner.map(|_|pending.owner_path.as_str()),name,pending.verb)?;
-                    if let Some(template)=session.invocation_queries.candidate(&declaration_identity,&inherited_identity) {
+                    let grouped_template=semantic_group_templates.as_ref().map(|templates|Arc::clone(&templates[invocation_ordinal-semantic_group_start]));
+                    let (base_metadata,inherited_identity)=if let Some(template)=&grouped_template {
+                        (template.metadata.as_ref().clone(),template.inherited_identity.clone())
+                    }else{session.invocation_queries.base(&mut metadata_context,pending.owner.map(|_|pending.owner_path.as_str()),name,pending.verb)?};
+                    if let Some(template)=grouped_template.clone().or_else(||session.invocation_queries.candidate(&declaration_identity,&inherited_identity)) {
                         if template.statics.is_empty() {
                             metadata_context.publish(&pending.owner_path,name,pending.verb,&template.metadata);
                             invocation_plans.push(canonical::InvocationPlan {template,static_ids:HashMap::new()});
@@ -4154,7 +4157,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     // Authored syntax survives inherited metadata changes. Its
                     // allocation-free parameter/static/frame fragments are shared.
-                    let syntax=if let Some(template)=session.invocation_queries.authored_candidate(&declaration_identity) {
+                    let syntax=if let Some(template)=grouped_template {
+                        Arc::new(canonical::InvocationSyntax {path:path.clone(),params:template.params.clone(),metadata:template.metadata.as_ref().clone(),statics:template.statics.clone(),frame:Some((Arc::clone(&template.bindings),template.frame_digest.clone())),key:crate::lower_cache::shared_binding_fingerprint(&(&declaration_identity,&inherited_identity))})
+                    }else if let Some(template)=session.invocation_queries.authored_candidate(&declaration_identity) {
                         let declarations=canonical::invocation_declaration_projection(&item.children);
                         Arc::new(canonical::InvocationSyntax {path:path.clone(),params:template.params.clone(),
                             metadata:proc_metadata_from_base(&declarations,base_metadata)?.0,
@@ -4362,12 +4367,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         session.invocation_queries.remember(Arc::clone(&template));
         invocation_plans.push(canonical::InvocationPlan {template,static_ids});
     }
+    if semantic_group_end!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end]);invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE parameter queries: hits={} derived={} restored={} errors={} batches={} parse_seconds={:.3}",c.parameter_hits,c.parameter_derived,c.parameter_restored,c.parameter_errors,c.parameter_batches,c.parameter_parse_seconds);}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE invocation queries: signature_hits={} signature_misses={} syntax_hits={} syntax_misses={} frame_hits={} frame_misses={} point_reads={} batch_records={}",c.signature_hits,c.signature_misses,c.syntax_hits,c.syntax_misses,c.frame_hits,c.frame_misses,c.point_reads,c.batch_records);}
         trace(&format!("invocation templates: reused={} derived={} metadata_restored={} metadata_reused={} metadata_derived={} metadata_projected={} persistence_batches={} persistence_seconds={:.3} resident_bytes={}",session.invocation_queries.hits,session.invocation_queries.misses,session.invocation_queries.metadata_restored,session.invocation_queries.metadata_reused,session.invocation_queries.metadata_derived,session.invocation_queries.metadata_projected,session.invocation_queries.persistence_batches,session.invocation_queries.persistence_seconds,session.invocation_queries.resident_bytes()));
         drop(metadata_context);
         trace("invocation plans complete; wire metadata start");
-        apply_mouse_proc_flags(&mut dmb, &pending, &invocation_plans);
+        apply_mouse_proc_flags(&mut dmb, &pending, &invocation_plans)?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             let now=semantic_declarations::stats();
             eprintln!("DM_BUILD_TRACE declaration allocation {:.3}s, symbolic expressions {}, scoped default hits {}, misses {}",declaration_preparation_started.elapsed().as_secs_f64(),now.0-semantic_stats_before.0,now.1-semantic_stats_before.1,now.2-semantic_stats_before.2);
@@ -4391,7 +4397,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             pending: pending.iter().map(|proc| canonical::OwnedPendingProc {
                 owner: proc.owner, owner_path: proc.owner_path.clone(), verb: proc.verb,
             }).collect(), dynamic: pending_dynamic, initializers:initializer_recipes,modified_initializers:modified_initializer_recipes,initializer_globals, global_proc_ids,
-            shared: Arc::clone(&shared_bindings), invocations: invocation_plans,
+            shared: Arc::clone(&shared_bindings), invocations: invocation_plans,invocation_groups,
         });
         trace("frozen composition complete; snapshot publication start");
         if reusable { session.store(skeleton_key.clone(), frozen, lowering_cache.cache_root()) }
@@ -4466,24 +4472,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         .is_some_and(|inputs| inputs.has_revision(&skeleton_key));
     // A body edit preserves every declaration witness and authored key. Avoid
     // building a resolver index and helper inventory that no query will read.
-    let invocation_indices: HashMap<_, _> = if context_reused || (declarations_current && !context_pending && !session.graph.has_pending_validation()) { HashMap::new() } else {
+    let invocation_indices: HashMap<_, _> = if context_reused { HashMap::new() } else {
         procedure_keys.iter().cloned().enumerate().map(|(index, key)| (key, index)).collect()
     };
-    if reusable && !context_reused && (!declarations_current || context_pending) {
-        trace("procedure header preparation start");
-        let mut graph_keys = procedure_keys.clone();
-        for (index, plan) in invocations.summaries().iter().enumerate() {
-            for parameter in &plan.argument_sources {
-                {
-                    graph_keys.push(crate::ProcKey { path: format!("@argument|{}|{parameter}", procedure_keys[index].path),
-                        occurrence: procedure_keys[index].occurrence });
-                }
-            }
-        }
-        graph_keys.extend(state.initializers.iter().chain(&state.modified_initializers).map(|recipe|recipe.key.clone()));
-        let _ = session.graph.prepare_keys(&graph_keys);
-        trace("procedure header preparation complete");
-    }
     let mut fact_frames = OwnerBindingCache::with_queries(4 * 1024 * 1024, 64, Arc::clone(&session.owner_frames));
     let mut resolved_frame: Option<(crate::ProcKey, LowerBindings)> = None;
     let shared_fact_frame = LowerBindings {
@@ -4535,8 +4526,28 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
         resolved_frame.as_ref().unwrap().1.binding_fact(fact)
     };
+    let context_delta_reused=if reusable&&!context_reused {binding_context.as_ref().is_some_and(|proof|session.graph.admit_context_delta(proof,&procedure_keys,&mut resolve_fact).unwrap_or(false))}else{false};
+    if !context_delta_reused {
+    if reusable && !context_reused && (!declarations_current || context_pending) {
+        trace("procedure header preparation start");
+        let mut graph_keys = procedure_keys.clone();
+        for (index, plan) in invocations.summaries().iter().enumerate() {
+            for parameter in &plan.argument_sources {
+                {
+                    graph_keys.push(crate::ProcKey { path: format!("@argument|{}|{parameter}", procedure_keys[index].path),
+                        occurrence: procedure_keys[index].occurrence });
+                }
+            }
+        }
+        graph_keys.extend(state.initializers.iter().chain(&state.modified_initializers).map(|recipe|recipe.key.clone()));
+        let _ = session.graph.prepare_keys(&graph_keys);
+        trace("procedure header preparation complete");
+    }
+    }
     trace("procedure fact refresh start");
-    if context_reused {
+    if context_delta_reused {
+        session.graph.refresh_facts(&skeleton_key,&mut resolve_fact);
+    }else if context_reused {
         // The complete current resolver namespace is identical to the sealed
         // one. Descriptor comparison still runs independently for every probe.
     } else if let Some(changed) = &changed_facts {
@@ -5393,11 +5404,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
         }
     }
-    let value_lists: HashSet<u32> = dmb.classes()
-        .iter()
-        .flat_map(|class| [class.lists_and_procs[3], class.overrides])
-        .filter(|id| *id != 0xffff)
-        .collect();
+    let mut value_lists=HashSet::<u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;value_lists.extend([class.lists_and_procs[3],class.overrides].into_iter().filter(|id|*id!=0xffff));}
     for id in value_lists {
         let values = dmb.list_mut(id).map_err(|error|error.to_string())?;
         let mut cursor = 0;
@@ -5457,15 +5464,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
 }
 
 fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),String> {
-    for class_id in 0..dmb.classes().len() {
+    for class_id in 0..dmb.class_count() {
         let Some(owner) = dmb
-            .string(dmb.classes()[class_id].path_string_id())
+            .string(dmb.class(class_id).map_err(|error|error.to_string())?.path_string_id())
             .map(|path| String::from_utf8_lossy(path).into_owned())
         else {
             continue;
         };
         for slot in [0, 1] {
-            let list_id = dmb.classes()[class_id].lists_and_procs[slot];
+            let list_id = dmb.class(class_id).map_err(|error|error.to_string())?.lists_and_procs[slot];
             if list_id == 0xffff {
                 continue;
             }
@@ -5802,8 +5809,8 @@ fn encode_world_view(value: &str) -> Result<u16, String> {
 }
 
 fn class_inherits<I:AssemblyImage>(dmb: &I, mut class: u32, path: &[u8]) -> bool {
-    for _ in 0..dmb.classes().len() {
-        let Some(record) = dmb.classes().get(class as usize) else {
+    for _ in 0..dmb.class_count() {
+        let Ok(record) = dmb.class(class as usize) else {
             return false;
         };
         if dmb.string(record.path_string_id()) == Some(path) {
@@ -5818,7 +5825,7 @@ fn ensure_mob_record(dmb: &mut impl AssemblyImage, class: u32) -> Result<usize, 
     if let Some(index) = dmb.mobs().iter().position(|m| m.class == class) {
         return Ok(index);
     }
-    let parent = dmb.classes()[class as usize].parent_class_id();
+    let parent = dmb.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
     let mut record = if class_inherits(dmb, parent, b"/mob") {
         let index = ensure_mob_record(dmb, parent)?;
         dmb.mobs()[index].clone()
@@ -5855,7 +5862,7 @@ fn ensure_class(
         parent_path
     };
     let parent = ensure_class(parent_path, dmb, strings, classes)?;
-    let mut class = dmb.classes()[parent as usize].clone();
+    let mut class = dmb.class(parent as usize).map_err(|error|error.to_string())?.clone();
     class.initial_ids[0] = strings.intern(dmb, path);
     class.initial_ids[1] = parent;
     let leaf = path.rsplit('/').next().unwrap();
@@ -5864,9 +5871,9 @@ fn ensure_class(
     class.text = strings.intern(dmb, &display.chars().take(1).collect::<String>());
     class.lists_and_procs = [0xffff; 6];
     class.overrides = 0xffff;
-    reserve_assembly_class_sentinel(dmb);
-    let id = dmb.classes().len() as u32;
-    dmb.classes_mut().push(class);
+    reserve_assembly_class_sentinel(dmb)?;
+    let id = dmb.class_count() as u32;
+    dmb.append_class(class).map_err(|error|error.to_string())?;
     classes.insert(path.into(), id);
     strings.invalidate_range_tracking();
     strings.3.insert(path.into(), id);
@@ -5908,7 +5915,7 @@ fn ensure_class(
             defaults.extend([variable, 0]);
         }
         let declarations=dmb.append_list(defaults.into()).map_err(|error|error.to_string())?;
-        dmb.classes_mut()[id as usize].lists_and_procs[4] = declarations;
+        dmb.class_mut(id as usize).map_err(|error|error.to_string())?.lists_and_procs[4] = declarations;
     }
     Ok(id)
 }
@@ -5932,9 +5939,9 @@ fn order_type_initializers<'a>(
     let mut dependencies: HashMap<&str, Vec<String>> = HashMap::new();
     for &path in &order {
         let mut deps = Vec::new();
-        let parent = dmb.classes()[classes[path] as usize].parent_class_id();
+        let parent = dmb.class(classes[path] as usize).map_err(|error|error.to_string())?.parent_class_id();
         if parent != 0xffff {
-            if let Some(parent) = dmb.string(dmb.classes()[parent as usize].path_string_id()) {
+            if let Some(parent) = dmb.string(dmb.class(parent as usize).map_err(|error|error.to_string())?.path_string_id()) {
                 let parent = String::from_utf8_lossy(parent).into_owned();
                 if parent != path && groups.contains_key(parent.as_str()) {
                     deps.push(parent);
@@ -6007,7 +6014,7 @@ fn refresh_remaining_implicit_class_headers(
     dmb: &mut impl AssemblyImage,
     metadata: &mut TypeMetadataState,
 ) -> Result<(), String> {
-    for class in metadata.first_generated_class as u32..dmb.classes().len() as u32 {
+    for class in metadata.first_generated_class as u32..dmb.class_count() as u32 {
         let mut chain = Vec::new();
         let mut current = class;
         while current != 0xffff
@@ -6018,12 +6025,12 @@ fn refresh_remaining_implicit_class_headers(
                 return Err("cyclic implicit class ancestry".to_owned());
             }
             chain.push(current);
-            current = dmb.classes()[current as usize].parent_class_id();
+            current = dmb.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();
         }
         for class in chain.into_iter().rev() {
-            let parent = dmb.classes()[class as usize].parent_class_id();
+            let parent = dmb.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
             let path = String::from_utf8_lossy(
-                dmb.string(dmb.classes()[class as usize].path_string_id())
+                dmb.string(dmb.class(class as usize).map_err(|error|error.to_string())?.path_string_id())
                     .ok_or("implicit class has no path")?,
             )
             .into_owned();
@@ -6043,8 +6050,8 @@ fn refresh_inherited_class_header(
     if (class_id as usize) < metadata.first_generated_class || !metadata.emitted.insert(class_id) {
         return Ok(());
     }
-    let original = dmb.classes()[class_id as usize].clone();
-    let mut inherited = dmb.classes()[parent as usize].clone();
+    let original = dmb.class(class_id as usize).map_err(|error|error.to_string())?.clone();
+    let mut inherited = dmb.class(parent as usize).map_err(|error|error.to_string())?.clone();
     inherited.initial_ids[0] = original.initial_ids[0];
     inherited.initial_ids[1] = parent;
     inherited.lists_and_procs = [0xffff; 6];
@@ -6063,7 +6070,7 @@ fn refresh_inherited_class_header(
         inherited.initial_ids[2] = original.initial_ids[2];
         inherited.text = original.text;
     }
-    dmb.classes_mut()[class_id as usize] = inherited;
+    *dmb.class_mut(class_id as usize).map_err(|error|error.to_string())? = inherited;
     if class_inherits(dmb, class_id, b"/mob") {
         let parent_index = ensure_mob_record(dmb, parent)?;
         let mut record = dmb.mobs()[parent_index].clone();
@@ -6089,12 +6096,12 @@ fn propagate_builtin_parent_defaults(
         if !visited.insert(parent) {
             continue;
         }
-        let new_parent = dmb.classes()[parent as usize].clone();
+        let new_parent = dmb.class(parent as usize).map_err(|error|error.to_string())?.clone();
         // Ascending native row order preserves the original source-independent
         // traversal and its LIFO propagation order without rescanning every row.
         for &id in children_by_parent.get(&parent).into_iter().flatten() {
-            let original = dmb.classes()[id].clone();
-            let child = &mut dmb.classes_mut()[id];
+            let original = dmb.class(id).map_err(|error|error.to_string())?.clone();
+            let child = dmb.class_mut(id).map_err(|error|error.to_string())?;
             macro_rules! inherit { ($($field:ident),*) => { $(if original.$field == old_parent.$field { child.$field = new_parent.$field.clone(); })* }; }
             inherit!(
                 direction,
@@ -6145,11 +6152,11 @@ fn propagate_builtin_parent_defaults(
                 .unwrap_or_default();
             // Decode the previous parent list independently of its replaced class header.
 
-            dmb.classes_mut()[parent as usize] = old_parent.clone();
+            *dmb.class_mut(parent as usize).map_err(|error|error.to_string())? = old_parent.clone();
             let previous_overrides = dmb
                 .class_builtin_overrides(parent as usize).map_err(|error|error.to_string())?
                 .unwrap_or_default();
-            dmb.classes_mut()[parent as usize] = new_parent.clone();
+            *dmb.class_mut(parent as usize).map_err(|error|error.to_string())? = new_parent.clone();
             let own = dmb.class_builtin_overrides(id).map_err(|error|error.to_string())?.unwrap_or_default();
             let mut merged = old_overrides;
             for entry in own {
@@ -6167,7 +6174,7 @@ fn propagate_builtin_parent_defaults(
                     words.push(entry.name_string_id);
                     words.extend(entry.value.encode());
                 }
-                let list=dmb.append_list(words.into()).map_err(|error|error.to_string())?;dmb.classes_mut()[id].overrides=list;
+                let list=dmb.append_list(words.into()).map_err(|error|error.to_string())?;dmb.class_mut(id).map_err(|error|error.to_string())?.overrides=list;
             }
             queue.push((id as u32, original));
         }
@@ -6209,7 +6216,7 @@ fn emit_type<'a>(
     let class_id = if let Some(&id) = classes.get(path) {
         id
     } else {
-        let mut class = dmb.classes()[parent as usize].clone();
+        let mut class = dmb.class(parent as usize).map_err(|error|error.to_string())?.clone();
         class.initial_ids[0] = strings.intern(dmb, path);
         class.initial_ids[1] = parent;
         let leaf = path.rsplit('/').next().unwrap();
@@ -6218,16 +6225,17 @@ fn emit_type<'a>(
         class.text = strings.intern(dmb, &display.chars().take(1).collect::<String>());
         class.lists_and_procs = [0xffff; 6];
         class.overrides = 0xffff;
-        reserve_assembly_class_sentinel(dmb);
-        let id = dmb.classes().len() as u32;
-        dmb.classes_mut().push(class);
+        reserve_assembly_class_sentinel(dmb)?;
+        let id = dmb.class_count() as u32;
+        dmb.append_class(class).map_err(|error|error.to_string())?;
         classes.insert(path.into(), id);
         strings.invalidate_range_tracking();
     strings.3.insert(path.into(), id);
         id
     };
     let previous_builtin_header = ((class_id as usize) < metadata.first_generated_class)
-        .then(|| dmb.classes()[class_id as usize].clone());
+        .then(|| dmb.class(class_id as usize))
+        .transpose().map_err(|error|error.to_string())?;
     let mut implicit_ancestors = Vec::new();
     let mut ancestor = parent;
     let mut visited = HashSet::new();
@@ -6239,12 +6247,12 @@ fn emit_type<'a>(
             return Err(format!("cyclic implicit class ancestry: {path}"));
         }
         implicit_ancestors.push(ancestor);
-        ancestor = dmb.classes()[ancestor as usize].parent_class_id();
+        ancestor = dmb.class(ancestor as usize).map_err(|error|error.to_string())?.parent_class_id();
     }
     for ancestor in implicit_ancestors.into_iter().rev() {
-        let parent = dmb.classes()[ancestor as usize].parent_class_id();
+        let parent = dmb.class(ancestor as usize).map_err(|error|error.to_string())?.parent_class_id();
         let path = String::from_utf8_lossy(
-            dmb.string(dmb.classes()[ancestor as usize].path_string_id())
+            dmb.string(dmb.class(ancestor as usize).map_err(|error|error.to_string())?.path_string_id())
                 .unwrap(),
         )
         .into_owned();
@@ -6252,7 +6260,7 @@ fn emit_type<'a>(
     }
     refresh_inherited_class_header(class_id, parent, path, dmb, metadata)?;
     if explicit_parent.is_some() {
-        dmb.classes_mut()[class_id as usize].initial_ids[1] = parent;
+        dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.initial_ids[1] = parent;
     }
     let is_const = |child: &Item| {
         child.kind == ItemKind::Var && child.header.split('=').next()
@@ -6377,11 +6385,11 @@ fn emit_type<'a>(
         let mut visited = HashSet::new();
         while ancestor != 0xffff && visited.insert(ancestor) {
             explicit_text |= metadata.authored_texts.contains(&ancestor);
-            ancestor = dmb.classes()[ancestor as usize].parent_class_id();
+            ancestor = dmb.class(ancestor as usize).map_err(|error|error.to_string())?.parent_class_id();
         }
         if !explicit_text {
             let name = dmb
-                .string(dmb.classes()[class_id as usize].initial_ids[2])
+                .string(dmb.class(class_id as usize).map_err(|error|error.to_string())?.initial_ids[2])
                 .unwrap_or_default();
             let mut start = 0;
             while name.get(start) == Some(&0xff) && start + 1 < name.len() {
@@ -6392,7 +6400,8 @@ fn emit_type<'a>(
                 .next()
                 .map(|c| c.to_string())
                 .unwrap_or_default();
-            dmb.classes_mut()[class_id as usize].text = strings.intern(dmb, &first);
+            let text = strings.intern(dmb, &first);
+            dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.text = text;
         }
     }
     if let Some(previous) = previous_builtin_header {
@@ -6401,7 +6410,7 @@ fn emit_type<'a>(
             .iter()
             .filter_map(|child| child.header.split_once('=').map(|(name, _)| name.trim()))
             .collect::<HashSet<_>>();
-        let children = metadata.builtin_children(dmb);
+        let children = metadata.builtin_children(dmb)?;
         propagate_builtin_parent_defaults(
             dmb,
             class_id,
@@ -6418,7 +6427,7 @@ fn emit_class_default(item:&Item,class_id:u32,dmb:&mut impl AssemblyImage,string
         return emit_class_default_uncached(item,class_id,dmb,strings,resources);
     }
     if declaration_operations::replay(&item.header,class_id,dmb,strings,resources,None,&mut Vec::new())? {return Ok(());}
-    let snapshot=declaration_operations::begin(&item.header,class_id,dmb,resources);
+    let snapshot=declaration_operations::begin(&item.header,class_id,dmb,resources)?;
     strings.begin_trace();
     let result=emit_class_default_uncached(item,class_id,dmb,strings,resources);
     let operations=strings.end_trace();
@@ -6446,7 +6455,7 @@ fn emit_class_default_uncached(
     };
     let value = folded.as_deref().unwrap_or(raw_value);
     if key == "byond_version"
-        && dmb.string(dmb.classes()[class_id as usize].path_string_id())
+        && dmb.string(dmb.class(class_id as usize).map_err(|error|error.to_string())?.path_string_id())
             == Some(b"/savefile".as_slice())
     {
         let number = value
@@ -6471,7 +6480,7 @@ fn emit_class_default_uncached(
         let number = value
             .parse::<f32>()
             .map_err(|_| format!("invalid area luminosity: {raw_value}"))?;
-        dmb.classes_mut()[class_id as usize]
+        dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?
             .set_luminosity(number as u8)
             .map_err(|error| error.to_string())?;
         append_builtin_override(dmb, strings, class_id, key, 42, number.to_bits())?;
@@ -6498,10 +6507,10 @@ fn emit_class_default_uncached(
             } else {
                 encode_tagged_constant(kind, data)
             };
-            let list_id = dmb.classes()[class_id as usize].lists_and_procs[3];
+            let list_id = dmb.class(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[3];
             let list_id = if list_id == 0xffff {
                 let id = dmb.append_list((Vec::new()).into()).map_err(|error|error.to_string())?;
-                dmb.classes_mut()[class_id as usize].lists_and_procs[3] = id;
+                dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[3] = id;
                 id
             } else {
                 list_id
@@ -6510,7 +6519,7 @@ fn emit_class_default_uncached(
             dmb.list_mut(list_id).map_err(|error|error.to_string())?.extend(encoded);
             return Ok(());
         }
-        let parent = dmb.classes()[id as usize].parent_class_id();
+        let parent = dmb.class(id as usize).map_err(|error|error.to_string())?.parent_class_id();
         ancestor = (parent != 0xffff).then_some(parent);
     }
     if class_inherits(dmb, class_id, b"/client")
@@ -6639,7 +6648,7 @@ fn emit_class_default_uncached(
         }
         return Ok(());
     }
-    let class = &mut dmb.classes_mut()[class_id as usize];
+    let class = dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?;
     let string_value = || value.strip_prefix('"').and_then(|v| v.strip_suffix('"'));
     match key {
         "name" | "desc" | "icon_state" | "maptext" | "text" | "suffix" => {
@@ -6654,7 +6663,7 @@ fn emit_class_default_uncached(
                     _ => return Err(format!("unsupported class default: {}", item.header)),
                 }
             };
-            let class = &mut dmb.classes_mut()[class_id as usize];
+            let class = dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?;
             match key {
                 "name" => class.initial_ids[2] = id,
                 "desc" => class.initial_ids[3] = id,
@@ -6770,10 +6779,10 @@ fn emit_class_default_uncached(
                 vec![42, bits >> 16, bits & 0xffff]
             };
             let name_id = strings.intern(dmb, key);
-            let list_id = dmb.classes()[class_id as usize].overrides;
+            let list_id = dmb.class(class_id as usize).map_err(|error|error.to_string())?.overrides;
             let list_id = if list_id == 0xffff {
                 let id = dmb.append_list((Vec::new()).into()).map_err(|error|error.to_string())?;
-                dmb.classes_mut()[class_id as usize].overrides = id;
+                dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.overrides = id;
                 id
             } else {
                 list_id
@@ -6798,10 +6807,10 @@ fn emit_class_default_uncached(
             } else {
                 encode_tagged_constant(kind, data)
             };
-            let list_id = dmb.classes()[class_id as usize].lists_and_procs[3];
+            let list_id = dmb.class(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[3];
             let list_id = if list_id == 0xffff {
                 let id = dmb.append_list((Vec::new()).into()).map_err(|error|error.to_string())?;
-                dmb.classes_mut()[class_id as usize].lists_and_procs[3] = id;
+                dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[3] = id;
                 id
             } else {
                 list_id
@@ -6834,9 +6843,10 @@ fn append_builtin_override(
     let name = strings.intern(dmb, key);
     let mut encoded = vec![name];
     encoded.extend(encode_tagged_constant(kind, data));
-    let list = dmb.classes()[class as usize].overrides;
+    let list = dmb.class(class as usize).map_err(|error|error.to_string())?.overrides;
     if list == 0xffff {
-        dmb.classes_mut()[class as usize].overrides = dmb.append_list((encoded).into()).map_err(|error|error.to_string())?;
+        let overrides = dmb.append_list(encoded.into()).map_err(|error|error.to_string())?;
+        dmb.class_mut(class as usize).map_err(|error|error.to_string())?.overrides = overrides;
     } else {
         dmb.list_mut(list).map_err(|error|error.to_string())?.extend(encoded);
     }
@@ -6846,7 +6856,7 @@ fn append_builtin_override(
 fn emit_class_var(item:&Item,class_id:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,pending_dynamic:&mut Vec<PendingDynamic>,blocked_constants:&HashSet<String>,metadata:&mut TypeMetadataState)->Result<(),String> {
     if !declaration_operations::eligible_variable(&item.header)||strings.6.is_some(){return emit_class_var_uncached(item,class_id,dmb,strings,resources,pending_dynamic,blocked_constants,metadata);}
     if declaration_operations::replay(&item.header,class_id,dmb,strings,resources,Some(&mut *metadata),pending_dynamic)?{return Ok(());}
-    let snapshot=declaration_operations::begin(&item.header,class_id,dmb,resources);strings.begin_trace();
+    let snapshot=declaration_operations::begin(&item.header,class_id,dmb,resources)?;strings.begin_trace();
     let result=emit_class_var_uncached(item,class_id,dmb,strings,resources,pending_dynamic,blocked_constants,metadata);
     let operations=strings.end_trace();if result.is_ok(){declaration_operations::record(&item.header,class_id,snapshot,dmb,operations,Some(&*metadata));}result
 }
@@ -6881,7 +6891,7 @@ fn emit_class_var_uncached(
     ) {
         Ok(value) => value,
         Err(_) if initial.is_some() && !is_const => {
-            let synthetic = class_static_symbol(dmb, class_id, name);
+            let synthetic = class_static_symbol(dmb, class_id, name)?;
             pending_dynamic.push(PendingDynamic {
                 owner: if is_static { None } else { Some(class_id) },
                 name: if is_static {
@@ -6916,7 +6926,7 @@ fn emit_class_var_uncached(
     if is_static || is_const {
         metadata
             .static_ids
-            .insert(class_static_symbol(dmb, class_id, name), variable_id);
+            .insert(class_static_symbol(dmb, class_id, name)?, variable_id);
         let footer = *dmb.variable_footer();
         if footer == 0xffff {
             *dmb.variable_footer_mut() = dmb.append_list((vec![variable_id, flags]).into()).map_err(|error|error.to_string())?;
@@ -6924,10 +6934,10 @@ fn emit_class_var_uncached(
             dmb.list_mut(footer).map_err(|error|error.to_string())?.extend([variable_id, flags]);
         }
     }
-    let existing = dmb.classes()[class_id as usize].lists_and_procs[4];
+    let existing = dmb.class(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[4];
     if existing == 0xffff {
         let list = dmb.append_list((vec![variable_id, flags]).into()).map_err(|error|error.to_string())?;
-        dmb.classes_mut()[class_id as usize].lists_and_procs[4] = list;
+        dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[4] = list;
     } else {
         dmb.list_mut(existing).map_err(|error|error.to_string())?.extend([variable_id, flags]);
     }
@@ -7074,7 +7084,7 @@ fn fold_constant_scoped<I:AssemblyImage>(
     blocked: &HashSet<String>,
     strings: &StringIndex,
 ) -> Option<const_eval::Constant> {
-    let owner_path = owner.and_then(|id|dmb.classes().get(id as usize))
+    let owner_path = owner.and_then(|id|dmb.class(id as usize).ok())
         .and_then(|class|dmb.string(class.path_string_id()))
         .and_then(|path|std::str::from_utf8(path).ok());
     if let Some(value) = semantic_declarations::evaluate(source, owner_path, blocked) { return value; }
@@ -7114,7 +7124,7 @@ fn fold_constant_scoped<I:AssemblyImage>(
                 {
                     return constant_from_variable(dmb, *variable, strings);
                 }
-                class = dmb.classes()[class as usize].parent_class_id();
+                class = dmb.class(class as usize).ok()?.parent_class_id();
             }
             return None;
         }
@@ -7135,7 +7145,7 @@ fn fold_constant_scoped<I:AssemblyImage>(
                     };
                 }
             }
-            let parent = dmb.classes()[id as usize].parent_class_id();
+            let parent = dmb.class(id as usize).ok()?.parent_class_id();
             class = (parent != 0xffff).then_some(parent);
         }
         strings
@@ -7193,7 +7203,7 @@ fn constant_from_value<I:AssemblyImage>(
             };
             Some(const_eval::Constant::TypePath(
                 String::from_utf8(
-                    dmb.string(dmb.classes().get(class as usize)?.path_string_id())?
+                    dmb.string(dmb.class(class as usize).ok()?.path_string_id())?
                         .to_vec(),
                 )
                 .ok()?,
@@ -7220,14 +7230,13 @@ fn qualify_static_expression(source: &str, mut scope: u32, dmb: &impl AssemblyIm
                 if flags & 1 != 0 {
                     let variable=dmb.variable(id as usize).map_err(|error|error.to_string())?;
                     if let Some(name) = dmb.string(variable.name) {
-                        aliases
-                            .entry(String::from_utf8_lossy(name).into_owned())
-                            .or_insert_with(|| class_static_symbol(dmb, scope, &String::from_utf8_lossy(name)));
+                        let key=String::from_utf8_lossy(name).into_owned();
+                        if !aliases.contains_key(&key) {let symbol=class_static_symbol(dmb,scope,&key)?;aliases.insert(key,symbol);}
                     }
                 }
             }
         }
-        scope = dmb.classes()[scope as usize].parent_class_id();
+        scope = dmb.class(scope as usize).map_err(|error|error.to_string())?.parent_class_id();
         if scope == 0xffff {
             break;
         }
@@ -7569,7 +7578,7 @@ impl StringIndex {
             if !self.0.contains_key(&value.data) {self.record_range_intern(&value.data,id);self.0.insert(value.data.clone(),id);}
         }Ok(())
     }
-    fn new(dmb: &impl AssemblyImage) -> Self {
+    fn new(dmb: &impl AssemblyImage) -> Result<Self,String> {
         let mut index = HashMap::with_capacity(dmb.strings().len());
         for (id, value) in dmb.strings().iter().enumerate() {
             if crate::native_reserved_string_id(id as u32) {
@@ -7577,8 +7586,8 @@ impl StringIndex {
             }
             index.entry(value.data.clone()).or_insert(id as u32);
         }
-        let mut classes = HashMap::with_capacity(dmb.classes().len());
-        for (id, class) in dmb.classes().iter().enumerate() {
+        let mut classes = HashMap::with_capacity(dmb.class_count());
+        for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;
             if let Some(path) = dmb.string(class.path_string_id()) {
                 classes
                     .entry(String::from_utf8_lossy(path).into_owned())
@@ -7589,7 +7598,7 @@ impl StringIndex {
             let variable = dmb.variable(id).ok()?;
             (variable.kind == 82 && dmb.string(variable.name) == Some(b"vars")).then_some(id as u32)
         });
-        Self(
+        Ok(Self(
             index,
             HashMap::new(),
             HashMap::new(),
@@ -7598,7 +7607,7 @@ impl StringIndex {
             builtin_vars,
             None,
             None,
-        )
+        ))
     }
 
     fn intern<I:AssemblyImage>(&mut self, dmb: &mut I, value: &str) -> u32 {
@@ -8340,7 +8349,7 @@ mod tests {
                 long_chunks: 0,
             });
         }
-        let mut strings = StringIndex::new(&image);
+        let mut strings = StringIndex::new(&image).unwrap();
         let text = strings.intern(&mut image, "high payload string");
         let field = strings.intern(&mut image, "high_field");
         let variable = image.variables.len() as u32;
@@ -8734,7 +8743,7 @@ mod tests {
     fn global_vars_binding_installs_native_builtin_when_missing() {
         let mut dmb =
             Dmb::from_bytes(include_bytes!("../../../fixtures/native_template.bin")).unwrap();
-        let mut strings = StringIndex::new(&dmb);
+        let mut strings = StringIndex::new(&dmb).unwrap();
         let name = strings.intern(&mut dmb, "vars");
         for variable in &mut dmb.variables {
             if variable.name == name && variable.kind == 82 {
@@ -8777,7 +8786,7 @@ mod tests {
     fn interned_long_strings_encode_length_chunks_and_round_trip() {
         let mut dmb =
             Dmb::from_bytes(include_bytes!("../../../fixtures/native_template.bin")).unwrap();
-        let mut strings = StringIndex::new(&dmb);
+        let mut strings = StringIndex::new(&dmb).unwrap();
         let text = "x".repeat(u16::MAX as usize * 2 + 17);
         let id = strings.intern(&mut dmb, &text);
         assert_eq!(dmb.strings[id as usize].long_chunks, 2);
@@ -8798,7 +8807,7 @@ mod tests {
                 long_chunks: 0,
             },
         );
-        let mut strings = StringIndex::new(&dmb);
+        let mut strings = StringIndex::new(&dmb).unwrap();
         assert_eq!(strings.intern(&mut dmb, "reserved crossing"), 0xfff2);
         dmb.strings.resize(
             0xffff,
@@ -12062,9 +12071,9 @@ mod tests {
     }
 }
 
-fn reserve_assembly_class_sentinel(dmb:&mut impl AssemblyImage) {
-    if dmb.classes().len() == 0xffff {
-        dmb.classes_mut().push(byond_dmb::dmb::Class {
+fn reserve_assembly_class_sentinel(dmb:&mut impl AssemblyImage)->Result<(),String> {
+    if dmb.class_count() == 0xffff {
+        dmb.append_class(byond_dmb::dmb::Class {
             initial_ids: [0xffff; 6],
             direction: 2,
             interface: 1,
@@ -12081,6 +12090,7 @@ fn reserve_assembly_class_sentinel(dmb:&mut impl AssemblyImage) {
             color_matrix_flag: 0,
             color_matrix: None,
             overrides: 0xffff,
-        });
+        }).map_err(|error|error.to_string())?;
     }
+    Ok(())
 }

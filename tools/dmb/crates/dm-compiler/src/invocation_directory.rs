@@ -23,29 +23,39 @@ struct Page {start:usize,len:usize,headers:String,plans:String}
 #[derive(Clone,Serialize,Deserialize)]
 struct Manifest {version:u32,count:usize,pages:Vec<Page>,summaries:Vec<InvocationSummary>}
 #[derive(Clone,Serialize,Deserialize)]
-pub(in crate::bootstrap) struct InvocationSummary {pub path:String,pub frame_digest:String,pub argument_sources:Vec<usize>}
-impl From<&InvocationPlan> for InvocationSummary {fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),frame_digest:plan.frame_digest.clone(),argument_sources:plan.params.iter().enumerate().filter_map(|(index,param)|param.source_expression.as_ref().map(|_|index)).collect()}}}
+pub(in crate::bootstrap) struct InvocationSummary {pub path:String,pub frame_digest:String,pub argument_sources:Vec<usize>,pub static_ids:HashMap<String,u32>}
+impl From<&InvocationPlan> for InvocationSummary {fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),frame_digest:plan.frame_digest.clone(),argument_sources:plan.params.iter().enumerate().filter_map(|(index,param)|param.source_expression.as_ref().map(|_|index)).collect(),static_ids:plan.static_ids.clone()}}}
 pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest,identity:String,headers:Mutex<Option<(usize,Vec<Arc<InvocationHeader>>,usize)>>}
 fn invalid(message:&str)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message)}
 fn encode<T:Serialize+?Sized>(value:&T)->std::io::Result<Vec<u8>> {rmp_serde::to_vec_named(value).map_err(std::io::Error::other)}
 fn digest(bytes:&[u8])->String {format!("{:x}",Sha256::digest(bytes))}
 impl InvocationDirectory {
-    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v2-{}",env!("DM_EMISSION_FINGERPRINT")))}
+    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v3-{}",env!("DM_EMISSION_FINGERPRINT")))}
     /// Publish projected and full outputs together before their manifest. Failed
     /// publication leaves unreachable immutable pages, never an incomplete view.
-    pub(in crate::bootstrap) fn publish(root:&Path,key:&str,plans:&[InvocationPlan])->std::io::Result<Self> {
+    pub(in crate::bootstrap) fn publish(root:&Path,key:&str,plans:&[InvocationPlan],groups:&[(usize,usize,String)])->std::io::Result<Self> {
         let records=Self::records(root)?;let mut pages=Vec::new();let mut pending=Vec::new();let mut pending_bytes=0;
-        for (ordinal,rows) in plans.chunks(ROWS).enumerate() {
-            let headers:Vec<_>=rows.iter().map(InvocationHeader::from).collect();
-            let header_bytes=encode(&headers)?;let plan_bytes=encode(rows)?;
+        let ranges:Vec<_>=if groups.is_empty(){(0..plans.len()).step_by(ROWS).map(|start|(start,(start+ROWS).min(plans.len()))).collect()}else{groups.iter().map(|(start,end,_)|(*start,*end)).collect()};
+        let mut cursor=0;for (start,end) in &ranges {if *start!=cursor||*end<=*start||*end-*start>ROWS||*end>plans.len(){return Err(invalid("invocation source group extent"));}cursor=*end;}if cursor!=plans.len(){return Err(invalid("invocation source groups incomplete"));}
+        for (start,end) in ranges {
+            let rows=&plans[start..end];
+            let identities:Vec<_>=rows.iter().map(|row|(&row.path,&row.declaration_identity,&row.inherited_identity,&row.frame_digest)).collect();
+            let recipe=crate::lower_cache::shared_binding_fingerprint(&("immutable-invocation-group-v3",identities));
+            if let Ok(mut known)=records.read_many(&[format!("group:{recipe}")],4096,4096,None) {
+                if let Some(bytes)=known.pop().flatten() {if let Ok(mut page)=rmp_serde::from_slice::<Page>(&bytes) {if page.len==rows.len()&&valid_name(&page.headers,"headers:")&&valid_name(&page.plans,"plans:") {page.start=start;pages.push(page);continue;}}}
+            }
+            let mut headers:Vec<_>=rows.iter().map(InvocationHeader::from).collect();for header in &mut headers {header.static_ids.clear();}
+            let templates:Vec<_>=rows.iter().map(|row|Arc::clone(&row.template)).collect();
+            let header_bytes=encode(&headers)?;let plan_bytes=encode(&templates)?;
             if header_bytes.len()>PAGE_BYTES||plan_bytes.len()>PAGE_BYTES {return Err(invalid("invocation page exceeds byte bound"));}
             let header_name=format!("headers:{}",digest(&header_bytes));let plan_name=format!("plans:{}",digest(&plan_bytes));
             if pending_bytes+header_bytes.len()+plan_bytes.len()>PAGE_BYTES&&!pending.is_empty() {publish_records(&records,&pending)?;pending.clear();pending_bytes=0;}
             pending_bytes+=header_bytes.len()+plan_bytes.len();pending.push((header_name.clone(),header_bytes));pending.push((plan_name.clone(),plan_bytes));
-            pages.push(Page {start:ordinal*ROWS,len:rows.len(),headers:header_name,plans:plan_name});
+            let page=Page {start,len:rows.len(),headers:header_name,plans:plan_name};
+            pending.push((format!("group:{recipe}"),encode(&page)?));pages.push(page);
         }
         if !pending.is_empty(){publish_records(&records,&pending)?;}
-        let manifest=Manifest {version:2,count:plans.len(),pages,summaries:plans.iter().map(InvocationSummary::from).collect()};
+        let manifest=Manifest {version:3,count:plans.len(),pages,summaries:plans.iter().map(InvocationSummary::from).collect()};
         let bytes=encode(&manifest)?;let identity=digest(&bytes);
         publish_records(&records,&[(format!("manifest:{identity}"),bytes)])?;
         let _=key;Ok(Self {records,manifest,identity,headers:Mutex::new(None)})
@@ -55,7 +65,7 @@ impl InvocationDirectory {
         let Some(bytes)=rows.pop().flatten()else{return Ok(None);};
         if digest(&bytes)!=key {return Err(invalid("invocation manifest checksum"));}
         let manifest:Manifest=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;
-        if manifest.version!=2||manifest.count>2_000_000||manifest.summaries.len()!=manifest.count {return Err(invalid("invocation manifest schema/count"));}
+        if manifest.version!=3||manifest.count>2_000_000||manifest.summaries.len()!=manifest.count {return Err(invalid("invocation manifest schema/count"));}
         let mut cursor=0;for page in &manifest.pages {if page.start!=cursor||page.len==0||page.len>ROWS||!valid_name(&page.headers,"headers:")||!valid_name(&page.plans,"plans:"){return Err(invalid("invocation manifest page"));}cursor+=page.len;}
         if cursor!=manifest.count {return Err(invalid("invocation manifest extent"));}
         Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None)}))
@@ -64,9 +74,9 @@ impl InvocationDirectory {
     pub(in crate::bootstrap) fn summaries(&self)->&[InvocationSummary] {&self.manifest.summaries}
     pub(in crate::bootstrap) fn header(&self,index:usize)->std::io::Result<Arc<InvocationHeader>> {
         if index>=self.len(){return Err(invalid("invocation header index"));}
-        let start=(index/ROWS)*ROWS;let mut cache=self.headers.lock().map_err(|_|invalid("invocation header cache poisoned"))?;
+        let page_index=self.manifest.pages.partition_point(|page|page.start<=index)-1;let start=self.manifest.pages[page_index].start;let mut cache=self.headers.lock().map_err(|_|invalid("invocation header cache poisoned"))?;
         if cache.as_ref().is_none_or(|(cached,_,_)|*cached!=start) {
-            let mut rows=self.header_range(start,(start+ROWS).min(self.len()))?;
+            let mut rows=self.header_range(start,start+self.manifest.pages[page_index].len)?;
             let mut metadata=HashMap::<Arc<ProcMetadata>,Arc<ProcMetadata>>::new();let mut overlays=HashMap::<Arc<InvocationOverlay>,Arc<InvocationOverlay>>::new();
             for row in &mut rows {row.metadata=Arc::clone(metadata.entry(Arc::clone(&row.metadata)).or_insert_with(||Arc::clone(&row.metadata)));row.bindings=Arc::clone(overlays.entry(Arc::clone(&row.bindings)).or_insert_with(||Arc::clone(&row.bindings)));}
             let charge=header_heap(&rows);
@@ -75,15 +85,15 @@ impl InvocationDirectory {
         Ok(Arc::clone(&cache.as_ref().unwrap().1[index-start]))
     }
     pub(in crate::bootstrap) fn len(&self)->usize {self.manifest.count}
-    pub(in crate::bootstrap) fn header_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationHeader>> {self.range(start,end,true)}
-    pub(in crate::bootstrap) fn plan_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationPlan>> {self.range(start,end,false)}
+    pub(in crate::bootstrap) fn header_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationHeader>> {let mut rows:Vec<InvocationHeader>=self.range(start,end,true)?;for (row,summary) in rows.iter_mut().zip(&self.manifest.summaries[start..end]) {if row.path!=summary.path||row.frame_digest!=summary.frame_digest {return Err(invalid("invocation header summary mismatch"));}row.static_ids=summary.static_ids.clone();}Ok(rows)}
+    pub(in crate::bootstrap) fn plan_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationPlan>> {let templates:Vec<Arc<InvocationTemplate>>=self.range(start,end,false)?;Ok(templates.into_iter().zip(&self.manifest.summaries[start..end]).map(|(template,summary)|InvocationPlan {template,static_ids:summary.static_ids.clone()}).collect())}
     pub(in crate::bootstrap) fn plan(&self,index:usize)->std::io::Result<InvocationPlan> {self.plan_range(index,index.checked_add(1).ok_or_else(||invalid("invocation index overflow"))?)?.pop().ok_or_else(||invalid("invocation plan missing"))}
     fn range<T:serde::de::DeserializeOwned+Clone>(&self,start:usize,end:usize,headers:bool)->std::io::Result<Vec<T>> {
         if start>end||end>self.len()||end-start>WINDOW {return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"invocation restore window"));}
         let mut result=Vec::with_capacity(end-start);
         // Consume one immutable page at a time: an oversized neighbor cannot
         // force whole-directory restoration or unbounded decoded retention.
-        for page in self.manifest.pages.iter().skip(start/ROWS).take_while(|page|page.start<end) {
+        for page in self.manifest.pages.iter().skip(self.manifest.pages.partition_point(|page|page.start+page.len<=start)).take_while(|page|page.start<end) {
             let name=if headers {&page.headers}else{&page.plans};
             let mut values=self.records.read_many(&[name.clone()],PAGE_BYTES,PAGE_BYTES,None)?;
             let bytes=values.pop().flatten().ok_or_else(||invalid("invocation immutable page missing"))?;
@@ -95,7 +105,7 @@ impl InvocationDirectory {
         }
         if result.len()!=end-start {return Err(invalid("invocation restore incomplete"));}Ok(result)
     }
-    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.plans.capacity()).sum::<usize>()+self.manifest.summaries.capacity()*std::mem::size_of::<InvocationSummary>()+self.manifest.summaries.iter().map(|row|row.path.capacity()+row.frame_digest.capacity()+row.argument_sources.capacity()*std::mem::size_of::<usize>()).sum::<usize>()+self.records.retained_index_bytes()+self.headers.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)}
+    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.plans.capacity()).sum::<usize>()+self.manifest.summaries.capacity()*std::mem::size_of::<InvocationSummary>()+self.manifest.summaries.iter().map(|row|row.path.capacity()+row.frame_digest.capacity()+row.argument_sources.capacity()*std::mem::size_of::<usize>()+row.static_ids.capacity()*(std::mem::size_of::<(String,u32)>()+16)+row.static_ids.keys().map(String::capacity).sum::<usize>()).sum::<usize>()+self.records.retained_index_bytes()+self.headers.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)}
     pub(in crate::bootstrap) fn trim(&self){self.records.clear_index_cache();if let Ok(mut headers)=self.headers.lock(){*headers=None;}}
 }
 fn valid_name(name:&str,prefix:&str)->bool {name.strip_prefix(prefix).is_some_and(|hash|hash.len()==64&&hash.bytes().all(|byte|byte.is_ascii_hexdigit()))}

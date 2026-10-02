@@ -1,6 +1,8 @@
 //! Durable validation is licensed by a complete current binding namespace proof.
 //! A matching context skips dependency reconstruction, never descriptor checks.
 use super::*;
+#[path="project_graph_context_index.rs"]
+mod index;
 #[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
 pub struct BindingContextProof {identity:String}
 impl BindingContextProof {
@@ -162,6 +164,11 @@ impl ProjectProcedureGraph {
         let head=ContextHead {version:1,proof:proof.clone(),keys:keys_digest(keys)?,pages,count:rows.len()};
         writes.push((dm_store::Key::new(namespace,&proof.identity),rmp_serde::to_vec(&head).map_err(io::Error::other)?));
         p.store.put_many(writes,None)?;
+        // Optional reverse inventory is derived from the same durable witness
+        // arenas. Publication failure preserves the ordinary restoration path.
+        if let Err(error)=self.publish_context_index(&head,&rows,keys.len()) {
+            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context index unavailable: {error}");}
+        }
         // The durable complete-context proof now licenses these descriptors
         // directly. Keep compact candidate identities, not a second resident
         // copy of every unchanged dependency and Salsa input. A context change

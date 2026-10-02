@@ -36,13 +36,13 @@ impl OwnerBindingQueries {
   shared.known_member_procs=self.snapshot.known_member_procs.clone();shared.member_proc_return_types=self.snapshot.member_proc_return_types.clone();shared.parent_types=self.snapshot.parent_types.clone();
   let mut authored:HashMap<&str,Vec<&PendingProc<'_>>>=HashMap::new();
   for procedure in pending {if !procedure.owner_path.is_empty(){authored.entry(&procedure.owner_path).or_default().push(procedure);}}
-  let mut inputs=Vec::with_capacity(dmb.classes().len());
-  for (class_id,class) in dmb.classes().iter().enumerate(){
+  let mut inputs=Vec::with_capacity(dmb.class_count());
+  for class_id in 0..dmb.class_count(){let class=dmb.class(class_id).map_err(|error|error.to_string())?;
    let Some(owner)=dmb.string(class.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok())else{continue;};
    let mut hash=Sha256::new();
    fn text(hash:&mut Sha256,value:&[u8]){hash.update((value.len() as u64).to_le_bytes());hash.update(value);}
    text(&mut hash,owner.as_bytes());
-   text(&mut hash,dmb.classes().get(class.parent_class_id() as usize).and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]));
+   text(&mut hash,dmb.class(class.parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]));
    hash.update(b"fields");
    for (variable,flags) in dmb.class_variable_declarations(class_id).map_err(|error|error.to_string())?.unwrap_or_default(){text(&mut hash,owner_variable_name(dmb,variable)?.unwrap_or(&[]));hash.update(flags.to_le_bytes());}
    hash.update(b"types");
@@ -128,11 +128,11 @@ fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option
  let declared_types=root.types.clone();
  let mut builtin=LowerBindings::default();seed_builtin_fields(owner,&mut builtin);
  root.fields.extend(builtin.fields);for(name,ty)in builtin.field_types{root.types.entry(name).or_insert(ty);}
- let class=class_id.and_then(|id|dmb.classes().get(id));root.parent=class.and_then(|class|dmb.classes().get(class.parent_class_id() as usize)).and_then(|parent|dmb.string(parent.path_string_id())).and_then(|bytes|std::str::from_utf8(bytes).ok()).filter(|parent|*parent!=owner).map(str::to_owned);
+ let class=class_id.map(|id|dmb.class(id)).transpose().map_err(|error|error.to_string())?;root.parent=class.as_ref().and_then(|class|dmb.class(class.parent_class_id() as usize).ok()).and_then(|parent|dmb.string(parent.path_string_id())).and_then(|bytes|std::str::from_utf8(bytes).ok()).filter(|parent|*parent!=owner).map(str::to_owned);
  for (variable,flags) in if let Some(class_id)=class_id {dmb.class_variable_declarations(class_id).map_err(|error|error.to_string())?.unwrap_or_default()}else{Vec::new()}{if let Some(name)=owner_variable_name(dmb,variable)?.and_then(|bytes|std::str::from_utf8(bytes).ok()){
   root.fields.insert(name.to_owned());if flags&1!=0 {let symbol=static_symbol("__dm_class_static_",owner,name);root.globals.insert(name.to_owned(),symbol.clone());if let Some(ty)=declared_types.get(name){root.static_types.insert(symbol,ty.clone());}}
  }}
- for slot in 0..2 {if let Some(list)=class.map(|class|class.lists_and_procs[slot]).filter(|list|*list!=0xffff){let ids=dmb.list_words(list).map_err(|error|error.to_string())?;for id in &ids{let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;if let Some(path)=dmb.string(proc.strings[0]).and_then(|bytes|std::str::from_utf8(bytes).ok()){if let Some(name)=path.rsplit('/').next(){root.known_procs.insert(name.to_owned());if dmb.string(proc.strings[1])!=Some(name.replace('_'," ").as_bytes()){root.procs.insert(name.to_owned(),path.to_owned());}}}}}}
+ for slot in 0..2 {if let Some(list)=class.as_ref().map(|class|class.lists_and_procs[slot]).filter(|list|*list!=0xffff){let ids=dmb.list_words(list).map_err(|error|error.to_string())?;for id in &ids{let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;if let Some(path)=dmb.string(proc.strings[0]).and_then(|bytes|std::str::from_utf8(bytes).ok()){if let Some(name)=path.rsplit('/').next(){root.known_procs.insert(name.to_owned());if dmb.string(proc.strings[1])!=Some(name.replace('_'," ").as_bytes()){root.procs.insert(name.to_owned(),path.to_owned());}}}}}}
  for procedure in authored {let path=InvocationFragments::declaration_path(procedure.item,owner,procedure.verb)?;let name=path.rsplit('/').next().unwrap_or("").to_owned();root.known_procs.insert(name.clone());if let Some(Some(ty))=declared_proc_return_type(&procedure.item.header).map_err(|reason|source_error(source_debug,procedure.span().start,&procedure.item.header,&reason))?{root.returns.insert(name.clone(),ty);}if has_proc_name_setting(&procedure.item.children){root.procs.insert(name,path);}}
  Ok(root)
 }

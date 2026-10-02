@@ -644,6 +644,10 @@ fn validate_tagged_keys(words:&[u32],bound:usize,message:&'static str)->io::Resu
 /// Authoritative fallible typed rows for a physical image. Native images
 /// use their vectors; addressed images supply the same logical rows explicitly.
 pub trait WireRecordSource {
+    fn class_count(&self)->usize;
+    fn class_row(&self,index:usize)->io::Result<Class>;
+    fn class_rows(&self,start:usize,end:usize)->io::Result<Vec<Class>> {if start>end||end>self.class_count()||end-start>1024 {return Err(invalid("class row window exceeds bound"));}(start..end).map(|index|self.class_row(index)).collect()}
+
     fn proc_count(&self)->usize;
     fn proc_row(&self,index:usize)->io::Result<Proc>;
     fn variable_count(&self)->usize;
@@ -1647,10 +1651,11 @@ impl Dmb {
     }
     pub fn validate_physical_sources(&self,lists:&dyn WireListSource,records:&dyn WireRecordSource,cache:&mut ReferenceValidationCache)->io::Result<()> {
         cache.procedures.retain(|index,_|*index<records.proc_count());
-        cache.classes.retain(|index,_|*index<self.classes.len());
+        cache.classes.retain(|index,_|*index<records.class_count());
         self.validate_references_source(Some(cache),Some(lists),Some(records))
     }
     fn validate_references_source(&self, mut cache: Option<&mut ReferenceValidationCache>,source:Option<&dyn WireListSource>,records:Option<&dyn WireRecordSource>) -> io::Result<()> {
+        let class_count=records.map_or(self.classes.len(),|source|source.class_count());
         let proc_count=records.map_or(self.procs.len(),|source|source.proc_count());
         let variable_count=records.map_or(self.variables.len(),|source|source.variable_count());
         let list_count=source.map_or(self.lists.len(),|source|source.len());
@@ -1661,10 +1666,12 @@ impl Dmb {
         fn in_table(id: u32, len: usize) -> bool {
             id == NONE || (id as usize) < len
         }
-        let other_bounds = [self.strings.len(), self.classes.len(), self.mobs.len(), list_count,
+        let other_bounds = [self.strings.len(), class_count, self.mobs.len(), list_count,
             proc_count, self.instances.len(), self.resources.len()];
-        for (class_index, class) in self.classes.iter().enumerate() {
-            let bounds = [self.strings.len(), self.classes.len(), self.resources.len(), list_count,
+        for class_start in (0..class_count).step_by(1024) {
+        let class_end=(class_start+1024).min(class_count);let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};
+        for (relative,class) in rows.iter().enumerate() {let class_index=class_start+relative;
+            let bounds = [self.strings.len(), class_count, self.resources.len(), list_count,
                 proc_count, variable_count];
             if cache.as_ref().and_then(|cache| cache.classes.get(&class_index)).is_some_and(|proof|
                 proof.record == *class
@@ -1674,7 +1681,7 @@ impl Dmb {
                 continue;
             }
             if !in_table(class.path_string_id(), self.strings.len())
-                || !in_table(class.parent_class_id(), self.classes.len())
+                || !in_table(class.parent_class_id(), class_count)
                 || !in_table(class.name_string_id(), self.strings.len())
                 || !in_table(class.description_string_id(), self.strings.len())
                 || !in_table(class.icon_resource_id(), self.resources.len())
@@ -1724,10 +1731,11 @@ impl Dmb {
                 cache.remember_class_rows(class_index,class,rows,bounds);
             }
         }
+        }
         for mob in &self.mobs {
             let proof_record = WireRecord::Mob(mob.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
-            if !in_table(mob.class, self.classes.len()) || !in_table(mob.key, self.strings.len()) {
+            if !in_table(mob.class, class_count) || !in_table(mob.key, self.strings.len()) {
                 return Err(invalid("mob cross-table reference out of range"));
             }
             if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }
@@ -1805,7 +1813,7 @@ impl Dmb {
             let descriptors = if instance.kind == 8 {
                 self.mobs.len()
             } else {
-                self.classes.len()
+                class_count
             };
             if !in_table(instance.class, descriptors)
                 || !in_table(instance.initializer, proc_count)
@@ -1846,14 +1854,14 @@ impl Dmb {
         }
         let w = &self.world;
         if !in_table(w.ids[0], self.mobs.len())
-            || !in_table(w.ids[1], self.classes.len())
-            || !in_table(w.ids[2], self.classes.len())
+            || !in_table(w.ids[1], class_count)
+            || !in_table(w.ids[2], class_count)
             || !in_table(w.ids[3], list_count)
             || !in_table(w.ids[4], proc_count)
             || !in_table(w.ids[5], self.strings.len())
             || !in_table(w.ids[6], self.strings.len())
-            || !in_table(w.client, self.classes.len())
-            || !in_table(w.image, self.classes.len())
+            || !in_table(w.client, class_count)
+            || !in_table(w.image, class_count)
             || !in_table(w.client_script, self.strings.len())
             || w.client_script_files
                 .iter()
@@ -2278,6 +2286,7 @@ impl Dmb {
     fn serialize_chunks_source(&self, references_proven: bool, mut wire_cache: Option<&mut DmbWireCache>, lists:Option<&dyn WireListSource>,sink:Option<Box<dyn FnMut(&[u8])->io::Result<()>>>,records:Option<&dyn WireRecordSource>) -> io::Result<ChunkedDmb> {
         let proc_count=records.map_or(self.procs.len(),|source|source.proc_count());
         let variable_count=records.map_or(self.variables.len(),|source|source.variable_count());
+        let class_count=records.map_or(self.classes.len(),|source|source.class_count());
         let list_count=lists.map_or(self.lists.len(),|source|source.len());
         let list_len=|id:usize|->io::Result<usize> {match lists {Some(source)=>source.word_count(id),None=>Ok(self.lists[id].len())}};
         if self.header.version_line != b"world bin v516\n"
@@ -2328,13 +2337,15 @@ impl Dmb {
                 "savefile version has no field at this compatibility level",
             ));
         }
-        for class in &self.classes {
+        for class_start in (0..class_count).step_by(1024) {let class_end=(class_start+1024).min(class_count);let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};
+        for class in &rows {
             if (class.interface == 15) != class.extended_interface.is_some()
                 || (class.transform_flag != 0) != class.transform.is_some()
                 || (class.color_matrix_flag != 0) != class.color_matrix.is_some()
             {
                 return Err(invalid("class presence flag disagrees with data"));
             }
+        }
         }
         if self
             .mobs
@@ -2367,7 +2378,7 @@ impl Dmb {
             Ok(())
         };
         reserve(self.grid.len(), 3 * width + 1)?;
-        reserve(self.classes.len(), 16 * width + 132)?;
+        reserve(class_count, 16 * width + 132)?;
         reserve(self.mobs.len(), 2 * width + 7)?;
         reserve(proc_count, 7 * width + 8)?;
         reserve(variable_count, 5 + width)?;
@@ -2414,9 +2425,10 @@ impl Dmb {
                 .ok_or_else(|| invalid("string total overflow"))
         })?;
         w.u32(u32::try_from(total_string_bytes).map_err(|_| invalid("string total exceeds u32"))?);
-        w.table(&self.classes, |w, item| {
-            if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 1, WireRecord::Class(item.clone()), |w| item.write(w)); } else { item.write(w); }
-        })?;
+        w.object(u32::try_from(class_count).map_err(|_|invalid("class table count exceeds u32"))?);
+        for start in (0..class_count).step_by(1024) {let end=(start+1024).min(class_count);let rows=match records {Some(source)=>source.class_rows(start,end)?,None=>self.classes[start..end].to_vec()};
+            for item in &rows {if let Some(cache)=wire_cache.as_deref_mut() {cache.append(&mut w,1,WireRecord::Class(item.clone()),|w|item.write(w));}else {item.write(&mut w);}}
+        }
         w.table(&self.mobs, |w, item| {
             if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 2, WireRecord::Mob(item.clone()), |w| item.write(w)); } else { item.write(w); }
         })?;

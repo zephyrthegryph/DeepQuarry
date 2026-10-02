@@ -4,7 +4,7 @@ use std::io;
 macro_rules! sections {
     ($macro:ident) => {$macro! {
         header,header_mut,Header; dimensions,dimensions_mut,[u16;3]; grid,grid_mut,Vec<GridRun>;
-        classes,classes_mut,Vec<Class>; mobs,mobs_mut,Vec<MobType>; strings,strings_mut,Vec<DmString>;
+        mobs,mobs_mut,Vec<MobType>; strings,strings_mut,Vec<DmString>;
 
         variable_footer,variable_footer_mut,u32; proc_references,proc_references_mut,Vec<u32>;
         instances,instances_mut,Vec<Instance>; map_objects,map_objects_mut,Vec<MapObject>;
@@ -19,6 +19,12 @@ pub trait AssemblyImage {
     fn supports_typed_segments(&self)->bool {false}
     fn append_proc_source_segments(&mut self,_rows:Vec<crate::typed_table::TableSegment<Proc>>)->io::Result<std::ops::Range<usize>> {Err(io::Error::new(io::ErrorKind::Unsupported,"native typed segments"))}
     fn append_variable_source_segments(&mut self,_rows:Vec<crate::typed_table::TableSegment<Variable>>)->io::Result<std::ops::Range<usize>> {Err(io::Error::new(io::ErrorKind::Unsupported,"native typed segments"))}
+    fn class_count(&self)->usize;
+    fn class(&self,index:usize)->io::Result<Class>;
+    fn class_mut(&mut self,index:usize)->io::Result<&mut Class>;
+    fn append_class(&mut self,row:Class)->io::Result<u32>;
+    fn replace_class(&mut self,index:usize,row:Class)->io::Result<()>;
+    fn class_range(&self,start:usize,end:usize)->io::Result<Vec<Class>> {if start>end||end>self.class_count()||end-start>1024 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"class range exceeds bound"));}(start..end).map(|index|self.class(index)).collect()}
     fn proc_count(&self)->usize;
     fn proc(&self,index:usize)->io::Result<Proc>;
     fn append_proc(&mut self,row:Proc)->io::Result<u32>;
@@ -65,25 +71,25 @@ pub trait AssemblyImage {
         if self.proc_count()==0xffff {self.append_proc(Proc {strings:[0xffff;4],source_parameter:255,source_kind:0,flags:4,extended_flags:None,code_locals_args:[0xffff;3]})?;}Ok(())
     }
     fn promote_object_ids(&mut self) {
-        if [self.classes().len(),self.mobs().len(),self.strings().len(),self.list_count(),self.proc_count(),self.variable_count(),
+        if [self.class_count(),self.mobs().len(),self.strings().len(),self.list_count(),self.proc_count(),self.variable_count(),
             self.proc_references().len(),self.instances().len(),self.map_objects().len(),self.resources().len()].into_iter().any(|count|count>u16::MAX as usize) {
             self.header_mut().flags|=0x4000_0000;
         }
     }
     fn class_variable_declarations(&self,index:usize)->io::Result<Option<Vec<(u32,u32)>>> {
-        let Some(class)=self.classes().get(index) else {return Ok(None);};let id=class.defining_variable_list_id();if id==0xffff {return Ok(None);}
+        if index>=self.class_count() {return Ok(None);}let class=self.class(index)?;let id=class.defining_variable_list_id();if id==0xffff {return Ok(None);}
         let words=self.list_words(id)?;if words.len()%2!=0 {return Err(io::Error::new(io::ErrorKind::InvalidData,"malformed class declaration list"));}
         Ok(Some(words.chunks_exact(2).map(|pair|(pair[0],pair[1])).collect()))
     }
     fn class_initial_values(&self,index:usize)->io::Result<Option<Vec<ClassInitialValue>>> {
-        let Some(class)=self.classes().get(index) else {return Ok(None);};let id=class.initialized_variable_list_id();if id==0xffff {return Ok(None);}
+        if index>=self.class_count() {return Ok(None);}let class=self.class(index)?;let id=class.initialized_variable_list_id();if id==0xffff {return Ok(None);}
         let words=self.list_words(id)?;let mut values=Vec::new();let mut at=0;
         while at<words.len() {let (value,len)=byond_dmb::operands::Value::decode(&words[at+1..]).map_err(|error|io::Error::new(io::ErrorKind::InvalidData,format!("malformed tagged value: {error:?}")))?;
             values.push(ClassInitialValue {variable_id:words[at],value});at+=len+1;}
         Ok(Some(values))
     }
     fn class_builtin_overrides(&self,index:usize)->io::Result<Option<Vec<ClassBuiltinOverride>>> {
-        let Some(class)=self.classes().get(index) else {return Ok(None);};let id=class.overriding_variable_list_id();if id==0xffff {return Ok(None);}
+        if index>=self.class_count() {return Ok(None);}let class=self.class(index)?;let id=class.overriding_variable_list_id();if id==0xffff {return Ok(None);}
         let words=self.list_words(id)?;let mut values=Vec::new();let mut at=0;
         while at<words.len() {let (value,len)=byond_dmb::operands::Value::decode(&words[at+1..]).map_err(|error|io::Error::new(io::ErrorKind::InvalidData,format!("malformed tagged value: {error:?}")))?;
             values.push(ClassBuiltinOverride {name_string_id:words[at],value});at+=len+1;}
@@ -93,13 +99,19 @@ pub trait AssemblyImage {
 pub(crate) fn attach_owner_proc(image:&mut impl AssemblyImage,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<Option<crate::wire_image::OwnerAttachment>> {
  use crate::wire_image::{OwnerTarget,OwnerAttachment};
  let target=if let Some(class)=owner {OwnerTarget::Class {class,slot:if verb {0}else {1}}}else if owner_path=="/world" {OwnerTarget::World}else {return Ok(None);};
- let before=match target {OwnerTarget::Class {class,slot}=>image.classes().get(class as usize).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"proc owner class missing"))?.lists_and_procs[slot as usize],OwnerTarget::World=>image.world().ids[3]};
+ let before=match target {OwnerTarget::Class {class,slot}=>image.class(class as usize)?.lists_and_procs[slot as usize],OwnerTarget::World=>image.world().ids[3]};
  let prepend=matches!(target,OwnerTarget::World);
  let before_len=if before==0xffff {0}else {image.list_len(before)?};
- let after=if before==0xffff {let list=image.append_list(vec![proc_index].into())?;match target {OwnerTarget::Class {class,slot}=>image.classes_mut()[class as usize].lists_and_procs[slot as usize]=list,OwnerTarget::World=>image.world_mut().ids[3]=list};list}else {let words=image.list_mut(before)?;if prepend {words.insert(0,proc_index);}else {words.push(proc_index);}before};
+ let after=if before==0xffff {let list=image.append_list(vec![proc_index].into())?;match target {OwnerTarget::Class {class,slot}=>image.class_mut(class as usize)?.lists_and_procs[slot as usize]=list,OwnerTarget::World=>image.world_mut().ids[3]=list};list}else {let words=image.list_mut(before)?;if prepend {words.insert(0,proc_index);}else {words.push(proc_index);}before};
  Ok(Some(OwnerAttachment {target,before,after,before_len,proc_index,prepend}))
 }
 impl AssemblyImage for Dmb {
+    fn class_count(&self)->usize {self.classes.len()}
+    fn class(&self,index:usize)->io::Result<Class> {self.classes.get(index).cloned().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"class row missing"))}
+    fn class_mut(&mut self,index:usize)->io::Result<&mut Class> {self.classes.get_mut(index).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"class row missing"))}
+    fn append_class(&mut self,row:Class)->io::Result<u32> {let id=u32::try_from(self.classes.len()).map_err(io::Error::other)?;self.classes.push(row);self.promote_object_ids();Ok(id)}
+    fn replace_class(&mut self,index:usize,row:Class)->io::Result<()> {*self.class_mut(index)?=row;Ok(())}
+
     sections!(native);
     fn proc_count(&self)->usize {self.procs.len()}
     fn proc(&self,index:usize)->io::Result<Proc> {self.procs.get(index).cloned().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"procedure row missing"))}
@@ -119,6 +131,13 @@ impl AssemblyImage for Dmb {
     fn validate_references_cached(&self,cache:&mut ReferenceValidationCache)->io::Result<()> {self.validate_references_incremental(cache)}
 }
 impl AssemblyImage for crate::wire_image::WireImageBuilder {
+    fn class_count(&self)->usize {self.classes.len()}
+    fn class(&self,index:usize)->io::Result<Class> {self.classes.get(index)}
+    fn class_mut(&mut self,index:usize)->io::Result<&mut Class> {self.classes.row_mut(index)}
+    fn append_class(&mut self,row:Class)->io::Result<u32> {let id=self.classes.append(row)?;self.promote_object_ids();Ok(id)}
+    fn replace_class(&mut self,index:usize,row:Class)->io::Result<()> {self.classes.replace(index,row)}
+    fn class_range(&self,start:usize,end:usize)->io::Result<Vec<Class>> {self.classes.range(start,end)}
+
     fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> {if let Some(event)=attach_owner_proc(self,owner,owner_path,verb,proc_index)? {self.record_owner_attachment(event);}Ok(())}
 
     sections!(physical);

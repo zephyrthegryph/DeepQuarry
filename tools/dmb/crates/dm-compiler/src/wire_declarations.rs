@@ -10,7 +10,7 @@ pub(super) struct Generation;
 impl Drop for Generation {fn drop(&mut self) {INDEX.with(|index|*index.borrow_mut()=Index::default());}}
 pub(super) fn begin()->Generation {INDEX.with(|index|*index.borrow_mut()=Index::default());Generation}
 pub(super) fn local(dmb:&impl AssemblyImage,class:u32,name:&str)->Option<(u32,u32)> {
-    let owner=dmb.classes().get(class as usize)?;
+    let owner=dmb.class(class as usize).ok()?;
     let list=owner.lists_and_procs[4];let words=dmb.resident_list(list).map(|words|words.len()).or_else(||dmb.list_words(list).ok().map(|words|words.len())).unwrap_or(0);
     INDEX.with(|index| {
         let mut index=index.borrow_mut();
@@ -35,14 +35,14 @@ pub(super) fn inherited(dmb:&impl AssemblyImage,mut class:u32,name:&str)->Option
     let mut visited=HashSet::new();
     while class!=0xffff&&visited.insert(class) {
         if let Some(variable)=local(dmb,class,name) {return Some(variable);}
-        class=dmb.classes().get(class as usize)?.parent_class_id();
+        class=dmb.class(class as usize).ok()?.parent_class_id();
     }
     None
 }
 pub(super) fn builtin_field(dmb:&impl AssemblyImage,mut class:u32,name:&str)->bool {
     let mut visited=HashSet::new();
     while class!=0xffff&&visited.insert(class) {
-        let Some(owner)=dmb.classes().get(class as usize) else {return false;};
+        let Ok(owner)=dmb.class(class as usize) else {return false;};
         if let Some(path)=dmb.string(owner.path_string_id()).and_then(|path|std::str::from_utf8(path).ok()) {
             if builtin_field_names(path).contains(&name) {return true;}
         }

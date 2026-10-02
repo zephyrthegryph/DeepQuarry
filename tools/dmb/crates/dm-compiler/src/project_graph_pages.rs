@@ -152,3 +152,48 @@ impl ProjectProcedureGraph {
         }
     }
 }
+
+/// Read the authoritative recorded witness arenas without installing Salsa
+/// inputs. Used only when sealing a durable reverse dependency generation.
+pub(super) fn visit_witnesses(
+    p:&Persistence,keys:&[ProcKey],mut visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[BindingWitness])->io::Result<()>
+)->io::Result<usize> {
+    let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid certificate reverse-index source");
+    let names:Vec<_>=keys.iter().map(|key|dm_store::Key::new(&p.certificate_heads_namespace,
+        format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key"))))).collect();
+    let heads=p.store.read_grouped_bounded(&names,128,1024,PAGE_RAW_BYTES,PAGE_RAW_BYTES,None)?;
+    let mut requests:BTreeMap<String,Vec<(&ProcKey,u32)>>=BTreeMap::new();
+    for (key,bytes) in keys.iter().zip(heads.values) {
+        let bytes=bytes.ok_or_else(invalid)?;
+        let locator:Locator=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
+        if locator.version!=1||locator.page.len()!=64||locator.slot>=1024{return Err(invalid());}
+        requests.entry(locator.page).or_default().push((key,locator.slot));
+    }
+    let mut count=0;
+    for (name,requested) in requests {
+        let key=dm_store::Key::new(&p.certificate_pages_namespace,&name);
+        let bytes=p.store.read_many_bounded(&[key],PAGE_RAW_BYTES+16,PAGE_RAW_BYTES+48,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
+        if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
+        if u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize>PAGE_RAW_BYTES{return Err(invalid());}
+        let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;
+        let page:CertificatePage=rmp_serde::from_slice(&raw).map_err(|_|invalid())?;
+        if page.version!=1||page.headers.len()>1024||page.facts.len()>64000||page.values.len()>64000{return Err(invalid());}
+        let facts:Vec<BindingFact>=page.facts.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
+        let values:Vec<FactValue>=page.values.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
+        if facts.iter().map(fact_heap).sum::<usize>()+values.iter().map(value_heap).sum::<usize>()>PAGE_DECODED_BYTES{return Err(invalid());}
+        for (key,slot) in requested {
+            let header=page.headers.get(slot as usize).filter(|row|row.header.key==*key).ok_or_else(invalid)?;
+            if header.witnesses.len()>64000{return Err(invalid());}
+            let dependency_charge=header.witnesses.iter().try_fold(0usize,|charge,(fact,value)| {
+                Some(charge.saturating_add(fact_heap(facts.get(*fact as usize)?)).saturating_add(value_heap(values.get(*value as usize)?)).saturating_add(64))
+            }).ok_or_else(invalid)?;
+            if dependency_charge>PAGE_DECODED_BYTES{return Err(invalid());}
+            let witnesses:Vec<_>=header.witnesses.iter().map(|(fact,value)|Ok(BindingWitness {
+                fact:facts.get(*fact as usize).ok_or_else(invalid)?.clone(),
+                value:values.get(*value as usize).ok_or_else(invalid)?.clone(),
+            })).collect::<io::Result<_>>()?;
+            visit(key,&header.header.descriptor,&header.header.payload,&witnesses)?;count+=1;
+        }
+    }
+    Ok(count)
+}

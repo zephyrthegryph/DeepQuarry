@@ -32,6 +32,7 @@ pub(crate) struct MetadataContext<'a,'debug> {
     default_identity:String,
     default_semantic_identity:String,
     absent_identity:String,
+    program:Option<Vec<MetadataEvent>>,
 }
 impl<'a,'debug> MetadataContext<'a,'debug> {
     pub(crate) fn new(dmb:&impl AssemblyImage,pending:&[PendingProc<'a>],source_debug:Option<&'debug crate::source_debug::SourceDebugIndex<'debug>>)->Result<Self,String> {
@@ -40,9 +41,11 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         // Decode its name/metadata once per row, then share the semantic value
         // across owner namespaces. No physical row IDs enter persisted queries.
         let mut native_rows=HashMap::<u32,(String,Arc<ProcMetadata>)>::new();
-        for class in dmb.classes() {
+        for class_index in 0..dmb.class_count() {
+            let class=dmb.class(class_index).map_err(|error|error.to_string())?;
             let Some(owner)=dmb.string(class.path_string_id()).and_then(|s|std::str::from_utf8(s).ok())else{continue;};
-            let parent=dmb.classes().get(class.parent_class_id() as usize).and_then(|p|dmb.string(p.path_string_id())).and_then(|s|std::str::from_utf8(s).ok()).map(str::to_owned);
+            let parent_index=class.parent_class_id() as usize;
+            let parent=if parent_index<dmb.class_count() {let parent=dmb.class(parent_index).map_err(|error|error.to_string())?;dmb.string(parent.path_string_id()).and_then(|s|std::str::from_utf8(s).ok()).map(str::to_owned)}else{None};
             parents.insert(owner.to_owned(),parent);
             for (slot,verb) in [(0,true),(1,false)] {
                 let list=class.lists_and_procs[slot];
@@ -78,7 +81,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         let absent_identity=crate::lower_cache::shared_binding_fingerprint(&Option::<&ProcMetadata>::None);
         static NEXT_MODEL:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
         let generation=NEXT_MODEL.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
-        Ok(Self {source_debug,parents,declarations,descriptors,native,observations:HashMap::new(),current:HashMap::new(),published:HashMap::new(),dependents:HashMap::new(),generation,default_metadata,default_identity,default_semantic_identity,absent_identity})
+        Ok(Self {source_debug,parents,declarations,descriptors,native,observations:HashMap::new(),current:HashMap::new(),published:HashMap::new(),dependents:HashMap::new(),generation,default_metadata,default_identity,default_semantic_identity,absent_identity,program:None})
     }
     fn observation_epoch(&self,key:&MetadataRead)->(u64,Option<[u8;32]>) {
         // The already authenticated semantic digest versions named outputs.
@@ -90,18 +93,20 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
     }
     pub(crate) fn descriptor(&self,item:&Item)->&(String,String) { &self.descriptors[&(item as *const Item as usize)] }
     fn read(&mut self,key:&MetadataRead)->String {
-        if !matches!(key,MetadataRead::Resolved(_)) {if let Some(value)=self.observations.get(key){return value.clone();}}
+        if !matches!(key,MetadataRead::Resolved(_)) {if let Some(value)=self.observations.get(key){if let Some(program)=&mut self.program {program.push(MetadataEvent::Observe(key.clone(),value.clone()));}return value.clone();}}
         let value=match key {
             MetadataRead::Parent(owner)=>crate::lower_cache::shared_binding_fingerprint(&self.parents.get(owner)),
             MetadataRead::Declaration(key)=>self.declarations.get(key).map(|d|d.identity.clone()).unwrap_or_else(||self.absent_identity.clone()),
             MetadataRead::Native(key)=>self.native.get(key).map_or_else(||self.absent_identity.clone(),|value|crate::lower_cache::shared_binding_fingerprint(&Some(value))),
             MetadataRead::Resolved(key)=>self.published.get(key).or_else(||self.current.get(key)).map(|record|record.semantic_identity.clone()).unwrap_or_default(),
         };
-        if !matches!(key,MetadataRead::Resolved(_)){self.observations.insert(key.clone(),value.clone());}value
+        if !matches!(key,MetadataRead::Resolved(_)){self.observations.insert(key.clone(),value.clone());}
+        if !matches!(key,MetadataRead::Resolved(_)){if let Some(program)=&mut self.program {program.push(MetadataEvent::Observe(key.clone(),value.clone()));}}value
     }
     pub(crate) fn publish(&mut self,owner:&str,name:&str,verb:bool,metadata:&ProcMetadata) {
         let key=(owner.to_owned(),name.to_owned(),verb);
         let semantic_identity=crate::lower_cache::shared_binding_fingerprint(&Some(metadata));
+        if let Some(program)=&mut self.program {program.push(MetadataEvent::Publish(key.clone(),semantic_identity.clone()));}
         let value=if semantic_identity==self.default_semantic_identity {Arc::clone(&self.default_metadata)}else{Arc::new(metadata.clone())};
         // Published records are generation-local value overlays, never persisted
         // as proof recipes. Downstream observations consume semantic_identity.
@@ -299,7 +304,7 @@ impl InvocationQueries {
         Ok((value.as_ref().clone(),identity))
     }
     fn resolve(&mut self,context:&mut MetadataContext,key:Named,active:&mut HashSet<Named>)->Result<Arc<MetadataRecord>,String> {
-        if let Some(record)=context.published.get(&key).or_else(||context.current.get(&key)){return Ok(Arc::clone(record));}
+        if let Some(record)=context.published.get(&key).or_else(||context.current.get(&key)).cloned(){context.record_dependencies(&key,&record,&mut HashSet::new());return Ok(record);}
         if !active.insert(key.clone()){return Err("cyclic procedure metadata ancestry".into());}
         // Persisted recipes already contain the complete observation program.
         // Restore that DAG directly before constructing a second fresh proof.
@@ -321,8 +326,8 @@ impl InvocationQueries {
                 if self.validity.validate(&record,context) {
                     self.metadata_reused+=1;
                     active.remove(&key);
-                    context.current.insert(key,Arc::clone(&record));
-                    return Ok(record);
+                    context.current.insert(key.clone(),Arc::clone(&record));
+                    context.record_dependencies(&key,&record,&mut HashSet::new());return Ok(record);
                 }
             }
         }
@@ -401,7 +406,7 @@ impl InvocationQueries {
             }
             record
         };
-        active.remove(&key);context.current.insert(key,Arc::clone(&record));Ok(record)
+        active.remove(&key);context.current.insert(key.clone(),Arc::clone(&record));context.record_dependencies(&key,&record,&mut HashSet::new());Ok(record)
     }
 }
 
@@ -455,10 +460,11 @@ struct ValidityArena {
 }
 impl ValidityArena {
     fn clear(&mut self){*self=Self::default();}
-    fn validate(&mut self,record:&MetadataRecord,context:&mut MetadataContext)->bool {
+    fn validate(&mut self,record:&MetadataRecord,context:&mut MetadataContext)->bool {self.validate_reads(&record.identity,&record.reads,context)}
+    fn validate_reads(&mut self,identity:&str,reads:&[(MetadataRead,String)],context:&mut MetadataContext)->bool {
         if self.bytes>8*1024*1024 {self.clear();}
-        let mut inputs=Vec::with_capacity(record.reads.len());
-        for (key,_) in &record.reads {
+        let mut inputs=Vec::with_capacity(reads.len());
+        for (key,_) in reads {
             let epoch=context.observation_epoch(key);
             let input=if let Some((input,refreshed))=self.observations.get(key).copied() {
                 // Each immutable input refreshes once per model. Named resolved
@@ -476,10 +482,10 @@ impl ValidityArena {
             };
             inputs.push(input);
         }
-        let input=if let Some(input)=self.candidates.get(&record.identity).copied(){input}else {
-            let expected:Vec<_>=record.reads.iter().map(|(_,value)|value.clone()).collect();
-            self.bytes+=expected.iter().map(|value|value.len()+64).sum::<usize>()+record.identity.len()+128;
-            let input=ValidityInput::new(&self.db,expected,inputs);self.candidates.insert(record.identity.clone(),input);input
+        let input=if let Some(input)=self.candidates.get(identity).copied(){input}else {
+            let expected:Vec<_>=reads.iter().map(|(_,value)|value.clone()).collect();
+            self.bytes+=expected.iter().map(|value|value.len()+64).sum::<usize>()+identity.len()+128;
+            let input=ValidityInput::new(&self.db,expected,inputs);self.candidates.insert(identity.to_owned(),input);input
         };
         *valid(&self.db,input)
     }
@@ -493,4 +499,60 @@ fn contains_invocation_metadata(items:&[Item])->bool {
         header.starts_with("set ")||["var/static/","var/global/","var/const/"].iter().any(|prefix|header.starts_with(prefix))
             ||contains_invocation_metadata(&item.children)
     })
+}
+
+#[derive(Clone,Serialize,Deserialize)]
+enum MetadataEvent {Observe(MetadataRead,String),Published(Named,String),Publish(Named,String)}
+#[derive(Serialize,Deserialize)]
+struct SemanticGroup {key:String,identity:String,events:Vec<MetadataEvent>,templates:Vec<Arc<InvocationTemplate>>}
+impl MetadataContext<'_,'_> {
+    pub(crate) fn begin_group(&mut self){self.program=Some(Vec::new());}
+    fn record_dependencies(&mut self,key:&Named,record:&MetadataRecord,seen:&mut HashSet<Named>){
+        if self.program.is_none()||!seen.insert(key.clone()){return;}
+        if self.published.contains_key(key) {if let Some(program)=&mut self.program {program.push(MetadataEvent::Published(key.clone(),record.semantic_identity.clone()));}return;}
+        for (read,value) in &record.reads {
+            if let MetadataRead::Resolved(parent)=read {
+                if let Some(parent_record)=self.published.get(parent).or_else(||self.current.get(parent)).cloned(){self.record_dependencies(parent,&parent_record,seen);}
+            }else if let Some(program)=&mut self.program {program.push(MetadataEvent::Observe(read.clone(),value.clone()));}
+        }
+    }
+}
+impl InvocationQueries {
+    pub(crate) fn group_key(context:&MetadataContext,rows:&[PendingProc<'_>])->String {
+        crate::lower_cache::shared_binding_fingerprint(&rows.iter().map(|row|&context.descriptor(row.item).1).collect::<Vec<_>>())
+    }
+    pub(crate) fn group(&mut self,key:&str,context:&mut MetadataContext)->Option<Vec<Arc<InvocationTemplate>>> {
+        let packed=self.packed_metadata.as_ref()?;let bytes=packed.read_many(&[format!("semantic-group:{key}")],8*1024*1024,8*1024*1024,None).ok()?.pop()??;
+        let group:SemanticGroup=rmp_serde::from_slice(&bytes).ok()?;
+        if group.key!=key||group.templates.len()>128||group.identity!=crate::lower_cache::shared_binding_fingerprint(&(&group.key,&group.events,&group.templates)){return None;}
+        let mut observed=BTreeMap::new();
+        for event in &group.events {if let MetadataEvent::Observe(read,value)=event {
+            if matches!(read,MetadataRead::Resolved(_)){return None;}
+            if observed.insert(read.clone(),value.clone()).is_some_and(|old|old!=*value){return None;}
+        }}
+        let observations:Vec<_>=observed.into_iter().collect();
+        if !self.validity.validate_reads(&group.identity,&observations,context){return None;}
+        let mut speculative=HashMap::<Named,String>::new();
+        for event in &group.events {match event {
+            MetadataEvent::Observe(_,_)=>{},
+            MetadataEvent::Published(name,value)=>if speculative.get(name).or_else(||context.published.get(name).map(|record|&record.semantic_identity))!=Some(value){return None;},
+            MetadataEvent::Publish(name,value)=>{speculative.insert(name.clone(),value.clone());},
+        }}
+        // Publications are replayed by the ordinary ordered compiler loop.
+        // Successful validation never installs future definitions prematurely.
+        Some(group.templates)
+    }
+    pub(crate) fn finish_group(&mut self,key:&str,context:&mut MetadataContext,plans:&[InvocationPlan]){
+        let Some(mut events)=context.program.take()else{return;};
+        let mut seen=BTreeMap::new();
+        // Namespace inputs are immutable within the model. Keep one recorded
+        // read per key; named publication observations retain their timeline.
+        events.retain(|event|match event {MetadataEvent::Observe(key,value)=>seen.insert(key.clone(),value.clone()).is_none(),_=>true});
+        let templates:Vec<_>=plans.iter().map(|plan|Arc::clone(&plan.template)).collect();
+        let identity=crate::lower_cache::shared_binding_fingerprint(&(key,&events,&templates));
+        let group=SemanticGroup {key:key.to_owned(),identity,events,templates};
+        let Ok(bytes)=rmp_serde::to_vec_named(&group)else{return;};if bytes.len()>8*1024*1024{return;}
+        if self.pending_bytes+bytes.len()>Self::WRITE_BATCH {self.flush();}
+        self.pending_bytes+=bytes.len();self.pending_metadata.push((format!("semantic-group:{key}"),bytes));
+    }
 }

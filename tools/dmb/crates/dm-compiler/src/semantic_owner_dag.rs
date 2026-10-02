@@ -95,7 +95,7 @@ fn builtin_model(image:&Dmb,identity:&str)->Arc<BuiltinModel> {
             }
         }
     }
-    let mut model=BuiltinModel::default();let strings=StringIndex::new(image);
+    let mut model=BuiltinModel::default();let strings=StringIndex::new(image).expect("validated native builtin image");
     for (class_id,class) in image.classes.iter().enumerate() {
         let Some(path)=image.string(class.path_string_id()).and_then(|path|std::str::from_utf8(path).ok()) else {continue;};
         let parent=image.classes.get(class.parent_class_id() as usize).and_then(|class|image.string(class.path_string_id())).and_then(|path|std::str::from_utf8(path).ok()).map(str::to_owned);

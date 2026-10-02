@@ -172,7 +172,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton)->Option<()> {
     writes.flush().ok()?;
     writes.store.commit(&[],&[Change::Put(Key::new(MANIFESTS,key),bytes)],None).ok()?;
     let _=value.binding_artifact_identity.set(binding_identity);
-    if let Some(directory)=directory {value.invocation_directory=Some(directory);value.metadata.invocations=Vec::new();value.refresh_resident_charge();}
+    if let Some(directory)=directory {value.invocation_directory=Some(directory);value.metadata.invocations=Vec::new();value.metadata.invocation_groups=Vec::new();value.refresh_resident_charge();}
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE declaration snapshot persisted {} bytes in {:.3}s",writes.written,started.elapsed().as_secs_f64());}
     Some(())
 }
@@ -189,7 +189,7 @@ pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::Cod
         pending:get_rows(&store,&manifest.pending)?,dynamic:get_rows(&store,&manifest.dynamic)?,
         initializers:get_rows(&store,&manifest.initializers)?,modified_initializers:get_rows(&store,&manifest.modified_initializers)?,
         initializer_globals:get(&store,&manifest.initializer_globals)?,global_proc_ids:get(&store,&manifest.global_proc_ids)?,
-        shared:get(&store,&manifest.shared)?,invocations:get_rows(&store,&manifest.invocations)?,
+        shared:get(&store,&manifest.shared)?,invocations:get_rows(&store,&manifest.invocations)?,invocation_groups:Vec::new(),
     };
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
         let fragments=manifest.image.len()+manifest.strings.len()+manifest.proc_paths.len()+manifest.class_paths.len()+manifest.pending.iter().map(Vec::len).sum::<usize>()+manifest.dynamic.iter().map(Vec::len).sum::<usize>()+manifest.initializer_globals.len()+manifest.global_proc_ids.len()+manifest.shared.len()+manifest.invocations.iter().map(Vec::len).sum::<usize>();

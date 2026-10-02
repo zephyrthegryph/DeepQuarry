@@ -80,6 +80,12 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         Ok(output)
     }
     pub fn append(&mut self,row:T)->io::Result<u32> {let index=u32::try_from(self.len()).map_err(io::Error::other)?;self.tail.push(row);if self.tail.len()>=256 {self.seal_tail()?;}Ok(index)}
+    pub fn row_mut(&mut self,index:usize)->io::Result<&mut T> {
+        if index>=self.len() {return Err(invalid("typed mutable row out of range"));}
+        if index>=self.rows {return Ok(&mut self.tail[index-self.rows]);}
+        if !self.overlays.contains_key(&index) {let row=self.get(index)?;self.overlays.insert(index,row);}
+        self.overlays.get_mut(&index).ok_or_else(||invalid("typed mutable overlay missing"))
+    }
     pub fn replace(&mut self,index:usize,row:T)->io::Result<()> {
         if index>=self.len() {return Err(invalid("typed replacement index out of range"));}
         if index>=self.rows {self.tail[index-self.rows]=row;}else {self.overlays.insert(index,row);}Ok(())

@@ -558,14 +558,8 @@ fn emit_maps_inner(
     if maps.files.is_empty() {
         return Ok(());
     }
-    let class_ids: HashMap<String, u32> = dmb.classes()
-        .iter()
-        .enumerate()
-        .filter_map(|(id, class)| {
-            dmb.string(class.path_string_id())
-                .map(|path| (String::from_utf8_lossy(path).into_owned(), id as u32))
-        })
-        .collect();
+    let mut class_ids=HashMap::<String,u32>::new();
+    for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string(class.path_string_id()).and_then(|path|std::str::from_utf8(path).ok()){class_ids.insert(path.to_owned(),id as u32);}}
     let mut resource_ids = HashMap::new();
     let mut resource_table = HashMap::new();
     for (index, entry) in dmb.resources().iter().enumerate() {
@@ -1212,7 +1206,7 @@ pub(crate) fn default_map_instance(dmb: &mut impl dm_output::assembly::AssemblyI
 
 fn map_instance_kind(dmb: &impl dm_output::assembly::AssemblyImage, mut class: u32) -> Option<u8> {
     loop {
-        let record = dmb.classes().get(class as usize)?;
+        let record = dmb.class(class as usize).ok()?;
         match dmb.string(record.path_string_id())? {
             b"/turf" => return Some(10),
             b"/area" => return Some(11),

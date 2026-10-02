@@ -65,7 +65,7 @@ fn initializer_source(assignments:&[PendingDynamic],global:bool,dmb:&impl dm_out
 pub(super) fn recipes(groups:&[(Option<u32>,Vec<PendingDynamic>)],dmb:&impl dm_output::assembly::AssemblyImage,strings:&StringIndex,attach:bool)->Vec<InitializerRecipe> {
     groups.iter().map(|(owner,assignments)| {
         let source=initializer_source(assignments,owner.is_none(),dmb,strings);
-        let owner_path=owner.and_then(|id|dmb.string(dmb.classes()[id as usize].path_string_id())).map(|path|String::from_utf8_lossy(path)).unwrap_or_default();
+        let owner_path=owner.and_then(|id|dmb.class(id as usize).ok()).and_then(|row|dmb.string(row.path_string_id())).map(|path|String::from_utf8_lossy(path)).unwrap_or_default();
         let digest=crate::incremental::digest(source.as_bytes());
         InitializerRecipe {key:crate::ProcKey {path:format!("@initializer|{owner_path}|{attach}|{digest}"),occurrence:0},
             descriptor:crate::ProcDescriptor {body_digest:digest.clone(),frame_digest:"initializer-invocation-v2".into()},source:InitializerSourceHandle {digest:digest.clone(),bytes:source.len(),resident:Some(Arc::from(source))}}
@@ -209,7 +209,7 @@ pub(super) fn emit_initializer_groups_with_pool(
             };
             if let Some(mut class_id) = owner {
                 loop {
-                    if let Some(path) = dmb.string(dmb.classes()[class_id as usize].path_string_id())
+                    if let Some(path) = dmb.string(dmb.class(class_id as usize).map_err(|error|error.to_string())?.path_string_id())
                     {
                         let path = String::from_utf8_lossy(path);
                         seed_builtin_fields(&path, &mut bindings);
@@ -231,7 +231,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                             }
                         }
                     }
-                    let parent = dmb.classes()[class_id as usize].parent_class_id();
+                    let parent = dmb.class(class_id as usize).map_err(|error|error.to_string())?.parent_class_id();
                     if parent == 0xffff {
                         break;
                     }
@@ -438,12 +438,12 @@ pub(super) fn emit_initializer_groups_with_pool(
                 continue;
             }
             if let Some(class_id) = owner {
-                if dmb.classes()[class_id as usize].initializer_proc_id() != 0xffff {
+                if dmb.class(class_id as usize).map_err(|error|error.to_string())?.initializer_proc_id() != 0xffff {
                     return Err(format!(
                         "class {class_id} already has an initializer procedure"
                     ));
                 }
-                dmb.classes_mut()[class_id as usize].lists_and_procs[2] = proc_id;
+                dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[2] = proc_id;
             } else {
                 if dmb.world().global_initializer_proc_id() != 0xffff {
                     return Err("world already has a global initializer procedure".into());
@@ -466,7 +466,7 @@ mod tests {
 
     fn fixture(padding: bool) -> (Dmb, StringIndex, HashMap<String, u32>, HashMap<String, u32>) {
         let mut dmb = Dmb::from_bytes(BUILTINS).unwrap();
-        let mut strings = StringIndex::new(&dmb);
+        let mut strings = StringIndex::new(&dmb).unwrap();
         let classes = strings.3.clone();
         if padding {
             append_null_variable(&mut dmb, &mut strings, "padding").unwrap();
