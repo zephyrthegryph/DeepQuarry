@@ -6,7 +6,7 @@ const ROWS:usize=128;
 const WINDOW:usize=1024;
 const PAGE_BYTES:usize=8*1024*1024;
 #[derive(Clone,Serialize,Deserialize)]
-pub(super) struct InvocationHeader {
+pub(in crate::bootstrap) struct InvocationHeader {
     pub path:String,
     pub params:Vec<ParsedParameter>,
     pub metadata:Arc<ProcMetadata>,
@@ -21,7 +21,7 @@ impl From<&InvocationPlan> for InvocationHeader {
 struct Page {start:usize,len:usize,headers:String,plans:String}
 #[derive(Clone,Serialize,Deserialize)]
 struct Manifest {version:u32,count:usize,pages:Vec<Page>}
-pub(super) struct InvocationDirectory {records:PackedRecords,manifest:Manifest}
+pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest}
 fn invalid(message:&str)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message)}
 fn encode<T:Serialize+?Sized>(value:&T)->std::io::Result<Vec<u8>> {rmp_serde::to_vec_named(value).map_err(std::io::Error::other)}
 fn digest(bytes:&[u8])->String {format!("{:x}",Sha256::digest(bytes))}
@@ -29,7 +29,7 @@ impl InvocationDirectory {
     fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v1-{}",env!("DM_EMISSION_FINGERPRINT")))}
     /// Publish projected and full outputs together before their manifest. Failed
     /// publication leaves unreachable immutable pages, never an incomplete view.
-    pub(super) fn publish(root:&Path,key:&str,plans:&[InvocationPlan])->std::io::Result<Self> {
+    pub(in crate::bootstrap) fn publish(root:&Path,key:&str,plans:&[InvocationPlan])->std::io::Result<Self> {
         let records=Self::records(root)?;let mut pages=Vec::new();let mut pending=Vec::new();let mut pending_bytes=0;
         for (ordinal,rows) in plans.chunks(ROWS).enumerate() {
             let headers:Vec<_>=rows.iter().map(InvocationHeader::from).collect();
@@ -45,7 +45,7 @@ impl InvocationDirectory {
         publish_records(&records,&[(format!("manifest:{key}"),encode(&manifest)?)])?;
         Ok(Self {records,manifest})
     }
-    pub(super) fn open(root:&Path,key:&str)->std::io::Result<Option<Self>> {
+    pub(in crate::bootstrap) fn open(root:&Path,key:&str)->std::io::Result<Option<Self>> {
         let records=Self::records(root)?;let mut rows=records.read_many(&[format!("manifest:{key}")],2*1024*1024,2*1024*1024,None)?;
         let Some(bytes)=rows.pop().flatten()else{return Ok(None);};
         let manifest:Manifest=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;
@@ -54,10 +54,10 @@ impl InvocationDirectory {
         if cursor!=manifest.count {return Err(invalid("invocation manifest extent"));}
         Ok(Some(Self {records,manifest}))
     }
-    pub(super) fn len(&self)->usize {self.manifest.count}
-    pub(super) fn header_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationHeader>> {self.range(start,end,true)}
-    pub(super) fn plan_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationPlan>> {self.range(start,end,false)}
-    pub(super) fn plan(&self,index:usize)->std::io::Result<InvocationPlan> {self.plan_range(index,index.checked_add(1).ok_or_else(||invalid("invocation index overflow"))?)?.pop().ok_or_else(||invalid("invocation plan missing"))}
+    pub(in crate::bootstrap) fn len(&self)->usize {self.manifest.count}
+    pub(in crate::bootstrap) fn header_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationHeader>> {self.range(start,end,true)}
+    pub(in crate::bootstrap) fn plan_range(&self,start:usize,end:usize)->std::io::Result<Vec<InvocationPlan>> {self.range(start,end,false)}
+    pub(in crate::bootstrap) fn plan(&self,index:usize)->std::io::Result<InvocationPlan> {self.plan_range(index,index.checked_add(1).ok_or_else(||invalid("invocation index overflow"))?)?.pop().ok_or_else(||invalid("invocation plan missing"))}
     fn range<T:serde::de::DeserializeOwned+Clone>(&self,start:usize,end:usize,headers:bool)->std::io::Result<Vec<T>> {
         if start>end||end>self.len()||end-start>WINDOW {return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"invocation restore window"));}
         let mut result=Vec::with_capacity(end-start);
@@ -75,8 +75,8 @@ impl InvocationDirectory {
         }
         if result.len()!=end-start {return Err(invalid("invocation restore incomplete"));}Ok(result)
     }
-    pub(super) fn resident_bytes(&self)->usize {self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.plans.capacity()).sum::<usize>()+self.records.retained_index_bytes()}
-    pub(super) fn trim(&self){self.records.clear_index_cache();}
+    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.plans.capacity()).sum::<usize>()+self.records.retained_index_bytes()}
+    pub(in crate::bootstrap) fn trim(&self){self.records.clear_index_cache();}
 }
 fn valid_name(name:&str,prefix:&str)->bool {name.strip_prefix(prefix).is_some_and(|hash|hash.len()==64&&hash.bytes().all(|byte|byte.is_ascii_hexdigit()))}
 

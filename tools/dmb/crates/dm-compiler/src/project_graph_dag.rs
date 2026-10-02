@@ -203,7 +203,7 @@ impl ProjectProcedureGraph {
     }
     /// Internal range composition retains binary identities until the public
     /// boundary. No 64-byte selector strings are allocated for every row.
-    fn probe_compact_identity(&mut self,key:&ProcKey,descriptor:&ProcDescriptor)->Option<CompactIdentity> {
+    pub(super) fn probe_compact_identity(&mut self,key:&ProcKey,descriptor:&ProcDescriptor)->Option<CompactIdentity> {
         if let Some(certificate)=self.certificates.get(key).filter(|c|c.valid&&c.descriptor.matches(descriptor)) {
             return Some(certificate.disk.clone());
         }
