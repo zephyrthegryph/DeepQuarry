@@ -34,6 +34,19 @@ impl OutlineSession {
         (fragment.descriptor.start == local_start && offset+fragment.descriptor.end == span.end).then_some(fragment.digest.as_str())
     }
 
+    /// Exact immutable expansion leaves covering an authored procedure range.
+    /// Whole boundary chunks are included conservatively; moving the same leaves
+    /// in expanded coordinates does not change their identity.
+    pub(crate) fn procedure_range_identity(&self,first:Span,last:Span)->Option<[u8;32]>{
+        if first.start>first.end||last.start>last.end||first.start>last.start{return None;}
+        let begin=self.last_layout.partition_point(|(offset,_)|*offset<=first.start).checked_sub(1)?;
+        let end=self.last_layout.partition_point(|(offset,_)|*offset<=last.start).checked_sub(1)?;
+        let (first_offset,first_chunk)=self.last_layout.get(begin)?;let (last_offset,last_chunk)=self.last_layout.get(end)?;
+        if first.end>*first_offset+first_chunk.source_len||last.end>*last_offset+last_chunk.source_len{return None;}
+        let leaves:Vec<_>=self.last_layout.get(begin..=end)?.iter().map(|(_,chunk)|(&chunk.digest,chunk.source_len)).collect();
+        crate::content_hash::compact(b"authored-range-expansion-leaves-v1",&(first.start-first_offset,last.end-last_offset,leaves))
+    }
+
     /// Shared query surface for lints, documentation and analysis export.
     /// This uses the same persisted declaration fragments as native emission.
     pub fn analysis_view_segmented(&mut self,source:&SegmentedSource,builtin_image:&[u8]) -> Result<dm_analysis::FrontendView,Vec<String>> {

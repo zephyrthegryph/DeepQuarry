@@ -95,8 +95,8 @@ fn replay_variable(recipe:&VariableRecipe,class:u32,dmb:&mut impl AssemblyImage,
  let mut list_ordinal=0;
  if let Some(name)=&recipe.static_name {
   metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),variable);
-  if footer==0xffff {let expected=(OwnedReference {table:OwnedTable::List,ordinal:list_ordinal}).resolve(&base);let actual=dmb.append_list(vec![variable,recipe.flags].into()).map_err(|error|error.to_string())?;debug_assert_eq!(expected,Some(actual));*dmb.variable_footer_mut()=actual;list_ordinal+=1;}
-  else {let words=dmb.list_mut(footer).map_err(|error|error.to_string())?;words.extend([variable,recipe.flags]);}
+  dmb.attach_variable_to_footer(variable,recipe.flags).map_err(|error|error.to_string())?;
+  if footer==0xffff {list_ordinal+=1;}
  }
  if defining==0xffff {let expected=(OwnedReference {table:OwnedTable::List,ordinal:list_ordinal}).resolve(&base);let actual=dmb.append_list(vec![variable,recipe.flags].into()).map_err(|error|error.to_string())?;debug_assert_eq!(expected,Some(actual));dmb.class_mut(class as usize).map_err(|error|error.to_string())?.lists_and_procs[4]=actual;}
  else {let words=dmb.list_mut(defining).map_err(|error|error.to_string())?;words.extend([variable,recipe.flags]);}
@@ -204,7 +204,13 @@ pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool
  if let Some(property)=&plan.property {return match &property.value {PropertyValue::Resource(name)=>resources.contains_key(name),_=>true};}
  false
 }
-pub(super) fn fragment_safe(plan:&Plan)->bool{plan.variable.as_ref().is_some_and(|value|value.static_name.is_none())||plan.property.is_some()}
+pub(super) fn fragment_safe(plan:&Plan)->bool{plan.variable.is_some()||plan.property.is_some()}
+/// Select metadata outputs from this authored member program, without walking
+/// unrelated project statics. Physical slots are retained as owned offsets.
+pub(super) fn fragment_statics(plans:&HashMap<String,Arc<Plan>>,metadata:&TypeMetadataState,class:u32,start:usize,end:usize)->Option<Vec<(String,u32,bool)>>{
+ let mut outputs=BTreeMap::new();for plan in plans.values(){let Some(variable)=&plan.variable else{continue;};let Some(name)=&variable.static_name else{continue;};let id=*metadata.static_ids.get(name)?;if (id as usize)<start||(id as usize)>=end{return None;}let dynamic=match metadata.dynamic_static_scopes.get(name){Some(owner) if *owner==class=>true,Some(_)=>return None,None=>false};outputs.insert(name.clone(),(id-start as u32,dynamic));}
+ Some(outputs.into_iter().map(|(name,(ordinal,dynamic))|(name,ordinal,dynamic)).collect())
+}
 pub(super) fn fragment_resources(plans:&HashMap<String,Arc<Plan>>,resources:&HashMap<String,u32>)->Option<Vec<(String,u32)>>{
  let mut reads=BTreeMap::new();for plan in plans.values(){if !fragment_safe(plan){return None;}let name=plan.variable.as_ref().and_then(|value|value.resource.as_ref()).or_else(||plan.property.as_ref().and_then(|value|match &value.value{PropertyValue::Resource(name)=>Some(name),_=>None}));if let Some(name)=name{reads.insert(name.clone(),*resources.get(name)?);}}Some(reads.into_iter().collect())
 }

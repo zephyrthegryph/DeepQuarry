@@ -321,11 +321,12 @@ pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,class
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Hash)]
-pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World}
+pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World,VariableFooter}
 #[derive(Clone,Serialize,Deserialize)]
-pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool}
+pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool,#[serde(default)] pub variable_flags:Option<u32>}
+impl OwnerAttachment {fn word_len(&self)->usize {if self.variable_flags.is_some(){2}else{1}}fn words(&self)->Vec<u32> {match self.variable_flags {Some(flags)=>vec![self.proc_index,flags],None=>vec![self.proc_index]}}}
 #[derive(Clone,Serialize,Deserialize)]
-pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>}
+pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>,#[serde(default)] pub(crate) variable_pairs:bool}
 pub(crate) fn list_identity(words:&[u32])->[u8;32] {let mut hash=Sha256::new();hash.update(b"physical-owner-list-v1");hash.update((words.len() as u64).to_le_bytes());for word in words {hash.update(word.to_le_bytes());}hash.finalize().into()}
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq)]
 pub struct PhysicalRangeCursor {pub mutations:usize,pub header_flags:u32,pub classes:usize,pub procs:usize,pub variables:usize,pub lists:usize,pub strings:usize,pub references:usize,pub instances:usize}
@@ -408,17 +409,26 @@ impl WireImageBuilder {
         if count>self.attachments.len() {return Err(invalid("physical mutation window expired"));}
         let attachments:Vec<_>=self.attachments.iter().skip(self.attachments.len()-count).cloned().collect();
         let mut final_targets=HashMap::new();for event in &attachments {final_targets.insert(event.target,event.after);}
-        for (target,expected) in final_targets {let actual=match target {OwnerTarget::Class {class,slot}=>self.classes.get(class as usize)?.lists_and_procs[slot as usize],OwnerTarget::World=>self.metadata.world.ids[3]};if actual!=expected {return Err(invalid("owner pointer changed outside recorded attachments"));}}
+        for (target,expected) in final_targets {let actual=match target {OwnerTarget::Class {class,slot}=>self.classes.get(class as usize)?.lists_and_procs[slot as usize],OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer};if actual!=expected {return Err(invalid("owner pointer changed outside recorded attachments"));}}
         let mut groups=HashMap::<u32,Vec<&OwnerAttachment>>::new();
         for event in &attachments {if event.before==event.after&&(event.after as usize)<start.lists {groups.entry(event.after).or_default().push(event);}}
         let mut ids:Vec<_>=groups.keys().copied().collect();ids.sort_unstable();let mut patches=Vec::new();
-        for id in ids {let events=&groups[&id];let first=events[0];if events.iter().enumerate().any(|(index,event)|event.prepend!=first.prepend||first.before_len.checked_add(index)!=Some(event.before_len)) {return Err(invalid("owner list mutation sequence mismatch"));}
+        for id in ids {let events=&groups[&id];let first=events[0];let mut length=first.before_len;
+            for event in events {if event.prepend!=first.prepend||event.variable_flags.is_some()!=first.variable_flags.is_some()||event.before_len!=length{return Err(invalid("owner list mutation sequence mismatch"));}length=length.checked_add(event.word_len()).ok_or_else(||invalid("owner mutation size overflow"))?;}
+            if first.variable_flags.is_some() {
+                let words:Vec<_>=events.iter().flat_map(|event|event.words()).collect();
+                if words.len()*4>BUDGET||length>u16::MAX as usize{return Err(invalid("footer additions exceed bound"));}
+                let current=self.lists.materialize_mut(id as usize)?;
+                if current.len()!=length||current.get(first.before_len..)!=Some(words.as_slice()){return Err(invalid("footer append content mismatch"));}
+                patches.push(OwnerListPatch {id,before_len:first.before_len,before_digest:[0;32],prepend:false,words,variable_pairs:true});
+                continue;
+            }
             if self.lists.word_count(id as usize)?.checked_mul(4).is_none_or(|bytes|bytes>BUDGET) {return Err(invalid("owner mutation list exceeds bound"));}
-            let current=self.lists.read_words(id as usize)?;if current.len()!=first.before_len+events.len() {return Err(invalid("owner list changed outside recorded attachments"));}
-            let mut words:Vec<_>=events.iter().map(|event|event.proc_index).collect();if first.prepend {words.reverse();}
+            let current=self.lists.read_words(id as usize)?;if current.len()!=length {return Err(invalid("owner list changed outside recorded attachments"));}
+            let mut words:Vec<_>=events.iter().flat_map(|event|event.words()).collect();if first.prepend {words.reverse();}
             let (before,added)=if first.prepend {(&current[words.len()..],&current[..words.len()])}else {(&current[..first.before_len],&current[first.before_len..])};
             if added!=words {return Err(invalid("owner list mutation content mismatch"));}
-            patches.push(OwnerListPatch {id,before_len:before.len(),before_digest:list_identity(before),prepend:first.prepend,words});
+            patches.push(OwnerListPatch {id,before_len:before.len(),before_digest:list_identity(before),prepend:first.prepend,words,variable_pairs:first.variable_flags.is_some()});
         }
         let attachment_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         let proc_store=self.procs.backing_store().ok_or_else(||invalid("range capture proc backing missing"))?;
@@ -469,20 +479,27 @@ impl WireImageBuilder {
         if range.end.mutations.checked_sub(range.start.mutations)!=Some(range.attachments.len()) {return Err(invalid("physical attachment count mismatch"));}
         let mut targets=HashMap::<OwnerTarget,u32>::new();let mut observed=HashMap::<u32,Vec<&OwnerAttachment>>::new();
         for event in &range.attachments {
-            if (event.proc_index as usize)<range.start.procs||(event.proc_index as usize)>=range.end.procs||event.prepend!=matches!(event.target,OwnerTarget::World) {return Err(invalid("invalid owner attachment operands"));}
-            let current=match event.target {OwnerTarget::Class {class,slot}=>{if slot>1 {return Err(invalid("owner attachment slot invalid"));}self.classes.get(class as usize)?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3]};
+            let footer=matches!(event.target,OwnerTarget::VariableFooter);let (start,end)=if footer {(range.start.variables,range.end.variables)}else{(range.start.procs,range.end.procs)};
+            if (event.proc_index as usize)<start||(event.proc_index as usize)>=end||event.variable_flags.is_some()!=footer||event.prepend!=matches!(event.target,OwnerTarget::World) {return Err(invalid("invalid owner attachment operands"));}
+            let current=match event.target {OwnerTarget::Class {class,slot}=>{if slot>1 {return Err(invalid("owner attachment slot invalid"));}self.classes.get(class as usize)?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer};
             let expected=targets.entry(event.target).or_insert(current);if *expected!=event.before {return Err(invalid("owner attachment pointer witness mismatch"));}
             if event.before!=event.after {if event.before!=0xffff||(event.after as usize)<range.start.lists||(event.after as usize)>=range.end.lists||event.before_len!=0 {return Err(invalid("owner attachment new list mismatch"));}*expected=event.after;}
             else if (event.after as usize)<range.start.lists {observed.entry(event.after).or_default().push(event);}
         }
         for target in targets.keys() {if let OwnerTarget::Class {class,..}=target {self.classes.row_mut(*class as usize)?;}}
-        let mut replacements=Vec::new();let mut bytes=0usize;let mut patch_ids=std::collections::HashSet::new();
+        let mut replacements=Vec::new();let mut footer_appends=Vec::new();let mut bytes=0usize;let mut patch_ids=std::collections::HashSet::new();
         for patch in &range.patches {
             if !patch_ids.insert(patch.id) {return Err(invalid("duplicate owner list patch"));}
             let events=observed.get(&patch.id).ok_or_else(||invalid("owner list patch lacks attachments"))?;
-            if events.len()!=patch.words.len()||events.iter().enumerate().any(|(index,event)|patch.before_len.checked_add(index)!=Some(event.before_len)||event.prepend!=patch.prepend) {return Err(invalid("owner list patch observation mismatch"));}
-            let mut expected:Vec<_>=events.iter().map(|event|event.proc_index).collect();if patch.prepend {expected.reverse();}if expected!=patch.words {return Err(invalid("owner list patch operand mismatch"));}
+            let mut length=patch.before_len;for event in events {if event.before_len!=length||event.prepend!=patch.prepend||event.variable_flags.is_some()!=patch.variable_pairs{return Err(invalid("owner list patch observation mismatch"));}length=length.checked_add(event.word_len()).ok_or_else(||invalid("owner patch size overflow"))?;}
+            if length.checked_sub(patch.before_len)!=Some(patch.words.len()){return Err(invalid("owner list patch observation mismatch"));}
+            let mut expected:Vec<_>=events.iter().flat_map(|event|event.words()).collect();if patch.prepend {expected.reverse();}if expected!=patch.words {return Err(invalid("owner list patch operand mismatch"));}
             let current=self.lists.materialize_mut(patch.id as usize)?;
+            if patch.variable_pairs {
+                if patch.prepend||patch.before_digest!=[0;32]||current.len()!=patch.before_len||current.len()%2!=0||current.len()+patch.words.len()>u16::MAX as usize{return Err(invalid("footer append shape mismatch"));}
+                bytes=bytes.checked_add(patch.words.len()*4).ok_or_else(||invalid("footer append overflow"))?;if bytes>BUDGET{return Err(invalid("footer append exceeds bound"));}
+                current.to_mut().reserve(patch.words.len());footer_appends.push((patch.id,patch.words.clone()));continue;
+            }
             if current.len()!=patch.before_len||list_identity(current)!=patch.before_digest {return Err(invalid("owner list prefix witness mismatch"));}
             let length=current.len().checked_add(patch.words.len()).ok_or_else(||invalid("owner list size overflow"))?;bytes=bytes.checked_add(length.checked_mul(4).ok_or_else(||invalid("owner list byte overflow"))?).ok_or_else(||invalid("owner patch byte overflow"))?;
             if bytes>BUDGET {return Err(invalid("owner patch replay exceeds bound"));}
@@ -507,7 +524,8 @@ impl WireImageBuilder {
         // All fallible source reads completed during preflight. These slots
         // remain resident and all pointer indices were checked above.
         for (id,words) in replacements {*self.lists.materialize_mut(id as usize)?=words.into();}
-        for (target,value) in targets {match target {OwnerTarget::Class {class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=value,OwnerTarget::World=>self.metadata.world.ids[3]=value};}
+        for (id,words) in footer_appends {self.lists.materialize_mut(id as usize)?.extend_from_slice(&words);}
+        for (target,value) in targets {match target {OwnerTarget::Class {class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=value,OwnerTarget::World=>self.metadata.world.ids[3]=value,OwnerTarget::VariableFooter=>self.metadata.variable_footer=value};}
         self.mutation_count=range.end.mutations;self.attachments.clear();
         crate::assembly::AssemblyImage::promote_object_ids(self);
         Ok(())

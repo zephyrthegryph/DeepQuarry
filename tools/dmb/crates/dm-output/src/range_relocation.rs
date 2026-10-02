@@ -1,5 +1,6 @@
 //! Sparse typed relocation for immutable physical allocation ranges.
 //! Compiler adapters supply authoritative sites; no word-pattern scanning occurs.
+use byond_dmb::dmb::WireListSource;
 use crate::{object_directory::{AllocationCounts,OwnedReference},typed_table::TypedTable,
  wire_image::{PhysicalRange,PhysicalRangeCursor,WireImageBuilder,SnapshotList,OwnerTarget,CodePublicationBarrier},
  wire_relocation::{RelocationPlan,RelocationSite}};
@@ -19,7 +20,7 @@ pub enum VariableReferenceSite {Name,Value{tag:u8}}
 #[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
 pub enum InstanceReferenceSite {Class,Initializer}
 #[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
-pub enum AttachmentReferenceSite {Class,Before,After,Procedure}
+pub enum AttachmentReferenceSite {Class,Before,After,Procedure,Variable}
 #[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
 pub enum ListSiteEncoding {Direct,Tagged{tag:u8}}
 #[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
@@ -88,7 +89,7 @@ impl RangeRelocationRecipe {
     RangeTarget::List{ordinal,offset,encoding}=>{if ordinal as usize>=source.lists.len(){return Err(invalid("range list ordinal invalid"));}list_sites.entry(ordinal as usize).or_default().push(match encoding{ListSiteEncoding::Direct=>RelocationSite::Direct{offset,expected,current},ListSiteEncoding::Tagged{tag}=>RelocationSite::Tagged{offset,tag,expected,current}});},
     RangeTarget::Reference{ordinal}=>{let id=projected.references.get_mut(ordinal as usize).ok_or_else(||invalid("range reference ordinal invalid"))?;if *id!=expected{return Err(invalid("reference witness mismatch"));}*id=current;},
     RangeTarget::Instance{ordinal,field}=>{let row=projected.instances.get_mut(ordinal as usize).ok_or_else(||invalid("range instance ordinal invalid"))?;let id=match field {InstanceReferenceSite::Class=>&mut row.class,InstanceReferenceSite::Initializer=>&mut row.initializer};if *id!=expected{return Err(invalid("instance witness mismatch"));}*id=current;},
-    RangeTarget::Attachment{ordinal,field}=>{let event=projected.attachments.get_mut(ordinal as usize).ok_or_else(||invalid("range attachment ordinal invalid"))?;let id=match field {AttachmentReferenceSite::Before=>&mut event.before,AttachmentReferenceSite::After=>&mut event.after,AttachmentReferenceSite::Procedure=>&mut event.proc_index,AttachmentReferenceSite::Class=>match &mut event.target {OwnerTarget::Class{class,..}=>class,_=>return Err(invalid("world has no class attachment site"))}};if *id!=expected{return Err(invalid("attachment witness mismatch"));}*id=current;},
+    RangeTarget::Attachment{ordinal,field}=>{let event=projected.attachments.get_mut(ordinal as usize).ok_or_else(||invalid("range attachment ordinal invalid"))?;if matches!(field,AttachmentReferenceSite::Variable)!=event.variable_flags.is_some()&&matches!(field,AttachmentReferenceSite::Procedure|AttachmentReferenceSite::Variable){return Err(invalid("attachment typed operand mismatch"));}let id=match field {AttachmentReferenceSite::Before=>&mut event.before,AttachmentReferenceSite::After=>&mut event.after,AttachmentReferenceSite::Procedure|AttachmentReferenceSite::Variable=>&mut event.proc_index,AttachmentReferenceSite::Class=>match &mut event.target {OwnerTarget::Class{class,..}=>class,_=>return Err(invalid("world has no class attachment site"))}};if *id!=expected{return Err(invalid("attachment witness mismatch"));}*id=current;},
     RangeTarget::PatchList{ordinal}=>{let patch=projected.patches.get_mut(ordinal as usize).ok_or_else(||invalid("range patch ordinal invalid"))?;if patch.id!=expected{return Err(invalid("patch list witness mismatch"));}patch.id=current;},
     RangeTarget::PatchWord{ordinal,word}=>{let id=projected.patches.get_mut(ordinal as usize).and_then(|patch|patch.words.get_mut(word as usize)).ok_or_else(||invalid("range patch operand invalid"))?;if *id!=expected{return Err(invalid("patch word witness mismatch"));}*id=current;},
    }
@@ -100,7 +101,7 @@ impl RangeRelocationRecipe {
   for prefix in &self.owner_prefixes {
    if !prefix_seen.insert(prefix.patch)||prefix.expected.len()!=prefix.members.len(){return Err(invalid("owner prefix recipe duplicate or shape mismatch"));}
    prefix_words=prefix_words.checked_add(prefix.expected.len()).ok_or_else(||invalid("owner prefix recipe size overflow"))?;if prefix_words>MAX_SITES{return Err(invalid("owner prefix recipe payload exceeds bound"));}
-   let old=source.patches.get(prefix.patch as usize).ok_or_else(||invalid("owner prefix patch ordinal invalid"))?;
+   let old=source.patches.get(prefix.patch as usize).ok_or_else(||invalid("owner prefix patch ordinal invalid"))?;if old.variable_pairs{return Err(invalid("procedure prefix recipe targets variable footer"));}
    if prefix.expected.len()!=old.before_len||crate::wire_image::list_identity(&prefix.expected)!=old.before_digest{return Err(invalid("original owner membership witness mismatch"));}
    let patch=projected.patches.get_mut(prefix.patch as usize).ok_or_else(||invalid("owner prefix projection patch missing"))?;
    let actual=builder.lists.read_words(patch.id as usize)?;
@@ -111,6 +112,15 @@ impl RangeRelocationRecipe {
    }
    patch.before_digest=crate::wire_image::list_identity(&actual);
   }
+  // Footer appends read no historical membership. Rebase offsets against the
+  // actual current footer while preserving its exact existing contents.
+  let mut footer_length=None;
+  for event in &mut projected.attachments {if matches!(event.target,OwnerTarget::VariableFooter) {
+   if event.before!=0xffff&&(event.before as usize)<cursor.lists {let id=builder.metadata.variable_footer;if id==0xffff{return Err(invalid("footer allocation presence changed"));}event.before=id;event.after=id;
+    let length=match footer_length {Some(length)=>length,None=>builder.lists.word_count(id as usize)?};event.before_len=length;footer_length=Some(length.checked_add(2).ok_or_else(||invalid("footer length overflow"))?);
+   }
+  }}
+  for patch in &mut projected.patches {if patch.variable_pairs {let id=builder.metadata.variable_footer;if id==0xffff{return Err(invalid("footer patch target absent"));}patch.id=id;patch.before_len=builder.lists.word_count(id as usize)?;}}
   let prefix_seconds=prefix_started.elapsed().as_secs_f64();
   let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
   let io_before=store.io_stats();let code_started=std::time::Instant::now();let mut code_windows=0usize;let mut objects=0usize;
@@ -153,7 +163,7 @@ impl WireImageBuilder {
 
 fn captured_operand<F>(range:&PhysicalRange,table:TableKind,id:u32,external:&mut F)->io::Result<RangeOperand>
 where F:FnMut(TableKind,u32)->io::Result<RangeOperand> {
- if id==0xffff{return Ok(RangeOperand::Absent);}
+ if id==0xffff&&table!=TableKind::Variable{return Ok(RangeOperand::Absent);}
  if table==TableKind::String{return Ok(RangeOperand::String{key:id.to_string()});}
  let owned=match table {TableKind::Variable=>Some((crate::object_directory::OwnedTable::Variable,range.start.variables,range.end.variables)),TableKind::List=>Some((crate::object_directory::OwnedTable::List,range.start.lists,range.end.lists)),TableKind::Procedure=>Some((crate::object_directory::OwnedTable::Procedure,range.start.procs,range.end.procs)),TableKind::ProcedureReference=>Some((crate::object_directory::OwnedTable::ProcedureReference,range.start.references,range.end.references)),TableKind::Instance=>Some((crate::object_directory::OwnedTable::Instance,range.start.instances,range.end.instances)),_=>None};
  if let Some((table,start,end))=owned {if (id as usize)>=start&&(id as usize)<end {let mut ordinal=id as usize-start;if matches!(table,crate::object_directory::OwnedTable::List|crate::object_directory::OwnedTable::Procedure)&&start<=0xffff&&id>0xffff{ordinal=ordinal.checked_sub(1).ok_or_else(||invalid("reserved ordinal inverse invalid"))?;}return Ok(RangeOperand::Owned(OwnedReference{table,ordinal:u32::try_from(ordinal).map_err(io::Error::other)?}));}}
@@ -193,8 +203,8 @@ impl PhysicalRange {
   }}
   for (ordinal,id) in self.references.iter().copied().enumerate(){add(RangeTarget::Reference{ordinal:u32::try_from(ordinal).map_err(io::Error::other)?},TableKind::Procedure,id)?;}
   for (ordinal,row) in self.instances.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;if row.kind==8{return Err(invalid("mob descriptor projection unsupported"));}add(RangeTarget::Instance{ordinal,field:InstanceReferenceSite::Class},TableKind::Class,row.class)?;add(RangeTarget::Instance{ordinal,field:InstanceReferenceSite::Initializer},TableKind::Procedure,row.initializer)?;}
-  for (ordinal,event) in self.attachments.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;if let OwnerTarget::Class{class,..}=event.target {add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Class},TableKind::Class,class)?;}add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Before},TableKind::List,event.before)?;add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::After},TableKind::List,event.after)?;add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Procedure},TableKind::Procedure,event.proc_index)?;}
-  for (ordinal,patch) in self.patches.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;add(RangeTarget::PatchList{ordinal},TableKind::List,patch.id)?;for (word,id) in patch.words.iter().copied().enumerate(){add(RangeTarget::PatchWord{ordinal,word:u32::try_from(word).map_err(io::Error::other)?},TableKind::Procedure,id)?;}}
+  for (ordinal,event) in self.attachments.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;if let OwnerTarget::Class{class,..}=event.target {add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Class},TableKind::Class,class)?;}add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::Before},TableKind::List,event.before)?;add(RangeTarget::Attachment{ordinal,field:AttachmentReferenceSite::After},TableKind::List,event.after)?;let footer=matches!(event.target,OwnerTarget::VariableFooter);add(RangeTarget::Attachment{ordinal,field:if footer {AttachmentReferenceSite::Variable}else{AttachmentReferenceSite::Procedure}},if footer {TableKind::Variable}else{TableKind::Procedure},event.proc_index)?;}
+  for (ordinal,patch) in self.patches.iter().enumerate(){let ordinal=u32::try_from(ordinal).map_err(io::Error::other)?;add(RangeTarget::PatchList{ordinal},TableKind::List,patch.id)?;for (word,id) in patch.words.iter().copied().enumerate(){if patch.variable_pairs&&word%2==1 {continue;}add(RangeTarget::PatchWord{ordinal,word:u32::try_from(word).map_err(io::Error::other)?},if patch.variable_pairs {TableKind::Variable}else{TableKind::Procedure},id)?;}}
   Ok(sites)
  }
 }
@@ -203,7 +213,7 @@ impl PhysicalRange {
  /// Existing owner-member list IDs need semantic owner/slot keys, not captured
  /// numeric ListIDs. Compiler adapters translate these class IDs to paths.
  pub fn owner_list_observations(&self)->Vec<(Option<(u32,u8)>,u32)> {
-  let mut rows=Vec::new();for event in &self.attachments {let owner=match event.target {OwnerTarget::Class{class,slot}=>Some((class,slot)),OwnerTarget::World=>None};
+  let mut rows=Vec::new();for event in &self.attachments {let owner=match event.target {OwnerTarget::Class{class,slot}=>Some((class,slot)),OwnerTarget::World=>None,OwnerTarget::VariableFooter=>continue};
    for id in [event.before,event.after] {if id!=0xffff&&(id as usize)<self.start.lists&&!rows.contains(&(owner,id)){rows.push((owner,id));}}
   }rows
  }
@@ -214,7 +224,7 @@ impl PhysicalRange {
  /// only recorded append/prepend operations and authenticate the original SHA.
  pub fn owner_prefix_reads(&self,builder:&WireImageBuilder)->io::Result<Vec<(u32,Vec<u32>)>> {
   if self.patches.len()>4096{return Err(invalid("owner prefix read count exceeds bound"));}let mut result=Vec::with_capacity(self.patches.len());let mut total=0usize;
-  for (ordinal,patch) in self.patches.iter().enumerate(){let words=builder.lists.read_words(patch.id as usize)?;
+  for (ordinal,patch) in self.patches.iter().enumerate(){if patch.variable_pairs {continue;}let words=builder.lists.read_words(patch.id as usize)?;
    if patch.before_len.checked_add(patch.words.len())!=Some(words.len()){return Err(invalid("captured owner list shape changed"));}
    let (before,added)=if patch.prepend {(&words[patch.words.len()..],&words[..patch.words.len()])}else{(&words[..patch.before_len],&words[patch.before_len..])};
    if added!=patch.words.as_slice()||crate::wire_image::list_identity(before)!=patch.before_digest{return Err(invalid("captured owner membership witness mismatch"));}

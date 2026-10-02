@@ -23,7 +23,59 @@ fn keys_digest(keys:&[ProcKey])->io::Result<String> {
     crate::content_hash::compact(b"",keys).map(crate::content_hash::text)
         .ok_or_else(||io::Error::other("context key serialization failed"))
 }
+#[derive(Serialize,Deserialize)]
+pub(super) struct RangeProjectionMemo {context:BindingContextProof,root:String,#[serde(deserialize_with="range_candidates")] candidates:Vec<(ProcKey,CompactIdentity)>}
+#[derive(Serialize,Deserialize)]
+struct RangeProjectionRecord {version:u8,key:dm_store::Digest256,memo:RangeProjectionMemo}
+fn range_candidates<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(ProcKey,CompactIdentity)>,D::Error>{
+    struct Visitor;
+    impl<'de> serde::de::Visitor<'de> for Visitor {
+        type Value=Vec<(ProcKey,CompactIdentity)>;
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"at most 1024 validated range candidates")}
+        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{if seq.size_hint().is_some_and(|count|count>1024){return Err(serde::de::Error::custom("range candidate count"));}let mut rows=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(1024));while rows.len()<1024{match seq.next_element()?{Some(row)=>rows.push(row),None=>return Ok(rows)}}if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("range candidate count"));}Ok(rows)}
+    }d.deserialize_seq(Visitor)
+}
+fn range_projection_cost(memo:&RangeProjectionMemo)->usize {memo.candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+memo.candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+memo.root.capacity()+128}
+
 impl ProjectProcedureGraph {
+    /// Source and directory roots are projections of authenticated immutable
+    /// inputs. Candidate snapshots additionally prevent historical-root reuse
+    /// from leaving a newer same-context graph generation behind on a revert.
+    pub fn range_projection_key(&self,proof:&BindingContextProof,order:[u8;32],source:[u8;32])->Option<[u8;32]>{
+        crate::content_hash::compact(b"validated-range-projection-v1",&(proof,order,source))
+    }
+    pub fn projected_range_identity(&mut self,key:&[u8;32])->Option<String>{
+        if !self.range_projections.contains_key(key){
+            let p=self.persistence.as_ref()?;let namespace=format!("{}-range-projections-v1",p.headers_namespace);
+            let row=p.store.read_many_bounded(&[dm_store::Key::new(namespace,crate::content_hash::text(*key))],512*1024,512*1024,None).ok()?.values.into_iter().next().flatten()?;
+            let record:RangeProjectionRecord=rmp_serde::from_slice(&row).ok()?;
+            if record.version!=1||record.key.as_bytes()!=key||record.memo.root.len()!=64||!record.memo.root.bytes().all(|b|b.is_ascii_hexdigit())||record.memo.candidates.is_empty()||record.memo.candidates.iter().any(|(key,disk)|key.path.len()>16384||!matches!(disk,CompactIdentity::Sha256(_))){return None;}
+            let cost=range_projection_cost(&record.memo);if cost>16*1024*1024{return None;}if self.range_projection_bytes.saturating_add(cost)>16*1024*1024{self.range_projections.clear();self.range_projection_bytes=0;}
+            self.range_projection_bytes+=cost;self.range_projections.insert(*key,record.memo);
+        }
+        let memo=self.range_projections.get(key)?;
+        if self.accepted_context.as_ref()!=Some(&memo.context){return None;}
+        for (key,disk) in &memo.candidates {
+            let certificate=self.certificates.get(key)?;
+            if !certificate.valid||certificate.disk!=*disk||self.records.contains_key(key){return None;}
+        }
+        Some(memo.root.clone())
+    }
+    pub fn retain_range_projection(&mut self,key:[u8;32],keys:&[ProcKey],root:&str,context:&BindingContextProof){
+        if keys.is_empty()||keys.len()>1024||root.len()!=64{return;}
+        let Some(candidates)=keys.iter().map(|key| {
+            if let Some(c)=self.certificates.get(key).filter(|c|c.valid){return Some((key.clone(),c.disk.clone()));}
+            let record=self.records.get(key)?;let candidate=current_candidate(&self.db,record.input).as_ref()?;let disk=candidate.disk.as_ref()?;Some((key.clone(),CompactIdentity::new(&disk.key)))
+        }).collect::<Option<Vec<_>>>() else{return;};
+        let cost=candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+root.len()+128;
+        if cost>16*1024*1024{return;}
+        if self.range_projection_bytes.saturating_add(cost)>16*1024*1024 {self.range_projections.clear();self.range_projection_bytes=0;}
+        if self.range_projections.contains_key(&key){return;}
+        self.range_projection_bytes+=cost;
+        let memo=RangeProjectionMemo{context:context.clone(),root:root.to_owned(),candidates};
+        if let Some(p)=self.persistence.as_mut(){if let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:key.into(),memo:RangeProjectionMemo{context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone()}}){if bytes.len()<=512*1024&&p.pending_bytes.saturating_add(bytes.len())<=16*1024*1024 {let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(key));if !p.pending.contains_key(&row){p.pending_bytes+=bytes.len();p.pending.insert(row,bytes);}}}}
+        self.range_projections.insert(key,memo);
+    }
     /// A source-ordered range proof is derived from the same validated positive
     /// and negative readsets as individual output probes. It contains no decoded
     /// procedure artifact; changing any descriptor or candidate changes the root.

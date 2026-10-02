@@ -1883,12 +1883,15 @@ struct ProcedureRangeCapture {
     emitted_start:usize,
     argument_sources:usize,
     portable:range_recipe::Capture,
+    semantic_override:Option<String>,
+    projection_key:Option<[u8;32]>,
+    projection_context:Option<crate::project_graph::BindingContextProof>,
 }
 fn procedure_range_proof(
     graph:&mut crate::ProjectProcedureGraph,keys:&[crate::ProcKey],capture:&ProcedureRangeCapture,
     link_context:&str,
 )->Option<String> {
-    let semantic=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors)?;
+    let semantic=capture.semantic_override.clone().or_else(||graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors))?;
     crate::content_hash::compact(b"dm-physical-procedure-range-v2",&(
         link_context,semantic,&capture.debug,capture.cursor,capture.incoming_strings,
     )).map(crate::content_hash::text)
@@ -1905,6 +1908,7 @@ fn persist_procedure_range(
     let proof=procedure_range_proof(graph,keys,&capture,link_context);
     fragments.stats.range_proof_seconds+=started.elapsed().as_secs_f64();
     let Some(proof)=proof else {fragments.stats.range_semantic_misses+=1;return;};
+    if let (Some(key),Some(context))=(capture.projection_key,capture.projection_context.as_ref()) {if let Some(root)=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors){graph.retain_range_projection(key,&keys[capture.start..capture.end],&root,context);}}
     let started=std::time::Instant::now();
     let physical=match image.export_range(capture.cursor) {
         Ok(physical)=>physical,
@@ -3899,7 +3903,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
         }
     }
-    declaration_objects::flush_output_window()?;
+    declaration_objects::flush_output_window(&mut dmb)?;
     default_wire_time+=wire_started.elapsed();
     }
     trace(&format!("type default stages: ownerplans={:.3}s semanticplans={:.3}s operation_prefetch={:.3}s wire={:.3}s",owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64()));
@@ -4403,13 +4407,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             value,
                             name: name_id,
                         }).map_err(|error|error.to_string())?;
-                        let footer = *dmb.variable_footer();
-                        if footer == 0xffff {
-                            *dmb.variable_footer_mut()=dmb.append_list(vec![variable_id,if is_const {3}else{1}].into()).map_err(|error|error.to_string())?;
-                        } else {
-                            dmb.list_mut(footer).map_err(|error|error.to_string())?
-                                .extend([variable_id, if is_const { 3 } else { 1 }]);
-                        }
+                        dmb.attach_variable_to_footer(variable_id,if is_const {3}else{1}).map_err(|error|error.to_string())?;
                         initializer_globals.insert(initializer_name.clone(), variable_id);
                         static_ids.insert(name.to_owned(), variable_id);
                         bindings.globals.insert(name.into());
@@ -4554,11 +4552,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
 
     session.procedure_fragments.stats = Default::default();
     session.procedure_fragments.set_workers(workers);
-    let mut occurrences = HashMap::<String, u32>::new();
-    let mut procedure_keys=Vec::with_capacity(invocations.len());
-    for index in 0..invocations.len(){let plan=invocations.summary(index).map_err(|error|error.to_string())?;
-        let occurrence=occurrences.entry(plan.path.clone()).or_default();procedure_keys.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence+=1;
-    }
+    let procedure_keys=invocations.order().map_err(|error|error.to_string())?;
     session.graph.begin_private_scopes();
     let context_started=std::time::Instant::now();
     let context_reused=binding_context.as_ref().is_some_and(|proof|session.graph.accept_context(proof,&procedure_keys).unwrap_or(false));
@@ -4637,7 +4631,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if !context_delta_reused {
     if reusable && !context_reused && (!declarations_current || context_pending) {
         trace("procedure header preparation start");
-        let mut graph_keys = procedure_keys.clone();
+        let mut graph_keys = procedure_keys.to_vec();
         for index in 0..invocations.len() {let plan=invocations.summary(index).map_err(|error|error.to_string())?;
             for parameter in &plan.argument_sources {
                 {
@@ -4676,9 +4670,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // independent of whether a preceding proc replays singly or lowers in a batch.
     let mut range_boundaries=Vec::new();let mut at=0usize;
     while at<procedure_count {
-        if !invocations.summary(at).map_err(|error|error.to_string())?.argument_sources.is_empty() {at+=1;continue;}
+        if invocations.helper(at).map_err(|error|error.to_string())? {at+=1;continue;}
         let start=at;
-        while at<procedure_count&&at-start<1024&&invocations.summary(at).map_err(|error|error.to_string())?.argument_sources.is_empty() {at+=1;}
+        while at<procedure_count&&at-start<1024&&!invocations.helper(at).map_err(|error|error.to_string())? {at+=1;}
         if at-start>=8 {range_boundaries.push((start,at));}
     }
 
@@ -4716,7 +4710,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut summary_prefetched_until=0usize;
             while pending.peek().is_some() {
                 let progress_ordinal = pending.peek().unwrap().0;
-                if progress_ordinal>=summary_prefetched_until{summary_prefetched_until=(progress_ordinal+1024).min(procedure_count);let _=invocations.summary_range(progress_ordinal,summary_prefetched_until).map_err(|error|error.to_string())?;}
                 while range_boundaries.get(range_boundary_index).is_some_and(|(_,end)|*end<=progress_ordinal) {range_boundary_index+=1;}
                 let next_range_boundary=range_boundaries.get(range_boundary_index).map_or(procedure_count,|(start,end)|
                     if *start>progress_ordinal {*start}else {*end});
@@ -4737,24 +4730,30 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let start=progress_ordinal;
                         let end=range_boundaries.get(range_boundary_index).filter(|(begin,_)|*begin==start).map_or(start,|(_,end)|*end);
                         if end-start>=8 {
-                            let mut descriptors=Vec::with_capacity(end-start);
+                            let projection_key=binding_context.as_ref().and_then(|proof|invocations.range_identity(start,end).and_then(|order|frontend.as_ref().and_then(|frontend|frontend.procedure_range_identity(parser_spans[start],parser_spans[end-1])).and_then(|source|session.graph.range_projection_key(proof,order,source))));
+                            let semantic_override=projection_key.as_ref().and_then(|key|session.graph.projected_range_identity(key));
+                            let mut descriptors=Vec::new();
+                            if semantic_override.is_none(){
+                            descriptors.reserve(end-start);
                             for index in start..end {
                                 let span=parser_spans[index];
                                 let body_digest=frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span)).map(str::to_owned)
                                     .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
                                     .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
-                                descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations.summary(index).map_err(|error|error.to_string())?.frame_digest.clone()});
+                                descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
+                            }
                             }
                             let spans:Vec<_>=(start..end).map(|index|(range_headers[index],parser_spans[index])).collect();
                             let debug_started=std::time::Instant::now();
                             let debug=match source_debug {Some(index)=>index.range_identity(&spans),None=>Some("debug-disabled".into())};
                             session.procedure_fragments.stats.range_debug_seconds+=debug_started.elapsed().as_secs_f64();
                             if let Some(debug)=debug {
-                                let capture=ProcedureRangeCapture {start,end,cursor:dmb.range_cursor(),incoming_strings,debug,descriptors,
+                                let mut capture=ProcedureRangeCapture {start,end,semantic_override,projection_key,projection_context:binding_context.clone(),cursor:dmb.range_cursor(),incoming_strings,debug,descriptors,
                                     emitted_start:emitted.len(),argument_sources:pending_argument_sources.len(),portable:range_recipe::Capture::default()};
                                 session.procedure_fragments.stats.range_attempts+=1;
                                 let proof_started=std::time::Instant::now();
                                 let proof=procedure_range_proof(&mut session.graph,&procedure_keys,&capture,context);
+                                if capture.semantic_override.is_none(){if let Some(key)=capture.projection_key {if let Some(root)=session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors){if let Some(proof)=binding_context.as_ref(){session.graph.retain_range_projection(key,&procedure_keys[start..end],&root,proof);}capture.semantic_override=Some(root);}}}
                                 session.procedure_fragments.stats.range_proof_seconds+=proof_started.elapsed().as_secs_f64();
                                 let mut saved=proof.as_ref().and_then(|proof|session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(proof));
                                 let shape=saved.as_ref().is_some_and(|saved|saved.version==2&&Some(&saved.proof)==proof.as_ref()
@@ -4767,7 +4766,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 if !valid&&proof.is_some() {
                                     let portable_started=std::time::Instant::now();
                                     session.procedure_fragments.stats.portable_attempts+=1;
-                                    let portable_proof=session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors)
+                                    let portable_proof=capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors))
                                         .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug));
                                     let portable=portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range::<range_recipe::PortableRange>(key))
                                         .filter(|row|row.version==2&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
@@ -4835,7 +4834,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     if projected_hit {let barrier=saved.physical.publication_barrier();session.procedure_fragments.retain_range_with_barrier(saved.proof.clone(),&saved,barrier);}
                                     for (index,proc_index) in (start..end).zip(saved.emitted) {
                                         session.active_keys.insert(procedure_keys[index].clone());
-                                        emitted.push(PhysicalEmittedProc {path:invocations.summary(index).map_err(|error|error.to_string())?.path.clone(),proc_index});
+                                        emitted.push(PhysicalEmittedProc {path:procedure_keys[index].path.clone(),proc_index});
                                         pending.next();
                                     }
                                     session.procedure_fragments.stats.ranges_reused+=1;
@@ -4844,12 +4843,16 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     session.emission_stats.authored_prepared_reused+=end-start;
                                     continue;
                                 }
+                                if capture.descriptors.is_empty(){
+                                    for index in start..end {let span=parser_spans[index];let body_digest=frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span)).map(str::to_owned).or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned()).map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;capture.descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});}
+                                }
                                 range_capture=Some(capture);
                             }
                         }
                     }
                 }
 
+                if progress_ordinal>=summary_prefetched_until{summary_prefetched_until=(progress_ordinal+1024).min(procedure_count);let _=invocations.summary_range(progress_ordinal,summary_prefetched_until).map_err(|error|error.to_string())?;}
                 if progress_ordinal >= next_progress {
                     let released=session.graph.finish_validation_window();
                     if released!=0 {trace(&format!("procedure validation frontier compacted: released_bytes={released}"));}
@@ -4907,7 +4910,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let digest = frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(span)).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(span.start,span.end))).cloned())
                             .map(Ok).unwrap_or_else(|| source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
-                        let descriptor = crate::ProcDescriptor { body_digest:digest.clone(), frame_digest:invocations.summary(index).map_err(|error|error.to_string())?.frame_digest.clone() };
+                        let descriptor = crate::ProcDescriptor { body_digest:digest.clone(), frame_digest:invocations.frame(index).map_err(|error|error.to_string())? };
                         if !reusable || session.graph.probe_validity(&procedure_keys[index],&descriptor).is_none() {
                             parse_keys.push(digest);
                         }
@@ -6449,7 +6452,7 @@ fn emit_type<'a>(
     let mutable_names = &owner_plan.mutable_names;
     let header_input=if audit.is_none(){declaration_objects::begin_header(item,class_id,dmb,metadata)?}else{None};
     let output_capture=header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic));
-    let output_replayed=match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic)?,None=>false};
+    let output_replayed=match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic,metadata)?,None=>false};
     let owner_replayed=output_replayed||declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?;
     let mut unresolved: Vec<_> = owner_plan.const_indexes.iter()
         .map(|index| &item.children[*index]).collect();
@@ -6605,7 +6608,7 @@ fn emit_type<'a>(
         )?;
     }
     if !header_replayed {if let (Some(input),Some(member_row))=(header_input.as_ref(),member_row.as_ref()){declaration_objects::record_header(input,class_id,member_row,dmb,resources)?;}}
-    if !output_replayed {if let (Some(input),Some(capture))=(header_input.as_ref(),output_capture){declaration_objects::record_output(input,capture,class_id,dmb,resources,pending_dynamic)?;}}
+    if !output_replayed {if let (Some(input),Some(capture))=(header_input.as_ref(),output_capture){declaration_objects::record_output(input,capture,class_id,dmb,resources,pending_dynamic,metadata)?;}}
     Ok(())
 }
 
@@ -7114,12 +7117,7 @@ fn emit_class_var_uncached(
         metadata
             .static_ids
             .insert(class_static_symbol(dmb, class_id, name)?, variable_id);
-        let footer = *dmb.variable_footer();
-        if footer == 0xffff {
-            *dmb.variable_footer_mut() = dmb.append_list((vec![variable_id, flags]).into()).map_err(|error|error.to_string())?;
-        } else {
-            dmb.list_mut(footer).map_err(|error|error.to_string())?.extend([variable_id, flags]);
-        }
+        dmb.attach_variable_to_footer(variable_id,flags).map_err(|error|error.to_string())?;
     }
     let existing = dmb.class(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[4];
     if existing == 0xffff {
@@ -7178,12 +7176,7 @@ fn emit_global_var(
         value,
         name: name_id,
     }).map_err(|error|error.to_string())?;
-    let footer = *dmb.variable_footer();
-    if footer == 0xffff {
-        *dmb.variable_footer_mut() = dmb.append_list((vec![variable_id, 1 | if is_const { 2 } else { 0 }]).into()).map_err(|error|error.to_string())?;
-    } else {
-        dmb.list_mut(footer).map_err(|error|error.to_string())?.extend([variable_id, 1 | if is_const { 2 } else { 0 }]);
-    }
+    dmb.attach_variable_to_footer(variable_id,1 | if is_const {2}else{0}).map_err(|error|error.to_string())?;
     globals.insert(name.into(), variable_id);
     if is_const {
         strings.invalidate_range_tracking();

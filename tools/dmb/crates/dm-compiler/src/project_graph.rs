@@ -415,6 +415,8 @@ pub struct ProjectProcedureGraph {
     persistence: Option<Persistence>,
     configured_identity: Option<String>,
     accepted_context: Option<BindingContextProof>,
+    range_projections:BTreeMap<[u8;32],context::RangeProjectionMemo>,
+    range_projection_bytes:usize,
     private_scopes:BTreeMap<ProcKey,[Option<[u8;32]>;5]>,
     private_scope_bytes:usize,
 }
@@ -453,7 +455,7 @@ impl ProjectProcedureGraph {
             stats: ProjectGraphStats::default(),
             persistence: None,
             configured_identity: None,
-            accepted_context: None,
+            accepted_context: None,range_projections:BTreeMap::new(),range_projection_bytes:0,
             private_scopes:BTreeMap::new(),private_scope_bytes:0,
         }
     }
@@ -681,7 +683,7 @@ impl ProjectProcedureGraph {
             .saturating_add(self.stats.snapshot_bytes)
             .saturating_add(self.persistence.as_ref().map_or(0, |p| p.pending_bytes.saturating_add(p.pending_certificate_bytes).saturating_add(p.witness_memo_bytes).saturating_add(p.committed_witnesses.len().saturating_mul(512))))
             .saturating_add((self.pending_shared.len()+self.pending_private.len()).saturating_mul(64))
-            .saturating_add(self.private_scope_bytes)
+            .saturating_add(self.private_scope_bytes).saturating_add(self.range_projection_bytes)
     }
     pub fn release_encoded_snapshot(&mut self) {
         let _ = self.flush();
@@ -709,7 +711,8 @@ impl ProjectProcedureGraph {
     /// subsequent installs can rebuild these acceleration indexes on demand.
     pub fn trim_metadata_accelerators(&mut self) -> usize {
         let before = self.stats.metadata_bytes;
-        let mut freed = self.decoded_nodes.bytes;
+        let mut freed = self.decoded_nodes.bytes.saturating_add(self.range_projection_bytes);
+        self.range_projections.clear();self.range_projection_bytes=0;
         self.decoded_nodes = DecodedDagNodes::default();
         for (key, value) in &self.values {
             freed = freed.saturating_add(key.capacity() + 96);
