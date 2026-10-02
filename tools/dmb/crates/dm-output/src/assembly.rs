@@ -15,6 +15,8 @@ macro_rules! declare {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->
 macro_rules! native {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty {&self.$get}fn $set(&mut self)->&mut $ty {&mut self.$get})*};}
 macro_rules! physical {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty {&self.metadata.$get}fn $set(&mut self)->&mut $ty {&mut self.metadata.$get})*};}
 pub trait AssemblyImage {
+    fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {None}
+    fn wire_builder_mut(&mut self)->Option<&mut crate::wire_image::WireImageBuilder> {None}
     sections!(declare);
     /// Exact row provenance, including sparse replacements. Native sources
     /// conservatively return None. Referenced string bytes remain separate inputs.
@@ -141,6 +143,8 @@ impl AssemblyImage for Dmb {
     fn validate_references_cached(&self,cache:&mut ReferenceValidationCache)->io::Result<()> {self.validate_references_incremental(cache)}
 }
 impl AssemblyImage for crate::wire_image::WireImageBuilder {
+    fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {Some(self)}
+    fn wire_builder_mut(&mut self)->Option<&mut crate::wire_image::WireImageBuilder> {Some(self)}
     fn physical_range_cursor(&self)->Option<crate::wire_image::PhysicalRangeCursor> {Some(self.range_cursor())}
     fn capture_physical_range(&mut self,start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::RangeCaptureToken>> {self.capture_range(start).map(Some)}
     fn export_physical_range(&mut self,start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::PhysicalRange>> {self.export_range(start).map(Some)}

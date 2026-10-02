@@ -53,6 +53,24 @@ impl Capture {
         self.procedures+=1;
     }
 }
+/// Actual authored output identities, extended only as procedures are emitted.
+/// Dense IDs are never inferred from source order or historical table contents.
+#[derive(Default)]
+pub(super) struct PrefixProcedures {by_id:HashMap<u32,usize>,by_key:HashMap<crate::ProcKey,u32>,seen:usize,bytes:usize,failed:bool}
+impl PrefixProcedures {
+    pub fn observe(&mut self,emitted:&[PhysicalEmittedProc],keys:&[crate::ProcKey]) {
+        if self.failed{return;}
+        while self.seen<emitted.len(){
+            let Some(key)=keys.get(self.seen) else{self.failed=true;return;};let row=&emitted[self.seen];
+            let Ok(id)=u32::try_from(row.proc_index) else{self.failed=true;return;};
+            self.bytes=self.bytes.saturating_add(key.path.len()+128);
+            if row.path!=key.path||self.bytes>MAX_BYTES||self.by_id.contains_key(&id)||self.by_key.contains_key(key){self.failed=true;return;}
+            self.by_id.insert(id,self.seen);self.by_key.insert(key.clone(),id);self.seen+=1;
+        }
+    }
+    pub fn key<'a>(&self,id:u32,keys:&'a[crate::ProcKey])->Option<&'a crate::ProcKey>{if self.failed{return None;}keys.get(*self.by_id.get(&id)?)}
+    pub fn id(&self,key:&crate::ProcKey)->Option<u32>{if self.failed{return None;}self.by_key.get(key).copied()}
+}
 pub(super) struct StringPlan {pub assignments:HashMap<u32,u32>,pub additions:Vec<DmString>,pub by_bytes:HashMap<Arc<[u8]>,u32>}
 /// Simulate exactly the normal interner's first-ID and reserved-slot rules.
 /// The live StringIndex and output image remain unchanged until all relocation
@@ -122,7 +140,7 @@ fn bounded_string_bytes<'de,D:serde::Deserializer<'de>>(d:D)->Result<Arc<[u8]>,D
 fn bounded_strings<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<StringRead>,D::Error>{bounded_vec::<D,StringRead,65536>(d)}
 fn bounded_emitted<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<dm_output::object_directory::OwnedReference>,D::Error>{bounded_vec::<D,dm_output::object_directory::OwnedReference,1024>(d)}
 pub(super) fn proof(semantic:&str,debug:&str)->Option<String> {
-    crate::content_hash::compact(b"portable-procedure-range-v1",&(semantic,debug)).map(crate::content_hash::text)
+    crate::content_hash::compact(b"portable-procedure-range-v2",&(semantic,debug)).map(crate::content_hash::text)
 }
 fn table_kind(table:Table)->dm_output::range_relocation::TableKind {
     use dm_output::range_relocation::TableKind as Kind;
@@ -156,11 +174,11 @@ impl Capture {
     }
 }
 #[derive(Serialize,Deserialize)]
-enum SchemaKey {Class(String),OwnerList(Option<(String,u8)>),Resource(String),Variable(String),Procedure(String),Instance(String)}
+enum SchemaKey {Class(String),OwnerList(Option<(String,u8)>),Resource(String),Variable(String),Procedure(String),AuthoredProcedure(crate::ProcKey),Instance(String)}
 fn schema_key(key:&SchemaKey)->std::io::Result<String> {Ok(format!("schema:{}",serde_json::to_string(key).map_err(std::io::Error::other)?))}
 fn invalid(message:impl std::fmt::Display)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message.to_string())}
 pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRange,image:&dm_output::wire_image::WireImageBuilder,
-    proof:String,physical_proof:String,emitted:&[usize],resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,strings:&StringIndex)->Result<PortableRange,String> {
+    proof:String,physical_proof:String,emitted:&[usize],resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,strings:&StringIndex,prefix:&PrefixProcedures,keys:&[crate::ProcKey])->Result<PortableRange,String> {
     use dm_output::{range_relocation::{RangeOperand,TableKind,RangeRelocationRecipe},object_directory::OwnedTable};
     if capture.failed||capture.procedures!=emitted.len(){return Err("portable range capture coverage incomplete".into());}
     let mut owners=HashMap::new();
@@ -172,7 +190,7 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
         let key=match table {
             TableKind::Class=>SchemaKey::Class(class_path(id)?),
             TableKind::List=>return Ok(RangeOperand::External{table,key:owners.get(&id).cloned().ok_or_else(||invalid("portable prefix list has no owner slot"))?}),
-            TableKind::Procedure=>{let row=image.proc(id as usize)?;SchemaKey::Procedure(std::str::from_utf8(image.string(row.strings[0]).ok_or_else(||invalid("portable proc path missing"))?).map_err(invalid)?.to_owned())},
+            TableKind::Procedure=>SchemaKey::AuthoredProcedure(prefix.key(id,keys).cloned().ok_or_else(||invalid("portable external procedure lacks authored occurrence"))?),
             TableKind::Resource=>SchemaKey::Resource(resources.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable resource name missing"))?),
             TableKind::Variable=>SchemaKey::Variable(globals.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable global name missing"))?),
             TableKind::Instance=>SchemaKey::Instance(strings.4.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable instance name missing"))?),
@@ -185,14 +203,24 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
         let old=key.parse::<u32>().map_err(|_|"portable string operand malformed")?;
         if !dictionary.contains(&old){return Err("portable string recipe coverage incomplete".into());}
     }}
-    let recipe=RangeRelocationRecipe::new(source,sites).map_err(|error|error.to_string())?;
+    let mut prefix_bytes=0usize;
+    let owner_prefixes=source.owner_prefix_reads(image).map_err(|error|error.to_string())?.into_iter().map(|(patch,expected)| {
+        let members=expected.iter().map(|id| {
+            let key=prefix.key(*id,keys).ok_or_else(||invalid("portable prefix member has no exact authored occurrence"))?;
+            prefix_bytes=prefix_bytes.saturating_add(key.path.len()+128);
+            if prefix_bytes>MAX_BYTES{return Err(invalid("portable prefix semantic recipe exceeds bound"));}
+            Ok(RangeOperand::External{table:TableKind::Procedure,key:schema_key(&SchemaKey::AuthoredProcedure(key.clone()))?})
+        }).collect::<std::io::Result<Vec<_>>>()?;
+        Ok(dm_output::range_relocation::OwnerPrefixRecipe{patch,expected,members})
+    }).collect::<std::io::Result<Vec<_>>>().map_err(|error|error.to_string())?;
+    let recipe=RangeRelocationRecipe::new(source,sites).and_then(|recipe|recipe.with_owner_prefixes(owner_prefixes)).map_err(|error|error.to_string())?;
     let emitted=emitted.iter().map(|id|u32::try_from(*id).ok().and_then(|id|owned(OwnedTable::Procedure,id,source.start().procs,source.end().procs))
         .ok_or("portable emitted procedure outside range")).collect::<Result<Vec<_>,_>>()?;
-    Ok(PortableRange{version:1,proof,physical_proof,recipe,strings:capture.strings,emitted})
+    Ok(PortableRange{version:2,proof,physical_proof,recipe,strings:capture.strings,emitted})
 }
 pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
     image:&dm_output::wire_image::WireImageBuilder,classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
-    index:&StringIndex,strings:&StringPlan)->std::io::Result<u32> {
+    index:&StringIndex,strings:&StringPlan,prefix:&PrefixProcedures)->std::io::Result<u32> {
     use dm_output::range_relocation::RangeOperand;
     match operand {
         RangeOperand::String{key}=>strings.assignments.get(&key.parse::<u32>().map_err(invalid)?).copied().ok_or_else(||invalid("portable string assignment missing")),
@@ -203,7 +231,7 @@ pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:u
                     SchemaKey::OwnerList(Some((path,slot)))=>classes.get(&path).and_then(|class|image.class(*class as usize).ok()).and_then(|class|match slot{0=>Some(class.verb_list_id()),1=>Some(class.proc_list_id()),_=>None}),
                     SchemaKey::OwnerList(None)=>Some(image.world().proc_list_id()),
                     SchemaKey::Resource(key)=>resources.get(&key).copied(),SchemaKey::Variable(key)=>globals.get(&key).copied(),
-                    SchemaKey::Procedure(key)=>procedures.get(&key).copied(),SchemaKey::Instance(key)=>index.4.get(&key).copied(),
+                    SchemaKey::Procedure(key)=>procedures.get(&key).copied(),SchemaKey::AuthoredProcedure(key)=>prefix.id(&key),SchemaKey::Instance(key)=>index.4.get(&key).copied(),
                 }
             }else {
                 let (ordinal,symbol): (u32,Symbol)=serde_json::from_str(key).map_err(invalid)?;

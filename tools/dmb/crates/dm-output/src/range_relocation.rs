@@ -32,7 +32,9 @@ pub enum RangeTarget {
 #[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
 pub struct RangeSite {pub target:RangeTarget,pub expected:u32,pub operand:RangeOperand}
 #[derive(Clone,Serialize,Deserialize)]
-pub struct RangeRelocationRecipe {pub version:u32,pub payload_digest:String,pub sites:Vec<RangeSite>}
+pub struct OwnerPrefixRecipe {pub patch:u32,#[serde(deserialize_with="deserialize_membership_ids")] pub expected:Vec<u32>,#[serde(deserialize_with="deserialize_membership_operands")] pub members:Vec<RangeOperand>}
+#[derive(Clone,Serialize,Deserialize)]
+pub struct RangeRelocationRecipe {pub version:u32,pub payload_digest:String,#[serde(deserialize_with="deserialize_sites")] pub sites:Vec<RangeSite>,#[serde(default,deserialize_with="deserialize_prefixes")] pub owner_prefixes:Vec<OwnerPrefixRecipe>}
 struct HashSink(Sha256);impl io::Write for HashSink {fn write(&mut self,bytes:&[u8])->io::Result<usize>{self.0.update(bytes);Ok(bytes.len())}fn flush(&mut self)->io::Result<()>{Ok(())}}
 impl PhysicalRange {
  pub fn relocation_identity(&self)->io::Result<String>{let mut sink=HashSink(Sha256::new());sink.0.update(b"physical-relocation-range-v1");self.serialize(&mut rmp_serde::Serializer::new(&mut sink)).map_err(io::Error::other)?;Ok(format!("{:x}",sink.0.finalize()))}
@@ -54,7 +56,12 @@ fn variable_operand(row:&Variable,field:VariableReferenceSite)->io::Result<u32>{
 fn replace_variable_operand(row:&mut Variable,field:VariableReferenceSite,id:u32)->io::Result<()>{match field{VariableReferenceSite::Name=>row.name=id,VariableReferenceSite::Value{tag} if row.kind==tag=>row.value=id,_=>return Err(invalid("variable kind witness mismatch"))}Ok(())}
 fn rebase_end(old_start:usize,old_end:usize,new_start:usize)->io::Result<usize>{new_start.checked_add(old_end.checked_sub(old_start).ok_or_else(||invalid("range cursor reversed"))?).ok_or_else(||invalid("range cursor overflow"))}
 impl RangeRelocationRecipe {
- pub fn new(source:&PhysicalRange,sites:Vec<RangeSite>)->io::Result<Self>{if sites.len()>MAX_SITES{return Err(invalid("range relocation site bound exceeded"));}let mut seen=HashSet::new();if sites.iter().any(|site|!seen.insert(&site.target)){return Err(invalid("duplicate range relocation target"));}Ok(Self {version:1,payload_digest:source.relocation_identity()?,sites})}
+ pub fn new(source:&PhysicalRange,sites:Vec<RangeSite>)->io::Result<Self>{if sites.len()>MAX_SITES{return Err(invalid("range relocation site bound exceeded"));}let mut seen=HashSet::new();if sites.iter().any(|site|!seen.insert(&site.target)){return Err(invalid("duplicate range relocation target"));}Ok(Self {version:1,payload_digest:source.relocation_identity()?,sites,owner_prefixes:Vec::new()})}
+ pub fn with_owner_prefixes(mut self,prefixes:Vec<OwnerPrefixRecipe>)->io::Result<Self>{
+  if prefixes.len()>4096{return Err(invalid("owner prefix recipe count exceeds bound"));}let mut seen=HashSet::new();let mut words=0usize;
+  for prefix in &prefixes {if !seen.insert(prefix.patch)||prefix.expected.len()!=prefix.members.len()||prefix.expected.len()>u16::MAX as usize{return Err(invalid("invalid owner prefix recipe shape"));}words=words.checked_add(prefix.expected.len()).ok_or_else(||invalid("owner prefix recipe size overflow"))?;if words>MAX_SITES{return Err(invalid("owner prefix recipe payload exceeds bound"));}}
+  self.owner_prefixes=prefixes;Ok(self)
+ }
  /// Resolves strings in a compiler-side membership overlay before calling this
  /// method. `strings` contains only actual new strings in canonical intern order.
  /// The resolver must also authorize every external semantic/debug dependency.
@@ -87,6 +94,24 @@ impl RangeRelocationRecipe {
    }
   }
   let sites_seconds=sites_started.elapsed().as_secs_f64();
+  let prefix_started=std::time::Instant::now();
+  if self.owner_prefixes.len()>4096{return Err(invalid("owner prefix recipe count exceeds bound"));}
+  let mut prefix_seen=HashSet::new();let mut prefix_words=0usize;
+  for prefix in &self.owner_prefixes {
+   if !prefix_seen.insert(prefix.patch)||prefix.expected.len()!=prefix.members.len(){return Err(invalid("owner prefix recipe duplicate or shape mismatch"));}
+   prefix_words=prefix_words.checked_add(prefix.expected.len()).ok_or_else(||invalid("owner prefix recipe size overflow"))?;if prefix_words>MAX_SITES{return Err(invalid("owner prefix recipe payload exceeds bound"));}
+   let old=source.patches.get(prefix.patch as usize).ok_or_else(||invalid("owner prefix patch ordinal invalid"))?;
+   if prefix.expected.len()!=old.before_len||crate::wire_image::list_identity(&prefix.expected)!=old.before_digest{return Err(invalid("original owner membership witness mismatch"));}
+   let patch=projected.patches.get_mut(prefix.patch as usize).ok_or_else(||invalid("owner prefix projection patch missing"))?;
+   let actual=builder.lists.read_words(patch.id as usize)?;
+   if actual.len()!=prefix.members.len(){return Err(invalid("current owner membership length changed"));}
+   for (member,actual) in prefix.members.iter().zip(actual.iter()) {
+    let current=match member {RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||invalid("owner prefix owned operand overflow"))?,RangeOperand::Absent=>0xffff,_=>resolve(member)?};
+    if current!=*actual{return Err(invalid("current symbolic owner membership changed"));}
+   }
+   patch.before_digest=crate::wire_image::list_identity(&actual);
+  }
+  let prefix_seconds=prefix_started.elapsed().as_secs_f64();
   let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
   let io_before=store.io_stats();let code_started=std::time::Instant::now();let mut code_windows=0usize;let mut objects=0usize;
   let mut pending=list_sites.into_iter().peekable();
@@ -114,7 +139,7 @@ impl RangeRelocationRecipe {
    procs:rebase_end(source.start.procs,source.end.procs,cursor.procs)?,variables:rebase_end(source.start.variables,source.end.variables,cursor.variables)?,lists:rebase_end(source.start.lists,source.end.lists,cursor.lists)?,strings:cursor.strings.checked_add(strings.len()).ok_or_else(||invalid("string range overflow"))?,references:rebase_end(source.start.references,source.end.references,cursor.references)?,instances:rebase_end(source.start.instances,source.end.instances,cursor.instances)?};
   projected.strings=strings;projected.publication=Some(CodePublicationBarrier::from_store(store.clone()));
   let rows_seconds=rows_started.elapsed().as_secs_f64();let preflight_started=std::time::Instant::now();builder.preflight_range(&projected)?;
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){let io_after=store.io_stats();eprintln!("DM_BUILD_TRACE range sparse projection: sites={} objects={} code_windows={} identity_seconds={:.3} sites_seconds={:.3} code_seconds={:.3} durable_read_seconds={:.3} durable_windows={} rows_seconds={:.3} preflight_seconds={:.3} total_seconds={:.3}",self.sites.len(),objects,code_windows,identity_seconds,sites_seconds,code_seconds,io_after.read_seconds-io_before.read_seconds,io_after.windows-io_before.windows,rows_seconds,preflight_started.elapsed().as_secs_f64(),projection_started.elapsed().as_secs_f64());}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){let io_after=store.io_stats();eprintln!("DM_BUILD_TRACE range sparse projection: sites={} objects={} code_windows={} identity_seconds={:.3} sites_seconds={:.3} prefix_seconds={:.3} code_seconds={:.3} durable_read_seconds={:.3} durable_windows={} rows_seconds={:.3} preflight_seconds={:.3} total_seconds={:.3}",self.sites.len(),objects,code_windows,identity_seconds,sites_seconds,prefix_seconds,code_seconds,io_after.read_seconds-io_before.read_seconds,io_after.windows-io_before.windows,rows_seconds,preflight_started.elapsed().as_secs_f64(),projection_started.elapsed().as_secs_f64());}
   Ok(ProjectedPhysicalRange{range:projected})
  }
 }
@@ -183,3 +208,49 @@ impl PhysicalRange {
   }rows
  }
 }
+
+impl PhysicalRange {
+ /// Actual typed ProcID membership before this captured owner mutation. Reverse
+ /// only recorded append/prepend operations and authenticate the original SHA.
+ pub fn owner_prefix_reads(&self,builder:&WireImageBuilder)->io::Result<Vec<(u32,Vec<u32>)>> {
+  if self.patches.len()>4096{return Err(invalid("owner prefix read count exceeds bound"));}let mut result=Vec::with_capacity(self.patches.len());let mut total=0usize;
+  for (ordinal,patch) in self.patches.iter().enumerate(){let words=builder.lists.read_words(patch.id as usize)?;
+   if patch.before_len.checked_add(patch.words.len())!=Some(words.len()){return Err(invalid("captured owner list shape changed"));}
+   let (before,added)=if patch.prepend {(&words[patch.words.len()..],&words[..patch.words.len()])}else{(&words[..patch.before_len],&words[patch.before_len..])};
+   if added!=patch.words.as_slice()||crate::wire_image::list_identity(before)!=patch.before_digest{return Err(invalid("captured owner membership witness mismatch"));}
+   total=total.checked_add(before.len()).ok_or_else(||invalid("owner prefix read size overflow"))?;if total>MAX_SITES{return Err(invalid("owner prefix read exceeds bound"));}
+   result.push((u32::try_from(ordinal).map_err(io::Error::other)?,before.to_vec()));
+  }Ok(result)
+ }
+}
+
+fn deserialize_bounded<'de,D,T>(deserializer:D,limit:usize)->Result<Vec<T>,D::Error>
+where D:serde::Deserializer<'de>,T:Deserialize<'de> {
+ struct Bounded<T>{limit:usize,item:std::marker::PhantomData<T>}
+ impl<'de,T:Deserialize<'de>> serde::de::Visitor<'de> for Bounded<T> {
+  type Value=Vec<T>;
+  fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"at most {} relocation records",self.limit)}
+  fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut sequence:A)->Result<Self::Value,A::Error>{
+   if sequence.size_hint().is_some_and(|size|size>self.limit){return Err(serde::de::Error::custom("relocation record count exceeds bound"));}
+   let mut values=Vec::with_capacity(sequence.size_hint().unwrap_or(0).min(self.limit).min(1024));
+   while let Some(value)=sequence.next_element()?{if values.len()>=self.limit{return Err(serde::de::Error::custom("relocation record count exceeds bound"));}values.push(value);}Ok(values)
+  }
+ }
+ deserializer.deserialize_seq(Bounded{limit,item:std::marker::PhantomData})
+}
+fn deserialize_sites<'de,D:serde::Deserializer<'de>>(de:D)->Result<Vec<RangeSite>,D::Error>{deserialize_bounded(de,MAX_SITES)}
+fn deserialize_prefixes<'de,D:serde::Deserializer<'de>>(de:D)->Result<Vec<OwnerPrefixRecipe>,D::Error>{
+ struct Prefixes;impl<'de> serde::de::Visitor<'de> for Prefixes {type Value=Vec<OwnerPrefixRecipe>;
+  fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded owner-prefix recipes")}
+  fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut sequence:A)->Result<Self::Value,A::Error>{
+   if sequence.size_hint().is_some_and(|size|size>4096){return Err(serde::de::Error::custom("owner prefix count exceeds bound"));}
+   let mut values=Vec::new();let mut total=0usize;
+   while let Some(prefix)=sequence.next_element::<OwnerPrefixRecipe>()? {
+    total=total.checked_add(prefix.expected.len().max(prefix.members.len())).ok_or_else(||serde::de::Error::custom("owner prefix budget overflow"))?;
+    if values.len()>=4096||total>MAX_SITES{return Err(serde::de::Error::custom("owner prefix aggregate budget exceeded"));}values.push(prefix);
+   }Ok(values)
+  }
+ }de.deserialize_seq(Prefixes)
+}
+fn deserialize_membership_ids<'de,D:serde::Deserializer<'de>>(de:D)->Result<Vec<u32>,D::Error>{deserialize_bounded(de,u16::MAX as usize)}
+fn deserialize_membership_operands<'de,D:serde::Deserializer<'de>>(de:D)->Result<Vec<RangeOperand>,D::Error>{deserialize_bounded(de,u16::MAX as usize)}

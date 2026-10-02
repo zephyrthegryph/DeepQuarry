@@ -1897,9 +1897,10 @@ fn persist_procedure_range(
     capture:ProcedureRangeCapture,link_context:&str,keys:&[crate::ProcKey],
     graph:&mut crate::ProjectProcedureGraph,fragments:&mut procedure_fragments::ProcedureFragments,
     image:&mut dm_output::wire_image::WireImageBuilder,emitted:&[PhysicalEmittedProc],argument_sources:usize,
-    strings:&StringIndex,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    strings:&StringIndex,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,prefix:&mut range_recipe::PrefixProcedures,
 ) {
     if argument_sources!=capture.argument_sources||emitted.len().checked_sub(capture.emitted_start)!=Some(capture.end-capture.start) {return;}
+    prefix.observe(emitted,keys);
     let started=std::time::Instant::now();
     let proof=procedure_range_proof(graph,keys,&capture,link_context);
     fragments.stats.range_proof_seconds+=started.elapsed().as_secs_f64();
@@ -1921,7 +1922,7 @@ fn persist_procedure_range(
     fragments.retain_range_with_barrier(proof.clone(),&row,barrier.clone());
     if let Some(portable_proof)=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors)
         .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug)) {
-        match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings) {
+        match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
             Ok(portable)=>{fragments.stats.portable_captured+=1;fragments.retain_range_with_barrier(portable_proof,&portable,barrier);}
             Err(error)=>{fragments.stats.portable_capture_misses+=1;if fragments.stats.portable_capture_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range capture miss: {error}");}}
         }
@@ -2372,11 +2373,19 @@ pub fn shared_declaration_cache_bytes() -> usize {
         +modified_layout().lock().unwrap_or_else(|e| e.into_inner()).resident_bytes()
 }
 pub fn trim_shared_declaration_cache(max_bytes: usize) {
-    if shared_declaration_cache_bytes() > max_bytes {
-        *modified_memos().lock().unwrap_or_else(|e| e.into_inner()) = ModifiedMemoCache::default();
-        modified_layout().lock().unwrap_or_else(|e| e.into_inner()).clear();
+    // Keep the bounded source transition cache before duplicate semantic lookup
+    // ownership. Clearing it on every pressure event makes every edit rescan.
+    let mut layout = modified_layout().lock().unwrap_or_else(|e| e.into_inner());
+    if layout.resident_bytes() > max_bytes { layout.clear(); }
+    let layout_bytes = layout.resident_bytes();
+    drop(layout);
+    let mut memos = modified_memos().lock().unwrap_or_else(|e| e.into_inner());
+    if memos.bytes > max_bytes.saturating_sub(layout_bytes) {
+        *memos = ModifiedMemoCache::default();
     }
-    semantic_declarations::trim_to(max_bytes);
+    let memo_bytes = memos.bytes;
+    drop(memos);
+    semantic_declarations::trim_to(max_bytes.saturating_sub(layout_bytes).saturating_sub(memo_bytes));
 }
 
 #[derive(Default)]
@@ -4520,6 +4529,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let shared_bindings = Arc::clone(&state.shared);
     let prepared_member_globals = PreparedMemberGlobals::new(Arc::clone(&shared_bindings));
     let mut emitted = Vec::new();
+    let mut prefix_procedures=range_recipe::PrefixProcedures::default();
     let mut pending_argument_sources = Vec::new();
     let mut argument_source_indices: HashMap<String, usize> = HashMap::new();
     let worker_modified=Arc::new(ModifiedTypes { aliases:modified.aliases.clone(),declarations:Vec::new(),parents:HashMap::new() });
@@ -4715,7 +4725,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let capture=range_capture.take().unwrap();
                     if progress_ordinal==capture.end&&strings.range_identity().is_some() {
                         if let Some(context)=&range_link_context {persist_procedure_range(capture,context,&procedure_keys,
-                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals);}
+                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures);}
                     }
                 }
                 // A manifest hit composes a complete immutable physical range;
@@ -4760,21 +4770,22 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     let portable_proof=session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors)
                                         .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug));
                                     let portable=portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range::<range_recipe::PortableRange>(key))
-                                        .filter(|row|row.version==1&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
+                                        .filter(|row|row.version==2&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
                                     if let Some(portable)=portable {
                                         let source=session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(&portable.physical_proof)
                                             .filter(|source|source.version==2&&source.proof==portable.physical_proof&&source.emitted.len()==end-start);
                                         if let Some(source)=source {
                                             let projection=(||->Result<procedure_fragments::ProcedureRange,String>{
+                                                prefix_procedures.observe(&emitted,&procedure_keys);
                                                 let mut plan=range_recipe::plan_strings(&portable.strings,&strings,capture.cursor.strings)?;
                                                 let additions=std::mem::take(&mut plan.additions);
                                                 let mut external=HashMap::new();let mut external_bytes=0usize;
-                                                for site in &portable.recipe.sites {
-                                                    if let dm_output::range_relocation::RangeOperand::External{table,key}=&site.operand {
+                                                for operand in portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())) {
+                                                    if let dm_output::range_relocation::RangeOperand::External{table,key}=operand {
                                                         if !external.contains_key(&(*table,key.as_str())) {
                                                             external_bytes=external_bytes.saturating_add(key.len()+96);
                                                             if external_bytes>16*1024*1024{return Err("portable resolved dependency budget".into());}
-                                                            let id=range_recipe::resolve(&site.operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,&plan)
+                                                            let id=range_recipe::resolve(operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,&plan,&prefix_procedures)
                                                                 .map_err(|error|error.to_string())?;
                                                             external.insert((*table,key.as_str()),id);
                                                         }
@@ -5407,7 +5418,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
             if let (Some(capture),Some(context))=(range_capture.take(),range_link_context.as_ref()) {
                 if capture.end==procedure_count&&strings.range_identity().is_some() {persist_procedure_range(capture,context,&procedure_keys,
-                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals);}
+                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures);}
             }
             let ranges=&session.procedure_fragments.stats;
             trace(&format!("procedure physical ranges: ranges={} procedures={} attempts={} semantic_misses={} disk_misses={} shape_misses={} membership_misses={} capture_failures={} proof_seconds={:.3} debug_seconds={:.3} capture_seconds={:.3}",ranges.ranges_reused,ranges.range_procedures_reused,ranges.range_attempts,ranges.range_semantic_misses,ranges.range_disk_misses,ranges.range_shape_misses,ranges.range_membership_misses,ranges.range_capture_failures,ranges.range_proof_seconds,ranges.range_debug_seconds,ranges.range_capture_seconds));

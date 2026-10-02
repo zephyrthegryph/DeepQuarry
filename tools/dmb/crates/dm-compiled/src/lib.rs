@@ -1985,7 +1985,7 @@ impl Coordinator {
             // Reclaim duplicate global lookup ownership first. The pool can
             // compact source bodies/expansions while preserving graph identities;
             // discarding every encoded window on each edit defeats their reuse.
-            dm_compiler::bootstrap::trim_shared_declaration_cache(0);
+            dm_compiler::bootstrap::trim_shared_declaration_cache(64 * 1024 * 1024);
             dm_compiler::shared_artifacts::trim();
             let retained_external=self.serialization_wire.resident_bytes()
                 .saturating_add(self.serialization_validation.resident_bytes())

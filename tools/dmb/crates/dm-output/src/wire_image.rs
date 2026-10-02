@@ -3,7 +3,7 @@
 use byond_dmb::dmb::{Dmb,ListWords,ChunkedDmb,DmbWireCache,WireListSource,ListReferenceIdentity,ReferenceValidatedImage,Class,Proc,Variable,WireRecordSource};
 use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
-use std::{collections::{HashMap,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
+use std::{collections::{HashMap,HashSet,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
 const WINDOW:usize=1024;
 const ROW_WINDOW:usize=4096;
 const BUDGET:usize=8*1024*1024;
@@ -103,12 +103,18 @@ impl CodeObjectStore {
     }
     /// Owned exact read observation; independent of the synchronous replay cache.
     fn read_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {
-        if handles.len()>WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire list read window"));}
-        // Many physical lists share an immutable object (especially empty
-        // locals/argument lists). Observe each object once in this read session.
-        // Every caller handle still receives its own shape validation below.
-        let mut seen=std::collections::HashSet::new();
-        let unique:Vec<_>=handles.iter().filter(|handle|seen.insert(handle.digest.as_str())).collect();
+        if handles.len()>ROW_WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire list read window"));}
+        // Limit logical source rows separately from actual addressed objects.
+        // Repeated objects must agree in shape before allocating any payload.
+        let mut seen=HashMap::new();let mut unique=Vec::new();
+        for handle in handles {
+            if let Some(&(words,width))=seen.get(handle.digest.as_str()) {
+                if words!=handle.words||width!=handle.width{return Err(invalid("duplicate wire object has inconsistent shape"));}
+            } else {
+                if unique.len()>=WINDOW{return Err(invalid("unique wire object count exceeds bound"));}
+                seen.insert(handle.digest.as_str(),(handle.words,handle.width));unique.push(handle);
+            }
+        }
         let wire_bytes=unique.iter().try_fold(0usize,|sum,handle|sum.checked_add(2+handle.words*handle.width)).ok_or_else(||invalid("wire read byte overflow"))?;
         if wire_bytes>BUDGET{return Err(invalid("combined pending/durable wire read exceeds budget"));}
 
@@ -214,9 +220,7 @@ impl ListObjectTable {
         if range.end>self.len()||range.start>range.end||range.len()>ROW_WINDOW {return Err(invalid("wire list preparation range exceeds bound"));}
         let handles:Vec<_>=self.rows[range].iter().filter_map(|row|match row {ListObject::Addressed(h)=>Some(h.clone()),_=>None}).collect();
         if handles.is_empty() {return Ok(());}
-        if handles.len()>WINDOW {return Err(invalid("wire code handle count exceeds bound"));}
         let store=self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?;
-        if handles.iter().map(|h|2+h.words*h.width).sum::<usize>()>BUDGET {return Err(invalid("wire list preparation byte bound exceeded"));}
         store.prefetch(&handles)
     }
     pub fn read_words(&self,index:usize)->io::Result<ListWords> {
@@ -262,11 +266,18 @@ impl WireListSource for ListObjectTable {
 impl ListObjectTable {
     fn window_end(&self,start:usize,max_rows:usize)->io::Result<usize> {
         if start>self.len()||max_rows==0 {return Err(invalid("invalid wire source window"));}
-        let mut end=start;let mut bytes=0;let mut handles=0;
+        let mut end=start;let mut bytes=0;let mut seen=HashSet::new();
         while end<self.len()&&end-start<max_rows.min(ROW_WINDOW) {
-            let (charge,addressed)=match &self.rows[end] {ListObject::Resident(_)=>(0,0),ListObject::Addressed(h)=>(2+h.words*h.width,1)};
-            if end>start&&(bytes+charge>BUDGET||handles+addressed>WINDOW) {break;}
-            bytes+=charge;handles+=addressed;end+=1;
+            let handle=match &self.rows[end] {ListObject::Resident(_)=>None,ListObject::Addressed(handle)=>Some(handle)};
+            if let Some(handle)=handle {
+                if !handle.valid(){return Err(invalid("invalid wire source handle"));}
+                if !seen.contains(handle.digest.as_str()) {
+                    let charge=2+handle.words*handle.width;
+                    if end>start&&(bytes+charge>BUDGET||seen.len()>=WINDOW){break;}
+                    bytes+=charge;seen.insert(handle.digest.as_str());
+                }
+            }
+            end+=1;
         }
         Ok(end)
     }
@@ -315,7 +326,7 @@ pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World}
 pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>}
-fn list_identity(words:&[u32])->[u8;32] {let mut hash=Sha256::new();hash.update(b"physical-owner-list-v1");hash.update((words.len() as u64).to_le_bytes());for word in words {hash.update(word.to_le_bytes());}hash.finalize().into()}
+pub(crate) fn list_identity(words:&[u32])->[u8;32] {let mut hash=Sha256::new();hash.update(b"physical-owner-list-v1");hash.update((words.len() as u64).to_le_bytes());for word in words {hash.update(word.to_le_bytes());}hash.finalize().into()}
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq)]
 pub struct PhysicalRangeCursor {pub mutations:usize,pub header_flags:u32,pub classes:usize,pub procs:usize,pub variables:usize,pub lists:usize,pub strings:usize,pub references:usize,pub instances:usize}
 #[derive(Clone,Serialize,Deserialize)]
