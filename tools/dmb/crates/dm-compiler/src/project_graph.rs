@@ -27,6 +27,24 @@ const DISK_STAGE: &str = env!("DM_LOWERING_FINGERPRINT");
 const MAX_HEADER: usize = 4 * 1024 * 1024;
 const MAX_PAYLOAD: usize = 32 * 1024 * 1024;
 const SNAPSHOT_BYTES: usize = 128 * 1024 * 1024;
+// Outer graph storage codec; decoded prepared-procedure semantics are unchanged.
+const GRAPH_PAYLOAD_MAGIC:&[u8;8]=b"DMGRAF01";
+fn encode_graph_payload(raw:Vec<u8>)->Option<Vec<u8>> {
+    if raw.len()>MAX_PAYLOAD{return None;}
+    if raw.len()<256||raw.len()>8*1024*1024{return Some(raw);}
+    let compressed=lz4_flex::compress(&raw);
+    if compressed.len().saturating_add(44)>=raw.len(){return Some(raw);}
+    let mut bytes=Vec::with_capacity(compressed.len()+44);bytes.extend_from_slice(GRAPH_PAYLOAD_MAGIC);
+    bytes.extend_from_slice(&(raw.len() as u32).to_le_bytes());bytes.extend_from_slice(&Sha256::digest(&raw));bytes.extend_from_slice(&compressed);Some(bytes)
+}
+fn decode_graph_payload(bytes:&[u8])->io::Result<std::borrow::Cow<'_,[u8]>> {
+    if !bytes.starts_with(GRAPH_PAYLOAD_MAGIC){return Ok(std::borrow::Cow::Borrowed(bytes));}
+    let length=bytes.get(8..12).and_then(|bytes|bytes.try_into().ok()).map(u32::from_le_bytes).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"truncated graph payload"))? as usize;
+    if length>MAX_PAYLOAD||bytes.len()<44{return Err(io::Error::new(io::ErrorKind::InvalidData,"graph payload size bound"));}
+    let raw=lz4_flex::decompress(&bytes[44..],length).map_err(|error|io::Error::new(io::ErrorKind::InvalidData,error.to_string()))?;
+    if raw.len()!=length||Sha256::digest(&raw).as_slice()!=&bytes[12..44]{return Err(io::Error::new(io::ErrorKind::InvalidData,"graph payload decoded identity mismatch"));}
+    Ok(std::borrow::Cow::Owned(raw))
+}
 const PENDING_BYTES: usize = 32 * 1024 * 1024;
 // Limit the temporary raw + checksum-decoded read batch independently of the
 // retained startup snapshot. Larger individual records are read on demand.
@@ -189,6 +207,8 @@ pub struct ProjectGraphStats {
     pub fact_refresh_seconds: f64,
     pub identity_probe_seconds: f64,
     pub prepared_persist_seconds: f64,
+    pub prepared_payload_raw_bytes:usize,
+    pub prepared_payload_stored_bytes:usize,
     pub candidate_install_seconds: f64,
     pub resident_hits: usize,
     pub disk_hits: usize,
@@ -346,8 +366,13 @@ struct Record {
 
 /// Canonical SHA identities occupy inline bytes; noncanonical public/test
 /// descriptors retain their exact spelling rather than being normalized.
+mod compact_digest_wire {
+    use super::*;
+    pub fn serialize<S:serde::Serializer>(value:&[u8;32],serializer:S)->Result<S::Ok,S::Error>{dm_store::Digest256::new(*value).serialize(serializer)}
+    pub fn deserialize<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<[u8;32],D::Error>{dm_store::Digest256::deserialize(deserializer).map(dm_store::Digest256::into_bytes)}
+}
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
-enum CompactIdentity { Sha256([u8;32]), Literal(String) }
+enum CompactIdentity { Sha256(#[serde(with="compact_digest_wire")] [u8;32]), Literal(String) }
 impl CompactIdentity {
     fn new(text: &str) -> Self {
         if text.len()==64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
@@ -1284,7 +1309,10 @@ impl ProjectProcedureGraph {
         dependencies: &[BindingWitness],
     ) -> Option<ProcedureMemoRef> {
         self.persistence.as_ref()?;
-        let payload = envelope.encode().ok()?;
+        let raw=envelope.encode().ok()?;
+        let raw_bytes=raw.len();
+        let payload=encode_graph_payload(raw)?;
+        self.stats.prepared_payload_raw_bytes+=raw_bytes;self.stats.prepared_payload_stored_bytes+=payload.len();
         if payload.len() > MAX_PAYLOAD {
             return None;
         }
@@ -1454,7 +1482,7 @@ impl ProjectProcedureGraph {
             self.stats.corrupt_records += 1;
             return None;
         }
-        match PreparedProcedureEnvelope::decode(bytes) {
+        match decode_graph_payload(bytes).and_then(|raw|PreparedProcedureEnvelope::decode(&raw).map_err(|error|io::Error::new(io::ErrorKind::InvalidData,error.to_string()))) {
             Ok(envelope) => {
                 self.stats.disk_decodes += 1;
                 Some(crate::shared_artifacts::intern("prepared-procedure",&reference.key,Arc::new(envelope)))

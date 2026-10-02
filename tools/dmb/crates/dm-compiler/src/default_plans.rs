@@ -43,8 +43,9 @@ struct Cache {
     entries: BTreeMap<String, Arc<DeclarationDefaultPlan>>,
     bytes: usize,
     store: Option<dm_store::Store>,
+    packed:Option<dm_store::PackedRecords>,
     root: Option<std::path::PathBuf>,
-    pending: BTreeMap<String, Vec<u8>>,
+    pending: Vec<(String, Vec<u8>)>,
     pending_bytes: usize,
     disk_ready: bool,
     missing: HashSet<String>,
@@ -97,28 +98,16 @@ pub(super) fn bind_cache(root: &std::path::Path) {
         store: dm_store::Store::open(root.join("declaration-fragments.redb")).ok(),
         ..Default::default()
     };
-    next.disk_ready=next.store.as_ref().and_then(|store|store.read_many(&[dm_store::Key::new("declaration-fragment-ready",namespace())],None).ok())
+    next.packed=next.store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("{}-packed-v1",namespace())).ok());
+    next.disk_ready=packed_ready(next.packed.as_ref())||next.store.as_ref().and_then(|store|store.read_many(&[dm_store::Key::new("declaration-fragment-ready",namespace())],None).ok())
         .is_some_and(|read|read.values.first().is_some_and(Option::is_some));
     *cache = next;
 }
 pub(super) fn flush_cache() {
     flush_owner_cache();
     let mut cache = cache().lock().unwrap_or_else(|e| e.into_inner());
-    let Some(store) = &cache.store else {
-        cache.pending.clear();cache.pending_bytes=0;
-        return;
-    };
-    let mut changes: Vec<_> = cache
-        .pending
-        .iter()
-        .map(|(key, bytes)| {
-            dm_store::Change::Put(dm_store::Key::new(namespace(), key), bytes.clone())
-        })
-        .collect();
-    changes.push(dm_store::Change::Put(dm_store::Key::new("declaration-fragment-ready",namespace()),vec![1]));
-    if store.commit(&[], &changes, None).is_ok() {
-        cache.pending.clear();cache.pending_bytes=0;
-    }
+    let packed=cache.packed.clone();let mut pending=std::mem::take(&mut cache.pending);let mut bytes=cache.pending_bytes;flush_named(&mut pending,&mut bytes,packed);cache.pending=pending;cache.pending_bytes=bytes;
+    if cache.pending.is_empty(){cache.disk_ready=true;}
 }
 /// Warm pure authored fragments using the workspace's one bounded scheduler.
 /// Wire allocation and dependent constant resolution retain deterministic order.
@@ -253,8 +242,7 @@ pub(super) fn declaration(source: &str) -> Result<Arc<DeclarationDefaultPlan>, S
             }
         }
         if let Ok(bytes) = serde_json::to_vec(plan.as_ref()) {
-            cache.pending_bytes+=bytes.len();
-            if let Some(old)=cache.pending.insert(key.clone(), bytes) {cache.pending_bytes=cache.pending_bytes.saturating_sub(old.len());}
+            let packed=cache.packed.clone();let Cache{pending,pending_bytes,..}=&mut *cache;queue_named(pending,pending_bytes,packed,key.clone(),bytes);
         }
         if let Some(old) = cache.entries.remove(&key) {
             cache.bytes = cache.bytes.saturating_sub(charge(&key, &old));
@@ -262,7 +250,7 @@ pub(super) fn declaration(source: &str) -> Result<Arc<DeclarationDefaultPlan>, S
         cache.bytes += size;
         cache.entries.insert(key, Arc::clone(&plan));
     }
-    let flush = cache.pending_bytes > 1024 * 1024;
+    let flush = cache.pending_bytes > 4 * 1024 * 1024;
     drop(cache);
     if flush {
         flush_cache();
@@ -297,7 +285,8 @@ struct OwnerCache {
     bytes: usize,
     root: Option<std::path::PathBuf>,
     store: Option<dm_store::Store>,
-    pending: BTreeMap<String, Vec<u8>>,
+    packed:Option<dm_store::PackedRecords>,
+    pending: Vec<(String, Vec<u8>)>,
     pending_bytes:usize,
     disk_ready:bool,
     missing:HashSet<String>,
@@ -364,10 +353,9 @@ pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
         let mut cache = owner_cache().lock().unwrap_or_else(|e|e.into_inner());
         retain_owner(&mut cache,key.clone(),Arc::clone(&plan),bytes.len());
         if bytes.len()<=1024*1024 {
-            cache.pending_bytes+=bytes.len();
-            if let Some(old)=cache.pending.insert(key, bytes) {cache.pending_bytes=cache.pending_bytes.saturating_sub(old.len());}
+            let packed=cache.packed.clone();let OwnerCache{pending,pending_bytes,..}=&mut *cache;queue_named(pending,pending_bytes,packed,key,bytes);
         }
-        let flush = cache.pending_bytes > 1024 * 1024;
+        let flush = cache.pending_bytes > 4 * 1024 * 1024;
         drop(cache);
         if flush { flush_owner_cache(); }
     }
@@ -377,16 +365,15 @@ pub(super) fn bind_owner_cache(root: &std::path::Path) {
     let mut cache = owner_cache().lock().unwrap_or_else(|e|e.into_inner());
     if cache.root.as_deref()==Some(root) {return;}
     let mut next = OwnerCache { root:Some(root.to_owned()), store:dm_store::Store::open(root.join("declaration-fragments.redb")).ok(), ..Default::default() };
-    next.disk_ready=next.store.as_ref().and_then(|store|store.read_many(&[dm_store::Key::new("declaration-fragment-ready",owner_namespace())],None).ok())
+    next.packed=next.store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("{}-packed-v1",owner_namespace())).ok());
+    next.disk_ready=packed_ready(next.packed.as_ref())||next.store.as_ref().and_then(|store|store.read_many(&[dm_store::Key::new("declaration-fragment-ready",owner_namespace())],None).ok())
         .is_some_and(|read|read.values.first().is_some_and(Option::is_some));
     *cache=next;
 }
 pub(super) fn flush_owner_cache() {
     let mut cache=owner_cache().lock().unwrap_or_else(|e|e.into_inner());
-    let Some(store)=cache.store.as_ref() else {cache.pending.clear();cache.pending_bytes=0;return};
-    let mut changes:Vec<_>=cache.pending.iter().map(|(key,bytes)|dm_store::Change::Put(dm_store::Key::new(owner_namespace(),key),bytes.clone())).collect();
-    changes.push(dm_store::Change::Put(dm_store::Key::new("declaration-fragment-ready",owner_namespace()),vec![1]));
-    if store.commit(&[],&changes,None).is_ok() {cache.pending.clear();cache.pending_bytes=0;}
+    let packed=cache.packed.clone();let mut pending=std::mem::take(&mut cache.pending);let mut bytes=cache.pending_bytes;flush_named(&mut pending,&mut bytes,packed);cache.pending=pending;cache.pending_bytes=bytes;
+    if cache.pending.is_empty(){cache.disk_ready=true;}
 }
 /// Consume the ordered results directly instead of warming a bounded cache and
 /// looking up/rebuilding all owners again after that cache has evicted them.
@@ -416,6 +403,36 @@ pub(super) fn read_stage_batch(store:&dm_store::Store,keys:&[dm_store::Key],max_
         _=>{}
     }
 }
+
+fn packed_ready(packed:Option<&dm_store::PackedRecords>)->bool{packed.and_then(|store|store.read_many(&["__ready".into()],16,16,None).ok()).is_some_and(|rows|rows.first().is_some_and(Option::is_some))}
+fn flush_named(pending:&mut Vec<(String,Vec<u8>)>,bytes:&mut usize,packed:Option<dm_store::PackedRecords>){
+ if pending.is_empty(){return;}let Some(packed)=packed else{pending.clear();*bytes=0;return;};
+ // Named locators authenticate exactly the same versioned payload. The ready
+ // row lives in the same atomic packed publication, not a second transaction.
+ let mut records=std::mem::take(pending);records.push(("__ready".into(),vec![1]));
+ if matches!(packed.write_many(&records,None),Ok(dm_store::Commit::Applied)){*bytes=0;}else{records.pop();*pending=records;}
+}
+fn queue_named(pending:&mut Vec<(String,Vec<u8>)>,bytes:&mut usize,packed:Option<dm_store::PackedRecords>,key:String,payload:Vec<u8>){
+ let charge=payload.len()+key.len()+64;if charge>4*1024*1024{return;}
+ if bytes.saturating_add(charge)>4*1024*1024{flush_named(pending,bytes,packed);}
+ // Disk failures cannot turn optional derived artifacts into unbounded memory.
+ if bytes.saturating_add(charge)>4*1024*1024{return;}*bytes+=charge;pending.push((key,payload));
+}
+pub(super) fn read_named_stage(packed:Option<&dm_store::PackedRecords>,legacy:&dm_store::Store,keys:&[dm_store::Key],max_record:usize,max_bytes:usize,visit:&mut impl FnMut(&dm_store::Key,Option<Vec<u8>>)){
+ if keys.is_empty(){return;}
+ let names:Vec<_>=keys.iter().map(|key|key.name.clone()).collect();
+ let result=packed.map(|store|store.read_many(&names,max_record,max_bytes,None));
+ if matches!(&result,Some(Err(error)) if error.kind()==std::io::ErrorKind::InvalidInput)&&keys.len()>1{let mid=keys.len()/2;read_named_stage(packed,legacy,&keys[..mid],max_record,max_bytes,visit);read_named_stage(packed,legacy,&keys[mid..],max_record,max_bytes,visit);return;}
+ let mut rows=result.and_then(Result::ok).unwrap_or_else(||vec![None;keys.len()]);
+ let missing:Vec<_>=keys.iter().zip(&rows).enumerate().filter(|(_,(_,row))|row.is_none()).map(|(index,(key,_))|(index,key.clone())).collect();
+ let legacy_keys:Vec<_>=missing.iter().map(|(_,key)|key.clone()).collect();let mut cursor=0;
+ let remaining=max_bytes.saturating_sub(rows.iter().filter_map(Option::as_ref).map(Vec::len).sum::<usize>());
+ if remaining>0{read_stage_batch(legacy,&legacy_keys,max_record,remaining,&mut |_,row|{rows[missing[cursor].0]=row;cursor+=1;});}
+ for (key,row) in keys.iter().zip(rows){visit(key,row);}
+}
+fn read_named_one(packed:Option<&dm_store::PackedRecords>,legacy:&dm_store::Store,key:dm_store::Key,max_record:usize)->Option<Vec<u8>>{let mut row=None;read_named_stage(packed,legacy,&[key],max_record,max_record,&mut |_,value|row=value);row}
+pub(super) fn persistent_index_bytes()->usize{let defaults=cache().lock().unwrap_or_else(|e|e.into_inner());let owners=owner_cache().lock().unwrap_or_else(|e|e.into_inner());defaults.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+owners.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)}
+pub(super) fn trim_persistent_indexes(){if let Some(store)=cache().lock().unwrap_or_else(|e|e.into_inner()).packed.as_ref(){store.clear_index_cache();}if let Some(store)=owner_cache().lock().unwrap_or_else(|e|e.into_inner()).packed.as_ref(){store.clear_index_cache();}}
 
 /// Semantic defaults contain no generation-local IDs. Constant query witnesses
 /// cover inherited/global names (including failed lookups); resource identity
@@ -472,10 +489,10 @@ fn declaration_plan_shape(initial: Option<&str>, source: &str) -> Option<Symboli
 
 fn hydrate_defaults(sources:&[&str]) {
     let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
-    let Some(store)=cache.store.clone() else {return;};
+    let Some(store)=cache.store.clone() else {return;};let packed=cache.packed.clone();
     let keys:Vec<_>=sources.iter().map(|source|format!("{:x}",Sha256::digest(source.as_bytes()))).filter(|key|!cache.entries.contains_key(key)&&!cache.missing.contains(key)).map(|key|dm_store::Key::new(namespace(),key)).collect();
     for keys in keys.chunks(4096) {
-        read_stage_batch(&store,keys,1024*1024,8*1024*1024,&mut |key,bytes| {
+        read_named_stage(packed.as_ref(),&store,keys,1024*1024,8*1024*1024,&mut |key,bytes| {
             if let Some(plan)=bytes.as_deref().and_then(|bytes|serde_json::from_slice::<DeclarationDefaultPlan>(bytes).ok()) {
                 retain_default(&mut cache,key.name.clone(),Arc::new(plan));
             } else if cache.missing.len()<128_000 {cache.missing.insert(key.name.clone());}
@@ -494,8 +511,8 @@ fn retain_default(cache:&mut Cache,key:String,plan:Arc<DeclarationDefaultPlan>) 
 fn restore_default(key:&str)->Option<Arc<DeclarationDefaultPlan>> {
     let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
     if !cache.disk_ready || cache.missing.contains(key) {return None;}
-    let read=cache.store.as_ref()?.read_many_bounded(&[dm_store::Key::new(namespace(),key)],1024*1024,1024*1024,None).ok()?;
-    let plan=Arc::new(serde_json::from_slice::<DeclarationDefaultPlan>(read.values.first()?.as_deref()?).ok()?);
+    let bytes=read_named_one(cache.packed.as_ref(),cache.store.as_ref()?,dm_store::Key::new(namespace(),key),1024*1024)?;
+    let plan=Arc::new(serde_json::from_slice::<DeclarationDefaultPlan>(&bytes).ok()?);
     retain_default(&mut cache,key.to_owned(),Arc::clone(&plan));Some(plan)
 }
 fn retain_owner(cache:&mut OwnerCache,key:String,plan:Arc<OwnerDeclarationPlan>,wire_size:usize) {
@@ -510,10 +527,10 @@ fn retain_owner(cache:&mut OwnerCache,key:String,plan:Arc<OwnerDeclarationPlan>,
 }
 fn hydrate_owners(items:&[&Item]) {
     let mut cache=owner_cache().lock().unwrap_or_else(|error|error.into_inner());
-    let Some(store)=cache.store.clone() else {return;};
+    let Some(store)=cache.store.clone() else {return;};let packed=cache.packed.clone();
     let keys:Vec<_>=items.iter().map(|item|owner_key(item)).collect::<BTreeSet<_>>().into_iter().filter(|key|!cache.entries.contains_key(key)&&!cache.missing.contains(key)).map(|key|dm_store::Key::new(owner_namespace(),key)).collect();
     for keys in keys.chunks(4096) {
-        read_stage_batch(&store,keys,1024*1024,8*1024*1024,&mut |key,bytes| {
+        read_named_stage(packed.as_ref(),&store,keys,1024*1024,8*1024*1024,&mut |key,bytes| {
             if let Some(bytes)=bytes {
                 if let Ok(plan)=serde_json::from_slice::<OwnerDeclarationPlan>(&bytes) {retain_owner(&mut cache,key.name.clone(),Arc::new(plan),bytes.len());}
             } else if cache.missing.len()<128_000 {cache.missing.insert(key.name.clone());}
@@ -523,8 +540,7 @@ fn hydrate_owners(items:&[&Item]) {
 fn restore_owner(key:&str)->Option<Arc<OwnerDeclarationPlan>> {
     let mut cache=owner_cache().lock().unwrap_or_else(|error|error.into_inner());
     if !cache.disk_ready || cache.missing.contains(key) {return None;}
-    let read=cache.store.as_ref()?.read_many_bounded(&[dm_store::Key::new(owner_namespace(),key)],1024*1024,1024*1024,None).ok()?;
-    let bytes=read.values.first()?.as_deref()?;
-    let plan=Arc::new(serde_json::from_slice::<OwnerDeclarationPlan>(bytes).ok()?);
+    let bytes=read_named_one(cache.packed.as_ref(),cache.store.as_ref()?,dm_store::Key::new(owner_namespace(),key),1024*1024)?;
+    let plan=Arc::new(serde_json::from_slice::<OwnerDeclarationPlan>(&bytes).ok()?);
     retain_owner(&mut cache,key.to_owned(),Arc::clone(&plan),bytes.len());Some(plan)
 }

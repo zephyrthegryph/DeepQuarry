@@ -26,25 +26,32 @@ struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize,indices:HashMap<Str
 // One bounded immutable payload arena for every compiler session/worktree.
 // Entries enter only after SHA address binding, never from shape checks alone.
 const PAYLOAD_ARENA_LIMIT:usize=64*1024*1024;
+// Avoid spending more on unique metadata keys than on their useful payloads.
+// Empty lists remain admitted because locals/args reuse that exact object.
+const PAYLOAD_ARENA_MIN_BYTES:usize=128;
 #[derive(Default)]
-struct PayloadArena {rows:HashMap<(Arc<PathBuf>,String),Arc<[u8]>>,order:VecDeque<(Arc<PathBuf>,String)>,roots:HashMap<Arc<PathBuf>,usize>,bytes:usize}
+struct PayloadArena {rows:HashMap<(Arc<PathBuf>,String),Arc<[u8]>>,order:VecDeque<(Arc<PathBuf>,String)>,roots:HashMap<Arc<PathBuf>,usize>,bytes:usize,payload_bytes:usize,evictions:usize,rejected_small:usize}
 fn payload_arena()->&'static Mutex<PayloadArena> {static ARENA:std::sync::OnceLock<Mutex<PayloadArena>>=std::sync::OnceLock::new();ARENA.get_or_init(||Mutex::new(PayloadArena::default()))}
 fn payload_charge(_root:&Path,digest:&str,bytes:usize)->usize {bytes+digest.len()*2+192}
 fn payload_root_charge(root:&Path)->usize {root.as_os_str().len()*4+128}
 impl PayloadArena {
  fn insert(&mut self,root:Arc<PathBuf>,digest:&str,bytes:Arc<[u8]>) {
+  if bytes.len()<PAYLOAD_ARENA_MIN_BYTES&&bytes.as_ref()!=[0u8,0].as_slice() {self.rejected_small+=1;return;}
   let key=(root,digest.to_owned());if self.rows.contains_key(&key){return;}
   let charge=payload_charge(&key.0,&key.1,bytes.len());let root_charge=payload_root_charge(&key.0);if charge.saturating_add(root_charge)>PAYLOAD_ARENA_LIMIT{return;}
-  while self.bytes.saturating_add(charge).saturating_add(if self.roots.contains_key(&key.0){0}else{root_charge})>PAYLOAD_ARENA_LIMIT {let Some(old)=self.order.pop_front() else {break;};if let Some(value)=self.rows.remove(&old){self.bytes=self.bytes.saturating_sub(payload_charge(&old.0,&old.1,value.len()));if let Some(count)=self.roots.get_mut(&old.0){*count-=1;if *count==0 {self.roots.remove(&old.0);self.bytes=self.bytes.saturating_sub(payload_root_charge(&old.0));}}}}
-  if !self.roots.contains_key(&key.0){self.bytes+=root_charge;}*self.roots.entry(key.0.clone()).or_default()+=1;self.bytes+=charge;self.order.push_back(key.clone());self.rows.insert(key,bytes);
+  while self.bytes.saturating_add(charge).saturating_add(if self.roots.contains_key(&key.0){0}else{root_charge})>PAYLOAD_ARENA_LIMIT {let Some(old)=self.order.pop_front() else {break;};if let Some(value)=self.rows.remove(&old){self.evictions+=1;self.payload_bytes=self.payload_bytes.saturating_sub(value.len());self.bytes=self.bytes.saturating_sub(payload_charge(&old.0,&old.1,value.len()));if let Some(count)=self.roots.get_mut(&old.0){*count-=1;if *count==0 {self.roots.remove(&old.0);self.bytes=self.bytes.saturating_sub(payload_root_charge(&old.0));}}}}
+  if !self.roots.contains_key(&key.0){self.bytes+=root_charge;}*self.roots.entry(key.0.clone()).or_default()+=1;self.bytes+=charge;self.payload_bytes+=bytes.len();self.order.push_back(key.clone());self.rows.insert(key,bytes);
  }
 }
 /// Aggregate process-wide charge, counted once rather than per code store.
 pub fn authenticated_payload_resident_bytes()->usize {payload_arena().lock().unwrap_or_else(|error|error.into_inner()).bytes}
+#[derive(Clone,Copy)]
+struct PayloadArenaStats {objects:usize,payload_bytes:usize,resident_bytes:usize,evictions:usize,rejected_small:usize}
+fn payload_arena_stats()->PayloadArenaStats {let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());PayloadArenaStats {objects:arena.rows.len(),payload_bytes:arena.payload_bytes,resident_bytes:arena.bytes,evictions:arena.evictions,rejected_small:arena.rejected_small}}
 /// Explicit memory-pressure trim; active read windows remain independently bounded.
 pub fn clear_authenticated_payloads() {*payload_arena().lock().unwrap_or_else(|error|error.into_inner())=PayloadArena::default();}
 #[derive(Default,Clone,Copy)]
-pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize,pub authenticated_hits:usize,pub authenticated_bytes:usize}
+pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize,pub authenticated_hits:usize,pub authenticated_bytes:usize,pub durable_stage_skips:usize,pub durable_stage_skipped_bytes:usize,pub committed_objects:usize,pub committed_bytes:usize,pub committed_batches:usize}
 pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:Mutex<ReadWindow>,pending:Mutex<PendingWrites>,lookahead:Mutex<Vec<VerifiedCodeHandle>>}
 /// Pending addressed dependencies must commit before publishing any locator
 /// which references them. The same store is shared across a bounded build phase.
@@ -61,7 +68,7 @@ impl CodeObjectStore {
         if !root.join("wire-list-objects.redb").exists() {
             let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
             arena.rows.retain(|(key,_),_|key.as_path()!=root);arena.order.retain(|(key,_)|key.as_path()!=root);
-            arena.roots.retain(|key,_|key.as_path()!=root);arena.rows.shrink_to_fit();arena.order.shrink_to_fit();arena.roots.shrink_to_fit();arena.bytes=arena.rows.iter().map(|((key,digest),bytes)|payload_charge(key,digest,bytes.len())).sum::<usize>()+arena.roots.keys().map(|key|payload_root_charge(key)).sum::<usize>();
+            arena.roots.retain(|key,_|key.as_path()!=root);arena.payload_bytes=arena.rows.values().map(|bytes|bytes.len()).sum();arena.rows.shrink_to_fit();arena.order.shrink_to_fit();arena.roots.shrink_to_fit();arena.bytes=arena.rows.iter().map(|((key,digest),bytes)|payload_charge(key,digest,bytes.len())).sum::<usize>()+arena.roots.keys().map(|key|payload_root_charge(key)).sum::<usize>();
         }
         Ok(Arc::new(Self {
         root:root.to_owned(),arena_root:Arc::new(root.to_owned()),repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,window:Mutex::new(ReadWindow::default()),pending:Mutex::new(PendingWrites::default()),lookahead:Mutex::new(Vec::new())}))}
@@ -78,15 +85,13 @@ impl CodeObjectStore {
     }
     pub fn persist_batch(&self,rows:&[(&[u32],usize)])->io::Result<Vec<VerifiedCodeHandle>> {
         if rows.len()>WINDOW {return Err(invalid("wire list write window exceeds bound"));}
-        let mut changes=Vec::new();let mut handles=Vec::new();let mut total=0usize;
+        let mut handles=Vec::new();let mut total=0usize;
         for &(words,width) in rows {
             let bytes=encode(words,width)?;total+=bytes.len();
             if total>BUDGET {return Err(invalid("wire list write byte window exceeds bound"));}
-            let digest=format!("{:x}",Sha256::digest(&bytes));
-            changes.push((dm_store::Key::new(Self::namespace(),&digest),bytes));
-            handles.push(VerifiedCodeHandle {digest,words:words.len(),width});
+            handles.push(self.stage_encoded(bytes,width)?);
         }
-        self.store.put_many(changes,None)?;Ok(handles)
+        self.flush()?;Ok(handles)
     }
     pub fn persist_words(&self,words:&[u32],width:usize)->io::Result<VerifiedCodeHandle> {
         self.persist_batch(&[(words,width)])?.pop().ok_or_else(||invalid("empty wire list write"))
@@ -105,6 +110,15 @@ impl CodeObjectStore {
         let digest=format!("{:x}",Sha256::digest(&bytes));
         let handle=VerifiedCodeHandle {digest:digest.clone(),words,width};
         validate_bytes(&handle,&bytes)?;
+        let backing_present=self.root.join("wire-list-objects.redb").exists();
+        if !backing_present {self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
+        if backing_present&&!self.repair_backing.load(std::sync::atomic::Ordering::Relaxed) {
+            let durable={let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
+                if let Some(previous)=arena.rows.get(&(self.arena_root.clone(),digest.clone())) {
+                    if previous.as_ref()!=bytes.as_slice(){return Err(invalid("durable wire object digest collision"));}true
+                }else{false}};
+            if durable {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.durable_stage_skips+=1;stats.durable_stage_skipped_bytes+=bytes.len();return Ok(handle);}
+        }
         let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());
         if let Some(&index)=pending.indices.get(&digest) {
             if let dm_store::Change::Put(_,previous)=&pending.rows[index] {
@@ -113,10 +127,23 @@ impl CodeObjectStore {
             return Ok(handle);
         }
         if pending.bytes.saturating_add(bytes.len()+digest.len()+128)>BUDGET||pending.rows.len()>=8192 {
-            self.store.commit(&[],&pending.rows,None)?;*pending=PendingWrites::default();
+            self.commit_pending(&mut pending)?;
         }
         let index=pending.rows.len();pending.indices.insert(digest.clone(),index);
         pending.bytes+=bytes.len()+digest.len()+128;pending.rows.push(dm_store::Change::Put(dm_store::Key::new(Self::namespace(),digest),bytes));Ok(handle)
+    }
+    /// Admit only after an accepted durable transaction. Moving the committed
+    /// payloads into shared ownership avoids keeping a second Vec pool.
+    fn commit_pending(&self,pending:&mut PendingWrites)->io::Result<()> {
+        if pending.rows.is_empty(){return Ok(());}
+        if !matches!(self.store.commit(&[],&pending.rows,None)?,dm_store::Commit::Applied){return Err(invalid("wire object publication conflict"));}
+        let completed=std::mem::take(pending);let mut count=0usize;let mut bytes=0usize;
+        {let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
+            for change in completed.rows {if let dm_store::Change::Put(key,value)=change {count+=1;bytes+=value.len();arena.insert(self.arena_root.clone(),&key.name,Arc::<[u8]>::from(value));}}
+        }
+        let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.committed_objects+=count;stats.committed_bytes+=bytes;stats.committed_batches+=1;
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){let arena=payload_arena_stats();eprintln!("DM_BUILD_TRACE wire object publication: batch_objects={} batch_bytes={} committed_objects={} committed_bytes={} committed_batches={} durable_stage_skips={} durable_stage_skipped_bytes={} arena_objects={} arena_payload_bytes={} arena_resident_bytes={} arena_evictions={} arena_rejected_small={}",count,bytes,stats.committed_objects,stats.committed_bytes,stats.committed_batches,stats.durable_stage_skips,stats.durable_stage_skipped_bytes,arena.objects,arena.payload_bytes,arena.resident_bytes,arena.evictions,arena.rejected_small);}
+        Ok(())
     }
     pub fn flush(&self)->io::Result<()> {
         // A removed derived database can be rebuilt from exact authenticated
@@ -132,7 +159,7 @@ impl CodeObjectStore {
             self.repair_backing.store(false,std::sync::atomic::Ordering::Relaxed);
         }
         let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());
-        if !pending.rows.is_empty() {self.store.commit(&[],&pending.rows,None)?;*pending=PendingWrites::default();}Ok(())
+        if !pending.rows.is_empty() {self.commit_pending(&mut pending)?;}Ok(())
     }
     /// One bounded ownership session, before serial composition consumes rows.
     pub fn prefetch(&self,handles:&[VerifiedCodeHandle])->io::Result<()> {
@@ -176,7 +203,8 @@ impl CodeObjectStore {
                 }
             }}
         }
-        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());for handle in &unique {if pending.indices.contains_key(&handle.digest){stats.pending_objects+=1;stats.pending_bytes+=2+handle.words*handle.width;}}}
+        let (pending_objects,pending_bytes)={let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());let mut objects=0;let mut bytes=0;for handle in &unique {if pending.indices.contains_key(&handle.digest){objects+=1;bytes+=2+handle.words*handle.width;}}(objects,bytes)};
+        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.pending_objects+=pending_objects;stats.pending_bytes+=pending_bytes;}
         let missing:Vec<_>=unique.iter().copied().filter(|handle|!next.rows.contains_key(&handle.digest)).collect();
         if !missing.is_empty() {
             let keys:Vec<_>=missing.iter().map(|h|dm_store::Key::new(Self::namespace(),&h.digest)).collect();
@@ -308,6 +336,24 @@ impl WireListSource for ListObjectTable {
                 if h.width!=width {return Err(invalid("wire list width witness mismatch"));}
                 self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?.restore(h)}
         }
+    }
+    fn prepare_reference_indices(&self,indices:&[usize])->io::Result<()> {
+        if indices.len()>512{return Err(invalid("reference list preparation exceeds row bound"));}
+        let mut handles=Vec::new();let mut seen=HashSet::new();let mut bytes=0usize;
+        for &index in indices {match self.rows.get(index).ok_or_else(||invalid("reference list index out of bounds"))? {
+            ListObject::Resident(_)=>{},ListObject::Addressed(handle)=>{
+                if !handle.valid(){return Err(invalid("reference list handle invalid"));}
+                if seen.insert(handle.digest.as_str()){bytes=bytes.checked_add(2+handle.words*handle.width).ok_or_else(||invalid("reference list byte overflow"))?;}
+                handles.push(handle.clone());
+            }
+        }}
+        if handles.is_empty(){return Ok(());}
+        let store=self.store.as_ref().ok_or_else(||invalid("reference list store missing"))?;
+        // Large valid argument tables are still supported: bounded lookahead
+        // splits their reads as consumed instead of rejecting a large proc row
+        // window or keeping multiple simultaneous decoded windows.
+        if bytes>BUDGET {store.set_lookahead(handles)?;return Ok(());}
+        store.prefetch(&handles)
     }
     fn prepare_window(&self,start:usize,max_rows:usize)->io::Result<usize> {
         let end=self.window_end(start,max_rows)?;self.prepare_range(start..end)?;Ok(end)
@@ -723,7 +769,7 @@ impl WireImage {
         })?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             let after=self.lists.store.as_ref().map(|store|store.io_stats()).unwrap_or_default();
-            eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={} authenticated_hits={} authenticated_bytes={} authenticated_resident_bytes={}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes,after.authenticated_hits-before.authenticated_hits,after.authenticated_bytes-before.authenticated_bytes,authenticated_payload_resident_bytes());
+            let arena=payload_arena_stats();eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={} authenticated_hits={} authenticated_bytes={} authenticated_resident_bytes={} durable_stage_skips={} durable_stage_skipped_bytes={} committed_objects={} committed_bytes={} committed_batches={} arena_objects={} arena_payload_bytes={} arena_evictions={} arena_rejected_small={}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes,after.authenticated_hits-before.authenticated_hits,after.authenticated_bytes-before.authenticated_bytes,authenticated_payload_resident_bytes(),after.durable_stage_skips-before.durable_stage_skips,after.durable_stage_skipped_bytes-before.durable_stage_skipped_bytes,after.committed_objects-before.committed_objects,after.committed_bytes-before.committed_bytes,after.committed_batches-before.committed_batches,arena.objects,arena.payload_bytes,arena.evictions,arena.rejected_small);
             eprintln!("DM_BUILD_TRACE physical metadata wire windows: hits={} misses={} resident_bytes={} encode_seconds={:.3}",cache.window_hits-row_windows_before.0,cache.window_misses-row_windows_before.1,cache.resident_bytes(),encode_started.elapsed().as_secs_f64());
         }
         std::sync::Arc::try_unwrap(builder).map_err(|_|invalid("page sink still retained"))?

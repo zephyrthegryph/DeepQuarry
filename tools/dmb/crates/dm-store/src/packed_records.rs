@@ -2,6 +2,7 @@
 //! This is a byte-record index, independent of typed table/page row codecs.
 use super::*;
 const MAGIC:&[u8;8]=b"DMPACK01";
+const COMPRESSED_MAGIC:&[u8;8]=b"DMPKLZ01";
 const PAGE_BYTES:usize=8*1024*1024;
 const PAGE_ROWS:usize=1024;
 const BATCH_BYTES:usize=32*1024*1024;
@@ -26,7 +27,7 @@ struct Locator {page:String,slot:u32}
 impl PackedRecords {
     pub fn new(store:Store,namespace:impl Into<String>)->io::Result<Self> {
         let namespace=namespace.into();Key::new(&namespace,"probe").encode()?;
-        Ok(Self {store,pages:format!("{namespace}-packed-pages-v1"),locators:format!("{namespace}-packed-locators-v3"),reads:std::sync::Arc::default()})
+        Ok(Self {store,pages:format!("{namespace}-packed-pages-v2"),locators:format!("{namespace}-packed-locators-v4"),reads:std::sync::Arc::default()})
     }
     pub fn read_stats(&self)->PackedReadStats {
         use std::sync::atomic::Ordering::Relaxed;
@@ -90,9 +91,9 @@ impl PackedRecords {
         let mut page=MAGIC.to_vec();page.extend_from_slice(&0u32.to_le_bytes());let mut rows=Vec::<String>::new();let mut bytes=0usize;
         fn seal(page:&mut Vec<u8>,rows:&mut Vec<String>,namespace:&str,changes:&mut Vec<Change>,locators:&mut BTreeMap<String,Locator>) {
             if rows.is_empty(){return;}
-            page[8..12].copy_from_slice(&(rows.len() as u32).to_le_bytes());let name=digest(page);
+            page[8..12].copy_from_slice(&(rows.len() as u32).to_le_bytes());let raw=std::mem::replace(page,MAGIC.to_vec());let encoded=encode_page_storage(raw);let name=digest(&encoded);
             for (slot,key) in rows.drain(..).enumerate(){locators.insert(key,Locator {page:name.clone(),slot:slot as u32});}
-            changes.push(Change::Put(Key::new(namespace,name),std::mem::replace(page,MAGIC.to_vec())));page.extend_from_slice(&0u32.to_le_bytes());
+            changes.push(Change::Put(Key::new(namespace,name),encoded));page.extend_from_slice(&0u32.to_le_bytes());
         }
         for (index,(key,value)) in records.iter().enumerate() {
             if last.get(key.as_str())!=Some(&index){continue;}
@@ -149,7 +150,8 @@ impl PackedRecords {
                     self.reads.pages.fetch_add(1,Relaxed);
                     let verify_started=std::time::Instant::now();
                     if bytes.identity()!=name.name{return Err(invalid_data("packed page SHA mismatch"));}
-                    let bytes=bytes.bytes();
+                    let decoded=decode_page_storage(bytes.bytes())?;
+                    let bytes=decoded.as_ref();
                     let offsets=decode_page(bytes)?;
                     self.reads.verification_ns.fetch_add(verify_started.elapsed().as_nanos() as u64,Relaxed);
                     for &(index,slot) in &requests[&name.name] {
@@ -165,7 +167,7 @@ impl PackedRecords {
         }
         let mut result=Vec::new();let mut total=0usize;
         // One bounded page window; adjacent locators reuse its verified bytes.
-        let mut current:Option<(String,crate::VerifiedRecord,Vec<(usize,usize,usize,usize)>)>=None;
+        let mut current:Option<(String,Vec<u8>,Vec<(usize,usize,usize,usize)>)>=None;
         for (key,locator) in keys.iter().zip(&locators) {
             let Some(locator)=locator else {result.push(None);continue;};
             if current.as_ref().is_none_or(|(name,_,_)|name!=&locator.page) {
@@ -176,11 +178,11 @@ impl PackedRecords {
                 self.reads.pages.fetch_add(1,Relaxed);
                 let verify_started=std::time::Instant::now();
                 if bytes.identity()!=locator.page {return Err(invalid_data("packed page SHA mismatch"));}
-                let offsets=decode_page(bytes.bytes())?;current=Some((locator.page.clone(),bytes,offsets));
+                let decoded=decode_page_storage(bytes.bytes())?.into_owned();let offsets=decode_page(&decoded)?;current=Some((locator.page.clone(),decoded,offsets));
                 self.reads.verification_ns.fetch_add(verify_started.elapsed().as_nanos() as u64,Relaxed);
             }
             let (_,record,offsets)=current.as_ref().unwrap();
-            let bytes=record.bytes();
+            let bytes=record.as_slice();
             let &(key_start,key_end,start,end)=offsets.get(locator.slot as usize).ok_or_else(||invalid_data("packed locator slot out of bounds"))?;
             if &bytes[key_start..key_end]!=key.as_bytes() {return Err(invalid_data("packed locator key mismatch"));}
             let len=end-start;
@@ -191,6 +193,26 @@ impl PackedRecords {
         }
         Ok(result)
     }
+}
+// Versioned private storage envelope. Locators authenticate the stored envelope;
+// decompression is bounded before allocation and decoded rows retain all checks.
+fn encode_page_storage(raw:Vec<u8>)->Vec<u8> {
+    if raw.len()<4096{return raw;}
+    let compressed=lz4_flex::block::compress(&raw);
+    if compressed.len().saturating_add(12)>=raw.len().saturating_sub(raw.len()/8){return raw;}
+    let mut encoded=Vec::with_capacity(compressed.len()+12);
+    encoded.extend_from_slice(COMPRESSED_MAGIC);
+    encoded.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+    encoded.extend_from_slice(&compressed);encoded
+}
+fn decode_page_storage(bytes:&[u8])->io::Result<std::borrow::Cow<'_,[u8]>> {
+    if bytes.starts_with(MAGIC){return Ok(std::borrow::Cow::Borrowed(bytes));}
+    if bytes.len()<12||bytes.len()>PAGE_BYTES||!bytes.starts_with(COMPRESSED_MAGIC){return Err(invalid_data("invalid packed storage envelope"));}
+    let len=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+    if !(12..=PAGE_BYTES).contains(&len){return Err(invalid_data("packed decompression budget exceeded"));}
+    let decoded=lz4_flex::block::decompress(&bytes[12..],len).map_err(error)?;
+    if decoded.len()!=len{return Err(invalid_data("packed decompression length mismatch"));}
+    Ok(std::borrow::Cow::Owned(decoded))
 }
 fn decode_page(bytes:&[u8])->io::Result<Vec<(usize,usize,usize,usize)>> {
     if bytes.len()<12||bytes.len()>PAGE_BYTES||&bytes[..8]!=MAGIC{return Err(invalid_data("invalid packed page header"));}

@@ -9,8 +9,13 @@ pub(super) struct PendingCertificate {
     pub header: DiskHeader,
     pub witnesses: Vec<(WitnessRow, WitnessRow)>,
 }
+mod optional_digest_wire {
+    use super::*;
+    pub fn serialize<S:serde::Serializer>(value:&Option<[u8;32]>,serializer:S)->Result<S::Ok,S::Error>{value.map(dm_store::Digest256::new).serialize(serializer)}
+    pub fn deserialize<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<Option<[u8;32]>,D::Error>{Option::<dm_store::Digest256>::deserialize(deserializer).map(|value|value.map(dm_store::Digest256::into_bytes))}
+}
 #[derive(Serialize, Deserialize)]
-struct Locator { version: u8, page: String, slot: u32, #[serde(default)] witness:Option<[u8;32]>, #[serde(default)] descriptor:Option<CompactDescriptor>, #[serde(default)] payload:Option<CompactIdentity> }
+struct Locator { version: u8, page: String, slot: u32, #[serde(default,with="optional_digest_wire")] witness:Option<[u8;32]>, #[serde(default)] descriptor:Option<CompactDescriptor>, #[serde(default)] payload:Option<CompactIdentity> }
 #[derive(Serialize, Deserialize)]
 struct PackedHeader { header: DiskHeader, witnesses: Vec<(u32, u32)> }
 #[derive(Serialize, Deserialize)]
@@ -155,10 +160,50 @@ impl ProjectProcedureGraph {
     }
 }
 
+/// Exact value identity shared by reverse publication and current resolution.
+/// Values are hashed once per verified certificate arena, not once per reader.
+pub(super) fn binding_value_identity(value:&FactValue)->io::Result<[u8;32]>{crate::content_hash::compact(b"dm-binding-value-identity-v1",value).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"binding value identity serialization"))}
+pub(super) struct RecordedWitnessIdentity<'a>{pub fact:&'a BindingFact,pub value:[u8;32]}
+
+const WITNESS_WINDOW_BYTES:usize=16*1024*1024;
+struct WitnessArena {page:CertificatePage,facts:Vec<BindingFact>,value_charge:Vec<usize>,identities:Vec<[u8;32]>,fact_names:Vec<String>,value_names:Vec<String>,charge:usize}
+/// Scoped verified immutable read window for one reverse-index publication.
+/// Payload and JSON value decoding never repeat while a page stays in this cap.
+#[derive(Default)]
+pub(super) struct WitnessVisitSession {arenas:BTreeMap<String,Arc<WitnessArena>>,order:std::collections::VecDeque<String>,bytes:usize,pub hits:usize,pub reads:usize,pub wire:usize}
+impl WitnessVisitSession {
+    fn arena(&mut self,p:&Persistence,name:&str)->io::Result<Arc<WitnessArena>>{
+        if let Some(arena)=self.arenas.get(name){self.hits+=1;return Ok(Arc::clone(arena));}
+        let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid certificate reverse-index arena");
+        let key=dm_store::Key::new(&p.certificate_pages_namespace,name);
+        let bytes=p.store.read_many_bounded(&[key],PAGE_RAW_BYTES+16,PAGE_RAW_BYTES+48,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
+        self.reads+=1;self.wire+=bytes.len();
+        if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
+        if u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize>PAGE_RAW_BYTES{return Err(invalid());}
+        let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;
+        let page:CertificatePage=rmp_serde::from_slice(&raw).map_err(|_|invalid())?;
+        if page.version!=1||page.headers.len()>1024||page.facts.len()>64000||page.values.len()>64000{return Err(invalid());}
+        let facts:Vec<BindingFact>=page.facts.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
+        let values:Vec<FactValue>=page.values.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
+        let value_charge:Vec<_>=values.iter().map(value_heap).collect();
+        if facts.iter().map(fact_heap).sum::<usize>()+value_charge.iter().sum::<usize>()+(page.facts.len()+page.values.len())*96>PAGE_DECODED_BYTES{return Err(invalid());}
+        let identities=values.iter().map(binding_value_identity).collect::<io::Result<Vec<_>>>()?;
+        let fact_names:Vec<_>=page.facts.iter().map(|bytes|crate::content_hash::text(Sha256::digest(bytes).into())).collect();
+        let value_names:Vec<_>=page.values.iter().map(|bytes|crate::content_hash::text(Sha256::digest(bytes).into())).collect();
+        drop(values);
+        let charge=page.facts.capacity()*std::mem::size_of::<Vec<u8>>()+page.values.capacity()*std::mem::size_of::<Vec<u8>>()+page.facts.iter().chain(&page.values).map(Vec::capacity).sum::<usize>()+page.headers.capacity()*std::mem::size_of::<PackedHeader>()+page.headers.iter().map(|row|row.witnesses.capacity()*8+row.header.key.path.capacity()+row.header.descriptor.body_digest.capacity()+row.header.descriptor.frame_digest.capacity()+row.header.payload.capacity()).sum::<usize>()+facts.capacity()*std::mem::size_of::<BindingFact>()+facts.iter().map(fact_heap).sum::<usize>()+value_charge.capacity()*std::mem::size_of::<usize>()+identities.capacity()*32+(fact_names.capacity()+value_names.capacity())*std::mem::size_of::<String>()+fact_names.iter().chain(&value_names).map(String::capacity).sum::<usize>()+name.len()*2+256;
+        let arena=Arc::new(WitnessArena{page,facts,value_charge,identities,fact_names,value_names,charge});
+        if charge<=WITNESS_WINDOW_BYTES {
+            while self.bytes.saturating_add(charge)>WITNESS_WINDOW_BYTES{let Some(old)=self.order.pop_front()else{break;};if let Some(old)=self.arenas.remove(&old){self.bytes=self.bytes.saturating_sub(old.charge);}}
+            self.bytes+=charge;self.order.push_back(name.to_owned());self.arenas.insert(name.to_owned(),Arc::clone(&arena));
+        }Ok(arena)
+    }
+}
+
 /// Read the authoritative recorded witness arenas without installing Salsa
 /// inputs. Used only when sealing a durable reverse dependency generation.
 pub(super) fn visit_witnesses(
-    p:&Persistence,keys:&[ProcKey],mut visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[BindingWitness],[u8;32])->io::Result<()>
+    session:&mut WitnessVisitSession,p:&Persistence,keys:&[ProcKey],mut visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32])->io::Result<()>
 )->io::Result<usize> {
     let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid certificate reverse-index source");
     let names:Vec<_>=keys.iter().map(|key|dm_store::Key::new(&p.certificate_heads_namespace,
@@ -173,29 +218,18 @@ pub(super) fn visit_witnesses(
     }
     let mut count=0;
     for (name,requested) in requests {
-        let key=dm_store::Key::new(&p.certificate_pages_namespace,&name);
-        let bytes=p.store.read_many_bounded(&[key],PAGE_RAW_BYTES+16,PAGE_RAW_BYTES+48,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
-        if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
-        if u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize>PAGE_RAW_BYTES{return Err(invalid());}
-        let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;
-        let page:CertificatePage=rmp_serde::from_slice(&raw).map_err(|_|invalid())?;
-        if page.version!=1||page.headers.len()>1024||page.facts.len()>64000||page.values.len()>64000{return Err(invalid());}
-        let facts:Vec<BindingFact>=page.facts.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
-        let values:Vec<FactValue>=page.values.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
-        if facts.iter().map(fact_heap).sum::<usize>()+values.iter().map(value_heap).sum::<usize>()
-            +(page.facts.len()+page.values.len())*96>PAGE_DECODED_BYTES{return Err(invalid());}
-        let fact_names:Vec<_>=page.facts.iter().map(|bytes|crate::content_hash::text(Sha256::digest(bytes).into())).collect();
-        let value_names:Vec<_>=page.values.iter().map(|bytes|crate::content_hash::text(Sha256::digest(bytes).into())).collect();
+        let arena=session.arena(p,&name)?;
+        let page=&arena.page;let facts=&arena.facts;let identities=&arena.identities;let fact_names=&arena.fact_names;let value_names=&arena.value_names;
         for (key,slot,recorded_root) in requested {
             let header=page.headers.get(slot as usize).filter(|row|row.header.key==*key).ok_or_else(invalid)?;
             if header.witnesses.len()>64000{return Err(invalid());}
             let dependency_charge=header.witnesses.iter().try_fold(0usize,|charge,(fact,value)| {
-                Some(charge.saturating_add(fact_heap(facts.get(*fact as usize)?)).saturating_add(value_heap(values.get(*value as usize)?)).saturating_add(64))
+                Some(charge.saturating_add(fact_heap(facts.get(*fact as usize)?)).saturating_add(*arena.value_charge.get(*value as usize)?).saturating_add(64))
             }).ok_or_else(invalid)?;
             if dependency_charge>PAGE_DECODED_BYTES{return Err(invalid());}
-            let witnesses:Vec<_>=header.witnesses.iter().map(|(fact,value)|Ok(BindingWitness {
-                fact:facts.get(*fact as usize).ok_or_else(invalid)?.clone(),
-                value:values.get(*value as usize).ok_or_else(invalid)?.clone(),
+            let witnesses:Vec<_>=header.witnesses.iter().map(|(fact,value)|Ok(RecordedWitnessIdentity {
+                fact:facts.get(*fact as usize).ok_or_else(invalid)?,
+                value:*identities.get(*value as usize).ok_or_else(invalid)?,
             })).collect::<io::Result<_>>()?;
             let names:Vec<_>=header.witnesses.iter().map(|(fact,value)|Ok((
                 fact_names.get(*fact as usize).ok_or_else(invalid)?.as_str(),

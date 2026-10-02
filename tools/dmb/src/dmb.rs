@@ -708,6 +708,10 @@ pub trait WireListSource {
         Ok(bytes[2..].chunks_exact(width).map(|b|if width==2 {u16::from_le_bytes([b[0],b[1]]) as u32}
             else {u32::from_le_bytes([b[0],b[1],b[2],b[3]])}).collect::<Vec<_>>().into())
     }
+    /// Prepare schema-known reference lists without loading instruction code.
+    /// Implementations keep at most one bounded payload window; native sources
+    /// need no preparation and retain the same logical validation checks.
+    fn prepare_reference_indices(&self,_indices:&[usize])->io::Result<()> {Ok(())}
     fn prepare_window(&self,start:usize,max_rows:usize)->io::Result<usize> {Ok(start.saturating_add(max_rows).min(self.len()))}
 }
 impl ChunkedDmb {
@@ -1823,12 +1827,17 @@ impl Dmb {
             }
             if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }
         }
-        let proc_started=std::time::Instant::now();let mut proc_window_hits=0usize;let mut proc_rows_checked=0usize;
+        let proc_started=std::time::Instant::now();let mut proc_window_hits=0usize;let mut proc_rows_checked=0usize;let mut proc_prepare_seconds=0f64;let mut proc_prepare_windows=0usize;
         for start in (0..proc_count).step_by(256) {let end=(start+256).min(proc_count);
             let bounds=[self.strings.len(),list_count,variable_count,self.proc_references.len(),0,0];
             let identity=records.map(|records|records.proc_range_identity(start,end)).transpose()?.flatten();
             if let (Some(identity),Some(source),Some(cache))=(identity.as_ref(),source,cache.as_ref()) {if cache.proc_windows.get(&(start,end)).is_some_and(|proof|proof.identity==*identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)&&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))){proc_window_hits+=1;continue;}}
             let rows=match records {Some(records)=>records.proc_rows(start,end)?,None=>self.procs[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("proc validation window count mismatch"));}proc_rows_checked+=rows.len();
+            if let Some(source)=source {
+                let ids:Vec<_>=rows.iter().enumerate().filter(|(relative,proc)|!reserved_proc_record(start+*relative,proc))
+                    .flat_map(|(_,proc)|[proc.code_locals_args[1] as usize,proc.code_locals_args[2] as usize]).filter(|id|*id<list_count).collect();
+                let prepared=std::time::Instant::now();source.prepare_reference_indices(&ids)?;proc_prepare_seconds+=prepared.elapsed().as_secs_f64();proc_prepare_windows+=1;
+            }
             for (relative,proc) in rows.iter().enumerate() {let proc_index=start+relative;
             // Native wide tables reserve the nullable ProcID at FFFF as an
             // empty record. Its list references are absent by construction.
@@ -1891,7 +1900,7 @@ impl Dmb {
                 if complete {cache.remember_typed_window(start,end,TypedWindowProof {identity,lists,bounds},true);}
             }
         }
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE proc reference certificates: windows_reused={} rows_checked={} total_seconds={:.3}",proc_window_hits,proc_rows_checked,proc_started.elapsed().as_secs_f64());}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE proc reference certificates: windows_reused={} rows_checked={} prepare_windows={} prepare_seconds={:.3} total_seconds={:.3}",proc_window_hits,proc_rows_checked,proc_prepare_windows,proc_prepare_seconds,proc_started.elapsed().as_secs_f64());}
         let variable_started=std::time::Instant::now();let mut variable_window_hits=0usize;let mut variable_rows_checked=0usize;
         for start in (0..variable_count).step_by(256) {let end=(start+256).min(variable_count);let bounds=[self.strings.len(),0,0,0,0,0];
             let identity=records.map(|records|records.variable_range_identity(start,end)).transpose()?.flatten();

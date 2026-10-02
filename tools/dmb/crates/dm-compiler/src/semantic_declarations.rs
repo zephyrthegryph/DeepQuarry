@@ -286,16 +286,17 @@ fn lexical_parent(path:&str)->Option<&str> {
 
 pub(super) fn resident_bytes()->usize {
     let values = value_cache().lock().unwrap_or_else(|error|error.into_inner());
-    values.bytes + values.pending_bytes + owner_dag::resident_bytes() + default_queries::resident_bytes() + declaration_operations::resident_bytes()
+    values.bytes + values.pending_bytes + values.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+default_plans::persistent_index_bytes() + owner_dag::resident_bytes() + default_queries::resident_bytes() + declaration_operations::resident_bytes()
 }
 /// Auxiliary process cache trimming drops indexes only; active requests retain
 /// their immutable owner Arcs until completion.
 pub(super) fn trim_to(max_bytes:usize) {
+    default_plans::trim_persistent_indexes();
     owner_dag::trim_to(max_bytes/3);
     if declaration_operations::resident_bytes()>max_bytes/16 {declaration_operations::trim();}
     if default_queries::resident_bytes()>max_bytes/6 { default_queries::reset(); }
     let mut values=value_cache().lock().unwrap_or_else(|error|error.into_inner());
-    flush_values(&mut values);
+    flush_values(&mut values);if let Some(store)=&values.packed{store.clear_index_cache();}
     while values.bytes>max_bytes/2 {
         let Some(key)=values.entries.keys().next().cloned() else {break};
         if let Some((_,old))=values.entries.remove(&key) {values.bytes=values.bytes.saturating_sub(old);}
@@ -308,9 +309,9 @@ enum SemanticRead { Field(String,String), Parent(String), Global(String), Builti
 struct ResolvedValue { owner:String, name:String, value:Option<const_eval::Constant>, reads:Vec<(SemanticRead,String)> }
 #[derive(Default)]
 struct ValueArtifacts {
-    root:Option<std::path::PathBuf>,store:Option<dm_store::Store>,
+    root:Option<std::path::PathBuf>,store:Option<dm_store::Store>,packed:Option<dm_store::PackedRecords>,
     entries:BTreeMap<(String,String),(Arc<ResolvedValue>,usize)>,bytes:usize,
-    pending:BTreeMap<String,Vec<u8>>,pending_bytes:usize,
+    pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,
 }
 fn value_cache()->&'static Mutex<ValueArtifacts> {
     static VALUES:OnceLock<Mutex<ValueArtifacts>>=OnceLock::new();
@@ -332,9 +333,9 @@ fn field_identity(field:Option<&Field>)->String {
     format!("{:x}",hash.finalize())
 }
 fn flush_values(cache:&mut ValueArtifacts) {
-    let Some(store)=&cache.store else {cache.pending.clear();cache.pending_bytes=0;return;};
-    let changes:Vec<_>=cache.pending.iter().map(|(key,bytes)|dm_store::Change::Put(dm_store::Key::new(value_namespace(),key),bytes.clone())).collect();
-    if store.commit(&[],&changes,None).is_ok() {cache.pending.clear();cache.pending_bytes=0;}
+    if cache.pending.is_empty(){return;}
+    let Some(store)=&cache.packed else {cache.pending.clear();cache.pending_bytes=0;return;};
+    if matches!(store.write_many(&cache.pending,None),Ok(dm_store::Commit::Applied)) {cache.pending.clear();cache.pending_bytes=0;}
 }
 pub(super) fn bind_cache(root:&std::path::Path) {
     owner_dag::bind(root);
@@ -342,7 +343,8 @@ pub(super) fn bind_cache(root:&std::path::Path) {
     if cache.root.as_deref()==Some(root) {return;}
     default_queries::reset();
     flush_values(&mut cache);
-    let next=ValueArtifacts {root:Some(root.to_owned()),store:dm_store::Store::open(root.join("resolved-declarations.redb")).ok(),..Default::default()};
+    let store=dm_store::Store::open(root.join("resolved-declarations.redb")).ok();let packed=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("{}-packed-v1",value_namespace())).ok());
+    let next=ValueArtifacts {root:Some(root.to_owned()),store,packed,..Default::default()};
     *cache=next;
 }
 pub(super) fn flush_cache() {owner_dag::flush();flush_values(&mut value_cache().lock().unwrap_or_else(|error|error.into_inner()));}
@@ -358,10 +360,9 @@ fn retain_value(key:(String,String),record:Arc<ResolvedValue>) {
     }
     cache.bytes+=size;cache.entries.insert(key.clone(),(record,size));
     if cache.store.is_some() {
-        if cache.pending_bytes.saturating_add(bytes.len())>4*1024*1024 {flush_values(&mut cache);}
         let identity=format!("{:x}",Sha256::digest(serde_json::to_vec(&key).unwrap_or_default()));
-        if let Some(old)=cache.pending.insert(identity,bytes.clone()) {cache.pending_bytes=cache.pending_bytes.saturating_sub(old.len());}
-        cache.pending_bytes+=bytes.len();
+        let charge=bytes.len()+identity.len()+64;if cache.pending_bytes.saturating_add(charge)>4*1024*1024 {flush_values(&mut cache);}
+        if cache.pending_bytes.saturating_add(charge)<=4*1024*1024{cache.pending.push((identity,bytes));cache.pending_bytes+=charge;}
     }
 }
 
@@ -369,7 +370,7 @@ fn retain_value(key:(String,String),record:Arc<ResolvedValue>) {
 /// revision are neither fetched nor decoded. The cache remains optional.
 fn hydrate_values(model:&SemanticDeclarations,changed_owners:Option<&BTreeSet<String>>,globals_changed:bool) {
     let mut cache=value_cache().lock().unwrap_or_else(|error|error.into_inner());
-    let Some(store)=cache.store.clone() else {return;};
+    let Some(store)=cache.store.clone() else {return;};let packed=cache.packed.clone();
     let mut slots:Vec<_>=model.owners.iter().filter(|(owner,_)|changed_owners.is_none_or(|changed|changed.contains(*owner))).flat_map(|(owner,scope)|scope.fields.keys().map(move|name|(owner.clone(),name.clone())))
         .chain(model.globals.keys().filter(|_|globals_changed).map(|name|(String::new(),name.clone()))).filter(|key|!cache.entries.contains_key(key)).collect();
     for (owner,scope) in model.owners.iter().filter(|(owner,_)|changed_owners.is_none_or(|changed|changed.contains(*owner))) {
@@ -388,8 +389,8 @@ fn hydrate_values(model:&SemanticDeclarations,changed_owners:Option<&BTreeSet<St
     slots.retain(|key|!cache.entries.contains_key(key));
     for slots in slots.chunks(4096) {
         let keys:Vec<_>=slots.iter().map(|key|dm_store::Key::new(value_namespace(),format!("{:x}",Sha256::digest(serde_json::to_vec(key).unwrap_or_default())))).collect();
-        let Ok(read)=store.read_grouped_bounded(&keys,128,1024*1024,8*1024*1024,64*1024*1024,None) else {continue;};
-        for (key,bytes) in slots.iter().zip(read.values) {
+        let mut restored=Vec::with_capacity(keys.len());default_plans::read_named_stage(packed.as_ref(),&store,&keys,1024*1024,8*1024*1024,&mut |_,bytes|restored.push(bytes));
+        for (key,bytes) in slots.iter().zip(restored) {
             let Some(bytes)=bytes else {continue;};
             let Ok(record)=serde_json::from_slice::<ResolvedValue>(&bytes) else {continue;};
             if record.owner!=key.0||record.name!=key.1 {continue;}

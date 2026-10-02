@@ -45,7 +45,7 @@ mod witness_wire {
     }
 }
 impl ValueIdentity {
-    fn of(value:&FactValue)->io::Result<Self> {crate::content_hash::compact(b"dm-binding-value-identity-v1",value).map(|bytes|Self(bytes.into())).ok_or_else(invalid)}
+    fn of(value:&FactValue)->io::Result<Self> {pages::binding_value_identity(value).map(|bytes|Self(bytes.into()))}
 }
 type Inventory=BTreeMap<[u8;32],(BindingFact,BTreeMap<ValueIdentity,Vec<u32>>) >;
 #[derive(Clone,Serialize,Deserialize)]
@@ -242,23 +242,25 @@ impl ProjectProcedureGraph {
                 }
             }
         }
+        let mut witness_session=pages::WitnessVisitSession::default();
         for group in rows.chunks(1024) {
             let keys:Vec<_>=group.iter().filter(|row|!retained.contains(current.get(&row.key).unwrap())).map(|row|row.key.clone()).collect();if keys.is_empty(){continue;}
-            let witness_started=std::time::Instant::now();let count=pages::visit_witnesses(p,&keys,|key,descriptor,disk,witnesses,witness_root| {
+            let witness_started=std::time::Instant::now();let count=pages::visit_witnesses(&mut witness_session,p,&keys,|key,descriptor,disk,witnesses,witness_root| {
                 let id=*current.get(key).ok_or_else(||invalid_site(format!("authoritative certificate key absent from current context: {key:?}")))?;let row=&rows[id as usize];
                 roots[id as usize]=Some(witness_root);
                 let descriptor_match=row.descriptor.matches(descriptor);let payload_match=row.disk==CompactIdentity::new(disk);
-                let presence=witnesses.iter().any(|w|w.fact==BindingFact::SharedPresence);let ordered=witnesses.windows(2).all(|p|p[0].fact<p[1].fact);
+                let presence=witnesses.iter().any(|w|*w.fact==BindingFact::SharedPresence);let ordered=witnesses.windows(2).all(|p|p[0].fact<p[1].fact);
                 if !descriptor_match||!payload_match||!presence||!ordered {
                     return Err(invalid_site(format!("authoritative certificate mismatch key={key:?} descriptor_match={descriptor_match} payload_match={payload_match} presence={presence} ordered={ordered} current_descriptor={:?} authoritative_descriptor={descriptor:?} current_payload={} authoritative_payload={disk}",row.descriptor.expanded(),row.disk.text())));
                 }
                 let mut local=Vec::new();let mut bytes=256;
-                for witness in witnesses {if witness.fact.is_shared(){edge_count+=arena_add(&mut arena,&mut charge,witness.fact.clone(),ValueIdentity::of(&witness.value)?,[id])?;
+                for witness in witnesses {if witness.fact.is_shared(){edge_count+=arena_add(&mut arena,&mut charge,(*witness.fact).clone(),ValueIdentity(witness.value.into()),[id])?;
                         if charge>=8*1024*1024{drain_arena(&mut arena,&mut charge,&mut shared)?;}}
-                    else{bytes+=fact_heap(&witness.fact)+96;local.push((witness.fact.clone(),ValueIdentity::of(&witness.value)?));edge_count+=1;}}
+                    else{bytes+=fact_heap(&witness.fact)+96;local.push(((*witness.fact).clone(),ValueIdentity(witness.value.into())));edge_count+=1;}}
                 if !local.is_empty(){private.push(PrivateRow{reader:id,scopes:self.private_scopes.get(key).copied().unwrap_or([None;5]),witnesses:local},bytes)?;}Ok(())
             })?;witness_seconds+=witness_started.elapsed().as_secs_f64();if count!=keys.len(){return Err(invalid_site(format!("authoritative certificate count actual={count} expected={}",keys.len())));}
         }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph witness page window: hits={} reads={} wire_bytes={}",witness_session.hits,witness_session.reads,witness_session.wire);}
         private.finish()?;
         drain_arena(&mut arena,&mut charge,&mut shared)?;shared.finish()?;
         let bytes=rmp_serde::to_vec(head).map_err(io::Error::other)?;let context=address(&bytes);

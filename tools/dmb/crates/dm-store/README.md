@@ -75,3 +75,5 @@ Separate processes serialize database ownership through the Store lock and
 short leases; this is not simultaneous multi-writer redb access. Six-worktree
 concurrency and semantic correctness have not been verified. Benchmarks and
 remaining limitations are recorded in `../../DAG_MIGRATION_20261002.md`.
+
+Packed query pages use the private pages-v2/locators-v4 storage domains. Pages of at least4KiB use an authenticated LZ4 envelope only when it saves at least12.5%; raw pages retain the ordinary row codec. The stored envelope is SHA-authenticated before decoding, and declared decoded size is checked against8MiB before allocation. All row, key, slot and requested-payload budgets remain enforced after decompression. These private storage domains rebuild previous packed accelerators; producer-level direct-record fallback remains available where implemented. Compression does not alter semantic query identities. Process page-cache accounting uses authenticated stored bytes; one bounded decode window is temporary.

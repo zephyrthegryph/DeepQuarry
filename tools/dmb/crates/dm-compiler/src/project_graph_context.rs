@@ -265,6 +265,7 @@ impl ProjectProcedureGraph {
         self.accepted_context=Some(proof.clone());
         self.refresh_range_page_proofs();
         self.flush()?;
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph prepared storage: raw_bytes={} stored_bytes={}",self.stats.prepared_payload_raw_bytes,self.stats.prepared_payload_stored_bytes);}
         if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE sealed graph context retained: procedures={} metadata_bytes={}",self.certificates.len(),self.stats.metadata_bytes);}
         Ok(true)
     }
