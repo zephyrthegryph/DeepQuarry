@@ -1979,6 +1979,9 @@ impl Coordinator {
             .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
             .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
         if self.frontend_pool.stats().bytes.saturating_add(external) > self.frontend_pool.retention_budget() {
+            if std::env::var_os("DM_BUILD_TRACE").is_some() {
+                eprintln!("DM_BUILD_TRACE coordinator retention pressure: frontend_bytes={} external_bytes={} budget={} wire_bytes={} validation_bytes={} declaration_bytes={} artifact_bytes={} asset_bytes={}",self.frontend_pool.stats().bytes,external,self.frontend_pool.retention_budget(),self.serialization_wire.resident_bytes(),self.serialization_validation.resident_bytes(),dm_compiler::bootstrap::shared_declaration_cache_bytes(),dm_compiler::shared_artifacts::resident_bytes(),self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
+            }
             // Recreating physical encoding indexes is cheaper than reloading a
             // worktree's dependency graph. Shared semantic nodes held by a session
             // survive dropping optional global lookup ownership.

@@ -143,6 +143,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _process_budget = dm_host::install_process_budget()?;
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
+        Some("cache-maintain") => {
+            let path=PathBuf::from(args.next().ok_or("usage: dm-compile cache-maintain STORE.redb [STEPS]")?);
+            let steps=args.next().map(|value|value.parse::<usize>()).transpose()?.unwrap_or(1);
+            if steps==0||steps>4096||args.next().is_some(){return Err("cache-maintain requires 1..4096 bounded steps".into());}
+            if !path.is_file(){return Err("cache-maintain requires an existing Store database".into());}
+            let store=dm_store::Store::open(&path)?;
+            let mut heads=0;let mut payloads=0;let mut deleted=0;let mut bytes=0;let mut complete=false;
+            for _ in 0..steps {
+                let step=store.maintain_payloads(256,8*1024*1024,None)?;
+                heads+=step.heads_scanned;payloads+=step.payloads_scanned;deleted+=step.payloads_deleted;bytes+=step.reclaimed_bytes;complete=step.migration_complete;
+                if step.heads_scanned==0&&step.payloads_scanned==0{break;}
+            }
+            println!("payload maintenance: migration_complete={complete} heads_scanned={heads} payloads_scanned={payloads} deleted={deleted} reusable_bytes={bytes}");
+            Ok(())
+        }
         Some("integrated-build") => integration::run(args.collect()).map_err(|error| Box::new(error) as Box<dyn std::error::Error>),
         Some("analysis-jsonl") => {
             let project = PathBuf::from(args.next().ok_or("usage: dm-compile analysis-jsonl PROJECT.dme [-DNAME]")?);

@@ -49,11 +49,29 @@ locator namespace is reserved for this internal direct-row codec. Older bucket
 and v2 locator namespaces are optional caches and are not eagerly migrated.
 There is no second locator index cache: redb provides the index.
 
-Named locator replacement does not currently reclaim old immutable pages or
-old general Store payloads. Reachability/retention policy and bounded collection
-remain to be implemented; deleting a locator must not be confused with proving
-its former page unreferenced. Separate processes serialize database ownership
-through the Store lock and short leases; this is not simultaneous multi-writer
-redb access. These changes have not yet been tested at six-worktree concurrency
-or benchmarked; reduced publication amplification is an architectural change,
-not a measured timing claim.
+Named locator replacement does not reclaim old immutable named pages. Raw
+unreferenced Store payloads can be collected through the explicit bounded
+`Store::maintain_payloads` API (schema4). Durable reference-count migration
+completes before deletion is enabled; writers update counts transactionally.
+Maintenance never removes named records, packed pages or DAG roots. General
+root/child reachability and packed-page reclamation remain open; separate
+locator/page reads prohibit immediate page deletion across concurrent readers.
+Freed redb pages are reusable; maintenance does not shrink the database file.
+
+`dm-compile cache-maintain STORE.redb [STEPS]` advances at most256 rows and8MiB
+per transaction, default one step. The explicit path must already exist. This
+is maintenance outside the compiler hot path. Steps are capped4096; reruns
+resume durable progress. Older writers reject the upgraded schema.
+
+Packed record pages preserve caller order (last duplicate wins). Verified page
+handles share an aggregate64MiB process cache. Every reuse observes the current
+authenticated named head in a fresh transaction; exact payload SHA and length
+must match. Cached handles avoid redundant payload copies/hash work, while
+selected locator slots/keys and hydration budgets remain checked. Compact
+summary records must be packed separately from large executable payloads to
+avoid read amplification.
+
+Separate processes serialize database ownership through the Store lock and
+short leases; this is not simultaneous multi-writer redb access. Six-worktree
+concurrency and semantic correctness have not been verified. Benchmarks and
+remaining limitations are recorded in `../../DAG_MIGRATION_20261002.md`.

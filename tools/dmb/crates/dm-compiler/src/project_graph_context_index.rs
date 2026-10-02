@@ -58,6 +58,7 @@ struct EdgeRow {fact:BindingFact,value:ValueIdentity,readers:Vec<u32>}
 #[derive(Serialize,Deserialize)]
 struct PrivateRow {reader:u32,#[serde(with="scope_wire")] scopes:[Option<[u8;32]>;5],witnesses:Vec<(BindingFact,ValueIdentity)>}
 fn invalid()->io::Error {io::Error::new(io::ErrorKind::InvalidData,"invalid durable context dependency index")}
+fn invalid_site(site:impl std::fmt::Display)->io::Error {io::Error::new(io::ErrorKind::InvalidData,format!("invalid durable context dependency index: {site}"))}
 fn limited(site:&str)->io::Error {io::Error::new(io::ErrorKind::InvalidInput,format!("context dependency index exceeds bounded budget: {site}"))}
 fn address(bytes:&[u8])->String {crate::content_hash::text(Sha256::digest(bytes).into())}
 fn read_blob(store:&dm_store::Store,namespace:&str,name:&str,limit:usize)->io::Result<Vec<u8>> {
@@ -174,14 +175,34 @@ impl ProjectProcedureGraph {
             }}
         }
         let current:BTreeMap<_,_>=rows.iter().enumerate().map(|(id,row)|(&row.key,id as u32)).collect();
-        let mut roots=vec![None;rows.len()];let mut root_seconds=0.0f64;
+        let previous_rows=previous.as_ref().filter(|index|matches!(index.version,4|5|6))
+            .and_then(|index|context_rows(p,&blobs,index).ok().map(|(_,rows)|rows));
+        let mut roots=vec![None;rows.len()];let mut root_seconds=0.0f64;let mut historical_candidate_roots=0usize;
         if previous.as_ref().is_some_and(|index|matches!(index.version,4|5|6)) {
             // A baseline uses compact current roots to avoid decoding retained
             // arenas. A fully cold seal gets roots directly from its one
             // authoritative witness-page pass, without reading locators twice.
             let roots_started=std::time::Instant::now();
             for (window,group) in rows.chunks(1024).enumerate() {let keys:Vec<_>=group.iter().map(|row|row.key.clone()).collect();let expected:Vec<_>=group.iter().map(|row|(row.descriptor.expanded(),row.disk.text())).collect();
-                let current_roots=pages::witness_roots(p,&keys,&expected)?;roots[window*1024..window*1024+group.len()].copy_from_slice(&current_roots);}root_seconds=roots_started.elapsed().as_secs_f64();
+                let current_roots=pages::witness_roots(p,&keys,&expected)?;roots[window*1024..window*1024+group.len()].copy_from_slice(&current_roots);}
+            // Named certificate locators can advance to another candidate in
+            // this or another worktree. A previous immutable index authenticates
+            // its exact descriptor/payload and recorded readset independently of
+            // that mutable locator. Reuse only the same selected candidate; a
+            // changed/new candidate still requires ordinary witness restoration.
+            if let (Some(index),Some(old))=(&previous,&previous_rows) {
+                for (id,row) in old.iter().enumerate() {
+                    if let Some(&new)=current.get(&row.key) {
+                        let selected=&rows[new as usize];
+                        if roots[new as usize].is_none()&&selected.descriptor.body==row.descriptor.body
+                            &&selected.descriptor.frame==row.descriptor.frame&&selected.disk==row.disk {
+                            roots[new as usize]=index.witness_roots[id];
+                            if roots[new as usize].is_some(){historical_candidate_roots+=1;}
+                        }
+                    }
+                }
+            }
+            root_seconds=roots_started.elapsed().as_secs_f64();
         }
         let mut arena=Inventory::new();let mut charge=0;let mut edge_count=0usize;let mut retained=BTreeSet::new();let mut reused_private_pages=0usize;let mut reread_private_pages=0usize;let mut private=PageSink::<PrivateRow>::new(p,&blobs,private_shape);let mut shared=PageSink::<EdgeRow>::new(p,&blobs,|_|None);
         let mut shared_read=PageReadStats::default();let mut private_read=PageReadStats::default();
@@ -189,7 +210,7 @@ impl ProjectProcedureGraph {
         // Carry historical witnesses only when their exact current producer root
         // matches. Private rows stream directly; no all-private decoded arena.
         if let Some(index)=previous.as_ref().filter(|index|matches!(index.version,4|5|6)) {
-            if let Ok((_,old))=context_rows(p,&blobs,index) {
+            if let Some(old)=&previous_rows {
                 let mapping:Vec<_>=old.iter().enumerate().map(|(id,row)|current.get(&row.key).copied().filter(|new|index.witness_roots[id].is_some()&&index.witness_roots[id]==roots[*new as usize])).collect();
                 let mut covered=BTreeSet::new();let mut old_edges=0usize;
                 let result=edges(p,&blobs,&index.pages,&mut shared_read,|edge| {
@@ -224,16 +245,19 @@ impl ProjectProcedureGraph {
         for group in rows.chunks(1024) {
             let keys:Vec<_>=group.iter().filter(|row|!retained.contains(current.get(&row.key).unwrap())).map(|row|row.key.clone()).collect();if keys.is_empty(){continue;}
             let witness_started=std::time::Instant::now();let count=pages::visit_witnesses(p,&keys,|key,descriptor,disk,witnesses,witness_root| {
-                let id=*current.get(key).ok_or_else(invalid)?;let row=&rows[id as usize];
+                let id=*current.get(key).ok_or_else(||invalid_site(format!("authoritative certificate key absent from current context: {key:?}")))?;let row=&rows[id as usize];
                 roots[id as usize]=Some(witness_root);
-                if !row.descriptor.matches(descriptor)||row.disk!=CompactIdentity::new(disk)||!witnesses.iter().any(|w|w.fact==BindingFact::SharedPresence)
-                    ||!witnesses.windows(2).all(|p|p[0].fact<p[1].fact){return Err(invalid());}
+                let descriptor_match=row.descriptor.matches(descriptor);let payload_match=row.disk==CompactIdentity::new(disk);
+                let presence=witnesses.iter().any(|w|w.fact==BindingFact::SharedPresence);let ordered=witnesses.windows(2).all(|p|p[0].fact<p[1].fact);
+                if !descriptor_match||!payload_match||!presence||!ordered {
+                    return Err(invalid_site(format!("authoritative certificate mismatch key={key:?} descriptor_match={descriptor_match} payload_match={payload_match} presence={presence} ordered={ordered} current_descriptor={:?} authoritative_descriptor={descriptor:?} current_payload={} authoritative_payload={disk}",row.descriptor.expanded(),row.disk.text())));
+                }
                 let mut local=Vec::new();let mut bytes=256;
                 for witness in witnesses {if witness.fact.is_shared(){edge_count+=arena_add(&mut arena,&mut charge,witness.fact.clone(),ValueIdentity::of(&witness.value)?,[id])?;
                         if charge>=8*1024*1024{drain_arena(&mut arena,&mut charge,&mut shared)?;}}
                     else{bytes+=fact_heap(&witness.fact)+96;local.push((witness.fact.clone(),ValueIdentity::of(&witness.value)?));edge_count+=1;}}
                 if !local.is_empty(){private.push(PrivateRow{reader:id,scopes:self.private_scopes.get(key).copied().unwrap_or([None;5]),witnesses:local},bytes)?;}Ok(())
-            })?;witness_seconds+=witness_started.elapsed().as_secs_f64();if count!=keys.len(){return Err(invalid());}
+            })?;witness_seconds+=witness_started.elapsed().as_secs_f64();if count!=keys.len(){return Err(invalid_site(format!("authoritative certificate count actual={count} expected={}",keys.len())));}
         }
         private.finish()?;
         drain_arena(&mut arena,&mut charge,&mut shared)?;shared.finish()?;
@@ -241,7 +265,7 @@ impl ProjectProcedureGraph {
         let index=IndexHead{version:6,context:context.clone(),pages:shared.ids,rows:rows.len(),primary,edges:edge_count,witness_roots:roots,private_pages:private.ids,private_shapes:private.shapes};
         let head_started=std::time::Instant::now();let index_bytes=rmp_serde::to_vec(&index).map_err(io::Error::other)?;if index_bytes.len()>HEAD_BYTES{return Err(limited("index head wire"));}
         p.store.put_many(vec![(dm_store::Key::new(&blobs,context),bytes),(dm_store::Key::new(namespace,"latest"),index_bytes)],None)?;
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index seal components: current_root_seconds={root_seconds:.3} certificate_seconds={witness_seconds:.3} carried_shared_bytes={} carried_shared_read_seconds={:.3} carried_shared_decode_seconds={:.3} carried_private_bytes={} carried_private_read_seconds={:.3} carried_private_decode_seconds={:.3} head_seconds={:.3}",shared_read.wire,shared_read.read_seconds,shared_read.decode_seconds,private_read.wire,private_read.read_seconds,private_read.decode_seconds,head_started.elapsed().as_secs_f64());}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index seal components: current_root_seconds={root_seconds:.3} historical_candidate_roots={historical_candidate_roots} certificate_seconds={witness_seconds:.3} carried_shared_bytes={} carried_shared_read_seconds={:.3} carried_shared_decode_seconds={:.3} carried_private_bytes={} carried_private_read_seconds={:.3} carried_private_decode_seconds={:.3} head_seconds={:.3}",shared_read.wire,shared_read.read_seconds,shared_read.decode_seconds,private_read.wire,private_read.read_seconds,private_read.decode_seconds,head_started.elapsed().as_secs_f64());}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index sealed: rows={} edges={} retained_readsets={} reread_readsets={} reused_private_pages={} reread_private_pages={} bytes={} seconds={:.3}",rows.len(),edge_count,retained.len(),rows.len()-retained.len(),reused_private_pages,reread_private_pages,shared.wire+private.wire,started.elapsed().as_secs_f64());}Ok(())
     }
     pub fn admit_context_delta(&mut self,proof:&BindingContextProof,keys:&[ProcKey],mut resolve:impl FnMut(&ProcKey,&BindingFact)->FactValue)->io::Result<bool> {

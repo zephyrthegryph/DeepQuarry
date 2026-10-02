@@ -889,7 +889,7 @@ fn compile_preprocessed_project_with_loaded_resources(
             as u32;
     }
     let map_started = std::time::Instant::now();
-    crate::maps::emit_maps_with_resources_cached(&mut dmb, maps, resources, &mut frontend.canonical.maps)?;
+    crate::maps::emit_maps_with_resources_cached(&mut dmb, maps, resources, &mut frontend.canonical.maps, &mut frontend.canonical.output_validation)?;
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
         eprintln!(
             "DM_BUILD_TRACE project map emission {:.3}s; total {:.3}s",
@@ -958,7 +958,7 @@ pub fn compile_preprocessed_project_with_resource_catalog_physical(
         dmb.world_mut().hub_channel_skin[2]=skin_id;
     }
     let maps_started=std::time::Instant::now();
-    crate::maps::emit_maps_with_catalog_cached(&mut dmb, maps, resources, &mut frontend.canonical.maps)?;
+    crate::maps::emit_maps_with_catalog_cached(&mut dmb, maps, resources, &mut frontend.canonical.maps, &mut frontend.canonical.output_validation)?;
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical wrapper maps: seconds={:.3}",maps_started.elapsed().as_secs_f64());}
     // Capture finalized rows after helper/constants/map finalization. The optional
     // directory never authorizes semantic reuse; exact relocated row bytes gate it.
@@ -4683,8 +4683,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut parent_record_seconds = 0.0f64;
             let mut parent_fragment_seconds = 0.0f64;
             let mut next_progress = 0usize;
+            let mut summary_prefetched_until=0usize;
             while pending.peek().is_some() {
                 let progress_ordinal = pending.peek().unwrap().0;
+                if progress_ordinal>=summary_prefetched_until{summary_prefetched_until=(progress_ordinal+1024).min(procedure_count);let _=invocations.summary_range(progress_ordinal,summary_prefetched_until).map_err(|error|error.to_string())?;}
                 while range_boundaries.get(range_boundary_index).is_some_and(|(_,end)|*end<=progress_ordinal) {range_boundary_index+=1;}
                 let next_range_boundary=range_boundaries.get(range_boundary_index).map_or(procedure_count,|(start,end)|
                     if *start>progress_ordinal {*start}else {*end});
@@ -5506,9 +5508,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     trace("procedure constants complete; object ID promotion start");
     dmb.promote_object_ids();
     trace("object ID promotion complete; reference validation start");
+    let reference_started=std::time::Instant::now();
     dmb.validate_references_cached(&mut session.output_validation)
         .map_err(|error| error.to_string())?;
+    let reference_seconds=reference_started.elapsed().as_secs_f64();let projection_started=std::time::Instant::now();
     let _ = session.output_projections.flush();
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE core reference finalization: validation_seconds={:.3} projection_flush_seconds={:.3}",reference_seconds,projection_started.elapsed().as_secs_f64());}
     trace("reference validation complete; resource archive serialization start");
     let rsc_bytes = if catalog.is_some() { Vec::new() } else {
         byond_dmb::rsc::named_archive_bytes(&archive).map_err(|error| error.to_string())?

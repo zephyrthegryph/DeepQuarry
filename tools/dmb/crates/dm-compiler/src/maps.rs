@@ -133,6 +133,7 @@ impl MapInitializerSession {
         self.graph
             .resident_bytes()
             .saturating_add(self.structure_bytes)
+
     }
     pub fn release_encoded_snapshot(&mut self) {
         self.graph.release_encoded_snapshot();
@@ -457,7 +458,7 @@ pub fn load_map_set_from_paths(dme_path: &Path, paths: &[PathBuf]) -> Result<Map
 }
 
 pub fn emit_maps(dmb: &mut impl dm_output::assembly::AssemblyImage, maps: &MapSet) -> Result<(), String> {
-    emit_maps_inner(dmb, maps, None, None)
+    emit_maps_inner(dmb, maps, None, None, None)
 }
 
 pub fn emit_maps_with_resources(
@@ -482,6 +483,7 @@ pub fn emit_maps_with_resources(
                 .collect(),
         ),
         None,
+        None,
     )
 }
 
@@ -501,6 +503,7 @@ pub fn emit_maps_with_catalog(
                 .collect(),
         ),
         None,
+        None,
     )
 }
 
@@ -509,6 +512,7 @@ pub fn emit_maps_with_catalog_cached(
     maps: &MapSet,
     resources: &dm_resources::ResourceCatalog,
     session: &mut MapInitializerSession,
+    validation: &mut byond_dmb::dmb::ReferenceValidationCache,
 ) -> Result<(), String> {
     emit_maps_inner(
         dmb,
@@ -521,6 +525,7 @@ pub fn emit_maps_with_catalog_cached(
                 .collect(),
         ),
         Some(session),
+        Some(validation),
     )
 }
 pub fn emit_maps_with_resources_cached(
@@ -528,6 +533,7 @@ pub fn emit_maps_with_resources_cached(
     maps: &MapSet,
     resources: &ResourceSet,
     session: &mut MapInitializerSession,
+    validation: &mut byond_dmb::dmb::ReferenceValidationCache,
 ) -> Result<(), String> {
     emit_maps_inner(
         dmb,
@@ -546,6 +552,7 @@ pub fn emit_maps_with_resources_cached(
                 .collect(),
         ),
         Some(session),
+        Some(validation),
     )
 }
 
@@ -554,12 +561,16 @@ fn emit_maps_inner(
     maps: &MapSet,
     resources: Option<Vec<(&str, u32, u8)>>,
     session: Option<&mut MapInitializerSession>,
+    validation: Option<&mut byond_dmb::dmb::ReferenceValidationCache>,
 ) -> Result<(), String> {
     if maps.files.is_empty() {
         return Ok(());
     }
     let mut class_ids=HashMap::<String,u32>::new();
-    for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string(class.path_string_id()).and_then(|path|std::str::from_utf8(path).ok()){class_ids.insert(path.to_owned(),id as u32);}}
+    for start in (0..dmb.class_count()).step_by(1024) {let end=(start+1024).min(dmb.class_count());let rows=dmb.class_range(start,end).map_err(|error|error.to_string())?;
+        if rows.len()!=end-start{return Err("map class inventory window count mismatch".into());}
+        for (offset,class) in rows.into_iter().enumerate(){if let Some(path)=dmb.string(class.path_string_id()).and_then(|path|std::str::from_utf8(path).ok()){class_ids.insert(path.to_owned(),(start+offset) as u32);}}
+    }
     let mut resource_ids = HashMap::new();
     let mut resource_table = HashMap::new();
     for (index, entry) in dmb.resources().iter().enumerate() {
@@ -879,7 +890,11 @@ fn emit_maps_inner(
         }
     }
     dmb.promote_object_ids();
-    dmb.validate_references_cached(&mut Default::default()).map_err(|error| error.to_string())
+    let validation_started=std::time::Instant::now();
+    let mut local_validation=Default::default();
+    let result=dmb.validate_references_cached(validation.unwrap_or(&mut local_validation)).map_err(|error| error.to_string());
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE maps reference validation: seconds={:.3}",validation_started.elapsed().as_secs_f64());}
+    result
 }
 
 fn grid_cell_at<'a, T>(

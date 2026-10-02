@@ -354,7 +354,16 @@ impl WireImageBuilder {
         let typed_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         let mut lists=Vec::with_capacity(end.lists-start.lists);
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
-        for row in &self.lists.rows[start.lists..] {lists.push(match row {ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),ListObject::Resident(words)=>match &self.lists.store {Some(store)=>SnapshotList::Addressed(store.stage_words(words,width)?),None=>SnapshotList::Resident(words.clone())}});}
+        let store=self.lists.store.clone();
+        for row in &mut self.lists.rows[start.lists..] {
+            // Ownership changes only after staging succeeds. The table keeps the
+            // same logical words/ID; subsequent exports share the exact handle.
+            if let (ListObject::Resident(words),Some(store))=(&*row,store.as_ref()) {
+                let handle=store.stage_words(words,width)?;
+                *row=ListObject::Addressed(handle);
+            }
+            lists.push(match row {ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),ListObject::Resident(words)=>SnapshotList::Resident(words.clone())});
+        }
         let list_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         // The range's consumer batches dependency commits before publishing
         // locators. Do not force one code-leaf transaction per source window.
@@ -445,14 +454,12 @@ impl WireImageBuilder {
         let procs=self.procs.export_page_slices(0,self.procs.len())?;let variables=self.variables.export_page_slices(0,self.variables.len())?;
         let mut lists=Vec::with_capacity(self.lists.rows.len());
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
-        for row in &self.lists.rows {
-            lists.push(match row {
-                ListObject::Resident(words)=>match &self.lists.store {
-                    Some(store)=>SnapshotList::Addressed(store.stage_words(words,width)?),
-                    None=>SnapshotList::Resident(words.clone()),
-                },
-                ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),
-            });
+        let store=self.lists.store.clone();
+        for row in &mut self.lists.rows {
+            if let (ListObject::Resident(words),Some(store))=(&*row,store.as_ref()) {
+                let handle=store.stage_words(words,width)?;*row=ListObject::Addressed(handle);
+            }
+            lists.push(match row {ListObject::Resident(words)=>SnapshotList::Resident(words.clone()),ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone())});
         }
         if let Some(store)=&self.lists.store {store.flush()?;}
         Ok(PhysicalSnapshot {version:3,mutation_count:self.mutation_count,metadata:self.metadata.clone(),classes,lists,procs,variables})

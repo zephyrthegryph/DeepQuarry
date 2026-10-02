@@ -159,6 +159,7 @@ dependencies = [
  "dm-host",
  "dm-output",
  "dm-preprocess",
+ "dm-store",
  "dm-syntax",
  "serde",
  "serde_json",
