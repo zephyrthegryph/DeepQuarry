@@ -4,6 +4,7 @@
 #[path="owner_binding_snapshot.rs"] pub(super) mod snapshot;
 #[path="owner_binding_summary.rs"] mod summary;
 #[path="owner_binding_oracle.rs"] mod oracle;
+#[path="owner_binding_tracked.rs"] mod tracked;
 #[path="owner_binding_receipts.rs"] mod receipts;
 pub(crate) use receipts::{ClassBindingReceipt,BindingReceiptFrontier};
 use super::*;

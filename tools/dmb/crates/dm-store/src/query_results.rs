@@ -17,6 +17,9 @@ pub struct QueryResults {packed:PackedRecords}
 fn address(key:&str,digest:Digest256,dependencies:Digest256)->String{let mut hash=Sha256::new();hash.update(b"dm-query-result-v1");hash.update((key.len()as u64).to_le_bytes());hash.update(key.as_bytes());hash.update(digest.as_bytes());hash.update(dependencies.as_bytes());immutable_records::hex(&hash.finalize())}
 impl QueryResults {
  pub fn new(store:Store,namespace:impl Into<String>)->io::Result<Self>{Ok(Self{packed:PackedRecords::new(store,namespace)?})}
+ /// Locator indexes belong to redb; there is no adapter-owned index cache.
+ pub fn retained_index_bytes(&self)->usize{self.packed.retained_index_bytes()}
+ pub fn clear_index_cache(&mut self){}
  /// Return addressed descriptors only after the existing packed publication
  /// reports Applied. Roots are retained conservatively until explicitly retired.
  pub fn publish(&self,records:&[QueryResultRecord],cancel:Option<&AtomicBool>)->io::Result<Vec<QueryResultDescriptor>>{

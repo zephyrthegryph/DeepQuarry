@@ -4240,7 +4240,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         ..SharedLowerBindings::default()
     };
     shared_bindings.modified_instances = modified.parents.clone();
-    let authored_binding_headers=session.invocation_queries.authored_headers(&pending,shared_declarations.as_deref(),source_debug)?;
+    let authored_binding_headers=session.invocation_queries.authored_headers(&pending,shared_declarations.as_deref(),source_debug,frontend.as_deref())?;
     trace("owner binding roots start");
     initializer_globals.extend(session.owner_bindings.build_with_receipts(&dmb,class_field_types,&pending,&mut shared_bindings,source_debug,type_metadata.binding_receipts.as_ref(),Some(&authored_binding_headers))?);
     if let Some(frontier)=type_metadata.binding_receipts.take(){let frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();frontier.charge_retained(&mut ledger);let(hits,derived)=frontier.stats();trace(&format!("owner binding producer receipts: hits={hits} derived={derived} charged_bytes={}",ledger.bytes()));}
@@ -4642,7 +4642,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let procedure_keys=invocations.order().map_err(|error|error.to_string())?;
     session.graph.begin_private_scopes();
     let context_started=std::time::Instant::now();
-    let context_reused=binding_context.as_ref().is_some_and(|proof|session.graph.accept_context_order(proof,&procedure_keys,invocations.order_identity()).unwrap_or(false));
+    let context_reused = match binding_context.as_ref() {
+        Some(proof) => session.graph.accept_context_order(proof, &procedure_keys, invocations.order_identity())
+            .map_err(|error| format!("binding context admission failed: {error}"))?,
+        None => false,
+    };
     let context_pending=session.graph.has_context_only_pending();
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE complete binding context restore: reused={} pending={} restore_seconds={:.3}",context_reused,context_pending,context_started.elapsed().as_secs_f64());}
     let declarations_current = session.declaration_inputs.as_ref()
@@ -4841,7 +4845,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     let current=output_coarse::admit_current(plan,&record,&mut session.graph,&skeleton_key,&procedure_keys,|start,end|{
                                         let mut descriptors=Vec::with_capacity(end-start);
                                         for index in start..end{let span=parser_spans[index];
-                                            let body_digest=frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span)).map(str::to_owned)
+                                            let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned)
                                                 .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
                                                 .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
                                             descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
@@ -4956,7 +4960,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             descriptors.reserve(end-start);
                             for index in start..end {
                                 let span=parser_spans[index];
-                                let body_digest=frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span)).map(str::to_owned)
+                                let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned)
                                     .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
                                     .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
                                 descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
@@ -5079,7 +5083,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     continue;
                                 }
                                 if capture.descriptors.is_empty(){
-                                    for index in start..end {let span=parser_spans[index];let body_digest=frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span)).map(str::to_owned).or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned()).map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;capture.descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});}
+                                    for index in start..end {let span=parser_spans[index];let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned).or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned()).map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;capture.descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});}
                                 }
                                 range_capture=Some(capture);
                             }
@@ -5142,7 +5146,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         if reusable && lowering_audit.is_none() && outline.is_none()
                             && session.procedure_fragments.has_handle(&procedure_keys[index]) { continue; }
                         let span = parser_spans[index];
-                        let digest = frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(span)).map(str::to_owned)
+                        let digest = invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(span))).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(span.start,span.end))).cloned())
                             .map(Ok).unwrap_or_else(|| source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
                         let descriptor = crate::ProcDescriptor { body_digest:digest.clone(), frame_digest:invocations.frame(index).map_err(|error|error.to_string())? };
@@ -5161,7 +5165,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let plan=invocations.header(ordinal).map_err(|error|error.to_string())?;
                     let key = &procedure_keys[ordinal];
                     let descriptor = crate::ProcDescriptor {
-                        body_digest: frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(next.span())).map(str::to_owned)
+                        body_digest: invocations.body_digest(ordinal).or_else(||frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(next.span()))).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(next.span().start, next.span().end))).cloned())
                             .map(Ok).unwrap_or_else(|| source_range(next.span()).map(|raw| crate::incremental::digest(raw.as_bytes())))?,
                         frame_digest: plan.frame_digest.clone(),
@@ -5226,7 +5230,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let key = procedure_keys[ordinal].clone();
                     session.active_keys.insert(key.clone());
                     let descriptor = crate::ProcDescriptor {
-                        body_digest: frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(pending.span())).map(str::to_owned)
+                        body_digest: invocations.body_digest(ordinal).or_else(||frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(pending.span()))).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(pending.span().start, pending.span().end))).cloned())
                             .map(Ok).unwrap_or_else(|| source_range(pending.span()).map(|raw| crate::incremental::digest(raw.as_bytes())))?,
                         frame_digest: plan.frame_digest.clone(),
@@ -5763,16 +5767,19 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     lowering_cache.merge_stats(worker_stats);
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE private scope producers: captured_calls={} captured_kinds={} captured_seconds={:.3} captured_bytes={} resolver_calls={} resolver_kinds={} resolver_seconds={:.3} resolver_bytes={}",
         captured_scope_hasher.calls,captured_scope_hasher.hashed_kinds,captured_scope_hasher.seconds,captured_scope_hasher.bytes,private_scope_hasher.calls,private_scope_hasher.hashed_kinds,private_scope_hasher.seconds,private_scope_hasher.bytes);}
+    // A failed lowering generation has not visited every live query. Never prune
+    // its predecessor or publish an incomplete success frontier.
+    lowering_result?;
     trace("worker finalization complete; semantic cache publication start");
     if reusable {
         session.graph.retain_keys(&session.active_keys);
-        let _ = session.graph.flush();
-        let _ = session.output_projections.flush();
+        session.graph.flush().map_err(|error| format!("semantic query publication failed: {error}"))?;
+        session.output_projections.flush().map_err(|error| format!("output projection publication failed: {error}"))?;
     }
     trace("semantic cache publication complete; output record finalization start");
-    lowering_result?;
     if reusable {if let Some(proof)=&binding_context {
-        let started=std::time::Instant::now();let sealed=session.graph.seal_context(proof,&procedure_keys).unwrap_or(false);
+        let started=std::time::Instant::now();let sealed=session.graph.seal_context(proof,&procedure_keys)
+            .map_err(|error| format!("binding context sealing failed: {error}"))?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE complete binding context seal: sealed={} seal_seconds={:.3}",sealed,started.elapsed().as_secs_f64());}
     }}
     if lowering_audit.is_some() { return Ok((dmb, Vec::new(), Vec::new())); }
@@ -5884,7 +5891,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     dmb.validate_references_cached(&mut session.output_validation)
         .map_err(|error| error.to_string())?;
     let reference_seconds=reference_started.elapsed().as_secs_f64();let projection_started=std::time::Instant::now();
-    let _ = session.output_projections.flush();
+    session.output_projections.flush().map_err(|error| format!("output projection publication failed: {error}"))?;
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE core reference finalization: validation_seconds={:.3} projection_flush_seconds={:.3}",reference_seconds,projection_started.elapsed().as_secs_f64());}
     trace("reference validation complete; resource archive serialization start");
     let rsc_bytes = if catalog.is_some() { Vec::new() } else {

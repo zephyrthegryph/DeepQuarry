@@ -943,6 +943,10 @@ impl ProjectProcedureGraph {
     }
 
     fn ensure_record(&mut self, key: &ProcKey, descriptor: &ProcDescriptor) -> bool {
+        // Reading an unchanged live query is not a semantic mutation. Preserve
+        // its authenticated output page; actual descriptor/candidate/fact
+        // changes revoke the page through the ordinary mutation paths below.
+        if self.records.get(key).is_some_and(|record|record.active && record.descriptor==*descriptor) {return true;}
         self.invalidate_context_candidate(key);
         if key.path.len() > 16 * 1024
             || descriptor.body_digest.len() > 256
@@ -1199,7 +1203,7 @@ impl ProjectProcedureGraph {
         compact: Vec<CompactWitness>, artifact: Option<ProcedureArtifact>,
         disk: Option<ProcedureMemoRef>, untrusted: bool,
     ) -> bool {
-        self.invalidate_context_candidate(&key);
+
         let coherent = compact.iter().any(|w| self.fact_names[w.fact as usize].as_ref() == &BindingFact::SharedPresence)
             && compact.windows(2).all(|p| self.fact_names[p[0].fact as usize] < self.fact_names[p[1].fact as usize]);
         if !coherent || disk.as_ref().is_some_and(|r| r.key.is_empty() || r.key.len()>1024)
@@ -1263,6 +1267,10 @@ impl ProjectProcedureGraph {
             self.stats.metadata_bytes_rebuilt += std::mem::size_of::<Candidate>()+descriptor.body_digest.len()+descriptor.frame_digest.len();
             Arc::new(Candidate { generation: old_candidate.as_ref().map_or(1, |old| old.generation.checked_add(1).expect("candidate generation overflow")), descriptor, dependencies, disk })
         };
+        // Rehydrating the same immutable candidate is a residency event, not
+        // an output change. Revoke only when its semantic identity changes.
+        let candidate_changed=old_candidate.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &candidate));
+        if candidate_changed {self.invalidate_context_candidate(&key);}
         let witness_bytes = candidate.dependencies.len()*(std::mem::size_of::<FactInput>()+QUERY_EDGE_BYTES+32)+128
             +candidate.disk.as_ref().map_or(0, |r| r.key.len()+64);
         let record = self.records.get_mut(&key).unwrap();
@@ -1273,7 +1281,7 @@ impl ProjectProcedureGraph {
         self.stats.resident_bytes += record.resident_bytes;
         self.lru.remove(&(record.touched, key.clone()));
         if input.facts(&self.db) != &inputs { input.set_facts(&mut self.db).to(inputs); }
-        if old_candidate.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &candidate)) {
+        if candidate_changed {
             input.set_candidate(&mut self.db).to(Some(Arc::clone(&candidate)));
         }
         record.artifact = artifact.map(|artifact| DecodedArtifact { generation: candidate.generation, artifact });
@@ -1673,40 +1681,46 @@ impl ProjectProcedureGraph {
             self.ensure_record(key, &descriptor);
         }
         if !self.records.contains_key(key) {
-            return;
-        }
-        self.evict_artifact(key);
-        let id=self.records[key].id;
-        self.clear_pending_private(id);
-        let record = self.records.get_mut(key).unwrap();
-        if let Some(candidate) = record.input.candidate(&self.db).as_ref() {
-            for witness in candidate.dependencies.iter() {
-                if let Some(readers) = self.reverse.get_mut(&witness.fact) { readers.remove(&record.id); }
+            // Removing a disk-only root must not require capacity for a new
+            // live Salsa record. Retire the root even at the metadata limit,
+            // then publish the same durable tombstones as resident deletion.
+            let Some(certificate)=self.certificates.get_mut(key) else {return;};
+            certificate.active=false;
+            certificate.valid=false;
+        } else {
+            self.evict_artifact(key);
+            let id=self.records[key].id;
+            self.clear_pending_private(id);
+            let record = self.records.get_mut(key).unwrap();
+            if let Some(candidate) = record.input.candidate(&self.db).as_ref() {
+                for witness in candidate.dependencies.iter() {
+                    if let Some(readers) = self.reverse.get_mut(&witness.fact) { readers.remove(&record.id); }
+                }
             }
-        }
-        self.dirty.remove(key);
-        record.input.set_candidate(&mut self.db).to(None);
-        record.input.set_facts(&mut self.db).to(Vec::new());
-        let _ = current_candidate(&self.db, record.input);
-        // Retain bounded handles, but none of this deleted invocation's facts
-        // is current. A re-added body can observe a different subset before a
-        // later edit reads one of these dormant facts again.
-        for observed in record.facts.values_mut() {
-            if observed.input.value(&self.db).is_some() {
-                observed.input.set_value(&mut self.db).to(None);
+            self.dirty.remove(key);
+            record.input.set_candidate(&mut self.db).to(None);
+            record.input.set_facts(&mut self.db).to(Vec::new());
+            let _ = current_candidate(&self.db, record.input);
+            // Retain bounded handles, but none of this deleted invocation's facts
+            // is current. A re-added body can observe a different subset before a
+            // later edit reads one of these dormant facts again.
+            for observed in record.facts.values_mut() {
+                if observed.input.value(&self.db).is_some() {
+                    observed.input.set_value(&mut self.db).to(None);
+                }
+                self.stats.metadata_bytes = self
+                    .stats
+                    .metadata_bytes
+                    .saturating_sub(observed.value_bytes);
+                observed.value_bytes = 0;
             }
             self.stats.metadata_bytes = self
                 .stats
                 .metadata_bytes
-                .saturating_sub(observed.value_bytes);
-            observed.value_bytes = 0;
+                .saturating_sub(record.witness_bytes);
+            record.witness_bytes = 0;
+            record.active = false;
         }
-        self.stats.metadata_bytes = self
-            .stats
-            .metadata_bytes
-            .saturating_sub(record.witness_bytes);
-        record.witness_bytes = 0;
-        record.active = false;
         let tombstones = self.persistence.as_ref().and_then(|p| {
             let bytes=serde_json::to_vec(key).ok()?;
             let name=format!("{:x}",Sha256::digest(bytes));
@@ -1731,15 +1745,17 @@ impl ProjectProcedureGraph {
         }
     }
     pub fn retain_keys(&mut self, keys: &BTreeSet<ProcKey>) {
-        let removed: Vec<_> = self
-            .records
-            .iter()
-            .filter(|(key, record)| record.active && !keys.contains(*key))
-            .map(|(key, _)| key.clone())
+        // A completed generation owns both resident queries and disk-only roots.
+        // Omitting certificates lets deleted authored procedures reappear as
+        // apparent helper roots during the next output composition.
+        let removed: BTreeSet<_> = self.records.iter()
+            .filter(|(key,record)|record.active && !keys.contains(*key))
+            .map(|(key,_)|key.clone())
+            .chain(self.certificates.iter()
+                .filter(|(key,certificate)|certificate.active && !keys.contains(*key))
+                .map(|(key,_)|key.clone()))
             .collect();
-        for key in removed {
-            self.remove(&key);
-        }
+        for key in removed {self.remove(&key);}
     }
 }
 impl Drop for ProjectProcedureGraph {

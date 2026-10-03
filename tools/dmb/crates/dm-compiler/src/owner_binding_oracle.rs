@@ -7,13 +7,13 @@ use dm_store::PackedRecords;
 struct Count{blocked:usize,symbols:BTreeMap<String,usize>}
 #[derive(Default)]
 struct State{proofs:BTreeMap<String,[u8;32]>,counts:BTreeMap<String,Count>,bytes:usize}
-#[derive(Clone,Default,Serialize,Deserialize)]
-struct Contribution{globals:Vec<(String,String)>,blocked:Vec<String>,reads:Vec<String>}
+#[derive(Clone,Default,PartialEq,Eq,Serialize,Deserialize)]
+pub(super) struct Contribution{pub globals:Vec<(String,String)>,pub blocked:Vec<String>,pub reads:Vec<String>}
 #[derive(Serialize,Deserialize)]
 struct Index{version:u32,owner_count:usize,owners:Vec<String>,counts:Vec<String>}
 #[derive(Default)]
-pub(super) struct Oracle{state:Option<State>,bytes:usize}
-fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-global-oracle-v2-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
+pub(super) struct Oracle{state:Option<State>,bytes:usize,queries:tracked::Queries}
+fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-global-oracle-v3-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
 fn encode<T:Serialize+?Sized>(value:&T)->Result<Vec<u8>,String>{rmp_serde::to_vec_named(value).map_err(|e|e.to_string())}
 fn publish(records:&PackedRecords,rows:&[(String,Vec<u8>)],edges:&BTreeMap<Key,Vec<Key>>)->Result<(),String>{match records.write_many_with_external_dependencies(rows,edges,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err("owner oracle publication conflict".into())}}
 fn charge(state:&State)->usize{state.proofs.iter().map(|(owner,_)|owner.capacity()+128).sum::<usize>()+state.counts.iter().map(|(name,row)|name.capacity()+128+row.symbols.iter().map(|(symbol,_)|symbol.capacity()+96).sum::<usize>()).sum::<usize>()}
@@ -29,51 +29,15 @@ fn apply(state:&mut State,row:&Contribution,add:bool)->Result<(),String>{
  Ok(())
 }
 
-fn base_proof(owner:&str,headers:&BTreeMap<String,summary::SummaryHandle>,memo:&mut BTreeMap<String,[u8;32]>,visiting:&mut BTreeSet<String>,depth:usize)->Result<[u8;32],String>{
- if let Some(proof)=memo.get(owner){return Ok(*proof);}
- if depth>256||!visiting.insert(owner.to_owned()){return Err(format!("owner-global dependency ancestry invalid: {owner}"));}
- let mut hash=Sha256::new();hash.update(b"owner-global-ancestor-facts-v2");hash.update((owner.len()as u64).to_le_bytes());hash.update(owner.as_bytes());
- if let Some(header)=headers.get(owner){hash.update(header.ancestor_facts);if let Some(parent)=&header.parent{hash.update([1]);hash.update(base_proof(parent,headers,memo,visiting,depth+1)?);}else{hash.update([0]);}}else{hash.update([0xff]);}
- let proof=hash.finalize().into();visiting.remove(owner);memo.insert(owner.to_owned(),proof);Ok(proof)
-}
 fn load_contribution(records:&PackedRecords,proof:&[u8;32])->Result<Option<Contribution>,String>{let rows=records.read_many(&[format!("contribution:{}",snapshot::key_string(proof))],1024*1024,1024*1024,None).map_err(|e|e.to_string())?;rows.into_iter().next().flatten().map(|bytes|rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())).transpose()}
-fn derive(owner:&str,headers:&BTreeMap<String,summary::SummaryHandle>,shared:&SharedLowerBindings,dependencies:&mut BTreeSet<String>)->Result<Contribution,String>{
- // This consumes authenticated query projections, not hydrated member type/proc
- // payloads. A failed/missing current projection is never a negative binding.
- let header=headers.get(owner).ok_or_else(||format!("missing current owner-global summary: {owner}"))?;
- dependencies.insert(owner.to_owned());
- let mut result=Contribution{globals:header.globals.iter().map(|(name,symbol)|(name.clone(),symbol.clone())).collect(),blocked:Vec::new(),reads:Vec::new()};
- for name in &header.fields {
-  let mut path=shared.modified_instances.get(owner).map(String::as_str).unwrap_or(owner);let mut found=false;
-  for _ in 0..64 {
-   let Some(ancestor)=headers.get(path)else{break};dependencies.insert(path.to_owned());
-   if ancestor.globals.contains_key(name){found=true;break;}
-   let Some(parent)=&ancestor.parent else{break};path=parent;
-  }
-  if !found{result.blocked.push(name.clone());}
- }
- result.reads=dependencies.iter().cloned().collect();Ok(result)
-}
-
 impl Oracle{
- pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes}
+ pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes+self.queries.bytes()}
  pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&[(String,[u8;32])],shared:&SharedLowerBindings)->Result<CompactMap<String,Option<String>>,String>{
   let started=std::time::Instant::now();let records=records(store.clone())?;
   if self.state.is_none(){match restore(&records){Ok(state)=>self.state=state,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
-  let mut bases=BTreeMap::new();let mut visiting=BTreeSet::new();let mut proofs=BTreeMap::new();
-  for (owner,header) in headers {
-   let mut hash=Sha256::new();hash.update(b"owner-global-contribution-v2");hash.update(header.global_facts);
-   // Ancestor fields are not consumed by this query. Only global-name bindings
-   // and the traversed parent route can alter the blocker reduction.
-   let alias=shared.modified_instances.get(owner);
-   if header.has_fields&&(header.unresolved_fields||alias.is_some()) {
-    hash.update([1]);let lookup=alias.map(String::as_str).unwrap_or(owner);
-    hash.update((lookup.len()as u64).to_le_bytes());hash.update(lookup.as_bytes());
-    hash.update(base_proof(lookup,headers,&mut bases,&mut visiting,0)?);
-   }else{hash.update([0]);}
-   proofs.insert(owner.clone(),hash.finalize().into());
-   if proofs.len()>100000||bases.len()>100256{return Err("owner oracle proof frontier bound".into());}
-  }
+  self.queries.update(headers,shared)?;
+  let mut proofs=BTreeMap::new();
+  for owner in headers.keys(){proofs.insert(owner.clone(),self.queries.identity(owner)?);}
   let mut state=self.state.take().unwrap_or_default();let previous_proofs=std::mem::take(&mut state.proofs);let mut rebuild=false;let mut removed=0usize;
   // Subtract changed contributions one at a time; a large structural change
   // cannot retain the entire old decoded field inventory as rollback storage.
@@ -95,7 +59,7 @@ impl Oracle{
    if known.len()!=window.len(){return Err("owner oracle contribution batch extent".into());}
    for ((owner,proof),known) in window.iter().copied().zip(known) {
    let row=if let Some(bytes)=known{reused+=1;rmp_serde::from_slice::<Contribution>(&bytes).map_err(|e|e.to_string())?}else{
-    derived+=1;let mut dependencies=BTreeSet::new();derive(owner,headers,shared,&mut dependencies)?
+    derived+=1;self.queries.row(owner)?
    };
    // Rebind a reused consumed-fact output to CURRENT exact root locators. The
    // immutable result key may survive unrelated proc/type edits, its ownership

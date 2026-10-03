@@ -1,6 +1,7 @@
 //! Immutable declaration templates and exact inherited metadata queries.
 //! Physical allocation is deliberately outside this semantic database.
 use super::*;
+use crate::frontend::OutlineSession;
 use std::collections::VecDeque;
 
 type Named = (String, String, bool);
@@ -149,6 +150,8 @@ pub(crate) struct InvocationQueries {
     validity: ValidityArena,
     store:Option<Store>,
     packed_metadata:Option<dm_store::PackedRecords>,
+    source_results:Option<dm_store::QueryResults>,
+    source_selectors:Option<dm_store::PackedRecords>,
     pending_metadata:Vec<(String,Vec<u8>)>, pending:Vec<Change>, pending_bytes:usize,
     pub hits:usize,pub misses:usize,
     pub metadata_restored:usize,pub metadata_reused:usize,pub metadata_derived:usize,pub metadata_projected:usize,
@@ -162,16 +165,18 @@ impl InvocationQueries {
     pub(crate) fn open(root:&Path)->Self {
         let store=Store::open(root.join("declaration-fragments.redb")).ok();
         let packed_metadata=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-metadata-packed-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
-        Self {store,packed_metadata,..Default::default()}
+        let source_results=store.clone().and_then(|store|dm_store::QueryResults::new(store,format!("invocation-source-results-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
+        let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
+        Self {store,packed_metadata,source_results,source_selectors,..Default::default()}
     }
     pub(crate) fn reset_counters(&mut self){self.semantic_groups_reused=0;self.semantic_groups_derived=0;self.semantic_groups_rejected=0;self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
-    pub(crate) fn clear(&mut self){if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.group_window.clear();self.group_window_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
+    pub(crate) fn clear(&mut self){if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.group_window.clear();self.group_window_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
     pub(crate) fn release_decoded(&mut self) {
-        self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}self.group_window.clear();self.group_window_bytes=0;self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
+        self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.group_window.clear();self.group_window_bytes=0;self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
         self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.validity.clear();
         // Weak handles continue selecting templates retained by frozen plans.
     }
-    pub(crate) fn resident_bytes(&self)->usize {self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
+    pub(crate) fn resident_bytes(&self)->usize {self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
     pub(crate) fn flush(&mut self){
         if self.pending.is_empty()&&self.pending_metadata.is_empty(){return;}
         let started=std::time::Instant::now();
@@ -582,14 +587,15 @@ impl InvocationQueries {
 pub(crate) struct AuthoredInvocationHeader{
  pub path:String,pub owner:String,pub verb:bool,pub return_annotation:Option<Option<String>>,
  pub has_name_setting:bool,pub declaration_identity:String,
+ #[serde(default)] pub body_digest:Option<String>,
 }
 impl AuthoredInvocationHeader{
  fn from_source(procedure:&PendingProc<'_>,identity:&(String,String))->Result<Self,String>{
   Ok(Self{path:identity.0.clone(),owner:procedure.owner_path.clone(),verb:procedure.verb,
-   return_annotation:declared_proc_return_type(&procedure.item.header)?,has_name_setting:has_proc_name_setting(&procedure.item.children),declaration_identity:identity.1.clone()})
+   return_annotation:declared_proc_return_type(&procedure.item.header)?,has_name_setting:has_proc_name_setting(&procedure.item.children),declaration_identity:identity.1.clone(),body_digest:None})
  }
  pub(crate) fn semantic_identity(&self)->[u8;32]{crate::content_hash::compact(b"authored-invocation-binding-header-v1",&(&self.path,&self.owner,self.verb,&self.return_annotation,self.has_name_setting)).expect("typed header serializes")}
- pub(crate) fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+32+self.path.capacity()+self.owner.capacity()+self.declaration_identity.capacity()+self.return_annotation.as_ref().and_then(|value|value.as_ref()).map_or(0,String::capacity)}
+ pub(crate) fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+32+self.path.capacity()+self.owner.capacity()+self.declaration_identity.capacity()+self.body_digest.as_ref().map_or(0,String::capacity)+self.return_annotation.as_ref().and_then(|value|value.as_ref()).map_or(0,String::capacity)}
 }
 pub(crate) struct AuthoredOwnerPartition{pub ordinals:Vec<usize>,pub root:[u8;32]}
 pub(crate) struct AuthoredHeaders{pub rows:Vec<Arc<AuthoredInvocationHeader>>,pub owners:BTreeMap<String,AuthoredOwnerPartition>}
@@ -634,8 +640,10 @@ impl InvocationQueries {
     }
     /// Reuse the existing immutable authored-source query result. No semantic
     /// header fact is reconstructed from inherited metadata or physical IDs.
-    pub(crate) fn authored_headers(&mut self,pending:&[PendingProc<'_>],fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<AuthoredHeaders,String>{
-        let shards=self.descriptor_shards(fragments);let mut rows=Vec::with_capacity(pending.len());let mut owners=BTreeMap::<String,AuthoredOwnerPartition>::new();let mut reused=0usize;let mut derived=0usize;let mut retained=0usize;
+    pub(crate) fn authored_headers(&mut self,pending:&[PendingProc<'_>],fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,frontend:Option<&OutlineSession>)->Result<AuthoredHeaders,String>{
+        let shards=self.descriptor_shards(fragments);
+        self.restore_source_partitions(pending,fragments,frontend,source_debug,&shards)?;
+        let mut rows=Vec::with_capacity(pending.len());let mut owners=BTreeMap::<String,AuthoredOwnerPartition>::new();let mut reused=0usize;let mut derived=0usize;let mut retained=0usize;
         for procedure in pending{
             let shard=shards.get(&procedure.source_offset).copied();let item=procedure.item as *const Item as usize;
             let cached=shard.and_then(|key|self.descriptor_cache.get(&key)).and_then(|source|source.rows.get(&item)).filter(|row|row.owner==procedure.owner_path&&row.verb==procedure.verb).map(|row|Arc::clone(&row.header));
@@ -664,3 +672,74 @@ impl InvocationQueries {
 }
 
 fn semantic_group_identity(key:&str,events:&[MetadataEvent],templates:&[Arc<InvocationTemplate>])->Option<String> {crate::content_hash::named(b"semantic-invocation-group-v2",&(key,events,templates)).map(crate::content_hash::text)}
+
+#[derive(Serialize,Deserialize)]
+struct SourceQueryRow { header:Arc<AuthoredInvocationHeader>,requires_recipe:bool }
+#[derive(Serialize,Deserialize)]
+struct SourceQueryPartition { key:String,rows:Vec<SourceQueryRow> }
+impl InvocationQueries {
+    fn install_source_row(&mut self,procedure:&PendingProc<'_>,shard:Option<usize>,row:SourceQueryRow) {
+        let item=procedure.item as *const Item as usize;
+        let Some(shard)=shard.and_then(|key|self.descriptor_cache.get_mut(&key))else{return;};
+        if !shard.procedures.contains(&item){return;}
+        let value=Arc::new((row.header.path.clone(),row.header.declaration_identity.clone()));
+        let charge=row.header.retained_bytes()+std::mem::size_of::<DescriptorValue>()+96+procedure.owner_path.len()+value.0.capacity()+value.1.capacity()+2*std::mem::size_of::<usize>();
+        if self.descriptor_bytes.saturating_add(charge)>Self::LIMIT{return;}
+        if let Some(old)=shard.rows.remove(&item){shard.bytes=shard.bytes.saturating_sub(old.charge);self.descriptor_bytes=self.descriptor_bytes.saturating_sub(old.charge);}
+        shard.rows.insert(item,DescriptorValue{owner:procedure.owner_path.clone(),verb:procedure.verb,value,header:row.header,requires_recipe:row.requires_recipe,charge});
+        shard.bytes+=charge;self.descriptor_bytes+=charge;
+    }
+    fn restore_source_partitions(&mut self,pending:&[PendingProc<'_>],fragments:Option<&[(usize,Arc<AstFile>)]>,frontend:Option<&OutlineSession>,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,shards:&HashMap<usize,usize>)->Result<(),String>{
+        let (Some(frontend),Some(fragments),Some(results),Some(selectors))=(frontend,fragments,self.source_results.clone(),self.source_selectors.clone())else{return Ok(());};
+        let sources:HashMap<_,_>=fragments.iter().map(|(offset,source)|(*offset,source)).collect();
+        let mut restored=0usize;let mut derived=0usize;let mut oversized=0usize;let mut unlicensed=0usize;
+        // The pending inventory is already source-ordered. A partition never crosses
+        // a current immutable chunk and is bounded independently of project size.
+        let mut start=0;
+        while start<pending.len(){
+            let offset=pending[start].source_offset;
+            let mut end=start+1;while end<pending.len()&&pending[end].source_offset==offset&&end-start<512 {end+=1;}
+            let current=&pending[start..end];start=end;
+            let Some(source)=sources.get(&offset)else{unlicensed+=current.len();continue;};
+            let Some(chunk)=frontend.declaration_chunk_identity(offset,source)else{unlicensed+=current.len();continue;};
+            let contexts:Vec<_>=current.iter().map(|procedure|(procedure.item.span.start,procedure.item.span.end,&procedure.owner_path,procedure.verb)).collect();
+            let input=rmp_serde::to_vec_named(&(chunk,&contexts)).map_err(|error|error.to_string())?;
+            if input.len()>1024*1024{oversized+=1;continue;}
+            let key=crate::content_hash::text(crate::content_hash::compact(b"authored-invocation-shard-v1",&(chunk,&contexts)).ok_or("source query input encoding")?);
+            let selector=format!("selector:{key}");let input_name=format!("input:{key}");
+            let selected=selectors.read_many(&[selector.clone()],1024*1024,2*1024*1024,None).map_err(|error|format!("source query selector read failed: {error}"))?.pop().flatten();
+            let mut partition=if let Some(bytes)=selected{
+                let receipt=selectors.read_many(&[input_name.clone()],1024*1024,2*1024*1024,None).map_err(|error|format!("source query input read failed: {error}"))?.pop().flatten().ok_or("located source query input missing")?;
+                if receipt!=input{return Err("source query producer input mismatch".into());}
+                let descriptor:dm_store::QueryResultDescriptor=rmp_serde::from_slice(&bytes).map_err(|error|format!("invalid source query selector: {error}"))?;
+                if descriptor.key()!=key{return Err("source query selector identity mismatch".into());}
+                let bytes=results.read_many(&[descriptor],1024*1024,2*1024*1024,None).map_err(|error|format!("source query result read failed: {error}"))?.pop().flatten().ok_or("located source query result missing")?;
+                let partition:SourceQueryPartition=rmp_serde::from_slice(&bytes).map_err(|error|format!("invalid source query result: {error}"))?;
+                restored+=current.len();partition
+            }else{
+                let mut rows=Vec::with_capacity(current.len());
+                for procedure in current{
+                    let (_,requires_recipe,header)=self.descriptor(procedure,shards.get(&offset).copied()).map_err(|reason|source_error(source_debug,procedure.span().start,&procedure.item.header,&reason))?;
+                    let mut header=(*header).clone();header.body_digest=frontend.procedure_digest_at(procedure.span()).map(str::to_owned);
+                    rows.push(SourceQueryRow{header:Arc::new(header),requires_recipe});
+                }
+                let partition=SourceQueryPartition{key:key.clone(),rows};
+                let bytes=rmp_serde::to_vec_named(&partition).map_err(|error|error.to_string())?;
+                if bytes.len()>1024*1024{oversized+=1;continue;}
+                match selectors.write_many(&[(input_name.clone(),input)],None).map_err(|error|format!("source query input publication failed: {error}"))?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("source query input publication conflict; retry build".into())}
+                let descriptor=results.publish(&[dm_store::QueryResultRecord{key:key.clone(),payload:bytes,dependencies:vec![selectors.locator_key(&input_name)]}],None).map_err(|error|format!("source query result publication failed: {error}"))?.pop().ok_or("source query publication missing descriptor")?;
+                let bytes=rmp_serde::to_vec_named(&descriptor).map_err(|error|error.to_string())?;
+                let mut edges=BTreeMap::new();edges.insert(selectors.locator_key(&selector),vec![descriptor.locator(),selectors.locator_key(&input_name)]);
+                match selectors.write_many_with_external_dependencies(&[(selector.clone(),bytes)],&edges,None).map_err(|error|format!("source query selector publication failed: {error}"))?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("source query selector publication conflict; retry build".into())}
+                derived+=current.len();partition
+            };
+            if partition.key!=key||partition.rows.len()!=current.len(){return Err("source query partition extent mismatch".into());}
+            for (procedure,row)in current.iter().zip(partition.rows.drain(..)){
+                if row.header.owner!=procedure.owner_path||row.header.verb!=procedure.verb{return Err("source query authored context mismatch".into());}
+                self.install_source_row(procedure,shards.get(&offset).copied(),row);
+            }
+        }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE immutable source query partitions: restored_rows={restored} derived_rows={derived} oversized_partitions={oversized} unlicensed_source_rows={unlicensed}");}
+        Ok(())
+    }
+}

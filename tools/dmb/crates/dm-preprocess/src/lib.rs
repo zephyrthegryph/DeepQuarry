@@ -5,6 +5,8 @@
 //! in-memory fixtures, and the filesystem without hiding reads from the incremental engine.
 
 mod emission_identity;
+mod include_queries;
+mod query_results;
 pub use emission_identity::{SourceSemanticIdentity, EmissionEdit};
 mod origin_map;
 pub use origin_map::{OriginMap, SourceMapBuilder};
@@ -200,6 +202,7 @@ impl SourceProvider for FileSystem {
 /// origins and macro/FILE_DIR side effects rather than copying full macro maps.
 #[derive(Default)]
 pub struct PreprocessCache {
+    include_queries: include_queries::IncludeQueries,
     entries: BTreeMap<PathBuf, Vec<CachedUnit>>,
     resident_bytes: usize,
     disk: Option<(PathBuf, BTreeMap<PathBuf, Vec<String>>)>,
@@ -214,6 +217,7 @@ pub struct PreprocessCache {
 }
 
 struct CachedUnit {
+    query_readset:std::sync::OnceLock<[u8;32]>,
     source_digest: [u8; 32],
     source_len: usize,
     input_digest: [u8; 32],
@@ -222,7 +226,7 @@ struct CachedUnit {
     map_includes: Vec<PathBuf>,
     skin_includes: Vec<PathBuf>,
     manifest_lines: Vec<(String, PathBuf, usize)>,
-    output_text: String,
+    output_text: Arc<str>,
     origins: DiskOrigins,
     units: Vec<Unit>,
     unit_digests: Vec<[u8; 32]>,
@@ -377,7 +381,7 @@ impl From<&CachedUnit> for DiskEntry {
             map_includes: entry.map_includes.clone(),
             skin_includes: entry.skin_includes.clone(),
             manifest_lines: entry.manifest_lines.clone(),
-            output_text: entry.output_text.clone(),
+            output_text: entry.output_text.to_string(),
             origins: entry.origins.clone(),
             unit_digests: entry.unit_digests.clone(),
             unit_parents: entry.unit_parents.clone(),
@@ -401,6 +405,7 @@ impl From<&CachedUnit> for DiskEntry {
 impl From<DiskEntry> for CachedUnit {
     fn from(entry: DiskEntry) -> Self {
         Self {
+            query_readset:Default::default(),
             source_digest: entry.source_digest,
             source_len: entry.source_len,
             input_digest: entry.input_digest,
@@ -409,7 +414,7 @@ impl From<DiskEntry> for CachedUnit {
             map_includes: entry.map_includes,
             skin_includes: entry.skin_includes,
             manifest_lines: entry.manifest_lines,
-            output_text: entry.output_text,
+            output_text: Arc::from(entry.output_text),
             origins: entry.origins,
             unit_digests: entry.unit_digests,
             unit_parents: entry.unit_parents,
@@ -546,6 +551,10 @@ fn write_atomic(path: &Path, bytes: &[u8], durable: bool) -> Result<(), String> 
 }
 
 impl PreprocessCache {
+    /// Advance verified source leaves for one ordered expansion. The caller
+    /// must provide exact snapshot identities; ordinary providers keep the
+    /// fingerprint validation path when this authority is unavailable.
+    pub fn advance_verified_sources(&mut self,sources:BTreeMap<PathBuf,[u8;32]>){self.include_queries.advance(sources.into_iter().map(|(path,digest)|(normalize(path),digest)).collect());}
     /// Load a small index, then decode expansion chunks only when their files
     /// are visited. Chunks are immutable SHA-256 addressed and shared by worktrees.
     pub fn load_incremental(path: &Path) -> Self {
@@ -620,7 +629,8 @@ impl PreprocessCache {
         let mut units = Vec::new();
         for key in &keys {
             let Some(Some(bytes)) = self.raw_prefetch.get(key) else { continue; };
-            if let Ok(entry) = serde_json::from_slice::<DiskEntry>(&bytes) {
+            let decoded=if bytes.starts_with(b"DMPPQ01"){let Some((_,store))=&self.disk_store else{continue;};match query_results::read(store,bytes){Ok(bytes)=>bytes,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE include result rejected: {error}");}continue;}}}else{bytes.to_vec()};
+            if let Ok(entry) = serde_json::from_slice::<DiskEntry>(&decoded) {
                 if !entry.origins.valid() {continue;}
                 let unit = CachedUnit::from(entry);
                 if unit.output_text.len() <= MAX_CACHED_LEAF_BYTES
@@ -667,9 +677,10 @@ impl PreprocessCache {
         let publish = |files: &[PathBuf]| -> Result<BTreeMap<PathBuf, Vec<String>>, String> {
             let mut published = BTreeMap::new();
             let mut records = Vec::new();
+            let mut record_edges=BTreeMap::new();
             let mut record_bytes = 0usize;
-            let flush = |records: &mut Vec<(dm_store::Key,Vec<u8>)>| -> Result<(),String> {
-                if !records.is_empty() { store.put_many(std::mem::take(records), None).map_err(|error|error.to_string())?; }
+            let flush = |records: &mut Vec<(dm_store::Key,Vec<u8>)>,edges:&mut BTreeMap<dm_store::Key,Vec<dm_store::Key>>| -> Result<(),String> {
+                if !records.is_empty() {let changes=std::mem::take(records).into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>();match store.commit_with_dependencies(&[],&changes,edges,None).map_err(|error|error.to_string())?{dm_store::Commit::Applied=>edges.clear(),dm_store::Commit::Conflict=>return Err("include result selector publication conflict".into())};}
                 Ok(())
             };
             for file in files {
@@ -679,21 +690,24 @@ impl PreprocessCache {
                 let mut keys = Vec::new();
                 for entry in units {
                     let encoding_started=std::time::Instant::now();
-                    let bytes = serde_json::to_vec(&DiskEntry::from(entry))
+                    let disk_entry=DiskEntry::from(entry);
+                    let bytes = serde_json::to_vec(&disk_entry)
                         .map_err(|error| error.to_string())?;
                     encoding_ns.fetch_add(encoding_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
                     if bytes.len() > PUBLICATION_BYTES {
                         continue;
                     }
                     let publication_started=std::time::Instant::now();
+                    let (bytes,children)=query_results::publish(&store,file,&disk_entry,&bytes)?;
                     let key = format!("{:x}", Sha256::digest(&bytes));
                     if record_bytes + bytes.len() > PUBLICATION_BYTES {
                         let batch_started=std::time::Instant::now();
-                        flush(&mut records)?;
+                        flush(&mut records,&mut record_edges)?;
                         publication_ns.fetch_add(batch_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
                         record_bytes = 0;
                     }
                     record_bytes += bytes.len();
+                    record_edges.insert(dm_store::Key::new(BLOB_NAMESPACE,key.clone()),children);
                     records.push((dm_store::Key::new(BLOB_NAMESPACE,key.clone()),bytes));
                     publication_ns.fetch_add(publication_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
                     keys.push(key);
@@ -701,7 +715,7 @@ impl PreprocessCache {
                 published.insert(file.clone(), keys);
             }
             let publication_started=std::time::Instant::now();
-            flush(&mut records)?;
+            flush(&mut records,&mut record_edges)?;
             publication_ns.fetch_add(publication_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
             Ok(published)
         };
@@ -738,11 +752,12 @@ impl PreprocessCache {
     }
 
     pub fn resident_bytes(&self) -> usize {
-        self.resident_bytes + self.raw_prefetch_bytes+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
+        self.resident_bytes + self.raw_prefetch_bytes+self.include_queries.bytes()+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
     }
     /// Release resident expansions while preserving the disk index for lazy
     /// replay. Coordinators budget this cache together with prepared snapshots.
     pub fn trim_to(&mut self, limit: usize) {
+        if self.resident_bytes()>limit{self.include_queries=Default::default();}
         self.enforce_budget(limit);
     }
     fn enforce_budget(&mut self, limit: usize) {
@@ -809,6 +824,7 @@ impl PreprocessCache {
             return Self::default();
         }
         let mut cache = Self {
+            include_queries:Default::default(),
             entries: file
                 .entries
                 .into_iter()
@@ -888,6 +904,7 @@ impl PreprocessCache {
     }
 
     pub fn clear(&mut self) {
+        self.include_queries=Default::default();
         self.entries.clear();
         self.disk = None;
         self.disk_store=None;
@@ -969,9 +986,10 @@ fn preprocess_project_inner<P: SourceProvider>(
     project: &Path,
     provider: &P,
     defines: &BTreeMap<String, String>,
-    cache: Option<&mut PreprocessCache>,
+    mut cache: Option<&mut PreprocessCache>,
     segmented: bool,
 ) -> (PreprocessedProject, Vec<Arc<str>>) {
+    if let Some(cache)=cache.as_deref_mut(){cache.include_queries.start();}
     let mut ctx = Context {
         provider,
         cache,
@@ -1052,6 +1070,7 @@ fn preprocess_project_inner<P: SourceProvider>(
             Err(error)=>ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:error}),
         }
     }
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){if let Some(cache)=ctx.cache.as_ref(){eprintln!("DM_BUILD_TRACE include query frontier: hits={} validations={} invalidated={} retained_bytes={}",cache.include_queries.hits,cache.include_queries.validations,cache.include_queries.invalidated,cache.include_queries.bytes());}}
     (ctx.output, pieces)
 }
 
@@ -1118,6 +1137,7 @@ impl ExpansionWriter {
         self.committed += piece.len();
         self.pieces.push(piece);
     }
+    fn push_shared(&mut self,piece:Arc<str>){if piece.is_empty(){return;}self.commit();self.offsets.push(self.committed);self.committed+=piece.len();self.pieces.push(piece);}
     fn visit_range(&self, start: usize, end: usize, mut visit: impl FnMut(&str)) {
         assert!(start <= end && end <= self.len());
         if start == end { return; }
@@ -1286,18 +1306,19 @@ impl<P: SourceProvider> Context<'_, P> {
         };
         if cacheable {
             if let Some(cache) = self.cache.as_deref_mut() {
+                let queries=&mut cache.include_queries;
                 if let Some(entry) = cache.entries.get(&cache_key).and_then(|entries| {
                     entries.iter().find(|entry| {
                         entry.source_len == source.len()
                             && entry.source_digest == source_digest
-                            && entry.dependencies.iter().all(|(relative, digest)| {
+                            && queries.current(include_queries::node_key(&path,entry.source_digest,entry.input_digest,*entry.query_readset.get_or_init(||include_queries::dependency_identity(&entry.dependencies))),&entry.dependencies,&self.project_dir,&self.stack).unwrap_or_else(||entry.dependencies.iter().all(|(relative, digest)| {
                                 let dependency = normalize(self.project_dir.join(relative));
                                 !self.stack.contains(&dependency)
                                     && self
                                         .provider
                                         .fingerprint(&dependency)
                                         .is_ok_and(|current| current == *digest)
-                            })
+                            }))
                             && entry.input_digest
                                 == dependency_digest(
                                     entry.macro_dependencies.as_deref(),
@@ -1338,7 +1359,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             )
                         },
                     ));
-                    self.expanded.push_str(&entry.output_text);
+                    self.expanded.push_shared(entry.output_text.clone());
                     // Source paths are declaration identities, not per-line data.
                     // A replayed subtree may contain hundreds of thousands of lines:
                     // intern its few paths once rather than allocating an Arc and
@@ -1727,6 +1748,7 @@ impl<P: SourceProvider> Context<'_, P> {
                 return;
             }
             let entry = CachedUnit {
+                query_readset:Default::default(),
                 source_digest,
                 source_len: source.len(),
                 input_digest,
@@ -1770,7 +1792,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         )
                     })
                     .collect(),
-                output_text: self.expanded.range(unit_start, unit_end),
+                output_text: Arc::from(self.expanded.range(unit_start, unit_end)),
                 unit_digests: self.output.unit_digests[unit_start_index..].to_vec(),
                 unit_parents: self.output.unit_parents[unit_start_index..].iter().map(|parent|parent.map(|parent|parent-unit_start_index)).collect(),
                 origins: self.origins_from(origin_start)

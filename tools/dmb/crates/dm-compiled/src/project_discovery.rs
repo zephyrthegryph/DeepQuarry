@@ -993,6 +993,12 @@ fn discover_with_retained(
             ..Default::default()
         };
         trace_preparation_stage("authored prefetch", read_started);
+        // The input proof already certified retained unchanged leaves. Dirty
+        // leaves use the exact newly read source digest; failed reads withdraw
+        // the old identity. Include consumers propagate only those changes.
+        let mut source_inputs:BTreeMap<_,_>=retained.iter().filter(|(path,_)|attempt==0&&unchanged.contains(*path)).map(|(path,source)|(path.clone(),source.digest)).collect();
+        for(path,source)in &prefetched{if let Ok(source)=source{source_inputs.insert(path.clone(),source.digest);}else{source_inputs.remove(path);}}
+        cache.advance_verified_sources(source_inputs);
         let preprocess_started = std::time::Instant::now();
         let (discovery, pieces) =
             dm_preprocess::preprocess_project_cached_segmented(root, &provider, defines, cache);

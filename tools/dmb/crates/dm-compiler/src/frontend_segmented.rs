@@ -23,6 +23,14 @@ impl OutlineSession {
         Ok(self.last_layout.iter().map(|(offset, chunk)| (*offset, Arc::clone(&chunk.ast))).collect())
     }
 
+    /// License a source query against the exact current immutable chunk producer.
+    /// Expanded offsets are locators, not part of the reusable result identity.
+    pub(crate) fn declaration_chunk_identity(&self, offset: usize, source: &Arc<AstFile>) -> Option<&str> {
+        let index = self.last_layout.binary_search_by_key(&offset, |(at, _)| *at).ok()?;
+        let chunk = &self.last_layout[index].1;
+        Arc::ptr_eq(source, &chunk.ast).then_some(chunk.digest.as_str())
+    }
+
     /// Body identity lookup in source-order fragments, without constructing a
     /// project-sized span-to-String map for every request.
     pub fn procedure_digest_at(&self, span: Span) -> Option<&str> {
