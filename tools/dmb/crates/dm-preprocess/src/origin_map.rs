@@ -73,6 +73,47 @@ impl SourceMapBuilder {
             (begin..run.count).map(move |delta|Origin{output_line:run.output+delta,source_line:run.source+run.stride*delta,path:Arc::clone(&run.path)})
         })
     }
+    /// Append one authenticated affine mapping without expanding its lines.
+    /// Reject malformed extents before mutating this builder.
+    pub fn append_run(&mut self,output:usize,path:Arc<PathBuf>,source:usize,count:usize,stride:usize)->bool {
+        if count==0||output==0||source==0||stride>1{return false;}
+        if output.checked_add(count).is_none(){return false;}
+        if source.checked_add(stride*(count-1)).is_none(){return false;}
+        let Some(len)=self.len.checked_add(count)else{return false;};
+        if let Some(last)=self.runs.last_mut(){
+            let Some(last_end)=last.output.checked_add(last.count)else{return false;};
+            if output<last_end{return false;}
+            if output==last_end&&last.path==path {
+                let selected=if last.count==1{source.checked_sub(last.source).filter(|delta|*delta<=1)}else{Some(last.stride)};
+                if let Some(selected)=selected{
+                    if last.source.checked_add(selected*last.count)==Some(source){
+                        if count>1&&selected!=stride {
+                            // Preserve the greedy per-line canonical encoding:
+                            // the first line merges, then the new stride splits.
+                            let Some(combined)=last.count.checked_add(1)else{return false;};
+                            last.stride=selected;last.count=combined;
+                            self.runs.push(Run{first:self.len+1,output:output+1,source:source+stride,count:count-1,stride:if count==2{0}else{stride},path});self.len=len;return true;
+                        }
+                        let Some(combined)=last.count.checked_add(count)else{return false;};
+                        last.stride=selected;last.count=combined;self.len=len;return true;
+                    }
+                }
+            }
+        }
+        self.runs.push(Run{first:self.len,output,source,count,stride:if count==1{0}else{stride},path});self.len=len;true
+    }
+    /// Traverse a captured suffix in compressed form. The index is an origin
+    /// ordinal; output-line gaps remain represented in each emitted run.
+    pub fn visit_runs_from(&self,first:usize,mut visit:impl FnMut(usize,&Arc<PathBuf>,usize,usize,usize))->bool {
+        if first>self.len{return false;}
+        let start=self.runs.partition_point(|run|run.first.saturating_add(run.count)<=first);
+        for run in &self.runs[start..]{
+            let begin=first.saturating_sub(run.first).min(run.count);
+            let Some(output)=run.output.checked_add(begin)else{return false;};
+            let Some(source)=run.source.checked_add(run.stride*begin)else{return false;};
+            if begin<run.count{visit(output,&run.path,source,run.count-begin,run.stride);}
+        }true
+    }
     pub fn push(&mut self, origin: Origin) {
         if let Some(last)=self.runs.last_mut() {
             let stride=origin.source_line.checked_sub(last.source);

@@ -4,8 +4,8 @@ use super::*;
 use dm_store::PackedRecords;
 use std::io;
 #[derive(Serialize,Deserialize)]
-struct Index {version:u32,count:usize,pages:Vec<(u8,String)>}
-fn records(store:Store)->io::Result<PackedRecords>{PackedRecords::new(store,format!("owner-binding-descriptors-v2-{}",env!("DM_EMISSION_FINGERPRINT")))}
+struct Index {version:u32,count:usize,pages:Vec<(u8,String)>,#[serde(default)] summary_pages:Vec<String>}
+pub(super) fn records(store:Store)->io::Result<PackedRecords>{PackedRecords::new(store,format!("owner-binding-descriptors-v2-{}",env!("DM_EMISSION_FINGERPRINT")))}
 fn valid(key:&str)->bool{key.len()==64&&key.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
 pub(super) fn parse_digest(key:&str)->Option<[u8;32]>{if !valid(key){return None;}let mut digest=[0;32];for (i,byte) in digest.iter_mut().enumerate(){*byte=u8::from_str_radix(&key[i*2..i*2+2],16).ok()?;}Some(digest)}
 pub(super) fn key_string(digest:&[u8;32])->String{const HEX:&[u8;16]=b"0123456789abcdef";let mut text=String::with_capacity(64);for byte in digest{text.push(HEX[(byte>>4)as usize]as char);text.push(HEX[(byte&15)as usize]as char);}text}
@@ -15,13 +15,16 @@ pub(crate) fn locator(store:Store,identity:&str)->io::Result<Key>{if !valid(iden
 /// Projection publication state only: CURRENT query roots remain authority.
 /// Immutable unchanged pages share their already published dependency closure.
 #[derive(Default)]
-pub(super) struct Publisher{pages:BTreeMap<u8,Vec<String>>,dirty:BTreeSet<u8>,identity:Option<String>,pin:Option<dm_store::RootPin>}
+pub(super) struct Publisher{pages:BTreeMap<u8,Vec<String>>,summary_pages:Vec<String>,dirty:BTreeSet<u8>,identity:Option<String>,pin:Option<dm_store::RootPin>}
 impl Publisher{
  pub fn changed(&mut self,bucket:u8){self.dirty.insert(bucket);self.identity=None;}
- pub fn bytes(&self)->usize{128+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.pages.values().map(|names|64+names.capacity()*std::mem::size_of::<String>()+names.iter().map(String::capacity).sum::<usize>()).sum::<usize>()+self.dirty.len()*32+self.identity.as_ref().map_or(0,String::capacity)}
+ pub fn bytes(&self)->usize{128+self.summary_pages.capacity()*std::mem::size_of::<String>()+self.summary_pages.iter().map(String::capacity).sum::<usize>()+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.pages.values().map(|names|64+names.capacity()*std::mem::size_of::<String>()+names.iter().map(String::capacity).sum::<usize>()).sum::<usize>()+self.dirty.len()*32+self.identity.as_ref().map_or(0,String::capacity)}
 }
 impl OwnerBindingQueries {
  pub(crate) fn publish_descriptor(&self)->io::Result<Option<String>>{
+  self.publish_descriptor_with_summaries(None)
+ }
+ pub(super) fn publish_descriptor_with_summaries(&self,summary_pages:Option<&[String]>)->io::Result<Option<String>>{
   let Some(store)=self.store.clone()else{return Ok(None)};
   if self.directory.is_empty(){
    if let Some(alias)=&self.producer_alias{
@@ -32,11 +35,13 @@ impl OwnerBindingQueries {
   }
   if self.directory.len()>100000||self.directory.keys().any(|owner|owner.len()>16384){return Err(invalid());}
   let started=std::time::Instant::now();let mut publisher=self.publisher.lock().unwrap_or_else(|e|e.into_inner());
+  let summaries=summary_pages.unwrap_or(&publisher.summary_pages).to_vec();
+  if summaries.len()>196||summaries.iter().any(|name|!name.strip_prefix("summary-ownership:").is_some_and(valid))||summaries.iter().collect::<BTreeSet<_>>().len()!=summaries.len(){return Err(invalid());}
   let alias=self.producer_alias.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"owner binding producer scope missing"))?;
   let previous=store.read_many_bounded(std::slice::from_ref(alias),64,64,None)?;
   let previous_identity=previous.values[0].as_deref().map(|bytes|std::str::from_utf8(bytes).map(str::to_owned).map_err(|_|invalid())).transpose()?;
   if previous_identity.as_ref().is_some_and(|identity|!valid(identity)){return Err(invalid());}
-  if publisher.dirty.is_empty(){if let Some(identity)=&publisher.identity{if previous_identity.as_ref()==Some(identity){return Ok(Some(identity.clone()));}}}
+  if publisher.dirty.is_empty()&&summaries==publisher.summary_pages{if let Some(identity)=&publisher.identity{if previous_identity.as_ref()==Some(identity){return Ok(Some(identity.clone()));}}}
   // Keep the last accepted index alive while concurrent publishers may change
   // its alias; one transactional stage owns all fresh/reused packed locators.
   let retained_identity=publisher.identity.as_deref().or(previous_identity.as_deref());
@@ -76,10 +81,11 @@ impl OwnerBindingQueries {
   if !pending.is_empty(){applied(records.write_many_owned(&pending,&edges,&stage,None)?)?;mark_leaves(&store,&mut leaf_witnesses)?;}
   let pages:Vec<_>=current_pages.iter().flat_map(|(bucket,names)|names.iter().map(move|name|(*bucket,name.clone()))).collect();
   let page_count=pages.len();
-  let bytes=rmp_serde::to_vec_named(&Index{version:2,count:self.directory.len(),pages:pages.clone()}).map_err(|_|invalid())?;
+  let bytes=rmp_serde::to_vec_named(&Index{version:3,count:self.directory.len(),pages:pages.clone(),summary_pages:summaries.clone()}).map_err(|_|invalid())?;
   if bytes.len()>512*1024||pages.len()>512{return Err(invalid());}
   let identity=format!("{:x}",Sha256::digest(&bytes));let name=format!("index:{identity}");
-  let edges=BTreeMap::from([(records.locator_key(&name),pages.iter().map(|(_,name)|records.locator_key(name)).collect())]);
+  if pages.len()+summaries.len()>1023{return Err(invalid());}
+  let edges=BTreeMap::from([(records.locator_key(&name),pages.iter().map(|(_,name)|records.locator_key(name)).chain(summaries.iter().map(|name|records.locator_key(name))).collect())]);
   let index_key=records.locator_key(&name);
   applied(records.write_many_owned(&[(name,bytes)],&edges,&stage,None)?)?;
   let new_pin=pin_descriptor(&store,&identity)?;
@@ -90,7 +96,7 @@ impl OwnerBindingQueries {
   fresh_nodes.push(index_key);
   stage.mark_complete_packed_members(None)?;
   drop(stage);
-  publisher.pages=current_pages;publisher.dirty.clear();publisher.identity=Some(identity.clone());publisher.pin=Some(new_pin);
+  publisher.pages=current_pages;publisher.summary_pages=summaries;publisher.dirty.clear();publisher.identity=Some(identity.clone());publisher.pin=Some(new_pin);
   let old_root=previous_pin.as_ref().map(|pin|pin.root().clone());drop(previous_pin);
   if let Some(old_root)=old_root{if old_root!=fresh_nodes[fresh_nodes.len()-1]{
    match store.collect_retirable_roots(&[old_root],None){
@@ -142,7 +148,7 @@ pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byo
  let bytes=rows.first().and_then(Option::as_ref).ok_or_else(invalid)?;
  if format!("{:x}",Sha256::digest(bytes))!=identity{return Err(invalid());}
  let index:Index=rmp_serde::from_slice(bytes).map_err(|_|invalid())?;
- if index.version!=2||index.count==0||index.count>100000||index.pages.is_empty()||index.pages.len()>512||index.count>index.pages.len().saturating_mul(512){return Err(invalid());}
+ if !matches!(index.version,2|3)||index.count==0||index.count>100000||index.pages.is_empty()||index.pages.len()>512||index.count>index.pages.len().saturating_mul(512)||index.summary_pages.len()>196||index.pages.len()+index.summary_pages.len()>1023||index.summary_pages.iter().any(|name|!name.strip_prefix("summary-ownership:").is_some_and(valid))||index.summary_pages.iter().collect::<BTreeSet<_>>().len()!=index.summary_pages.len()||(index.version==2&&!index.summary_pages.is_empty()){return Err(invalid());}
  let page_names:Vec<_>=index.pages.iter().map(|(_,name)|name.clone()).collect();let mut unique=BTreeSet::new();let mut entries=Vec::with_capacity(index.count);let mut metadata_bytes=std::mem::size_of::<Reader>();
  for window in page_names.chunks(64){
   let rows=records.read_many(window,1024*1024,8*1024*1024,None)?;if rows.len()!=window.len(){return Err(invalid());}

@@ -14,6 +14,7 @@ mod child_results;
 mod child_results_disk;
 mod readset_transport;
 mod ordered_blocks;
+mod ordered_transitions;
 mod stable_blocks;
 mod ordered_blocks_disk;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
@@ -223,6 +224,7 @@ pub struct PreprocessCache {
     child_rebindings:u64,
     include_queries: include_queries::IncludeQueries,
     ordered_blocks: ordered_blocks::OrderedBlocks,
+    transitions:ordered_transitions::Transitions,
     entries: BTreeMap<PathBuf, Vec<CachedUnit>>,
     resident_bytes: usize,
     disk: Option<(PathBuf, BTreeMap<PathBuf, Vec<String>>)>,
@@ -308,7 +310,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
-            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })
@@ -358,6 +360,31 @@ struct DiskOriginRun { output:usize, source:usize, count:usize, stride:usize, pa
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct DiskOrigins { runs:Vec<DiskOriginRun>, count:usize }
 impl DiskOrigins {
+    fn append_run(&mut self,output:usize,source:usize,count:usize,stride:usize,path:Option<PathBuf>)->bool {
+        if count==0||output==0||source==0||stride>1||output.checked_add(count).is_none()||source.checked_add(stride*(count-1)).is_none(){return false;}
+        let Some(total)=self.count.checked_add(count).filter(|total|*total<=MAX_CACHED_ORIGINS)else{return false;};
+        if let Some(last)=self.runs.last_mut(){
+            let Some(end)=last.output.checked_add(last.count)else{return false;};
+            if output<end{return false;}
+            if output==end&&last.path==path{
+                let selected=if last.count==1{source.checked_sub(last.source).filter(|delta|*delta<=1)}else{Some(last.stride)};
+                if let Some(selected)=selected{
+                    if last.source.checked_add(selected*last.count)==Some(source){
+                        if count>1&&selected!=stride {
+                            // Match the canonical per-line run encoder even
+                            // when writer or transition boundaries move.
+                            let Some(combined)=last.count.checked_add(1)else{return false;};
+                            last.stride=selected;last.count=combined;
+                            self.runs.push(DiskOriginRun{output:output+1,source:source+stride,count:count-1,stride:if count==2{0}else{stride},path});self.count=total;return true;
+                        }
+                        let Some(combined)=last.count.checked_add(count)else{return false;};
+                        last.stride=selected;last.count=combined;self.count=total;return true;
+                    }
+                }
+            }
+        }
+        self.runs.push(DiskOriginRun{output,source,count,stride:if count==1{0}else{stride},path});self.count=total;true
+    }
     fn len(&self)->usize {self.count}
     fn resident_bytes(&self)->usize {self.runs.capacity()*std::mem::size_of::<DiskOriginRun>() + self.runs.iter().filter_map(|run|run.path.as_ref()).map(|path|path.as_os_str().len()*2).sum::<usize>()}
     fn valid(&self)->bool {
@@ -810,13 +837,13 @@ impl PreprocessCache {
     }
 
     pub fn resident_bytes(&self) -> usize {
-        self.resident_bytes + self.raw_prefetch_bytes+self.include_queries.bytes()+self.ordered_blocks.bytes()+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
+        self.resident_bytes + self.raw_prefetch_bytes+self.include_queries.bytes()+self.ordered_blocks.bytes()+self.transitions.bytes()+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
     }
     /// Release resident expansions while preserving the disk index for lazy
     /// replay. Coordinators budget this cache together with prepared snapshots.
     pub fn trim_to(&mut self, limit: usize) {
         if self.resident_bytes()>limit{self.include_queries.clear_programs();}
-        if self.resident_bytes()>limit{self.include_queries=Default::default();self.ordered_blocks.clear();}
+        if self.resident_bytes()>limit{self.include_queries=Default::default();self.ordered_blocks.clear();self.transitions.clear();}
         self.enforce_budget(limit);
     }
     fn enforce_budget(&mut self, limit: usize) {
@@ -886,6 +913,7 @@ impl PreprocessCache {
             child_rebindings:0,
             include_queries:Default::default(),
             ordered_blocks:Default::default(),
+            transitions:Default::default(),
             entries: file
                 .entries
                 .into_iter()
@@ -1316,8 +1344,9 @@ impl<P: SourceProvider> Context<'_, P> {
     }
 
     fn replay_receipt(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>) {self.replay_receipt_shifted(entry,path,pieces,0);}
-    fn replay_receipt_shifted(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>,source_shift:isize) {
-                    self.macro_reads.import(entry.macro_dependencies.as_deref());
+    fn replay_receipt_shifted(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>,source_shift:isize) {self.replay_receipt_shifted_mode(entry,path,pieces,source_shift,true);}
+    fn replay_receipt_shifted_mode(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>,source_shift:isize,record_names:bool) {
+                    if record_names{self.macro_reads.import(entry.macro_dependencies.as_deref());}
                     let macro_changes = entry.macro_changes.clone();
                     let file_dir_changes = entry.file_dir_changes.clone();
                     let byte_start = self.expanded.len();
@@ -1351,22 +1380,16 @@ impl<P: SourceProvider> Context<'_, P> {
                     // intern its few paths once rather than allocating an Arc and
                     // joined PathBuf for each origin on every procedure edit.
                     let mut origin_paths: BTreeMap<PathBuf, Arc<PathBuf>> = BTreeMap::new();
-                    for origin in entry.origins.iter() {
-                        let owner=origin.2.is_none();
-                        let path = origin.2.map_or_else(
-                            || Arc::clone(&origin_path),
-                            |relative| {
-                                if let Some(path)=origin_paths.get(relative) {return Arc::clone(path);}
-                                let path=Arc::new(self.project_dir.join(relative));
-                                origin_paths.insert(relative.clone(),Arc::clone(&path));path
-                            },
-                        );
-                        let origin=Origin {
-                            output_line: origin.0 + line_start - 1,
-                            path,
-                            source_line: if owner{origin.1.checked_add_signed(source_shift).expect("licensed owner source shift")}else{origin.1},
-                        };
-                        if let Some(builder)=&mut self.origin_builder {builder.push(origin);} else {self.output.origins.push(origin);}
+                    for run in &entry.origins.runs {
+                        let owner=run.path.is_none();
+                        let path=run.path.as_ref().map_or_else(||Arc::clone(&origin_path),|relative|{
+                            if let Some(path)=origin_paths.get(relative){return Arc::clone(path);}
+                            let path=Arc::new(self.project_dir.join(relative));origin_paths.insert(relative.clone(),Arc::clone(&path));path
+                        });
+                        let output=run.output+line_start-1;
+                        let source=if owner{run.source.checked_add_signed(source_shift).expect("licensed owner source shift")}else{run.source};
+                        if let Some(builder)=&mut self.origin_builder{assert!(builder.append_run(output,path,source,run.count,run.stride),"licensed cached affine source run");}
+                        else{for delta in 0..run.count{self.output.origins.push(Origin{output_line:output+delta,path:Arc::clone(&path),source_line:source+run.stride*delta});}}
                     }
                     let base=self.output.units.len();
                     self.output.unit_parents.extend(entry.unit_parents.iter().map(|parent|parent.map(|parent|parent+base)));
@@ -1441,7 +1464,15 @@ impl<P: SourceProvider> Context<'_, P> {
                 output_text: if materialize {Arc::from(self.expanded.range(checkpoint.bytes, unit_end))} else {Arc::from("")},
                 unit_digests: self.output.unit_digests[checkpoint.units..].to_vec(),
                 unit_parents: self.output.unit_parents[checkpoint.units..].iter().map(|parent|parent.map(|parent|parent-checkpoint.units)).collect(),
-                origins: self.origins_from(checkpoint.origins)
+                origins: if let Some(builder)=&self.origin_builder {
+                    let mut origins=DiskOrigins::default();let mut valid=true;
+                    let walked=builder.visit_runs_from(checkpoint.origins,|output,origin_path,source,count,stride|{
+                        let relative=(origin_path.as_ref()!=path).then(||origin_path.strip_prefix(&self.project_dir).unwrap_or(origin_path.as_ref()).to_path_buf());
+                        let local=output.checked_sub(checkpoint.line).and_then(|line|line.checked_add(1));
+                        valid &= local.is_some_and(|local|origins.append_run(local,source,count,stride,relative));
+                    });
+                    if !walked||!valid{return None;}origins
+                } else {self.origins_from(checkpoint.origins)
                     .map(|origin| {
                         DiskOrigin(
                             origin.output_line - checkpoint.line + 1,
@@ -1455,7 +1486,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             }),
                         )
                     })
-                    .collect(),
+                    .collect()},
                 units: self.output.units[checkpoint.units..]
                     .iter()
                     .cloned()
@@ -1615,13 +1646,17 @@ impl<P: SourceProvider> Context<'_, P> {
             cache.include_queries.program(&source, exact_source_digest)
         } else { Arc::new(LogicalProgram::new(logical_lines(&strip_source_comments(&source)))) };
         let block_results=!cacheable && self.cache.is_some();
+        let mut transition_run=ordered_transitions::Run::new();
         for (ordinal,planned) in program.blocks().enumerate() {
+            if ordinal<transition_run.skip_until{continue;}
+            if block_results{if let Some(plan)=&program.transitions{if transition_run.begin(self,plan,ordinal,&path,&mut conditionals,&mut line_number){continue;}}}
+            if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.reset_completed();}
             let block=&program.lines[planned.logical.clone()];
             let fragment=planned.payload;
             debug_assert_eq!(line_number,planned.physical_start);
             let block_key=ordered_blocks::key(self,&path,fragment,ordinal,line_number,&conditionals);
-            if block_results && self.replay_block(block_key,&path,&mut conditionals,&mut line_number){continue;}
-            if block_results{self.expanded.commit();}
+            if block_results && self.replay_block(block_key,&path,&mut conditionals,&mut line_number){if let Some(plan)=&program.transitions{transition_run.leaf(self,plan,ordinal,planned.physical_start);}continue;}
+            if block_results{self.expanded.commit();if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.reset_completed();}}
             let checkpoint=ordered_blocks::Checkpoint::capture(self);
             if block_results{self.recipe_frames.push(child_results::Frame::new(checkpoint.macros,checkpoint.directories));}
             let block_line_start=line_number;
@@ -1904,8 +1939,10 @@ impl<P: SourceProvider> Context<'_, P> {
                 let(names,direct)=self.macro_reads.end_partitioned(macro_read_scope);
                 self.publish_block(block_key,&path,fragment,source.len(),checkpoint,&conditionals,line_number-block_line_start,incoming_macros.as_ref().expect("entry scope captured"),names,direct,block_line_start,line_sensitive);
                 self.recipe_frames.pop();
+                if let Some(plan)=&program.transitions{transition_run.leaf(self,plan,ordinal,planned.physical_start);}
             }
         }
+        transition_run.finish(self);
         if !conditionals.is_empty() {
             self.error_as(
                 &path,
@@ -2024,9 +2061,9 @@ struct LogicalLine {
 /// Current parsed-source query result owns its stable partitions. Parser cache
 /// admission accounts these rows; visiting the same source does not replan it.
 #[derive(Clone,Debug,Eq,PartialEq)]
-struct LogicalProgram {lines:Vec<LogicalLine>,stable:Option<Vec<stable_blocks::Block>>}
+struct LogicalProgram {lines:Vec<LogicalLine>,stable:Option<Vec<stable_blocks::Block>>,transitions:Option<ordered_transitions::Plan>}
 impl LogicalProgram {
- fn new(lines:Vec<LogicalLine>)->Self{let stable=stable_blocks::plan(&lines).ok();Self{lines,stable}}
+ fn new(lines:Vec<LogicalLine>)->Self{let stable=stable_blocks::plan(&lines).ok();let transitions=stable.as_ref().and_then(|blocks|ordered_transitions::Plan::new(blocks));Self{lines,stable,transitions}}
  fn blocks(&self)->Box<dyn Iterator<Item=stable_blocks::Block>+'_>{
   if let Some(blocks)=&self.stable{return Box::new(blocks.iter().cloned());}
   // Optional planner pressure preserves the existing fixed-size semantics. No

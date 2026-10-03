@@ -33,18 +33,23 @@ struct Definition {
 pub(crate) struct MacroEnvironment {
     definitions: im::OrdMap<String, Arc<Definition>>,
     digest: [u8; 32],
+    bytes:usize,
 }
+fn definition_bytes(name:&str,value:&Macro)->usize{512+name.len()*2+value.replacement.capacity()+value.parameters.as_ref().map_or(0,|parameters|parameters.capacity()*std::mem::size_of::<String>()+parameters.iter().map(|name|name.capacity()).sum::<usize>())}
 impl MacroEnvironment {
     pub fn set(&mut self, name: String, value: Option<Macro>) {
         if let Some(old) = self.definitions.remove(&name) {
             xor_digest(&mut self.digest, old.hash);
+            self.bytes=self.bytes.saturating_sub(definition_bytes(&old.name,&old.value));
         }
         if let Some(value) = value {
+            self.bytes=self.bytes.saturating_add(definition_bytes(&name,&value));
             let hash = macro_hash(&name, &value);
             xor_digest(&mut self.digest, hash);
             self.definitions.insert(name.clone(), Arc::new(Definition { name, value, hash }));
         }
     }
+    pub fn resident_bytes(&self)->usize{self.bytes+128}
     pub fn digest(&self) -> [u8; 32] { self.digest }
     pub fn hash(&self, name: &str) -> Option<&[u8; 32]> {
         self.definitions.get(name).map(|value| &value.hash)

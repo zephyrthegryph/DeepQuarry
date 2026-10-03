@@ -54,11 +54,11 @@ impl Summary {
  }
 }
 pub(super) fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-binding-summary-selectors-v5-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
-pub(super) fn publish(records:&PackedRecords,results:&QueryResults,rows:&[(String,Summary)])->Result<(),String>{
+pub(super) fn publish(records:&PackedRecords,results:&QueryResults,rows:&[(String,Summary)],stage:&dm_store::ProducerStage)->Result<(),String>{
  let mut pending=Vec::new();let mut pending_bytes=0usize;
- fn flush(records:&PackedRecords,results:&QueryResults,pending:&mut Vec<QueryResultRecord>)->Result<(),String>{
+ fn flush(records:&PackedRecords,results:&QueryResults,pending:&mut Vec<QueryResultRecord>,stage:&dm_store::ProducerStage)->Result<(),String>{
   if pending.is_empty(){return Ok(());}
-  let descriptors=results.publish(pending,None).map_err(|e|e.to_string())?;
+  let descriptors=results.publish_owned(pending,stage,None).map_err(|e|e.to_string())?;
   if descriptors.len()!=pending.len(){return Err("owner summary result publication extent".into());}
   let mut selectors=Vec::new();let mut edges=BTreeMap::new();
   for descriptor in descriptors {
@@ -66,7 +66,7 @@ pub(super) fn publish(records:&PackedRecords,results:&QueryResults,rows:&[(Strin
    selectors.push((key.clone(),rmp_serde::to_vec_named(&descriptor).map_err(|e|e.to_string())?));
    edges.insert(records.locator_key(&key),vec![locator,Key::new(OwnerBindingQueries::namespace(),&key)]);
   }
-  match records.write_many_with_external_dependencies(&selectors,&edges,None).map_err(|e|e.to_string())?{
+  match records.write_many_owned(&selectors,&edges,stage,None).map_err(|e|e.to_string())?{
    dm_store::Commit::Applied=>{pending.clear();Ok(())},dm_store::Commit::Conflict=>Err("owner binding summary selector publication conflict".into())
   }
  }
@@ -74,10 +74,10 @@ pub(super) fn publish(records:&PackedRecords,results:&QueryResults,rows:&[(Strin
   let payload=rmp_serde::to_vec_named(row).map_err(|e|e.to_string())?;
   if payload.len()>1024*1024{return Err("owner binding summary payload limit".into());}
   let charge=payload.len()+key.len()+512;
-  if !pending.is_empty()&&(pending_bytes+charge>4*1024*1024||pending.len()>=256){flush(records,results,&mut pending)?;pending_bytes=0;}
+  if !pending.is_empty()&&(pending_bytes+charge>4*1024*1024||pending.len()>=256){flush(records,results,&mut pending,stage)?;pending_bytes=0;}
   pending_bytes+=charge;pending.push(QueryResultRecord{key:key.clone(),payload,dependencies:vec![Key::new(OwnerBindingQueries::namespace(),key)]});
  }
- flush(records,results,&mut pending)
+ flush(records,results,&mut pending,stage)
 }
 fn read_summaries(records:&PackedRecords,results:&QueryResults,keys:&[String])->Result<Vec<Option<Vec<u8>>>,String>{
  if keys.is_empty(){return Ok(Vec::new());}
@@ -106,12 +106,17 @@ impl OwnerBindingQueries{
   shared.member_types.clear();shared.member_globals.clear();shared.known_member_fields.clear();shared.member_procs.clear();shared.known_member_procs.clear();shared.member_proc_return_types.clear();shared.parent_types.clear();
   let mut headers=BTreeMap::new();let mut header_bytes=0usize;let mut alias_owners=Vec::new();
   let working_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut header_reservations=Vec::new();let mut derived=0usize;let mut reused=0usize;let mut memo_reused=0usize;let mut roots_restored=0usize;
+  let mut ownership=SummaryOwnership::new(store.clone())?;
   let mut iterator=inputs.into_iter();let mut projections=projection::Build::new(&mut self.projections);
   loop{
    let window:Vec<_>=iterator.by_ref().take(1024).collect();if window.is_empty(){break;}
    let keys:Vec<_>=window.iter().map(|(_,_,key)|key.clone()).collect();
+   let stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
+   // Acquire existing selector ownership before any addressed result read. This
+   // is one bounded transaction per window, never a per-owner reader pin.
+   let present=retain_selectors(&store,&packed,&keys,&stage)?;
    let mut known:Vec<Option<Vec<u8>>>=keys.iter().map(|_|None).collect();let mut memo=Vec::with_capacity(keys.len());let mut missing=Vec::new();let mut missing_ordinals=Vec::new();
-   for (ordinal,key) in keys.iter().enumerate(){let hit=self.summaries.get(key);if hit.is_none(){missing.push(key.to_string());missing_ordinals.push(ordinal);}memo.push(hit);}
+   for (ordinal,key) in keys.iter().enumerate(){let hit=present[ordinal].then(||self.summaries.get(key)).flatten();if hit.is_none(){missing.push(key.to_string());missing_ordinals.push(ordinal);}memo.push(hit);}
    let loaded=read_summaries(&packed,&results,&missing)?;
    for (ordinal,bytes) in missing_ordinals.into_iter().zip(loaded){known[ordinal]=bytes;}
    if known.len()!=window.len(){return Err("owner summary extent mismatch".into());}
@@ -147,11 +152,13 @@ impl OwnerBindingQueries{
    }
    }
    if !root_writes.is_empty(){publish_leaves(&store,&mut self.directory,&mut root_writes,&mut leaf_receipts)?;}
-   if !summary_writes.is_empty(){publish(&packed,&results,&summary_writes)?;}
+   if !summary_writes.is_empty(){publish(&packed,&results,&summary_writes,&stage)?;}
+   ownership.accept_window(&keys,&stage)?;
   }
   drop(projections);
-  let descriptor=self.publish_descriptor().map_err(|e|e.to_string())?.ok_or("owner binding descriptor unavailable")?;
+  let descriptor=self.publish_descriptor_with_summaries(Some(&ownership.pages)).map_err(|e|e.to_string())?.ok_or("owner binding descriptor unavailable")?;
   shared.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(self.current_resolver(&descriptor).map_err(|e|e.to_string())?);
+  ownership.stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;drop(ownership);
   shared.member_global_oracle=Some(self.oracle.build(&store,&descriptor,&headers,&self.directory,shared)?);
   let mut aliases=HashMap::new();let mut projections=projection::Build::new(&mut self.projections);
   // Only owners whose current Summary declares globals need allocation
@@ -164,4 +171,58 @@ impl OwnerBindingQueries{
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy producer: summaries_reused={reused} summary_handles_reused={memo_reused} summaries_derived={derived} legacy_roots_restored={roots_restored} eager_owner_payloads=0 summary_bytes={header_bytes} input_seconds={input_seconds:.3} total_seconds={:.3}",started.elapsed().as_secs_f64());}
   Ok(aliases)
  }
+}
+
+/// Physical ownership inventory only: summaries still come from the existing
+/// current owner-input queries. This is not another semantic result cache.
+struct SummaryOwnership{records:PackedRecords,selectors:PackedRecords,stage:dm_store::ProducerStage,pages:Vec<String>}
+impl SummaryOwnership{
+ fn new(store:Store)->Result<Self,String>{
+  Ok(Self{records:snapshot::records(store.clone()).map_err(|error|error.to_string())?,selectors:records(store.clone())?,stage:store.begin_producer_stage(None).map_err(|error|error.to_string())?,pages:Vec::new()})
+ }
+ fn accept_window(&mut self,keys:&[Arc<str>],local:&dm_store::ProducerStage)->Result<(),String>{
+  for group in keys.chunks(512){
+   let names=group.iter().map(|key|key.as_ref()).collect::<Vec<_>>();
+   let bytes=rmp_serde::to_vec_named(&names).map_err(|error|error.to_string())?;
+   let name=format!("summary-ownership:{:x}",Sha256::digest(&bytes));
+   let children=names.iter().map(|key|self.selectors.locator_key(key)).collect();
+   let edges=BTreeMap::from([(self.records.locator_key(&name),children)]);
+   match self.records.write_many_owned(&[(name.clone(),bytes)],&edges,&self.stage,None).map_err(|error|error.to_string())?{
+    dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("summary ownership-page publication conflict".into()),
+   }
+   self.pages.push(name);if self.pages.len()>196{return Err("summary ownership-page count exceeds100000 owners".into());}
+  }
+  // Parent stage now owns all selectors (and their addressed result/owner-row
+  // children). Only the producer-known complete packed members become eligible.
+  local.mark_complete_packed_members(None).map_err(|error|error.to_string())
+ }
+}
+fn retain_selectors(store:&Store,records:&PackedRecords,keys:&[Arc<str>],stage:&dm_store::ProducerStage)->Result<Vec<bool>,String>{
+ let locators=keys.iter().map(|key|records.locator_key(key)).collect::<Vec<_>>();
+ for _ in 0..3{
+  let observed=store.read_many_bounded(&locators,36,8*1024*1024,None).map_err(|error|error.to_string())?;
+  let present=observed.witnesses.iter().map(|root|root.value_digest.is_some()).collect::<Vec<_>>();
+  let roots=observed.witnesses.into_iter().filter(|root|root.value_digest.is_some()).collect::<Vec<_>>();
+  if roots.is_empty(){return Ok(present);}
+  if matches!(stage.retain_named(&roots,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){
+   // Authenticate the compact current-format selector before asserting its
+   // complete edge family. Its stage ownership protects addressed children
+   // while their exact physical witnesses join the same bounded stage.
+   let names=keys.iter().zip(&present).filter(|(_,exists)|**exists).map(|(key,_)|key.to_string()).collect::<Vec<_>>();
+   let values=records.read_many(&names,1024*1024,8*1024*1024,None).map_err(|error|error.to_string())?;
+   if values.len()!=names.len(){return Err("summary retained selector extent".into());}
+   let mut addressed=Vec::with_capacity(names.len());
+   for(name,value)in names.iter().zip(values){
+    let bytes=value.ok_or("summary retained selector disappeared")?;
+    let descriptor:QueryResultDescriptor=rmp_serde::from_slice(&bytes).map_err(|error|error.to_string())?;
+    if descriptor.key()!=name{return Err("summary retained selector query mismatch".into());}
+    addressed.push(descriptor.locator());
+   }
+   let children=store.read_many_bounded(&addressed,36,8*1024*1024,None).map_err(|error|error.to_string())?;
+   if children.witnesses.iter().any(|root|root.value_digest.is_none()){return Err("summary addressed result missing".into());}
+   if !matches!(stage.retain_named(&children.witnesses,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("summary addressed result ownership conflicted".into());}
+   return Ok(present);
+  }
+ }
+ Err("summary selector ownership acquisition conflicted".into())
 }

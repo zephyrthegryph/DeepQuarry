@@ -152,6 +152,7 @@ pub(crate) struct InvocationQueries {
     packed_metadata:Option<dm_store::PackedRecords>,
     source_results:Option<dm_store::QueryResults>,
     source_selectors:Option<dm_store::PackedRecords>,
+    source_publisher:Option<dm_store::ScopedRootPublisher>,
     pending_metadata:Vec<(String,Vec<u8>)>, pending:Vec<Change>, pending_bytes:usize,
     pub hits:usize,pub misses:usize,
     pub metadata_restored:usize,pub metadata_reused:usize,pub metadata_derived:usize,pub metadata_projected:usize,
@@ -162,12 +163,13 @@ impl InvocationQueries {
     const LIMIT:usize=16*1024*1024;
     const WRITE_BATCH:usize=8*1024*1024;
     fn namespace()->String {format!("invocation-templates-v1-{}",env!("DM_EMISSION_FINGERPRINT"))}
-    pub(crate) fn open(root:&Path)->Self {
+    pub(crate) fn open(root:&Path,scope:&str)->Self {
         let store=Store::open(root.join("declaration-fragments.redb")).ok();
         let packed_metadata=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-metadata-packed-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_results=store.clone().and_then(|store|dm_store::QueryResults::new(store,format!("invocation-source-results-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v2-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
-        Self {store,packed_metadata,source_results,source_selectors,..Default::default()}
+        let source_publisher=store.clone().and_then(|store|dm_store::ScopedRootPublisher::new(store,format!("invocation-source-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok());
+        Self {store,packed_metadata,source_results,source_selectors,source_publisher,..Default::default()}
     }
     pub(crate) fn reset_counters(&mut self){self.semantic_groups_reused=0;self.semantic_groups_derived=0;self.semantic_groups_rejected=0;self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
     pub(crate) fn clear(&mut self){if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.group_window.clear();self.group_window_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
@@ -176,7 +178,7 @@ impl InvocationQueries {
         self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.validity.clear();
         // Weak handles continue selecting templates retained by frozen plans.
     }
-    pub(crate) fn resident_bytes(&self)->usize {self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
+    pub(crate) fn resident_bytes(&self)->usize {self.source_publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
     pub(crate) fn flush(&mut self){
         if self.pending.is_empty()&&self.pending_metadata.is_empty(){return;}
         let started=std::time::Instant::now();
@@ -610,9 +612,9 @@ struct AuthoredPage {len:usize,key:String,facts:Vec<AuthoredRowFact>,descriptor:
 #[derive(Default)]
 struct AuthoredPageCache {rows:BTreeMap<usize,(Arc<SourceQueryPartition>,usize)>,bytes:usize}
 fn authored_descriptor_charge(descriptor:&dm_store::QueryResultDescriptor)->usize{std::mem::size_of::<dm_store::QueryResultDescriptor>()+rmp_serde::to_vec_named(descriptor).map_or(0,|bytes|bytes.len()*2)}
-struct AuthoredRows {len:usize,cache_limit:usize,index_charge:usize,requests:std::sync::atomic::AtomicU64,demand_reads:std::sync::atomic::AtomicU64,pages:BTreeMap<usize,AuthoredPage>,results:Option<dm_store::QueryResults>,cache:std::sync::Mutex<AuthoredPageCache>}
+struct AuthoredRows {len:usize,cache_limit:usize,index_charge:usize,pin:Option<dm_store::RootPin>,ownership:Option<SourceOwnership>,requests:std::sync::atomic::AtomicU64,demand_reads:std::sync::atomic::AtomicU64,pages:BTreeMap<usize,AuthoredPage>,results:Option<dm_store::QueryResults>,cache:std::sync::Mutex<AuthoredPageCache>}
 impl AuthoredRows {
- fn new(len:usize,results:Option<dm_store::QueryResults>)->Self{Self{len,cache_limit:24*1024*1024,index_charge:0,requests:Default::default(),demand_reads:Default::default(),pages:BTreeMap::new(),results,cache:Default::default()}}
+ fn new(len:usize,results:Option<dm_store::QueryResults>)->Self{Self{len,cache_limit:24*1024*1024,index_charge:0,pin:None,ownership:None,requests:Default::default(),demand_reads:Default::default(),pages:BTreeMap::new(),results,cache:Default::default()}}
  fn page(&self,ordinal:usize)->Result<(usize,&AuthoredPage),String>{let(start,page)=self.pages.range(..=ordinal).next_back().ok_or("authored query ordinal missing")?;if ordinal>=start+page.len{return Err("authored query ordinal gap".into());}Ok((*start,page))}
  fn insert(&mut self,start:usize,partition:Arc<SourceQueryPartition>,descriptor:Option<dm_store::QueryResultDescriptor>)->Result<(),String>{
   let len=partition.rows.len();if len==0||start.checked_add(len).is_none_or(|end|end>self.len){return Err("authored result page extent invalid".into());}
@@ -659,7 +661,7 @@ impl AuthoredRows {
   let row=cache.rows.get(&start).and_then(|(page,_)|page.rows.get(ordinal-start)).ok_or("authored query row unavailable")?;
   Ok(SourceQueryRow{header:Arc::clone(&row.header),requires_recipe:row.requires_recipe})
  }
- fn index_bytes(&self)->usize{self.index_charge}
+ fn index_bytes(&self)->usize{self.index_charge+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.ownership.as_ref().map_or(0,SourceOwnership::retained_bytes)}
  fn retained_bytes(&self)->usize{self.index_bytes()+self.cache.lock().map(|cache|cache.bytes).unwrap_or(0)}
 }
 pub(crate) struct AuthoredHeaders{rows:AuthoredRows,pub owners:BTreeMap<String,AuthoredOwnerPartition>}
@@ -718,6 +720,10 @@ impl InvocationQueries {
         // current typed output is transported through the same addressed reader,
         // never reconstructed by consumers when an optional memo is absent.
         self.complete_authored_rows(&mut rows,pending,source_debug,frontend,&shards)?;
+        if let Some(ownership)=rows.ownership.take(){
+            let publisher=self.source_publisher.as_mut().ok_or("source producer scope unavailable")?;
+            rows.pin=ownership.finish(publisher)?;
+        }
         let mut owners=BTreeMap::<String,AuthoredOwnerPartition>::new();
         for ordinal in 0..pending.len(){let fact=rows.fact(ordinal)?;
             if fact.owner!=pending[ordinal].owner_path||fact.verb!=pending[ordinal].verb{return Err("authored current context mismatch".into());}
@@ -753,16 +759,74 @@ struct SourceQueryRow { header:Arc<AuthoredInvocationHeader>,requires_recipe:boo
 struct SourceQueryPartition { key:String,rows:Vec<SourceQueryRow> }
 impl SourceQueryPartition {fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+32+self.key.capacity()+self.rows.capacity()*std::mem::size_of::<SourceQueryRow>()+self.rows.iter().map(|row|row.header.retained_bytes()).sum::<usize>()}}
 struct SourcePublication {start:usize,len:usize,key:String,input_name:String,input:Vec<u8>,payload:Vec<u8>}
+/// Physical lifetime directory. Semantic authority remains the current source
+/// query input and its authenticated compact roster, never this ownership index.
+struct SourceOwnership{store:Store,records:dm_store::PackedRecords,local:dm_store::ProducerStage,outer:dm_store::ProducerStage,names:Vec<String>,pages:Vec<String>}
+impl SourceOwnership{
+ fn new(store:Store,records:dm_store::PackedRecords)->Result<Self,String>{
+  Ok(Self{local:store.begin_producer_stage(None).map_err(|e|e.to_string())?,outer:store.begin_producer_stage(None).map_err(|e|e.to_string())?,store,records,names:Vec::new(),pages:Vec::new()})
+ }
+ fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.local.retained_bytes()+self.outer.retained_bytes()+(self.names.capacity()+self.pages.capacity())*std::mem::size_of::<String>()+self.names.iter().chain(&self.pages).map(String::capacity).sum::<usize>()}
+ fn retain(&self,key:&Key)->Result<bool,String>{
+  let batch=self.store.read_many_bounded(std::slice::from_ref(key),36,36,None).map_err(|e|e.to_string())?;
+  let witness=batch.witnesses.first().ok_or("source dependency witness missing")?;
+  if witness.value_digest.is_none(){return Ok(false);}
+  if self.local.retain_named(std::slice::from_ref(witness),None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source dependency ownership acquisition conflicted".into());}
+  Ok(true)
+ }
+ fn accept(&mut self,name:String)->Result<(),String>{self.names.push(name);if self.names.len()>=512{self.flush()?;}Ok(())}
+ fn flush(&mut self)->Result<(),String>{if self.names.is_empty(){return Ok(());}let names=std::mem::take(&mut self.names);self.handoff(&names)}
+ fn handoff(&mut self,names:&[String])->Result<(),String>{
+  for chunk in names.chunks(512){
+   if self.pages.len()>=4096{return Err("source ownership directory exceeds bounded pages".into());}
+   let bytes=rmp_serde::to_vec_named(chunk).map_err(|e|e.to_string())?;
+   let name=format!("ownership-page:{:x}",Sha256::digest(&bytes));
+   let edges=BTreeMap::from([(self.records.locator_key(&name),chunk.iter().map(|name|self.records.locator_key(name)).collect())]);
+   if self.records.write_many_owned(&[(name.clone(),bytes)],&edges,&self.outer,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source ownership-page publication conflicted".into());}
+   self.pages.push(name);
+  }
+  self.local.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+  self.local=self.store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+  Ok(())
+ }
+ fn finish(mut self,publisher:&mut dm_store::ScopedRootPublisher)->Result<Option<dm_store::RootPin>,String>{
+  self.flush()?;
+  if self.pages.is_empty(){publisher.clear(None).map_err(|e|e.to_string())?;return Ok(None);}
+  let mut level=std::mem::take(&mut self.pages);
+  loop{
+   let mut next=Vec::new();
+   for children in level.chunks(512){
+    let bytes=rmp_serde::to_vec_named(children).map_err(|e|e.to_string())?;
+    let name=format!("ownership-index:{:x}",Sha256::digest(&bytes));
+    let edges=BTreeMap::from([(self.records.locator_key(&name),children.iter().map(|child|self.records.locator_key(child)).collect())]);
+    if self.records.write_many_owned(&[(name.clone(),bytes)],&edges,&self.outer,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source ownership-index publication conflicted".into());}
+    next.push(name);
+   }
+   if next.len()==1{
+    let key=self.records.locator_key(&next[0]);let batch=self.store.read_many_bounded(&[key],36,36,None).map_err(|e|e.to_string())?;
+    let witness=batch.witnesses.first().ok_or("source index root witness missing")?;
+    let pin=publisher.publish(witness,None).map_err(|e|e.to_string())?;
+    self.outer.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE authored source ownership: immutable_root={} complete_members={} retained_bytes={} lazy_payloads_pinned=true",witness.key.name,self.outer.members().len(),self.retained_bytes());}
+    return Ok(Some(pin));
+   }
+   level=next;
+  }
+ }
+}
 fn publish_source_window(selectors:&dm_store::PackedRecords,results:&dm_store::QueryResults,pending:&mut Vec<SourcePublication>,output:&mut AuthoredRows)->Result<(),String>{
     if pending.is_empty(){return Ok(());}
+    let ownership=output.ownership.as_mut().ok_or("source publication ownership unavailable")?;
+    ownership.flush()?;
+    let stage=ownership.local.clone();
     // Transfer buffer ownership between phases; no duplicated source payload tree.
     let inputs:Vec<_>=pending.iter_mut().map(|row|(row.input_name.clone(),std::mem::take(&mut row.input))).collect();
-    match selectors.write_many(&inputs,None).map_err(|error|format!("source query input publication failed: {error}"))?{
+    match selectors.write_many_owned(&inputs,&BTreeMap::new(),&stage,None).map_err(|error|format!("source query input publication failed: {error}"))?{
         dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("source query input publication conflict; retry build".into())
     }
     drop(inputs);
     let records:Vec<_>=pending.iter_mut().map(|row|dm_store::QueryResultRecord{key:row.key.clone(),payload:std::mem::take(&mut row.payload),dependencies:vec![selectors.locator_key(&row.input_name)]}).collect();
-    let descriptors=results.publish(&records,None).map_err(|error|format!("source query result publication failed: {error}"))?;
+    let descriptors=results.publish_owned(&records,&stage,None).map_err(|error|format!("source query result publication failed: {error}"))?;
     drop(records);
     if descriptors.len()!=pending.len(){return Err("source query publication descriptor extent mismatch".into());}
     let mut rows=Vec::with_capacity(pending.len());let mut edges=BTreeMap::new();
@@ -774,9 +838,10 @@ fn publish_source_window(selectors:&dm_store::PackedRecords,results:&dm_store::Q
         let facts=output.pages.get(&row.start).ok_or("source publication roster missing")?.facts.clone();
         rows.push((selector,rmp_serde::to_vec_named(&SourceSelector{descriptor,facts}).map_err(|error|error.to_string())?));
     }
-    match selectors.write_many_with_external_dependencies(&rows,&edges,None).map_err(|error|format!("source query selector publication failed: {error}"))?{
+    match selectors.write_many_owned(&rows,&edges,&stage,None).map_err(|error|format!("source query selector publication failed: {error}"))?{
         dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("source query selector publication conflict; retry build".into())
     }
+    output.ownership.as_mut().ok_or("source publication ownership missing")?.handoff(&rows.iter().map(|(name,_)|name.clone()).collect::<Vec<_>>())?;
     pending.clear();output.trim(output.cache_limit)?;Ok(())
 }
 impl InvocationQueries {
@@ -793,6 +858,7 @@ impl InvocationQueries {
     }
     fn restore_source_partitions(&mut self,pending:&[PendingProc<'_>],fragments:Option<&[(usize,Arc<AstFile>)]>,frontend:Option<&OutlineSession>,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,shards:&HashMap<usize,usize>)->Result<AuthoredRows,String>{
         let mut output=AuthoredRows::new(pending.len(),self.source_results.clone());
+        if let(Some(store),Some(selectors))=(&self.store,&self.source_selectors){output.ownership=Some(SourceOwnership::new(store.clone(),selectors.clone())?);}
         let (Some(frontend),Some(fragments),Some(results),Some(selectors))=(frontend,fragments,self.source_results.clone(),self.source_selectors.clone())else{return Ok(output);};
         let sources:HashMap<_,_>=fragments.iter().map(|(offset,source)|(*offset,source)).collect();
         let mut restored=0usize;let mut derived=0usize;let mut oversized=0usize;let mut unlicensed=0usize;let mut split=0usize;
@@ -820,7 +886,8 @@ impl InvocationQueries {
             }
             let key=crate::content_hash::text(crate::content_hash::compact(b"authored-invocation-shard-v1",&(chunk,&contexts)).ok_or("source query input encoding")?);
             let selector=format!("selector:{key}");let input_name=format!("input:{key}");
-            let selected=selectors.read_many(&[selector.clone()],1024*1024,2*1024*1024,None).map_err(|error|format!("source query selector read failed: {error}"))?.pop().flatten();
+            let present=output.ownership.as_mut().ok_or("source restore ownership unavailable")?.retain(&selectors.locator_key(&selector))?;
+            let selected=if present{selectors.read_many(&[selector.clone()],1024*1024,2*1024*1024,None).map_err(|error|format!("source query selector read failed: {error}"))?.pop().flatten()}else{None};
             let locator=None;
             let partition=if let Some(bytes)=selected{
                 let receipt=selectors.read_many(&[input_name.clone()],1024*1024,2*1024*1024,None).map_err(|error|format!("source query input read failed: {error}"))?.pop().flatten().ok_or("located source query input missing")?;
@@ -828,6 +895,9 @@ impl InvocationQueries {
                 let selected:SourceSelector=rmp_serde::from_slice(&bytes).map_err(|error|format!("invalid source query roster: {error}"))?;
                 if selected.descriptor.key()!=key||selected.facts.len()!=current.len(){return Err("source query roster identity/extent mismatch".into());}
                 for(procedure,fact)in current.iter().zip(&selected.facts){if fact.owner!=procedure.owner_path||fact.verb!=procedure.verb{return Err("source query roster current context mismatch".into());}}
+                let ownership=output.ownership.as_mut().ok_or("source restore ownership missing")?;
+                if !ownership.retain(&selectors.locator_key(&input_name))?||!ownership.retain(&selected.descriptor.locator())?{return Err("source query dependency missing".into());}
+                ownership.accept(selector)?;
                 output.insert_addressed(start,key.clone(),selected)?;restored+=current.len();continue;
             }else{
                 let mut rows=Vec::with_capacity(current.len());let mut decoded_bytes=0usize;

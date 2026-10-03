@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `5792280ad6`. No Rust tests,
+claim. The last coherent workspace check passed at `f31f3a17ae`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -81,7 +81,8 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
 * Selective macro licenses now compose direct parent observations and current
   child observations through recorded preceding writes. Unsupported/overbudget
   observations retain the conservative full-scope fallback.
-* Stable structural block addressing must replace positional chunk boundaries.
+* Stable structural block addressing is wired; the remaining transition tree
+  migration must avoid demanding every green block from the root coordinator.
 * Automatic bounded eligible-node inventory collection is wired into cache
   maintenance. Legacy roots without complete ownership remain protected;
   crash-leaked reader/stage roots are deliberately not reclaimed by timeouts.
@@ -92,12 +93,31 @@ observable ordered work. A claim of fully minimal recomputation requires later
 measurement and independent fresh-build comparisons; compilation alone cannot
 establish it.
 
-## Next migration checkpoint (source saved; not yet checked)
+## Current migration checkpoint
 
 * The common query store supports publication under a transactional producer
   stage. Persisted preprocessing readset nodes use it across topological batches.
 * Child recipe pages hand off readset ownership only after Applied publication;
   exact node witnesses then authorize retirement. Readset readers pin the root
   before bounded descendant hydration. Pending lease metadata is bounded.
-* Stable ordered block consumers and owner payload eligibility remain in active
-  integration. These changes have not been benchmarked or runtime validated.
+* Ordered preprocessing and top-level syntax source partitions use content
+  anchors. Current source positions remain sidecars; explicit __LINE__ observation
+  guards shifted replay, and only owner-file provenance is relocated.
+* Authored header selectors carry compact producer row facts. Restoring their
+  owner/declaration roster does not load full header payloads; actual header
+  demands validate the payload against those facts. Combined retained stage
+  budget remains32MiB; metadata and payload share it.
+* Finite owner payload leaves receive eligibility only from actual successful
+  serialization or authenticated canonical restoration, after their owner page
+  owns them. Legacy unproved roots remain protected.
+
+## Active next slices
+
+* Ordered preprocessing transition trees must skip green subtrees through actual
+  replay, with composed license/effect nodes instead of copied transitive vectors.
+* Skeleton result transport must resynchronize groups after structural insertion.
+* Summary selectors/results must transfer ownership into current scoped snapshot
+  roots so historical eligible owner rows can be retired.
+
+No tests, native executable rebuild or iteration benchmarks have run for this
+checkpoint. These are compiled interfaces, not measured speedup or parity proof.

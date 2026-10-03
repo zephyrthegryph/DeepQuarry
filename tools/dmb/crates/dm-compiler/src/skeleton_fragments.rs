@@ -58,26 +58,48 @@ fn put<T:Serialize + ?Sized>(writes:&mut Writes,value:&T)->Option<Vec<String>> {
     let mut writer=FragmentWriter {writes,current:Vec::with_capacity(CHUNK),keys:Vec::new(),total:0};
     rmp_serde::encode::write_named(&mut writer,value).ok()?; writer.flush_fragment().ok()?; Some(writer.keys)
 }
-fn put_rows<T:Serialize>(writes:&mut Writes,rows:&[T])->Option<Vec<Vec<String>>> {
-    rows.chunks(1024).map(|rows|put(writes,rows)).collect()
+const MIN_GROUP_ROWS:usize=64;
+const MAX_GROUP_ROWS:usize=1024;
+/// Structural anchors choose transport boundaries only. Exact serialized row
+/// payloads and current physical binding proofs still govern all cache reuse.
+fn structural_groups<T>(rows:&[T],mut anchor:impl FnMut(&T)->Option<[u8;32]>)->Option<Vec<&[T]>>{
+ if rows.len()>MAX_ITEMS{return None;}
+ let mut result=Vec::new();let mut first=0;
+ for(ordinal,row)in rows.iter().enumerate(){
+  let count=ordinal+1-first;
+  if count<MIN_GROUP_ROWS{continue;}
+  let identity=anchor(row)?;
+  let fingerprint=u64::from_le_bytes(identity[..8].try_into().ok()?);
+  if fingerprint&255==0||count==MAX_GROUP_ROWS{result.push(&rows[first..ordinal+1]);first=ordinal+1;}
+ }
+ if first<rows.len(){result.push(&rows[first..]);}
+ Some(result)
+}
+fn put_rows<T:Serialize>(writes:&mut Writes,rows:&[T],anchor:impl FnMut(&T)->Option<[u8;32]>)->Option<Vec<Vec<String>>> {
+ structural_groups(rows,anchor)?.into_iter().map(|rows|put(writes,rows)).collect()
 }
 /// A row-group identity uses already-derived semantic invocation identities
 /// plus the current physical static slots and metadata. Stable groups compose
 /// their disk fragments directly without serializing their decoded plans again.
 fn put_invocations(writes:&mut Writes,rows:&[InvocationPlan])->Option<Vec<Vec<String>>> {
-    const GROUPS:&str="declaration-invocation-groups-v2";
-    let groups:Vec<_>=rows.chunks(1024).collect();
+    const GROUPS:&str="declaration-invocation-groups-v3";
+    let groups=structural_groups(rows,|row|crate::content_hash::compact(b"snapshot-invocation-anchor-v1",&row.path))?;
     let keys:Vec<_>=groups.iter().map(|rows| {
         let mut hash=Sha256::new();hash.update(env!("DM_EMISSION_FINGERPRINT"));
         for row in *rows {
             hash.update((row.path.len() as u64).to_le_bytes());hash.update(row.path.as_bytes());hash.update(row.frame_digest.as_bytes());
-            hash.update(serde_json::to_vec(&row.metadata).unwrap_or_default());
+            hash.update(serde_json::to_vec(&row.metadata).ok()?);
+            // Current authored projection includes body/source query provenance
+            // not necessarily present in the lowering frame digest. Preserve it
+            // in this physical result key rather than replaying an old sidecar.
+            hash.update(serde_json::to_vec(&row.authored_header).ok()?);
+            hash.update(row.declaration_identity.as_bytes());hash.update(row.inherited_identity.as_bytes());
             hash.update((row.static_ids.len() as u64).to_le_bytes());
             let ordered:BTreeMap<_,_>=row.static_ids.iter().collect();
             for (name,id) in ordered {hash.update((name.len() as u64).to_le_bytes());hash.update(name.as_bytes());hash.update(id.to_le_bytes());}
         }
-        Key::new(GROUPS,format!("{:x}",hash.finalize()))
-    }).collect();
+        Some(Key::new(GROUPS,format!("{:x}",hash.finalize())))
+    }).collect::<Option<Vec<_>>>()?;
     let mut known=BTreeMap::new();
     for batch in keys.chunks(128) {
         if let Ok(read)=writes.store.read_many_bounded(batch,256*1024,8*1024*1024,None) {
@@ -141,7 +163,7 @@ fn get_from<T:serde::de::DeserializeOwned>(store:&Store,keys:&[String],records:O
     rmp_serde::from_read(std::io::BufReader::with_capacity(64*1024,reader)).ok()
 }
 fn get_rows<T:serde::de::DeserializeOwned>(store:&Store,groups:&[Vec<String>])->Option<Vec<T>> {
-    if groups.len()>MAX_ITEMS/1024+1 {return None;}
+    if groups.len()>MAX_ITEMS/MIN_GROUP_ROWS+1 {return None;}
     let mut result=Vec::new();
     for groups in groups.chunks(64) {
         let keys:Vec<_>=groups.iter().flatten().cloned().collect();
@@ -161,6 +183,14 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0};
     let directory=match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}};
     let metadata=&value.metadata;
+    // One bounded borrowed physical-to-symbolic projection. Dense class IDs
+    // stay in the payload; only symbolic owner/name keys choose boundaries.
+    if metadata.class_paths.len()>100000{return None;}
+    let mut owners=HashMap::<u32,&str>::with_capacity(metadata.class_paths.len());
+    for(path,id)in &metadata.class_paths{owners.entry(*id).and_modify(|old|{if path.as_str()<*old{*old=path.as_str();}}).or_insert(path.as_str());}
+    let owner_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
+    let _owner_reservation=owner_account.reserve(owners.capacity()*(std::mem::size_of::<(u32,&str)>()+16)+64);
+
     if let Some(source)=&metadata.shared.lazy_owners.resolver{
         // A skipped resolver must never be serialized as an empty eager model.
         if binding_descriptor.as_deref()!=Some(source.identity()){return None;}
@@ -169,8 +199,8 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     let manifest=Manifest {
         image:put(&mut writes,&value.image.snapshot().ok()?.export_snapshot().ok()?)?, strings:put(&mut writes,&metadata.strings)?,
         proc_paths:put(&mut writes,&metadata.proc_paths)?, class_paths:put(&mut writes,&metadata.class_paths)?,
-        pending:put_rows(&mut writes,&metadata.pending)?, dynamic:put_rows(&mut writes,&metadata.dynamic)?,
-        initializers:put_rows(&mut writes,&metadata.initializers)?,modified_initializers:put_rows(&mut writes,&metadata.modified_initializers)?,
+        pending:put_rows(&mut writes,&metadata.pending,|row|crate::content_hash::compact(b"snapshot-pending-anchor-v1",&(&row.owner_path,row.verb)))?, dynamic:put_rows(&mut writes,&metadata.dynamic,|row|crate::content_hash::compact(b"snapshot-dynamic-anchor-v1",&(row.owner.and_then(|id|owners.get(&id).copied()),&row.name)))?,
+        initializers:put_rows(&mut writes,&metadata.initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,modified_initializers:put_rows(&mut writes,&metadata.modified_initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,
         initializer_globals:put(&mut writes,&metadata.initializer_globals)?,global_proc_ids:put(&mut writes,&metadata.global_proc_ids)?,
         shared:if let Some(overlay)=&shared_overlay{put(&mut writes,overlay)?}else{put(&mut writes,&metadata.shared)?},owner_bindings:binding_descriptor.clone(),invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
     };

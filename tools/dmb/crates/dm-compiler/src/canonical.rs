@@ -1209,7 +1209,7 @@ impl CanonicalSession {
                 env!("DM_EMISSION_FINGERPRINT"),
             ));
         self.invocation_fragments = InvocationFragments::open(&root);
-        self.invocation_queries = InvocationQueries::open(&root);
+        self.invocation_queries = InvocationQueries::open(&root,&project_identity);
         self.physical_rows=crate::physical_rows::PhysicalRowsDirectory::open(&root,&project_identity);
         self.initializer_sources=initializer_pipeline::InitializerSources::open(&root);
         self.constant_closures=super::constant_closures::ConstantClosures::open(&root);

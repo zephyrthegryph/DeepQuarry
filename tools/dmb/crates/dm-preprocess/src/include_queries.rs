@@ -10,7 +10,7 @@ static FRONTIERS:AtomicU64=AtomicU64::new(1);
 pub struct SourceFrontier { id:u64 }
 
 #[salsa::input]
-struct SourceLeaf {digest:Option<[u8;32]>}
+struct SourceLeaf {#[returns(ref)] path:PathBuf,digest:Option<[u8;32]>}
 #[salsa::input]
 struct IncludeInput {#[returns(ref)] reads:Vec<(SourceLeaf,[u8;32])>}
 #[salsa::input]
@@ -19,6 +19,8 @@ struct TreeInput {#[returns(ref)] reads:Vec<(SourceLeaf,[u8;32])>,#[returns(ref)
 struct ResultInput {reads:TreeInput,effect:[u8;32],expected_macro:[u8;32],current_macro:[u8;32]}
 #[salsa::input]
 struct ProgramInput {#[returns(ref)] source:Arc<str>}
+#[salsa::input]
+struct LicenseScope {#[returns(ref)] path:PathBuf}
 #[salsa::tracked]
 fn ordered_program(db:&dyn IncludeDb,input:ProgramInput)->Arc<LogicalProgram>{
  Arc::new(LogicalProgram::new(logical_lines(&strip_source_comments(input.source(db)))))
@@ -38,10 +40,19 @@ fn current(db:&dyn IncludeDb,input:IncludeInput)->bool{input.reads(db).iter().al
 fn current_tree(db:&dyn IncludeDb,input:TreeInput)->bool{*input.acyclic(db)&&input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))&&input.children(db).iter().all(|child|*current_tree(db,*child))&&input.results(db).iter().all(|(result,expected)|*current_result(db,*result)==Some(*expected))}
 #[salsa::tracked]
 fn current_result(db:&dyn IncludeDb,input:ResultInput)->Option<[u8;32]>{(*input.expected_macro(db)==*input.current_macro(db)&&*current_tree(db,*input.reads(db))).then_some(*input.effect(db))}
+/// Current license identity is separate from semantic effects. A child may
+/// converge in emitted bytes while adding a newly observed macro dependency.
+#[salsa::tracked]
+fn tree_license(db:&dyn IncludeDb,input:TreeInput,scope:LicenseScope)->[u8;32]{
+ let mut hash=Sha256::new();hash.update(b"ordered-current-read-license-v1");
+ for(leaf,expected)in input.reads(db){hash.update([0]);let path=leaf.path(db);let relative=path.strip_prefix(scope.path(db));hash.update([u8::from(relative.is_err())]);let name=relative.unwrap_or(path).to_string_lossy().replace('\\',"/");hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());hash.update(expected);}
+ for child in input.children(db){hash.update([1]);hash.update(*tree_license(db,*child,scope));}
+ for(result,effect)in input.results(db){hash.update([2]);hash.update(effect);hash.update(*result.expected_macro(db));hash.update(*tree_license(db,*result.reads(db),scope));}hash.finalize().into()
+}
 #[derive(Default)]
 pub(super) struct IncludeQueries {
  db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,trees:BTreeMap<[u8;32],TreeInput>,results:BTreeMap<[u8;32],ResultInput>,programs:ProgramQueries,
- bytes:usize,frontier:Option<u64>,armed:bool,active:bool,pub hits:usize,pub validations:usize,pub invalidated:usize,
+ licence_scope:Option<(PathBuf,LicenseScope)>,bytes:usize,frontier:Option<u64>,armed:bool,active:bool,pub hits:usize,pub validations:usize,pub invalidated:usize,
 }
 struct Node {input:IncludeInput,dependencies:BTreeSet<PathBuf>}
 /// Decoded parser residency is disposable and independent of the source/readset
@@ -55,7 +66,7 @@ impl ProgramQueries {
   // Source input, stripped logical text and one row per physical line. Admission
   // occurs outside the pure tracked parser; budget pressure never becomes truth.
   let lines=source.bytes().filter(|byte|*byte==b'\n').count().saturating_add(1);
-  let charge=source.len().saturating_mul(3).saturating_add(lines.saturating_mul(192)).saturating_add(512);
+  let charge=source.len().saturating_mul(3).saturating_add(lines.saturating_mul(288)).saturating_add(512);
   const PROGRAM_LIMIT:usize=32*1024*1024;
   if charge>PROGRAM_LIMIT{return Arc::new(LogicalProgram::new(logical_lines(&strip_source_comments(source))));}
   if self.bytes.saturating_add(charge)>PROGRAM_LIMIT{*self=Self::default();}
@@ -65,6 +76,11 @@ impl ProgramQueries {
  }
 }
 impl IncludeQueries {
+ pub fn license_identity(&mut self,node:&Arc<dependency_reads::ReadNode>,project:&Path)->Option<[u8;32]>{
+  if !self.active{return None;}let scope=if let Some((path,scope))=&self.licence_scope{if path!=project{return None;}*scope}else{
+   let charge=project.as_os_str().len().saturating_mul(4)+256;if charge>16*1024||self.bytes.saturating_add(charge)>LIMIT{return None;}self.bytes+=charge;let scope=LicenseScope::new(&self.db,project.to_path_buf());self.licence_scope=Some((project.to_path_buf(),scope));scope
+  };let input=self.tree_input(node,0)?;Some(*tree_license(&self.db,input,scope))
+ }
  pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<LogicalProgram>{self.programs.program(source,digest)}
  pub fn clear_programs(&mut self){self.programs=Default::default();}
  fn current_composed(&mut self,node:&Arc<dependency_reads::ReadNode>)->Option<bool>{
@@ -103,25 +119,25 @@ impl IncludeQueries {
   if !self.active{return None;}let input=self.result_input(result,0)?;if *input.current_macro(&self.db)!=current{input.set_current_macro(&mut self.db).to(current);}Some(*current_result(&self.db,input)==Some(result.effect))
  }
  pub fn advance(&mut self,sources:BTreeMap<PathBuf,[u8;32]>)->Option<SourceFrontier>{
-  let new_bytes:usize=sources.keys().filter(|path|!self.sources.contains_key(*path)).map(|path|path.as_os_str().len()*2+192).sum();
+  let new_bytes:usize=sources.keys().filter(|path|!self.sources.contains_key(*path)).map(|path|path.as_os_str().len()*4+256).sum();
   if self.bytes.saturating_add(new_bytes)>LIMIT{self.armed=false;self.active=false;self.frontier=None;return None;}
   for(path,input)in &self.sources{let value=sources.get(path).copied();if *input.digest(&self.db)!=value{input.set_digest(&mut self.db).to(value);self.invalidated+=1;}}
-  for(path,digest)in sources{if !self.sources.contains_key(&path){let leaf=SourceLeaf::new(&self.db,Some(digest));self.sources.insert(path,leaf);}}
+  for(path,digest)in sources{if !self.sources.contains_key(&path){let leaf=SourceLeaf::new(&self.db,path.clone(),Some(digest));self.sources.insert(path,leaf);}}
   self.bytes+=new_bytes;self.armed=true;Some(self.issue_frontier())
  }
  fn issue_frontier(&mut self)->SourceFrontier{let id=FRONTIERS.fetch_add(1,Ordering::Relaxed);self.frontier=Some(id);SourceFrontier{id}}
  pub fn delta(&mut self,prior:SourceFrontier,changes:Vec<(PathBuf,Option<[u8;32]>)>)->Option<SourceFrontier>{
   if self.frontier!=Some(prior.id){return None;}
-  let charge:usize=changes.iter().filter(|(path,_)|!self.sources.contains_key(path)).map(|(path,_)|path.as_os_str().len()*2+192).sum();
+  let charge:usize=changes.iter().filter(|(path,_)|!self.sources.contains_key(path)).map(|(path,_)|path.as_os_str().len()*4+256).sum();
   if self.bytes.saturating_add(charge)>LIMIT{self.armed=false;self.active=false;self.frontier=None;return None;}
-  for(path,value)in changes{if let Some(input)=self.sources.get(&path){if *input.digest(&self.db)!=value{input.set_digest(&mut self.db).to(value);self.invalidated+=1;}}else{let input=SourceLeaf::new(&self.db,value);self.sources.insert(path,input);}}
+  for(path,value)in changes{if let Some(input)=self.sources.get(&path){if *input.digest(&self.db)!=value{input.set_digest(&mut self.db).to(value);self.invalidated+=1;}}else{let input=SourceLeaf::new(&self.db,path.clone(),value);self.sources.insert(path,input);}}
   self.bytes+=charge;self.armed=true;Some(self.issue_frontier())
  }
  pub fn observe(&mut self,path:PathBuf,digest:[u8;32]){
   if !self.active{return;}
   if let Some(input)=self.sources.get(&path){if *input.digest(&self.db)!=Some(digest){input.set_digest(&mut self.db).to(Some(digest));self.invalidated+=1;}return;}
-  let charge=path.as_os_str().len()*2+192;if self.bytes.saturating_add(charge)>LIMIT{self.active=false;self.frontier=None;return;}
-  self.bytes+=charge;let input=SourceLeaf::new(&self.db,Some(digest));self.sources.insert(path,input);
+  let charge=path.as_os_str().len()*4+256;if self.bytes.saturating_add(charge)>LIMIT{self.active=false;self.frontier=None;return;}
+  self.bytes+=charge;let input=SourceLeaf::new(&self.db,path.clone(),Some(digest));self.sources.insert(path,input);
  }
  pub fn accept(&mut self,prior:SourceFrontier,contains:impl Fn(&Path)->bool)->Option<SourceFrontier>{
   if self.frontier!=Some(prior.id){return None;}

@@ -39,11 +39,12 @@ pub(super) struct OrderedBlocks {
     entries: BTreeMap<[u8;32], Vec<Arc<BlockResult>>>, bytes:usize,
     dirty:BTreeSet<[u8;32]>,
     attempted:BTreeSet<[u8;32]>,
+    completed:Option<Arc<BlockResult>>,
     pub hits:usize,pub misses:usize,pub selective_hits:usize,pub full_hits:usize,
 }
 impl OrderedBlocks {
     pub fn bytes(&self)->usize {self.bytes+(self.dirty.len()+self.attempted.len())*96}
-    pub fn clear(&mut self){self.entries.clear();self.dirty.clear();self.attempted.clear();self.bytes=0;}
+    pub fn clear(&mut self){self.entries.clear();self.dirty.clear();self.attempted.clear();self.bytes=0;self.completed=None;}
     pub fn start(&mut self){self.attempted.clear();}
     pub fn pending(&self)->bool{!self.dirty.is_empty()}
     pub fn publish_pending(&mut self,store:&dm_store::Store)->Result<(),String>{
@@ -52,6 +53,8 @@ impl OrderedBlocks {
             self.dirty.remove(&key);
         }Ok(())
     }
+    pub fn reset_completed(&mut self){self.completed=None;}
+    pub fn take_completed(&mut self)->Option<Arc<BlockResult>>{self.completed.take()}
     pub fn candidates(&self,key:&[u8;32])->Vec<Arc<BlockResult>>{self.entries.get(key).cloned().unwrap_or_default()}
     pub fn insert(&mut self,key:[u8;32],mut result:BlockResult){
         // Charge entire shared backing allocations, never just logical slices.
@@ -66,7 +69,7 @@ impl OrderedBlocks {
         while self.bytes.saturating_add(result.charge)>LIMIT || self.entries.len()>=1024 {
             let Some((removed,old))=self.entries.pop_first() else {break;};self.dirty.remove(&removed);self.bytes-=old.iter().map(|entry|entry.charge).sum::<usize>();
         }
-        self.bytes+=result.charge;let entries=self.entries.entry(key).or_default();entries.push(Arc::new(result));
+        self.bytes+=result.charge;let entries=self.entries.entry(key).or_default();let result=Arc::new(result);self.completed=Some(Arc::clone(&result));entries.push(result);
         if entries.len()>2{self.bytes-=entries.remove(0).charge;}
         self.dirty.insert(key);
     }
@@ -88,6 +91,9 @@ pub(super) fn key<P:SourceProvider>(context:&Context<'_,P>,path:&Path,source:[u8
     hash.finalize().into()
 }
 
+pub(super) fn valid_shift(entry:&CachedUnit,path:&Path,project:&Path,shift:isize)->bool{
+ !entry.origins.runs.iter().any(|run|run.path.is_none()&&(run.source.checked_add_signed(shift).is_none_or(|line|line==0)||run.source.checked_add(run.stride.saturating_mul(run.count.saturating_sub(1))).and_then(|last|last.checked_add_signed(shift)).is_none_or(|line|line==0)))&&!entry.manifest_lines.iter().any(|(_,relative,line)|project.join(relative)==path&&line.checked_add_signed(shift).is_none_or(|line|line==0))
+}
 impl<P:SourceProvider> Context<'_,P>{
     pub(super) fn replay_block(&mut self,key:[u8;32],path:&Path,conditionals:&mut Vec<Conditional>,line:&mut usize)->bool{
         if let Some(cache)=self.cache.as_deref_mut(){
@@ -134,8 +140,9 @@ impl<P:SourceProvider> Context<'_,P>{
             cache.ordered_blocks.insert(key,resident.clone());if !was_dirty{cache.ordered_blocks.dirty.remove(&key);}Arc::new(resident)
         };
         let Some(source_shift)=isize::try_from(*line).ok().and_then(|current|isize::try_from(result.physical_start).ok().and_then(|prior|current.checked_sub(prior)))else{return false;};
-        if result.receipt.origins.iter().any(|origin|origin.2.is_none()&&origin.1.checked_add_signed(source_shift).is_none())||result.receipt.manifest_lines.iter().any(|(_,relative,line)|self.project_dir.join(relative)==path&&line.checked_add_signed(source_shift).is_none()){return false;}
+        if !valid_shift(&result.receipt,path,&self.project_dir,source_shift){return false;}
         self.replay_receipt_shifted(&result.receipt,path,Some(&result.pieces),source_shift);
+        if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.completed=Some(Arc::clone(&result));}
         *conditionals=result.conditionals.clone();*line+=result.source_lines;true
     }
     pub(super) fn publish_block(&mut self,key:[u8;32],path:&Path,source:[u8;32],source_len:usize,checkpoint:Checkpoint,conditionals:&[Conditional],source_lines:usize,incoming:&MacroEnvironment,names:Option<Vec<String>>,direct:Option<Vec<String>>,physical_start:usize,line_sensitive:bool){
