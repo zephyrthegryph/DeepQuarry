@@ -448,16 +448,18 @@ pub(super) fn composition_report(before:[usize;18])->String{let now=composition_
 /// live image: footer/owner-prefix writes keep sequential replay authority.
 pub(super) fn replay_independent_group(items:&[&Item],image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<usize,String>{
  use byond_dmb::dmb::ClassReferenceTable as Table;
- use dm_output::{range_relocation::{RangeOperand,TableKind},wire_image::PhysicalRange};
+ use dm_output::{range_relocation::{RangeOperand,TableKind},wire_image::{PhysicalRange,VirtualRangeView}};
  if items.len()<2||items.len()>64{return Ok(0);}COMPOSED_ATTEMPTS.fetch_add(1,Ordering::Relaxed);
- let Some(mut cursor)=image.physical_range_cursor()else{return Ok(0);};
+ let Some(builder)=image.wire_builder_mut()else{composition_reject(9);return Ok(0);};
+ let mut view=match VirtualRangeView::new(builder){Ok(view)=>view,Err(_)=>{composition_reject(15);return Ok(0)}};
  let mut ranges=Vec::with_capacity(items.len());let mut rows=Vec::with_capacity(items.len());let mut outputs=Vec::with_capacity(items.len());
  let mut overlay=HashMap::<Arc<[u8]>,u32>::new();let mut static_outputs=Vec::new();let mut charge=0usize;
  'owners: for item in items {
+  let cursor=view.cursor();
   let Some(&class)=classes.get(item.header.trim())else{composition_reject(0);break 'owners;};
   let _scope=activate(item);let Some(mut input)=begin_header(item,class,image,metadata)?else{composition_reject(1);break 'owners;};
   let Ok((output,variables))=authorize_output(&input,class,image)else{composition_reject(2);break 'owners;};
-  if !output.physical.is_allocation_only(){composition_reject(3);break 'owners;}let Some(relocation)=&output.relocation else{composition_reject(4);break 'owners;};
+  if !output.physical.supports_virtual_declarations(){composition_reject(3);break 'owners;}let Some(relocation)=&output.relocation else{composition_reject(4);break 'owners;};
   // Virtual allocations are dense and ordered; semantic input facts still
   // come exclusively from the current preprepared inheritance frontier.
   input.base=dm_output::object_directory::AllocationCounts{strings:match u32::try_from(cursor.strings){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},variables:match u32::try_from(cursor.variables){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},lists:match u32::try_from(cursor.lists){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},procedures:match u32::try_from(cursor.procs){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},references:match u32::try_from(cursor.references){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},instances:match u32::try_from(cursor.instances){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}}};
@@ -466,8 +468,8 @@ pub(super) fn replay_independent_group(items:&[&Item],image:&mut impl dm_output:
   for(bytes,id)in &plan.by_bytes{if !strings.0.contains_key(bytes.as_ref())&&!overlay.contains_key(bytes.as_ref()){charge=charge.saturating_add(bytes.len()+96);overlay.insert(Arc::clone(bytes),*id);}}
   if charge>8*1024*1024{composition_reject(8);break 'owners;}
   let assignments=plan.assignments;let Some(builder)=image.wire_builder_mut()else{composition_reject(9);break 'owners;};
-  let projected=match relocation.project_at(&output.physical,builder,cursor,plan.additions,|operand|{
-   match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Variable,key}=>variables.get(key).copied(),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).copied(),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"virtual owner operand unavailable"))
+  let projected=match relocation.project_with_view(&output.physical,builder,&view,plan.additions,|operand|{
+   match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Variable,key}=>variables.get(key).copied(),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).copied(),RangeOperand::External{table:TableKind::List,key} if key=="footer"=>Some(view.footer_id()),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"virtual owner operand unavailable"))
   }){Ok(projected)=>projected.into_range(),Err(_)=>{composition_reject(10);break 'owners}};
   charge=charge.saturating_add(projected.own_resident_bytes()+std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity());
   if charge>8*1024*1024{composition_reject(8);break 'owners;}
@@ -476,11 +478,11 @@ pub(super) fn replay_independent_group(items:&[&Item],image:&mut impl dm_output:
   let mut child_statics=Vec::new();for(name,ordinal,dynamic)in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=projected.start().variables&&(*id as usize)<projected.end().variables)else{composition_reject(12);break 'owners;};charge=charge.saturating_add(name.len()+64);child_statics.push((name.clone(),id,*dynamic,class));}
   if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut dynamics=Vec::with_capacity(output.dynamic.len());charge=charge.saturating_add(output.dynamic.len()*std::mem::size_of::<crate::bootstrap::PendingDynamic>());
   for assignment in &output.dynamic{charge=charge.saturating_add(assignment.name.len()+assignment.expression.len());if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}dynamics.push(assignment);}
-  static_outputs.extend(child_statics);
-  cursor=projected.end();ranges.push(projected);rows.push((class,row));outputs.push((class,dynamics));
+  if view.advance(&projected).is_err(){composition_reject(10);break 'owners;}
+  static_outputs.extend(child_statics);ranges.push(projected);rows.push((class,row));outputs.push((class,dynamics));
  }
  let admitted=outputs.len();if admitted<2{composition_reject(17);return Ok(0);}
- let joined=match PhysicalRange::compose_allocation_only(ranges){Ok(joined)=>joined,Err(_)=>{composition_reject(13);return Ok(0)}};
+ let joined=match PhysicalRange::compose_ordered_effects(ranges){Ok(joined)=>joined,Err(_)=>{composition_reject(13);return Ok(0)}};
  if strings.validate_range_strings(&joined).is_err(){composition_reject(14);return Ok(0);}
  let Some(builder)=image.wire_builder_mut()else{return Ok(0);};
  let prepared=match dm_output::class_effects::PreparedClassGroup::prepare(builder,joined,rows){Ok(prepared)=>prepared,Err(_)=>{composition_reject(15);return Ok(0)}};

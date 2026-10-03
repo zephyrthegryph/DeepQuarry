@@ -699,6 +699,22 @@ pub struct PreparedPhysicalRange {
  entry_identities:HashMap<u32,ListReferenceIdentity>,
  store:Arc<CodeObjectStore>,
 }
+/// Bounded current allocation/owner view for ordered independently licensed
+/// declaration leaves. The live image remains immutable until joined append.
+pub struct VirtualRangeView {entry:PhysicalRangeCursor,cursor:PhysicalRangeCursor,footer:u32,footer_len:usize,entry_footer_len:usize,store:Arc<CodeObjectStore>}
+impl VirtualRangeView {
+ pub fn new(image:&WireImageBuilder)->io::Result<Self>{let footer=image.metadata.variable_footer;let footer_len=if footer==0xffff{0}else{image.lists.word_count(footer as usize)?};Ok(Self{entry:image.range_cursor(),cursor:image.range_cursor(),footer,footer_len,entry_footer_len:footer_len,store:image.lists.store.clone().ok_or_else(||invalid("virtual view store missing"))?})}
+ pub fn cursor(&self)->PhysicalRangeCursor{self.cursor}
+ pub fn footer_id(&self)->u32{self.footer}
+ pub(crate) fn footer_len(&self)->usize{self.footer_len}
+ pub(crate) fn matches(&self,image:&WireImageBuilder)->bool{self.entry==image.range_cursor()&&image.metadata.variable_footer==self.footer&&(self.footer==0xffff||image.lists.word_count(self.footer as usize).is_ok_and(|len|len==self.entry_footer_len))&&image.lists.store.as_ref().is_some_and(|store|Arc::ptr_eq(store,&self.store))}
+ pub fn advance(&mut self,range:&PhysicalRange)->io::Result<()>{
+  if range.start!=self.cursor||!range.supports_virtual_declarations(){return Err(invalid("virtual effect frontier/family mismatch"));}
+  let mut footer=self.footer;let mut length=self.footer_len;
+  for event in &range.attachments{if matches!(event.target,OwnerTarget::VariableFooter){if footer==0xffff||event.after!=footer||event.before!=footer||event.before_len!=length{return Err(invalid("virtual footer witness mismatch"));}footer=event.after;length=length.checked_add(event.word_len()).ok_or_else(||invalid("virtual footer overflow"))?;}}
+  if length>u16::MAX as usize{return Err(invalid("virtual footer bound"));}self.footer=footer;self.footer_len=length;self.cursor=range.end;Ok(())
+ }
+}
 /// One-shot prepared append. Semantic authorization stays with the caller;
 /// this retains exact physical preparation only until immediate consumption.
 pub struct PreparedRangeAppend {
@@ -779,6 +795,25 @@ impl PreparedPhysicalRange {
 
 }
 impl PhysicalRange {
+ pub fn supports_virtual_declarations(&self)->bool{
+  self.attachments.iter().all(|event|event.valid_tagged()&&!event.prepend&&match event.target{OwnerTarget::Class{slot:3|4,..}=>event.before==0xffff||(event.before as usize)>=self.start.lists,OwnerTarget::VariableFooter=>event.variable_flags.is_some()&&event.before!=0xffff&&event.before==event.after,_=>false})
+   &&self.patches.iter().all(|patch|patch.variable_pairs&&!patch.prepend&&patch.before_digest==[0;32]&&self.attachments.iter().any(|event|matches!(event.target,OwnerTarget::VariableFooter)&&event.before==patch.id&&event.after==patch.id))
+ }
+ /// Ordered declaration effects share the exact footer prefix and retain
+ /// every attachment; private class lists remain allocation-owned leaves.
+ pub fn compose_ordered_effects(parts:Vec<Self>)->io::Result<Self>{
+  if parts.is_empty()||parts.len()>64{return Err(invalid("ordered effect child bound"));}
+  let total=parts.iter().try_fold(0usize,|sum,range|sum.checked_add(range.own_resident_bytes())).ok_or_else(||invalid("ordered effect accounting overflow"))?;if total>BUDGET{return Err(invalid("ordered effect bound"));}
+  let mut parts=parts.into_iter();let mut joined=parts.next().ok_or_else(||invalid("ordered effects empty"))?;
+  if !joined.supports_virtual_declarations(){return Err(invalid("ordered owner family unsupported"));}
+  let barrier=joined.publication.as_ref().ok_or_else(||invalid("ordered effect publication missing"))?.identity();
+  for next in parts{
+   if !next.supports_virtual_declarations()||joined.end!=next.start||next.publication.as_ref().map(CodePublicationBarrier::identity)!=Some(barrier){return Err(invalid("ordered effect frontier/store mismatch"));}
+   for patch in next.patches{if let Some(old)=joined.patches.iter_mut().find(|old|old.id==patch.id){if !old.variable_pairs||!patch.variable_pairs||old.before_len.checked_add(old.words.len())!=Some(patch.before_len){return Err(invalid("ordered footer prefix mismatch"));}old.words.extend(patch.words);}else{joined.patches.push(patch);}}
+   joined.attachments.extend(next.attachments);joined.procs.extend(next.procs);joined.variables.extend(next.variables);joined.lists.extend(next.lists);joined.strings.extend(next.strings);joined.references.extend(next.references);joined.instances.extend(next.instances);joined.end=next.end;
+  }
+  if joined.own_resident_bytes()>BUDGET{return Err(invalid("ordered effect capacity bound"));}Ok(joined)
+ }
  pub fn is_allocation_only(&self)->bool{self.attachments.is_empty()&&self.patches.is_empty()&&self.start.mutations==self.end.mutations}
  /// Join ordered current allocation effects, preserving all table/ID order.
  /// Current compiler query roots authorize leaves; this checks physical shape.

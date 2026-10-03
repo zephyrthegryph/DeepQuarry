@@ -58,15 +58,16 @@ impl InvocationDirectory {
             let known=records.read_many(&selectors,4096,128*4096,None)?;
             selector_seconds+=selector_started.elapsed().as_secs_f64();
             let known_pages:Vec<Option<Page>>=known.into_iter().zip(window).map(|(known,(start,end))|known.and_then(|bytes|rmp_serde::from_slice::<Page>(&bytes).ok()).filter(|page|page.len==end-start&&valid_name(&page.headers,"headers:")&&valid_name(&page.summaries,"summaries:"))).collect();
-            let summary_names:Vec<String>=known_pages.iter().filter_map(|page|page.as_ref().map(|page|page.summaries.clone())).collect();
-            let mut summary_records=std::collections::VecDeque::from(records.read_many(&summary_names,PAGE_BYTES,8*PAGE_BYTES,None)?);
             for (((start,end),selector),known) in window.iter().zip(selectors).zip(known_pages) {
             let (start,end)=(*start,*end);let rows=&plans[start..end];
             if let Some(mut page)=known {
-                let bytes=summary_records.pop_front().flatten().ok_or_else(||invalid("invocation summary page missing"))?;
-                if page.summaries.strip_prefix("summaries:")!=Some(digest(&bytes).as_str()){return Err(invalid("invocation summary page checksum"));}
-                let restored:Vec<InvocationSummary>=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;
-                if restored.len()!=rows.len(){return Err(invalid("invocation summary page extent"));}
+                // The authenticated selector names this exact immutable output
+                // under the CURRENT semantic inputs and expected page extent.
+                // Reuse its summary descriptor just like its executable header:
+                // payload checksum/schema/extent remain authenticated when read.
+                // Manifest owned-edge publication below requires both locators
+                // to exist transactionally and keeps them reachable through GC.
+                // No decoded summary contents contribute to this publication.
                 page.start=start;pages.push(page);reused+=1;continue;
             }
             let mut headers:Vec<_>=rows.iter().map(InvocationHeader::from).collect();for header in &mut headers {header.static_ids.clear();}
@@ -117,7 +118,7 @@ impl InvocationDirectory {
         let index=ManifestIndex {version:1,bytes:bytes.len(),parts};
         let name=format!("manifest:{identity}");
         publish_owned_records(&records,&[(name.clone(),encode(&index)?)],&BTreeMap::from([(name,roots)]))?;
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation directory: reused={reused} encoded={encoded} encoded_bytes={encoded_bytes} manifest_bytes={} selector_seconds={selector_seconds:.3} total_seconds={:.3}",bytes.len(),started.elapsed().as_secs_f64());}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation directory: reused={reused} encoded={encoded} encoded_bytes={encoded_bytes} descriptor_only_reused={reused} unchanged_summary_payload_reads=0 manifest_bytes={} selector_seconds={selector_seconds:.3} total_seconds={:.3}",bytes.len(),started.elapsed().as_secs_f64());}
         let _=key;Ok(Self {records,manifest,identity,headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),order_leaves:Mutex::new(HashMap::new()),window:Mutex::new(None)})
     }
     pub(in crate::bootstrap) fn open(root:&Path,key:&str)->std::io::Result<Option<Self>> {

@@ -2,7 +2,7 @@
 //! Compiler adapters supply authoritative sites; no word-pattern scanning occurs.
 use byond_dmb::dmb::WireListSource;
 use crate::{object_directory::{AllocationCounts,OwnedReference},typed_table::TypedTable,
- wire_image::{PhysicalRange,PhysicalRangeCursor,WireImageBuilder,SnapshotList,OwnerTarget,CodePublicationBarrier},
+ wire_image::{PhysicalRange,PhysicalRangeCursor,WireImageBuilder,SnapshotList,OwnerTarget,CodePublicationBarrier,VirtualRangeView},
  wire_relocation::{RelocationPlan,RelocationSite}};
 use byond_dmb::dmb::{Proc,Variable,DmString};
 use serde::{Serialize,Deserialize};use sha2::{Digest,Sha256};
@@ -69,28 +69,35 @@ impl RangeRelocationRecipe {
  /// The resolver must also authorize every external semantic/debug dependency.
  pub fn project<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,mut resolve:F)->io::Result<ProjectedPhysicalRange>
  where F:FnMut(&RangeOperand)->io::Result<u32> {
-  self.project_impl(source,builder,strings,resolve,false,None).map(|(range,_)|range)
+  self.project_impl(source,builder,strings,resolve,false,None,None).map(|(range,_)|range)
  }
  /// Resolve and prepare once; the caller consumes the opaque token immediately
  /// after its remaining current semantic/string/class gates succeed.
  pub fn project_prepared<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,resolve:F)->io::Result<(ProjectedPhysicalRange,crate::wire_image::PreparedRangeAppend)>
  where F:FnMut(&RangeOperand)->io::Result<u32>{
-  let(range,prepared)=self.project_impl(source,builder,strings,resolve,true,None)?;Ok((range,prepared.ok_or_else(||invalid("projected append preparation missing"))?))
+  let(range,prepared)=self.project_impl(source,builder,strings,resolve,true,None,None)?;Ok((range,prepared.ok_or_else(||invalid("projected append preparation missing"))?))
  }
  /// Project an allocation-only leaf at a licensed virtual cursor. Physical
  /// authority is checked once by the joined range's normal append preparation.
  pub fn project_at<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,entry:PhysicalRangeCursor,strings:Vec<DmString>,resolve:F)->io::Result<ProjectedPhysicalRange>
  where F:FnMut(&RangeOperand)->io::Result<u32>{
   if !source.is_allocation_only()||!self.owner_prefixes.is_empty(){return Err(invalid("virtual projection requires allocation-only effects"));}
-  self.project_impl(source,builder,strings,resolve,false,Some(entry)).map(|(range,_)|range)
+  self.project_impl(source,builder,strings,resolve,false,Some(entry),None).map(|(range,_)|range)
  }
- fn project_impl<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,mut resolve:F,prepare_once:bool,virtual_cursor:Option<PhysicalRangeCursor>)->io::Result<(ProjectedPhysicalRange,Option<crate::wire_image::PreparedRangeAppend>)>
+ /// Project licensed ordered declaration effects without mutating the live image.
+ /// The final joined normal preparation authenticates every protected prefix.
+ pub fn project_with_view<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,view:&VirtualRangeView,strings:Vec<DmString>,resolve:F)->io::Result<ProjectedPhysicalRange>
+ where F:FnMut(&RangeOperand)->io::Result<u32>{
+  if !view.matches(builder)||!source.supports_virtual_declarations()||!self.owner_prefixes.is_empty(){return Err(invalid("virtual declaration proof/family mismatch"));}
+  self.project_impl(source,builder,strings,resolve,false,Some(view.cursor()),Some(view)).map(|(range,_)|range)
+ }
+ fn project_impl<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,mut resolve:F,prepare_once:bool,virtual_cursor:Option<PhysicalRangeCursor>,virtual_view:Option<&VirtualRangeView>)->io::Result<(ProjectedPhysicalRange,Option<crate::wire_image::PreparedRangeAppend>)>
  where F:FnMut(&RangeOperand)->io::Result<u32>{
   let projection_started=std::time::Instant::now();let identity_started=std::time::Instant::now();
   if self.version!=1||self.sites.len()>MAX_SITES||source.relocation_identity()?!=self.payload_digest{return Err(invalid("range recipe source witness mismatch"));}
   let identity_seconds=identity_started.elapsed().as_secs_f64();let sites_started=std::time::Instant::now();
   let cursor=virtual_cursor.unwrap_or_else(||builder.range_cursor());
-  if cursor.classes!=builder.range_cursor().classes||cursor.mutations!=builder.range_cursor().mutations{return Err(invalid("virtual projection class/mutation frontier changed"));}
+  if cursor.classes!=builder.range_cursor().classes||(virtual_view.is_none()&&cursor.mutations!=builder.range_cursor().mutations){return Err(invalid("virtual projection class/mutation frontier changed"));}
   // Crossing the reserved physical slots changes inventory shape. Derive that
   // affected object instead of silently shifting dense rows or inventing holes.
   for (a,b,c) in [(source.start.procs,source.end.procs,cursor.procs),(source.start.lists,source.end.lists,cursor.lists)] {if ((a<=0xffff&&b>0xffff)||(c<=0xffff&&rebase_end(a,b,c)?>0xffff))&&a!=c{return Err(invalid("range projection crosses reserved slot policy"));}}
@@ -138,12 +145,12 @@ impl RangeRelocationRecipe {
   let mut append_lengths=std::collections::HashMap::new();
   for event in &mut projected.attachments {if event.variable_flags.is_some() {
    if event.before!=0xffff&&(event.before as usize)<cursor.lists {
-    let id=match event.target {OwnerTarget::VariableFooter=>builder.metadata.variable_footer,OwnerTarget::Class{class,slot:4}=>builder.classes.get(class as usize)?.lists_and_procs[4],_=>return Err(invalid("variable append target invalid"))};
+    let id=match event.target {OwnerTarget::VariableFooter=>virtual_view.map_or(builder.metadata.variable_footer,VirtualRangeView::footer_id),OwnerTarget::Class{class,slot:4}=>builder.classes.get(class as usize)?.lists_and_procs[4],_=>return Err(invalid("variable append target invalid"))};
     if id==0xffff{return Err(invalid("variable append allocation presence changed"));}event.before=id;event.after=id;
-    let length=match append_lengths.get(&event.target).copied() {Some(length)=>length,None=>builder.lists.word_count(id as usize)?};event.before_len=length;append_lengths.insert(event.target,length.checked_add(2).ok_or_else(||invalid("variable append length overflow"))?);
+    let length=match append_lengths.get(&event.target).copied() {Some(length)=>length,None=>if matches!(event.target,OwnerTarget::VariableFooter){match virtual_view{Some(view)=>view.footer_len(),None=>builder.lists.word_count(id as usize)?}}else{builder.lists.word_count(id as usize)?}};event.before_len=length;append_lengths.insert(event.target,length.checked_add(2).ok_or_else(||invalid("variable append length overflow"))?);
    }
   }}
-  for patch in &mut projected.patches {if patch.variable_pairs {patch.before_len=builder.lists.word_count(patch.id as usize)?;}}
+  for patch in &mut projected.patches {if patch.variable_pairs {patch.before_len=match virtual_view{Some(view) if patch.id==view.footer_id()=>view.footer_len(),Some(_)=>return Err(invalid("virtual patch is not current footer")),None=>builder.lists.word_count(patch.id as usize)?};}}
   let prefix_seconds=prefix_started.elapsed().as_secs_f64();
   let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
   let io_before=store.io_stats();let code_started=std::time::Instant::now();let code_windows=0usize;let mut objects=0usize;
