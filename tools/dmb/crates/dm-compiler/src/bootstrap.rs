@@ -4966,7 +4966,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
                                     &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs));
                                 let membership=shape&&(transition_current||saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok()));
-                                let mut valid=shape&&membership;let mut projected_hit=false;
+                                let mut valid=shape&&membership;let mut projected_hit=false;let mut projected_append=None;
                                 if !valid&&proof.is_some() {
                                     let portable_started=std::time::Instant::now();
                                     session.procedure_fragments.stats.portable_attempts+=1;
@@ -4978,7 +4978,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         let source=session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(&portable.physical_proof)
                                             .filter(|source|source.version==2&&source.proof==portable.physical_proof&&source.emitted.len()==end-start);
                                         if let Some(source)=source {
-                                            let projection=(||->Result<procedure_fragments::ProcedureRange,String>{
+                                            let projection=(||->Result<(procedure_fragments::ProcedureRange,dm_output::wire_image::PreparedRangeAppend),String>{
                                                 prefix_procedures.observe(&emitted,&procedure_keys);
                                                 let mut plan=range_recipe::plan_strings(&portable.strings,&strings,capture.cursor.strings)?;
                                                 let additions=std::mem::take(&mut plan.additions);
@@ -4994,7 +4994,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                         }
                                                     }
                                                 }
-                                                let projected=portable.recipe.project(&source.physical,&mut dmb,additions,|operand|match operand {
+                                                let (projected,append)=portable.recipe.project_prepared(&source.physical,&mut dmb,additions,|operand|match operand {
                                                     dm_output::range_relocation::RangeOperand::External{table,key}=>external.get(&(*table,key.as_str())).copied().ok_or_else(||std::io::Error::other("portable external assignment missing")),
                                                     dm_output::range_relocation::RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|id|plan.assignments.get(&id).copied()).ok_or_else(||std::io::Error::other("portable string assignment missing")),
                                                     _=>Err(std::io::Error::other("unsupported portable resolved operand")),
@@ -5005,10 +5005,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                 let emitted=portable.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize).ok_or("portable emitted ID overflow"))
                                                     .collect::<Result<Vec<_>,_>>()?;
                                                 if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=projected.range().end().procs){return Err("portable emitted shape mismatch".into());}
-                                                Ok(procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(projected.into_range()),emitted})
+                                                Ok((procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(projected.into_range()),emitted},append))
                                             })();
                                             match projection {
-                                                Ok(row)=>{saved=Some(Arc::new(row));valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;}
+                                                Ok((row,append))=>{saved=Some(Arc::new(row));projected_append=Some(append);valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;}
                                                 Err(error)=>{session.procedure_fragments.stats.portable_projection_misses+=1;if session.procedure_fragments.stats.portable_projection_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range projection miss: start={start} end={end} error={error}");}}
                                             }
                                         }
@@ -5028,9 +5028,17 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     let saved=saved.unwrap();
                                     // String membership validates before any image mutation.
                                     if projected_hit||!transition_current{strings.validate_range_strings(&saved.physical)?;}
-                                    let prepared=session.output_composition.prepared(&saved.proof);
-                                    let reused_prepared=if let Some(prepared)=prepared.as_ref(){dmb.append_prepared_range(prepared).map_err(|error|error.to_string())?}else{false};
-                                    if !reused_prepared {dmb.append_range(&saved.physical).map_err(|error|error.to_string())?;}
+                                    // A freshly projected token retains the exact authenticated source
+                                    // preparation. Consume it after current string/emitted gates,
+                                    // instead of decoding/preparing the same range again.
+                                    if let Some(append)=projected_append.take(){
+                                        dmb.append_prepared_once(append).map_err(|error|error.to_string())?;
+                                        if session.procedure_fragments.stats.portable_hits<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable prepared token consumed: start={start} end={end}");}
+                                    }else{
+                                        let prepared=session.output_composition.prepared(&saved.proof);
+                                        let reused_prepared=if let Some(prepared)=prepared.as_ref(){dmb.append_prepared_range(prepared).map_err(|error|error.to_string())?}else{false};
+                                        if !reused_prepared {dmb.append_range(&saved.physical).map_err(|error|error.to_string())?;}
+                                    }
                                     if dmb.range_cursor()!=saved.physical.end() {return Err("physical range actual allocation disagrees with manifest".into());}
                                     if session.procedure_fragments.stats.ranges_reused<3&&std::env::var_os("DM_BUILD_TRACE").is_some() {
                                         let end=saved.physical.end();

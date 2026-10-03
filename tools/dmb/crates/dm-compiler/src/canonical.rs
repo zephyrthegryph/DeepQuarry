@@ -1427,7 +1427,7 @@ impl CanonicalSession {
         semantic_declarations::flush_cache();
         default_plans::flush_cache();
         declaration_operations::flush();
-        if let Some(root) = root { let _ = skeleton_fragments::store(root, &key, &mut value); }
+        if let Some(root) = root { let _ = skeleton_fragments::store(root, &key, &mut value, &self.owner_bindings); }
         let value = shared_skeletons()
             .lock()
             .unwrap_or_else(|e| e.into_inner())

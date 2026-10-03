@@ -14,6 +14,7 @@ struct Manifest {
     initializers:Vec<Vec<String>>, modified_initializers:Vec<Vec<String>>,
     global_proc_ids: Vec<String>, shared: Vec<String>, invocations: Vec<Vec<String>>,
     #[serde(default)] invocation_directory:Option<String>,
+    #[serde(default)] owner_bindings:Option<String>,
 }
 struct Writes { store:Store, pending:Vec<Change>, bytes:usize, written:usize }
 impl Writes {
@@ -153,9 +154,10 @@ fn get_rows<T:serde::de::DeserializeOwned>(store:&Store,groups:&[Vec<String>])->
     }
     Some(result)
 }
-pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton)->Option<()> {
+pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&OwnerBindingQueries)->Option<()> {
     let started=std::time::Instant::now();
-    let store=Store::open(root.join("skeleton.redb")).ok()?;
+    let store=Store::open(root.join("declaration-fragments.redb")).ok()?;
+    let binding_descriptor=match bindings.publish_descriptor(){Ok(descriptor)=>descriptor,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor fallback: {error}");}None}};
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0};
     let directory=match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}};
     let metadata=&value.metadata;
@@ -165,12 +167,30 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton)->Option<()> {
         pending:put_rows(&mut writes,&metadata.pending)?, dynamic:put_rows(&mut writes,&metadata.dynamic)?,
         initializers:put_rows(&mut writes,&metadata.initializers)?,modified_initializers:put_rows(&mut writes,&metadata.modified_initializers)?,
         initializer_globals:put(&mut writes,&metadata.initializer_globals)?,global_proc_ids:put(&mut writes,&metadata.global_proc_ids)?,
-        shared:put(&mut writes,&metadata.shared)?,invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
+        shared:if binding_descriptor.is_some(){put(&mut writes,&owner_binding_queries::snapshot::global_overlay(&metadata.shared))?}else{put(&mut writes,&metadata.shared)?},owner_bindings:binding_descriptor.clone(),invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
     };
     let bytes=serde_json::to_vec(&manifest).ok()?;
     let binding_identity:[u8;32]=Sha256::digest(&bytes).into();
     writes.flush().ok()?;
-    writes.store.commit(&[],&[Change::Put(Key::new(MANIFESTS,key),bytes)],None).ok()?;
+    // New manifests, their fragments and query descriptor roots live in one
+    // transactional Store. Hierarchical edges bound fanout without cross-file
+    // ownership assumptions. Legacy skeleton.redb remains read-only fallback.
+    let packed=dm_store::PackedRecords::new(writes.store.clone(),"declaration-snapshot-manifest-v6").ok()?;
+    let mut children:Vec<Key>=[&manifest.image,&manifest.strings,&manifest.proc_paths,&manifest.class_paths,&manifest.initializer_globals,&manifest.global_proc_ids,&manifest.shared].into_iter().flatten().map(|name|Key::new(NAMESPACE,name)).collect();
+    for groups in [&manifest.pending,&manifest.dynamic,&manifest.initializers,&manifest.modified_initializers,&manifest.invocations]{children.extend(groups.iter().flatten().map(|name|Key::new(NAMESPACE,name)));}
+    if let Some(identity)=&binding_descriptor{children.push(owner_binding_queries::snapshot::locator(writes.store.clone(),identity).ok()?);}
+    if let Some(directory)=&directory{children.push(directory.ownership_key(root).ok()?);}
+    children.sort();children.dedup();let mut roots=Vec::new();
+    for chunk in children.chunks(512){
+        let payload=serde_json::to_vec(chunk).ok()?;
+        let name=format!("owned:{:x}",Sha256::digest(&payload));
+        let edges=BTreeMap::from([(packed.locator_key(&name),chunk.to_vec())]);
+        if packed.write_many_with_external_dependencies(&[(name.clone(),payload)],&edges,None).ok()?!=dm_store::Commit::Applied{return None;}
+        roots.push(packed.locator_key(&name));
+    }
+    if roots.len()>512{return None;}
+    let name=format!("manifest:{key}");let edges=BTreeMap::from([(packed.locator_key(&name),roots)]);
+    if packed.write_many_with_external_dependencies(&[(name,bytes)],&edges,None).ok()?!=dm_store::Commit::Applied{return None;}
     let _=value.binding_artifact_identity.set(binding_identity);
     if let Some(directory)=directory {value.invocation_directory=Some(directory);value.metadata.invocations=Vec::new();value.metadata.invocation_groups=Vec::new();value.refresh_resident_charge();}
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE declaration snapshot persisted {} bytes in {:.3}s",writes.written,started.elapsed().as_secs_f64());}
@@ -178,9 +198,15 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton)->Option<()> {
 }
 pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::CodeObjectStore>)->Option<FrozenSkeleton> {
     let started=std::time::Instant::now();
-    let store=Store::open(root.join("skeleton.redb")).ok()?;
-    let record=store.read_many_bounded(&[Key::new(MANIFESTS,key)],2*1024*1024,2*1024*1024,None).ok()?;
-    let manifest_bytes=record.values.first()?.as_deref()?;
+    let current=Store::open(root.join("declaration-fragments.redb")).ok()?;
+    let packed=dm_store::PackedRecords::new(current.clone(),"declaration-snapshot-manifest-v6").ok()?;
+    let rows=packed.read_many(&[format!("manifest:{key}")],2*1024*1024,2*1024*1024,None).ok()?;
+    let (store,manifest_bytes)=if let Some(bytes)=rows.into_iter().next().flatten(){(current,bytes)}else{
+        let legacy=Store::open(root.join("skeleton.redb")).ok()?;
+        let mut rows=legacy.read_many_bounded(&[Key::new(MANIFESTS,key)],2*1024*1024,2*1024*1024,None).ok()?.values;
+        (legacy,rows.pop()??)
+    };
+    let manifest_bytes=manifest_bytes.as_slice();
     let binding_identity:[u8;32]=Sha256::digest(manifest_bytes).into();
     let manifest:Manifest=serde_json::from_slice(manifest_bytes).ok()?;
     let image=dm_output::wire_image::WireImageBuilder::restore_snapshot(get(&store,&manifest.image)?,code_store).ok()?;
@@ -189,7 +215,7 @@ pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::Cod
         pending:get_rows(&store,&manifest.pending)?,dynamic:get_rows(&store,&manifest.dynamic)?,
         initializers:get_rows(&store,&manifest.initializers)?,modified_initializers:get_rows(&store,&manifest.modified_initializers)?,
         initializer_globals:get(&store,&manifest.initializer_globals)?,global_proc_ids:get(&store,&manifest.global_proc_ids)?,
-        shared:get(&store,&manifest.shared)?,invocations:get_rows(&store,&manifest.invocations)?,invocation_groups:Vec::new(),
+        shared:if let Some(identity)=&manifest.owner_bindings{Arc::new(owner_binding_queries::snapshot::hydrate(store.clone(),identity,get(&store,&manifest.shared)?).ok()?)}else{get(&store,&manifest.shared)?},invocations:get_rows(&store,&manifest.invocations)?,invocation_groups:Vec::new(),
     };
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
         let fragments=manifest.image.len()+manifest.strings.len()+manifest.proc_paths.len()+manifest.class_paths.len()+manifest.pending.iter().map(Vec::len).sum::<usize>()+manifest.dynamic.iter().map(Vec::len).sum::<usize>()+manifest.initializer_globals.len()+manifest.global_proc_ids.len()+manifest.shared.len()+manifest.invocations.iter().map(Vec::len).sum::<usize>();

@@ -140,6 +140,7 @@ impl InvocationDirectory {
         Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),order_leaves:Mutex::new(HashMap::new()),window:Mutex::new(None)}))
     }
     pub(in crate::bootstrap) fn identity(&self)->&str {&self.identity}
+    pub(super) fn ownership_key(&self,root:&Path)->std::io::Result<Key>{Ok(Self::records(root)?.locator_key(&format!("manifest:{}",self.identity)))}
     pub(in crate::bootstrap) fn order(&self)->Arc<[crate::ProcKey]>{Arc::clone(&self.manifest.order)}
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if index>=self.len(){return Err(invalid("invocation helper index"));}Ok(self.manifest.helpers[index/8]&(1<<(index%8))!=0)}
     pub(in crate::bootstrap) fn frame(&self,index:usize)->std::io::Result<String>{self.manifest.frames.get(index).copied().map(frame_text).ok_or_else(||invalid("invocation frame index"))}

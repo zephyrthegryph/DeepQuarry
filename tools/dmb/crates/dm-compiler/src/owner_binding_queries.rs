@@ -1,6 +1,7 @@
 //! Owner-local symbolic binding roots. Physical table IDs are never cache inputs.
 //! Current allocation aliases compose separately from the immutable semantic roots.
 #[path="owner_binding_projection.rs"] mod projection;
+#[path="owner_binding_snapshot.rs"] pub(super) mod snapshot;
 use super::*;
 use serde::{Serialize,Deserialize};
 use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
@@ -16,20 +17,21 @@ pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(String,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,bytes:usize,
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
+ directory:Vec<(String,[u8;32])>,directory_bytes:usize,
 }
 impl OwnerBindingQueries {
  const LIMIT:usize=32*1024*1024;
  fn namespace()->String {format!("owner-binding-roots-v4-{}",env!("DM_EMISSION_FINGERPRINT"))}
  pub(super) fn bind(&mut self,root:&Path){*self=Self {store:Store::open(root.join("declaration-fragments.redb")).ok(),..Default::default()};}
- pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()}
+ pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()+self.directory_bytes}
  pub(super) fn resident_bytes_excluding(&self,shared:&Arc<SharedLowerBindings>)->usize {
   let mut cached=self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner());
   if let Some((weak,bytes))=&*cached {if weak.upgrade().is_some_and(|old|Arc::ptr_eq(&old,shared)){return *bytes;}}
-  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes();
+  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes;
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding allocation census: standalone_bytes={} unique_after_frozen_bytes={} shared_bytes={}",self.bytes,bytes,self.bytes.saturating_sub(bytes));}
   *cached=Some((Arc::downgrade(shared),bytes));bytes
  }
- pub(super) fn clear(&mut self){self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
+ pub(super) fn clear(&mut self){self.directory.clear();self.directory_bytes=0;self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
   let started=std::time::Instant::now();let mut restore_seconds=0.0;
   shared.member_types=self.snapshot.member_types.clone();shared.member_globals=self.snapshot.member_globals.clone();
@@ -65,6 +67,12 @@ impl OwnerBindingQueries {
    for procedure in &authored[owner] {hash.update((procedure.item.header.len() as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children) as u8]);}
    inputs.push((None,owner,format!("{:x}",hash.finalize())));
   }
+  // The directory comes from these exact current query inputs, never from the
+  // evictable decoded recipe inventory. Bound optional metadata independently.
+  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+std::mem::size_of::<(String,[u8;32])>()).sum::<usize>();
+  self.directory=if directory_bytes<=8*1024*1024{inputs.iter().map(|(_,owner,key)|snapshot::parse_digest(key).map(|digest|((*owner).to_owned(),digest))).collect::<Option<Vec<_>>>().unwrap_or_default()}else{Vec::new()};
+  self.directory.sort_by(|a,b|a.0.cmp(&b.0));
+  self.directory_bytes=if self.directory.is_empty(){0}else{directory_bytes};
   let input_seconds=started.elapsed().as_secs_f64();
   let mut next=self.roots.clone();let present:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();
   let removed:BTreeSet<_>=self.snapshot.member_types.keys().chain(next.keys()).filter(|owner|!present.contains(owner.as_str())).cloned().collect();for owner in removed{next.remove(&owner);shared.member_types.remove(&owner);shared.member_globals.remove(&owner);shared.known_member_fields.remove(&owner);shared.member_procs.remove(&owner);shared.known_member_procs.remove(&owner);shared.member_proc_return_types.remove(&owner);shared.parent_types.remove(&owner);}
