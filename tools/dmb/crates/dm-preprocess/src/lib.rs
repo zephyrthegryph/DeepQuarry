@@ -10,7 +10,7 @@ pub use include_queries::SourceFrontier;
 mod macro_environment;
 mod dependency_reads;
 mod ordered_blocks;
-use macro_environment::{MacroEnvironment, MacroLookup};
+use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod query_results;
 pub use emission_identity::{SourceSemanticIdentity, EmissionEdit};
 mod origin_map;
@@ -208,8 +208,9 @@ impl SourceProvider for FileSystem {
 
 /// Bounded reusable file and include-subtree expansions. Exact source identities
 /// and incoming macro dependencies gate replay. Leaf units track only relevant
-/// transitive macro names; nested units conservatively checkpoint the whole
-/// environment and their exact source closure. Entries retain ordered source
+/// observed defined/undefined macro names through one recorder; nested units
+/// compose those reads and their exact source closure. Recorder overflow
+/// conservatively checkpoints the complete environment. Entries retain ordered source
 /// origins and macro/FILE_DIR side effects rather than copying full macro maps.
 #[derive(Default)]
 pub struct PreprocessCache {
@@ -1018,6 +1019,7 @@ fn preprocess_project_inner<P: SourceProvider>(
         stack: Vec::new(),
         output_line: 1,
         macros: MacroEnvironment::default(),
+        macro_reads: MacroReads::default(),
         file_dir_changes: Vec::new(),
         file_dir_definitions: Vec::new(),
         project_dir: normalize(project.parent().unwrap_or(Path::new("")).to_path_buf()),
@@ -1096,7 +1098,7 @@ fn preprocess_project_inner<P: SourceProvider>(
             Err(error)=>ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:error}),
         }
     }
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){if let Some(cache)=ctx.cache.as_ref(){eprintln!("DM_BUILD_TRACE ordered expansion blocks: hits={} misses={} retained_bytes={}",cache.ordered_blocks.hits,cache.ordered_blocks.misses,cache.ordered_blocks.bytes());eprintln!("DM_BUILD_TRACE include query frontier: hits={} validations={} invalidated={} retained_bytes={}",cache.include_queries.hits,cache.include_queries.validations,cache.include_queries.invalidated,cache.include_queries.bytes());}}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){if let Some(cache)=ctx.cache.as_ref(){eprintln!("DM_BUILD_TRACE ordered expansion blocks: hits={} misses={} selective_hits={} full_hits={} retained_bytes={}",cache.ordered_blocks.hits,cache.ordered_blocks.misses,cache.ordered_blocks.selective_hits,cache.ordered_blocks.full_hits,cache.ordered_blocks.bytes());eprintln!("DM_BUILD_TRACE include query frontier: hits={} validations={} invalidated={} retained_bytes={}",cache.include_queries.hits,cache.include_queries.validations,cache.include_queries.invalidated,cache.include_queries.bytes());}}
     (ctx.output, pieces)
 }
 
@@ -1210,6 +1212,7 @@ struct Context<'a, P: SourceProvider> {
     stack: Vec<PathBuf>,
     output_line: usize,
     macros: MacroEnvironment,
+    macro_reads: MacroReads,
     file_dir_changes: Vec<FileDirChange>,
     file_dir_definitions: Vec<Macro>,
     project_dir: PathBuf,
@@ -1243,6 +1246,7 @@ impl<P: SourceProvider> Context<'_, P> {
     }
 
     fn set_macro(&mut self, name: String, definition: Option<Macro>) {
+        self.macro_reads.write(&name);
         self.macro_changes.push((name.clone(), definition.clone()));
         self.macros.set(name, definition);
     }
@@ -1267,6 +1271,7 @@ impl<P: SourceProvider> Context<'_, P> {
     }
 
     fn replay_receipt(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>) {
+                    self.macro_reads.import(entry.macro_dependencies.as_deref());
                     let macro_changes = entry.macro_changes.clone();
                     let file_dir_changes = entry.file_dir_changes.clone();
                     let byte_start = self.expanded.len();
@@ -1530,15 +1535,8 @@ impl<P: SourceProvider> Context<'_, P> {
                 self.cache=Some(cache);
             }
         }
-        let macro_dependencies = (cacheable && !nested)
-            .then(|| macro_dependencies(&source, &self.macros))
-            .flatten();
-        let input_digest = dependency_digest(
-            macro_dependencies.as_deref(),
-            &self.macros,
-            self.macros.digest(),
-            directory_digest,
-        );
+        let incoming_scope=cacheable.then(||self.macros.clone());
+        let unit_macro_reads=if cacheable{self.macro_reads.begin()}else{None};
         let macro_change_start = self.macro_changes.len();
         let read_start = self.reads.len();
         let map_start = self.output.map_includes.len();
@@ -1564,11 +1562,14 @@ impl<P: SourceProvider> Context<'_, P> {
         } else { Arc::new(logical_lines(&strip_source_comments(&source))) };
         let block_results=!cacheable && self.cache.is_some();
         for (ordinal,block) in program.chunks(ordered_blocks::LINES).enumerate() {
-            let block_key=ordered_blocks::key(self,&path,exact_source_digest,ordinal,line_number,&conditionals);
+            let fragment=ordered_blocks::fragment(block);
+            let block_key=ordered_blocks::key(self,&path,fragment,ordinal,line_number,&conditionals);
             if block_results && self.replay_block(block_key,&path,&mut conditionals,&mut line_number){continue;}
             if block_results{self.expanded.commit();}
             let checkpoint=ordered_blocks::Checkpoint::capture(self);
             let block_line_start=line_number;
+            let incoming_macros=block_results.then(||self.macros.clone());
+            let macro_read_scope=if block_results{self.macro_reads.begin()}else{None};
             for logical in block.iter() {
             let source_line = line_number + 1;
             line_number += logical.source_lines;
@@ -1584,7 +1585,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             false
                         } else if word == "ifdef" {
                             match directive_identifier(rest) {
-                                Ok(name) => macro_defined(name, &self.macros),
+                                Ok(name) => macro_defined(name, &self.macro_reads.lookup(&self.macros)),
                                 Err(error) => {
                                     self.error_as(
                                         &path,
@@ -1597,7 +1598,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             }
                         } else if word == "ifndef" {
                             match directive_identifier(rest) {
-                                Ok(name) => !macro_defined(name, &self.macros),
+                                Ok(name) => !macro_defined(name, &self.macro_reads.lookup(&self.macros)),
                                 Err(error) => {
                                     self.error_as(
                                         &path,
@@ -1609,7 +1610,7 @@ impl<P: SourceProvider> Context<'_, P> {
                                 }
                             }
                         } else {
-                            match eval_condition(rest, &self.macros) {
+                            match eval_condition(rest, &self.macro_reads.lookup(&self.macros)) {
                                 Ok(v) => v,
                                 Err(e) => {
                                     self.error_as(
@@ -1650,7 +1651,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         let yes = if !c.parent_active || c.branch_taken {
                             false
                         } else {
-                            match eval_condition(rest, &self.macros) {
+                            match eval_condition(rest, &self.macro_reads.lookup(&self.macros)) {
                                 Ok(v) => v,
                                 Err(e) => {
                                     self.error_as(
@@ -1800,7 +1801,7 @@ impl<P: SourceProvider> Context<'_, P> {
                 // Their extension does not change the language of active lines.
                 let expanded = match expand(
                     raw.trim_end_matches(['\r', '\n']),
-                    &self.macros,
+                    &self.macro_reads.lookup(&self.macros),
                     0,
                     ExpandLocation {
                         file_name: &file_name,
@@ -1841,7 +1842,10 @@ impl<P: SourceProvider> Context<'_, P> {
                 }
             }
         }
-            if block_results{self.publish_block(block_key,&path,exact_source_digest,source.len(),checkpoint,&conditionals,line_number-block_line_start);}
+            if block_results{
+                let names=self.macro_reads.end(macro_read_scope);
+                self.publish_block(block_key,&path,fragment,source.len(),checkpoint,&conditionals,line_number-block_line_start,incoming_macros.as_ref().expect("entry scope captured"),names);
+            }
         }
         if !conditionals.is_empty() {
             self.error_as(
@@ -1866,7 +1870,10 @@ impl<P: SourceProvider> Context<'_, P> {
             source_lines: line_number,
         });
         self.stack.pop();
+        let macro_dependencies=if cacheable{self.macro_reads.end(unit_macro_reads)}else{None};
         if cacheable && self.cache.is_some() {
+            let incoming=incoming_scope.as_ref().expect("unit entry scope captured");
+            let input_digest=dependency_digest(macro_dependencies.as_deref(),incoming,incoming.digest(),directory_digest);
             if (nested && self.output.diagnostics.len() != diagnostic_start)
                 || unit_end - unit_start > MAX_CACHED_LEAF_BYTES
                 || self.origin_count() - origin_start > MAX_CACHED_ORIGINS
@@ -1893,58 +1900,6 @@ impl<P: SourceProvider> Context<'_, P> {
             cache.enforce_budget(MAX_CACHE_RESIDENT_BYTES);
         }
     }
-}
-
-/// Conservative identifier closure includes strings/interpolations, directive operands,
-/// undefined names, and identifiers in transitive replacement text. Token pasting can
-/// synthesize arbitrary names, so those files retain the whole environment checkpoint.
-fn macro_dependencies(source: &str, macros: &dyn MacroLookup) -> Option<Vec<String>> {
-    fn identifiers(text: &str, names: &mut BTreeSet<String>) -> bool {
-        let mut chars = text.char_indices().peekable();
-        while let Some((start, character)) = chars.next() {
-            if character == '#' && text[start + 1..].trim_start().starts_with('#') {
-                return false;
-            }
-            if character == '_' || character.is_alphabetic() {
-                let mut end = start + character.len_utf8();
-                while let Some(&(index, next)) = chars.peek() {
-                    if next == '_' || next.is_alphabetic() || next.is_ascii_digit() {
-                        end = index + next.len_utf8();
-                        chars.next();
-                    } else {
-                        break;
-                    }
-                }
-                let name=&text[start..end];
-                if !names.contains(name) {names.insert(name.to_owned());}
-            }
-        }
-        true
-    }
-    let mut names = BTreeSet::new();
-    if !identifiers(source, &mut names) || names.len() > 8192 {
-        return None;
-    }
-    let mut visited = BTreeSet::new();
-    loop {
-        let pending: Vec<_> = names.difference(&visited).cloned().collect();
-        if pending.is_empty() {
-            break;
-        }
-        for name in pending {
-            visited.insert(name.clone());
-            if let Some(definition) = macros.get(&name) {
-                if !identifiers(&definition.replacement, &mut names) {
-                    return None;
-                }
-            }
-        }
-        // Bound metadata and adversarial replacement closures.
-        if names.len() > 8192 {
-            return None;
-        }
-    }
-    Some(names.into_iter().collect())
 }
 
 fn dependency_digest(
@@ -2001,6 +1956,7 @@ fn normalize(path: PathBuf) -> PathBuf {
 struct LogicalLine {
     text: String,
     source_lines: usize,
+    identity: [u8;32],
 }
 
 #[derive(Default)]
@@ -2023,7 +1979,7 @@ fn logical_lines(source: &str) -> Vec<LogicalLine> {
     let mut state=LogicalState::default();
     for physical in source.split_inclusive('\n') {
         if physical.trim_start().starts_with('#') && !joined.trim_start().starts_with("#define ") && !joined.is_empty() && !state.open_literal {
-            lines.push(LogicalLine {text:std::mem::take(&mut joined),source_lines});
+            lines.push(LogicalLine {text:std::mem::take(&mut joined),source_lines,identity:[0;32]});
             source_lines=0;state=LogicalState::default();
         }
         source_lines+=1;
@@ -2038,10 +1994,11 @@ fn logical_lines(source: &str) -> Vec<LogicalLine> {
         // questions. Ordinary lines previously built up to three token Vecs.
         state=logical_state(&joined);
         if state.open_literal || (!joined.trim_start().starts_with('#') && state.open_expression) {continue;}
-        lines.push(LogicalLine {text:std::mem::take(&mut joined),source_lines});
+        lines.push(LogicalLine {text:std::mem::take(&mut joined),source_lines,identity:[0;32]});
         source_lines=0;state=LogicalState::default();
     }
-    if !joined.is_empty() {lines.push(LogicalLine {text:joined,source_lines});}
+    if !joined.is_empty() {lines.push(LogicalLine {text:joined,source_lines,identity:[0;32]});}
+    for line in &mut lines {let mut hash=Sha256::new();hash.update(b"ordered-directive-line-v1");hash.update((line.source_lines as u64).to_le_bytes());hash.update(line.text.as_bytes());line.identity=hash.finalize().into();}
     lines
 }
 
