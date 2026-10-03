@@ -4836,7 +4836,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 // span. A coarse group needs all its children current before
                 // aggregate admission; helper holes retain ordinary windows.
                 if reusable && progress_ordinal>=dependencies_prepared_until {
-                    let mut end=(progress_ordinal+LOWERING_WINDOW).min(procedure_count).min(next_range_boundary);
+                    let mut end=(progress_ordinal+procedure_pipeline::LOWERING_WINDOW).min(procedure_count).min(next_range_boundary);
                     if range_boundaries.get(range_boundary_index).is_some_and(|(start,_)|*start==progress_ordinal) {
                         let group=coarse_groups[range_boundary_index];
                         end=range_boundaries.iter().enumerate().skip(range_boundary_index)
