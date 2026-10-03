@@ -107,7 +107,7 @@ impl<P:SourceProvider> Context<'_,P>{
             })?;
             let receipt=&result.receipt;
             let query_key=include_queries::node_key(path,receipt.source_digest,receipt.input_digest,*receipt.query_readset.get_or_init(||include_queries::dependency_identity(&receipt.dependencies)));
-            let valid=cache.include_queries.current(query_key,&receipt.dependencies,&self.project_dir,&self.stack)
+            let valid=cache.include_queries.current_receipt(query_key,&receipt.dependencies,&self.project_dir,&self.stack,receipt.dependency_node.as_ref())
                 .unwrap_or_else(||receipt.dependencies.iter().all(|(relative,expected)|{
                     let path=normalize(self.project_dir.join(relative));!self.stack.contains(&path)&&self.provider.fingerprint(&path).is_ok_and(|digest|digest==*expected)
                 }));
@@ -129,6 +129,7 @@ impl<P:SourceProvider> Context<'_,P>{
     pub(super) fn publish_block(&mut self,key:[u8;32],path:&Path,source:[u8;32],source_len:usize,checkpoint:Checkpoint,conditionals:&[Conditional],source_lines:usize,incoming:&MacroEnvironment,names:Option<Vec<String>>){
         if self.output.diagnostics.len()!=checkpoint.diagnostics || self.output.units.len()-checkpoint.units>MAX_CACHED_ORIGINS{return;}
         let Some(receipt)=self.capture_receipt(path,source,source_len,dependency_digest(names.as_deref(),incoming,incoming.digest(),key),names,checkpoint,false) else{return;};
+        if let Some(node)=&receipt.dependency_node{self.reads.collapse_since(checkpoint.reads,Arc::clone(node));}
         let pieces=self.expanded.shared_range(checkpoint.bytes,self.expanded.len());
         let result=BlockResult{receipt,pieces,deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,charge:0};
         if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.insert(key,result);}

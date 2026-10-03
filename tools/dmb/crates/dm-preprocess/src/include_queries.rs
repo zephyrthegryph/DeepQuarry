@@ -14,6 +14,8 @@ struct SourceLeaf {digest:Option<[u8;32]>}
 #[salsa::input]
 struct IncludeInput {#[returns(ref)] reads:Vec<(SourceLeaf,[u8;32])>}
 #[salsa::input]
+struct TreeInput {#[returns(ref)] reads:Vec<(SourceLeaf,[u8;32])>,#[returns(ref)] children:Vec<TreeInput>,acyclic:bool}
+#[salsa::input]
 struct ProgramInput {#[returns(ref)] source:Arc<str>}
 #[salsa::tracked]
 fn ordered_program(db:&dyn IncludeDb,input:ProgramInput)->Arc<Vec<LogicalLine>>{
@@ -30,9 +32,11 @@ impl salsa::Database for Database{}
 impl IncludeDb for Database{}
 #[salsa::tracked]
 fn current(db:&dyn IncludeDb,input:IncludeInput)->bool{input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))}
+#[salsa::tracked]
+fn current_tree(db:&dyn IncludeDb,input:TreeInput)->bool{*input.acyclic(db)&&input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))&&input.children(db).iter().all(|child|*current_tree(db,*child))}
 #[derive(Default)]
 pub(super) struct IncludeQueries {
- db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,programs:ProgramQueries,
+ db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,trees:BTreeMap<[u8;32],TreeInput>,programs:ProgramQueries,
  bytes:usize,frontier:Option<u64>,armed:bool,active:bool,pub hits:usize,pub validations:usize,pub invalidated:usize,
 }
 struct Node {input:IncludeInput,dependencies:BTreeSet<PathBuf>}
@@ -59,6 +63,29 @@ impl ProgramQueries {
 impl IncludeQueries {
  pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<Vec<LogicalLine>>{self.programs.program(source,digest)}
  pub fn clear_programs(&mut self){self.programs=Default::default();}
+ fn current_composed(&mut self,node:&Arc<dependency_reads::ReadNode>)->Option<bool>{
+  if !self.active{return None;}
+  let input=self.tree_input(node,0)?;Some(*current_tree(&self.db,input))
+ }
+ pub fn current_receipt(&mut self,key:[u8;32],dependencies:&BTreeMap<PathBuf,[u8;32]>,base:&Path,stack:&[PathBuf],node:Option<&Arc<dependency_reads::ReadNode>>)->Option<bool>{
+  // Reuse the already-required compact receipt map for ancestor membership;
+  // source query nodes therefore remain shared across all occurrence stacks.
+  if stack.iter().any(|path|dependencies.contains_key(path.strip_prefix(base).unwrap_or(path))){return Some(false);}
+  match node{Some(node)=>self.current_composed(node),None=>self.current(key,dependencies,base,stack)}
+ }
+ fn tree_input(&mut self,node:&Arc<dependency_reads::ReadNode>,depth:usize)->Option<TreeInput>{
+  if depth>256{return None;}
+  let key=node.identity;
+  if let Some(input)=self.trees.get(&key){self.hits+=1;return Some(*input);}
+  let mut reads=Vec::new();let mut children=Vec::new();
+  for part in node.parts(){match part{
+   dependency_reads::ReadPart::Source(path,digest)=>{let leaf=*self.sources.get(path)?;if leaf.digest(&self.db).is_none(){return None;}reads.push((leaf,digest));},
+   dependency_reads::ReadPart::Legacy(base,relative)=>{for(path,digest)in relative{let path=normalize(base.join(path));let leaf=*self.sources.get(&path)?;if leaf.digest(&self.db).is_none(){return None;}reads.push((leaf,*digest));}},
+   dependency_reads::ReadPart::Child(child)=>children.push(self.tree_input(child,depth+1)?),
+  }}
+  let charge=256+reads.capacity()*std::mem::size_of::<(SourceLeaf,[u8;32])>()+children.capacity()*std::mem::size_of::<TreeInput>();if self.bytes.saturating_add(charge)>LIMIT{return None;}
+  self.bytes+=charge;self.validations+=1;let input=TreeInput::new(&self.db,reads,children,true);self.trees.insert(key,input);Some(input)
+ }
  pub fn advance(&mut self,sources:BTreeMap<PathBuf,[u8;32]>)->Option<SourceFrontier>{
   let new_bytes:usize=sources.keys().filter(|path|!self.sources.contains_key(*path)).map(|path|path.as_os_str().len()*2+192).sum();
   if self.bytes.saturating_add(new_bytes)>LIMIT{self.armed=false;self.active=false;self.frontier=None;return None;}

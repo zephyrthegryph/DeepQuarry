@@ -232,6 +232,7 @@ pub struct PreprocessCache {
 
 #[derive(Clone)]
 struct CachedUnit {
+    dependency_node:Option<Arc<dependency_reads::ReadNode>>,
     query_readset:std::sync::OnceLock<[u8;32]>,
     source_digest: [u8; 32],
     source_len: usize,
@@ -421,6 +422,7 @@ impl From<DiskEntry> for CachedUnit {
     fn from(entry: DiskEntry) -> Self {
         Self {
             query_readset:Default::default(),
+            dependency_node:None,
             source_digest: entry.source_digest,
             source_len: entry.source_len,
             input_digest: entry.input_digest,
@@ -531,6 +533,7 @@ impl CachedUnit {
                 .map(|diagnostic| diagnostic.message.len())
                 .sum::<usize>()
             + std::mem::size_of::<Self>()
+            +self.dependency_node.as_ref().map_or(0,|node|node.charge)
     }
 }
 
@@ -1282,7 +1285,7 @@ impl<P: SourceProvider> Context<'_, P> {
                     let byte_start = self.expanded.len();
                     let line_start = self.output_line;
                     let origin_path = Arc::new(path.to_owned());
-                    self.reads.child(Arc::new(self.project_dir.clone()), Arc::clone(&entry.dependencies));
+                    if let Some(node)=&entry.dependency_node{self.reads.node(Arc::clone(node));}else{self.reads.child(Arc::new(self.project_dir.clone()), Arc::clone(&entry.dependencies));}
                     self.output.map_includes.extend(
                         entry
                             .map_includes
@@ -1358,6 +1361,7 @@ impl<P: SourceProvider> Context<'_, P> {
         let dependencies=self.reads.bounded_since(checkpoint.reads,&self.project_dir,MAX_CACHED_PATHS)?;
         Some(CachedUnit {
                 query_readset:Default::default(),
+                dependency_node:Some(self.reads.composed_since(checkpoint.reads)),
                 source_digest,
                 source_len,
                 input_digest,
@@ -1514,7 +1518,7 @@ impl<P: SourceProvider> Context<'_, P> {
                     entries.iter().find(|entry| {
                         entry.source_len == source.len()
                             && entry.source_digest == source_digest
-                            && queries.current(include_queries::node_key(&path,entry.source_digest,entry.input_digest,*entry.query_readset.get_or_init(||include_queries::dependency_identity(&entry.dependencies))),&entry.dependencies,&self.project_dir,&self.stack).unwrap_or_else(||entry.dependencies.iter().all(|(relative, digest)| {
+                            && queries.current_receipt(include_queries::node_key(&path,entry.source_digest,entry.input_digest,*entry.query_readset.get_or_init(||include_queries::dependency_identity(&entry.dependencies))),&entry.dependencies,&self.project_dir,&self.stack,entry.dependency_node.as_ref()).unwrap_or_else(||entry.dependencies.iter().all(|(relative, digest)| {
                                 let dependency = normalize(self.project_dir.join(relative));
                                 !self.stack.contains(&dependency)
                                     && self
@@ -1889,6 +1893,7 @@ impl<P: SourceProvider> Context<'_, P> {
             }
             let checkpoint=ordered_blocks::Checkpoint {bytes:unit_start,line:line_start,reads:read_start,origins:origin_start,units:unit_start_index,diagnostics:diagnostic_start,macros:macro_change_start,directories:file_dir_change_start,maps:map_start,skins:skin_start,manifests:manifest_start};
             let Some(entry)=self.capture_receipt(&path,source_digest,source.len(),input_digest,macro_dependencies,checkpoint,true) else {return;};
+            if let Some(node)=&entry.dependency_node{self.reads.collapse_since(read_start,Arc::clone(node));}
             let Some(cache)=self.cache.as_deref_mut() else {return;};
             let key_bytes = cache_key.as_os_str().len();
             let is_new_key = !cache.entries.contains_key(&cache_key);
