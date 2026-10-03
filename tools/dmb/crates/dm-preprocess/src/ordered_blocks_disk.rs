@@ -16,9 +16,9 @@ struct StoredBlock { entry:DiskEntry, pieces:Vec<QueryResultDescriptor>, conditi
 #[derive(Serialize,Deserialize)]
 struct Root {version:u8,compiler:String,family:[u8;32],input:[u8;32],metadata_sha:[u8;32],metadata_len:usize,metadata:Vec<QueryResultDescriptor>,license_sha:[u8;32],license_len:usize,license:Vec<QueryResultDescriptor>}
 #[derive(Serialize,Deserialize)]
-struct License {source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,dependencies:BTreeMap<PathBuf,[u8;32]>}
+struct License {source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,dependencies:BTreeMap<PathBuf,[u8;32]>,#[serde(default)] tree:Option<QueryResultDescriptor>}
 impl License{
-    fn take(entry:&mut DiskEntry)->Self{Self{source_digest:std::mem::take(&mut entry.source_digest),source_len:std::mem::take(&mut entry.source_len),input_digest:std::mem::take(&mut entry.input_digest),macro_dependencies:entry.macro_dependencies.take(),dependencies:std::mem::take(&mut entry.dependencies)}}
+    fn take(entry:&mut DiskEntry)->Self{Self{source_digest:std::mem::take(&mut entry.source_digest),source_len:std::mem::take(&mut entry.source_len),input_digest:std::mem::take(&mut entry.input_digest),macro_dependencies:entry.macro_dependencies.take(),dependencies:std::mem::take(&mut entry.dependencies),tree:None}}
     fn restore(self,entry:&mut DiskEntry){entry.source_digest=self.source_digest;entry.source_len=self.source_len;entry.input_digest=self.input_digest;entry.macro_dependencies=self.macro_dependencies;entry.dependencies=self.dependencies;}
 }
 fn selector(family:[u8;32])->Key{
@@ -62,12 +62,16 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         if ordered.len()>1022{return Err("ordered block piece fanout exceeds bound".into());}
         let piece_descriptors=ordered.iter().map(|key|descriptors[key].clone()).collect::<Vec<_>>();
         let mut entry=DiskEntry::from(&result.receipt);
+        let tree=match result.receipt.dependency_node.as_ref(){Some(node)=>Some(readset_transport::publish(store,node,&result.project)?),None=>None};
+        let saved=if tree.is_some(){Some(std::mem::take(&mut entry.dependencies))}else{None};
         let input=query_results::input_root(store,&result.owner,&entry)?;
-        let license=License::take(&mut entry);
+        if let Some(dependencies)=saved{entry.dependencies=dependencies;}
+        let mut license=License::take(&mut entry);license.tree=tree;
         let license_bytes=serde_json::to_vec(&license).map_err(|e|e.to_string())?;
         if license_bytes.len()>PUBLICATION_BYTES{return Err("ordered license exceeds2MiB".into());}
         let license_sha:[u8;32]=Sha256::digest(&license_bytes).into();
-        let license_rows=license_bytes.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&license_bytes)),payload:payload.to_vec(),dependencies:vec![input.clone()]}).collect::<Vec<_>>();
+        let mut license_children=vec![input.clone()];if let Some(tree)=&license.tree{license_children.push(tree.locator());}
+        let license_rows=license_bytes.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&license_bytes)),payload:payload.to_vec(),dependencies:license_children.clone()}).collect::<Vec<_>>();
         let licensed=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.publish(&license_rows,None).map_err(|e|e.to_string())?;
         let block=StoredBlock{entry,pieces:piece_descriptors.clone(),conditionals:result.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),source_lines:result.source_lines,owner:result.owner.clone(),text_bytes:result.pieces.iter().map(|piece|piece.len()).sum()};
         let metadata=serde_json::to_vec(&block).map_err(|e|e.to_string())?;
@@ -94,7 +98,7 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
 
 /// Read only compact metadata first. Text payloads hydrate after current source,
 /// macro and conditional licenses have accepted this candidate.
-pub(super) fn read(store:&Store,family:[u8;32])->Result<Vec<ordered_blocks::BlockResult>,String>{
+pub(super) fn read(store:&Store,family:[u8;32],project:&Path)->Result<Vec<ordered_blocks::BlockResult>,String>{
     let mut values=store.read_many_bounded(&[selector(family)],32*1024,32*1024,None).map_err(|e|e.to_string())?.values;
     let Some(bytes)=values.pop().flatten() else{return Ok(Vec::new());};
     let descriptors:Vec<QueryResultDescriptor>=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
@@ -116,12 +120,15 @@ pub(super) fn read(store:&Store,family:[u8;32])->Result<Vec<ordered_blocks::Bloc
         let mut license_bytes=Vec::with_capacity(root.license_len);
         for(ordinal,part)in license_parts.into_iter().enumerate(){let part=part.ok_or("ordered license missing")?;if part.len()!=(root.license_len-ordinal*PAGE).min(PAGE){return Err("ordered license extent mismatch".into());}license_bytes.extend(part);}
         if Sha256::digest(&license_bytes).as_slice()!=root.license_sha{return Err("ordered license digest mismatch".into());}
-        let license:License=serde_json::from_slice(&license_bytes).map_err(|e|e.to_string())?;license.restore(&mut block.entry);
+        let license:License=serde_json::from_slice(&license_bytes).map_err(|e|e.to_string())?;
+        let tree=license.tree.as_ref().map(|tree|readset_transport::read(store,tree,project)).transpose()?;
+        license.restore(&mut block.entry);
+        if tree.as_ref().is_some_and(|tree|tree.flatten(project,MAX_CACHED_PATHS).as_ref()!=Some(&block.entry.dependencies)){return Err("restored readset disagrees with recorded closure".into());}
         if block.text_bytes>PAYLOAD||block.source_lines>64*1024||block.pieces.len()>block.text_bytes{return Err("ordered payload extent bound".into());}
         if block.entry.input_digest!=root.input||!block.entry.output_text.is_empty()||!block.entry.origins.valid()||block.entry.dependencies.len()>MAX_CACHED_PATHS||block.entry.units.len()>MAX_CACHED_ORIGINS||block.pieces.len()>1022||block.conditionals.len()>1024||block.conditionals.iter().flatten().any(|flag|*flag>1){return Err("ordered block shape mismatch".into());}
-        let receipt=CachedUnit::from(block.entry);
+        let mut receipt=CachedUnit::from(block.entry);receipt.dependency_node=tree;
         if receipt.units.len()!=receipt.unit_digests.len()||receipt.units.len()!=receipt.unit_parents.len()||!receipt.unit_parents.iter().enumerate().all(|(index,parent)|parent.is_none_or(|parent|parent>index&&parent<receipt.units.len())){return Err("ordered child inventory mismatch".into());}
-        output.push(ordered_blocks::BlockResult{receipt,pieces:Vec::new(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,charge:0});
+        output.push(ordered_blocks::BlockResult{receipt,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,charge:0});
     }
     Ok(output)
 }

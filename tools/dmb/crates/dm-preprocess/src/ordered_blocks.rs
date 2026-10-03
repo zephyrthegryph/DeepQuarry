@@ -29,6 +29,7 @@ pub(super) struct BlockResult {
     pub deferred_bytes:usize,
     pub backing:Vec<dm_store::QueryResultDescriptor>,
     pub owner:PathBuf,
+    pub project:PathBuf,
     pub(super) charge: usize,
 }
 #[derive(Default)]
@@ -54,7 +55,7 @@ impl OrderedBlocks {
         // Charge entire shared backing allocations, never just logical slices.
         result.charge=result.deferred_bytes+result.receipt.resident_bytes()+result.pieces.iter().map(|piece|piece.len()+64).sum::<usize>()
             +result.pieces.capacity()*std::mem::size_of::<Arc<str>>()
-            +result.conditionals.capacity()*std::mem::size_of::<Conditional>()+result.owner.as_os_str().len()*2
+            +result.conditionals.capacity()*std::mem::size_of::<Conditional>()+(result.owner.as_os_str().len()+result.project.as_os_str().len())*2
             +result.backing.iter().map(|descriptor|descriptor.key().len()+descriptor.locator().name.len()+512).sum::<usize>()+512;
         if result.charge>8*1024*1024{return;}
         if let Some(existing)=self.entries.get_mut(&key){
@@ -91,7 +92,7 @@ impl<P:SourceProvider> Context<'_,P>{
             if cache.ordered_blocks.candidates(&key).is_empty() && cache.ordered_blocks.attempted.len()<1024 && cache.ordered_blocks.attempted.insert(key){
                 if cache.disk_store.is_none(){if let Some((database,_))=&cache.disk{if let Ok(store)=dm_store::Store::open(database){cache.disk_store=Some((database.clone(),store));}}}
                 if let Some((_,store))=&cache.disk_store{
-                    match ordered_blocks_disk::read(store,key){Ok(rows)=>{for row in rows{
+                    match ordered_blocks_disk::read(store,key,&self.project_dir){Ok(rows)=>{for row in rows{
                         if row.owner!=path.strip_prefix(&self.project_dir).unwrap_or(path){continue;}
                         // Metadata is bounded independently; deferred payloads are
                         // read only after their current semantic license succeeds.
@@ -131,7 +132,7 @@ impl<P:SourceProvider> Context<'_,P>{
         let Some(receipt)=self.capture_receipt(path,source,source_len,dependency_digest(names.as_deref(),incoming,incoming.digest(),key),names,checkpoint,false) else{return;};
         if let Some(node)=&receipt.dependency_node{self.reads.collapse_since(checkpoint.reads,Arc::clone(node));}
         let pieces=self.expanded.shared_range(checkpoint.bytes,self.expanded.len());
-        let result=BlockResult{receipt,pieces,deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,charge:0};
+        let result=BlockResult{receipt,pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,charge:0};
         if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.insert(key,result);}
     }
 }

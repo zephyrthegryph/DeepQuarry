@@ -4,7 +4,7 @@
 use super::{normalize, Arc, BTreeMap, BTreeSet, Path, PathBuf, Sha256, Digest};
 
 #[derive(Clone)]
-enum ReadRoot {
+pub(super) enum ReadRoot {
     Source(PathBuf, [u8; 32]),
     Child { base: Arc<PathBuf>, relative: Arc<BTreeMap<PathBuf, [u8; 32]>> },
     Node(Arc<ReadNode>),
@@ -12,6 +12,7 @@ enum ReadRoot {
 pub(super) struct ReadNode {pub identity:[u8;32],roots:Vec<ReadRoot>,pub charge:usize}
 impl ReadNode{
     pub fn parts(&self)->impl Iterator<Item=ReadPart<'_>>{self.roots.iter().map(|root|match root{ReadRoot::Source(path,digest)=>ReadPart::Source(path,*digest),ReadRoot::Child{base,relative}=>ReadPart::Legacy(base,relative),ReadRoot::Node(node)=>ReadPart::Child(node)})}
+    pub fn flatten(&self,base:&Path,limit:usize)->Option<BTreeMap<PathBuf,[u8;32]>>{DependencyReads{roots:self.roots.clone()}.bounded_since(0,base,limit)}
 }
 pub(super) enum ReadPart<'a>{Source(&'a Path,[u8;32]),Legacy(&'a Path,&'a BTreeMap<PathBuf,[u8;32]>),Child(&'a Arc<ReadNode>)}
 fn visit(root:&ReadRoot,depth:usize,add:&mut dyn FnMut(PathBuf,[u8;32])->Result<(),String>)->Result<(),String>{
@@ -30,7 +31,10 @@ impl DependencyReads {
     pub fn node(&mut self,node:Arc<ReadNode>){self.roots.push(ReadRoot::Node(node));}
     pub fn collapse_since(&mut self,start:usize,node:Arc<ReadNode>){self.roots.truncate(start);self.node(node);}
     pub fn composed_since(&self,start:usize)->Arc<ReadNode>{
-        let roots=self.roots[start..].to_vec();let mut hash=Sha256::new();hash.update(b"recorded-include-readset-tree-v1");
+        Self::compose(self.roots[start..].to_vec())
+    }
+    pub fn compose(roots:Vec<ReadRoot>)->Arc<ReadNode>{
+        let mut hash=Sha256::new();hash.update(b"recorded-include-readset-tree-v1");
         let mut charge=128+roots.capacity()*std::mem::size_of::<ReadRoot>();
         for root in &roots{match root{
             ReadRoot::Source(path,digest)=>{hash.update([0]);let path=path.to_string_lossy();hash.update((path.len()as u64).to_le_bytes());hash.update(path.as_bytes());hash.update(digest);charge+=path.len()*2;},
