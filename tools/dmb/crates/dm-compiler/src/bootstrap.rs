@@ -5750,6 +5750,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
 fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),String> {
     let started=std::time::Instant::now();
     let mut path_hits=0usize;let mut unique_paths=0usize;let mut rewritten=0usize;let mut row_batches=0usize;
+    // The pass only changes member lists. Procedure rows and string bindings
+    // are frozen for its entire lifetime, so a bounded typed row window can be
+    // shared across owners without adding another persisted semantic cache.
+    let mut windows=HashMap::<usize,(Vec<Arc<str>>,usize)>::new();
+    let mut recency=std::collections::VecDeque::<usize>::new();
+    let mut window_bytes=0usize;let mut window_hits=0usize;
+    const WINDOW_BYTES:usize=4*1024*1024;
     for class_id in 0..dmb.class_count() {
         let class=dmb.class(class_id).map_err(|error|error.to_string())?;
         let Some(owner)=dmb.string(class.path_string_id()).map(|path|String::from_utf8_lossy(path).into_owned()) else {continue;};
@@ -5759,38 +5766,42 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
         for slot in [0,1] {
             let list_id=class.lists_and_procs[slot];if list_id==0xffff {continue;}
             let members=dmb.list_words(list_id).map_err(|error|error.to_string())?.to_vec();
-            // The ordinary typed row reader authenticates bounded contiguous
-            // windows. Do not decode one immutable procedure page per member,
-            // or retain a whole-project path map whose entries are used once.
-            let paths:Vec<Arc<str>>=if members.len()<=65536 {
-                let mut ids=members.clone();ids.sort_unstable();ids.dedup();
-                path_hits+=members.len()-ids.len();unique_paths+=ids.len();
-                let mut addressed=HashMap::with_capacity(ids.len());
-                for window in ids.chunks(1024) {
-                    let mut at=0;
-                    while at<window.len() {
-                        let first=window[at];let mut end=at+1;
-                        while end<window.len()&&window[end-1].checked_add(1)==Some(window[end]) {end+=1;}
-                        let stop=window[end-1].checked_add(1).ok_or("member procedure ID overflow")?;
-                        let rows=dmb.proc_range(first as usize,stop as usize).map_err(|error|error.to_string())?;
-                        if rows.len()!=end-at {return Err("member procedure row window mismatch".into());}
-                        row_batches+=1;
-                        for (&id,row) in window[at..end].iter().zip(rows) {
-                            let path:Arc<str>=Arc::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default());
-                            addressed.insert(id,path);
-                        }
-                        at=end;
-                    }
+            let mut paths=Vec::<Arc<str>>::with_capacity(members.len());
+            for id in &members {
+                let index=*id as usize;if index>=dmb.proc_count(){return Err("member procedure ID out of bounds".into());}
+                let page=index/1024;
+                if let Some((values,_))=windows.get(&page){
+                    paths.push(Arc::clone(&values[index%1024]));window_hits+=1;path_hits+=1;
+                    if let Some(position)=recency.iter().position(|old|*old==page){recency.remove(position);}recency.push_back(page);
+                    continue;
                 }
-                members.iter().map(|id|Arc::clone(&addressed[id])).collect()
-            } else {
-                // Oversized unusual membership keeps the ordinary point reader;
-                // the bounded acceleration never expands its working window.
-                unique_paths+=members.len();
-                members.iter().map(|id|dmb.proc(*id as usize).map_err(|error|error.to_string()).map(|row|
-                    Arc::<str>::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default())))
-                    .collect::<Result<Vec<_>,_>>()?
-            };
+                let first=page*1024;let stop=(first+1024).min(dmb.proc_count());
+                let rows=dmb.proc_range(first,stop).map_err(|error|error.to_string())?;
+                if rows.len()!=stop-first{return Err("member procedure row window mismatch".into());}
+                row_batches+=1;unique_paths+=rows.len();
+                let mut values=Vec::with_capacity(rows.len());let mut charge=values.capacity()*std::mem::size_of::<Arc<str>>()+128;
+                for row in rows {
+                    let path:Arc<str>=Arc::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default());
+                    charge=charge.saturating_add(path.len()+32);values.push(path);
+                    if charge>WINDOW_BYTES{break;}
+                }
+                if charge>WINDOW_BYTES {
+                    // A pathological window cannot inflate retained memory.
+                    // Consume the requested row through the ordinary authority.
+                    drop(values);
+                    let row=dmb.proc(index).map_err(|error|error.to_string())?;
+                    paths.push(Arc::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default()));
+                    continue;
+                }
+                paths.push(Arc::clone(&values[index%1024]));
+                if charge<=WINDOW_BYTES {
+                    while windows.len()>=8||window_bytes.saturating_add(charge)>WINDOW_BYTES {
+                        let Some(old)=recency.pop_front()else{break;};
+                        if let Some((_,old_charge))=windows.remove(&old){window_bytes=window_bytes.saturating_sub(old_charge);}
+                    }
+                    window_bytes+=charge;windows.insert(page,(values,charge));recency.push_back(page);
+                }
+            }
             // Reverse only equal-path implementations at their existing source
             // positions; the VM chooses the first matching implementation.
             let mut grouped=HashMap::<&str,Vec<u32>>::new();
@@ -5811,7 +5822,7 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
             if final_members!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())?=final_members.into();rewritten+=1;}
         }
     }
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} rewritten_lists={rewritten} seconds={:.3}",started.elapsed().as_secs_f64());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",started.elapsed().as_secs_f64());}
     Ok(())
 }
 

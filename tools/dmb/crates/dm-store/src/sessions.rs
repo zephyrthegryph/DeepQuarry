@@ -11,7 +11,7 @@ static SESSIONS: OnceLock<Mutex<BTreeMap<PathBuf,Weak<Session>>>> = OnceLock::ne
 pub(super) struct Session { state:Mutex<Option<Lease>>, open_failure:Mutex<Option<(Instant,String)>> }
 struct Lease {
     db:Option<Database>, lock:Option<Lock>, permit:CachePermit,
-    opened:Instant, touched:Instant, path:PathBuf,
+    opened:Instant, touched:Instant, path:PathBuf, close_reason:&'static str,
 }
 impl std::fmt::Debug for Lease {
     fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.debug_struct("Lease").field("path",&self.path).finish()}
@@ -24,9 +24,12 @@ impl Drop for Lease {
         drop(self.db.take());
         drop(self.lock.take());
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
-            eprintln!("DM_BUILD_TRACE store connection close: {} {:.3}s cache_bytes={}",self.path.display(),started.elapsed().as_secs_f64(),self.permit.0);
+            eprintln!("DM_BUILD_TRACE store connection close: {} {:.3}s cache_bytes={} reason={}",self.path.display(),started.elapsed().as_secs_f64(),self.permit.0,self.close_reason);
         }
     }
+}
+fn close_lease(state:&mut Option<Lease>,reason:&'static str) {
+    if let Some(mut lease)=state.take(){lease.close_reason=reason;drop(lease);}
 }
 pub(super) fn canonical_path(path:&Path)->io::Result<PathBuf> {
     let absolute=if path.is_absolute(){path.to_owned()}else{std::env::current_dir()?.join(path)};
@@ -49,7 +52,8 @@ pub(super) fn session(path:&Path)->Arc<Session> {
                     if state.as_ref().is_some_and(|lease|lease.touched.elapsed()>=IDLE || lease.opened.elapsed()>=OWNERSHIP) {
                         // Drop outside the registry lock: redb close can publish
                         // allocator state, but cannot block unrelated DB owners.
-                        drop(state.take());
+                        let reason=if state.as_ref().is_some_and(|lease|lease.opened.elapsed()>=OWNERSHIP){"ownership"}else{"idle"};
+                        close_lease(&mut state,reason);
                     }
                 }
             }
@@ -78,7 +82,7 @@ fn evict_oldest_idle(requester:&Session)->bool {
     // lease or block its owner; retry admission/selection instead.
     let Ok(mut state)=session.state.try_lock() else{return false;};
     if state.as_ref().is_none_or(|lease|lease.touched!=observed){return false;}
-    drop(state.take());true
+    close_lease(&mut state,"pressure");true
 }
 impl Session {
     pub(super) fn access<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&Database)->io::Result<T>)->io::Result<T> {
@@ -103,7 +107,8 @@ impl Session {
             }
         }
         if state.as_ref().is_some_and(|lease|lease.opened.elapsed()>=OWNERSHIP || lease.permit.0!=store.cache_bytes) {
-            drop(state.take());
+            let reason=if state.as_ref().is_some_and(|lease|lease.permit.0!=store.cache_bytes){"cache-configuration"}else{"ownership"};
+            close_lease(&mut state,reason);
             // Give an already waiting independent process a lock handoff point.
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -126,14 +131,14 @@ impl Session {
                 }
             };
             let now=Instant::now();
-            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,opened:now,touched:now,path:store.path.clone()});
+            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,opened:now,touched:now,path:store.path.clone(),close_reason:"last-owner"});
         }
         let lease=state.as_mut().unwrap();
         let result=f(lease.db.as_ref().unwrap());
         lease.touched=Instant::now();
         // Failed transactions must not keep a poisoned connection across calls.
         if result.as_ref().is_err_and(|error| !matches!(error.kind(),io::ErrorKind::InvalidInput|io::ErrorKind::InvalidData|io::ErrorKind::NotFound)) {
-            drop(state.take());
+            close_lease(&mut state,"access-error");
         }
         result
     }
