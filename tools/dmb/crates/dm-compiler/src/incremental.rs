@@ -292,7 +292,7 @@ pub fn try_emit_outline(
                 } else {
                     serial.push(crate::bootstrap::procedure_pipeline::LoweringResult {
                         ordinal,
-                        prepared: None,internal_panic: None,
+                        phase:crate::bootstrap::procedure_pipeline::LoweringPhase::Procedure,prepared: None,internal_panic: None,
                         memo: None,
                         lowering_cache_hit: false,
                         body_base: None,

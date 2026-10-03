@@ -34,7 +34,7 @@ enum LoweringInput {
     },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug,Eq,PartialEq,Ord,PartialOrd)]
 pub(crate) enum LoweringPhase {
     Procedure,
     ArgumentSource,
@@ -101,6 +101,7 @@ fn thread_cpu() -> Option<Duration> {
 
 pub(crate) struct LoweringResult {
     pub ordinal: usize,
+    pub(crate) phase:LoweringPhase,
     pub bindings: LowerBindings,
     pub compiled: Result<SimpleProc, Vec<LowerError>>,
     pub memo: Option<std::sync::Arc<crate::ProcedureMemo>>,
@@ -118,6 +119,10 @@ pub(crate) struct LoweringPool<'a> {
     receive_elapsed: Duration,
     parser: &'a std::sync::OnceLock<ProcParseCache>,
     parse_root: Option<&'a Path>,
+    held:std::collections::BTreeMap<(LoweringPhase,usize),LoweringResult>,
+    speculative:std::collections::BTreeSet<usize>,
+    prefetched_jobs:usize,
+    discarded_jobs:usize,
 }
 
 impl LoweringPool<'_> {
@@ -179,7 +184,33 @@ impl LoweringPool<'_> {
         modified: std::sync::Arc<super::ModifiedTypes>,
         bindings: LowerBindings,
     ) {
+        if self.speculative.remove(&ordinal){return;}
         self.submit_source_mode(ordinal,raw,base,metadata,modified,bindings,true);
+    }
+    pub(super) fn prefetch_prepared_source(&mut self,ordinal:usize,raw:std::sync::Arc<str>,base:usize,metadata:super::ProcMetadata,modified:std::sync::Arc<super::ModifiedTypes>,bindings:LowerBindings){
+        if self.speculative.len()>=LOWERING_WINDOW||!self.speculative.insert(ordinal){return;}
+        self.prefetched_jobs+=1;
+        self.submit_source_mode(ordinal,raw,base,metadata,modified,bindings,true);
+    }
+    pub(super) fn receive_authored(&mut self,ordinals:&[usize])->Vec<LoweringResult>{
+        let mut values=Vec::with_capacity(ordinals.len());
+        for ordinal in ordinals {
+            let key=(LoweringPhase::Procedure,*ordinal);
+            while !self.held.contains_key(&key){
+                let result=self.receive_batch(1).pop().expect("authored completion missing");
+                self.held.insert((result.phase,result.ordinal),result);
+            }
+            values.push(self.held.remove(&key).unwrap());
+        }
+        values
+    }
+    /// Nested helper work cannot extend the two authored windows. Drain and
+    /// discard speculative jobs before helper admission or skipped source spans.
+    pub(super) fn discard_before(&mut self,ordinal:usize){if self.speculative.first().is_some_and(|first|*first<ordinal){self.cancel_prefetch();}}
+    pub(super) fn cancel_prefetch(&mut self){
+        let ordinals:Vec<_>=std::mem::take(&mut self.speculative).into_iter().collect();
+        self.discarded_jobs+=ordinals.len();
+        drop(self.receive_authored(&ordinals));
     }
     fn submit_source_mode(
         &mut self,
@@ -267,7 +298,7 @@ pub(crate) fn with_lowering_cache<R>(
             workers: workers.clamp(1, LOWERING_WINDOW),
             max_active_bytes: crate::work::WorkLimits::configured().max_active_bytes,
         },
-        LOWERING_WINDOW,
+        LOWERING_WINDOW*2,
         |_| LoweringWorker {
             cache: parent.fork(),
             parser: None,
@@ -329,6 +360,7 @@ pub(crate) fn with_lowering_cache<R>(
                 Err(error) => {
                     return LoweringResult {
                         ordinal: job.ordinal,
+                        phase:job.phase,
                         bindings: job.bindings,
                         compiled: Err(Vec::new()),
                         memo: None,
@@ -373,6 +405,7 @@ pub(crate) fn with_lowering_cache<R>(
             }
             LoweringResult {
                 ordinal: job.ordinal,
+                phase:job.phase,
                 bindings: job.bindings,
                 compiled,
                 memo,
@@ -423,8 +456,11 @@ pub(crate) fn with_lowering_cache<R>(
                 profiling: parent.profiling_enabled(),
                 submit_elapsed: Duration::ZERO,
                 receive_elapsed: Duration::ZERO,
+                held:std::collections::BTreeMap::new(),speculative:std::collections::BTreeSet::new(),prefetched_jobs:0,discarded_jobs:0,
             };
             let result = consume(&mut pool);
+            pool.cancel_prefetch();
+            if pool.profiling {eprintln!("DM_BUILD_TRACE lowering lookahead: submitted={} discarded={} held_completions={}",pool.prefetched_jobs,pool.discarded_jobs,pool.held.len());}
             if pool.profiling {
                 eprintln!("DM_BUILD_TRACE parent pipeline send elapsed {:.3}s; receive/sort elapsed {:.3}s (waits overlap worker work)",pool.submit_elapsed.as_secs_f64(),pool.receive_elapsed.as_secs_f64());
             }

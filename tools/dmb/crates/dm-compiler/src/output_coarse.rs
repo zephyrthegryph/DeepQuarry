@@ -18,13 +18,26 @@ impl Record {
  pub fn locator(probe:[u8;32])->String{crate::content_hash::text(crate::content_hash::compact(b"dm-coarse-probe-locator-v1",&probe).expect("fixed coarse probe digest serializes"))}
 }
 pub(super) fn current_plan(bounds:&[(usize,usize)],group:usize,binding:Option<&crate::project_graph::BindingContextProof>,invocations:&canonical::InvocationView<'_>,frontend:Option<&crate::frontend::OutlineSession>,debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,headers:&[dm_syntax::Span],bodies:&[dm_syntax::Span])->Option<Arc<Plan>>{
- let bounds=bounds.get(group..bounds.len().min(group+CHILDREN))?;if bounds.len()<2||bounds.windows(2).any(|pair|pair[0].1!=pair[1].0){return None;}
+ let candidates=bounds.get(group..bounds.len().min(group+CHILDREN))?;let count=candidates.windows(2).position(|pair|pair[0].1!=pair[1].0).map_or(candidates.len(),|at|at+1);let bounds=&candidates[..count];if bounds.len()<2{return None;}
  let first=bounds.first()?.0;let last=bounds.last()?.1;let binding=binding?;
  let order=invocations.range_identity(first,last)?;let source=frontend?.procedure_range_identity(*headers.get(first)?,*bodies.get(last-1)?)?;
  let debug=match debug{Some(index)=>index.cover_identity(*headers.get(first)?,*bodies.get(last-1)?)?,None=>"debug-disabled".into()};
  let lengths:Vec<_>=bounds.iter().map(|(start,end)|end-start).collect();let endpoints=(bodies.get(first)?.start.checked_sub(headers.get(first)?.start)?,bodies.get(last-1)?.end.checked_sub(headers.get(first)?.start)?);
  let probe=crate::content_hash::compact(b"dm-current-coarse-inputs-v1",&(binding,order,source,debug,&lengths,endpoints))?;
  Some(Arc::new(Plan{probe,start:first,end:last,lengths,context:binding.clone()}))
+}
+/// Sidecars are presentation metadata, reconstructed from current licensed keys
+/// and authenticated emitted IDs when the optional resident copy was evicted.
+/// Charge both shared and newly allocated rows to the same selector bound.
+pub(super) fn current_sidecars(composition:&output_composition::OutputComposition,proof:&str,row:&procedure_fragments::ProcedureRange,keys:&[crate::ProcKey],charged:&mut usize)->Option<Arc<[PhysicalEmittedProc]>>{
+ if keys.len()>1024||row.emitted.len()!=keys.len(){return None;}
+ let bytes=32usize.saturating_add(keys.len().saturating_mul(std::mem::size_of::<PhysicalEmittedProc>())).saturating_add(keys.iter().map(|key|key.path.len()).sum::<usize>());
+ *charged=charged.saturating_add(bytes);if *charged>1024*1024{return None;}
+ if let Some(rows)=composition.sidecars(proof){
+  if rows.len()!=keys.len()||!rows.iter().zip(keys).zip(&row.emitted).all(|((value,key),id)|value.path==key.path&&value.proc_index==*id){return None;}
+  let extra=rows.iter().zip(keys).map(|(value,key)|value.path.capacity().saturating_sub(key.path.len())).sum::<usize>();*charged=charged.saturating_add(extra);if *charged>1024*1024{return None;}return Some(rows);
+ }
+ Some(keys.iter().zip(&row.emitted).map(|(key,id)|PhysicalEmittedProc{path:key.path.clone(),proc_index:*id}).collect::<Vec<_>>().into())
 }
 pub(super) struct Pending {pub plan:Arc<Plan>,pub children:Vec<Child>,pub next:usize,pub end_cursor:Option<dm_output::wire_image::PhysicalRangeCursor>}
 pub(super) struct Hit {pub children:Vec<(ProcedureRangeCapture,Arc<procedure_fragments::ProcedureRange>,Arc<[PhysicalEmittedProc]>)>,pub end:usize}
@@ -39,19 +52,19 @@ pub(super) fn replay(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedur
  if key!=record.aggregate||root!=record.semantic{return miss(Miss::License);}
  if graph.projected_range_identity(&key).as_ref()!=Some(&root){if !graph.retain_aggregate_projection(key,&licenses,&root,&plan.context)||graph.projected_range_identity(&key).as_ref()!=Some(&root){return miss(Miss::License);}}
  let Some(incoming)=strings.range_identity()else{return miss(Miss::Strings);};let Some(mut preview)=strings.capture_transition(incoming)else{return miss(Miss::Strings);};let baseline=preview.lookup.allocation_bytes();
- let mut cursor=image.range_cursor();let mut ordinal=plan.start;let mut children=Vec::with_capacity(record.children.len());let mut physical=Vec::with_capacity(record.children.len());
+ let mut sidecar_bytes=0usize;let mut cursor=image.range_cursor();let mut ordinal=plan.start;let mut children=Vec::with_capacity(record.children.len());let mut physical=Vec::with_capacity(record.children.len());
  for child in &record.children{
   let end=ordinal.checked_add(child.length).ok_or("coarse ordinal overflow")?;if end>plan.end{return miss(Miss::Physical);}
   let capture=ProcedureRangeCapture{start:ordinal,end,cursor,incoming_strings:preview.outgoing,debug:child.debug.clone(),descriptors:Vec::new(),emitted_start:0,argument_sources:0,portable:Default::default(),semantic_override:Some(child.semantic.clone()),projection_key:Some(child.query),projection_context:Some(plan.context.clone()),coarse_plan:None};
   if procedure_range_proof(graph,keys,&capture,context).as_ref()!=Some(&child.physical){return miss(Miss::Physical);}
-  let Some(row)=composition.row(&child.physical)else{return miss(Miss::Physical);};let Some(prepared)=composition.prepared(&child.physical)else{return miss(Miss::Preparation);};let Some(sidecars)=composition.sidecars(&child.physical)else{return miss(Miss::Sidecars);};
+  let Some(row)=composition.row(&child.physical)else{return miss(Miss::Physical);};let Some(prepared)=composition.prepared(&child.physical)else{return miss(Miss::Preparation);};let Some(sidecars)=current_sidecars(composition,&child.physical,&row,keys.get(ordinal..end).ok_or("coarse key bounds")?,&mut sidecar_bytes)else{return miss(Miss::Sidecars);};
   if row.version!=2||row.proof!=child.physical||row.physical.start()!=cursor||row.emitted.len()!=child.length||sidecars.len()!=child.length||!row.emitted.windows(2).all(|pair|pair[0]<pair[1])||row.emitted.iter().any(|&id|id<cursor.procs||id>=row.physical.end().procs){return miss(Miss::Physical);}
   let next=match preview.preview_range_strings(&row.physical,baseline,7*1024*1024){Ok(next)=>next,Err(_)=>return miss(Miss::Strings)};
   cursor=row.physical.end();ordinal=end;physical.push(prepared);children.push((capture,row,sidecars));preview=next;
  }
  if ordinal!=plan.end{return miss(Miss::Physical);}let transition=StringTransition{incoming,outgoing:preview.outgoing,lookup:preview.lookup};
  let subtree=match dm_output::wire_image::PreparedPhysicalSubtree::compose(&physical){Ok(subtree)=>subtree,Err(_)=>return miss(Miss::Effects)};
- if subtree.composition_metadata_bytes().saturating_add(children.len()*4096)>1024*1024||!strings.transition_current(&transition){return miss(Miss::Effects);}
+ if subtree.composition_metadata_bytes().saturating_add(children.len()*4096).saturating_add(sidecar_bytes)>1024*1024||!strings.transition_current(&transition){return miss(Miss::Effects);}
  if !image.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{return miss(Miss::Preflight);}
  if !strings.install_transition(&transition){return Err("coarse interner entry changed after physical append".into());}
  composition.observe_coarse(None);Ok(Some(Hit{children,end:ordinal}))

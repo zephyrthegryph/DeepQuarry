@@ -114,6 +114,7 @@ pub struct EmittedProc {
     pub words: OutputWords,
 }
 
+#[derive(Clone)]
 struct PendingProc<'a> {
     item: &'a Item,
     source_offset: usize,
@@ -4712,6 +4713,14 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         if at-start>=8 {range_boundaries.push((start,at));}
     }
 
+    // Coarse groups follow contiguous authored blocks. Helpers terminate a
+    // group rather than disabling all eight globally aligned neighbors.
+    let mut coarse_groups=Vec::with_capacity(range_boundaries.len());let mut group_start=0usize;
+    for index in 0..range_boundaries.len(){
+        if index-group_start>=output_coarse::CHILDREN||(index>0&&range_boundaries[index-1].1!=range_boundaries[index].0){group_start=index;}
+        coarse_groups.push(group_start);
+    }
+
     // Complete lowering context plus physical resource assignments licenses
     // range composition. String membership and authored mapping remain separate
     // current query inputs, rather than being inferred from table lengths.
@@ -4746,6 +4755,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut summary_prefetched_until=0usize;
             while pending.peek().is_some() {
                 let progress_ordinal = pending.peek().unwrap().0;
+                pool.discard_before(progress_ordinal);
                 while range_boundaries.get(range_boundary_index).is_some_and(|(_,end)|*end<=progress_ordinal) {range_boundary_index+=1;}
                 let next_range_boundary=range_boundaries.get(range_boundary_index).map_or(procedure_count,|(start,end)|
                     if *start>progress_ordinal {*start}else {*end});
@@ -4763,7 +4773,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 // because they also update the deferred helper work queue.
                 if range_capture.is_none()&&reusable&&lowering_audit.is_none()&&outline.is_none() {
                     if let (Some(context),Some(incoming_strings))=(&range_link_context,strings.range_identity()) {
-                        let coarse_group=range_boundary_index/output_coarse::CHILDREN*output_coarse::CHILDREN;
+                        let coarse_group=coarse_groups[range_boundary_index];
                         if coarse_plans.len()>=512&&!coarse_plans.contains_key(&coarse_group){coarse_plans.clear();}
                         let coarse_plan=coarse_plans.entry(coarse_group).or_insert_with(||output_coarse::current_plan(&range_boundaries,coarse_group,binding_context.as_ref(),&invocations,frontend.as_deref(),source_debug,&range_headers,&parser_spans)).clone();
                         if let Some(plan)=coarse_plan.as_ref().filter(|plan|plan.start==progress_ordinal){
@@ -4789,7 +4799,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let mut preview=strings.capture_transition(incoming_strings);
                         let preview_baseline=preview.as_ref().map_or(0,|state|state.lookup.allocation_bytes());
                         let mut preview_payload=0usize;
-                        for &(child_start,child_end) in range_boundaries.iter().skip(range_boundary_index).take(64){
+                        let mut subtree_sidecar_bytes=0usize;
+                        // Preserve every coarse group entry point during fine fallback.
+                        let fine_children=coarse_groups[range_boundary_index..].iter().take_while(|&&group|group==coarse_groups[range_boundary_index]).count();
+                        for &(child_start,child_end) in range_boundaries.iter().skip(range_boundary_index).take(fine_children){
                             if child_start!=next_ordinal||child_end-child_start<8{break;}
                             let Some(binding)=binding_context.as_ref()else{break;};
                             let Some(order)=invocations.range_identity(child_start,child_end)else{break;};
@@ -4810,7 +4823,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             };
                             if transition.lookup.allocation_bytes().saturating_sub(preview_baseline)>7*1024*1024{break;}
                             let Some(prepared)=session.output_composition.prepared(&proof)else{break;};
-                            let Some(sidecars)=session.output_composition.sidecars(&proof)else{break;};
+                            let Some(sidecars)=output_coarse::current_sidecars(&session.output_composition,&proof,&row,&procedure_keys[child_start..child_end],&mut subtree_sidecar_bytes)else{break;};
                             if row.version!=2||row.proof!=proof||row.physical.start()!=virtual_cursor||transition.incoming!=virtual_strings
                                 ||row.emitted.len()!=child_end-child_start||!row.emitted.windows(2).all(|pair|pair[0]<pair[1])
                                 ||row.emitted.iter().any(|&id|id<virtual_cursor.procs||id>=row.physical.end().procs)
@@ -4838,12 +4851,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     if let Ok(subtree)=dm_output::wire_image::PreparedPhysicalSubtree::compose(&subtree_parts){
                                         // Reserve 1 MiB for bounded selector/effect descriptors,
                                         // leaving 7 MiB of genuine new lookup allocations.
-                                        let metadata=subtree.composition_metadata_bytes().saturating_add(subtree_rows.len()*4096);
+                                        let metadata=subtree.composition_metadata_bytes().saturating_add(subtree_rows.len()*4096).saturating_add(subtree_sidecar_bytes);
                                         if metadata<=1024*1024&&dmb.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{
                                             if !strings.install_transition(&transition){return Err("subtree string transition changed after preflight".into());}
                                             let child_count=subtree_rows.len();
                                             for ((child,semantic,row),sidecars) in subtree_rows.into_iter().zip(subtree_sidecars){
-                                                let group=range_boundaries.partition_point(|(begin,_)|*begin<child.start)/output_coarse::CHILDREN*output_coarse::CHILDREN;
+                                                let child_boundary=range_boundaries.partition_point(|(begin,_)|*begin<child.start);
+                                                let group=coarse_groups[child_boundary];
                                                 if coarse_plans.len()>=512&&!coarse_plans.contains_key(&group){coarse_plans.clear();}
                                                 let plan=coarse_plans.entry(group).or_insert_with(||output_coarse::current_plan(&range_boundaries,group,binding_context.as_ref(),&invocations,frontend.as_deref(),source_debug,&range_headers,&parser_spans)).clone();
                                                 if let (Some(plan),Some(query))=(plan,child.projection_key){session.output_composition.record_coarse_child(plan,&mut session.graph,&mut session.procedure_fragments,child.start,child.end,child.cursor,row.physical.end(),output_coarse::Child{query,semantic:semantic.clone(),debug:child.debug.clone(),physical:row.proof.clone(),length:child.end-child.start});}
@@ -5114,7 +5128,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let _=session.graph.prefetch(&procedure_keys[ordinal..end]);
                 }
                 let mut cached_results = Vec::new();
-                let mut submitted = 0;
+                let mut submitted = 0;let mut authored_jobs=Vec::with_capacity(procedure_pipeline::LOWERING_WINDOW);
                 let prepare_started = std::time::Instant::now();
                 let lowering_window=range_capture.as_ref().map_or(procedure_pipeline::LOWERING_WINDOW.min(next_range_boundary-ordinal),
                     |capture|procedure_pipeline::LOWERING_WINDOW.min(capture.end-ordinal));
@@ -5165,7 +5179,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     if let Some(envelope) = &envelope {
                         body_base = pending.span().start + envelope.body_base_relative;
                         cached_results.push(procedure_pipeline::LoweringResult {
-                            ordinal, bindings, compiled: Ok(envelope.metadata.clone()), memo: None, lowering_cache_hit: false, body_base:None,source_error:None,prepared: None,internal_panic: None,
+                            ordinal, bindings, compiled: Ok(envelope.metadata.clone()), memo: None, lowering_cache_hit: false, body_base:None,source_error:None,phase:procedure_pipeline::LoweringPhase::Procedure,prepared: None,internal_panic: None,
                         });
                     } else {
                         body_base = pending.span().start;
@@ -5176,14 +5190,30 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             pool.submit_prepared_source(ordinal,Arc::from(source_range(pending.span())?.as_ref()),
                                 pending.span().start,metadata.clone(),Arc::clone(&worker_modified),bindings);
                         }
-                        submitted += 1;
+                        authored_jobs.push(ordinal);submitted += 1;
                     }
                     prepared.push((ordinal, pending, path, params, metadata, static_ids, body_base, key, descriptor, envelope));
                 }
                 parent_prepare_seconds += prepare_started.elapsed().as_secs_f64();
                 let wait_started = std::time::Instant::now();
-                cached_results.extend(pool.receive_batch(submitted));
+                cached_results.extend(pool.receive_authored(&authored_jobs));
                 parent_wait_seconds += wait_started.elapsed().as_secs_f64();
+                // A completed source window overlaps its ordered output work
+                // with at most one next window. Frames/static slots are frozen
+                // before this stage; linking changes output rows only. Never
+                // speculate across a composition boundary or audit/outline mode.
+                if workers>1&&submitted==lowering_window&&submitted>0&&lowering_audit.is_none()&&outline.is_none(){
+                    let boundary=range_capture.as_ref().map_or(next_range_boundary,|capture|capture.end);
+                    for (next_ordinal,next) in pending.clone().take(procedure_pipeline::LOWERING_WINDOW){
+                        if next_ordinal>=boundary{break;}
+                        let Ok(plan)=invocations.header(next_ordinal)else{break;};
+                        let mut bindings=plan.lower_bindings();bindings.shared=Some(Arc::clone(&shared_bindings));
+                        bindings.prepared_member_globals=prepared_member_globals.clone();
+                        if let Some(owner)=next.owner{if owner_bindings.populate(owner,&dmb,&shared_bindings,&mut bindings).is_err(){break;}}
+                        let Ok(raw)=source_range(next.span())else{break;};
+                        pool.prefetch_prepared_source(next_ordinal,Arc::from(raw.as_ref()),next.span().start,plan.metadata.as_ref().clone(),Arc::clone(&worker_modified),bindings);
+                    }
+                }
                 cached_results.sort_by_key(|result| result.ordinal);
                 let results = cached_results;
                 for ((ordinal, pending, path, params, metadata, static_ids, body_base, key, descriptor, cached_envelope), result) in
@@ -5355,7 +5385,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         .enumerate()
                         .peekable();
                     while arguments.peek().is_some() {
+                        // Helper batches share the generic worker pool. Fence
+                        // speculative authored work before nested admission so
+                        // repeated helper ordinals cannot mix with source jobs.
                         let batch: Vec<_> = arguments.by_ref().take(procedure_pipeline::LOWERING_WINDOW).collect();
+                        if batch.iter().any(|(index,_)|params[*index].source_expression.is_some()){pool.cancel_prefetch();}
                         let mut submitted = 0;
                         let mut helpers = HashMap::new();
                         let mut helper_descriptors = HashMap::new();
@@ -5577,6 +5611,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     });
                 }
             }
+            pool.cancel_prefetch();
             if let (Some(capture),Some(context))=(range_capture.take(),range_link_context.as_ref()) {
                 if capture.end==procedure_count&&strings.range_identity().is_some() {persist_procedure_range(capture,context,&procedure_keys,
                     &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition);}
