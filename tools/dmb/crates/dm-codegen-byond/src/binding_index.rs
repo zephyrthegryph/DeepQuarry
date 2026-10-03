@@ -61,6 +61,7 @@ pub struct PreparedMemberGlobals {
 struct MemberGlobalIndex {
     source: Arc<SharedLowerBindings>,
     names: HashMap<String, MemberGlobalEntry>,
+    oracle: Option<im::OrdMap<String,Option<String>>>,
 }
 
 enum MemberGlobalEntry {
@@ -83,8 +84,10 @@ impl PreparedMemberGlobals {
     pub fn new(source: Arc<SharedLowerBindings>) -> Self {
         let mut names = HashMap::new();
         if let Some(oracle)=&source.member_global_oracle {
-            for (name,symbol) in oracle{names.insert(name.clone(),match symbol{Some(symbol)=>MemberGlobalEntry::Unique(symbol.clone()),None=>MemberGlobalEntry::Ambiguous});}
-            return Self{inner:Some(Arc::new(MemberGlobalIndex{source,names}))};
+            // Share the authoritative persistent reduction. Preparation must
+            // not clone every unchanged name into another flat lookup table.
+            let oracle=Some(oracle.clone());
+            return Self{inner:Some(Arc::new(MemberGlobalIndex{source,names,oracle}))};
         }
         for (owner, fields) in &source.known_member_fields {
             for name in fields {
@@ -110,11 +113,11 @@ impl PreparedMemberGlobals {
             }
         }
         Self {
-            inner: Some(Arc::new(MemberGlobalIndex { source, names })),
+            inner: Some(Arc::new(MemberGlobalIndex { source, names, oracle:None })),
         }
     }
 
-    pub fn oracle(&self)->crate::CompactMap<String,Option<String>>{self.inner.as_ref().map(|index|index.names.iter().map(|(name,value)|(name.clone(),match value{MemberGlobalEntry::Unique(symbol)=>Some(symbol.clone()),MemberGlobalEntry::Ambiguous=>None})).collect()).unwrap_or_default()}
+    pub fn oracle(&self)->im::OrdMap<String,Option<String>>{self.inner.as_ref().map(|index|index.oracle.clone().unwrap_or_else(||index.names.iter().map(|(name,value)|(name.clone(),match value{MemberGlobalEntry::Unique(symbol)=>Some(symbol.clone()),MemberGlobalEntry::Ambiguous=>None})).collect())).unwrap_or_default()}
 
     /// `None` means no valid accelerator: the caller must use its raw oracle.
     /// `Some(Absent)` is a valid negative lookup in this exact frozen snapshot.
@@ -127,6 +130,11 @@ impl PreparedMemberGlobals {
         if !Arc::ptr_eq(&index.source, source) {
             return None;
         }
+        if let Some(oracle)=&index.oracle{return Some(match oracle.get(name){
+            Some(Some(symbol))=>MemberGlobalResolution::Unique(symbol),
+            Some(None)=>MemberGlobalResolution::Ambiguous,
+            None=>MemberGlobalResolution::Absent,
+        });}
         Some(match index.names.get(name) {
             Some(MemberGlobalEntry::Unique(symbol)) => MemberGlobalResolution::Unique(symbol),
             Some(MemberGlobalEntry::Ambiguous) => MemberGlobalResolution::Ambiguous,
@@ -141,7 +149,7 @@ impl std::fmt::Debug for PreparedMemberGlobals {
             .debug_struct("PreparedMemberGlobals")
             .field(
                 "names",
-                &self.inner.as_ref().map_or(0, |index| index.names.len()),
+                &self.inner.as_ref().map_or(0, |index| index.oracle.as_ref().map_or(index.names.len(),im::OrdMap::len)),
             )
             .finish()
     }

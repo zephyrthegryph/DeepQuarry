@@ -32,7 +32,7 @@ fn identity(db:&dyn Db,input:Projection)->Result<[u8;32],String> {
     crate::content_hash::compact(b"linked-physical-observations-v1",&(input.recipe(db),input.locators(db),input.roots(db),values))
         .ok_or_else(||"physical observation identity encoding failed".into())
 }
-struct Recipe {input:Projection,locators:Vec<String>,sources:Option<Vec<ReadSource>>,domains:Vec<String>}
+struct Recipe {input:Projection,locators:Vec<String>,sources:Option<Vec<ReadSource>>,domains:Vec<String>,timeline:Vec<PhysicalRead>}
 /// The mutable maps locate stable inputs only. Salsa records every observed
 /// value; no separate validity bits or manual reverse invalidation exist.
 #[derive(Default)]
@@ -42,6 +42,7 @@ pub(crate) struct Queries {
     recipes:BTreeMap<[u8;32],Recipe>,
     bytes:usize,
     domains:BTreeMap<String,Domain>,domain_bytes:usize,epoch:u64,
+    artifacts:BTreeMap<String,[u8;32]>,
 }
 impl std::fmt::Debug for Queries {
     fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {
@@ -89,7 +90,7 @@ impl Queries {
             let input=Projection::new(&self.db,recipe,slots.clone(),locators.clone(),roots.to_vec());
             self.bytes+=512+locators.iter().map(|s|s.len()*2+192).sum::<usize>()
                 +roots.iter().map(|s|s.len()+64).sum::<usize>();
-            self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new()});input
+            self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new(),timeline:Vec::new()});input
         };
         // Dynamic recorder paths are part of the license, not a hidden catalog.
         if input.locators(&self.db)!=&locators {
@@ -208,13 +209,13 @@ impl Queries {
         }
         let input=if let Some(saved)=self.recipes.get(&recipe) {saved.input}
             else {let input=Projection::new(&self.db,recipe,slots.clone(),locators.clone(),roots.to_vec());
-                self.bytes+=charge;self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new()});input};
+                self.bytes+=charge;self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new(),timeline:Vec::new()});input};
         if input.locators(&self.db)!=&locators || input.observations(&self.db)!=&slots {
             input.set_locators(&mut self.db).to(locators.clone());input.set_observations(&mut self.db).to(slots);self.bytes+=charge;
         }
         if input.roots(&self.db)!=roots {input.set_roots(&mut self.db).to(roots.to_vec());self.bytes+=roots.iter().map(|r|r.len()+64).sum::<usize>();}
         let saved=self.recipes.get_mut(&recipe).unwrap();
-        if saved.sources.as_deref()!=Some(reads) {self.bytes+=charge;saved.sources=Some(reads.to_vec());saved.domains=names;}
+        if saved.sources.as_deref()!=Some(reads) {self.bytes+=charge;saved.timeline=reads.iter().filter_map(|r|match r {ReadSource::Timeline(read)=>Some(read.clone()),_=>None}).collect();saved.sources=Some(reads.to_vec());saved.domains=names;}
         saved.locators=locators;
         identity(&self.db,input).clone().map(crate::content_hash::text)
     }
@@ -224,8 +225,8 @@ impl Queries {
         let saved=self.recipes.get(&recipe).ok_or("physical recipe inventory unavailable")?;
         if saved.sources.is_none(){return Err("physical recipe has no named observation inventory".into());}
         self.admit_domains(&saved.domains,receipts)?;
-        let expected:Vec<_>=saved.sources.as_ref().unwrap().iter().filter_map(|r|match r {ReadSource::Timeline(read)=>Some(read.locator.as_str()),_=>None}).collect();
-        if expected.len()!=timeline.len() || expected.iter().zip(timeline).any(|(key,read)|*key!=read.locator) {
+        let expected=&saved.timeline;
+        if expected.len()!=timeline.len() || expected.iter().zip(timeline).any(|(old,read)|old.locator!=read.locator) {
             return Err("physical timeline observation inventory mismatch".into());
         }
         if roots.len()>64 || timeline.len()>16384 || roots.iter().any(|r|r.len()>16384) {
@@ -252,6 +253,9 @@ impl Queries {
     pub fn has_named_recipe(&self,recipe:[u8;32])->bool {
         self.recipes.get(&recipe).is_some_and(|r|r.sources.is_some())
     }
+    pub fn timeline_sources(&self,recipe:[u8;32])->Option<&[PhysicalRead]> {
+        let row=self.recipes.get(&recipe)?;row.sources.as_ref()?;Some(&row.timeline)
+    }
     pub fn read_sources(&self,recipe:[u8;32])->Option<&[ReadSource]> {
         self.recipes.get(&recipe)?.sources.as_deref()
     }
@@ -270,5 +274,23 @@ impl Queries {
         for domain in domains.values_mut(){domain.slots.clear();}
         let domain_bytes=self.domain_bytes;let epoch=self.epoch;
         *self=Self::default();self.domains=domains;self.domain_bytes=domain_bytes;self.epoch=epoch;
+    }
+}
+impl Queries {
+    /// Address lookup only. Callers must authenticate the exact artifact bytes
+    /// before using this memo; a semantic proof locator is insufficient.
+    pub fn artifact_recipe(&self,artifact:&str)->Option<[u8;32]> {
+        self.artifacts.get(artifact).copied()
+    }
+    pub fn remember_artifact(&mut self,artifact:&str,recipe:[u8;32])->Result<(),String> {
+        if artifact.len()!=64 || !artifact.bytes().all(|b|b.is_ascii_hexdigit()) {
+            return Err("invalid authenticated physical artifact digest".into());
+        }
+        if let Some(previous)=self.artifacts.get(artifact) {
+            return if *previous==recipe {Ok(())}else{Err("one physical artifact has conflicting recipe identities".into())};
+        }
+        let charge=artifact.len()+192;
+        if self.bytes.saturating_add(charge)>128*1024*1024 {self.reset_memos();}
+        self.bytes+=charge;self.artifacts.insert(artifact.into(),recipe);Ok(())
     }
 }

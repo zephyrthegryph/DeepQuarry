@@ -397,10 +397,14 @@ impl ProcedureFragments {
     /// complete link/allocation/debug/semantic proof selects them directly;
     /// individual recipes are hydrated only on the normal miss route.
     pub fn read_range<T:serde::de::DeserializeOwned>(&mut self,proof:&str)->Option<T> {
+        self.read_range_addressed(proof).map(|(row,_)|row)
+    }
+    pub fn read_range_addressed<T:serde::de::DeserializeOwned>(&mut self,proof:&str)->Option<(T,String)> {
         if proof.len()!=64||!proof.bytes().all(|byte|byte.is_ascii_hexdigit()) {return None;}
         let store=self.store.as_ref()?;let started=std::time::Instant::now();
         let batch=store.read_many_bounded(&[dm_store::Key::new(&self.ranges,proof)],8*1024*1024,8*1024*1024,None).ok()?;
         self.stats.read_seconds+=started.elapsed().as_secs_f64();
+        let identity=batch.witnesses.first()?.value_digest.clone()?;
         let bytes=batch.values.into_iter().next()??;
         self.stats.disk_bytes+=bytes.len();self.stats.batches+=1;
         if bytes.get(..8)!=Some(b"DMORNG02".as_slice()) {return None;}
@@ -409,26 +413,31 @@ impl ProcedureFragments {
         let started=std::time::Instant::now();
         let raw=lz4_flex::decompress_size_prepended(bytes.get(8..)?).ok()?;
         let row=rmp_serde::from_slice(&raw).ok();
-        self.stats.decode_seconds+=started.elapsed().as_secs_f64();row
+        self.stats.decode_seconds+=started.elapsed().as_secs_f64();row.map(|row|(row,identity))
     }
     pub fn retain_range_with_barrier<T:serde::Serialize>(&mut self,proof:String,value:&T,barrier:Option<dm_output::wire_image::CodePublicationBarrier>) {
-        if proof.len()!=64||!proof.bytes().all(|byte|byte.is_ascii_hexdigit()) {return;}
+        let _=self.retain_range_addressed(proof,value,barrier);
+    }
+    pub fn retain_range_addressed<T:serde::Serialize>(&mut self,proof:String,value:&T,barrier:Option<dm_output::wire_image::CodePublicationBarrier>)->Option<String> {
+        if proof.len()!=64||!proof.bytes().all(|byte|byte.is_ascii_hexdigit()) {return None;}
         let started=std::time::Instant::now();
         let mut writer=RangeWriter(Vec::new());
-        if value.serialize(&mut rmp_serde::Serializer::new(&mut writer)).is_err() {return;}
+        if value.serialize(&mut rmp_serde::Serializer::new(&mut writer)).is_err() {return None;}
         let raw=writer.0;
         let mut bytes=b"DMORNG02".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&raw));
-        if bytes.len()>8*1024*1024 {return;}
+        if bytes.len()>8*1024*1024 {return None;}
         if let Some(barrier)=barrier {
             if !self.pending_range_barriers.iter().any(|old|old.identity()==barrier.identity()) {
                 if self.pending_range_barriers.len()>=8 {self.flush();}
-                if self.pending_range_barriers.len()>=8 {return;}
+                if self.pending_range_barriers.len()>=8 {return None;}
                 self.pending_range_barriers.push(barrier);
             }
         }
         self.stats.encode_seconds+=started.elapsed().as_secs_f64();
+        let identity=format!("{:x}",Sha256::digest(&bytes));
         self.pending_bytes+=bytes.len();self.pending.push(dm_store::Change::Put(dm_store::Key::new(&self.ranges,proof),bytes));
         if self.pending_bytes.saturating_add(self.pending_metadata_bytes)>=8*1024*1024 {self.flush();}
+        Some(identity)
     }
     pub fn has_handle(&self, key: &crate::ProcKey) -> bool { self.handles.contains_key(key) }
     /// Addressed metadata-only window for the physical object composer. The

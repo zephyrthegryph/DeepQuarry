@@ -182,6 +182,11 @@ impl OutputComposition {
   let Some(old)=self.previous.iter().find(|object|object.pages.physical_manifest==proof&&object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v1"))).map(|object|object.witness.clone())else{return false;};
   let Some(current)=self.current.iter_mut().rev().find(|object|object.pages.physical_manifest==proof&&object.witness.recipe_identity==old.recipe_identity)else{return false;};current.witness=old;true
  }
+ pub fn carry_licensed_links(&mut self,proof:&str,old:&ObjectWitness)->bool{
+  let Some(current)=self.current.iter_mut().rev().find(|object|object.pages.physical_manifest==proof&&object.witness.semantic_identity==old.semantic_identity)else{return false;};
+  let mut witness=old.clone();witness.start=current.witness.start.clone();witness.recipe_identity=current.witness.recipe_identity.clone();
+  if !witness.valid(){return false;}current.witness=witness;true
+ }
  pub fn prior_observed_object(&self,key:&str,semantic:&str)->Option<&LinkedObject>{self.previous.iter().find(|object|object.key==key&&object.witness.semantic_identity==semantic&&object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v1"))&&object.valid_ranges())}
  pub fn observed_links_match(&self,object:&LinkedObject,observed:&super::procedure_linker::ObservedLinks)->bool{
   object.witness.read_identities==observed.reads&&object.witness.scalar_reads==observed.scalars

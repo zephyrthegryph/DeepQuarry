@@ -166,7 +166,7 @@ pub struct SharedLowerBindings {
     #[serde(skip)]
     pub lazy_owners:crate::LazyOwnerBindings,
     #[serde(default)]
-    pub member_global_oracle:Option<CompactMap<String,Option<String>>>,
+    pub member_global_oracle:Option<im::OrdMap<String,Option<String>>>,
     /// Stable modified-type aliases mapped to their original runtime type.
     #[serde(default)]
     pub modified_instances: HashMap<String, String>,

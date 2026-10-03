@@ -102,3 +102,37 @@ pub(super) fn named_values(portable:&range_recipe::PortableRange,queries:&crate:
   result.insert((*table,key.clone()),value);
  }}Ok(result)
 }
+
+pub(super) fn recipe_key(portable:&range_recipe::PortableRange)->Result<[u8;32],String>{crate::content_hash::compact(b"observed-physical-recipe-v1",&(&portable.recipe,&portable.strings,&portable.emitted)).ok_or_else(||"observed recipe encoding".into())}
+/// Demand only recorded timeline roles. Named assignments have already advanced
+/// their tracked producer cells; no named operand discovery/vector hydration.
+pub(super) fn current_license<F>(portable:&range_recipe::PortableRange,key:[u8;32],previous:&dm_output::object_directory::ObjectWitness,image:&WireImageBuilder,index:&StringIndex,plan:&range_recipe::StringPlan,queries:&mut crate::physical_projection::Queries,receipts:&[crate::physical_projection::DomainReceipt],mut resolve:F)->Result<String,String>
+where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
+ if previous.read_identities.len()!=7||previous.read_identities[2]!=crate::content_hash::text(key){return Err("legacy or different physical projection witness".into());}
+ let sources=queries.timeline_sources(key).ok_or("indexed timeline inventory unavailable")?;
+ let cursor=image.range_cursor();let base=super::output_composition::counts(cursor).ok_or("timeline allocation cursor overflow")?;
+ let by_old:std::collections::HashMap<_,_>=portable.strings.iter().map(|read|(read.old,read.bytes.as_ref())).collect();
+ let mut prefix_starts=Vec::with_capacity(portable.recipe.owner_prefixes.len());let mut prefix_end=portable.recipe.sites.len();
+ for prefix in &portable.recipe.owner_prefixes{prefix_starts.push(prefix_end);prefix_end=prefix_end.checked_add(prefix.members.len()).ok_or("timeline prefix extent overflow")?;}
+ let mut timeline=Vec::with_capacity(sources.len());
+ for source in sources {
+  let value=if let Some(slot)=source.locator.rsplit_once(":operand:").and_then(|(_,slot)|slot.parse::<usize>().ok()){
+   let operand=if let Some(site)=portable.recipe.sites.get(slot){&site.operand}else{
+    let group=prefix_starts.partition_point(|start|*start<=slot).checked_sub(1).ok_or("timeline site ordinal underflow")?;
+    portable.recipe.owner_prefixes.get(group).and_then(|prefix|prefix.members.get(slot-prefix_starts[group])).ok_or("timeline site ordinal outside recipe")?
+   };
+   Some(match operand{RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or("timeline owned assignment overflow")?,RangeOperand::Absent=>0xffff,_=>resolve(operand,plan).map_err(|error|error.to_string())?})
+  }else if let Some(old)=source.locator.rsplit_once(":literal-before:").and_then(|(_,old)|old.parse::<u32>().ok()){
+   let bytes=by_old.get(&old).ok_or("timeline literal identity missing")?;index.0.get(*bytes).copied()
+  }else if let Some(old)=source.locator.rsplit_once(":literal-assigned:").and_then(|(_,old)|old.parse::<u32>().ok()){
+   Some(*plan.assignments.get(&old).ok_or("timeline assigned literal missing")?)
+  }else{return Err("unknown recorded timeline role".into());};
+  timeline.push(crate::physical_projection::PhysicalRead{locator:source.locator.clone(),value});
+ }
+ let mut roots=previous.read_identities[..6].to_vec();
+ let memberships:Vec<_>=portable.strings.iter().map(|read|(read.old,index.0.get(read.bytes.as_ref()).copied())).collect();
+ roots[3]=crate::content_hash::text(crate::content_hash::compact(b"observed-before-object-membership-v1",&memberships).ok_or("timeline membership encoding")?);
+ roots[4]=crate::content_hash::text(crate::content_hash::compact(b"observed-string-additions-v1",&plan.additions).ok_or("timeline additions encoding")?);
+ roots[5]=crate::content_hash::text(crate::content_hash::compact(b"observed-physical-scalar-policy-v1",&vec![(cursor.header_flags&0x4000_0000)as u64]).ok_or("timeline policy encoding")?);
+ queries.license_current(key,&timeline,&roots,receipts)
+}

@@ -12,7 +12,7 @@ pub(super) struct Contribution{pub globals:Vec<(String,String)>,pub blocked:Vec<
 #[derive(Serialize,Deserialize)]
 struct Index{version:u32,owner_count:usize,owners:Vec<String>,counts:Vec<String>}
 #[derive(Default)]
-pub(super) struct Oracle{state:Option<State>,bytes:usize,queries:tracked::Queries,result:Option<CompactMap<String,Option<String>>>,result_bytes:usize,durable:bool}
+pub(super) struct Oracle{state:Option<State>,bytes:usize,queries:tracked::Queries,result:Option<im::OrdMap<String,Option<String>>>,result_bytes:usize,durable:bool}
 fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-global-oracle-v3-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
 fn encode<T:Serialize+?Sized>(value:&T)->Result<Vec<u8>,String>{rmp_serde::to_vec_named(value).map_err(|e|e.to_string())}
 fn publish(records:&PackedRecords,rows:&[(String,Vec<u8>)],edges:&BTreeMap<Key,Vec<Key>>)->Result<(),String>{match records.write_many_with_external_dependencies(rows,edges,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err("owner oracle publication conflict".into())}}
@@ -32,7 +32,7 @@ fn apply(state:&mut State,row:&Contribution,add:bool)->Result<BTreeSet<String>,S
 fn load_contribution(records:&PackedRecords,proof:&[u8;32])->Result<Option<Contribution>,String>{let rows=records.read_many(&[format!("contribution:{}",snapshot::key_string(proof))],1024*1024,1024*1024,None).map_err(|e|e.to_string())?;rows.into_iter().next().flatten().map(|bytes|rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())).transpose()}
 impl Oracle{
  pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes+self.result_bytes+self.queries.bytes()}
- pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&[(String,[u8;32])],shared:&SharedLowerBindings)->Result<CompactMap<String,Option<String>>,String>{
+ pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&[(String,[u8;32])],shared:&SharedLowerBindings)->Result<im::OrdMap<String,Option<String>>,String>{
   let started=std::time::Instant::now();let records=records(store.clone())?;
   if self.state.is_none(){self.result=None;self.result_bytes=0;self.durable=false;match restore(&records){Ok(state)=>{self.durable=state.is_some();self.state=state;},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
   self.queries.update(headers,shared)?;
