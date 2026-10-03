@@ -10,6 +10,7 @@ pub mod conventional;
 pub mod list_image;
 pub mod chunks;
 pub mod object_directory;
+pub mod composition_directory;
 pub mod typed_pages;
 pub mod wire_image;
 pub mod assembly;

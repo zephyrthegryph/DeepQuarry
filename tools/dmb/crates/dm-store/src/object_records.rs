@@ -8,9 +8,9 @@ const OWNERS:TableDefinition<&str,&[u8]>=TableDefinition::new("content_payload_o
 const MAGIC:&[u8;8]=b"DMOBJR01";
 const MAX_OBJECTS:usize=8192;
 const MAX_BYTES:usize=8*1024*1024;
-pub(super) struct Prepared{root:String,root_identity:String,identities:Vec<String>,payloads:BTreeMap<String,Vec<u8>>}
+pub(super) struct Prepared{root:String,root_identity:String,root_payload:AuthenticatedPayload,identities:Vec<String>,payloads:BTreeMap<String,AuthenticatedPayload>}
 impl Prepared {
-    pub(super) fn publication_stats(&self)->(usize,usize){(self.payloads.len(),self.payloads.values().map(Vec::len).sum())}
+    pub(super) fn publication_stats(&self)->(usize,usize){(self.payloads.len(),self.payloads.values().map(|payload|payload.envelope().len()).sum())}
 }
 pub(super) fn initialize(tx:&redb::WriteTransaction)->io::Result<()>{tx.open_table(OWNERS).map_err(error)?;Ok(())}
 fn descriptor(identities:&[String])->io::Result<Vec<u8>>{
@@ -29,21 +29,16 @@ fn decode_owner(bytes:&[u8])->io::Result<Vec<String>>{
 }
 // This namespace admits only immutable object publication and exact retirement.
 // Ordinary named writes must not accidentally clear raw-payload ownership.
-pub(super) fn validate_changes(witnesses:&[ReadWitness],changes:&[Change],prepared:Option<&Prepared>)->io::Result<()>{
+pub(super) fn validate_changes(witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],prepared:Option<&Prepared>)->io::Result<()>{
     for change in changes{
-        let key=match change{Change::Put(key,_)|Change::Delete(key)=>key};
-        if key.namespace!=ROOT_NAMESPACE{continue;}
-        match change{
-            Change::Put(key,bytes)=>{
-                if !prepared.is_some_and(|prepared|key.encode().ok().as_deref()==Some(prepared.root.as_str())&&digest(bytes)==prepared.root_identity){
-                    return Err(io::Error::new(io::ErrorKind::InvalidInput,"content roots require immutable object publication"));
-                }
+        let key=change.key();if key.namespace!=ROOT_NAMESPACE{continue;}
+        if change.payload().is_some(){
+            let source=key.encode()?;
+            if !prepared.is_some_and(|prepared|source==prepared.root&&change.prepared().is_some_and(|payload|payload.identity()==prepared.root_payload.identity())){
+                return Err(io::Error::new(io::ErrorKind::InvalidInput,"content roots require immutable object publication"));
             }
-            Change::Delete(key)=>{
-                if !witnesses.iter().any(|witness|&witness.key==key&&witness.value_digest.is_some()){
-                    return Err(io::Error::new(io::ErrorKind::InvalidInput,"content root retirement requires an exact present witness"));
-                }
-            }
+        }else if !witnesses.iter().any(|witness|&witness.key==key&&witness.value_digest.is_some()){
+            return Err(io::Error::new(io::ErrorKind::InvalidInput,"content root retirement requires an exact present witness"));
         }
     }
     Ok(())
@@ -61,10 +56,11 @@ pub(super) fn immutable_root_matches(prepared:&Prepared,heads:&redb::Table<'_,&s
     Ok(existing.is_none_or(|identity|identity==prepared.root_identity))
 }
 pub(super) fn publish_payloads(prepared:&Prepared,payloads:&mut redb::Table<'_,&str,&[u8]>,cancel:Option<&AtomicBool>)->io::Result<()>{
-    for (identity,bytes) in &prepared.payloads{
+    for (identity,payload) in &prepared.payloads{
+        let bytes=payload.envelope();
         if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"content publication cancelled"));}
-        let same=payloads.get(identity.as_str()).map_err(error)?.is_some_and(|old|old.value()==bytes.as_slice());
-        if !same{payloads.insert(identity.as_str(),bytes.as_slice()).map_err(error)?;}
+        let same=payloads.get(identity.as_str()).map_err(error)?.is_some_and(|old|old.value()==bytes);
+        if !same{payloads.insert(identity.as_str(),bytes).map_err(error)?;}
     }
     let mut retained_bytes=0usize;
     for identity in &prepared.identities{
@@ -92,7 +88,12 @@ pub(super) fn replace_owner(tx:&redb::WriteTransaction,counts:&mut redb::Table<'
     if old==new{return Ok(());}
     for identity in &old{if new.binary_search(identity).is_err(){let current=counts.get(identity.as_str()).map_err(error)?.map_or(0,|value|value.value());let next=current.checked_sub(1).ok_or_else(||invalid_data("content owner count underflow"))?;counts.insert(identity.as_str(),next).map_err(error)?;}}
     for identity in new{if old.binary_search(identity).is_err(){let current=counts.get(identity.as_str()).map_err(error)?.map_or(0,|value|value.value());let next=current.checked_add(1).ok_or_else(||invalid_data("content owner count overflow"))?;counts.insert(identity.as_str(),next).map_err(error)?;}}
-    if new.is_empty(){owners.remove(source).map_err(error)?;}else{let encoded=encode_record(&descriptor(new)?);owners.insert(source,encoded.as_slice()).map_err(error)?;}
+    if new.is_empty(){owners.remove(source).map_err(error)?;}else{
+        // The root descriptor and ownership row use identical authenticated
+        // bytes; reuse the certificate instead of encoding/hashing it again.
+        let encoded=prepared.ok_or_else(||invalid_data("content owner lacks prepared root"))?.root_payload.envelope();
+        owners.insert(source,encoded).map_err(error)?;
+    }
     Ok(())
 }
 impl Store{
@@ -105,20 +106,21 @@ impl Store{
     /// an existing root with a different descriptor returns Conflict atomically.
     pub fn publish_objects(&self,root:&Key,objects:&[(Digest256,&[u8])],retained:&[Digest256],cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if root.namespace!=ROOT_NAMESPACE||root.name.len()>16384||objects.len()>MAX_OBJECTS||retained.len()>MAX_OBJECTS{return Err(io::Error::new(io::ErrorKind::InvalidInput,"content object publication limits"));}
-        let mut prepared=Prepared {root:root.encode()?,root_identity:String::new(),identities:Vec::new(),payloads:BTreeMap::new()};let mut bytes=0usize;
+        let mut payloads=BTreeMap::new();let mut bytes=0usize;
         for (identity,payload) in objects{
             bytes=bytes.saturating_add(payload.len()+32);
             if bytes>MAX_BYTES{return Err(io::Error::new(io::ErrorKind::InvalidInput,"content publication exceeds8MiB"));}
             if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"content preparation cancelled"));}
-            let encoded=encode_record(payload);
-            if &encoded[..32]!=identity.as_bytes(){return Err(invalid_data("content object identity does not match payload"));}
-            prepared.payloads.insert(immutable_records::hex(identity.as_bytes()),encoded);
+            let encoded=AuthenticatedPayload::borrowed(payload);
+            if encoded.identity()!=*identity{return Err(invalid_data("content object identity does not match payload"));}
+            payloads.insert(immutable_records::hex(identity.as_bytes()),encoded);
         }
-        prepared.identities=prepared.payloads.keys().cloned().chain(retained.iter().map(|identity|immutable_records::hex(identity.as_bytes()))).collect();prepared.identities.sort();prepared.identities.dedup();
-        if prepared.identities.len()>MAX_OBJECTS{return Err(io::Error::new(io::ErrorKind::InvalidInput,"content root exceeds8192 leaves"));}
-        let root_bytes=descriptor(&prepared.identities)?;prepared.root_identity=digest(&root_bytes);
-        let changes=[Change::Put(root.clone(),root_bytes)];
-        self.commit_content(&[],&changes,cancel,1,None,None,Some(&prepared))
+        let mut identities=payloads.keys().cloned().chain(retained.iter().map(|identity|immutable_records::hex(identity.as_bytes()))).collect::<Vec<_>>();identities.sort();identities.dedup();
+        if identities.len()>MAX_OBJECTS{return Err(io::Error::new(io::ErrorKind::InvalidInput,"content root exceeds8192 leaves"));}
+        let root_payload=AuthenticatedPayload::owned(descriptor(&identities)?);
+        let prepared=Prepared {root:root.encode()?,root_identity:immutable_records::hex(root_payload.identity().as_bytes()),root_payload,identities,payloads};
+        let changes=[PublicationChange::Prepared(root,&prepared.root_payload)];
+        self.commit_publication(&[],&changes,cancel,1,None,None,Some(&prepared))
     }
     /// One bounded read snapshot authenticates raw object bytes. Missing leaves
     /// return None for a caller-owned legacy/cache-miss recovery path; corruption

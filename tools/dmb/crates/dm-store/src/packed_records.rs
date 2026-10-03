@@ -159,11 +159,11 @@ impl PackedRecords {
             .map(|(index,(key,_))|(key.as_str(),index)).collect();
         let mut changes=Vec::new();let mut locators=BTreeMap::<String,Locator>::new();
         let mut page=MAGIC.to_vec();page.extend_from_slice(&0u32.to_le_bytes());let mut rows=Vec::<String>::new();let mut bytes=0usize;
-        fn seal(page:&mut Vec<u8>,rows:&mut Vec<String>,namespace:&str,changes:&mut Vec<Change>,locators:&mut BTreeMap<String,Locator>) {
+        fn seal(page:&mut Vec<u8>,rows:&mut Vec<String>,namespace:&str,changes:&mut Vec<PreparedChange>,locators:&mut BTreeMap<String,Locator>) {
             if rows.is_empty(){return;}
-            page[8..12].copy_from_slice(&(rows.len() as u32).to_le_bytes());let raw=std::mem::replace(page,MAGIC.to_vec());let encoded=encode_page_storage(raw);let name=digest(&encoded);
+            page[8..12].copy_from_slice(&(rows.len() as u32).to_le_bytes());let raw=std::mem::replace(page,MAGIC.to_vec());let encoded=AuthenticatedPayload::owned(encode_page_storage(raw));let name=immutable_records::hex(encoded.identity().as_bytes());
             for (slot,key) in rows.drain(..).enumerate(){locators.insert(key,Locator {page:name.clone(),slot:slot as u32});}
-            changes.push(Change::Put(Key::new(namespace,name),encoded));page.extend_from_slice(&0u32.to_le_bytes());
+            changes.push(PreparedChange {key:Key::new(namespace,name),payload:encoded});page.extend_from_slice(&0u32.to_le_bytes());
         }
         for (index,(key,value)) in records.iter().enumerate() {
             if last.get(key.as_str())!=Some(&index){continue;}
@@ -178,7 +178,7 @@ impl PackedRecords {
         seal(&mut page,&mut rows,&self.pages,&mut changes,&mut locators);
         if locators.is_empty(){if dependencies.is_some_and(|dependencies|!dependencies.is_empty()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency source is not in empty packed batch"));}return Ok(Commit::Applied);}
         for (key,locator) in locators {
-            changes.push(Change::Put(self.locator_key(&key),encode_locator(&locator)?));
+            changes.push(PreparedChange {key:self.locator_key(&key),payload:AuthenticatedPayload::owned(encode_locator(&locator)?)});
         }
         self.store.commit_packed(&changes,&self.locators,dependencies,cancel)
     }

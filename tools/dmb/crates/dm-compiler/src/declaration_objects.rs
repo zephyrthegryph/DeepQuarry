@@ -151,12 +151,16 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  let Some(output)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().clone()))else{return Ok(false);};
  if output.input!=input.identity||!output.recipe.valid()||output.dynamic.iter().any(|assignment|assignment.owner.is_some()&&assignment.owner!=Some(output.class)){return Ok(false);}
  let Some(cursor)=image.physical_range_cursor()else{return Ok(false);};
- if output.strings.iter().any(|(bytes,_)|!strings.0.contains_key(bytes)){return Ok(false);}
  let current_resources=|table:Table,name:&[u8]|match table{Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
  let projected;
  let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.strings.iter().all(|(bytes,id)|strings.0.get(bytes)==Some(id))&&strings.validate_range_strings(&output.physical).is_ok(){&output.physical}else{
   let Some(relocation)=output.relocation.as_ref()else{return Ok(false);};
   let plan=match super::range_recipe::plan_strings(&output.string_reads,strings,cursor.strings){Ok(plan)=>plan,Err(_)=>return Ok(false)};
+  // External strings can disappear after an earlier structural edit. Admit
+  // them only through the same complete read/assignment witness that supplies
+  // new strings to the generic range projector, before mutating either image.
+  if output.strings.iter().any(|(bytes,old)|plan.assignments.get(old).is_none_or(|current|
+   plan.by_bytes.get(bytes.as_slice())!=Some(current))){return Ok(false);}
   let assignments=plan.assignments;let additions=plan.additions;
   let footer=*image.variable_footer();let mut prefix_resolutions=HashMap::new();for site in &relocation.sites{if let dm_output::range_relocation::RangeOperand::External{table:dm_output::range_relocation::TableKind::List,key}=&site.operand{if let Some(path)=key.strip_prefix("owner:"){let Some(owner)=classes.get(path)else{return Ok(false);};let row=image.class(*owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[4]);}}}
   let Some(builder)=image.wire_builder_mut()else{return Ok(false);};
@@ -166,6 +170,9 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
   }){Ok(projected)=>projected.into_range(),Err(_)=>return Ok(false)};
   &projected
  };
+ // Replay membership itself is a preflight: a duplicate or conflicting
+ // addition must reject the optional recipe before any declaration writes.
+ if strings.validate_range_strings(physical).is_err(){return Ok(false);}
  if let Some(builder)=image.wire_builder_mut(){if builder.preflight_range(physical).is_err(){return Ok(false);}}
  let resolve=|table:Table,name:&[u8]|match table{Table::String=>strings.0.get(name).copied().or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)),_=>current_resources(table,name)};
  let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{return Ok(false);};

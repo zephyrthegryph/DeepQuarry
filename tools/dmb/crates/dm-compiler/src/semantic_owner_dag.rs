@@ -382,27 +382,33 @@ fn persist_frontier(model:&SemanticDeclarations) {
 }
 pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<SemanticDeclarations>> {
     let started=std::time::Instant::now();let identity=format!("{:x}",Sha256::digest(builtin_image));
-    let (store,packed)={let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());(cache.store.clone()?,cache.packed.get(&frontier_namespace()).cloned()?)};
-    let head=store.read_many_bounded(&[Key::new(frontier_namespace(),"latest")],512*1024,512*1024,None).ok()?.values.into_iter().next()??;
-    let head:FrontierHead=rmp_serde::from_slice(&head).ok()?;
-    if head.version!=1||head.builtin!=identity||head.pages.is_empty()||head.pages.len()>4096{return None;}
+    fn rejected(reason:&str){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier rejected: {reason}");}}
+    let (store,packed)={let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
+        let (Some(store),Some(packed))=(cache.store.clone(),cache.packed.get(&frontier_namespace()).cloned())else{rejected("unbound artifact store");return None;};(store,packed)};
+    let read=match store.read_many_bounded(&[Key::new(frontier_namespace(),"latest")],512*1024,512*1024,None){Ok(read)=>read,Err(error)=>{rejected(&format!("head read: {error}"));return None;}};
+    let Some(head)=read.values.into_iter().next().flatten()else{rejected("head absent");return None;};
+    let head:FrontierHead=match rmp_serde::from_slice(&head){Ok(head)=>head,Err(error)=>{rejected(&format!("head schema: {error}"));return None;}};
+    if head.version!=1 {rejected("head version");return None;}
+    if head.builtin!=identity {rejected("builtin identity");return None;}
+    if head.pages.is_empty()||head.pages.len()>4096 {rejected("head page count");return None;}
     let builtins=builtin_model(builtin,&identity);let mut recipes=im::HashMap::new();let mut globals=im::HashMap::new();
-    let mut authored=im::HashMap::new();let mut shards=Vec::new();let mut total=0usize;let mut valid=true;
+    let mut authored=im::HashMap::new();let mut shards=Vec::new();let mut total=0usize;let mut valid=true;let mut failure:Option<String>=None;
     for pages in head.pages.chunks(8) {
         let keys:Vec<_>=pages.iter().map(|page|Key::new(frontier_namespace(),page)).collect();
         default_plans::read_named_stage(Some(&packed),&store,&keys,2*1024*1024,8*1024*1024,&mut |key,bytes| {
-            let Some(bytes)=bytes else{valid=false;return;};total=total.saturating_add(bytes.len());
-            if total>FRONTIER_BYTES||format!("{:x}",Sha256::digest(&bytes))!=key.name {valid=false;return;}
-            let Ok(FrontierPage(rows))=rmp_serde::from_slice::<FrontierPage>(&bytes)else{valid=false;return;};
-            if rows.len()>256 {valid=false;return;}
+            let Some(bytes)=bytes else{valid=false;failure.get_or_insert_with(||"page unavailable".into());return;};total=total.saturating_add(bytes.len());
+            if total>FRONTIER_BYTES {valid=false;failure.get_or_insert_with(||"aggregate byte bound".into());return;}
+            if format!("{:x}",Sha256::digest(&bytes))!=key.name {valid=false;failure.get_or_insert_with(||"page content identity".into());return;}
+            let rows=match rmp_serde::from_slice::<FrontierPage>(&bytes){Ok(FrontierPage(rows))=>rows,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("page schema: {error}"));return;}};
+            if rows.len()>256 {valid=false;failure.get_or_insert_with(||"page row count".into());return;}
             for bytes in rows {
-                let Ok(row)=rmp_serde::from_slice::<FrontierRow>(&bytes)else{valid=false;return;};
+                let row=match rmp_serde::from_slice::<FrontierRow>(&bytes){Ok(row)=>row,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("row schema: {error}"));return;}};
                 match row {
                     FrontierRow::Owner(path,key)=>{if key.len()!=64||!key.bytes().all(|byte|byte.is_ascii_hexdigit())||recipes.insert(path,key).is_some(){valid=false;}},
                     FrontierRow::Global(name,field)=>{if globals.insert(name,field).is_some(){valid=false;}},
                     FrontierRow::AuthoredGlobal(name,field)=>{if authored.insert(name,field).is_some(){valid=false;}},
                     FrontierRow::Source {identity,owner_slots,globals}=> {
-                        if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit())||owner_slots.len()>65536||owner_slots.values().map(Vec::len).sum::<usize>()>65536||globals.len()>65536 {valid=false;continue;}
+                        if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit())||owner_slots.len()>65536||owner_slots.values().map(Vec::len).sum::<usize>()>65536||globals.len()>65536 {valid=false;failure.get_or_insert_with(||format!("source schema: identity_len={} owners={} slots={} globals={}",identity.len(),owner_slots.len(),owner_slots.values().map(Vec::len).sum::<usize>(),globals.len()));continue;}
                         let mut shard=SourceShard {identity,owners:Vec::new(),owner_slots,
                             globals:globals.into_iter().map(|name|(name,Field {expression:None,constant:false,override_only:false,imported:None})).collect(),retained_bytes:0,frontier_only:true};
                         shard.retained_bytes=shard_charge(&shard);shards.push(Arc::new(shard));
@@ -410,7 +416,8 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
                 }
             }
         });
-        if !valid||recipes.len()>128000||globals.len()>65536||shards.len()>8192{return None;}
+        if !valid {rejected(failure.as_deref().unwrap_or("row identity or duplicate key"));return None;}
+        if recipes.len()>128000||globals.len()>65536||shards.len()>8192 {rejected("directory count bound");return None;}
     }
     if !valid{return None;}
     let owners=builtins.owners.iter().filter(|(path,_)|!recipes.contains_key(*path)).map(|(path,owner)|(path.clone(),Arc::clone(owner))).collect();

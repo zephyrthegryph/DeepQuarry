@@ -26,10 +26,10 @@ fn locator_target(key:&Key,bytes:&[u8])->io::Result<Key>{
     if bytes.len()!=36||u32::from_le_bytes(bytes[32..].try_into().unwrap())>=1024{return Err(invalid_data("invalid packed locator dependency"));}
     Ok(Key::new(format!("{base}{PAGE_SUFFIX}"),immutable_records::hex(&bytes[..32])))
 }
-pub(super) fn prepare(changes:&[Change],_inline:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<Vec<Update>>{
+pub(super) fn prepare(changes:&[PublicationChange<'_>],_inline:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<Vec<Update>>{
     let mut updates=BTreeMap::new();let mut bytes=0usize;
     for change in changes{
-        let (key,value)=match change{Change::Put(k,v)=>(k,Some(v.as_slice())),Change::Delete(k)=>(k,None)};
+        let key=change.key();let value=change.payload();
         let mut targets=dependencies.and_then(|d|d.get(key)).cloned().unwrap_or_default();
         let locator=key.namespace.ends_with(LOCATORS);
         let physical=if locator{value.map(|value|locator_target(key,value).and_then(|target|target.encode())).transpose()?}else{None};

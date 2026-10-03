@@ -10,6 +10,8 @@ mod immutable_records;
 mod payload_gc;
 mod dependency_gc;
 mod object_records;
+mod prepared_payload;
+use prepared_payload::{AuthenticatedPayload,PreparedChange,PublicationChange,EncodedPayload};
 pub use dependency_gc::DependencyGcStats;
 pub use payload_gc::PayloadGcStats;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
@@ -309,8 +311,9 @@ impl Store {
     }
     // PackedRecords adds at most1024 immutable pages to its public64000 rows.
     // This private allowance keeps the general Store API's64000 change limit.
-    fn commit_packed(&self,changes:&[Change],locator_namespace:&str,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit> {
-        self.commit_bounded(&[],changes,cancel,65_024,Some(locator_namespace),dependencies)
+    fn commit_packed(&self,changes:&[PreparedChange],locator_namespace:&str,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit> {
+        let changes=changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)).collect::<Vec<_>>();
+        self.commit_publication(&[],&changes,cancel,65_024,Some(locator_namespace),dependencies,None)
     }
     /// Atomically publish exact named-record dependencies with changes. Named
     /// sources remain roots until explicitly deleted; opaque payloads are never
@@ -330,15 +333,17 @@ impl Store {
         self.commit_content(witnesses,changes,cancel,max_changes,inline_namespace,dependencies,None)
     }
     fn commit_content(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>)->io::Result<Commit>{
+        if changes.len()>max_changes||witnesses.len()>64_000{return Err(error("batch exceeds record limit"));}
+        let changes=changes.iter().map(PublicationChange::Raw).collect::<Vec<_>>();
+        self.commit_publication(witnesses,&changes,cancel,max_changes,inline_namespace,dependencies,objects)
+    }
+    fn commit_publication(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>)->io::Result<Commit>{
         object_records::validate_changes(witnesses,changes,objects)?;
         if changes.len() > max_changes || witnesses.len() > 64_000 {
             return Err(error("batch exceeds record limit"));
         }
         let bytes = changes.iter().try_fold(0usize, |total, change| {
-            let (key, payload) = match change {
-                Change::Put(k, v) => (k, v.len()),
-                Change::Delete(k) => (k, 0),
-            };
+            let key=change.key();let payload=change.payload().map_or(0,<[u8]>::len);
             total
                 .checked_add(key.namespace.len())
                 .and_then(|n| n.checked_add(key.name.len()))
@@ -351,24 +356,19 @@ impl Store {
         // Key encoding and content hashing happen before acquiring the DB lock.
         let mut encoded = BTreeMap::new();
         for change in changes {
-            let (key, value) = match change {
-                Change::Put(k, v) => {
-                    if v.len() > MAX_RECORD {
-                        return Err(error("record exceeds 256 MiB limit"));
-                    }
-                    if k.namespace == "blob-v1" && digest(v) != k.name {
-                        return Err(error("blob key does not match content"));
-                    }
-                    (k, Some(encode_record(v)))
-                }
-                Change::Delete(k) => (k, None),
-            };
-            encoded.insert(key.encode()?, (value,inline_namespace==Some(key.namespace.as_str())));
+            let key=change.key();
+            let value=if let Some(bytes)=change.payload(){
+                if bytes.len()>MAX_RECORD{return Err(error("record exceeds 256 MiB limit"));}
+                let value=if let Some(prepared)=change.prepared(){EncodedPayload::Prepared(prepared)}else{EncodedPayload::Owned(AuthenticatedPayload::borrowed(bytes))};
+                if key.namespace=="blob-v1"&&immutable_records::hex(value.token().identity().as_bytes())!=key.name{return Err(error("blob key does not match content"));}
+                Some(value)
+            }else{None};
+            encoded.insert(key.encode()?,(value,inline_namespace==Some(key.namespace.as_str())));
         }
         let dependency_updates=dependency_gc::prepare(changes,inline_namespace,dependencies)?;
         let trace = std::env::var_os("DM_BUILD_TRACE").is_some();
         let (object_leaves,object_bytes)=if trace {objects.map_or((0,0),object_records::Prepared::publication_stats)}else{(0,0)};
-        let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,Vec::len)).sum::<usize>().saturating_add(object_bytes)} else {0};
+        let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)} else {0};
         let transaction_started = Instant::now();
         let result = self.access(cancel, |db| {
             let tx = db.begin_write().map_err(error)?;
@@ -398,20 +398,22 @@ impl Store {
                     }
                     object_records::replace_owner(&tx,&mut gc_counts,&key,objects)?;
                     let old_identity=heads.get(key.as_str()).map_err(error)?.map(|head|immutable_records::decode_head(head.value()).map(|identity|identity.0)).transpose()?;
-                    let new_identity=if inline{None}else{value.as_ref().map(|value|immutable_records::hex(&value[..32]))};
+                    let new_identity=if inline{None}else{value.as_ref().map(|value|immutable_records::hex(value.token().identity().as_bytes()))};
                     payload_gc::replace(&mut gc_counts,&gc_state,&key,old_identity.as_deref(),new_identity.as_deref())?;
                     match value {
                         Some(value) if inline => {
+                            let value=value.token().envelope();
                             // Tiny named locators need one indexed row, not a
                             // named head and a separate content-addressed row.
-                            let unchanged=table.get(key.as_str()).map_err(error)?.is_some_and(|old|old.value()==value.as_slice());
-                            if !unchanged {table.insert(key.as_str(),value.as_slice()).map_err(error)?;}
+                            let unchanged=table.get(key.as_str()).map_err(error)?.is_some_and(|old|old.value()==value);
+                            if !unchanged {table.insert(key.as_str(),value).map_err(error)?;}
                             heads.remove(key.as_str()).map_err(error)?;
                         }
                         Some(value) => {
+                            let value=value.token().envelope();
                             let name=immutable_records::hex(&value[..32]);
-                            let already=payloads.get(name.as_str()).map_err(error)?.is_some_and(|old|old.value()==value.as_slice());
-                            if !already {payloads.insert(name.as_str(),value.as_slice()).map_err(error)?;}
+                            let already=payloads.get(name.as_str()).map_err(error)?.is_some_and(|old|old.value()==value);
+                            if !already {payloads.insert(name.as_str(),value).map_err(error)?;}
                             let head=immutable_records::encode_head(&value[..32],value.len()-32);
                             let same_head=heads.get(key.as_str()).map_err(error)?.is_some_and(|old|old.value()==head.as_slice());
                             if !same_head {heads.insert(key.as_str(),head.as_slice()).map_err(error)?;}
