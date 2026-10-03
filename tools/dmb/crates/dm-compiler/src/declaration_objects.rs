@@ -127,12 +127,16 @@ pub(super) fn resource_binding_names(resources:&HashMap<String,u32>)->Arc<HashMa
 // projection inputs; names, values, flags and ordered membership are reads.
 // Unknown value families stay on ordinary derivation rather than losing a read.
 struct IncomingWitness<'a,I:dm_output::assembly::AssemblyImage> {
- image:&'a I,resources:&'a HashMap<u32,String>,class:u32,scopes:Option<HashMap<u32,(Arc<[u8]>,usize)>>,bytes:usize,rows:usize,
+ image:&'a I,resources:&'a HashMap<u32,String>,class:u32,scopes:Option<HashMap<u32,(Arc<[u8]>,usize)>>,variables:HashMap<u32,[u8;32]>,bytes:usize,rows:usize,
 }
 impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
  fn encode<T:serde::Serialize>(&mut self,value:&T)->Option<Vec<u8>> {
-  let bytes=rmp_serde::to_vec(value).ok()?;proof_bytes(2,bytes.len());self.bytes=self.bytes.saturating_add(bytes.len());self.rows+=1;
-  (self.bytes<=1024*1024&&self.rows<=65536).then_some(bytes)
+  // Typed parents compose fixed-size child roots instead of embedding and
+  // repeatedly copying the complete serialized descendant proof tree. The
+  // canonical serializer still visits every consumed scalar/schema witness.
+  let (root,encoded)=crate::content_hash::compact_with_bytes(b"owner-incoming-fragment-v1",value)?;
+  proof_bytes(2,encoded);self.bytes=self.bytes.saturating_add(encoded);self.rows+=1;
+  (self.bytes<=1024*1024&&self.rows<=65536).then(||root.to_vec())
  }
  fn class(&mut self,id:u32)->Option<Vec<u8>> {
   let row=self.image.class(id as usize).ok()?;let path=self.image.string(row.path_string_id())?.to_vec();
@@ -164,6 +168,9 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   };self.encode(&(tag,value))
  }
  fn variable(&mut self,id:u32)->Option<Vec<u8>> {
+  // This accessor borrows one immutable current image for the entire header.
+  // Repeated typed sites therefore consume the same already-derived leaf root.
+  if let Some(root)=self.variables.get(&id){return Some(root.to_vec());}
   if self.scopes.is_none() {
    // Address only variable IDs actually consumed by the typed incoming
    // schemas. Unrelated ancestor fields must not become decoded query reads.
@@ -205,7 +212,9 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   let scope=self.scopes.as_ref()?.get(&id)?.clone();
   let row=self.image.variable(id as usize).ok()?;
   let name=self.image.string(row.name)?.to_vec();let value=self.value(row.kind,row.value)?;
-  self.encode(&(scope,name,value))
+  let root=self.encode(&(scope,name,value))?;
+  self.bytes=self.bytes.saturating_add(96);if self.bytes>1024*1024||self.variables.len()>=16384{return None;}
+  self.variables.insert(id,root.as_slice().try_into().ok()?);Some(root)
  }
  fn tagged(&mut self,value:byond_dmb::operands::Value)->Option<Vec<u8>> {
   if value.tag()==42 {return self.encode(&(value.tag_word,value.data_word,value.extra_word));}
@@ -241,7 +250,7 @@ pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly:
  if (class as usize)<metadata.first_generated_class||item.children.iter().any(|child|matches!(child.kind,dm_syntax::ItemKind::Var|dm_syntax::ItemKind::Unknown|dm_syntax::ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){return Ok(None);}
  let Some(key)=ACTIVE.with(|active|active.borrow().as_ref().filter(|object|!object.expected.is_empty()).map(|object|object.key.clone()))else{return Ok(None);};
  let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
- let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,class,scopes:None,bytes:0,rows:0};
+ let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string(id).ok_or("class header string missing")?.to_vec(),
   Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string(parent.path_string_id()).ok_or("class header parent path missing")?.to_vec()},
@@ -252,7 +261,7 @@ pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly:
  if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,header_list_identity(image,id)?));}
  reads.push((site,value));}
  let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string(ancestor.path_string_id()).ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
- let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v3-typed",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
+ let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v4-merkle",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
  let base=dm_output::object_directory::AllocationCounts {strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
  Ok(Some(HeaderInput {key,row,identity,base,protected_lists}))
 }
