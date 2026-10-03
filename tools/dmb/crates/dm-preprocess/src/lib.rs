@@ -1346,7 +1346,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         }));
                     self.output_line += entry.origins.len();
                     for change in file_dir_changes {
-                        self.change_file_dir(change);
+                        self.change_file_dir(match change{FileDirChange::Push(path,definition)=>FileDirChange::Push(normalize(self.project_dir.join(path)),definition),FileDirChange::Pop=>FileDirChange::Pop});
                     }
                     for (name, definition) in macro_changes {
                         self.set_macro(name, definition);
@@ -1438,7 +1438,7 @@ impl<P: SourceProvider> Context<'_, P> {
                     .iter()
                     .cloned()
                     .collect(),
-                file_dir_changes: self.file_dir_changes[checkpoint.directories..].to_vec(),
+                file_dir_changes: self.file_dir_changes[checkpoint.directories..].iter().map(|change|match change{FileDirChange::Push(path,definition)=>FileDirChange::Push(path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),definition.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),
         })
     }
     fn visit(&mut self, path: PathBuf) {

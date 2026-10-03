@@ -69,14 +69,18 @@ impl OrderedBlocks {
     }
 }
 pub(super) fn fragment(lines:&[LogicalLine])->[u8;32]{let mut hash=Sha256::new();hash.update(b"ordered-program-fragment-v1");for line in lines{hash.update(line.identity);}hash.finalize().into()}
+fn scoped_path(hash:&mut Sha256,path:&Path,project:&Path){
+    let(relative,name)=match path.strip_prefix(project){Ok(name)=>(true,name),Err(_)=>(false,path)};
+    let name=name.to_string_lossy().replace('\\',"/");hash.update([relative as u8]);hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());
+}
 pub(super) fn key<P:SourceProvider>(context:&Context<'_,P>,path:&Path,source:[u8;32],ordinal:usize,line:usize,conditionals:&[Conditional])->[u8;32]{
-    let mut hash=Sha256::new();hash.update(b"ordered-expansion-block-v2");
-    let name=path.to_string_lossy();hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());
+    let mut hash=Sha256::new();hash.update(b"ordered-expansion-block-v3-project-relative");
+    scoped_path(&mut hash,path,&context.project_dir);
     hash.update(source);hash.update((ordinal as u64).to_le_bytes());hash.update((line as u64).to_le_bytes());
     hash.update((conditionals.len()as u64).to_le_bytes());
     for entry in conditionals{hash.update([entry.parent_active as u8,entry.branch_taken as u8,entry.active as u8,entry.else_seen as u8]);}
     for(path,definition)in context.output.file_dirs.iter().zip(&context.file_dir_definitions){
-        let name=path.to_string_lossy();hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());hash.update(macro_hash("FILE_DIR",definition));
+        scoped_path(&mut hash,path,&context.project_dir);hash.update(macro_hash("FILE_DIR",definition));
     }
     hash.finalize().into()
 }
