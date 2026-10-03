@@ -283,47 +283,28 @@ impl Store {
     ) -> io::Result<Commit> {
         self.commit_bounded(witnesses,changes,cancel,64_000,None,None)
     }
-    /// Private fixed-record path for PackedRecords' versioned inline locator
-    /// namespace. General Store reads can also read these exact SHA envelopes.
-    fn read_packed_locators(&self,keys:&[Key],cancel:Option<&AtomicBool>)->io::Result<Vec<Option<Vec<u8>>>> {
-        if keys.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed locator read count"));}
-        let mut names=Vec::with_capacity(keys.len());let mut scratch=0usize;
-        for key in keys {
-            let name=key.encode()?;
-            scratch=scratch.checked_add(name.len()).ok_or_else(||invalid_data("packed locator key size overflow"))?;
-            if scratch>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed locator keys exceed8MiB"));}
-            names.push(name);
-        }
-        self.access(cancel,|db| {
-            let tx=db.begin_read().map_err(error)?;
-            let table=tx.open_table(RECORDS).map_err(error)?;
-            let mut result=Vec::with_capacity(keys.len());
-            for name in names {
-                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed locator read cancelled"));}
-                let bytes=table.get(name.as_str()).map_err(error)?;
-                let value=bytes.map(|bytes| {
-                    if bytes.value().len()!=68{return Err(invalid_data("invalid inline locator envelope length"));}
-                    decode_record(bytes.value())
-                }).transpose()?;
-                result.push(value);
-            }
-            Ok(result)
-        })
-    }
     /// One consistent transactional snapshot for staged named-page admission.
     fn with_read_snapshot<T>(&self,cancel:Option<&AtomicBool>,f:impl FnOnce(&redb::ReadTransaction)->io::Result<T>)->io::Result<T>{
         self.access(cancel,|db|{let tx=db.begin_read().map_err(error)?;f(&tx)})
     }
     // PackedRecords adds at most1024 immutable pages to its public64000 rows.
     // This private allowance keeps the general Store API's64000 change limit.
-    fn commit_packed(&self,changes:&[Change],locator_namespace:&str,cancel:Option<&AtomicBool>)->io::Result<Commit> {
-        self.commit_bounded(&[],changes,cancel,65_024,Some(locator_namespace),None)
+    fn commit_packed(&self,changes:&[Change],locator_namespace:&str,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit> {
+        self.commit_bounded(&[],changes,cancel,65_024,Some(locator_namespace),dependencies)
     }
     /// Atomically publish exact named-record dependencies with changes. Named
     /// sources remain roots until explicitly deleted; opaque payloads are never
     /// inspected for references. Targets must exist in this or an earlier commit.
     pub fn commit_with_dependencies(&self,witnesses:&[ReadWitness],changes:&[Change],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         self.commit_bounded(witnesses,changes,cancel,64_000,None,Some(dependencies))
+    }
+    /// Retire one exact observed named root. A concurrent replacement returns
+    /// Conflict without removing its dependencies. No descendant is collected
+    /// here; callers must own producer edges and live-reader protection.
+    pub fn retire_named_root(&self,witness:&ReadWitness,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        let Some(digest)=witness.value_digest.as_ref() else{return Err(io::Error::new(io::ErrorKind::InvalidInput,"retirement requires a present named-root witness"));};
+        if digest.len()!=64||!digest.bytes().all(|byte|byte.is_ascii_hexdigit()) {return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid named-root witness digest"));}
+        self.commit(std::slice::from_ref(witness),&[Change::Delete(witness.key.clone())],cancel)
     }
     fn commit_bounded(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<Commit> {
         if changes.len() > max_changes || witnesses.len() > 64_000 {

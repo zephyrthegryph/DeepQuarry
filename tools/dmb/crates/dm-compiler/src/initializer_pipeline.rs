@@ -541,14 +541,72 @@ struct InitializerPhysicalRange {
 /// Generated procedures share the ordinary physical range composer. Attachments
 /// are applied after composing the executable range, so the immutable result
 /// contains only allocations; current class/world targets stay explicit inputs.
+/// Stable owner anchors keep an insertion from shifting every subsequent range.
+/// Chunks use the same semantic graph proof and typed projector as procedure
+/// ranges; this is an allocation boundary, not a separate incremental cache.
 pub(super) fn emit_initializer_composition(
     dmb:&mut dm_output::wire_image::WireImageBuilder,
     groups:Vec<(Option<u32>,Vec<PendingDynamic>)>,strings:&mut StringIndex,
     classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
     global_procs:&HashMap<String,u32>,project_bindings:&Arc<SharedLowerBindings>,
     prepared_member_globals:&PreparedMemberGlobals,lowering_cache:&mut crate::lower_cache::ProcLoweringCache,
-    attach:bool,pool:Option<&mut procedure_pipeline::LoweringPool>,
+    attach:bool,mut pool:Option<&mut procedure_pipeline::LoweringPool>,
     mut session:Option<&mut canonical::CanonicalSession>,recipes:&[InitializerRecipe],context:Option<&str>,
+)->Result<Vec<u32>,String> {
+    use dm_output::assembly::AssemblyImage;
+    if groups.len()!=recipes.len(){return Err("initializer recipe inventory mismatch".into());}
+    // Validate the full attachment inventory before the first chunk mutates the
+    // image, including duplicate owners that happen to lie in different chunks.
+    if attach {
+        let mut targets=std::collections::BTreeSet::new();
+        for (owner,_) in &groups {
+            if !targets.insert(*owner){return Err(format!("duplicate initializer target {owner:?}"));}
+            let current=match owner {Some(id)=>dmb.class(*id as usize).map_err(|error|error.to_string())?.initializer_proc_id(),
+                None=>dmb.world().global_initializer_proc_id()};
+            if current!=0xffff{return Err(format!("initializer target {owner:?} already has a procedure"));}
+        }
+    }
+    // Frozen assignment maps are shared inputs to every physical chunk. Hash
+    // them once; a chunk proof carries the exact digest, not another sorted map.
+    let assignments=crate::content_hash::compact(b"initializer-binding-assignments-v1",&(
+        globals.iter().collect::<BTreeMap<_,_>>(),global_procs.iter().collect::<BTreeMap<_,_>>(),
+    ));
+    const MAX_GROUPS:usize=32;
+    const SOURCE_WINDOW:usize=1024*1024;
+    let mut groups=groups.into_iter().enumerate().peekable();
+    let mut generated=Vec::with_capacity(recipes.len());let mut chunks=0usize;
+    while let Some((start,_))=groups.peek() {
+        let start=*start;let mut window=Vec::with_capacity(MAX_GROUPS);let mut bytes=0usize;
+        while let Some((ordinal,_))=groups.peek() {
+            let ordinal=*ordinal;let recipe=&recipes[ordinal];
+            if !window.is_empty()&&(window.len()>=MAX_GROUPS||bytes.saturating_add(recipe.source.bytes)>SOURCE_WINDOW){break;}
+            // The final key component is the body digest. Excluding it makes
+            // anchor positions independent of edits to an existing initializer.
+            let owner=recipe.key.path.rsplit_once('|').map(|(owner,_)|owner).unwrap_or(&recipe.key.path);
+            let mut anchor=0xcbf29ce484222325u64;
+            for byte in owner.bytes(){anchor=(anchor^u64::from(byte)).wrapping_mul(0x100000001b3);}
+            let (_,group)=groups.next().unwrap();bytes=bytes.saturating_add(recipe.source.bytes);window.push(group);
+            if anchor&7==0 {break;}
+        }
+        let end=start+window.len();
+        generated.extend(emit_initializer_chunk(dmb,window,strings,classes,resources,globals,global_procs,
+            project_bindings,prepared_member_globals,lowering_cache,attach,pool.as_deref_mut(),session.as_deref_mut(),
+            &recipes[start..end],context,assignments.as_ref())?);
+        chunks+=1;
+    }
+    if let Some(session)=session.as_deref_mut(){session.procedure_fragments.flush();}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer chunk inventory: attach={attach} chunks={chunks} procedures={} max_groups={MAX_GROUPS} source_window={SOURCE_WINDOW}",generated.len());}
+    Ok(generated)
+}
+
+fn emit_initializer_chunk(
+    dmb:&mut dm_output::wire_image::WireImageBuilder,
+    groups:Vec<(Option<u32>,Vec<PendingDynamic>)>,strings:&mut StringIndex,
+    classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    global_procs:&HashMap<String,u32>,project_bindings:&Arc<SharedLowerBindings>,
+    prepared_member_globals:&PreparedMemberGlobals,lowering_cache:&mut crate::lower_cache::ProcLoweringCache,
+    attach:bool,pool:Option<&mut procedure_pipeline::LoweringPool>,
+    mut session:Option<&mut canonical::CanonicalSession>,recipes:&[InitializerRecipe],context:Option<&str>,assignments:Option<&[u8;32]>,
 )->Result<Vec<u32>,String> {
     use dm_output::assembly::AssemblyImage;
     let started=std::time::Instant::now();
@@ -562,10 +620,9 @@ pub(super) fn emit_initializer_composition(
         if current!=0xffff{return Err(format!("initializer target {owner:?} already has a procedure"));}
     }}
     let cursor=dmb.range_cursor();
-    let proof=context.zip(strings.range_identity()).and_then(|(context,prefix)|
-        crate::content_hash::compact(b"dm-initializer-physical-range-v1",&(
-            context,cursor,prefix,attach,&groups,recipes,
-            globals.iter().collect::<BTreeMap<_,_>>(),global_procs.iter().collect::<BTreeMap<_,_>>(),
+    let proof=context.zip(strings.range_identity()).zip(assignments).and_then(|((context,prefix),assignments)|
+        crate::content_hash::compact(b"dm-initializer-physical-range-v2",&(
+            context,cursor,prefix,attach,&groups,recipes,assignments,
         )).map(crate::content_hash::text));
     let portable_proof=session.as_deref_mut().and_then(|session| {
         let keys:Vec<_>=recipes.iter().map(|recipe|recipe.key.clone()).collect();
@@ -689,7 +746,7 @@ pub(super) fn emit_initializer_composition(
                     match portable {Ok(portable)=>{let barrier=row.physical.publication_barrier();
                         session.procedure_fragments.retain_range_with_barrier(portable.proof.clone(),&portable,barrier);},
                         Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer portable capture unavailable: {error}");}}
-                    session.procedure_fragments.flush();},
+                    },
                 Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer range capture unavailable: {error}");},
             }}
         }

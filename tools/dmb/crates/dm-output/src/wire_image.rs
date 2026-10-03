@@ -91,18 +91,33 @@ impl CodeObjectStore {
         +self.lookahead.lock().unwrap_or_else(|e|e.into_inner()).iter().map(|handle|std::mem::size_of::<VerifiedCodeHandle>()+handle.resident_bytes()).sum::<usize>()}
     pub fn clear(&self) { *self.window.lock().unwrap_or_else(|e|e.into_inner())=ReadWindow::default(); }
     pub fn set_lookahead(&self,handles:Vec<VerifiedCodeHandle>)->io::Result<()> {
-        if handles.len()>WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire code lookahead"));}
+        if handles.len()>ROW_WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire code lookahead"));}
+        let mut handles=handles;let mut charge=0usize;let mut retained=0usize;
+        for handle in &handles {
+            let added=std::mem::size_of::<VerifiedCodeHandle>()+handle.resident_bytes();
+            if charge.saturating_add(added)>BUDGET{break;}
+            charge+=added;retained+=1;
+        }
+        // Lookahead is an acceleration only. A certificate-heavy suffix falls
+        // back to ordinary one-object reads rather than growing retained memory.
+        handles.truncate(retained);handles.shrink_to_fit();
         *self.lookahead.lock().unwrap_or_else(|e|e.into_inner())=handles;Ok(())
     }
     pub fn persist_batch(&self,rows:&[(&[u32],usize)])->io::Result<Vec<VerifiedCodeHandle>> {
-        if rows.len()>WINDOW {return Err(invalid("wire list write window exceeds bound"));}
-        let mut handles=Vec::new();let mut total=0usize;
+        let handles=self.stage_batch(rows)?;self.flush()?;Ok(handles)
+    }
+    /// Stage a bounded group through the same authenticated pending publication
+    /// path. Filesystem admission and arena/pending locks are amortized per group.
+    pub fn stage_batch(&self,rows:&[(&[u32],usize)])->io::Result<Vec<VerifiedCodeHandle>> {
+        if rows.len()>WINDOW{return Err(invalid("wire list write window exceeds bound"));}
+        let mut encoded=Vec::with_capacity(rows.len());let mut charge=0usize;
         for &(words,width) in rows {
-            let bytes=encode(words,width)?;total+=bytes.len();
-            if total>BUDGET {return Err(invalid("wire list write byte window exceeds bound"));}
-            handles.push(self.stage_encoded(bytes,width)?);
+            if words.len()>u16::MAX as usize||!matches!(width,2|4){return Err(invalid("wire list shape exceeds bound"));}
+            charge=charge.checked_add(2+words.len()*width+256).ok_or_else(||invalid("wire list staging charge overflow"))?;
+            if charge>BUDGET{return Err(invalid("wire list staging window exceeds bound"));}
+            encoded.push((encode(words,width)?,width));
         }
-        self.flush()?;Ok(handles)
+        self.stage_encoded_batch(encoded)
     }
     pub fn persist_words(&self,words:&[u32],width:usize)->io::Result<VerifiedCodeHandle> {
         self.persist_batch(&[(words,width)])?.pop().ok_or_else(||invalid("empty wire list write"))
@@ -116,32 +131,50 @@ impl CodeObjectStore {
     /// Stage a projected raw object after checked schema relocation. Shape,
     /// width and digest are proved here before admitting its addressed handle.
     pub fn stage_encoded(&self,bytes:Vec<u8>,width:usize)->io::Result<VerifiedCodeHandle> {
-        let count=bytes.get(..2).ok_or_else(||invalid("wire list length missing"))?;
-        let words=u16::from_le_bytes(count.try_into().unwrap()) as usize;
-        let digest=format!("{:x}",Sha256::digest(&bytes));
-        let handle=VerifiedCodeHandle {digest:digest.clone(),words,width,projection:None};
-        validate_bytes(&handle,&bytes)?;
+        self.stage_encoded_batch(vec![(bytes,width)])?.pop().ok_or_else(||invalid("empty encoded staging batch"))
+    }
+    fn stage_encoded_batch(&self,encoded:Vec<(Vec<u8>,usize)>)->io::Result<Vec<VerifiedCodeHandle>> {
+        if encoded.len()>WINDOW{return Err(invalid("wire encoded staging row bound exceeded"));}
+        let mut handles=Vec::with_capacity(encoded.len());let mut charge=0usize;
+        for (bytes,width) in &encoded {
+            charge=charge.checked_add(bytes.len()+256).ok_or_else(||invalid("encoded staging charge overflow"))?;
+            if charge>BUDGET{return Err(invalid("encoded staging byte bound exceeded"));}
+            let count=bytes.get(..2).ok_or_else(||invalid("wire list length missing"))?;
+            let handle=VerifiedCodeHandle {digest:format!("{:x}",Sha256::digest(bytes)),words:u16::from_le_bytes(count.try_into().unwrap()) as usize,width:*width,projection:None};
+            validate_bytes(&handle,bytes)?;handles.push(handle);
+        }
+        if handles.is_empty(){return Ok(handles);}
         let backing_present=self.root.join("wire-list-objects.redb").exists();
-        if !backing_present {self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
+        if !backing_present{self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
+        let mut durable=vec![false;handles.len()];let mut skipped_bytes=0usize;let mut skipped=0usize;
         if backing_present&&!self.repair_backing.load(std::sync::atomic::Ordering::Relaxed) {
-            let durable={let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
-                if let Some(previous)=arena.rows.get(&(self.arena_root.clone(),digest.clone())) {
-                    if previous.as_ref()!=bytes.as_slice(){return Err(invalid("durable wire object digest collision"));}true
-                }else{false}};
-            if durable {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.durable_stage_skips+=1;stats.durable_stage_skipped_bytes+=bytes.len();return Ok(handle);}
-        }
-        let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());
-        if let Some(&index)=pending.indices.get(&digest) {
-            if let dm_store::Change::Put(_,previous)=&pending.rows[index] {
-                if previous!=&bytes {return Err(invalid("wire list object digest collision"));}
+            let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
+            for (index,(handle,(bytes,_))) in handles.iter().zip(&encoded).enumerate() {
+                if let Some(previous)=arena.rows.get(&(self.arena_root.clone(),handle.digest.clone())) {
+                    if previous.as_ref()!=bytes.as_slice(){return Err(invalid("durable wire object digest collision"));}
+                    durable[index]=true;skipped+=1;skipped_bytes+=bytes.len();
+                }
             }
-            return Ok(handle);
         }
-        if pending.bytes.saturating_add(bytes.len()+digest.len()+128)>BUDGET||pending.rows.len()>=8192 {
-            self.commit_pending(&mut pending)?;
+        // Never hold the arena across a pending commit: commit_pending admits
+        // accepted durable bytes to that arena using the existing lock order.
+        let mut pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
+        for (index,(bytes,_)) in encoded.into_iter().enumerate() {
+            if durable[index]{continue;}
+            let digest=&handles[index].digest;
+            if let Some(&at)=pending.indices.get(digest) {
+                if let dm_store::Change::Put(_,previous)=&pending.rows[at] {
+                    if previous!=&bytes{return Err(invalid("wire list object digest collision"));}
+                }
+                continue;
+            }
+            if pending.bytes.saturating_add(bytes.len()+digest.len()+128)>BUDGET||pending.rows.len()>=8192{self.commit_pending(&mut pending)?;}
+            let at=pending.rows.len();pending.indices.insert(digest.clone(),at);
+            pending.bytes+=bytes.len()+digest.len()+128;pending.rows.push(dm_store::Change::Put(dm_store::Key::new(Self::namespace(),digest),bytes));
         }
-        let index=pending.rows.len();pending.indices.insert(digest.clone(),index);
-        pending.bytes+=bytes.len()+digest.len()+128;pending.rows.push(dm_store::Change::Put(dm_store::Key::new(Self::namespace(),digest),bytes));Ok(handle)
+        drop(pending);
+        if skipped!=0{let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.durable_stage_skips+=skipped;stats.durable_stage_skipped_bytes+=skipped_bytes;}
+        Ok(handles)
     }
     /// Persist only a compact, authenticated typed patch recipe. The immutable
     /// base remains the publication dependency; dense variants are rendered by
@@ -305,7 +338,7 @@ impl CodeObjectStore {
         }
         let nearby={let handles=self.lookahead.lock().unwrap_or_else(|e|e.into_inner());
             if let Some(start)=handles.iter().position(|h|h.digest==handle.digest&&h.projection==handle.projection) {
-                let mut end=start;let mut bytes=0;while end<handles.len() {
+                let mut end=start;let mut bytes=0;while end<handles.len()&&end-start<WINDOW {
                     let charge=2+handles[end].words*handles[end].width+handles[end].resident_bytes();
                     if end>start&&bytes+charge>BUDGET {break;}bytes+=charge;end+=1;
                 }handles[start..end].to_vec()
@@ -405,7 +438,7 @@ impl WireListSource for ListObjectTable {
         }
     }
     fn prepare_reference_indices(&self,indices:&[usize])->io::Result<()> {
-        if indices.len()>512{return Err(invalid("reference list preparation exceeds row bound"));}
+        if indices.len()>ROW_WINDOW{return Err(invalid("reference list preparation exceeds row bound"));}
         let mut handles=Vec::new();let mut seen=HashSet::new();let mut bytes=0usize;
         for &index in indices {match self.rows.get(index).ok_or_else(||invalid("reference list index out of bounds"))? {
             ListObject::Resident(_)=>{},ListObject::Addressed(handle)=>{
@@ -423,7 +456,7 @@ impl WireListSource for ListObjectTable {
         // Large valid argument tables are still supported: bounded lookahead
         // splits their reads as consumed instead of rejecting a large proc row
         // window or keeping multiple simultaneous decoded windows.
-        if bytes>BUDGET {store.set_lookahead(handles)?;return Ok(());}
+        if bytes>BUDGET||handles.len()>WINDOW {store.set_lookahead(handles)?;return Ok(());}
         store.prefetch(&handles)
     }
     fn prepare_window(&self,start:usize,max_rows:usize)->io::Result<usize> {
@@ -431,6 +464,28 @@ impl WireListSource for ListObjectTable {
     }
 }
 impl ListObjectTable {
+    fn stage_resident_range(&mut self,range:Range<usize>,width:usize,store:&Arc<CodeObjectStore>)->io::Result<()> {
+        if range.start>range.end||range.end>self.rows.len(){return Err(invalid("resident staging range invalid"));}
+        let mut start=range.start;
+        while start<range.end {
+            let mut end=start;let mut charge=0usize;let mut count=0usize;
+            while end<range.end&&end-start<ROW_WINDOW {
+                if let ListObject::Resident(words)=&self.rows[end] {
+                    let added=2+words.len()*width+256;
+                    if count!=0&&(count>=WINDOW||charge.saturating_add(added)>BUDGET){break;}
+                    if added>BUDGET{return Err(invalid("resident staging object exceeds bound"));}
+                    charge+=added;count+=1;
+                }
+                end+=1;
+            }
+            let indices:Vec<_>=(start..end).filter(|&id|matches!(&self.rows[id],ListObject::Resident(_))).collect();
+            let handles={let input:Vec<_>=indices.iter().filter_map(|&id|match &self.rows[id]{ListObject::Resident(words)=>Some((words.as_slice(),width)),_=>None}).collect();store.stage_batch(&input)?};
+            // Keep original ownership until the whole bounded batch succeeds.
+            for (id,handle) in indices.into_iter().zip(handles){self.rows[id]=ListObject::Addressed(handle);}
+            start=end;
+        }
+        Ok(())
+    }
     fn window_end(&self,start:usize,max_rows:usize)->io::Result<usize> {
         if start>self.len()||max_rows==0 {return Err(invalid("invalid wire source window"));}
         let mut end=start;let mut bytes=0;let mut objects=0usize;let mut seen=HashSet::new();
@@ -611,14 +666,8 @@ impl WireImageBuilder {
         let typed_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         let mut lists=Vec::with_capacity(end.lists-start.lists);
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
-        let store=self.lists.store.clone();
-        for row in &mut self.lists.rows[start.lists..] {
-            // Ownership changes only after staging succeeds. The table keeps the
-            // same logical words/ID; subsequent exports share the exact handle.
-            if let (ListObject::Resident(words),Some(store))=(&*row,store.as_ref()) {
-                let handle=store.stage_words(words,width)?;
-                *row=ListObject::Addressed(handle);
-            }
+        if let Some(store)=self.lists.store.clone(){self.lists.stage_resident_range(start.lists..end.lists,width,&store)?;}
+        for row in &self.lists.rows[start.lists..end.lists] {
             lists.push(match row {ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),ListObject::Resident(words)=>SnapshotList::Resident(words.clone())});
         }
         let list_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
@@ -725,11 +774,8 @@ impl WireImageBuilder {
         let procs=self.procs.export_page_slices(0,self.procs.len())?;let variables=self.variables.export_page_slices(0,self.variables.len())?;
         let mut lists=Vec::with_capacity(self.lists.rows.len());
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
-        let store=self.lists.store.clone();
-        for row in &mut self.lists.rows {
-            if let (ListObject::Resident(words),Some(store))=(&*row,store.as_ref()) {
-                let handle=store.stage_words(words,width)?;*row=ListObject::Addressed(handle);
-            }
+        if let Some(store)=self.lists.store.clone(){let count=self.lists.len();self.lists.stage_resident_range(0..count,width,&store)?;}
+        for row in &self.lists.rows {
             lists.push(match row {ListObject::Resident(words)=>SnapshotList::Resident(words.clone()),ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone())});
         }
         if let Some(store)=&self.lists.store {store.flush()?;}
@@ -793,19 +839,8 @@ impl WireImage {
         }
         self.lists.store=Some(Arc::clone(&store));
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else{2};
-        let mut start=0;
-        while start<self.lists.len() {
-            let mut end=start;let mut bytes=0usize;
-            while end<self.lists.len()&&end-start<WINDOW {
-                let charge=match &self.lists.rows[end] {ListObject::Resident(words)=>2+words.len()*width,ListObject::Addressed(_)=>0};
-                if end>start&&bytes+charge>BUDGET {break;}bytes+=charge;end+=1;
-            }
-            let indices:Vec<_>=(start..end).filter(|&id|matches!(&self.lists.rows[id],ListObject::Resident(_))).collect();
-            let input:Vec<_>=indices.iter().filter_map(|&id|match &self.lists.rows[id] {ListObject::Resident(words)=>Some((words.as_slice(),width)),_=>None}).collect();
-            let handles=store.persist_batch(&input)?;
-            for (id,handle) in indices.into_iter().zip(handles) {self.lists.rows[id]=ListObject::Addressed(handle);}
-            start=end;
-        }
+        let count=self.lists.len();self.lists.stage_resident_range(0..count,width,&store)?;
+        store.flush()?;
         self.lists.store=Some(store);Ok(())
     }
     pub fn materialize(&self)->io::Result<Dmb> {

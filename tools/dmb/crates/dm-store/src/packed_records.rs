@@ -93,7 +93,8 @@ impl PackedRecords {
         }
         Ok(decoded)
     }
-    fn locator_key(&self,key:&str)->Key {Key::new(&self.locators,key)}
+    /// Exact named locator key for cross-namespace dependency publication.
+    pub fn locator_key(&self,key:&str)->Key {Key::new(&self.locators,key)}
     /// Locators are independent transactional Store rows. redb owns their index;
     /// there is no second whole-bucket cache to retain or merge.
     pub fn retained_index_bytes(&self)->usize {0}
@@ -123,6 +124,31 @@ impl PackedRecords {
     /// atomically; unrelated names never require a read/merge or conflict retry.
     /// Concurrent writes to the same name retain the last committed locator.
     pub fn write_many(&self,records:&[(String,Vec<u8>)],cancel:Option<&AtomicBool>)->io::Result<Commit> {
+        self.write_many_inner(records,None,cancel)
+    }
+    /// Publish records with exact logical child names in this namespace. Each
+    /// source must occur in records; children may already exist or be in this
+    /// batch. The physical page edge is always retained. At most 1023 distinct
+    /// logical children per source fit the shared 1024-edge bound.
+    pub fn write_many_with_dependencies(&self,records:&[(String,Vec<u8>)],dependencies:&BTreeMap<String,Vec<String>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        if dependencies.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source count exceeds64000"));}
+        // Bound translation before allocating duplicate exact Key strings.
+        let mut dependency_bytes=0usize;
+        for (source,targets) in dependencies {
+            if targets.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed logical child count exceeds1023"));}
+            dependency_bytes=dependency_bytes.saturating_add(source.len()+self.locators.len()+64);
+            for target in targets{dependency_bytes=dependency_bytes.saturating_add(target.len()+self.locators.len()+64);}
+            if dependency_bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency translation exceeds64MiB"));}
+        }
+        let mut named=BTreeMap::new();
+        for (source,targets) in dependencies {
+            if source.len()>KEY_BYTES||targets.iter().any(|target|target.len()>KEY_BYTES){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency key exceeds limit"));}
+            if targets.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed logical child count exceeds1023"));}
+            named.insert(self.locator_key(source),targets.iter().map(|target|self.locator_key(target)).collect());
+        }
+        self.write_many_inner(records,Some(&named),cancel)
+    }
+    fn write_many_inner(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if records.len()>64000 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
         // Query producers supply their consumption order. Sorting content SHA
         // names scatters adjacent source queries across large physical pages,
@@ -150,11 +176,11 @@ impl PackedRecords {
             page.extend_from_slice(&(key.len() as u32).to_le_bytes());page.extend_from_slice(&(value.len() as u64).to_le_bytes());page.extend_from_slice(key.as_bytes());page.extend_from_slice(value);rows.push(key.to_owned());
         }
         seal(&mut page,&mut rows,&self.pages,&mut changes,&mut locators);
-        if locators.is_empty(){return Ok(Commit::Applied);}
+        if locators.is_empty(){if dependencies.is_some_and(|dependencies|!dependencies.is_empty()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency source is not in empty packed batch"));}return Ok(Commit::Applied);}
         for (key,locator) in locators {
             changes.push(Change::Put(self.locator_key(&key),encode_locator(&locator)?));
         }
-        self.store.commit_packed(&changes,&self.locators,cancel)
+        self.store.commit_packed(&changes,&self.locators,dependencies,cancel)
     }
     /// Missing named locators return None. A located missing/corrupt page is an
     /// error, never proof of absence. Values are hydrated only for requested keys.

@@ -1757,6 +1757,14 @@ impl Dmb {
                 &&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))) {certificate_seconds+=certificate_started.elapsed().as_secs_f64();windows_reused+=1;continue;}
         }
         certificate_seconds+=certificate_started.elapsed().as_secs_f64();let class_read_started=std::time::Instant::now();let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};class_read_seconds+=class_read_started.elapsed().as_secs_f64();
+        // The same bounded reference preparation used for procedure metadata
+        // batches class lists before individual exact reference checks consume
+        // them. No instruction objects are included in this dependency window.
+        if let Some(source)=source {
+            let mut ids=Vec::with_capacity(rows.len()*5);
+            for class in &rows {ids.extend([class.verb_list_id(),class.proc_list_id(),class.initialized_variable_list_id(),class.defining_variable_list_id(),class.overriding_variable_list_id()].into_iter().filter(|id|*id!=NONE).map(|id|id as usize));}
+            ids.sort_unstable();ids.dedup();source.prepare_reference_indices(&ids)?;
+        }
         rows_checked+=rows.len();
         for (relative,class) in rows.iter().enumerate() {let class_index=class_start+relative;
             let bounds = [self.strings.len(), class_count, self.resources.len(), list_count,

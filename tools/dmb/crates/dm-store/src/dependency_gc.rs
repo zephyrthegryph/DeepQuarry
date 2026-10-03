@@ -29,11 +29,12 @@ pub(super) fn prepare(changes:&[Change],_inline:Option<&str>,dependencies:Option
     let mut updates=BTreeMap::new();let mut bytes=0usize;
     for change in changes{
         let (key,value)=match change{Change::Put(k,v)=>(k,Some(v.as_slice())),Change::Delete(k)=>(k,None)};
-        let mut targets=if key.namespace.ends_with(LOCATORS){
-            value.map(|v|locator_target(key,v).map(|target|vec![target])).transpose()?.unwrap_or_default()
-        }else{dependencies.and_then(|d|d.get(key)).cloned().unwrap_or_default()};
-        if targets.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named edge count exceeds1024"));}
+        let mut targets=dependencies.and_then(|d|d.get(key)).cloned().unwrap_or_default();
+        if key.namespace.ends_with(LOCATORS){
+            if let Some(value)=value {targets.push(locator_target(key,value)?);}
+        }
         targets.sort_by(|a,b|(&a.namespace,&a.name).cmp(&(&b.namespace,&b.name)));targets.dedup();
+        if targets.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named edge count exceeds1024"));}
         if value.is_none()&&!targets.is_empty(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"deleted source has dependencies"));}
         let source=key.encode()?;let mut targets=targets.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;targets.sort();
         if serde_json::to_vec(&targets).map_err(error)?.len()>2*1024*1024-32{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named dependency row exceeds2MiB"));}
@@ -77,6 +78,34 @@ fn replace(edges:&mut redb::Table<'_,&str,&[u8]>,counts:&mut redb::Table<'_,&str
         let wire=encode_record(&serde_json::to_vec(targets).map_err(error)?);edges.insert(source,wire.as_slice()).map_err(error)?;
     }Ok(())
 }
+// Transaction-local accounting avoids a redb count lookup/write for every
+// locator on the same immutable packed page. Original counts license old edges;
+// additions cannot mask an inconsistent count for the pre-transaction graph.
+#[derive(Default)]
+struct IncomingDelta {initial:u64,removed:u64,added:u64}
+fn incoming<'a>(deltas:&'a mut BTreeMap<String,IncomingDelta>,counts:&redb::Table<'_,&str,u64>,target:&str,bytes:&mut usize)->io::Result<&'a mut IncomingDelta>{
+    if !deltas.contains_key(target){
+        *bytes=bytes.saturating_add(target.len()+std::mem::size_of::<IncomingDelta>()+96);
+        if *bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named count batch exceeds64MiB"));}
+        let initial=counts.get(target).map_err(error)?.map_or(0,|value|value.value());
+        deltas.insert(target.to_owned(),IncomingDelta {initial,..Default::default()});
+    }
+    Ok(deltas.get_mut(target).expect("incoming target just admitted"))
+}
+fn replace_batched(edges:&mut redb::Table<'_,&str,&[u8]>,counts:&redb::Table<'_,&str,u64>,deltas:&mut BTreeMap<String,IncomingDelta>,bytes:&mut usize,source:&str,targets:&[String],delete:bool)->io::Result<()>{
+    let previous=edges.get(source).map_err(error)?.map(|value|decode_edges(value.value())).transpose()?;
+    let old=previous.as_deref().unwrap_or_default();
+    for target in old{if incoming(deltas,counts,target,bytes)?.initial==0{return Err(invalid_data("live named edge has no positive count"));}}
+    if old!=targets{
+        for target in old{let count=incoming(deltas,counts,target,bytes)?;count.removed=count.removed.checked_add(1).ok_or_else(||invalid_data("named removed count overflow"))?;}
+        for target in targets{let count=incoming(deltas,counts,target,bytes)?;count.added=count.added.checked_add(1).ok_or_else(||invalid_data("named added count overflow"))?;}
+    }
+    if old.is_empty()&&targets.is_empty()&&!delete{return Ok(());}
+    if delete{edges.remove(source).map_err(error)?;}else if previous.is_none()||old!=targets{
+        let wire=encode_record(&serde_json::to_vec(targets).map_err(error)?);edges.insert(source,wire.as_slice()).map_err(error)?;
+    }
+    Ok(())
+}
 pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::Table<'_,&str,&[u8]>,records:&redb::Table<'_,&str,&[u8]>)->io::Result<()>{
     // Legacy locator ownership is not fully counted until migration completes.
     // Reject explicit page deletion as well as automatic collection in that window.
@@ -86,6 +115,7 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::
     let mut edges=tx.open_table(EDGES).map_err(error)?;let mut counts=tx.open_table(COUNTS).map_err(error)?;
     let mut pages=tx.open_table(PAGES).map_err(error)?;
     let mut protected=tx.open_table(PROTECTED).map_err(error)?;
+    let mut deltas=BTreeMap::new();let mut delta_bytes=0usize;
     let changed:BTreeMap<_,_>=updates.iter().map(|u|(u.source.as_str(),!u.delete)).collect();
     // Register batch-wide legacy protection before validating any deletion.
     for update in updates{if !update.delete{if let Some(namespace)=legacy_pages(&decode_key(&update.source)?.namespace){protected.insert(namespace.as_str(),1).map_err(error)?;}}}
@@ -97,8 +127,12 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::
             if changed.get(target.as_str())==Some(&false){return Err(invalid_data("named dependency target deleted in batch"));}
             if changed.get(target.as_str())!=Some(&true)&&heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("named dependency target missing"));}
         }
-        replace(&mut edges,&mut counts,&update.source,&update.targets,update.delete)?;
+        replace_batched(&mut edges,&counts,&mut deltas,&mut delta_bytes,&update.source,&update.targets,update.delete)?;
         if update.page{if update.delete{pages.remove(update.source.as_str()).map_err(error)?;}else{pages.insert(update.source.as_str(),update.size as u64).map_err(error)?;}}
+    }
+    for (target,delta) in deltas {
+        let next=delta.initial.checked_sub(delta.removed).and_then(|count|count.checked_add(delta.added)).ok_or_else(||invalid_data("named dependency count overflow/underflow"))?;
+        if next!=delta.initial{counts.insert(target.as_str(),next).map_err(error)?;}
     }
     for update in updates{if update.delete&&counts.get(update.source.as_str()).map_err(error)?.is_some_and(|v|v.value()>0){return Err(invalid_data("cannot delete referenced named record"));}}
     Ok(())
@@ -132,7 +166,7 @@ impl Store{
                 let mut protected=tx.open_table(PROTECTED).map_err(error)?;for namespace in legacy{protected.insert(namespace.as_str(),1).map_err(error)?;}
                 let mut edges=tx.open_table(EDGES).map_err(error)?;let mut counts=tx.open_table(COUNTS).map_err(error)?;let mut pages=tx.open_table(PAGES).map_err(error)?;
                 for (key,action) in rows{if let Some((target,size))=action{
-                    if let Some(target)=target{let existing=edges.get(key.as_str()).map_err(error)?.map(|v|decode_edges(v.value())).transpose()?;if let Some(existing)=existing{if existing!=[target.clone()]||counts.get(target.as_str()).map_err(error)?.is_none_or(|v|v.value()==0){return Err(invalid_data("migrated locator dependency mismatch"));}}else{replace(&mut edges,&mut counts,&key,&[target],false)?;stats.migrated_sources+=1;}}
+                    if let Some(target)=target{let existing=edges.get(key.as_str()).map_err(error)?.map(|v|decode_edges(v.value())).transpose()?;if let Some(existing)=existing{if !existing.contains(&target){return Err(invalid_data("migrated locator dependency mismatch"));}for child in &existing{if counts.get(child.as_str()).map_err(error)?.is_none_or(|v|v.value()==0){return Err(invalid_data("migrated locator dependency count missing"));}}}else{replace(&mut edges,&mut counts,&key,&[target],false)?;stats.migrated_sources+=1;}}
                     else{pages.insert(key.as_str(),size as u64).map_err(error)?;}
                 }state.cursor=Some(key);stats.scanned+=1;}
                 if exhausted{state.phase+=1;state.cursor=None;}

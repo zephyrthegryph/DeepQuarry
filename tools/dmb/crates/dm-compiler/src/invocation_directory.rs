@@ -46,7 +46,7 @@ impl InvocationDirectory {
     /// Publish projected outputs before their manifest. Failed
     /// publication leaves unreachable immutable pages, never an incomplete view.
     pub(in crate::bootstrap) fn publish(root:&Path,key:&str,plans:&[InvocationPlan],groups:&[(usize,usize,String)])->std::io::Result<Self> {
-        let started=std::time::Instant::now();let records=Self::records(root)?;let mut pages=Vec::new();let mut pending=Vec::new();let mut pending_bytes=0;let mut summary_pending=Vec::new();let mut summary_pending_bytes=0usize;let mut reused=0usize;let mut encoded=0usize;let mut encoded_bytes=0usize;let mut selector_seconds=0.0;
+        let started=std::time::Instant::now();let records=Self::records(root)?;let mut pages=Vec::new();let mut pending=Vec::new();let mut pending_bytes=0;let mut summary_pending=Vec::new();let mut summary_pending_bytes=0usize;let mut selectors_pending=Vec::new();let mut selector_dependencies=BTreeMap::new();let mut reused=0usize;let mut encoded=0usize;let mut encoded_bytes=0usize;let mut selector_seconds=0.0;
         let ranges:Vec<_>=if groups.is_empty(){(0..plans.len()).step_by(ROWS).map(|start|(start,(start+ROWS).min(plans.len()))).collect()}else{groups.iter().map(|(start,end,_)|(*start,*end)).collect()};
         let mut cursor=0;for (start,end) in &ranges {if *start!=cursor||*end<=*start||*end-*start>ROWS||*end>plans.len(){return Err(invalid("invocation source group extent"));}cursor=*end;}if cursor!=plans.len(){return Err(invalid("invocation source groups incomplete"));}
         for window in ranges.chunks(128) {
@@ -85,11 +85,18 @@ impl InvocationDirectory {
             if summary_pending_bytes+summary_bytes.len()>PAGE_BYTES&&!summary_pending.is_empty(){publish_records(&records,&summary_pending)?;summary_pending.clear();summary_pending_bytes=0;}
             summary_pending_bytes+=summary_bytes.len();summary_pending.push((summary_name.clone(),summary_bytes));
             let page=Page {start,len:rows.len(),headers:header_name,summaries:summary_name};
-            pending.push((selector,encode(&page)?));pages.push(page);
+            selector_dependencies.insert(selector.clone(),vec![page.headers.clone(),page.summaries.clone()]);
+            selectors_pending.push((selector,encode(&page)?));pages.push(page);
             }
         }
         if !pending.is_empty(){publish_records(&records,&pending)?;}
         if !summary_pending.is_empty(){publish_records(&records,&summary_pending)?;}
+        // Selectors own both projections. Publish them only after their child
+        // payloads, so every registered edge names an already durable locator.
+        for rows in selectors_pending.chunks(512) {
+            let dependencies=rows.iter().map(|(name,_)|(name.clone(),selector_dependencies[name].clone())).collect();
+            publish_owned_records(&records,rows,&dependencies)?;
+        }
         let mut occurrences=HashMap::<String,u32>::new();let mut order=Vec::with_capacity(plans.len());let mut frames=Vec::with_capacity(plans.len());let mut helpers=vec![0u8;plans.len().div_ceil(8)];
         for (index,plan) in plans.iter().enumerate(){let occurrence=occurrences.entry(plan.path.clone()).or_default();order.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;frames.push(frame_bytes(&plan.frame_digest)?);if plan.params.iter().any(|param|param.source_expression.is_some()){helpers[index/8]|=1<<(index%8);}}
         let manifest=Manifest {version:8,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
@@ -97,8 +104,19 @@ impl InvocationDirectory {
         if bytes.len()>MANIFEST_BYTES {return Err(invalid("invocation manifest exceeds byte bound"));}
         let mut parts=Vec::new();
         for chunk in bytes.chunks(PAGE_BYTES) {let name=format!("manifest-part:{}",digest(chunk));publish_records(&records,&[(name.clone(),chunk.to_vec())])?;parts.push(name);}
+        let mut children:Vec<_>=manifest.pages.iter().flat_map(|page|[page.headers.clone(),page.summaries.clone()]).collect();
+        children.sort();children.dedup();
+        // Bound ownership fanout independently of project size. These are
+        // producer-authored edges, never inferred by scanning opaque payloads.
+        let mut roots=parts.clone();
+        for children in children.chunks(512) {
+            let bytes=encode(children)?;let name=format!("ownership:{}",digest(&bytes));
+            publish_owned_records(&records,&[(name.clone(),bytes)],&BTreeMap::from([(name.clone(),children.to_vec())]))?;
+            roots.push(name);
+        }
         let index=ManifestIndex {version:1,bytes:bytes.len(),parts};
-        publish_records(&records,&[(format!("manifest:{identity}"),encode(&index)?)])?;
+        let name=format!("manifest:{identity}");
+        publish_owned_records(&records,&[(name.clone(),encode(&index)?)],&BTreeMap::from([(name,roots)]))?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation directory: reused={reused} encoded={encoded} encoded_bytes={encoded_bytes} manifest_bytes={} selector_seconds={selector_seconds:.3} total_seconds={:.3}",bytes.len(),started.elapsed().as_secs_f64());}
         let _=key;Ok(Self {records,manifest,identity,headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),window:Mutex::new(None)})
     }
@@ -194,6 +212,12 @@ fn publish_records(records:&PackedRecords,rows:&[(String,Vec<u8>)])->std::io::Re
     match records.write_many(rows,None)? {
         dm_store::Commit::Applied=>Ok(()),
         dm_store::Commit::Conflict=>Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"invocation directory publication conflicted")),
+    }
+}
+fn publish_owned_records(records:&PackedRecords,rows:&[(String,Vec<u8>)],dependencies:&BTreeMap<String,Vec<String>>)->std::io::Result<()> {
+    match records.write_many_with_dependencies(rows,dependencies,None)? {
+        dm_store::Commit::Applied=>Ok(()),
+        dm_store::Commit::Conflict=>Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"invocation ownership publication conflicted")),
     }
 }
 

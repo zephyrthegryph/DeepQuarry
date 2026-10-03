@@ -236,8 +236,11 @@ impl ProjectProcedureGraph {
         }
         let head=ContextHead{version:1,proof:proof.clone(),keys:order,pages,count:self.context_candidate_pages.row_ids.len()};
         let p=self.persistence.as_ref().unwrap();
-        writes.push((dm_store::Key::new(format!("{}-contexts-v1",p.headers_namespace),&proof.identity),rmp_serde::to_vec(&head).map_err(io::Error::other)?));
-        p.store.put_many(writes,None)?;
+        let head_key=dm_store::Key::new(format!("{}-contexts-v1",p.headers_namespace),&proof.identity);
+        let dependencies=BTreeMap::from([(head_key.clone(),head.pages.iter().map(|name|dm_store::Key::new(&namespace,name)).collect())]);
+        writes.push((head_key,rmp_serde::to_vec(&head).map_err(io::Error::other)?));
+        let changes:Vec<_>=writes.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
+        if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied {return Err(io::Error::new(io::ErrorKind::WouldBlock,"context ownership publication conflicted"));}
         for (key,record) in &self.records {
             let candidate=current_candidate(&self.db,record.input);let candidate=candidate.as_ref().expect("validated before publication");
             self.certificates.insert(key.clone(),ValidatedCertificate{id:record.id,descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&candidate.disk.as_ref().unwrap().key),facts:Vec::new(),valid:true,active:true,context_only:true});
@@ -287,8 +290,11 @@ impl ProjectProcedureGraph {
             let name=format!("{:x}",Sha256::digest(&bytes));pages.push(name.clone());writes.push((dm_store::Key::new(&page_namespace,name),bytes));
         }
         let head=ContextHead {version:1,proof:proof.clone(),keys:keys_digest(keys)?,pages,count:rows.len()};
-        writes.push((dm_store::Key::new(namespace,&proof.identity),rmp_serde::to_vec(&head).map_err(io::Error::other)?));
-        p.store.put_many(writes,None)?;
+        let head_key=dm_store::Key::new(namespace,&proof.identity);
+        let dependencies=BTreeMap::from([(head_key.clone(),head.pages.iter().map(|name|dm_store::Key::new(&page_namespace,name)).collect())]);
+        writes.push((head_key,rmp_serde::to_vec(&head).map_err(io::Error::other)?));
+        let changes:Vec<_>=writes.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
+        if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied {return Err(io::Error::new(io::ErrorKind::WouldBlock,"context ownership publication conflicted"));}
         // Optional reverse inventory is derived from the same durable witness
         // arenas. Publication failure preserves the ordinary restoration path.
         if let Err(error)=self.publish_context_index(&head,&rows,keys.len()) {
