@@ -297,12 +297,16 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         backing.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;Ok(result)
     }
     pub fn export_page_slices(&self,start:usize,end:usize)->io::Result<Vec<PageSliceRef>> {
-        let mut result=Vec::new();
+        let mut result=Vec::new();let mut stores=std::collections::BTreeMap::new();
         for segment in self.slice_segments(start,end)? {match segment {
-            TableSegment::Addressed {store,page}=>{store.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;let end=page.rows;result.push(PageSliceRef {page,start:0,end});},
-            TableSegment::AddressedRange {store,page,start,end}=>{store.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;result.push(PageSliceRef {page,start,end});},
+            TableSegment::Addressed {store,page}=>{stores.entry(Arc::as_ptr(&store) as usize).or_insert(store);let end=page.rows;result.push(PageSliceRef {page,start:0,end});},
+            TableSegment::AddressedRange {store,page,start,end}=>{stores.entry(Arc::as_ptr(&store) as usize).or_insert(store);result.push(PageSliceRef {page,start,end});},
             _=>return Err(io::Error::new(io::ErrorKind::Unsupported,"resident typed slice requires explicit page export")),
-        }}Ok(result)
+        }}
+        // Return portable locators only after each distinct producer store's
+        // checked window flush, not one flush/lock for every slice.
+        for store in stores.into_values(){store.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;}
+        Ok(result)
     }
     pub fn persist_range(&self,store:&TypedPages<T>,start:usize,end:usize)->io::Result<Vec<PageHandle>> {
         let rows=self.range(start,end)?;let groups:Vec<_>=rows.chunks(256).collect();store.write_pages(&groups)

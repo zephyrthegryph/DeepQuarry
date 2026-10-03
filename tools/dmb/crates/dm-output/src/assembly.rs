@@ -24,6 +24,8 @@ pub trait AssemblyImage {
     fn variable_row_identity(&self,_index:usize)->io::Result<Option<String>> {Ok(None)}
     /// Exact encoded words, word count and encoding width; not referenced rows.
     fn list_reference_identity(&self,_id:u32)->io::Result<Option<ListReferenceIdentity>> {Ok(None)}
+    /// Cheap immutable entry witness; resident rows use authenticated raw fallback.
+    fn owner_entry_identity(&self,_id:u32)->io::Result<Option<ListReferenceIdentity>> {Ok(None)}
     fn physical_range_cursor(&self)->Option<crate::wire_image::PhysicalRangeCursor> {None}
     fn capture_physical_range(&mut self,_start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::RangeCaptureToken>> {Ok(None)}
     fn export_physical_range(&mut self,_start:crate::wire_image::PhysicalRangeCursor)->io::Result<Option<crate::wire_image::PhysicalRange>> {Ok(None)}
@@ -116,8 +118,9 @@ pub(crate) fn attach_owner_proc(image:&mut impl AssemblyImage,owner:Option<u32>,
  let before=match target {OwnerTarget::Class {class,slot}=>image.class(class as usize)?.lists_and_procs[slot as usize],OwnerTarget::World=>image.world().ids[3],OwnerTarget::VariableFooter=>*image.variable_footer()};
  let prepend=matches!(target,OwnerTarget::World);
  let before_len=if before==0xffff {0}else {image.list_len(before)?};
+ let before_identity=if before==0xffff{None}else{image.owner_entry_identity(before)?};
  let after=if before==0xffff {let list=image.append_list(vec![proc_index].into())?;match target {OwnerTarget::Class {class,slot}=>image.class_mut(class as usize)?.lists_and_procs[slot as usize]=list,OwnerTarget::World=>image.world_mut().ids[3]=list,OwnerTarget::VariableFooter=>*image.variable_footer_mut()=list};list}else {let words=image.list_mut(before)?;if prepend {words.insert(0,proc_index);}else {words.push(proc_index);}before};
- Ok(Some(OwnerAttachment {target,before,after,before_len,proc_index,prepend,variable_flags:None}))
+ Ok(Some(OwnerAttachment {target,before,after,before_len,proc_index,prepend,variable_flags:None,before_identity}))
 }
 fn attach_footer_variable(image:&mut impl AssemblyImage,variable:u32,flags:u32)->io::Result<crate::wire_image::OwnerAttachment> {attach_owner_variable(image,None,variable,flags)}
 fn attach_owner_variable(image:&mut impl AssemblyImage,class:Option<u32>,variable:u32,flags:u32)->io::Result<crate::wire_image::OwnerAttachment> {
@@ -125,8 +128,9 @@ fn attach_owner_variable(image:&mut impl AssemblyImage,class:Option<u32>,variabl
     if variable as usize>=image.variable_count(){return Err(io::Error::new(io::ErrorKind::InvalidData,"footer variable ID out of range"));}
     let before=if let Some(class)=class {image.class(class as usize)?.lists_and_procs[4]}else{*image.variable_footer()};let before_len=if before==0xffff {0}else{image.list_len(before)?};
     if before_len%2!=0||before_len.checked_add(2).is_none_or(|len|len>u16::MAX as usize){return Err(io::Error::new(io::ErrorKind::InvalidData,"footer variable pair shape exceeds bound"));}
+    let before_identity=if before==0xffff{None}else{image.owner_entry_identity(before)?};
     let after=if before==0xffff {let id=image.append_list(vec![variable,flags].into())?;if let Some(class)=class {image.class_mut(class as usize)?.lists_and_procs[4]=id;}else{*image.variable_footer_mut()=id;}id}else{image.list_mut(before)?.extend_from_slice(&[variable,flags]);before};
-    Ok(crate::wire_image::OwnerAttachment {target,before,after,before_len,proc_index:variable,prepend:false,variable_flags:Some(flags)})
+    Ok(crate::wire_image::OwnerAttachment {target,before,after,before_len,proc_index:variable,prepend:false,variable_flags:Some(flags),before_identity})
 }
 impl AssemblyImage for Dmb {
     fn class_count(&self)->usize {self.classes.len()}
@@ -166,6 +170,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
 
     fn proc_row_identity(&self,index:usize)->io::Result<Option<String>> {let end=index.checked_add(1).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"proc identity overflow"))?;WireRecordSource::proc_range_identity(self,index,end)}
     fn variable_row_identity(&self,index:usize)->io::Result<Option<String>> {let end=index.checked_add(1).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"variable identity overflow"))?;WireRecordSource::variable_range_identity(self,index,end)}
+    fn owner_entry_identity(&self,id:u32)->io::Result<Option<ListReferenceIdentity>> {self.addressed_owner_entry_identity(id)}
     fn list_reference_identity(&self,id:u32)->io::Result<Option<ListReferenceIdentity>> {let width=if self.header().flags&0x4000_0000!=0 {4}else{2};WireListSource::reference_identity(&self.lists,id as usize,width)}
 
     fn class_count(&self)->usize {self.classes.len()}

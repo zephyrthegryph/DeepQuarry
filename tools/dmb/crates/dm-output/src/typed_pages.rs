@@ -49,10 +49,22 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             self.pending_bytes+=bytes.len();self.pending.insert(handle.digest.clone(),bytes);
         }Ok(handle)
     }
+    /// Only a current authenticated snapshot admits a complete unchanged
+    /// window. Cached decoded rows alone are never durable publication proof.
+    /// Mixed/missing windows retain the existing atomic publication path.
+    fn publish_window(&self,records:Vec<(dm_store::Key,Vec<u8>)>)->io::Result<()> {
+        if records.is_empty(){return Ok(());}
+        let total=records.iter().try_fold(0usize,|sum,(_,bytes)|sum.checked_add(bytes.len())).ok_or_else(||invalid("typed publication charge overflow"))?;
+        if records.len()>1024||total>8*1024*1024 {return Err(invalid("typed publication window exceeds bound"));}
+        let keys=records.iter().map(|(key,_)|key.clone()).collect::<Vec<_>>();
+        let current=self.store.read_many_bounded(&keys,MAX_ENCODED,8*1024*1024,None)?;
+        if current.values.len()==records.len()&&current.values.iter().zip(&records).all(|(value,(_,wanted))|value.as_ref()==Some(wanted)){return Ok(());}
+        match self.store.put_many(records,None)? {dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"))}
+    }
     pub fn flush(&mut self)->io::Result<()> {
         if self.pending.is_empty() {return Ok(());}
         let namespace=self.namespace();let rows=self.pending.iter().map(|(digest,bytes)|(dm_store::Key::new(&namespace,digest),bytes.clone())).collect();
-        self.store.put_many(rows,None)?;self.pending.clear();self.pending_bytes=0;Ok(())
+        self.publish_window(rows)?;self.pending.clear();self.pending_bytes=0;Ok(())
     }
     pub fn write_pages(&self,pages:&[&[T]])->io::Result<Vec<PageHandle>> {
         if pages.len()>128 {return Err(invalid("typed write window exceeds page bound"));}
@@ -63,7 +75,7 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             if bytes>8*1024*1024 {return Err(invalid("typed write window exceeds byte bound"));}
             records.push((dm_store::Key::new(&namespace,&handle.digest),encoded));handles.push(handle);
         }
-        if !records.is_empty() {self.store.put_many(records,None)?;}
+        self.publish_window(records)?;
         Ok(handles)
     }
     pub fn write_page(&self,rows:&[T])->io::Result<PageHandle> {

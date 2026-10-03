@@ -75,7 +75,7 @@ impl RangeRelocationRecipe {
   // Crossing the reserved physical slots changes inventory shape. Derive that
   // affected object instead of silently shifting dense rows or inventing holes.
   for (a,b,c) in [(source.start.procs,source.end.procs,cursor.procs),(source.start.lists,source.end.lists,cursor.lists)] {if ((a<=0xffff&&b>0xffff)||(c<=0xffff&&rebase_end(a,b,c)?>0xffff))&&a!=c{return Err(invalid("range projection crosses reserved slot policy"));}}
-  let (mut procs,mut vars)=tables(builder,source)?;let mut projected=source.clone();let mut changed_procs=false;let mut changed_vars=false;
+  let (mut procs,mut vars)=tables(builder,source)?;let mut projected=source.clone();for event in &mut projected.attachments{event.before_identity=None;}let mut changed_procs=false;let mut changed_vars=false;
   let base=AllocationCounts {strings:u32::try_from(cursor.strings).map_err(io::Error::other)?,variables:u32::try_from(cursor.variables).map_err(io::Error::other)?,lists:u32::try_from(cursor.lists).map_err(io::Error::other)?,procedures:u32::try_from(cursor.procs).map_err(io::Error::other)?,references:u32::try_from(cursor.references).map_err(io::Error::other)?,instances:u32::try_from(cursor.instances).map_err(io::Error::other)?};
   let mut seen=HashSet::new();let mut list_sites=BTreeMap::<usize,Vec<RelocationSite>>::new();
   let mut proc_row:Option<(u32,Proc)>=None;let mut variable_row:Option<(u32,Variable)>=None;

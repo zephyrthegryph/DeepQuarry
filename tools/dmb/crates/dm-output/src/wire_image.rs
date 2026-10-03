@@ -677,7 +677,7 @@ pub(crate) enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Hash)]
 pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World,VariableFooter}
 #[derive(Clone,Serialize,Deserialize)]
-pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool,#[serde(default)] pub variable_flags:Option<u32>}
+pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool,#[serde(default)] pub variable_flags:Option<u32>,#[serde(skip)] pub before_identity:Option<ListReferenceIdentity>}
 impl OwnerAttachment {fn word_len(&self)->usize {if self.variable_flags.is_some(){2}else{1}}fn words(&self)->Vec<u32> {match self.variable_flags {Some(flags)=>vec![self.proc_index,flags],None=>vec![self.proc_index]}}}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>,#[serde(default)] pub(crate) variable_pairs:bool}
@@ -696,18 +696,20 @@ pub struct PreparedPhysicalRange {
  lists:Vec<ListSourceSegment>,
  pointers:Vec<(OwnerTarget,u32,u32)>,
  owners:Vec<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>,
+ entry_identities:HashMap<u32,ListReferenceIdentity>,
  store:Arc<CodeObjectStore>,
 }
 /// Generic ordered composition of admitted physical leaves. Children retain
 /// their graph certificates at the compiler layer; this joins physical effects
 /// only, and cannot authorize reuse from an old semantic root by itself.
-pub struct PreparedPhysicalSubtree {children:Vec<Arc<PreparedPhysicalRange>>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,pointers:Vec<(OwnerTarget,u32,u32)>,owners:Vec<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>,store:Arc<CodeObjectStore>}
+pub struct PreparedPhysicalSubtree {children:Vec<Arc<PreparedPhysicalRange>>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,pointers:Vec<(OwnerTarget,u32,u32)>,owners:Vec<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>,entry_identities:HashMap<u32,ListReferenceIdentity>,store:Arc<CodeObjectStore>}
 fn same_raw_handle(a:&VerifiedCodeHandle,b:&VerifiedCodeHandle)->bool{a.byte_digest().is_some()&&a.byte_digest()==b.byte_digest()&&a.words==b.words&&a.width==b.width}
 impl PreparedPhysicalSubtree {
  pub fn start(&self)->PhysicalRangeCursor{self.start}
  pub fn end(&self)->PhysicalRangeCursor{self.end}
  pub fn compose(children:&[Arc<PreparedPhysicalRange>])->io::Result<Self>{
   if children.is_empty()||children.len()>64{return Err(invalid("prepared subtree child count exceeds bound"));}
+  let mut entry_identities=HashMap::new();
   let first=&children[0];let start=first.range.start;let mut end=start;let mut pointers=Vec::<(OwnerTarget,u32,u32)>::new();let mut pointer_slots=HashMap::new();let mut owners=Vec::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>::new();let mut owner_slots=HashMap::new();let mut charge=children.len()*64;
   for(child_index,child)in children.iter().enumerate(){
    if child.range.start!=end||!Arc::ptr_eq(&first.store,&child.store){return Err(invalid("prepared subtree allocation/store chain mismatch"));}
@@ -720,14 +722,15 @@ impl PreparedPhysicalSubtree {
       let matches=match row{Some(ListObject::Addressed(handle))=>same_raw_handle(handle,before),Some(ListObject::Resident(words))=>words.len()==before.words&&format!("{:x}",Sha256::digest(encode(words,before.width)?))==before.digest,_=>false};
       if !matches{return Err(invalid("prepared subtree internal owner source mismatch"));}
      }
+     if external{if let Some(identity)=child.entry_identities.get(id){entry_identities.insert(*id,identity.clone());charge=charge.saturating_add(identity.digest.capacity());}}
      owner_slots.insert(*id,owners.len());owners.push((*id,external.then(||before.clone()),after.clone()));charge=charge.saturating_add(before.resident_bytes()+after.resident_bytes()+128);
     }
    }
-   if charge>BUDGET{return Err(invalid("prepared subtree effects exceed bound"));}end=child.range.end;
+   if charge.saturating_add(entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16))>BUDGET{return Err(invalid("prepared subtree effects exceed bound"));}end=child.range.end;
   }
-  Ok(Self{children:children.to_vec(),start,end,pointers,owners,store:first.store.clone()})
+  Ok(Self{children:children.to_vec(),start,end,pointers,owners,entry_identities,store:first.store.clone()})
  }
- pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){ledger.add_owned(std::mem::size_of::<Self>()+self.children.capacity()*std::mem::size_of::<Arc<PreparedPhysicalRange>>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.owners.capacity()*std::mem::size_of::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)+after.resident_bytes()).sum::<usize>());for child in &self.children{child.charge_retained(ledger);}}
+ pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){ledger.add_owned(self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>());ledger.add_owned(std::mem::size_of::<Self>()+self.children.capacity()*std::mem::size_of::<Arc<PreparedPhysicalRange>>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.owners.capacity()*std::mem::size_of::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)+after.resident_bytes()).sum::<usize>());for child in &self.children{child.charge_retained(ledger);}}
 }
 #[derive(Default,Clone,Copy,Debug)]
 pub struct PreparedReplayStats {pub hits:usize,pub cursor:usize,pub store:usize,pub pointer:usize,pub kind:usize,pub content:usize,pub errors:usize}
@@ -746,7 +749,9 @@ impl PreparedPhysicalRange {
     +self.range.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()
     +self.range.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.range.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
     +self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>();
+    let range_bytes=range_bytes+self.range.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>();
     ledger.add_shared(Arc::as_ptr(&self.range),range_bytes);
+    ledger.add_owned(self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>());
     ledger.add_owned(std::mem::size_of::<Self>()+32+self.lists.capacity()*std::mem::size_of::<ListSourceSegment>()+self.owners.capacity()*std::mem::size_of::<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.resident_bytes()+after.resident_bytes()).sum::<usize>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>());
     for segment in &self.lists {ledger.add_shared(Arc::as_ptr(&segment.rows),segment.resident_bytes()+32);if let Some(store)=&segment.store {store.charge_retained(ledger);}}
     crate::typed_table::charge_retained_segments(&self.procs,|_|0,ledger);crate::typed_table::charge_retained_segments(&self.variables,|_|0,ledger);
@@ -764,7 +769,7 @@ impl RangeCaptureToken {
     /// Conservative own payload charge. Shared producer store buffers are owned
     /// by the live assembly image and its one publication-barrier arena.
     pub fn resident_bytes(&self)->usize {
-        self.range.lists.iter().map(|list|128+match list {SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.range.attachments.len()*128+self.range.patches.iter().map(|patch|patch.words.capacity()*4+128).sum::<usize>()
+        self.range.lists.iter().map(|list|128+match list {SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.range.attachments.len()*std::mem::size_of::<OwnerAttachment>()+self.range.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4+128).sum::<usize>()
         +self.range.strings.iter().map(|row|row.data.capacity()+64).sum::<usize>()+self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
         +self.procs.len()*std::mem::size_of::<Proc>()+self.variables.len()*std::mem::size_of::<Variable>()+256
     }
@@ -878,6 +883,10 @@ impl WireImageBuilder {
         Ok(RangeCaptureToken {range:PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec(),publication:self.lists.store.as_ref().map(|store|CodePublicationBarrier {store:store.clone()})},procs:proc_rows,variables:variable_rows})
     }
     pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {self.apply_range(range,true)}
+    pub(crate) fn addressed_owner_entry_identity(&self,id:u32)->io::Result<Option<ListReferenceIdentity>>{
+        if !matches!(self.lists.rows.get(id as usize),Some(ListObject::Addressed(_))){return Ok(None);}
+        let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};self.lists.reference_identity(id as usize,width)
+    }
     pub fn capture_prepared_range(&mut self,range:Arc<PhysicalRange>)->io::Result<PreparedPhysicalRange> {
         if self.range_cursor()!=range.end{return Err(invalid("prepared range must be captured at its exact end"));}
         let store=self.lists.store.clone().ok_or_else(||invalid("prepared range requires code store"))?;
@@ -904,10 +913,17 @@ impl WireImageBuilder {
         // Publication/arena locks and backing checks are batched using the same
         // bounded producer protocol as ordinary code leaves.
         for window in snapshots.chunks(WINDOW/2){let input:Vec<_>=window.iter().flat_map(|(_,before,after)|[(before.as_slice(),width),(after.as_slice(),width)]).collect();let handles=store.stage_batch(&input)?;for((id,_,_),pair)in window.iter().zip(handles.chunks_exact(2)){owners.push((*id,pair[0].clone(),pair[1].clone()));}}
+        let mut entry_identities=HashMap::new();
+        for(id,before,_)in &owners{
+            if let Some(identity)=range.attachments.iter().find(|event|event.before==*id&&event.after==*id).and_then(|event|event.before_identity.as_ref()){
+                if identity.words!=before.words||!matches!(identity.width,2|4)||identity.digest.len()!=64||!identity.digest.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err(invalid("prepared tagged owner entry shape mismatch"));}
+                entry_identities.insert(*id,identity.clone());
+            }
+        }
         let procs=self.procs.slice_segments(range.start.procs,range.end.procs)?;
         let variables=self.variables.slice_segments(range.start.variables,range.end.variables)?;
         let lists=self.lists.source_segments(range.start.lists,range.end.lists)?;
-        Ok(PreparedPhysicalRange{range,procs,variables,lists,pointers:ordered,owners,store})
+        Ok(PreparedPhysicalRange{range,procs,variables,lists,pointers:ordered,owners,entry_identities,store})
     }
     fn owner_pointer(&self,target:OwnerTarget)->io::Result<u32>{Ok(match target{OwnerTarget::Class{class,slot}=>{if slot>1&&slot!=4{return Err(invalid("owner slot invalid"));}self.classes.get(class as usize)?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer})}
     /// Install previously certified physical effects after exact current prefix
@@ -918,12 +934,12 @@ impl WireImageBuilder {
         if !self.lists.store.as_ref().is_some_and(|store|Arc::ptr_eq(store,&prepared.store)){prepared_observation(|stats|stats.store=stats.store.saturating_add(1));return Ok(false);}
         for &(target,before,_) in &prepared.pointers{if self.owner_pointer(target)?!=before{prepared_observation(|stats|stats.pointer=stats.pointer.saturating_add(1));return Ok(false);}}
         for (id,before,_) in &prepared.owners {
-            // Width changes are an expected representation miss. A failed
-            // authenticated read or malformed current handle must propagate.
-            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle)) if handle.width!=before.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
-            let actual=self.lists.reference_identity(*id as usize,before.width)?.ok_or_else(||invalid("prepared owner identity missing"))?;
-            if actual.kind!=ListReferenceIdentityKind::RawBytesSHA{prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
-            if actual.digest!=before.digest||actual.words!=before.words||actual.width!=before.width{prepared_observation(|stats|stats.content=stats.content.saturating_add(1));return Ok(false);}
+            let fallback=ListReferenceIdentity{kind:ListReferenceIdentityKind::RawBytesSHA,digest:before.digest.clone(),words:before.words,width:before.width};
+            let expected=prepared.entry_identities.get(id).unwrap_or(&fallback);
+            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle)) if handle.width!=expected.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            let actual=self.lists.reference_identity(*id as usize,expected.width)?.ok_or_else(||invalid("prepared owner identity missing"))?;
+            if actual.kind!=expected.kind{prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            if actual.digest!=expected.digest||actual.words!=expected.words||actual.width!=expected.width{prepared_observation(|stats|stats.content=stats.content.saturating_add(1));return Ok(false);}
         }
         self.procs.prepare_append_segments(&prepared.procs)?;self.variables.prepare_append_segments(&prepared.variables)?;self.lists.prepare_append_source_segments(&prepared.lists)?;
         for &(target,_,_) in &prepared.pointers{if let OwnerTarget::Class{class,..}=target{self.classes.row_mut(class as usize)?;}}
@@ -946,10 +962,12 @@ impl WireImageBuilder {
         if !self.lists.store.as_ref().is_some_and(|store|Arc::ptr_eq(store,&subtree.store)){prepared_observation(|stats|stats.store=stats.store.saturating_add(1));return Ok(false);}
         for &(target,before,_)in &subtree.pointers{if self.owner_pointer(target)?!=before{prepared_observation(|stats|stats.pointer=stats.pointer.saturating_add(1));return Ok(false);}}
         for(id,before,_)in &subtree.owners{if let Some(before)=before{
-            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle))if handle.width!=before.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
-            let current=self.lists.reference_identity(*id as usize,before.width)?.ok_or_else(||invalid("prepared subtree owner identity missing"))?;
-            if current.kind!=ListReferenceIdentityKind::RawBytesSHA{prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
-            if current.digest!=before.digest||current.words!=before.words||current.width!=before.width{prepared_observation(|stats|stats.content=stats.content.saturating_add(1));return Ok(false);}
+            let fallback=ListReferenceIdentity{kind:ListReferenceIdentityKind::RawBytesSHA,digest:before.digest.clone(),words:before.words,width:before.width};
+            let expected=subtree.entry_identities.get(id).unwrap_or(&fallback);
+            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle))if handle.width!=expected.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            let current=self.lists.reference_identity(*id as usize,expected.width)?.ok_or_else(||invalid("prepared subtree owner identity missing"))?;
+            if current.kind!=expected.kind{prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            if current.digest!=expected.digest||current.words!=expected.words||current.width!=expected.width{prepared_observation(|stats|stats.content=stats.content.saturating_add(1));return Ok(false);}
         }}
         let descriptor_bytes=subtree.children.iter().try_fold(0usize,|total,child|{
             let bytes=child.procs.len().checked_mul(std::mem::size_of::<crate::typed_table::TableSegment<Proc>>())?
@@ -1042,7 +1060,7 @@ impl WireImageBuilder {
     }
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
-        std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()
+        std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()
         +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()

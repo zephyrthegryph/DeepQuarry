@@ -214,17 +214,42 @@ impl ProjectProcedureGraph {
     fn seal_changed_context_pages(&mut self,proof:&BindingContextProof,keys:&[ProcKey])->io::Result<bool> {
         let order=keys_digest(keys)?;
         if self.accepted_context.as_ref()!=Some(proof)||self.context_candidate_pages.order!=order
-            ||self.context_candidate_pages.row_ids.len()!=self.procedure_names.len()
             ||self.context_candidate_pages.row_ids.is_empty()
             ||!self.reusable_context_index(proof,&order,keys.len()){return Ok(false);}
-        // Unknown/inactive helpers change the context roster and use full seal.
-        for (position,id) in self.context_candidate_pages.row_ids.iter().enumerate(){
+        // Primary source order is fixed by the authenticated key digest. Helpers
+        // compose by stable key, never by the order their records were loaded.
+        // The same key order is used by fresh sealing, so cache history cannot
+        // choose helper ordinals. Only differing ordinal pages are revoked.
+        let mut primary=BTreeSet::new();let mut ids=Vec::with_capacity(self.procedure_names.len());
+        for key in keys {
+            if !primary.insert(key){return Ok(false);}
+            let id=if let Some(record)=self.records.get(key){record.id}
+                else if let Some(c)=self.certificates.get(key){c.id}else{return Ok(false);};
+            ids.push(id);
+        }
+        let mut helpers=BTreeMap::new();
+        for (key,c) in &self.certificates {
+            if !primary.contains(key)&&c.active {helpers.insert(key,c.id);}
+        }
+        for (key,record) in &self.records {
+            if !primary.contains(key) {
+                if record.active {helpers.insert(key,record.id);}else{helpers.remove(key);}
+            }
+        }
+        ids.extend(helpers.values().copied());
+        // Complete preflight precedes roster or output mutation. Every current
+        // record needs its ordinary durable candidate; untouched certificates
+        // remain licensed by the accepted complete binding context.
+        for id in &ids {
             let Some(key)=self.procedure_names.get(*id as usize)else{return Ok(false);};
-            if position<keys.len()&&keys.get(position)!=Some(key){return Ok(false);}
             if let Some(record)=self.records.get(key){
-                if record.id!=*id||!record.active||!self.context_candidate_pages.revoked(*id)||current_candidate(&self.db,record.input).as_ref().and_then(|c|c.disk.as_ref()).is_none(){return Ok(false);}
+                if record.id!=*id||!record.active||current_candidate(&self.db,record.input).as_ref().and_then(|c|c.disk.as_ref()).is_none(){return Ok(false);}
             }else if !self.certificates.get(key).is_some_and(|c|c.id==*id&&c.valid&&c.active){return Ok(false);}
         }
+        let old_count=self.context_candidate_pages.row_ids.len();
+        if !self.context_candidate_pages.reconcile(ids,self.procedure_names.len()){return Ok(false);}
+        for record in self.records.values(){self.context_candidate_pages.invalidate(Some(record.id));}
+        let roster_count=self.context_candidate_pages.row_ids.len();
         let dirty:Vec<_>=self.context_candidate_pages.dirty_pages().collect();
         let mut pages=self.context_candidate_pages.durable_pages.clone();let mut writes=Vec::new();let mut bytes_written=0usize;
         let namespace=format!("graph-context-pages-v1-{DISK_STAGE}");
@@ -250,7 +275,10 @@ impl ProjectProcedureGraph {
         writes.push((head_key,rmp_serde::to_vec(&head).map_err(io::Error::other)?));
         let changes:Vec<_>=writes.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
         if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied {return Err(io::Error::new(io::ErrorKind::WouldBlock,"context ownership publication conflicted"));}
+        let selected:BTreeSet<_>=self.context_candidate_pages.row_ids.iter().copied().collect();
+        self.certificates.retain(|_,certificate|selected.contains(&certificate.id));
         for (key,record) in &self.records {
+            if !selected.contains(&record.id){continue;}
             let candidate=current_candidate(&self.db,record.input);let candidate=candidate.as_ref().expect("validated before publication");
             self.certificates.insert(key.clone(),ValidatedCertificate{id:record.id,descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&candidate.disk.as_ref().unwrap().key),facts:Vec::new(),valid:true,active:true,context_only:true});
         }
@@ -262,7 +290,7 @@ impl ProjectProcedureGraph {
         self.stats.metadata_bytes=self.certificates.iter().map(|(k,c)|certificate_heap(k,c)).sum::<usize>()+self.procedure_names.iter().map(|k|k.path.capacity()+std::mem::size_of::<ProcKey>()).sum::<usize>();
         let ids=self.context_candidate_pages.row_ids.clone();self.context_candidate_pages=ContextCandidatePages::restore(&head,ids,self.procedure_names.len());
         self.refresh_range_page_proofs();self.flush()?;
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context page composition: rebuilt={} reused={} bytes={}",dirty.len(),head.pages.len().saturating_sub(dirty.len()),bytes_written);}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context page composition: rebuilt={} reused={} bytes={}",dirty.len(),head.pages.len().saturating_sub(dirty.len()),bytes_written);eprintln!("DM_BUILD_TRACE graph context roster composition: previous={} current={}",old_count,roster_count);}
         Ok(true)
     }
     /// Seal only a completed validated graph. Page+head publication is one
@@ -282,15 +310,20 @@ impl ProjectProcedureGraph {
             if !matches!(row.disk,CompactIdentity::Sha256(_)){return Ok(false);}rows.push(row);
         }
         let primary:BTreeSet<_>=keys.iter().collect();
+        let mut helpers=BTreeMap::new();
         for (key,c) in &self.certificates {
-            if !primary.contains(key)&&c.valid&&c.active {rows.push(ContextRow {key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()});}
+            if !primary.contains(key)&&c.valid&&c.active {helpers.insert(key,ContextRow {key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()});}
         }
         for (key,record) in &self.records {
-            if primary.contains(key)||!record.active||self.certificates.contains_key(key){continue;}
-            if let Some(candidate)=current_candidate(&self.db,record.input) {if let Some(disk)=&candidate.disk {
-                rows.push(ContextRow {key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)});
-            }}
+            if primary.contains(key){continue;}
+            if !record.active {helpers.remove(key);continue;}
+            // A live record is the authoritative current candidate, including
+            // when an earlier certificate for the same helper still exists.
+            let Some(candidate)=current_candidate(&self.db,record.input)else{return Ok(false);};
+            let Some(disk)=&candidate.disk else{return Ok(false);};
+            helpers.insert(key,ContextRow {key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)});
         }
+        rows.extend(helpers.into_values());
         if rows.len()>128000{return Ok(false);}
         let p=self.persistence.as_ref().unwrap();let namespace=format!("{}-contexts-v1",p.headers_namespace);let page_namespace=format!("graph-context-pages-v1-{DISK_STAGE}");
         let mut writes=Vec::new();let mut pages=Vec::new();let mut total=0usize;
