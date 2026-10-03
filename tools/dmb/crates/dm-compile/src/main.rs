@@ -150,18 +150,30 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if !path.is_file(){return Err("cache-maintain requires an existing Store database".into());}
             let store=dm_store::Store::open(&path)?;
             let mut heads=0;let mut payloads=0;let mut deleted=0;let mut bytes=0;let mut complete=false;
+            let mut named_scanned=0;let mut named_deleted=0;let mut named_protected=0;let mut named_conflicts=0;let mut named_complete=false;let mut named_pass_deleted=0;
             let mut dependency_rows=0;let mut pages_deleted=0;let mut orphan_page_bytes=0;let mut dependency_complete=false;
             for _ in 0..steps {
                 // A maximal 8MiB legacy page also carries its key and SHA envelope.
                 // Keep transactions bounded while admitting that complete row.
+                if !named_complete{
+                let named_step=store.maintain_retirable_roots(256,2*1024*1024,None)?;
+                named_scanned+=named_step.scanned;named_deleted+=named_step.deleted;
+                named_protected+=named_step.protected;named_conflicts+=named_step.conflicts;
+                named_pass_deleted+=named_step.deleted;
+                // A completed pass may have deleted parents AFTER seeing their
+                // children. Repeat only while actual retirement made progress.
+                let named_repeat=named_step.complete_pass&&named_pass_deleted>0;
+                named_complete=named_step.complete_pass&&!named_repeat;
+                if named_step.complete_pass{named_pass_deleted=0;}
+                }
                 let page_step=store.maintain_dependencies(256,16*1024*1024,None)?;
                 dependency_rows+=page_step.scanned;pages_deleted+=page_step.pages_deleted;
                 orphan_page_bytes+=page_step.reclaimed_bytes;dependency_complete=page_step.migration_complete;
                 let step=store.maintain_payloads(256,16*1024*1024,None)?;
                 heads+=step.heads_scanned;payloads+=step.payloads_scanned;deleted+=step.payloads_deleted;bytes+=step.reclaimed_bytes;complete=step.migration_complete;
-                if step.heads_scanned==0&&step.payloads_scanned==0&&page_step.scanned==0&&complete&&dependency_complete{break;}
+                if step.heads_scanned==0&&step.payloads_scanned==0&&page_step.scanned==0&&complete&&dependency_complete&&named_complete{break;}
             }
-            println!("cache maintenance: payload_migration_complete={complete} dependency_migration_complete={dependency_complete} heads_scanned={heads} payloads_scanned={payloads} dependency_rows={dependency_rows} payloads_deleted={deleted} pages_deleted={pages_deleted} orphan_page_bytes={orphan_page_bytes} reusable_payload_bytes={bytes}");
+            println!("cache maintenance: payload_migration_complete={complete} dependency_migration_complete={dependency_complete} heads_scanned={heads} payloads_scanned={payloads} dependency_rows={dependency_rows} payloads_deleted={deleted} pages_deleted={pages_deleted} orphan_page_bytes={orphan_page_bytes} reusable_payload_bytes={bytes} named_retirement_complete={named_complete} named_scanned={named_scanned} named_deleted={named_deleted} named_protected={named_protected} named_conflicts={named_conflicts}");
             Ok(())
         }
         Some("integrated-build") => integration::run(args.collect()).map_err(|error| Box::new(error) as Box<dyn std::error::Error>),

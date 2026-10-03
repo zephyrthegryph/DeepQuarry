@@ -4,6 +4,7 @@
 //! Packed locator migration is resumable and collection is disabled until both
 //! the legacy locator/page inventory and explicit-edge compaction are complete.
 use super::*;
+const RETIRE_CURSOR:TableDefinition<&str,&str>=TableDefinition::new("eligible_retirement_cursor_v1");
 const IMMUTABLE:TableDefinition<&str,&[u8]>=TableDefinition::new("eligible_immutable_nodes_v1");
 const PIN_COUNTS:TableDefinition<&str,u64>=TableDefinition::new("reader_pin_incoming_v1");
 const EDGES:TableDefinition<&str,&[u8]>=TableDefinition::new("named_edges_v5");
@@ -357,6 +358,39 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update<'_>],heads:&re
     Ok(())
 }
 impl Store{
+    /// Scan ONLY explicit migrated immutable nodes. Cursor state is acceleration,
+    /// never ownership authority. Every deletion rechecks current heads and
+    /// incoming counts in its own bounded write transaction; pins are durable
+    /// graph roots. No timestamp or process liveness permits reclamation.
+    pub fn maintain_retirable_roots(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<crate::RootRetirementStats>{
+        if max_rows==0||max_rows>1024||max_bytes==0||max_bytes>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid named retirement budget"));}
+        let (keys,bytes,complete)=self.access(cancel,|db|{
+            let tx=db.begin_write().map_err(error)?;
+            let mut state=tx.open_table(RETIRE_CURSOR).map_err(error)?;
+            let cursor=state.get("cursor").map_err(error)?.map(|value|value.value().to_owned());
+            let inventory=tx.open_table(IMMUTABLE).map_err(error)?;
+            let mut keys=Vec::new();let mut bytes=0usize;let mut last=None;let mut complete=true;
+            for row in inventory.range(cursor.as_deref().unwrap_or("")..).map_err(error)?{
+                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"named retirement scan cancelled"));}
+                let (source,proof)=row.map_err(error)?;let source=source.value();
+                if cursor.as_deref()==Some(source){continue;}
+                let cost=source.len().saturating_add(proof.value().len()).saturating_add(128);
+                if keys.len()==max_rows||cost>max_bytes.saturating_sub(bytes){
+                    if keys.is_empty(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"eligible node metadata exceeds scan budget"));}
+                    complete=false;break;
+                }
+                // Inventory corruption must never be mistaken for absent proof.
+                let _: (String,[u8;32])=serde_json::from_slice(&decode_record(proof.value())?).map_err(error)?;
+                keys.push(decode_key(source)?);last=Some(source.to_owned());bytes+=cost;
+            }
+            drop(inventory);
+            if complete{state.remove("cursor").map_err(error)?;}else if let Some(last)=last{state.insert("cursor",last.as_str()).map_err(error)?;}
+            drop(state);tx.commit().map_err(error)?;
+            Ok((keys,bytes,complete))
+        })?;
+        let mut stats=self.collect_retirable_roots(&keys,cancel)?;
+        stats.scanned=keys.len();stats.metadata_bytes=bytes;stats.complete_pass=complete;Ok(stats)
+    }
     /// Bounded explicit maintenance. Named query locators remain roots; only
     /// packed pages whose exact registered incoming count is zero are removed.
     /// Generic historical DAG roots require explicit caller-owned retirement.

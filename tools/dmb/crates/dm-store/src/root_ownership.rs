@@ -15,7 +15,7 @@ impl RootPin{
 }
 impl Drop for Pin{fn drop(&mut self){match self.store.retire_named_root(&self.witness,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE root pin release retained protection: root={:?} result={result:?}",self.root)}}}
 #[derive(Default,Debug)]
-pub struct RootRetirementStats{pub deleted:usize,pub protected:usize,pub conflicts:usize,pub absent:usize}
+pub struct RootRetirementStats{pub scanned:usize,pub metadata_bytes:usize,pub complete_pass:bool,pub deleted:usize,pub protected:usize,pub conflicts:usize,pub absent:usize}
 pub(super) fn marker(key:&Key)->io::Result<Key>{Ok(Key::new(ELIGIBLE,format!("{:x}",Sha256::digest(key.encode()?.as_bytes()))))}
 fn present(witness:&ReadWitness)->io::Result<()>{if witness.value_digest.as_ref().is_none_or(|digest|digest.len()!=64||!digest.bytes().all(|b|b.is_ascii_hexdigit())){return Err(io::Error::new(io::ErrorKind::InvalidInput,"ownership requires a present authenticated named witness"));}Ok(())}
 impl Store{

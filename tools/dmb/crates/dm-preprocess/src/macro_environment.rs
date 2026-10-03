@@ -63,41 +63,48 @@ impl MacroLookup for MacroEnvironment {
 #[derive(Default)]
 pub(crate) struct MacroReads { state: RefCell<ReadState> }
 #[derive(Default)]
-struct ReadState { frames:Vec<ReadFrame>, bytes:usize }
+struct ReadState { frames:Vec<ReadFrame>, barriers:Vec<usize>, bytes:usize }
 #[derive(Default)]
-struct ReadFrame { names:BTreeSet<String>, written:BTreeSet<String>, bytes:usize, full:bool }
+struct ReadFrame { names:BTreeSet<String>, direct:BTreeSet<String>, written:BTreeSet<String>, bytes:usize, full:bool, direct_full:bool }
 impl MacroReads {
     pub fn begin(&self)->Option<usize>{
         let mut state=self.state.borrow_mut();
-        if state.frames.len()>=64 || state.bytes.saturating_add(1024)>8*1024*1024-16*1024 {for frame in &mut state.frames{frame.full=true;}return None;}
+        if state.frames.len()>=64 || state.bytes.saturating_add(1024)>8*1024*1024-16*1024 {for frame in &mut state.frames{frame.full=true;frame.direct_full=true;}return None;}
         let index=state.frames.len();state.bytes+=1024;state.frames.push(ReadFrame{bytes:1024,..Default::default()});Some(index)
     }
-    pub fn end(&self,index:Option<usize>)->Option<Vec<String>>{
-        let index=index?;let mut state=self.state.borrow_mut();
+    pub fn end(&self,index:Option<usize>)->Option<Vec<String>>{self.end_partitioned(index).0}
+    pub fn end_partitioned(&self,index:Option<usize>)->(Option<Vec<String>>,Option<Vec<String>>){
+        let Some(index)=index else{return(None,None);};let mut state=self.state.borrow_mut();
         assert_eq!(state.frames.len(),index+1,"macro read scopes must close in authored order");
         let frame=state.frames.pop().expect("macro scope exists");state.bytes-=frame.bytes;
-        if frame.full{None}else{Some(frame.names.into_iter().collect())}
+        (if frame.full{None}else{Some(frame.names.into_iter().collect())},if frame.direct_full{None}else{Some(frame.direct.into_iter().collect())})
     }
-    fn record(&self,name:&str){
-        let mut state=self.state.borrow_mut();let ReadState{frames,bytes}=&mut *state;
-        for frame in frames {
-            if frame.full||frame.names.contains(name)||frame.written.contains(name){continue;}
-            let charge=name.len().saturating_add(128);
-            if frame.names.len()>=8192||bytes.saturating_add(charge)>8*1024*1024-16*1024{frame.full=true;continue;}
-            frame.names.insert(name.to_owned());frame.bytes+=charge;*bytes+=charge;
+    pub fn begin_child(&self)->Option<usize>{let mut state=self.state.borrow_mut();if state.barriers.len()>=64{for frame in &mut state.frames{frame.direct_full=true;}return None;}let index=state.barriers.len();let start=state.frames.len();state.barriers.push(start);Some(index)}
+    pub fn end_child(&self,index:Option<usize>){if let Some(index)=index{let mut state=self.state.borrow_mut();assert_eq!(state.barriers.len(),index+1);state.barriers.pop();}}
+    fn record(&self,name:&str,imported:bool){
+        let mut state=self.state.borrow_mut();let direct_start=state.barriers.last().copied().unwrap_or(0);let ReadState{frames,bytes,..}=&mut *state;
+        for(index,frame)in frames.iter_mut().enumerate() {
+            if frame.written.contains(name){continue;}
+            for direct in [false,true]{
+                if direct&&(imported||index<direct_start){continue;}
+                let(full,names)=if direct{(&mut frame.direct_full,&mut frame.direct)}else{(&mut frame.full,&mut frame.names)};
+                if *full||names.contains(name){continue;}let charge=name.len().saturating_add(128);
+                if names.len()>=8192||bytes.saturating_add(charge)>8*1024*1024-16*1024{*full=true;continue;}
+                names.insert(name.to_owned());frame.bytes+=charge;*bytes+=charge;
+            }
         }
     }
     pub fn write(&self,name:&str){
-        let mut state=self.state.borrow_mut();let ReadState{frames,bytes}=&mut *state;
+        let mut state=self.state.borrow_mut();let ReadState{frames,bytes,..}=&mut *state;
         for frame in frames{
-            if frame.full||frame.written.contains(name){continue;}
+            if (frame.full&&frame.direct_full)||frame.written.contains(name){continue;}
             let charge=name.len().saturating_add(128);
-            if frame.written.len()>=8192||bytes.saturating_add(charge)>8*1024*1024-16*1024{frame.full=true;continue;}
+            if frame.written.len()>=8192||bytes.saturating_add(charge)>8*1024*1024-16*1024{frame.full=true;frame.direct_full=true;continue;}
             frame.written.insert(name.to_owned());frame.bytes+=charge;*bytes+=charge;
         }
     }
     pub fn import(&self,names:Option<&[String]>){
-        if let Some(names)=names{for name in names{self.record(name);}}
+        if let Some(names)=names{for name in names{self.record(name,true);}}
         else{for frame in &mut self.state.borrow_mut().frames{frame.full=true;}}
     }
     pub fn lookup<'a>(&'a self,scope:&'a MacroEnvironment)->RecordingLookup<'a>{RecordingLookup{scope,reads:self}}
@@ -105,6 +112,6 @@ impl MacroReads {
 pub(crate) struct RecordingLookup<'a>{scope:&'a MacroEnvironment,reads:&'a MacroReads}
 impl MacroLookup for RecordingLookup<'_>{
     fn get_key_value(&self,name:&str)->Option<(&String,&Macro)>{
-        self.reads.record(name);self.scope.get_key_value(name)
+        self.reads.record(name,false);self.scope.get_key_value(name)
     }
 }

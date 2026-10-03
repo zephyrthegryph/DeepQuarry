@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `c4569fd280`. No Rust tests,
+claim. The last coherent workspace check passed at `744b27bcba`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -61,16 +61,30 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
   Green children avoid execution; dirty children run the existing executor under
   their recorded entry transitions. Equal effects refresh terminal source proofs
   without replaying the parent. Result slots cannot alias other occurrences.
+* Cold unit/block envelopes now retain addressed child recipes, transitions and
+  source receipts. Restored occurrence slots are recreated locally; their closure
+  is checked against the authenticated stored input before current child demand.
+* Declaration sealing consumes producer mutation journals and reverse incidence
+  to invalidate affected owner receipts. Accepted owners use the sealed roster;
+  native and pressure-excluded owners keep the exact fallback. Compact incidence
+  storage and shared parent handles retain the existing frontier budget.
+* Composition nodes record their named child edges and checkpoints own the roots.
+  Lazy composition and binding readers hold transactional root pins. Scoped
+  binding producer aliases keep distinct worktree/configuration ownership.
+* A common producer stage atomically owns new and snapshot-admitted packed rows.
+  Bounded ownership buckets protect up to 8,192 rows through publication. Complete
+  output roots acquire pins before stages release their edges. Explicit eligible
+  nodes retain immutable byte/child-edge receipts until actual safe deletion.
 
 ## Migration still in progress
 
-* Durable child recipes and exact entry-scope dependencies need transport through
-  the current disk envelope. Cold restore currently retains strong source-tree
-  validation; warm recipe parents still use a full entry-macro license.
+* Recipe parents still use a full entry-macro license; selective direct/child
+  observations need composition through their recorded entry transitions.
 * Stable structural block addressing must replace positional chunk boundaries.
-* Owner roster sealing needs producer mutation journals and reverse dependencies
-  so untouched entries do not each revalidate their table licenses.
-* Historical query root retirement and collection need complete ownership rules.
+* Automatic bounded eligible-node inventory collection is being integrated with
+  cache maintenance. Legacy roots without complete ownership remain protected;
+  crash-leaked reader/stage roots are deliberately not reclaimed by timeouts.
+* Actual real-project owner-frontier admission coverage remains unmeasured.
 
 Dense canonical table allocation and complete DMB generation publication remain
 observable ordered work. A claim of fully minimal recomputation requires later

@@ -5,7 +5,7 @@ use dm_store::{QueryResultDescriptor,QueryResultRecord,QueryResults,Store};
 const NAMESPACE:&str="preprocess-child-result-recipes-v1";
 const LIMIT:usize=2*1024*1024;
 #[derive(Serialize,Deserialize)]
-struct Row{path:PathBuf,writes:Vec<(String,Option<Macro>)>,directories:Vec<FileDirChange>,effect:[u8;32],reads:QueryResultDescriptor}
+struct Row{path:PathBuf,writes:Vec<(String,Option<Macro>)>,directories:Vec<FileDirChange>,effect:[u8;32],reads:QueryResultDescriptor,#[serde(default)] license:child_results::MacroLicense}
 #[derive(Serialize,Deserialize)]
 struct Root{version:u8,pages:Vec<QueryResultDescriptor>}
 fn addressed(query:&QueryResults,payload:Vec<u8>,dependencies:Vec<dm_store::Key>)->Result<QueryResultDescriptor,String>{
@@ -21,7 +21,7 @@ pub(super) fn publish(store:&Store,recipes:&[child_results::Recipe],project:&Pat
  };
  for recipe in recipes{
   let reads=readset_transport::publish(store,&recipe.result.current(),project)?;
-  let row=Row{path:recipe.path.strip_prefix(project).unwrap_or(&recipe.path).to_path_buf(),writes:recipe.writes.clone(),directories:recipe.directories.iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(path.strip_prefix(project).unwrap_or(path).to_path_buf(),value.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),effect:recipe.result.effect,reads};
+  let row=Row{path:recipe.path.strip_prefix(project).unwrap_or(&recipe.path).to_path_buf(),writes:recipe.writes.clone(),directories:recipe.directories.iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(path.strip_prefix(project).unwrap_or(path).to_path_buf(),value.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),effect:recipe.result.effect,reads,license:recipe.result.license()};
   let size=serde_json::to_vec(&row).map_err(|e|e.to_string())?.len();total=total.saturating_add(size+2);if total>LIMIT{return Err("recipe transport exceeds2MiB".into());}
   if !rows.is_empty()&&(rows.len()>=64||bytes.saturating_add(size)>512*1024){flush(&mut rows,&mut pages)?;bytes=0;}
   bytes+=size;rows.push(row);
@@ -45,9 +45,9 @@ pub(super) fn read(store:&Store,descriptor:&QueryResultDescriptor,project:&Path,
     let reads=readset_transport::read(store,&row.reads,project)?;
     let path=normalize(project.join(row.path));
     let directories=row.directories.into_iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(normalize(project.join(path)),value),FileDirChange::Pop=>FileDirChange::Pop}).collect::<Vec<_>>();
-    let charge=256+path.as_os_str().len()*2+serde_json::to_vec(&row.writes).map_err(|e|e.to_string())?.len()*3+serde_json::to_vec(&directories).map_err(|e|e.to_string())?.len()*3;
+    let result=child_results::ChildResult::restore(row.effect,Arc::clone(&reads),row.license).ok_or("recipe result slot capacity exhausted")?;
+    let charge=256+result.license_budget+path.as_os_str().len()*2+serde_json::to_vec(&row.writes).map_err(|e|e.to_string())?.len()*3+serde_json::to_vec(&directories).map_err(|e|e.to_string())?.len()*3;
     retained=retained.saturating_add(charge).saturating_add(reads.charge);if retained>8*1024*1024{return Err("recipe retained closure exceeds8MiB".into());}
-    let result=child_results::ChildResult::restore(row.effect,reads).ok_or("recipe result slot capacity exhausted")?;
     recipes.push(child_results::Recipe{path,writes:row.writes,directories,result,charge});
    }
   }

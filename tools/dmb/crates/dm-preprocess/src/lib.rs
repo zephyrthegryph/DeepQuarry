@@ -245,7 +245,8 @@ struct CachedUnit {
     source_digest: [u8; 32],
     source_len: usize,
     input_digest: [u8; 32],
-    macro_dependencies: Option<Vec<String>>,
+    macro_dependencies: Option<Arc<[String]>>,
+    direct_macro_dependencies:Option<Arc<[String]>>,
     dependencies: Arc<BTreeMap<PathBuf, [u8; 32]>>,
     map_includes: Vec<PathBuf>,
     skin_includes: Vec<PathBuf>,
@@ -322,6 +323,8 @@ struct CacheFile {
 
 #[derive(Serialize, Deserialize)]
 struct DiskEntry {
+    #[serde(default)]
+    direct_macro_dependencies:Option<Vec<String>>,
     #[serde(default)]
     recipe_transport:Option<dm_store::QueryResultDescriptor>,
     source_digest: [u8; 32],
@@ -403,7 +406,8 @@ impl From<&CachedUnit> for DiskEntry {
             source_digest: entry.source_digest,
             source_len: entry.source_len,
             input_digest: entry.input_digest,
-            macro_dependencies: entry.macro_dependencies.clone(),
+            macro_dependencies: entry.macro_dependencies.as_ref().map(|names|names.to_vec()),
+            direct_macro_dependencies:entry.direct_macro_dependencies.as_ref().map(|names|names.to_vec()),
             dependencies: (*entry.dependencies).clone(),
             map_includes: entry.map_includes.clone(),
             skin_includes: entry.skin_includes.clone(),
@@ -440,7 +444,8 @@ impl From<DiskEntry> for CachedUnit {
             source_digest: entry.source_digest,
             source_len: entry.source_len,
             input_digest: entry.input_digest,
-            macro_dependencies: entry.macro_dependencies,
+            macro_dependencies: entry.macro_dependencies.map(Arc::from),
+            direct_macro_dependencies:entry.direct_macro_dependencies.map(Arc::from),
             dependencies: Arc::new(entry.dependencies),
             map_includes: entry.map_includes,
             skin_includes: entry.skin_includes,
@@ -550,6 +555,7 @@ impl CachedUnit {
             +self.dependency_node.as_ref().map_or(0,|node|node.charge)
             +self.child_recipes.iter().map(|recipe|recipe.charge).sum::<usize>()
             +self.recipe_project.as_os_str().len()*2+self.recipe_transport.as_ref().map_or(0,|row|row.key().len()+row.locator().name.len()+512)
+            +self.direct_macro_dependencies.as_ref().map_or(0,|names|names.iter().map(|name|name.len()+std::mem::size_of::<String>()).sum::<usize>())
     }
 }
 
@@ -1385,7 +1391,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         self.set_macro(name, definition);
                     }
     }
-    fn capture_receipt(&self,path:&Path,source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,checkpoint:ordered_blocks::Checkpoint,materialize:bool)->Option<CachedUnit> {
+    fn capture_receipt(&self,path:&Path,source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,direct_macro_dependencies:Option<Vec<String>>,checkpoint:ordered_blocks::Checkpoint,materialize:bool)->Option<CachedUnit> {
         let unit_end=self.expanded.len();
         let dependencies=self.reads.bounded_since(checkpoint.reads,&self.project_dir,MAX_CACHED_PATHS)?;
         Some(CachedUnit {
@@ -1397,7 +1403,8 @@ impl<P: SourceProvider> Context<'_, P> {
                 source_digest,
                 source_len,
                 input_digest,
-                macro_dependencies,
+                macro_dependencies:macro_dependencies.map(Arc::from),
+                direct_macro_dependencies:self.recipe_frames.last().filter(|frame|frame.supported).and(direct_macro_dependencies).map(Arc::from),
                 dependencies: Arc::new(dependencies),
                 map_includes: self.output.map_includes[checkpoint.maps..]
                     .iter()
@@ -1529,15 +1536,7 @@ impl<P: SourceProvider> Context<'_, P> {
                 cache.entries.contains_key(&cache_key) || cache.entries.len() < MAX_CACHED_PATHS
             });
         // FILE_DIR affects resource resolution and remains an ordered checkpoint.
-        let mut directory_hasher = Sha256::new();
-        for (directory, definition) in self.output.file_dirs.iter().zip(&self.file_dir_definitions)
-        {
-            let name = directory.to_string_lossy();
-            directory_hasher.update((name.len() as u64).to_le_bytes());
-            directory_hasher.update(name.as_bytes());
-            directory_hasher.update(macro_hash("FILE_DIR", definition));
-        }
-        let directory_digest: [u8; 32] = directory_hasher.finalize().into();
+        let directory_digest=child_results::directory_identity(&self.project_dir,&self.output.file_dirs,&self.file_dir_definitions);
         let source_digest: [u8; 32] = if cacheable {
             exact_source_digest
         } else {
@@ -1547,7 +1546,11 @@ impl<P: SourceProvider> Context<'_, P> {
             let prior_rebindings=self.cache.as_ref().map_or(0,|cache|cache.child_rebindings);
             let recipes=self.cache.as_ref().and_then(|cache|cache.entries.get(&cache_key)).and_then(|entries|entries.iter().find(|entry|entry.source_digest==source_digest&&entry.source_len==source.len()&&entry.input_digest==dependency_digest(entry.macro_dependencies.as_deref(),&self.macros,self.macros.digest(),directory_digest))).map(|entry|Arc::clone(&entry.child_recipes));
             let children_current=recipes.as_ref().is_none_or(|recipes|self.demand_children(recipes));
-            if children_current{if let Some(cache)=self.cache.as_deref_mut(){if cache.child_rebindings!=prior_rebindings{cache.dirty.insert(cache_key.clone());}}}
+            if children_current{if let Some(cache)=self.cache.as_deref_mut(){if cache.child_rebindings!=prior_rebindings{
+                if let(Some(recipes),Some(entries))=(&recipes,cache.entries.get_mut(&cache_key)){for entry in entries.iter_mut().filter(|entry|Arc::ptr_eq(&entry.child_recipes,recipes)){
+                    let before=entry.resident_bytes();let names=child_results::renewed_names(entry);entry.input_digest=dependency_digest(names.as_deref(),&self.macros,self.macros.digest(),directory_digest);entry.macro_dependencies=names.map(Arc::from);let after=entry.resident_bytes();cache.resident_bytes=cache.resident_bytes.saturating_sub(before).saturating_add(after);
+                }}cache.dirty.insert(cache_key.clone());
+            }}}
             if let Some(cache) = self.cache.take() {
                 let queries=&mut cache.include_queries;
                 if let Some(entry) = cache.entries.get(&cache_key).and_then(|entries| {
@@ -1572,7 +1575,7 @@ impl<P: SourceProvider> Context<'_, P> {
                                 )
                     })
                 }) {
-                    self.last_unit_outcome=entry.effect_identity(None).map(|effect|child_results::Outcome{effect,reads:dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Source(path.clone(),exact_source_digest),dependency_reads::ReadRoot::Node(entry.dependency_node.as_ref().cloned().unwrap_or_else(||dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Child{base:Arc::new(self.project_dir.clone()),relative:Arc::clone(&entry.dependencies)}])))] )});
+                    self.last_unit_outcome=entry.effect_identity(None).map(|effect|child_results::Outcome{effect,license:child_results::MacroLicense{names:entry.macro_dependencies.clone(),expected:entry.input_digest},reads:dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Source(path.clone(),exact_source_digest),dependency_reads::ReadRoot::Node(entry.dependency_node.as_ref().cloned().unwrap_or_else(||dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Child{base:Arc::new(self.project_dir.clone()),relative:Arc::clone(&entry.dependencies)}])))] )});
                     self.replay_receipt(entry,&path,None);
                     cache.hits += 1;
                     self.cache=Some(cache);
@@ -1891,8 +1894,8 @@ impl<P: SourceProvider> Context<'_, P> {
             }
         }
             if block_results{
-                let names=self.macro_reads.end(macro_read_scope);
-                self.publish_block(block_key,&path,fragment,source.len(),checkpoint,&conditionals,line_number-block_line_start,incoming_macros.as_ref().expect("entry scope captured"),names);
+                let(names,direct)=self.macro_reads.end_partitioned(macro_read_scope);
+                self.publish_block(block_key,&path,fragment,source.len(),checkpoint,&conditionals,line_number-block_line_start,incoming_macros.as_ref().expect("entry scope captured"),names,direct);
                 self.recipe_frames.pop();
             }
         }
@@ -1919,8 +1922,7 @@ impl<P: SourceProvider> Context<'_, P> {
             source_lines: line_number,
         });
         self.stack.pop();
-        let mut macro_dependencies=if cacheable{self.macro_reads.end(unit_macro_reads)}else{None};
-        if self.recipe_frames.last().is_some_and(|frame|frame.supported&&!frame.recipes.is_empty()){macro_dependencies=None;}
+        let(macro_dependencies,direct_macro_dependencies)=if cacheable{self.macro_reads.end_partitioned(unit_macro_reads)}else{(None,None)};
         self.last_unit_outcome=None;
         if cacheable && self.cache.is_some() {
             let incoming=incoming_scope.as_ref().expect("unit entry scope captured");
@@ -1934,8 +1936,8 @@ impl<P: SourceProvider> Context<'_, P> {
                 return;
             }
             let checkpoint=ordered_blocks::Checkpoint {bytes:unit_start,line:line_start,reads:read_start,origins:origin_start,units:unit_start_index,diagnostics:diagnostic_start,macros:macro_change_start,directories:file_dir_change_start,maps:map_start,skins:skin_start,manifests:manifest_start};
-            let Some(entry)=self.capture_receipt(&path,source_digest,source.len(),input_digest,macro_dependencies,checkpoint,true) else {return;};
-            self.last_unit_outcome=entry.effect_identity(None).map(|effect|child_results::Outcome{effect,reads:dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Source(path.clone(),exact_source_digest),dependency_reads::ReadRoot::Node(Arc::clone(entry.dependency_node.as_ref().expect("captured readset")))])});
+            let Some(entry)=self.capture_receipt(&path,source_digest,source.len(),input_digest,macro_dependencies,direct_macro_dependencies,checkpoint,true) else {return;};
+            self.last_unit_outcome=entry.effect_identity(None).map(|effect|child_results::Outcome{effect,license:child_results::MacroLicense{names:entry.macro_dependencies.clone(),expected:entry.input_digest},reads:dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Source(path.clone(),exact_source_digest),dependency_reads::ReadRoot::Node(Arc::clone(entry.dependency_node.as_ref().expect("captured readset")))])});
             if let Some(node)=&entry.dependency_node{self.reads.collapse_since(read_start,Arc::clone(node));}
             let Some(cache)=self.cache.as_deref_mut() else {return;};
             let key_bytes = cache_key.as_os_str().len();

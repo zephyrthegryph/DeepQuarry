@@ -16,10 +16,10 @@ struct StoredBlock { entry:DiskEntry, pieces:Vec<QueryResultDescriptor>, conditi
 #[derive(Serialize,Deserialize)]
 struct Root {version:u8,compiler:String,family:[u8;32],input:[u8;32],metadata_sha:[u8;32],metadata_len:usize,metadata:Vec<QueryResultDescriptor>,license_sha:[u8;32],license_len:usize,license:Vec<QueryResultDescriptor>}
 #[derive(Serialize,Deserialize)]
-struct License {source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,dependencies:BTreeMap<PathBuf,[u8;32]>,#[serde(default)] tree:Option<QueryResultDescriptor>,#[serde(default)] recipes:Option<QueryResultDescriptor>}
+struct License {source_digest:[u8;32],source_len:usize,input_digest:[u8;32],#[serde(default)] direct_macro_dependencies:Option<Vec<String>>,macro_dependencies:Option<Vec<String>>,dependencies:BTreeMap<PathBuf,[u8;32]>,#[serde(default)] tree:Option<QueryResultDescriptor>,#[serde(default)] recipes:Option<QueryResultDescriptor>}
 impl License{
-    fn take(entry:&mut DiskEntry)->Self{Self{source_digest:std::mem::take(&mut entry.source_digest),source_len:std::mem::take(&mut entry.source_len),input_digest:std::mem::take(&mut entry.input_digest),macro_dependencies:entry.macro_dependencies.take(),dependencies:std::mem::take(&mut entry.dependencies),tree:None,recipes:entry.recipe_transport.take()}}
-    fn restore(self,entry:&mut DiskEntry){entry.source_digest=self.source_digest;entry.source_len=self.source_len;entry.input_digest=self.input_digest;entry.macro_dependencies=self.macro_dependencies;entry.dependencies=self.dependencies;entry.recipe_transport=self.recipes;}
+    fn take(entry:&mut DiskEntry)->Self{Self{source_digest:std::mem::take(&mut entry.source_digest),source_len:std::mem::take(&mut entry.source_len),input_digest:std::mem::take(&mut entry.input_digest),direct_macro_dependencies:entry.direct_macro_dependencies.take(),macro_dependencies:entry.macro_dependencies.take(),dependencies:std::mem::take(&mut entry.dependencies),tree:None,recipes:entry.recipe_transport.take()}}
+    fn restore(self,entry:&mut DiskEntry){entry.source_digest=self.source_digest;entry.source_len=self.source_len;entry.input_digest=self.input_digest;entry.macro_dependencies=self.macro_dependencies;entry.direct_macro_dependencies=self.direct_macro_dependencies;entry.dependencies=self.dependencies;entry.recipe_transport=self.recipes;}
 }
 fn selector(family:[u8;32])->Key{
     let mut hash=Sha256::new();hash.update(cache_compiler_fingerprint());hash.update(family);
@@ -117,7 +117,7 @@ pub(super) fn read(store:&Store,family:[u8;32],project:&Path)->Result<Vec<ordere
         for(ordinal,part)in parts.into_iter().enumerate(){let part=part.ok_or("ordered metadata missing")?;if part.len()!=(root.metadata_len-ordinal*PAGE).min(PAGE){return Err("ordered metadata extent mismatch".into());}metadata.extend(part);}
         if Sha256::digest(&metadata).as_slice()!=root.metadata_sha{return Err("ordered metadata digest mismatch".into());}
         let mut block:StoredBlock=serde_json::from_slice(&metadata).map_err(|e|e.to_string())?;
-        if block.entry.source_digest!=[0;32]||block.entry.source_len!=0||block.entry.input_digest!=[0;32]||block.entry.macro_dependencies.is_some()||!block.entry.dependencies.is_empty()||block.entry.recipe_transport.is_some(){return Err("ordered effects contain input authority".into());}
+        if block.entry.source_digest!=[0;32]||block.entry.source_len!=0||block.entry.input_digest!=[0;32]||block.entry.macro_dependencies.is_some()||block.entry.direct_macro_dependencies.is_some()||!block.entry.dependencies.is_empty()||block.entry.recipe_transport.is_some(){return Err("ordered effects contain input authority".into());}
         if root.license.iter().enumerate().any(|(ordinal,descriptor)|descriptor.key()!=format!("{}:{ordinal}",root.license_sha.iter().map(|byte|format!("{byte:02x}")).collect::<String>())){return Err("ordered license address mismatch".into());}
         let license_parts=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.read_many(&root.license,PAGE,PUBLICATION_BYTES,None).map_err(|e|e.to_string())?;
         let mut license_bytes=Vec::with_capacity(root.license_len);
