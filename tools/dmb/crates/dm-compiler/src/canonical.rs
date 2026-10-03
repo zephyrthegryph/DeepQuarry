@@ -1113,6 +1113,7 @@ pub(crate) struct CanonicalSession {
     pub(super) invocation_queries: InvocationQueries,
     pub(super) physical_rows:crate::physical_rows::PhysicalRowsDirectory,
     pub(super) initializer_sources:initializer_pipeline::InitializerSources,
+    pub(super) constant_closures:super::constant_closures::ConstantClosures,
     pub(super) owner_bindings:OwnerBindingQueries,
     pub(super) owner_frames: Arc<Mutex<OwnerFrameQueries>>,
     pub maps: crate::maps::MapInitializerSession,
@@ -1178,6 +1179,7 @@ impl CanonicalSession {
         self.invocation_queries = InvocationQueries::open(&root);
         self.physical_rows=crate::physical_rows::PhysicalRowsDirectory::open(&root,&project_identity);
         self.initializer_sources=initializer_pipeline::InitializerSources::open(&root);
+        self.constant_closures=super::constant_closures::ConstantClosures::open(&root);
         self.owner_bindings.bind(&root);
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(&root)));
         const_eval::bind_cache(&root);
@@ -1198,6 +1200,7 @@ impl CanonicalSession {
             .saturating_add(self.declaration_inputs.as_ref().map_or(0,DeclarationInputs::resident_bytes))
             .saturating_add(self.semantic_declarations.as_ref().map_or(0,|model|model.resident_bytes().div_ceil(Arc::strong_count(model).max(1))))
             .saturating_add(self.output_validation.resident_bytes())
+            .saturating_add(self.constant_closures.resident_bytes())
             .saturating_add(self.output_projections.resident_bytes())
             .saturating_add(self.emission_plans.resident_bytes())
             .saturating_add(self.procedure_fragments.resident_bytes())
@@ -1247,6 +1250,7 @@ impl CanonicalSession {
         let _ = self.output_projections.flush();
         self.output_projections.clear();
         self.output_validation.clear();
+        self.constant_closures.clear();
         self.emission_plans.clear();
         self.invocation_fragments.release_decoded();
         self.procedure_fragments.trim_transient();
@@ -1275,6 +1279,7 @@ impl CanonicalSession {
         let _ = self.output_projections.flush();
         self.output_projections.clear();
         self.output_validation.clear();
+        self.constant_closures.clear();
         self.declaration_base = None;
         self.emission_plans.clear();
         self.physical_rows.clear();
@@ -1319,6 +1324,7 @@ impl CanonicalSession {
                 env!("DM_EMISSION_FINGERPRINT"),
             ));
         self.invocation_fragments = InvocationFragments::open(cache_root);
+        self.constant_closures=super::constant_closures::ConstantClosures::open(cache_root);
         self.owner_bindings.bind(cache_root);
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(cache_root)));
         const_eval::bind_cache(cache_root);

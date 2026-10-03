@@ -278,7 +278,11 @@ impl CodeObjectStore {
             recipes=recipes.checked_add(handle.resident_bytes()).ok_or_else(||invalid("projection recipe charge overflow"))?;if recipes>BUDGET{return Err(invalid("projection recipe window exceeds bound"));}
             if let Some(previous)=unique.get(handle.digest()) {let previous:&VerifiedCodeHandle=previous;if previous.words!=handle.words||previous.width!=handle.width{return Err(invalid("projected shape conflict"));}}
             else {if unique.len()>=WINDOW{return Err(invalid("projected object count exceeds bound"));}bytes=bytes.checked_add(2+handle.words*handle.width).ok_or_else(||invalid("projected read overflow"))?;if bytes>BUDGET{return Err(invalid("projected read exceeds byte budget"));}unique.insert(handle.digest(),handle.clone());}
-            let base=handle.base_handle();bases.entry(base.digest.clone()).or_insert(base);
+            let base=handle.base_handle();
+            if let Some(previous)=bases.get(&base.digest) {
+                let previous:&VerifiedCodeHandle=previous;
+                if previous.words!=base.words||previous.width!=base.width{return Err(invalid("projected base shape conflict"));}
+            }else{bases.insert(base.digest.clone(),base);}
         }
         let bases:Vec<_>=bases.into_values().collect();let base_window=self.read_owned(&bases)?;let mut next=ReadWindow::default();
         for handle in handles {
@@ -406,7 +410,11 @@ impl WireListSource for ListObjectTable {
         for &index in indices {match self.rows.get(index).ok_or_else(||invalid("reference list index out of bounds"))? {
             ListObject::Resident(_)=>{},ListObject::Addressed(handle)=>{
                 if !handle.valid(){return Err(invalid("reference list handle invalid"));}
-                if seen.insert(handle.digest.as_str()){bytes=bytes.checked_add(2+handle.words*handle.width+handle.resident_bytes()).ok_or_else(||invalid("reference list byte overflow"))?;}
+                let first=seen.insert(handle.digest.as_str());
+                // Projected reads charge every supplied handle's certificate,
+                // including repeated plain handles in a mixed window.
+                let charge=handle.resident_bytes()+if first||handle.projection.is_some(){2+handle.words*handle.width}else{0};
+                bytes=bytes.checked_add(charge).ok_or_else(||invalid("reference list byte overflow"))?;
                 handles.push(handle.clone());
             }
         }}
@@ -425,16 +433,20 @@ impl WireListSource for ListObjectTable {
 impl ListObjectTable {
     fn window_end(&self,start:usize,max_rows:usize)->io::Result<usize> {
         if start>self.len()||max_rows==0 {return Err(invalid("invalid wire source window"));}
-        let mut end=start;let mut bytes=0;let mut seen=HashSet::new();
+        let mut end=start;let mut bytes=0;let mut objects=0usize;let mut seen=HashSet::new();
         while end<self.len()&&end-start<max_rows.min(ROW_WINDOW) {
             let handle=match &self.rows[end] {ListObject::Resident(_)=>None,ListObject::Addressed(handle)=>Some(handle)};
             if let Some(handle)=handle {
                 if !handle.valid(){return Err(invalid("invalid wire source handle"));}
-                if !seen.contains(handle.digest.as_str()) {
-                    let charge=2+handle.words*handle.width+handle.projection.as_ref().map_or(0,|_|handle.resident_bytes());
-                    if end>start&&(bytes+charge>BUDGET||seen.len()>=WINDOW){break;}
-                    bytes+=charge;seen.insert(handle.digest.as_str());
-                }
+                // Equal output digests may carry distinct authenticated bases or
+                // recipes. Charge every projected row conservatively so the
+                // reader's recipe/base preflight cannot reject our own window.
+                // Ordinary duplicate objects still share their payload charge.
+                let projected=handle.projection.is_some();
+                let distinct=projected||!seen.contains(handle.digest.as_str());
+                let charge=handle.resident_bytes()+if distinct{2+handle.words*handle.width}else{0};
+                if end>start&&(bytes+charge>BUDGET||(distinct&&objects>=WINDOW)){break;}
+                bytes+=charge;if distinct{objects+=1;}seen.insert(handle.digest.as_str());
             }
             end+=1;
         }

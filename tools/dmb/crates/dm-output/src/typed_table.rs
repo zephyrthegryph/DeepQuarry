@@ -51,8 +51,8 @@ impl<'a,T> IdentitySpan<'a,T> {
   Self::Addressed(page,start,end)=>{identity_part(sink,&1u8)?;identity_part(sink,&(page,start,end))},
  }}
 }
-pub struct TypedTable<T> {segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>}
-impl<T> Default for TypedTable<T> {fn default()->Self {Self {segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None}}}
+pub struct TypedTable<T> {segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Mutex<BTreeMap<(usize,usize),String>>}
+impl<T> Default for TypedTable<T> {fn default()->Self {Self {segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Mutex::new(BTreeMap::new())}}}
 impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn from_rows(rows:Vec<T>)->Self {let mut table=Self::default();if !rows.is_empty() {table.starts.push(0);table.rows=rows.len();table.segments.push(TableSegment::Resident(rows.into()));}table}
     pub fn with_backing(mut self,backing:Option<Arc<Mutex<TypedPages<T>>>>)->Self {self.backing=backing;self}
@@ -67,8 +67,10 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     /// Exact immutable representation proof for a bounded logical range. Pages
     /// remain addressed; sparse replacements and resident tails contribute their
     /// actual typed rows. A different page partition may conservatively miss.
+    fn invalidate_identities(&mut self) {self.identities.get_mut().unwrap_or_else(|e|e.into_inner()).clear();}
     pub fn range_identity(&self,start:usize,end:usize)->io::Result<String> {
         if start>end||end>self.len()||end-start>1024 {return Err(invalid("typed identity window exceeds bound"));}
+        if let Some(identity)=self.identities.lock().unwrap_or_else(|e|e.into_inner()).get(&(start,end)).cloned(){return Ok(identity);}
         let mut sink=IdentitySink(Sha256::new());sink.0.update(b"typed-logical-window-v2");identity_part(&mut sink,&(start,end))?;
         let mut cursor=start;
         while cursor<end&&cursor<self.rows {
@@ -84,7 +86,12 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         }
         if cursor<end {identity_part(&mut sink,&0u8)?;identity_part(&mut sink,&self.tail[cursor-self.rows..end-self.rows])?;}
         identity_part(&mut sink,&2u8)?;for (&index,row) in self.overlays.range(start..end){identity_part(&mut sink,&(index,row))?;}
-        Ok(format!("{:x}",sink.0.finalize()))
+        let identity=format!("{:x}",sink.0.finalize());
+        let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());
+        // At most 4096 fixed-size digests; this covers validation and encoding
+        // windows without retaining any decoded rows or secondary page store.
+        if memo.len()<4096 {memo.insert((start,end),identity.clone());}
+        Ok(identity)
     }
     pub fn get(&self,index:usize)->io::Result<T> {
         if index>=self.len() {return Err(invalid("typed row index out of range"));}
@@ -125,19 +132,22 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         for (&index,row) in self.overlays.range(start..end) {output[index-start]=row.clone();}
         Ok(output)
     }
-    pub fn append(&mut self,row:T)->io::Result<u32> {let index=u32::try_from(self.len()).map_err(io::Error::other)?;self.tail.push(row);if self.tail.len()>=256 {self.seal_tail()?;}Ok(index)}
+    pub fn append(&mut self,row:T)->io::Result<u32> {self.invalidate_identities();let index=u32::try_from(self.len()).map_err(io::Error::other)?;self.tail.push(row);if self.tail.len()>=256 {self.seal_tail()?;}Ok(index)}
     pub fn row_mut(&mut self,index:usize)->io::Result<&mut T> {
+        self.invalidate_identities();
         if index>=self.len() {return Err(invalid("typed mutable row out of range"));}
         if index>=self.rows {return Ok(&mut self.tail[index-self.rows]);}
         if !self.overlays.contains_key(&index) {let row=self.get(index)?;self.overlays.insert(index,row);}
         self.overlays.get_mut(&index).ok_or_else(||invalid("typed mutable overlay missing"))
     }
     pub fn replace(&mut self,index:usize,row:T)->io::Result<()> {
+        self.invalidate_identities();
         if index>=self.len() {return Err(invalid("typed replacement index out of range"));}
         if index>=self.rows {self.tail[index-self.rows]=row;}else {self.overlays.insert(index,row);}Ok(())
     }
     fn seal_tail(&mut self)->io::Result<()> {
         if self.tail.is_empty() {return Ok(());}
+        self.invalidate_identities();
         let segment=if let Some(store)=&self.backing {
             let page=store.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(&self.tail)?;
             TableSegment::Addressed {store:Arc::clone(store),page}
@@ -153,6 +163,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         Ok(start..end)
     }
     pub fn append_segments(&mut self,segments:Vec<TableSegment<T>>)->io::Result<Range<usize>> {
+        self.invalidate_identities();
         let range=self.prepare_append_segments(&segments)?;
         for segment in segments {if segment.len()==0 {continue;}self.starts.push(self.rows);self.rows+=segment.len();self.segments.push(segment);}Ok(range)
     }
@@ -245,7 +256,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         // first build and a different proof after restoration from disk.
         // Mutable rows and the bounded append tail are independently cloned.
         Ok(Self {segments:self.segments.clone(),starts:self.starts.clone(),rows:self.rows,
-            tail:self.tail.clone(),overlays:self.overlays.clone(),backing:self.backing.clone()})
+            tail:self.tail.clone(),overlays:self.overlays.clone(),backing:self.backing.clone(),identities:Mutex::new(BTreeMap::new())})
     }
     pub fn snapshot(&mut self)->io::Result<Self> {let segments=self.segments()?;self.flush_backing()?;let mut result=Self::default().with_backing(self.backing.clone());result.append_segments(segments)?;Ok(result)}
     pub fn address_resident_segments(&mut self)->io::Result<()> {
@@ -257,7 +268,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
             other=>addressed.push(other),
         }}
         store.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;
-        self.segments=addressed;self.starts.clear();self.rows=0;self.overlays.clear();for segment in &self.segments {self.starts.push(self.rows);self.rows+=segment.len();}Ok(())
+        self.invalidate_identities();self.segments=addressed;self.starts.clear();self.rows=0;self.overlays.clear();for segment in &self.segments {self.starts.push(self.rows);self.rows+=segment.len();}Ok(())
     }
     pub fn export_portable_slices(&self,start:usize,end:usize)->io::Result<Vec<PageSliceRef>> {
         let backing=self.backing.clone().ok_or_else(||invalid("typed export backing missing"))?;
@@ -288,7 +299,9 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
             if stores.insert(Arc::as_ptr(store) as usize) {shared+=store.lock().unwrap_or_else(|e|e.into_inner()).resident_bytes();}
         }
         for segment in &self.segments {if let TableSegment::Resident(rows)|TableSegment::ResidentRange {rows,..}=segment {if residents.insert(rows.as_ptr() as usize) {shared+=rows.len()*std::mem::size_of::<T>();}}}
-        shared+self.tail.capacity()*std::mem::size_of::<T>()+self.segments.capacity()*std::mem::size_of::<TableSegment<T>>()
+        let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());
+        let identity_bytes=memo.len()*(std::mem::size_of::<((usize,usize),String)>()+48)+memo.values().map(String::capacity).sum::<usize>();
+        shared+identity_bytes+self.tail.capacity()*std::mem::size_of::<T>()+self.segments.capacity()*std::mem::size_of::<TableSegment<T>>()
             +self.starts.capacity()*std::mem::size_of::<usize>()+self.overlays.len()*(std::mem::size_of::<T>()+64)
             +self.segments.iter().map(|segment|match segment {TableSegment::Resident(_)|TableSegment::ResidentRange {..}=>0,TableSegment::Addressed {page,..}|TableSegment::AddressedRange {page,..}=>page.digest.capacity()+96}).sum::<usize>()
     }

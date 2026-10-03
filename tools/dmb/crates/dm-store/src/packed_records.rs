@@ -47,10 +47,11 @@ impl PackedRecords {
         let r=&self.reads;
         PackedReadStats {calls:r.calls.load(Relaxed),records:r.records.load(Relaxed),pages:r.pages.load(Relaxed),cached_pages:r.cached_pages.load(Relaxed),decoded_hits:r.decoded_hits.load(Relaxed),decoded_bytes:r.decoded_bytes.load(Relaxed),physical_bytes:r.physical_bytes.load(Relaxed),requested_bytes:r.requested_bytes.load(Relaxed),locator_ns:r.locator_ns.load(Relaxed),read_ns:r.read_ns.load(Relaxed),verification_ns:r.verification_ns.load(Relaxed)}
     }
-    fn read_pages(&self,keys:&[Key],budget:usize,cancel:Option<&AtomicBool>)->io::Result<crate::SharedReadBatch> {
+    fn read_pages(&self,snapshot:&redb::ReadTransaction,keys:&[Key],budget:usize,cancel:Option<&AtomicBool>)->io::Result<crate::SharedReadBatch> {
         let cached={let cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
             keys.iter().filter_map(|key|cache.rows.get(&(self.store.path.clone(),key.clone())).map(|value|(key.clone(),value.record.clone()))).collect::<BTreeMap<_,_>>()};
-        let batch=self.store.read_cached(keys,&cached,PAGE_BYTES,budget,cancel)?;
+        let encoded=keys.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;
+        let batch=crate::immutable_records::read_shared_transaction(snapshot,keys,&encoded,&cached,keys.len().max(1),PAGE_BYTES,budget,budget,cancel,false)?;
         let mut cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
         for (key,value) in keys.iter().zip(&batch.values) {
             let Some(value)=value else{continue;};
@@ -97,7 +98,7 @@ impl PackedRecords {
     /// there is no second whole-bucket cache to retain or merge.
     pub fn retained_index_bytes(&self)->usize {0}
     pub fn clear_index_cache(&self) {}
-    fn read_locators(&self,keys:&[String],cancel:Option<&AtomicBool>)->io::Result<Vec<Option<Locator>>> {
+    fn read_locators(&self,snapshot:&redb::ReadTransaction,keys:&[String],cancel:Option<&AtomicBool>)->io::Result<Vec<Option<Locator>>> {
         let mut result=Vec::with_capacity(keys.len());let mut at=0usize;
         while at<keys.len() {
             let mut names=Vec::new();let mut scratch=0usize;
@@ -108,7 +109,11 @@ impl PackedRecords {
                 if scratch.saturating_add(cost)>7*1024*1024&&!names.is_empty(){break;}
                 scratch=scratch.saturating_add(cost);names.push(self.locator_key(&keys[at]));at+=1;
             }
-            let values=self.store.read_packed_locators(&names,cancel)?;
+            let table=snapshot.open_table(RECORDS).map_err(error)?;
+            let values=names.iter().map(|key|{
+                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed locator read cancelled"));}
+                let name=key.encode()?;table.get(name.as_str()).map_err(error)?.map(|v|{if v.value().len()!=68{return Err(invalid_data("invalid inline locator envelope length"));}decode_record(v.value())}).transpose()
+            }).collect::<io::Result<Vec<_>>>()?;
             for bytes in values {result.push(bytes.map(|bytes|decode_locator(&bytes)).transpose()?);}
         }
         Ok(result)
@@ -162,11 +167,14 @@ impl PackedRecords {
         self.read_inner(keys,max_payload_bytes,max_batch_bytes,cancel,true)
     }
     fn read_inner(&self,keys:&[String],max_payload_bytes:usize,max_batch_bytes:usize,cancel:Option<&AtomicBool>,prefix:bool)->io::Result<Vec<Option<Vec<u8>>>> {
+        self.store.with_read_snapshot(cancel,|snapshot|self.read_snapshot(snapshot,keys,max_payload_bytes,max_batch_bytes,cancel,prefix))
+    }
+    fn read_snapshot(&self,snapshot:&redb::ReadTransaction,keys:&[String],max_payload_bytes:usize,max_batch_bytes:usize,cancel:Option<&AtomicBool>,prefix:bool)->io::Result<Vec<Option<Vec<u8>>>> {
         use std::sync::atomic::Ordering::Relaxed;
         if keys.len()>64000 || keys.iter().any(|key|key.len()>KEY_BYTES) {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed read key limits exceeded"));}
         self.reads.calls.fetch_add(1,Relaxed);self.reads.records.fetch_add(keys.len() as u64,Relaxed);
         let locator_started=std::time::Instant::now();
-        let locators=self.read_locators(keys,cancel)?;
+        let locators=self.read_locators(snapshot,keys,cancel)?;
         self.reads.locator_ns.fetch_add(locator_started.elapsed().as_nanos() as u64,Relaxed);
         let max_batch_bytes=max_batch_bytes.min(INDEX_BYTES);
         if !prefix {
@@ -182,7 +190,7 @@ impl PackedRecords {
             let mut result=vec![None;keys.len()];let mut total=0usize;
             for group in names.chunks(4) {
                 let read_started=std::time::Instant::now();
-                let batch=self.read_pages(group,BATCH_BYTES+4*32,cancel)?;
+                let batch=self.read_pages(snapshot,group,BATCH_BYTES+4*32,cancel)?;
                 self.reads.read_ns.fetch_add(read_started.elapsed().as_nanos() as u64,Relaxed);
                 for (name,bytes) in group.iter().zip(batch.values) {
                     let bytes=bytes.ok_or_else(||invalid_data("packed locator page missing"))?;
@@ -211,7 +219,7 @@ impl PackedRecords {
             let Some(locator)=locator else {result.push(None);continue;};
             if current.as_ref().is_none_or(|(name,_)|name!=&locator.page) {
                 let read_started=std::time::Instant::now();
-                let batch=self.read_pages(&[Key::new(&self.pages,&locator.page)],PAGE_BYTES+32,cancel)?;
+                let batch=self.read_pages(snapshot,&[Key::new(&self.pages,&locator.page)],PAGE_BYTES+32,cancel)?;
                 self.reads.read_ns.fetch_add(read_started.elapsed().as_nanos() as u64,Relaxed);
                 let bytes=batch.values.into_iter().next().flatten().ok_or_else(||invalid_data("packed locator page missing"))?;
                 self.reads.pages.fetch_add(1,Relaxed);

@@ -33,6 +33,8 @@ mod emission_plans;
 pub(crate) mod canonical;
 #[path = "initializer_pipeline.rs"]
 mod initializer_pipeline;
+#[path = "constant_closures.rs"]
+mod constant_closures;
 
 use byond_dmb::bytecode::opcode;
 use byond_dmb::dmb::{DmString, Dmb, Instance, MobType, Proc, Variable};
@@ -5556,12 +5558,25 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     trace("argument helper linking complete; procedure constants start");
     let mut procedure_ids = HashMap::<&[u8],u32>::new();
     if !strings.2.is_empty() {
-        for start in (0..dmb.proc_count()).step_by(1024) {
+        // The emitted directory already names user procedures. Read only rows
+        // named by constant expressions, and authenticate their wire spelling;
+        // builtin/alias cases retain the complete-table fallback below.
+        for procedure in &emitted {
+            if strings.2.contains_key(&procedure.path) {
+                let row=dmb.proc(procedure.proc_index).map_err(|error|error.to_string())?;
+                if let Some(path)=dmb.string(row.strings[0]) {
+                    if path==procedure.path.as_bytes() {
+                        procedure_ids.entry(path).and_modify(|id|*id=(*id).max(procedure.proc_index as u32)).or_insert(procedure.proc_index as u32);
+                    }
+                }
+            }
+        }
+        if procedure_ids.len()!=strings.2.len() {for start in (0..dmb.proc_count()).step_by(1024) {
             let rows=dmb.proc_range(start,(start+1024).min(dmb.proc_count())).map_err(|error|error.to_string())?;
             for (offset,proc) in rows.iter().enumerate() {
                 if let Some(path)=dmb.string(proc.strings[0]) {procedure_ids.insert(path,(start+offset) as u32);}
             }
-        }
+        }}
     }
     let mut resolved_procedure_values = HashMap::with_capacity(strings.2.len());
     for (path, placeholder) in &strings.2 {
@@ -5586,20 +5601,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
         }
     }
-    let mut value_lists=HashSet::<u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;value_lists.extend([class.lists_and_procs[3],class.overrides].into_iter().filter(|id|*id!=0xffff));}
-    for id in value_lists {
-        let values = dmb.list_mut(id).map_err(|error|error.to_string())?;
-        let mut cursor = 0;
-        while cursor + 2 < values.len() {
-            let kind = values[cursor + 1] & 0xff;
-            if kind == 38 {
-                if let Some(id) = resolved_procedure_values.get(&values[cursor + 2]) {
-                    values[cursor + 1] = 38 | ((*id >> 16) << 8);
-                    values[cursor + 2] = *id & 0xffff;
-                }
-            }
-            cursor += if kind == 42 { 4 } else { 3 };
-        }
+    if !resolved_procedure_values.is_empty() {
+        let mut value_lists=HashSet::<u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;value_lists.extend([class.lists_and_procs[3],class.overrides].into_iter().filter(|id|*id!=0xffff));}
+        let mut value_lists:Vec<_>=value_lists.into_iter().collect();value_lists.sort_unstable();
+        session.constant_closures.resolve(&mut dmb,&value_lists,&resolved_procedure_values)?;
     }
     trace("procedure constants complete; object ID promotion start");
     dmb.promote_object_ids();
@@ -5649,6 +5654,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
 }
 
 fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),String> {
+    // Inherited member lists repeat the same procedure rows for thousands of
+    // owners. Decode each path once in this bounded finalization window.
+    let mut procedure_paths=HashMap::<u32,Arc<str>>::new();
+    let mut path_bytes=0usize;
+    let mut path_hits=0usize;
+    let mut rewritten=0usize;
+    let started=std::time::Instant::now();
     for class_id in 0..dmb.class_count() {
         let Some(owner) = dmb
             .string(dmb.class(class_id).map_err(|error|error.to_string())?.path_string_id())
@@ -5665,18 +5677,22 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
             let paths: Vec<_> = members
                 .iter()
                 .map(|id| {
-                    Ok(dmb.string(dmb.proc(*id as usize).map_err(|error|error.to_string())?.strings[0])
+                    if let Some(path)=procedure_paths.get(id) {path_hits+=1;return Ok(Arc::clone(path));}
+                    let path:Arc<str>=Arc::from(dmb.string(dmb.proc(*id as usize).map_err(|error|error.to_string())?.strings[0])
                         .map(|path| String::from_utf8_lossy(path).into_owned())
-                        .unwrap_or_default())
+                        .unwrap_or_default());
+                    let charge=path.len()+96;
+                    if path_bytes.saturating_add(charge)<=8*1024*1024 {path_bytes+=charge;procedure_paths.insert(*id,Arc::clone(&path));}
+                    Ok(path)
                 })
                 .collect::<Result<Vec<_>,String>>()?;
             // DreamDaemon selects the first matching member; reopened definitions
             // therefore precede their earlier same-path implementations.
-            let mut grouped = HashMap::<String, Vec<u32>>::new();
+            let mut grouped = HashMap::<Arc<str>, Vec<u32>>::new();
             for (&id, path) in members.iter().zip(&paths) {
                 grouped.entry(path.clone()).or_default().push(id);
             }
-            let members: Vec<_> = paths
+            let ordered_members: Vec<_> = paths
                 .iter()
                 .map(|path| grouped.get_mut(path).unwrap().pop().unwrap())
                 .collect();
@@ -5689,13 +5705,13 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
                 })
                 .collect();
             if implicit.is_empty() {
-                *dmb.list_mut(list_id).map_err(|error|error.to_string())? = members.into();
+                if ordered_members!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())? = ordered_members.into();rewritten+=1;}
                 continue;
             }
             let mut active = Vec::new();
             let mut other = Vec::new();
             let mut shadowed = Vec::new();
-            for (id, path) in members.into_iter().zip(paths) {
+            for (id, path) in ordered_members.into_iter().zip(paths) {
                 if path
                     .strip_prefix(&format!("{owner}/"))
                     .is_some_and(|name| implicit.contains(name))
@@ -5715,9 +5731,10 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
             }
             active.extend(other);
             active.extend(shadowed);
-            *dmb.list_mut(list_id).map_err(|error|error.to_string())? = active.into();
+            if active!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())? = active.into();rewritten+=1;}
         }
     }
+    if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE member override finalization: path_hits={} unique_paths={} rewritten_lists={} seconds={:.3}",path_hits,procedure_paths.len(),rewritten,started.elapsed().as_secs_f64());}
     Ok(())
 }
 

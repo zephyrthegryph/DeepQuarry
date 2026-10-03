@@ -8,6 +8,8 @@ pub use digest::Digest256;
 mod packed_records;
 mod immutable_records;
 mod payload_gc;
+mod dependency_gc;
+pub use dependency_gc::DependencyGcStats;
 pub use payload_gc::PayloadGcStats;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
 pub use packed_records::{PackedRecords,PackedReadStats,packed_page_resident_bytes,clear_packed_pages};
@@ -29,7 +31,8 @@ const RECORDS: TableDefinition<&str, &[u8]> = TableDefinition::new("records");
 const SCHEMA_KEY: &str = "@schema";
 const LEGACY_SCHEMA: &[u8] = b"dm-store-v2-sha256";
 const PREVIOUS_SCHEMA: &[u8] = b"dm-store-v3-immutable-heads";
-const SCHEMA: &[u8] = b"dm-store-v4-payload-refs";
+const PAYLOAD_SCHEMA: &[u8] = b"dm-store-v4-payload-refs";
+const SCHEMA: &[u8] = b"dm-store-v5-explicit-dependencies";
 const HEADS: TableDefinition<&str, &[u8]> = TableDefinition::new("named_heads_v3");
 const PAYLOADS: TableDefinition<&str, &[u8]> = TableDefinition::new("immutable_payloads_v3");
 const MAX_RECORD: usize = 256 * 1024 * 1024;
@@ -203,14 +206,16 @@ impl Store {
                 Err(e) => return Err(error(e)),
             }
         };
+        let had_payload_refs=schema.as_deref()==Some(PAYLOAD_SCHEMA);
         match schema {
-            Some(value) if value != SCHEMA && value != PREVIOUS_SCHEMA && value != LEGACY_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
+            Some(value) if value != SCHEMA && value != PREVIOUS_SCHEMA && value != LEGACY_SCHEMA && value != PAYLOAD_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
             Some(value) if value == SCHEMA => {},
             _ => {
                 let tx=db.begin_write().map_err(error)?;
                 { let mut table=tx.open_table(RECORDS).map_err(error)?; table.insert(SCHEMA_KEY,SCHEMA).map_err(error)?; }
                 {tx.open_table(HEADS).map_err(error)?;tx.open_table(PAYLOADS).map_err(error)?;}
-                payload_gc::initialize(&tx)?;
+                if !had_payload_refs{payload_gc::initialize(&tx)?;}
+                dependency_gc::initialize(&tx)?;
                 tx.commit().map_err(error)?;
             }
         }
@@ -276,7 +281,7 @@ impl Store {
         changes: &[Change],
         cancel: Option<&AtomicBool>,
     ) -> io::Result<Commit> {
-        self.commit_bounded(witnesses,changes,cancel,64_000,None)
+        self.commit_bounded(witnesses,changes,cancel,64_000,None,None)
     }
     /// Private fixed-record path for PackedRecords' versioned inline locator
     /// namespace. General Store reads can also read these exact SHA envelopes.
@@ -305,12 +310,22 @@ impl Store {
             Ok(result)
         })
     }
+    /// One consistent transactional snapshot for staged named-page admission.
+    fn with_read_snapshot<T>(&self,cancel:Option<&AtomicBool>,f:impl FnOnce(&redb::ReadTransaction)->io::Result<T>)->io::Result<T>{
+        self.access(cancel,|db|{let tx=db.begin_read().map_err(error)?;f(&tx)})
+    }
     // PackedRecords adds at most1024 immutable pages to its public64000 rows.
     // This private allowance keeps the general Store API's64000 change limit.
     fn commit_packed(&self,changes:&[Change],locator_namespace:&str,cancel:Option<&AtomicBool>)->io::Result<Commit> {
-        self.commit_bounded(&[],changes,cancel,65_024,Some(locator_namespace))
+        self.commit_bounded(&[],changes,cancel,65_024,Some(locator_namespace),None)
     }
-    fn commit_bounded(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>)->io::Result<Commit> {
+    /// Atomically publish exact named-record dependencies with changes. Named
+    /// sources remain roots until explicitly deleted; opaque payloads are never
+    /// inspected for references. Targets must exist in this or an earlier commit.
+    pub fn commit_with_dependencies(&self,witnesses:&[ReadWitness],changes:&[Change],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        self.commit_bounded(witnesses,changes,cancel,64_000,None,Some(dependencies))
+    }
+    fn commit_bounded(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<Commit> {
         if changes.len() > max_changes || witnesses.len() > 64_000 {
             return Err(error("batch exceeds record limit"));
         }
@@ -345,6 +360,7 @@ impl Store {
             };
             encoded.insert(key.encode()?, (value,inline_namespace==Some(key.namespace.as_str())));
         }
+        let dependency_updates=dependency_gc::prepare(changes,inline_namespace,dependencies)?;
         let trace = std::env::var_os("DM_BUILD_TRACE").is_some();
         let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,Vec::len)).sum::<usize>()} else {0};
         let transaction_started = Instant::now();
@@ -365,6 +381,7 @@ impl Store {
                         return Ok(Commit::Conflict);
                     }
                 }
+                dependency_gc::publish(&tx,&dependency_updates,&heads,&table)?;
                 for (key, (value,inline)) in encoded {
                     if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {
                         return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));

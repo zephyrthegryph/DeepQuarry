@@ -527,3 +527,28 @@ AV native partial: cold317.020461s, unchanged.006671s, body40.047830s/revert7.33
 AV native run finished: newvar164.279697s/revert23.214777s; freshcached.276508s; freshbody39.912954s. Structural20.072s discovery/preprocessing and134.081s compiler remain expensive. Next source has changed-page graph seal, remaining packed owner/source publication, safe speculative default skip, typed page identity normalization, and pending authenticated sparse code projections. Root added decoded page/offset reuse inside the existing generic64MiB verified packed arena (same single key/budget, authenticated current head still read), LRU eviction, decoded-hit/byte counters and Coordinator external accounting. This addresses potential repeated decompression after page compression; effect unmeasured. No tests/runtime.
 
 AW coherent Cargo CLI/example build passed5m30s. Production sparse code handles retain authenticated immutable base plus bounded recipe; common serializer/materializer verifies original operands/final digest, nested plans flatten or fallback. No dense code variant publication on supported relinks. Source barriers protect base durability. Includes graph changed-page seal, remaining owner packed publication/speculative preparation skip, exact typed slice identity normalization and decoded generic page cache within same64MiB cap. No tests/runtime; native benchmark pending.
+
+
+### Host native-build admission
+
+Coordinator build requests now acquire a per-user OS file-lock slot after both
+retained and authenticated disk receipts miss. Unchanged builds bypass this
+queue. The slot covers discovery, compilation and generation publication, and
+is released on ordinary returns, unwind or process death. All worktrees share
+`LOCALAPPDATA/deepquarry-compiler/native-admission-v1` (HOME/USERPROFILE fallback).
+Default admission is one heavy native build; `DM_NATIVE_BUILD_SLOTS=1..4` permits
+explicit concurrency. Use the same setting across compiler processes. Waiting
+polls every 100 ms and fails after 30 minutes; the admission API accepts a
+cancellation flag, but current Coordinator request transport has no cancellation
+signal and therefore passes none. Process termination releases a waiting or
+held request without a stale-lock cleanup protocol.
+
+This bounds concurrent heavy builds, not total host memory: retained daemons,
+other tools and each admitted build still consume memory. Higher slot counts
+must be chosen for available memory. Six-worktree acceptance has not been run.
+
+AW benchmark interrupted before a final report: observed stdout cold338.600877s, unchanged.011486s, body52.696840s/revert5.595800s; structural case not completed/receipt phases empty. No active benchmark process remained at the next heartbeat. Do not label this a completed native validation run or attribute interruption to a compiler fault without evidence. Body constants phase8.944s and primary dynamic initializers5.844s remain concrete bottlenecks. Pending next source adds bounded constant-placeholder closure reuse, v5 transactional dependency edges/orphan packed-page maintenance with consistent read snapshots, default single-heavy-build host admission, typed identity memo and projected-window bound corrections. No tests/runtime. GC preserves historical named roots until explicit retirement and legacy locator namespaces conservatively retain their pages; full semantic DAG history collection is not complete.
+
+AX source checkpoint: old AO cache archival completed with exit 0 before Cargo. Receipts remain on E; cache moved to D:/dmb-bench-cache-archive/20261002/dmb-bench-20261002-ao-cache. Static reviews tightened projected metadata window accounting and reject explicit packed-page deletion while dependency inventory migration is incomplete or legacy locators protect it. Cargo -j1 CLI/example build started; no tests or runtime runs. Initializer range integration is being prepared separately and is excluded from this build until frozen.
+AX build paused deliberately: initializer agent reported partial source saved while Cargo was active. Cargo stopped with exit 1; no executable captured and no successful build claim. Waiting for source freeze, then rebuilding the coherent snapshot including initializer integration.
+AX coherent Cargo CLI/example build passed in 3m56s after all agents froze. Captured executables in tools/dmb/target/bench-executables-20261002-ax. Includes portable initializer projection through existing generic recipe/StringPlan; actual initializer inventory changes still invalidate the whole initializer range. No tests or runtime validation. Next native benchmark uses two workers and 3072 MiB cap, with fresh AX cache and no concurrent build or archival.

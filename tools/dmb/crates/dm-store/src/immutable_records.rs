@@ -54,14 +54,20 @@ impl Store {
             if key_bytes>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"shared read encoded keys exceed8MiB"));}
             encoded.push(name);
         }
-        self.access(cancel,|db| {
-            let tx=db.begin_read().map_err(error)?;
+        self.access(cancel,|db| {let tx=db.begin_read().map_err(error)?;
+            read_shared_transaction(&tx,keys,&encoded,cached,group_records,max_record_bytes,max_group_bytes,max_session_bytes,cancel,prefix)
+
+        })
+    }
+}
+
+pub(super) fn read_shared_transaction(tx:&redb::ReadTransaction,keys:&[Key],encoded:&[String],cached:&BTreeMap<Key,VerifiedRecord>,group_records:usize,max_record_bytes:usize,max_group_bytes:usize,max_session_bytes:usize,cancel:Option<&AtomicBool>,prefix:bool)->io::Result<SharedReadBatch>{
             let legacy=tx.open_table(RECORDS).map_err(error)?;
             let heads=tx.open_table(HEADS).map_err(error)?;
             let payloads=tx.open_table(PAYLOADS).map_err(error)?;
             let mut result=SharedReadBatch {values:Vec::with_capacity(keys.len()),witnesses:Vec::with_capacity(keys.len())};
             let mut bytes=0usize;let mut group_bytes=0usize;
-            for (ordinal,(key,name)) in keys.iter().zip(&encoded).enumerate() {
+            for (ordinal,(key,name)) in keys.iter().zip(encoded).enumerate() {
                 if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"shared read cancelled"));}
                 if ordinal%group_records==0 {group_bytes=0;}
                 let head=heads.get(name.as_str()).map_err(error)?;
@@ -83,6 +89,4 @@ impl Store {
                 result.witnesses.push(ReadWitness {key:key.clone(),value_digest:value.as_ref().map(|value|value.identity.clone())});result.values.push(value);
             }
             Ok(result)
-        })
-    }
 }

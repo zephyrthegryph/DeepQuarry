@@ -150,12 +150,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if !path.is_file(){return Err("cache-maintain requires an existing Store database".into());}
             let store=dm_store::Store::open(&path)?;
             let mut heads=0;let mut payloads=0;let mut deleted=0;let mut bytes=0;let mut complete=false;
+            let mut dependency_rows=0;let mut pages_deleted=0;let mut orphan_page_bytes=0;let mut dependency_complete=false;
             for _ in 0..steps {
+                let page_step=store.maintain_dependencies(256,8*1024*1024,None)?;
+                dependency_rows+=page_step.scanned;pages_deleted+=page_step.pages_deleted;
+                orphan_page_bytes+=page_step.reclaimed_bytes;dependency_complete=page_step.migration_complete;
                 let step=store.maintain_payloads(256,8*1024*1024,None)?;
                 heads+=step.heads_scanned;payloads+=step.payloads_scanned;deleted+=step.payloads_deleted;bytes+=step.reclaimed_bytes;complete=step.migration_complete;
-                if step.heads_scanned==0&&step.payloads_scanned==0{break;}
+                if step.heads_scanned==0&&step.payloads_scanned==0&&page_step.scanned==0&&complete&&dependency_complete{break;}
             }
-            println!("payload maintenance: migration_complete={complete} heads_scanned={heads} payloads_scanned={payloads} deleted={deleted} reusable_bytes={bytes}");
+            println!("cache maintenance: payload_migration_complete={complete} dependency_migration_complete={dependency_complete} heads_scanned={heads} payloads_scanned={payloads} dependency_rows={dependency_rows} payloads_deleted={deleted} pages_deleted={pages_deleted} orphan_page_bytes={orphan_page_bytes} reusable_payload_bytes={bytes}");
             Ok(())
         }
         Some("integrated-build") => integration::run(args.collect()).map_err(|error| Box::new(error) as Box<dyn std::error::Error>),

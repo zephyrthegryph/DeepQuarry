@@ -97,7 +97,7 @@ pub(super) fn emit_dynamic_initializers_with_pool(
     session: Option<&mut canonical::CanonicalSession>,
 ) -> Result<Vec<u32>, String> {
     let groups=group_assignments(pending);
-    emit_initializer_groups_with_pool(dmb, groups, strings, classes, resources, globals, global_procs, project_bindings, prepared_member_globals, lowering_cache, attach, pool, session, None)
+    emit_initializer_groups_with_pool(dmb, groups, strings, classes, resources, globals, global_procs, project_bindings, prepared_member_globals, lowering_cache, attach, pool, session, None, None)
 }
 
 pub(super) fn emit_initializer_groups_with_pool(
@@ -115,6 +115,7 @@ pub(super) fn emit_initializer_groups_with_pool(
     mut pool: Option<&mut procedure_pipeline::LoweringPool>,
     mut session: Option<&mut canonical::CanonicalSession>,
     cached_recipes:Option<&[InitializerRecipe]>,
+    mut range_capture:Option<&mut InitializerCapture>,
 ) -> Result<Vec<u32>, String> {
     let mut generated = Vec::new();
     let phase_started = std::time::Instant::now();
@@ -414,12 +415,28 @@ pub(super) fn emit_initializer_groups_with_pool(
                     assignments.len()
                 )
             })?;
+            if let Some(capture)=range_capture.as_deref_mut() {
+                match envelope.section.output_relocations(&[], |_|false) {
+                    Ok((relocations,_))=>for relocation in relocations {
+                        if let Some(expected)=ledger.id(&relocation.symbol) {
+                            capture.bytes=capture.bytes.saturating_add(relocation.symbol.key.len()+128);
+                            if capture.bytes>16*1024*1024||capture.code.len()>=262144||dmb.list_count()==0xffff {capture.failed=true;}
+                            else {capture.code.push((dmb.list_count(),relocation.offset,relocation.packed_tag,expected,relocation.symbol));}
+                        } else {capture.failed=true;}
+                    },
+                    Err(_)=>capture.failed=true,
+                }
+                for key in &simple.strings {if let Some(id)=strings.0.get(simple.string_bytes(key)) {capture.string(*id,dmb);}}
+            }
             let code_id = dmb.append_list(words.into()).map_err(|error|error.to_string())?;
             let local_ids = simple
                 .local_names
                 .iter()
                 .map(|name| append_null_variable(dmb, strings, name))
                 .collect::<Result<Vec<_>,_>>()?;
+            if let Some(capture)=range_capture.as_deref_mut() {for name in &simple.local_names {
+                if let Some(id)=strings.0.get(name.as_bytes()) {capture.string(*id,dmb);}
+            }}
             let local_id = dmb.append_list(local_ids.into()).map_err(|error|error.to_string())?;
             let empty_args = dmb.append_list(vec![].into()).map_err(|error|error.to_string())?;
             dmb.reserve_proc_sentinel().map_err(|error|error.to_string())?;
@@ -458,6 +475,64 @@ pub(super) fn emit_initializer_groups_with_pool(
     Ok(generated)
 }
 
+/// The ordinary prepared section is the sole source of opcode relocation sites.
+/// No decoding or integer guessing is used by this initializer adapter.
+#[derive(Default)]
+pub(super) struct InitializerCapture {
+    strings:Vec<range_recipe::StringRead>,
+    code:Vec<(usize,u32,Option<u8>,u32,Symbol)>,
+    bytes:usize,failed:bool,
+}
+impl InitializerCapture {
+    fn string(&mut self,id:u32,image:&impl AssemblyImage) {
+        if self.failed||crate::native_reserved_string_id(id){return;}
+        let Some(bytes)=image.string(id) else {self.failed=true;return;};
+        self.bytes=self.bytes.saturating_add(bytes.len()+96);
+        if self.bytes>16*1024*1024||self.strings.len()>=65536 {self.failed=true;return;}
+        self.strings.push(range_recipe::StringRead{old:id,bytes:Arc::from(bytes)});
+    }
+}
+#[derive(serde::Serialize,serde::Deserialize)]
+struct InitializerPortableRange {
+    version:u32,proof:String,physical_proof:String,
+    recipe:dm_output::range_relocation::RangeRelocationRecipe,
+    #[serde(deserialize_with="initializer_strings")]
+    strings:Vec<range_recipe::StringRead>,
+    #[serde(deserialize_with="initializer_generated")]
+    generated:Vec<dm_output::object_directory::OwnedReference>,
+}
+fn initializer_bounded<'de,D,T>(deserializer:D)->Result<Vec<T>,D::Error>
+where D:serde::Deserializer<'de>,T:serde::Deserialize<'de> {
+    struct Visitor<T>(std::marker::PhantomData<T>);
+    impl<'de,T:serde::Deserialize<'de>> serde::de::Visitor<'de> for Visitor<T> {
+        type Value=Vec<T>;
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result {write!(f,"at most 65536 initializer witnesses")}
+        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error> {
+            if seq.size_hint().is_some_and(|n|n>65536){return Err(serde::de::Error::custom("initializer witness count exceeds bound"));}
+            let mut out=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(65536));
+            while out.len()<65536 {match seq.next_element()? {Some(value)=>out.push(value),None=>return Ok(out)}}
+            if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("initializer witness count exceeds bound"));}
+            Ok(out)
+        }
+    }
+    deserializer.deserialize_seq(Visitor::<T>(std::marker::PhantomData))
+}
+fn initializer_strings<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<range_recipe::StringRead>,D::Error>{initializer_bounded(d)}
+fn initializer_generated<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<dm_output::object_directory::OwnedReference>,D::Error>{initializer_bounded(d)}
+fn initializer_external(symbol:&Symbol,image:&dm_output::wire_image::WireImageBuilder,
+    classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    global_procs:&HashMap<String,u32>,strings:&StringIndex)->Option<u32> {
+    match symbol.table {
+        Table::Class=>class_link_id(image,classes,&symbol.key),
+        Table::Resource=>resources.get(&symbol.key).copied(),
+        Table::Variable if symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL=>strings.5,
+        Table::Variable=>globals.get(&symbol.key).copied(),
+        Table::Proc=>global_procs.get(&symbol.key).copied(),
+        Table::Instance=>strings.4.get(&symbol.key).copied(),
+        _=>None,
+    }
+}
+
 #[derive(serde::Serialize,serde::Deserialize)]
 struct InitializerPhysicalRange {
     version:u32, proof:String, physical:dm_output::wire_image::PhysicalRange, generated:Vec<u32>,
@@ -492,12 +567,64 @@ pub(super) fn emit_initializer_composition(
             context,cursor,prefix,attach,&groups,recipes,
             globals.iter().collect::<BTreeMap<_,_>>(),global_procs.iter().collect::<BTreeMap<_,_>>(),
         )).map(crate::content_hash::text));
+    let portable_proof=session.as_deref_mut().and_then(|session| {
+        let keys:Vec<_>=recipes.iter().map(|recipe|recipe.key.clone()).collect();
+        let descriptors:Vec<_>=recipes.iter().map(|recipe|recipe.descriptor.clone()).collect();
+        session.graph.validated_range_identity(&keys,&descriptors).and_then(|identity|
+            crate::content_hash::compact(b"initializer-portable-range-v1",&(identity,attach,&keys)).map(crate::content_hash::text))
+    });
+    let mut portable_capture=InitializerCapture::default();
     let candidate=proof.as_ref().and_then(|proof|session.as_deref_mut()?.procedure_fragments.read_range::<InitializerPhysicalRange>(proof));
     let candidate=candidate.filter(|row|row.version==1&&Some(&row.proof)==proof.as_ref()
         &&row.physical.start()==cursor&&row.generated.len()==owners.len()
         &&row.generated.windows(2).all(|p|p[0]<p[1])
         &&row.generated.iter().all(|id|(*id as usize)>=cursor.procs&&(*id as usize)<row.physical.end().procs)
         &&strings.validate_range_strings(&row.physical).is_ok());
+    let exact_hit=candidate.is_some();
+    let candidate=candidate.or_else(|| {
+        let key=portable_proof.as_ref()?;let session=session.as_deref_mut()?;
+        let portable=session.procedure_fragments.read_range::<InitializerPortableRange>(key)?;
+        if portable.version!=1||portable.proof!=*key||portable.generated.len()!=owners.len()
+            ||portable.strings.len()>65536||portable.generated.len()>65536 {return None;}
+        let source=session.procedure_fragments.read_range::<InitializerPhysicalRange>(&portable.physical_proof)?;
+        if source.version!=1||source.proof!=portable.physical_proof{return None;}
+        let projected=(||->Result<InitializerPhysicalRange,String>{
+            use dm_output::range_relocation::RangeOperand;
+            let mut plan=range_recipe::plan_strings(&portable.strings,strings,cursor.strings)?;
+            let additions=std::mem::take(&mut plan.additions);
+            let mut external=HashMap::new();
+            for site in &portable.recipe.sites {if let RangeOperand::External{key,..}=&site.operand {
+                if !external.contains_key(key) {
+                    let symbol=serde_json::from_str::<Symbol>(key).map_err(|error|error.to_string())?;
+                    let id=initializer_external(&symbol,dmb,classes,resources,globals,global_procs,strings)
+                        .ok_or("initializer external assignment missing")?;
+                    external.insert(key.clone(),id);
+                }
+            }}
+            let projected=portable.recipe.project(&source.physical,dmb,additions,|operand|match operand {
+                RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|id|plan.assignments.get(&id).copied())
+                    .ok_or_else(||std::io::Error::other("initializer string assignment missing")),
+                RangeOperand::External{key,..}=>external.get(key).copied()
+                    .ok_or_else(||std::io::Error::other("initializer external assignment missing")),
+                _=>Err(std::io::Error::other("unsupported initializer operand")),
+            }).map_err(|error|error.to_string())?;
+            strings.validate_range_strings(projected.range())?;
+            let base=dm_output::object_directory::AllocationCounts {
+                strings:cursor.strings.try_into().map_err(|_|"initializer string overflow")?,
+                variables:cursor.variables.try_into().map_err(|_|"initializer variable overflow")?,
+                lists:cursor.lists.try_into().map_err(|_|"initializer list overflow")?,
+                procedures:cursor.procs.try_into().map_err(|_|"initializer procedure overflow")?,
+                references:cursor.references.try_into().map_err(|_|"initializer reference overflow")?,
+                instances:cursor.instances.try_into().map_err(|_|"initializer instance overflow")?,
+            };
+            let generated=portable.generated.iter().map(|reference|reference.resolve(&base)
+                .ok_or("initializer generated ID overflow")).collect::<Result<Vec<_>,_>>()?;
+            if !generated.windows(2).all(|pair|pair[0]<pair[1])||generated.iter().any(|id|
+                (*id as usize)<cursor.procs||(*id as usize)>=projected.range().end().procs) {return Err("initializer projected shape mismatch".into());}
+            Ok(InitializerPhysicalRange{version:1,proof:proof.clone().unwrap_or_default(),physical:projected.into_range(),generated})
+        })();
+        match projected {Ok(row)=>Some(row),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer portable miss: {error}");}None}}
+    });
     let candidate=match candidate {Some(row)=>match dmb.append_range(&row.physical) {
         Ok(())=>Some(row),
         Err(error) if dmb.range_cursor()==cursor=>{
@@ -517,12 +644,52 @@ pub(super) fn emit_initializer_composition(
     } else {
         let generated=emit_initializer_groups_with_pool(dmb,groups,strings,classes,resources,globals,
             global_procs,project_bindings,prepared_member_globals,lowering_cache,false,pool,
-            session.as_deref_mut(),Some(recipes))?;
-        if let (Some(proof),Some(session))=(proof,session.as_deref_mut()) {
+            session.as_deref_mut(),Some(recipes),Some(&mut portable_capture))?;
+        if let (Some(proof),Some(session))=(proof.clone(),session.as_deref_mut()) {
             if strings.range_identity().is_some(){match dmb.export_range(cursor) {
                 Ok(physical)=>{let barrier=physical.publication_barrier();
+                    let portable=(||->Result<InitializerPortableRange,String>{
+                        use dm_output::range_relocation::{RangeOperand,RangeSite,RangeTarget,ListSiteEncoding,RangeRelocationRecipe};
+                        if portable_capture.failed{return Err("initializer witness capture exceeds bounds".into());}
+                        let keys:Vec<_>=recipes.iter().map(|recipe|recipe.key.clone()).collect();
+                        let descriptors:Vec<_>=recipes.iter().map(|recipe|recipe.descriptor.clone()).collect();
+                        let identity=session.graph.validated_range_identity(&keys,&descriptors).ok_or("initializer semantic range unavailable")?;
+                        let portable_proof=crate::content_hash::compact(b"initializer-portable-range-v1",&(identity,attach,&keys))
+                            .map(crate::content_hash::text).ok_or("initializer semantic proof unavailable")?;
+                        let mut sites=physical.schema_sites(dmb,|_,_|Err(std::io::Error::other("initializer schema has unsupported external reference")))
+                            .map_err(|error|error.to_string())?;
+                        for (list,offset,tag,expected,symbol) in &portable_capture.code {
+                            let ordinal=list.checked_sub(cursor.lists).and_then(|n|u32::try_from(n).ok()).ok_or("initializer code ordinal overflow")?;
+                            let operand=if symbol.table==Table::String {RangeOperand::String{key:expected.to_string()}}
+                                else {RangeOperand::External{table:match symbol.table {
+                                    Table::Class=>dm_output::range_relocation::TableKind::Class,
+                                    Table::Variable=>dm_output::range_relocation::TableKind::Variable,
+                                    Table::Proc=>dm_output::range_relocation::TableKind::Procedure,
+                                    Table::Resource=>dm_output::range_relocation::TableKind::Resource,
+                                    Table::Instance=>dm_output::range_relocation::TableKind::Instance,
+                                    _=>return Err("unsupported initializer symbolic table".into()),
+                                },key:serde_json::to_string(symbol).map_err(|error|error.to_string())?}};
+                            sites.push(RangeSite{target:RangeTarget::List{ordinal,offset:*offset,
+                                encoding:tag.map_or(ListSiteEncoding::Direct,|tag|ListSiteEncoding::Tagged{tag})},expected:*expected,operand});
+                        }
+                        let dictionary:HashSet<_>=portable_capture.strings.iter().map(|read|read.old).collect();
+                        for site in &sites {if let RangeOperand::String{key}=&site.operand {
+                            let old=key.parse::<u32>().map_err(|_|"malformed initializer string site")?;
+                            if !dictionary.contains(&old){return Err("initializer string witness missing".into());}
+                        }}
+                        let recipe=RangeRelocationRecipe::new(&physical,sites).map_err(|error|error.to_string())?;
+                        let generated=generated.iter().map(|id|range_recipe::owned(dm_output::object_directory::OwnedTable::Procedure,
+                            *id,cursor.procs,physical.end().procs).ok_or("initializer generated procedure outside range"))
+                            .collect::<Result<Vec<_>,_>>()?;
+                        Ok(InitializerPortableRange{version:1,proof:portable_proof,physical_proof:proof.clone(),recipe,
+                            strings:std::mem::take(&mut portable_capture.strings),generated})
+                    })();
                     let row=InitializerPhysicalRange {version:1,proof:proof.clone(),physical,generated:generated.clone()};
-                    session.procedure_fragments.retain_range_with_barrier(proof,&row,barrier);session.procedure_fragments.flush();},
+                    session.procedure_fragments.retain_range_with_barrier(proof,&row,barrier);
+                    match portable {Ok(portable)=>{let barrier=row.physical.publication_barrier();
+                        session.procedure_fragments.retain_range_with_barrier(portable.proof.clone(),&portable,barrier);},
+                        Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer portable capture unavailable: {error}");}}
+                    session.procedure_fragments.flush();},
                 Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer range capture unavailable: {error}");},
             }}
         }
@@ -532,7 +699,7 @@ pub(super) fn emit_initializer_composition(
         match owner {Some(owner)=>dmb.class_mut(owner as usize).map_err(|e|e.to_string())?.lists_and_procs[2]=*id,
             None=>dmb.world_mut().ids[4]=*id};
     }}
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer physical composition: attach={attach} reused={reused} procedures={} seconds={:.3}",generated.len(),started.elapsed().as_secs_f64());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer physical composition: attach={attach} reused={reused} exact_hit={exact_hit} projected_hit={} procedures={} seconds={:.3}",reused&&!exact_hit,generated.len(),started.elapsed().as_secs_f64());}
     Ok(generated)
 }
 

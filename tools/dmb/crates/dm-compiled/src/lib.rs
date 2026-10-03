@@ -22,6 +22,7 @@ use dm_preprocess::PreprocessedProject;
 use dm_resources::{ResourceRequest, ResourceSet};
 use dm_syntax::AstFile;
 mod input_proof;
+mod native_admission;
 use input_proof::InputProof;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -2602,6 +2603,15 @@ impl Coordinator {
                 }
             }
         }
+        // Exact retained/durable receipt hits return above without admission.
+        // Keep the handle through preparation, compilation and publication; all
+        // errors and request unwinding release the crash-safe OS lock.
+        let admission_started=Instant::now();
+        let _native_admission=match native_admission::NativeAdmission::acquire(None) {
+            Ok(admission)=>admission,
+            Err(error)=>return failed_internal(error),
+        };
+        trace_build(trace,"host native build admission",admission_started);
         self.maintain_retention();
         let project_root = key.project.parent().unwrap_or(&key.worktree);
         let inventory_key = asset_inventory_key(&key);

@@ -131,7 +131,7 @@ impl RangeRelocationRecipe {
    let mut group=Vec::new();let mut bytes=0usize;
    while group.len()<256 {
     let Some((ordinal,_))=pending.peek() else {break;};
-    let charge=match &source.lists[*ordinal] {SnapshotList::Addressed(handle)=>2+handle.word_count()*handle.object_width(),SnapshotList::Resident(words)=>2+words.len()*if cursor.header_flags&0x4000_0000!=0 {4}else{2}};
+    let charge=match &source.lists[*ordinal] {SnapshotList::Addressed(handle)=>2+handle.word_count()*handle.object_width()+handle.resident_bytes(),SnapshotList::Resident(words)=>2+words.len()*if cursor.header_flags&0x4000_0000!=0 {4}else{2}};
     if !group.is_empty()&&bytes+charge>8*1024*1024 {break;}
     let (ordinal,sites)=pending.next().ok_or_else(||invalid("range list iterator disappeared"))?;
     let handle=match &source.lists[ordinal] {SnapshotList::Addressed(handle)=>handle.clone(),SnapshotList::Resident(words)=>store.stage_words(words,if cursor.header_flags&0x4000_0000!=0 {4}else{2})?};

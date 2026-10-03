@@ -181,6 +181,7 @@ dependencies = [
  "dm-store",
  "dm-syntax",
  "dm-work",
+ "fs2",
  "lz4_flex",
  "rmp-serde",
  "serde",
