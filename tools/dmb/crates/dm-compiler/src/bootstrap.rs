@@ -4675,11 +4675,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE complete binding context restore: reused={} pending={} restore_seconds={:.3}",context_reused,context_pending,context_started.elapsed().as_secs_f64());}
     let declarations_current = session.declaration_inputs.as_ref()
         .is_some_and(|inputs| inputs.has_revision(&skeleton_key));
-    // A body edit preserves every declaration witness and authored key. Avoid
-    // building a resolver index and helper inventory that no query will read.
-    let invocation_indices: HashMap<_, _> = if context_reused { HashMap::new() } else {
-        procedure_keys.iter().cloned().enumerate().map(|(index, key)| (key, index)).collect()
-    };
+    // This is an index over authenticated authored keys, not a semantic scan.
+    // Even a same-context generation may demand previously nonresident inputs.
+    let invocation_indices: HashMap<_, _> = procedure_keys.iter().cloned().enumerate()
+        .map(|(index, key)| (key, index)).collect();
+    let pending_inventory=pending;
     let mut fact_frames = OwnerBindingCache::with_queries(4 * 1024 * 1024, 64, Arc::clone(&session.owner_frames));
     let mut resolved_frame: Option<(crate::ProcKey, LowerBindings)> = None;
     let shared_fact_frame = LowerBindings {
@@ -4687,7 +4687,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         prepared_member_globals: prepared_member_globals.clone(),
         ..LowerBindings::default()
     };
-    let mut fact_resolve_error=None;
+    let fact_resolve_error=std::cell::RefCell::new(None);
     let invocation_overlays=if !declarations_current&&!context_reused {invocations.overlays().map_err(|error|error.to_string())?}else{Vec::new()};
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|
         previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
@@ -4712,15 +4712,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut bindings;
             let owner;
             if let Some(&index) = invocation_indices.get(key) {
-                bindings = match invocations.header(index) {Ok(header)=>header.lower_bindings(),Err(error)=>{let reason=error.to_string();fact_resolve_error=Some(reason.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(reason)),None);}};
-                owner = pending[index].owner;
+                bindings = match invocations.header(index) {Ok(header)=>header.lower_bindings(),Err(error)=>{let reason=error.to_string();*fact_resolve_error.borrow_mut()=Some(reason.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(reason)),None);}};
+                owner = pending_inventory[index].owner;
             } else if let Some(raw) = key.path.strip_prefix("@argument|") {
                 let Some(parent) = raw.rsplit_once('|').map(|(parent, _)| parent) else { return (Some(dm_codegen_byond::FactValue::Absent),None); };
                 let parent = crate::ProcKey { path: parent.to_owned(), occurrence: key.occurrence };
                 let Some(&index) = invocation_indices.get(&parent) else { return (Some(dm_codegen_byond::FactValue::Absent),None); };
-                bindings = match invocations.header(index) {Ok(header)=>header.lower_bindings(),Err(error)=>{let reason=error.to_string();fact_resolve_error=Some(reason.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(reason)),None);}};
+                bindings = match invocations.header(index) {Ok(header)=>header.lower_bindings(),Err(error)=>{let reason=error.to_string();*fact_resolve_error.borrow_mut()=Some(reason.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(reason)),None);}};
                 bindings.parameter_defaults.clear(); bindings.parameter_value_sources.clear();
-                owner = pending[index].owner;
+                owner = pending_inventory[index].owner;
             } else if let Some(raw) = key.path.strip_prefix("@initializer|") {
                 let owner_path = raw.split('|').next().unwrap_or("");
                 owner = class_paths.get(owner_path).copied();
@@ -4728,8 +4728,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             } else { return (Some(dm_codegen_byond::FactValue::Absent),None); }
             bindings.shared = Some(Arc::clone(&shared_bindings));
             bindings.prepared_member_globals = prepared_member_globals.clone();
-            if let Some(owner) = owner {if let Err(error)=fact_frames.populate(owner, &dmb, &shared_bindings, &mut bindings) {
-                fact_resolve_error=Some(error.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(error)),None);
+            // The finalized declaration image is the existing immutable producer
+            // lease. Ordered output appends must never become resolver inputs.
+            if let Some(owner) = owner {if let Err(error)=fact_frames.populate(owner, &frozen.image, &shared_bindings, &mut bindings) {
+                *fact_resolve_error.borrow_mut()=Some(error.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(error)),None);
             }}
             resolved_scopes=[None;5];resolved_scope_ready=[false;5];
             resolved_frame = Some((key.clone(), bindings));
@@ -4745,44 +4747,29 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         match binding_context.as_ref(){Some(proof)=>session.graph.admit_context_delta_scoped(proof,&procedure_keys,&mut resolve_scoped).map_err(|error|format!("current binding dependency admission failed: {error}"))?,None=>false}
     }else{false};
     let mut resolve_fact=|key:&crate::ProcKey,fact:&dm_codegen_byond::BindingFact|resolve_scoped(key,fact,None).0.unwrap_or(dm_codegen_byond::FactValue::Absent);
-    if !context_delta_reused {
-    if reusable && !context_reused && (!declarations_current || context_pending) {
-        trace("procedure header preparation start");
-        let mut graph_keys = procedure_keys.to_vec();
-        for (index,parameters) in helper_inventory.iter() {
-            for parameter in parameters {
-                {
-                    graph_keys.push(crate::ProcKey { path: format!("@argument|{}|{parameter}", procedure_keys[*index].path),
-                        occurrence: procedure_keys[*index].occurrence });
-                }
-            }
-        }
-        graph_keys.extend(state.initializers.iter().chain(&state.modified_initializers).map(|recipe|recipe.key.clone()));
-        session.graph.prepare_keys(&graph_keys).map_err(|error|format!("current procedure dependency restoration failed: {error}"))?;
-        trace("procedure header preparation complete");
-    }
-    }
     trace("procedure fact refresh start");
     if context_delta_reused {
         session.graph.refresh_facts(&skeleton_key,&mut resolve_fact);
     }else if context_reused {
         // The complete current resolver namespace is identical to the sealed
         // one. Descriptor comparison still runs independently for every probe.
+        session.graph.license_current_revision(&skeleton_key,binding_context.as_ref().ok_or("accepted context lacks producer proof")?)
+            .map_err(|error|format!("current dependency revision admission failed: {error}"))?;
     } else if let Some(changed) = &changed_facts {
         session.graph.refresh_changed_facts(&skeleton_key, changed, &mut resolve_fact);
     } else {
         session.graph.refresh_facts(&skeleton_key, &mut resolve_fact);
     }
     trace("procedure fact refresh complete");
-    if let Some(error)=fact_resolve_error {return Err(error);}
+    if let Some(error)=fact_resolve_error.borrow().as_ref() {return Err(error.clone());}
     if !context_reused&&!session.declaration_inputs.as_ref().is_some_and(|inputs|inputs.has_revision(&skeleton_key)) {
         session.declaration_inputs = Some(canonical::DeclarationInputs::snapshot(
             &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, &invocation_overlays, initializer_globals));
     }
     // Compact coordinates permit source-order parser prefetch without retaining
     // procedure text or duplicating declaration nodes.
-    let parser_spans: Vec<_> = pending.iter().map(PendingProc::span).collect();
-    let range_headers:Vec<_>=pending.iter().map(PendingProc::header_span).collect();
+    let parser_spans: Vec<_> = pending_inventory.iter().map(PendingProc::span).collect();
+    let range_headers:Vec<_>=pending_inventory.iter().map(PendingProc::header_span).collect();
     // Boundaries are a function of current authored order and helper contracts,
     // independent of whether a preceding proc replays singly or lowers in a batch.
     let mut coarse_plans=HashMap::<usize,Option<Arc<output_coarse::Plan>>>::new();
@@ -4813,7 +4800,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // Lookahead clones this borrowed cursor in O(1). Cloning an owned Vec's
     // IntoIter would clone every remaining owner path once per small window.
     // Keep one immutable source inventory; both windows borrow its descriptors.
-    let pending_inventory=pending;
     let mut pending = pending_inventory.iter().enumerate().peekable();
     let mut captured_scope_hasher=PrivateScopeHasher::new(&shared_bindings);
     let mut owner_bindings = OwnerBindingCache::with_queries(4 * 1024 * 1024, 64, Arc::clone(&session.owner_frames));
@@ -4838,12 +4824,42 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut parent_fragment_seconds = 0.0f64;
             let mut next_progress = 0usize;
             let mut summary_prefetched_until=0usize;
+            let mut dependencies_prepared_until=0usize;
             while pending.peek().is_some() {
                 let progress_ordinal = pending.peek().unwrap().0;
                 pool.discard_before(progress_ordinal);
                 while range_boundaries.get(range_boundary_index).is_some_and(|(_,end)|*end<=progress_ordinal) {range_boundary_index+=1;}
                 let next_range_boundary=range_boundaries.get(range_boundary_index).map_or(procedure_count,|(start,end)|
                     if *start>progress_ordinal {*start}else {*end});
+
+                // Query discovery restores only the next demanded composition
+                // span. A coarse group needs all its children current before
+                // aggregate admission; helper holes retain ordinary windows.
+                if reusable && progress_ordinal>=dependencies_prepared_until {
+                    let mut end=(progress_ordinal+LOWERING_WINDOW).min(procedure_count).min(next_range_boundary);
+                    if range_boundaries.get(range_boundary_index).is_some_and(|(start,_)|*start==progress_ordinal) {
+                        let group=coarse_groups[range_boundary_index];
+                        end=range_boundaries.iter().enumerate().skip(range_boundary_index)
+                            .take_while(|(index,_)|coarse_groups[*index]==group)
+                            .map(|(_,(_,end))|*end).last().unwrap_or(end);
+                    }
+                    let mut keys=Vec::with_capacity(1024);
+                    for key in &procedure_keys[progress_ordinal..end] {
+                        keys.push(key.clone());
+                        if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
+                            .map_err(|error|format!("current procedure window admission failed: {error}"))?;keys.clear();}
+                    }
+                    for (index,parameters) in helper_inventory.iter().filter(|(index,_)|*index>=progress_ordinal&&*index<end) {
+                        for parameter in parameters {
+                            keys.push(crate::ProcKey{path:format!("@argument|{}|{parameter}",procedure_keys[*index].path),occurrence:procedure_keys[*index].occurrence});
+                            if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
+                                .map_err(|error|format!("current helper window admission failed: {error}"))?;keys.clear();}
+                        }
+                    }
+                    if !keys.is_empty(){session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
+                        .map_err(|error|format!("current procedure window admission failed: {error}"))?;}
+                    dependencies_prepared_until=end;
+                }
 
                 if range_capture.as_ref().is_some_and(|capture|progress_ordinal>=capture.end) {
                     let capture=range_capture.take().unwrap();
@@ -5811,6 +5827,16 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 session.procedure_fragments.stats.encode_seconds, session.procedure_fragments.stats.flush_seconds,
                 session.procedure_fragments.stats.write_batches));
             trace("procedure lowering complete; dynamic initializers start");
+            if reusable {
+                let mut keys=Vec::with_capacity(1024);
+                for recipe in state.initializers.iter().chain(&state.modified_initializers) {
+                    keys.push(recipe.key.clone());
+                    if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
+                        .map_err(|error|format!("current initializer window admission failed: {error}"))?;keys.clear();}
+                }
+                if !keys.is_empty(){session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
+                    .map_err(|error|format!("current initializer window admission failed: {error}"))?;}
+            }
             initializer_pipeline::emit_initializer_composition(
                 &mut dmb,
                 initializer_pipeline::group_assignments(pending_dynamic),
@@ -5852,6 +5878,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             Ok(())
         },
     );
+    drop(resolve_fact);
+    drop(resolve_scoped);
     lowering_cache.merge_stats(worker_stats);
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE private scope producers: captured_calls={} captured_kinds={} captured_seconds={:.3} captured_bytes={} resolver_calls={} resolver_kinds={} resolver_seconds={:.3} resolver_bytes={}",
         captured_scope_hasher.calls,captured_scope_hasher.hashed_kinds,captured_scope_hasher.seconds,captured_scope_hasher.bytes,private_scope_hasher.calls,private_scope_hasher.hashed_kinds,private_scope_hasher.seconds,private_scope_hasher.bytes);}

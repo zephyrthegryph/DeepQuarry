@@ -76,6 +76,13 @@ fn named_index(p:&Persistence,namespace:&str,name:&str)->io::Result<IndexHead> {
         ||shape.readers.iter().any(|id|*id as usize>=head.rows)||!shape.readers.windows(2).all(|p|p[0]<p[1]))){return Err(invalid());}Ok(head)
 }
 fn latest(p:&Persistence,namespace:&str)->io::Result<IndexHead>{named_index(p,namespace,"latest")}
+fn optional_record<T>(result:io::Result<T>)->io::Result<Option<T>> {
+    match result {
+        Ok(value)=>Ok(Some(value)),
+        Err(error) if matches!(error.kind(),io::ErrorKind::NotFound|io::ErrorKind::InvalidData|io::ErrorKind::InvalidInput)=>Ok(None),
+        Err(error)=>Err(error),
+    }
+}
 fn context_index_name(proof:&BindingContextProof,keys:&str,primary:usize)->io::Result<String> {
     let bytes=rmp_serde::to_vec(&("graph-context-index-query-v1",proof,keys,primary)).map_err(io::Error::other)?;
     Ok(format!("context-{}",address(&bytes)))
@@ -85,9 +92,9 @@ fn matching_index(p:&Persistence,namespace:&str,blobs:&str,proof:&BindingContext
     // Latest is only a compatibility hint. Another worktree's publication must
     // not displace this exact query's authenticated historical index root.
     for name in [name.as_str(),"latest"] {
-        let Ok(index)=named_index(p,namespace,name)else{continue;};
+        let Some(index)=optional_record(named_index(p,namespace,name))? else{continue;};
         if !matches!(index.version,4|5|6)||index.primary!=primary {continue;}
-        let Ok(bytes)=read_blob(&p.store,blobs,&index.context,1024*1024)else{continue;};
+        let Some(bytes)=optional_record(read_blob(&p.store,blobs,&index.context,1024*1024))? else{continue;};
         let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes)else{continue;};
         if saved.version==1&&saved.count==index.rows&&saved.pages.len()<=256&&saved.proof==*proof&&saved.keys==keys{
             if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse context selected: addressed={} rows={}",name!="latest",index.rows);}
@@ -344,7 +351,7 @@ impl ProjectProcedureGraph {
     fn admit_context_delta_inner(&mut self,_proof:&BindingContextProof,keys:&[ProcKey],resolve:&mut impl FnMut(&ProcKey,&BindingFact,Option<[u8;32]>)->(Option<FactValue>,Option<[u8;32]>))->io::Result<bool> {
         if !self.records.is_empty()||self.certificates.values().any(|c|!c.context_only){return Ok(false);}
         let Some(p)=self.persistence.as_ref() else{return Ok(false);};let started=std::time::Instant::now();
-        let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");let index=matching_index(p,&namespace,&blobs,_proof,&keys_digest(keys)?,keys.len())?.or_else(||latest(p,&namespace).ok()).ok_or_else(invalid)?;
+        let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");let index=match matching_index(p,&namespace,&blobs,_proof,&keys_digest(keys)?,keys.len())? {Some(index)=>index,None=>optional_record(latest(p,&namespace))?.ok_or_else(invalid)?};
         // Previous all-private formats remain optional rebuildable caches. The
         // streamed format is the sole scalable production admission route.
         if !matches!(index.version,4|5|6){return Ok(false);}let context_started=std::time::Instant::now();let (_,rows)=context_rows(p,&blobs,&index)?;let context_seconds=context_started.elapsed().as_secs_f64();

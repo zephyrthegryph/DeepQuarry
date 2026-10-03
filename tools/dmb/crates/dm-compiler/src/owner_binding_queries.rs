@@ -14,12 +14,14 @@ use serde::{Serialize,Deserialize};
 use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
 use sha2::{Digest,Sha256};
 type Root=dm_codegen_byond::OwnerSemanticBindings;
+#[derive(Clone)]
+pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8}
 #[derive(Default)]
 pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(String,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,bytes:usize,
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
- directory:Vec<(String,[u8;32])>,directory_bytes:usize,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
+ directory:im::OrdMap<String,DirectoryEntry>,directory_bytes:usize,publisher:std::sync::Mutex<snapshot::Publisher>,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
 }
 impl OwnerBindingQueries {
  pub(crate) fn begin_field_types(&self)->field_types::Builder{field_types::Builder::new(self.field_type_outputs.clone(),self.store.clone())}
@@ -27,15 +29,15 @@ impl OwnerBindingQueries {
  const LIMIT:usize=32*1024*1024;
  fn namespace()->String {format!("owner-binding-roots-v6-{}",env!("DM_EMISSION_FINGERPRINT"))}
  pub(super) fn bind(&mut self,root:&Path){*self=Self {store:Store::open(root.join("declaration-fragments.redb")).ok(),..Default::default()};}
- pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes()}
+ pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()+self.directory_bytes+self.publisher.lock().unwrap_or_else(|e|e.into_inner()).bytes()+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes()}
  pub(super) fn resident_bytes_excluding(&self,shared:&Arc<SharedLowerBindings>)->usize {
   let mut cached=self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner());
   if let Some((weak,bytes))=&*cached {if weak.upgrade().is_some_and(|old|Arc::ptr_eq(&old,shared)){return *bytes;}}
-  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes();
+  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes+self.publisher.lock().unwrap_or_else(|e|e.into_inner()).bytes()+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes();
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding allocation census: standalone_bytes={} unique_after_frozen_bytes={} shared_bytes={}",self.bytes,bytes,self.bytes.saturating_sub(bytes));}
   *cached=Some((Arc::downgrade(shared),bytes));bytes
  }
- pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_bytes=0;self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
+ pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_bytes=0;*self.publisher.lock().unwrap_or_else(|e|e.into_inner())=Default::default();self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
   self.build_with_receipts(dmb,OwnerFieldTypes::legacy(types)?,pending,shared,source_debug,None,None)
  }
@@ -98,10 +100,23 @@ impl OwnerBindingQueries {
   }
   // The directory comes from these exact current query inputs, never from the
   // evictable decoded recipe inventory. Bound optional metadata independently.
-  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+std::mem::size_of::<(String,[u8;32])>()).sum::<usize>();
-  self.directory=if directory_bytes<=8*1024*1024{inputs.iter().map(|(_,owner,key)|snapshot::parse_digest(key).map(|digest|((*owner).to_owned(),digest))).collect::<Option<Vec<_>>>().unwrap_or_default()}else{Vec::new()};
-  self.directory.sort_by(|a,b|a.0.cmp(&b.0));
-  self.directory_bytes=if self.directory.is_empty(){0}else{directory_bytes};
+  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+128).sum::<usize>();
+  {
+   let publisher=self.publisher.get_mut().unwrap_or_else(|e|e.into_inner());
+   if directory_bytes<=8*1024*1024{
+    let mut present=HashSet::new();
+    for(_,owner,key)in &inputs{
+     if !present.insert(*owner){return Err("duplicate current owner binding roster".into());}
+     let root=snapshot::parse_digest(key).ok_or("owner binding input digest malformed")?;
+     if self.directory.get(*owner).is_some_and(|entry|entry.root==root){continue;}
+     let bucket=self.directory.get(*owner).map_or_else(||Sha256::digest(owner.as_bytes())[0],|entry|entry.bucket);
+     self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket});publisher.changed(bucket);
+    }
+    let removed:Vec<_>=self.directory.keys().filter(|owner|!present.contains(owner.as_str())).cloned().collect();
+    for owner in removed{if let Some(entry)=self.directory.remove(&owner){publisher.changed(entry.bucket);}}
+    self.directory_bytes=directory_bytes;
+   }else{for entry in self.directory.values(){publisher.changed(entry.bucket);}self.directory.clear();self.directory_bytes=0;}
+  }
   let input_seconds=started.elapsed().as_secs_f64();
   if self.store.is_some()&&!self.directory.is_empty(){drop(projections);return self.finish_lazy(dmb,inputs,types,&authored,shared,source_debug,started,input_seconds,headers);}
   let mut next=self.roots.clone();let present:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();

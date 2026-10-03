@@ -12,32 +12,48 @@ pub(super) fn key_string(digest:&[u8;32])->String{const HEX:&[u8;16]=b"012345678
 fn invalid()->io::Error{io::Error::new(io::ErrorKind::InvalidData,"invalid owner binding descriptor")}
 fn applied(commit:dm_store::Commit)->io::Result<()>{if commit==dm_store::Commit::Applied{Ok(())}else{Err(io::Error::new(io::ErrorKind::WouldBlock,"binding descriptor publication conflict"))}}
 pub(crate) fn locator(store:Store,identity:&str)->io::Result<Key>{if !valid(identity){return Err(invalid());}Ok(records(store)?.locator_key(&format!("index:{identity}")))}
+/// Projection publication state only: CURRENT query roots remain authority.
+/// Immutable unchanged pages share their already published dependency closure.
+#[derive(Default)]
+pub(super) struct Publisher{pages:BTreeMap<u8,Vec<String>>,dirty:BTreeSet<u8>,identity:Option<String>}
+impl Publisher{
+ pub fn changed(&mut self,bucket:u8){self.dirty.insert(bucket);self.identity=None;}
+ pub fn bytes(&self)->usize{128+self.pages.values().map(|names|64+names.capacity()*std::mem::size_of::<String>()+names.iter().map(String::capacity).sum::<usize>()).sum::<usize>()+self.dirty.len()*32+self.identity.as_ref().map_or(0,String::capacity)}
+}
 impl OwnerBindingQueries {
  pub(crate) fn publish_descriptor(&self)->io::Result<Option<String>>{
   let Some(store)=self.store.clone()else{return Ok(None)};
   if self.directory.is_empty(){return Ok(None);}
-  if self.directory.len()>100000||self.directory.iter().any(|(owner,_)|owner.len()>16384)||self.directory.windows(2).any(|rows|rows[0].0>=rows[1].0){return Err(invalid());}
-  let started=std::time::Instant::now();let records=records(store)?;let mut pages=Vec::new();let mut pending=Vec::new();let mut edges=BTreeMap::new();let mut pending_bytes=0usize;
-  // Stable owner buckets prevent insertion in one owner namespace from shifting
-  // every following page. Each actual owner root is a same-store dependency.
-  let mut buckets:BTreeMap<u8,Vec<&(String,[u8;32])>>=BTreeMap::new();
-  for entry in &self.directory{buckets.entry(Sha256::digest(entry.0.as_bytes())[0]).or_default().push(entry);}
-  for (bucket,rows) in &buckets{for chunk in rows.chunks(512){
-   let bytes=rmp_serde::to_vec_named(chunk).map_err(|_|invalid())?;
-   if bytes.len()>1024*1024{return Err(invalid());}
-   let name=format!("page:{:x}",Sha256::digest(&bytes));
-   let children=chunk.iter().map(|entry|Key::new(Self::namespace(),key_string(&entry.1))).collect();
-   pending_bytes+=bytes.len();edges.insert(records.locator_key(&name),children);pending.push((name.clone(),bytes));pages.push((*bucket,name));
-   if pending.len()>=16||pending_bytes>=1024*1024{applied(records.write_many_with_external_dependencies(&pending,&edges,None)?)?;pending.clear();edges.clear();pending_bytes=0;}
-  }}
+  if self.directory.len()>100000||self.directory.keys().any(|owner|owner.len()>16384){return Err(invalid());}
+  let started=std::time::Instant::now();let mut publisher=self.publisher.lock().unwrap_or_else(|e|e.into_inner());
+  if publisher.dirty.is_empty(){if let Some(identity)=&publisher.identity{return Ok(Some(identity.clone()));}}
+  let records=records(store)?;let mut current_pages=publisher.pages.clone();let mut pending=Vec::new();let mut edges=BTreeMap::new();let mut pending_bytes=0usize;let mut serialized_owners=0usize;
+  // Only buckets whose CURRENT owner result roots changed need serialization.
+  // Canonical ordering and page boundaries exactly match fresh publication.
+  let mut buckets:BTreeMap<u8,Vec<(&String,&[u8;32])>>=publisher.dirty.iter().map(|bucket|(*bucket,Vec::new())).collect();
+  for(owner,entry)in &self.directory{if let Some(rows)=buckets.get_mut(&entry.bucket){rows.push((owner,&entry.root));}}
+  for (bucket,rows) in buckets{
+   let mut names=Vec::new();serialized_owners+=rows.len();
+   for chunk in rows.chunks(512){
+    let bytes=rmp_serde::to_vec_named(chunk).map_err(|_|invalid())?;
+    if bytes.len()>1024*1024{return Err(invalid());}
+    let name=format!("page:{:x}",Sha256::digest(&bytes));
+    let children=chunk.iter().map(|(_,root)|Key::new(Self::namespace(),key_string(root))).collect();
+    pending_bytes+=bytes.len();edges.insert(records.locator_key(&name),children);pending.push((name.clone(),bytes));names.push(name);
+    if pending.len()>=16||pending_bytes>=1024*1024{applied(records.write_many_with_external_dependencies(&pending,&edges,None)?)?;pending.clear();edges.clear();pending_bytes=0;}
+   }
+   if names.is_empty(){current_pages.remove(&bucket);}else{current_pages.insert(bucket,names);}
+  }
   if !pending.is_empty(){applied(records.write_many_with_external_dependencies(&pending,&edges,None)?)?;}
+  let pages:Vec<_>=current_pages.iter().flat_map(|(bucket,names)|names.iter().map(move|name|(*bucket,name.clone()))).collect();
   let page_count=pages.len();
   let bytes=rmp_serde::to_vec_named(&Index{version:2,count:self.directory.len(),pages:pages.clone()}).map_err(|_|invalid())?;
   if bytes.len()>512*1024||pages.len()>512{return Err(invalid());}
   let identity=format!("{:x}",Sha256::digest(&bytes));let name=format!("index:{identity}");
   let edges=BTreeMap::from([(records.locator_key(&name),pages.iter().map(|(_,name)|records.locator_key(name)).collect())]);
   applied(records.write_many_with_external_dependencies(&[(name,bytes)],&edges,None)?)?;
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor: owners={} pages={} metadata_bytes={} publication_seconds={:.3}",self.directory.len(),page_count,self.directory_bytes,started.elapsed().as_secs_f64());}
+  publisher.pages=current_pages;publisher.dirty.clear();publisher.identity=Some(identity.clone());
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor: owners={} pages={} serialized_owners={serialized_owners} metadata_bytes={} publication_seconds={:.3}",self.directory.len(),page_count,self.directory_bytes,started.elapsed().as_secs_f64());}
   Ok(Some(identity))
  }
 }
@@ -55,7 +71,7 @@ impl Window{
  fn evict(&mut self)->bool{let Some((_,owner))=self.recent.pop_first()else{return false};self.rows.remove(&owner);true}
 }
 struct Reader{
- identity:String,store:Store,entries:Vec<(String,[u8;32])>,metadata_bytes:usize,
+ identity:String,store:Store,entries:Vec<(String,[u8;32])>,current:Option<im::OrdMap<String,DirectoryEntry>>,metadata_bytes:usize,
  cache:std::sync::Mutex<Window>,account:Arc<dm_output::retained_memory::AllocationAccount>,transient_account:Arc<dm_output::retained_memory::AllocationAccount>,
  hits:std::sync::atomic::AtomicUsize,misses:std::sync::atomic::AtomicUsize,batches:std::sync::atomic::AtomicUsize,
 }
@@ -79,9 +95,20 @@ pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byo
  }
  entries.sort_by(|a,b|a.0.cmp(&b.0));if entries.len()!=index.count||entries.windows(2).any(|rows|rows[0].0>=rows[1].0){return Err(invalid());}
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy frontier restored: owners={} descriptor_pages={} eager_owner_payloads=0 metadata_bytes={metadata_bytes}",index.count,unique.len());}
- Ok(Arc::new(Reader{identity:identity.to_owned(),store,entries,metadata_bytes,cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
+ Ok(Arc::new(Reader{identity:identity.to_owned(),store,entries,current:None,metadata_bytes,cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
 }
 
+impl OwnerBindingQueries{
+ pub(super) fn current_resolver(&self,identity:&str)->io::Result<Arc<dyn dm_codegen_byond::OwnerBindingResolver>>{
+  let publisher=self.publisher.lock().unwrap_or_else(|e|e.into_inner());
+  if !publisher.dirty.is_empty()||publisher.identity.as_deref()!=Some(identity)||self.directory.is_empty(){return Err(invalid());}
+  let store=self.store.clone().ok_or_else(invalid)?;
+  // This metadata is the exact CURRENT query roster whose descriptor and
+  // dependency closure were successfully published. Share those input handles
+  // directly; cold/external descriptors still take the authenticated read path.
+  Ok(Arc::new(Reader{identity:identity.to_owned(),store,entries:Vec::new(),current:Some(self.directory.clone()),metadata_bytes:self.directory_bytes+std::mem::size_of::<Reader>(),cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
+ }
+}
 impl dm_codegen_byond::OwnerBindingResolver for Reader{
  fn identity(&self)->&str{&self.identity}
  fn retained_bytes(&self)->usize{self.metadata_bytes+self.account.live_bytes()+self.transient_account.live_bytes()+4096+self.cache.lock().unwrap_or_else(|e|e.into_inner()).rows.keys().map(|name|name.capacity()+128).sum::<usize>()}
@@ -99,11 +126,19 @@ impl Reader{
  fn resolve_inner(&self,owner:&str)->io::Result<Option<dm_codegen_byond::OwnerBindingGuard>>{
   if owner.len()>16384{return Err(invalid());}let mut cache=self.cache.lock().unwrap_or_else(|e|e.into_inner());
   if let Some(row)=cache.get(owner){self.hits.fetch_add(1,Ordering::Relaxed);return Ok(Some(row));}
-  self.misses.fetch_add(1,Ordering::Relaxed);let Ok(index)=self.entries.binary_search_by(|(path,_)|path.as_str().cmp(owner))else{return Ok(None)};
-  let start=index/64*64;let end=(start+64).min(self.entries.len());let entries:Vec<_>=self.entries[start..end].iter().filter(|(path,_)|!cache.rows.contains_key(path)).collect();
+  self.misses.fetch_add(1,Ordering::Relaxed);
+  let (wanted_digest,entries)=if let Some(current)=&self.current{
+   let Some(wanted)=current.get(owner)else{return Ok(None)};
+   let rows=current.range(owner.to_owned()..).take(64).filter(|(path,_)|!cache.rows.contains_key(*path)).map(|(path,entry)|(path,&entry.root)).collect::<Vec<_>>();
+   (&wanted.root,rows)
+  }else{
+   let Ok(index)=self.entries.binary_search_by(|(path,_)|path.as_str().cmp(owner))else{return Ok(None)};
+   let start=index/64*64;let end=(start+64).min(self.entries.len());
+   (&self.entries[index].1,self.entries[start..end].iter().filter(|(path,_)|!cache.rows.contains_key(path)).map(|(path,digest)|(path,digest)).collect::<Vec<_>>())
+  };
   let keys:Vec<_>=entries.iter().map(|(_,digest)|Key::new(OwnerBindingQueries::namespace(),key_string(digest))).collect();
   self.batches.fetch_add(1,Ordering::Relaxed);
-  let rows=match self.store.read_many_bounded(&keys,1024*1024,8*1024*1024,None){Ok(rows)=>rows,Err(_)=>{let key=key_string(&self.entries[index].1);let rows=self.store.read_many_bounded(&[Key::new(OwnerBindingQueries::namespace(),&key)],1024*1024,1024*1024,None)?;let bytes=rows.values.first().and_then(Option::as_ref).ok_or_else(invalid)?;let guard=self.decode(owner,&key,bytes,&mut cache)?;cache.insert(owner.to_owned(),guard.clone());return Ok(Some(guard));}};
+  let rows=match self.store.read_many_bounded(&keys,1024*1024,8*1024*1024,None){Ok(rows)=>rows,Err(_)=>{let key=key_string(wanted_digest);let rows=self.store.read_many_bounded(&[Key::new(OwnerBindingQueries::namespace(),&key)],1024*1024,1024*1024,None)?;let bytes=rows.values.first().and_then(Option::as_ref).ok_or_else(invalid)?;let guard=self.decode(owner,&key,bytes,&mut cache)?;cache.insert(owner.to_owned(),guard.clone());return Ok(Some(guard));}};
   if rows.values.len()!=entries.len(){return Err(invalid());}let mut wanted=None;
   // Decode the demanded row first. Neighbors are optional acceleration; failed
   // speculative reads never become absence and are retried if later demanded.

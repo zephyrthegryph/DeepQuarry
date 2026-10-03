@@ -75,7 +75,7 @@ impl BindingReceiptFrontier {
   }else{for guard in &entry.guards{if !guard.valid(image)?{return Ok(false);}}}
   Ok(true)
  }
- pub fn producer_input(&mut self,image:&impl AssemblyImage,class:u32)->Result<Option<Arc<ProducerInput>>,String>{
+ pub(super) fn producer_input(&mut self,image:&impl AssemblyImage,class:u32)->Result<Option<Arc<ProducerInput>>,String>{
   let Some(entry)=self.rows.get(&class)else{return Ok(None)};
   if entry.row_license.is_none()||!Self::valid(image,entry)?{return Ok(None);}
   let parent_valid=if let Some(license)=&entry.parent_license{image.accepts_class_row(license)}else{entry.row.parent_class_id()as usize>=image.class_count()};

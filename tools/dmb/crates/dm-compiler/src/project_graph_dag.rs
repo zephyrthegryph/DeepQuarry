@@ -37,6 +37,46 @@ fn read_nodes(p: &Persistence, keys: &[dm_store::Key], content_addressed: bool) 
 }
 
 impl ProjectProcedureGraph {
+    /// Only an accepted complete producer context can establish a revision
+    /// without replaying resident semantic facts. Newly restored inputs remain
+    /// unknown and must pass `prepare_current_keys` before any candidate probe.
+    pub(crate) fn license_current_revision(&mut self, revision: &str, proof: &BindingContextProof) -> io::Result<()> {
+        if self.accepted_context.as_ref() != Some(proof) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "current revision requires accepted binding context"));
+        }
+        self.revision = Some(revision.to_owned());
+        Ok(())
+    }
+
+    /// Restore a demanded window and resolve only its newly unknown inputs.
+    /// Existing resident inputs were updated at the generation boundary; a
+    /// restore is not permission to repeat that full reverse-index traversal.
+    pub(crate) fn prepare_current_keys(&mut self, keys: &[ProcKey], revision: &str,
+        mut resolve: impl FnMut(&ProcKey, &BindingFact) -> FactValue) -> io::Result<usize> {
+        if keys.len() > 1024 || self.revision.as_deref() != Some(revision) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "current dependency window requires current revision and at most 1024 keys"));
+        }
+        let restored = self.prepare_keys(keys)?;
+        let mut failure = None;
+        self.refresh_pending(&mut |key, fact| {
+            let value = resolve(key, fact);
+            if let FactValue::Unavailable(reason) = &value { failure.get_or_insert_with(|| reason.clone()); }
+            value
+        });
+        if let Some(reason) = failure {
+            self.revision = None;
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("current dependency unavailable: {reason}")));
+        }
+        // Do not rescan all dirty procedures once per requested window.
+        for key in keys {
+            if self.records.get(key).is_some_and(|record| record.active && current_candidate(&self.db, record.input).is_some()) {
+                self.dirty.remove(key);
+            }
+        }
+        self.stats.invalidated_procedures = self.dirty.len();
+        self.revision = Some(revision.to_owned());
+        Ok(restored)
+    }
     /// Cold starts open only the database. The caller requests compact semantic
     /// headers in source-order windows; deleted/unrequested projects are never
     /// scanned. Payload bytes remain independently lazy.
@@ -49,7 +89,11 @@ impl ProjectProcedureGraph {
         let mut packed_restored=BTreeSet::new();
         for window in requested.chunks(1024) {
             // Missing or malformed optional pages retain legacy restoration.
-            if let Ok(keys)=self.restore_packed_window(window) { packed_restored.extend(keys); }
+            match self.restore_packed_window(window) {
+                Ok(keys) => packed_restored.extend(keys),
+                Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput) => {},
+                Err(error) => return Err(error),
+            }
         }
         let packed_count=packed_restored.len();
         requested.retain(|key|!packed_restored.contains(key));

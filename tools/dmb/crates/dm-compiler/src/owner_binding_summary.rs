@@ -151,7 +151,7 @@ impl OwnerBindingQueries{
   }
   drop(projections);
   let descriptor=self.publish_descriptor().map_err(|e|e.to_string())?.ok_or("owner binding descriptor unavailable")?;
-  shared.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(snapshot::open(store.clone(),&descriptor).map_err(|e|e.to_string())?);
+  shared.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(self.current_resolver(&descriptor).map_err(|e|e.to_string())?);
   shared.member_global_oracle=Some(self.oracle.build(&store,&descriptor,&headers,&self.directory,shared)?);
   let mut aliases=HashMap::new();let mut projections=projection::Build::new(&mut self.projections);
   // Only owners whose current Summary declares globals need allocation

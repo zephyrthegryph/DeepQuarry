@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `4c13e150ff`. No Rust tests,
+claim. The last coherent workspace check passed at `ca4e116cd9`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -27,6 +27,20 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
 * Immutable table prefix provenance licenses append-only reuse. Existing-row
   mutation revokes that authority. Runtime provenance tokens are excluded from
   semantic identity and serialized output.
+* Per-row producer provenance and indexed owner input handles cover class and
+  parent reads. Sparse helper inventories drive preparation and range boundaries;
+  procedure headers are demanded after candidate validity and fragment presence.
+* Output composition maintains address indexes at restore, append and publication
+  boundaries. Duplicate address buckets preserve the original lookup order.
+  Object descriptors, observed witnesses and index storage are memory-accounted.
+* Durable preprocessing separates immutable semantic effect/text pages from the
+  source and macro license envelope. Text page identity is independent of writer
+  segment boundaries. Worktree-relative family and FILE_DIR identities rebase
+  through the current project while external paths retain their own identity.
+* Fresh and replayed in-memory include readsets compose immutable recorder nodes.
+  Recursive tracked queries consume shared child handles and source leaves;
+  ancestors do not copy each transitive source closure. Disposable parsed
+  programs have a separate bounded database from authoritative dependencies.
 
 ## Migration still in progress
 
@@ -34,9 +48,12 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
   exact entry-scope dependencies. A raw child-file change still conservatively
   reexecutes its containing block.
 * Stable structural block addressing must replace positional chunk boundaries.
-* Compact class/parent row handles are being connected to owner binding producers.
-* Procedure consumers still have avoidable eager header demand and helper scans.
-* Output composition object address indexes are being connected to all lookups.
+* Owner directory publication still serializes unchanged buckets; a delta
+  publisher is being connected to the current Root producers.
+* Procedure dependency readsets still restore broadly before fact refresh; lazy
+  requested-window admission needs to validate new observations before reuse.
+* Persisted include receipts still need the composed tree transport; old disk
+  receipts use the conservative flat readset admission path.
 * Historical query root retirement and collection need complete ownership rules.
 
 Dense canonical table allocation and complete DMB generation publication remain

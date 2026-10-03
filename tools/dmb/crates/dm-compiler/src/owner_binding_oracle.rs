@@ -32,7 +32,7 @@ fn apply(state:&mut State,row:&Contribution,add:bool)->Result<BTreeSet<String>,S
 fn load_contribution(records:&PackedRecords,proof:&[u8;32])->Result<Option<Contribution>,String>{let rows=records.read_many(&[format!("contribution:{}",snapshot::key_string(proof))],1024*1024,1024*1024,None).map_err(|e|e.to_string())?;rows.into_iter().next().flatten().map(|bytes|rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())).transpose()}
 impl Oracle{
  pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes+self.result_bytes+self.queries.bytes()}
- pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&[(String,[u8;32])],shared:&SharedLowerBindings)->Result<im::OrdMap<String,Option<String>>,String>{
+ pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&im::OrdMap<String,DirectoryEntry>,shared:&SharedLowerBindings)->Result<im::OrdMap<String,Option<String>>,String>{
   let started=std::time::Instant::now();let records=records(store.clone())?;
   if self.state.is_none(){self.result=None;self.result_bytes=0;self.durable=false;match restore(&records){Ok(state)=>{self.durable=state.is_some();self.state=state;},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
   self.queries.update(headers,shared)?;
@@ -49,7 +49,7 @@ impl Oracle{
    state.proofs.retain(|owner,_|{let keep=proofs.contains_key(owner);if !keep{removed_bytes+=owner.capacity()+128;}keep});
    state.bytes=state.bytes.saturating_sub(removed_bytes);
   }
-  let keys:BTreeMap<_,_>=directory.iter().map(|(owner,key)|(owner.as_str(),*key)).collect();let mut reused=0usize;let mut derived=0usize;let unchanged;
+  let mut reused=0usize;let mut derived=0usize;let unchanged;
   let mut pending=Vec::new();let mut edges=BTreeMap::new();let mut pending_bytes=0usize;
   let changed:Vec<_>=proofs.iter().filter(|(owner,proof)|state.proofs.get(*owner)!=Some(*proof)).collect();
   unchanged=proofs.len().saturating_sub(changed.len());
@@ -67,8 +67,8 @@ impl Oracle{
    let name=format!("contribution:{}",snapshot::key_string(proof));let bytes=encode(&row)?;
    if bytes.len()>1024*1024||row.reads.len()>512{return Err("owner oracle contribution limit".into());}
    let mut children=Vec::new();for dependency in &row.reads{
-    let key=keys.get(dependency.as_str()).ok_or_else(||format!("missing owner oracle source locator: {dependency}"))?;
-    children.push(Key::new(OwnerBindingQueries::namespace(),snapshot::key_string(key)));
+    let key=directory.get(dependency.as_str()).ok_or_else(||format!("missing owner oracle source locator: {dependency}"))?;
+    children.push(Key::new(OwnerBindingQueries::namespace(),snapshot::key_string(&key.root)));
    }
    edges.insert(records.locator_key(&name),children);pending_bytes+=bytes.len();pending.push((name,bytes));
    if pending.len()>=256||pending_bytes>=1024*1024{publish(&records,&pending,&edges)?;pending.clear();edges.clear();pending_bytes=0;}
