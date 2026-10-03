@@ -4,6 +4,7 @@ use byond_dmb::dmb::{Dmb,ListWords,ChunkedDmb,DmbWireCache,WireListSource,ListRe
 use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,HashSet,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
+use crate::retained_memory::{AccountedMutex,AllocationAccount,AllocationReservation,RetainedSize};
 const WINDOW:usize=1024;
 const ROW_WINDOW:usize=4096;
 const BUDGET:usize=8*1024*1024;
@@ -65,6 +66,36 @@ pub enum ListObject {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 struct ReadWindow {rows:HashMap<String,Arc<[u8]>>,projections:HashMap<String,Vec<Arc<SparseCodeProjection>>>,bytes:usize}
 #[derive(Default)]
 struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize,indices:HashMap<String,usize>}
+// Inclusive conservative footprint: repeated Arc aliases remain charged rather
+// than requiring allocation/IO during a producer unlock. Existing admission
+// bounds cap raw bytes, recipes and row counts; this covers capacities and an
+// in-flight replacement too, without increasing any actual cache limit.
+fn code_container_mutation_bound()->usize {BUDGET*4+ROW_WINDOW*1024}
+impl RetainedSize for ReadWindow {
+ fn retained_size(&self)->usize {
+  self.rows.capacity()*(std::mem::size_of::<(String,Arc<[u8]>)>()+16)
+   +self.rows.iter().map(|(key,bytes)|key.capacity()+bytes.len()+32).sum::<usize>()
+   +self.projections.capacity()*(std::mem::size_of::<(String,Vec<Arc<SparseCodeProjection>>)>()+16)
+   +self.projections.iter().map(|(key,recipes)|key.capacity()+recipes.capacity()*std::mem::size_of::<Arc<SparseCodeProjection>>()
+    +recipes.iter().map(|recipe|std::mem::size_of::<SparseCodeProjection>()+32+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()).sum::<usize>()).sum::<usize>()
+ }
+ fn mutation_bound(&self)->usize {code_container_mutation_bound()}
+}
+impl RetainedSize for PendingWrites {
+ fn retained_size(&self)->usize {
+  self.rows.capacity()*std::mem::size_of::<dm_store::Change>()
+   +self.rows.iter().map(|change|match change {
+    dm_store::Change::Put(key,bytes)=>key.namespace.capacity()+key.name.capacity()+bytes.capacity(),
+    dm_store::Change::Delete(key)=>key.namespace.capacity()+key.name.capacity(),
+   }).sum::<usize>()
+   +self.indices.capacity()*(std::mem::size_of::<(String,usize)>()+16)+self.indices.keys().map(String::capacity).sum::<usize>()
+ }
+ fn mutation_bound(&self)->usize {code_container_mutation_bound()}
+}
+impl RetainedSize for Vec<VerifiedCodeHandle> {
+ fn retained_size(&self)->usize {self.capacity()*std::mem::size_of::<VerifiedCodeHandle>()+self.iter().map(|handle|handle.resident_bytes()+if handle.projection.is_some(){32}else{0}).sum::<usize>()}
+ fn mutation_bound(&self)->usize {code_container_mutation_bound()}
+}
 // One bounded immutable payload arena for every compiler session/worktree.
 // Entries enter only after SHA address binding, never from shape checks alone.
 const PAYLOAD_ARENA_LIMIT:usize=64*1024*1024;
@@ -94,7 +125,7 @@ fn payload_arena_stats()->PayloadArenaStats {let arena=payload_arena().lock().un
 pub fn clear_authenticated_payloads() {*payload_arena().lock().unwrap_or_else(|error|error.into_inner())=PayloadArena::default();}
 #[derive(Default,Clone,Copy)]
 pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize,pub authenticated_hits:usize,pub authenticated_bytes:usize,pub durable_stage_skips:usize,pub durable_stage_skipped_bytes:usize,pub committed_objects:usize,pub committed_bytes:usize,pub committed_batches:usize,pub projected_staged:usize,pub projected_staged_bytes:usize,pub projected_rendered:usize,pub projection_render_seconds:f64}
-pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:Mutex<ReadWindow>,pending:Mutex<PendingWrites>,lookahead:Mutex<Vec<VerifiedCodeHandle>>}
+pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:AccountedMutex<ReadWindow>,pending:AccountedMutex<PendingWrites>,lookahead:AccountedMutex<Vec<VerifiedCodeHandle>>,account:Arc<AllocationAccount>,_metadata:AllocationReservation}
 /// Pending addressed dependencies must commit before publishing any locator
 /// which references them. The same store is shared across a bounded build phase.
 #[derive(Clone)]
@@ -106,21 +137,22 @@ impl CodePublicationBarrier {
     pub fn resident_bytes(&self)->usize {self.store.resident_bytes()}
 }
 impl CodeObjectStore {
-    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger) {ledger.add_shared(self as *const Self,self.resident_bytes()+std::mem::size_of::<Self>()+32);}
+    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger) {self.account.charge(ledger);}
+    pub fn allocation_account(&self)->Arc<AllocationAccount>{self.account.clone()}
     pub fn open(root:&Path)->io::Result<Arc<Self>> {
         if !root.join("wire-list-objects.redb").exists() {
             let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
             arena.rows.retain(|(key,_),_|key.as_path()!=root);arena.order.retain(|(key,_)|key.as_path()!=root);
             arena.roots.retain(|key,_|key.as_path()!=root);arena.payload_bytes=arena.rows.values().map(|bytes|bytes.len()).sum();arena.rows.shrink_to_fit();arena.order.shrink_to_fit();arena.roots.shrink_to_fit();arena.bytes=arena.rows.iter().map(|((key,digest),bytes)|payload_charge(key,digest,bytes.len())).sum::<usize>()+arena.roots.keys().map(|key|payload_root_charge(key)).sum::<usize>();
         }
+        let root=root.to_owned();let arena_root=Arc::new(root.clone());let account=Arc::new(AllocationAccount::default());
+        let metadata=account.reserve(std::mem::size_of::<Self>()+32+root.capacity()*2+arena_root.capacity()*2+std::mem::size_of::<PathBuf>()+32);
         Ok(Arc::new(Self {
-        root:root.to_owned(),arena_root:Arc::new(root.to_owned()),repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,window:Mutex::new(ReadWindow::default()),pending:Mutex::new(PendingWrites::default()),lookahead:Mutex::new(Vec::new())}))}
+        store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,root,arena_root,repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(Vec::new(),&account),account,_metadata:metadata}))}
     pub fn cache_root(&self)->&Path {&self.root}
     pub fn io_stats(&self)->CodeIoStats {*self.io_stats.lock().unwrap_or_else(|error|error.into_inner())}
     fn namespace()->&'static str {"wire-list-object-v1"}
-    pub fn resident_bytes(&self)->usize {self.window.lock().unwrap_or_else(|e|e.into_inner()).bytes
-        +self.pending.lock().unwrap_or_else(|e|e.into_inner()).bytes
-        +self.lookahead.lock().unwrap_or_else(|e|e.into_inner()).iter().map(|handle|std::mem::size_of::<VerifiedCodeHandle>()+handle.resident_bytes()).sum::<usize>()}
+    pub fn resident_bytes(&self)->usize {self.account.live_bytes()}
     pub fn clear(&self) { *self.window.lock().unwrap_or_else(|e|e.into_inner())=ReadWindow::default(); }
     pub fn set_lookahead(&self,handles:Vec<VerifiedCodeHandle>)->io::Result<()> {
         if handles.len()>ROW_WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire code lookahead"));}
@@ -163,6 +195,10 @@ impl CodeObjectStore {
     /// Stage a projected raw object after checked schema relocation. Shape,
     /// width and digest are proved here before admitting its addressed handle.
     pub fn stage_encoded(&self,bytes:Vec<u8>,width:usize)->io::Result<VerifiedCodeHandle> {
+        // External callers may supply a tiny payload in an arbitrarily large
+        // Vec. Retain only a length-sized allocation so producer mutation bounds
+        // describe allocation capacity as well as the authenticated bytes.
+        let bytes=if bytes.capacity()>bytes.len().saturating_mul(2).saturating_add(256) {bytes.into_boxed_slice().into_vec()}else{bytes};
         self.stage_encoded_batch(vec![(bytes,width)])?.pop().ok_or_else(||invalid("empty encoded staging batch"))
     }
     fn stage_encoded_batch(&self,encoded:Vec<(Vec<u8>,usize)>)->io::Result<Vec<VerifiedCodeHandle>> {

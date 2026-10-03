@@ -20,19 +20,36 @@ impl QueryResults {
  /// Locator indexes belong to redb; there is no adapter-owned index cache.
  pub fn retained_index_bytes(&self)->usize{self.packed.retained_index_bytes()}
  pub fn clear_index_cache(&mut self){}
+ fn record_charge(record:&QueryResultRecord)->io::Result<usize>{
+  if record.key.len()>16*1024||record.payload.len()>ROW_LIMIT||record.dependencies.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result row exceeds bounds"));}
+  let mut charge=record.key.len()+record.payload.len()+256;
+  for dependency in &record.dependencies{
+   if dependency.namespace.len()>16*1024||dependency.name.len()>16*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query dependency identity exceeds bounds"));}
+   charge=charge.saturating_add(dependency.namespace.len()+dependency.name.len()+104);
+  }
+  if charge>LIMIT{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result publication exceeds8MiB"));}Ok(charge)
+ }
+ /// Compute an immutable address for topological batch planning. This does not
+ /// publish bytes, retain ownership or license a cache hit. Producers may use
+ /// its locator in pending edges; publication succeeds only after Applied.
+ pub fn planned_descriptor(&self,record:&QueryResultRecord)->io::Result<QueryResultDescriptor>{
+  Self::record_charge(record)?;
+  let mut dependencies=record.dependencies.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;dependencies.sort();dependencies.dedup();
+  let digest=Digest256::new(Sha256::digest(&record.payload).into());let mut hash=Sha256::new();hash.update(b"dm-query-dependencies-v1");hash.update((dependencies.len()as u64).to_le_bytes());
+  for dependency in dependencies{hash.update((dependency.len()as u64).to_le_bytes());hash.update(dependency.as_bytes());}
+  let dependency_digest=Digest256::new(hash.finalize().into());let address=address(&record.key,digest,dependency_digest);let locator=self.packed.locator_key(&address);
+  Ok(QueryResultDescriptor{key:record.key.clone(),digest,dependencies:dependency_digest,address,locator})
+ }
  /// Return addressed descriptors only after the existing packed publication
  /// reports Applied. Roots are retained conservatively until explicitly retired.
  pub fn publish(&self,records:&[QueryResultRecord],cancel:Option<&AtomicBool>)->io::Result<Vec<QueryResultDescriptor>>{
   if records.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result window exceeds1024"));}
   let mut charge=0usize;let mut rows=Vec::with_capacity(records.len());let mut edges=BTreeMap::new();let mut descriptors=Vec::with_capacity(records.len());
   for record in records{
-   if record.key.len()>16*1024||record.payload.len()>ROW_LIMIT||record.dependencies.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result row exceeds bounds"));}
-   charge=charge.saturating_add(record.key.len()+record.payload.len()+256);for dependency in &record.dependencies{if dependency.namespace.len()>16*1024||dependency.name.len()>16*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query dependency identity exceeds bounds"));}charge=charge.saturating_add(dependency.namespace.len()+dependency.name.len()+104);}
+   charge=charge.saturating_add(Self::record_charge(record)?);
    if charge>LIMIT{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result publication exceeds8MiB"));}
-   let mut dependencies=record.dependencies.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;dependencies.sort();dependencies.dedup();
-   let digest=Digest256::new(Sha256::digest(&record.payload).into());let mut hash=Sha256::new();hash.update(b"dm-query-dependencies-v1");hash.update((dependencies.len()as u64).to_le_bytes());for dependency in dependencies{hash.update((dependency.len()as u64).to_le_bytes());hash.update(dependency.as_bytes());}let dependency_digest=Digest256::new(hash.finalize().into());
-   let address=address(&record.key,digest,dependency_digest);let locator=self.packed.locator_key(&address);
-   edges.insert(locator.clone(),record.dependencies.clone());rows.push((address.clone(),record.payload.clone()));descriptors.push(QueryResultDescriptor{key:record.key.clone(),digest,dependencies:dependency_digest,address,locator});
+   let descriptor=self.planned_descriptor(record)?;
+   edges.insert(descriptor.locator(),record.dependencies.clone());rows.push((descriptor.address.clone(),record.payload.clone()));descriptors.push(descriptor);
   }
   match self.packed.write_many_with_external_dependencies(&rows,&edges,cancel)?{Commit::Applied=>Ok(descriptors),Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"query result publication conflict"))}
  }

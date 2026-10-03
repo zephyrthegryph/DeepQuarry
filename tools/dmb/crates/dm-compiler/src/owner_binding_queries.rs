@@ -18,7 +18,7 @@ type Root=dm_codegen_byond::OwnerSemanticBindings;
 pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8}
 #[derive(Default)]
 pub(crate) struct OwnerBindingQueries {
- roots:im::OrdMap<String,(String,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,bytes:usize,
+ roots:im::OrdMap<String,(Arc<str>,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,bytes:usize,
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
  directory:im::OrdMap<String,DirectoryEntry>,directory_bytes:usize,publisher:std::sync::Mutex<snapshot::Publisher>,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
@@ -49,6 +49,7 @@ impl OwnerBindingQueries {
   shared.known_member_procs=self.snapshot.known_member_procs.clone();shared.member_proc_return_types=self.snapshot.member_proc_return_types.clone();shared.parent_types=self.snapshot.parent_types.clone();
   types.bind(self.store.as_ref())?;
   self.field_type_outputs=types.clone();
+  self.oracle.begin_sources();
   let mut authored:HashMap<&str,Vec<&PendingProc<'_>>>=HashMap::new();
   for procedure in pending.iter().filter(|_|headers.is_none()) {if !procedure.owner_path.is_empty(){authored.entry(&procedure.owner_path).or_default().push(procedure);}}
   let mut projections=projection::Build::new(&mut self.projections);
@@ -68,19 +69,18 @@ impl OwnerBindingQueries {
    let owner=if let Some(produced)=produced{produced.owner.as_ref()}else{
     let Some(owner)=class.as_ref().and_then(|class|dmb.string(class.path_string_id())).and_then(|bytes|std::str::from_utf8(bytes).ok())else{continue};owner
    };
-   use receipts::{OwnerInputReads,OwnerInputFact as Fact};let mut reads=OwnerInputReads::default();
-   reads.record(Fact::Owner,owner.as_bytes().to_vec());reads.record(Fact::Physical,vec![1]);
-   let parent=if let Some(produced)=produced{produced.parent.to_vec()}else{dmb.class(class.as_ref().unwrap().parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]).to_vec()};
-   reads.record(Fact::Parent,parent);
+
+   let parent=if let Some(produced)=produced{Arc::clone(&produced.parent)}else{dmb.class(class.as_ref().unwrap().parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]).into()};
+
    let receipt=if let Some(produced)=produced{Some(Arc::clone(&produced.receipt))}else{receipts.map(|frontier|frontier.lock().unwrap_or_else(|e|e.into_inner()).get(dmb,class_id as u32)).transpose()?.flatten()};
-   reads.record(Fact::Fields,if let Some(receipt)=&receipt{receipt.fields}else{projections.get(dmb,class.as_ref().unwrap().defining_variable_list_id(),false)?.digest}.to_vec());
-   reads.record(Fact::Types,types.root(owner).to_vec());
-   for slot in 0..2{reads.record(Fact::Native(slot as u8),if let Some(receipt)=&receipt{receipt.native[slot]}else{projections.get(dmb,class.as_ref().unwrap().lists_and_procs[slot],true)?.digest}.to_vec());}
+   let fields=if let Some(receipt)=&receipt{receipt.fields}else{projections.get(dmb,class.as_ref().unwrap().defining_variable_list_id(),false)?.digest};
+
+   let mut native=[[0;32];2];for slot in 0..2{native[slot]=if let Some(receipt)=&receipt{receipt.native[slot]}else{projections.get(dmb,class.as_ref().unwrap().lists_and_procs[slot],true)?.digest};}
    let authored_root=if let Some(headers)=headers{headers.owners.get(owner).map(|partition|partition.root).unwrap_or([0;32])}else{
     let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");
     if let Some(procedures)=authored.get(owner){for procedure in procedures{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}}
     hash.finalize().into()
-   };reads.record(Fact::Authored,authored_root.to_vec());let key=reads.identity()?;
+   };let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:true,parent,fields,native,types:types.root(owner),authored:authored_root})?;
    inputs.push((Some(class_id),owner,key));
   }
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner input producer roster: immutable_handles={producer_hits} physical_fallbacks={physical_fallbacks} bounded_roster_bytes={}",producer_inputs.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<Option<Arc<receipts::ProducerInput>>>()));}
@@ -89,13 +89,9 @@ impl OwnerBindingQueries {
   let physical:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();
   let synthetic:BTreeSet<_>=if let Some(headers)=headers{headers.owners.keys().map(String::as_str).filter(|owner|!owner.is_empty()&&!physical.contains(owner)).collect()}else{authored.keys().copied().filter(|owner|!physical.contains(owner)).collect()};
   for owner in synthetic {
-   use receipts::{OwnerInputReads,OwnerInputFact as Fact};let mut reads=OwnerInputReads::default();
-   reads.record(Fact::Owner,owner.as_bytes().to_vec());reads.record(Fact::Physical,vec![0]);reads.record(Fact::Parent,Vec::new());reads.record(Fact::Fields,vec![0;32]);
-   reads.record(Fact::Types,types.root(owner).to_vec());
-   for slot in 0..2{reads.record(Fact::Native(slot),vec![0;32]);}
    let authored_root=if let Some(headers)=headers{headers.owners[owner].root}else{
     let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");for procedure in &authored[owner]{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}hash.finalize().into()
-   };reads.record(Fact::Authored,authored_root.to_vec());inputs.push((None,owner,reads.identity()?));
+   };let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:false,parent:Arc::from([]),fields:[0;32],native:[[0;32];2],types:types.root(owner),authored:authored_root})?;inputs.push((None,owner,key));
 
   }
   // The directory comes from these exact current query inputs, never from the
@@ -127,7 +123,7 @@ impl OwnerBindingQueries {
    let window:Vec<_>=input_iter.by_ref().take(1024).collect();if window.is_empty(){break;}
   let restore_started=std::time::Instant::now();let mut restored=HashMap::new();let mut restored_bytes=0usize;
   if let Some(store)=self.store.clone(){
-   let keys:Vec<_>=window.iter().filter(|(_,owner,key)|self.roots.get(*owner).is_none_or(|(old,_)|old!=key)).map(|(_,_,key)|Key::new(Self::namespace(),key)).collect();
+   let keys:Vec<_>=window.iter().filter(|(_,owner,key)|self.roots.get(*owner).is_none_or(|(old,_)|old!=key)).map(|(_,_,key)|Key::new(Self::namespace(),key.as_ref())).collect();
    default_plans::read_stage_batch(&store,&keys,1024*1024,8*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {let charge=bytes.len().saturating_mul(3);if restored_bytes.saturating_add(charge)<=16*1024*1024 {if let Ok(root)=rmp_serde::from_slice::<Root>(&bytes){restored_bytes+=charge;restored.insert(key.name.clone(),root);}}}});
   }
   restore_seconds+=restore_started.elapsed().as_secs_f64();
@@ -137,9 +133,9 @@ impl OwnerBindingQueries {
    if let Some(recency)=self.recency.get_mut(owner){*recency=self.clock;}else{self.recency.insert(owner.to_owned(),self.clock);}
    let unchanged=self.snapshot_ready&&self.roots.get(owner).is_some_and(|(old,_)|old==&key);
    let root=if let Some((old,root))=self.roots.get(owner).filter(|(old,_)|old==&key){let _=old;hits+=1;root.clone()}
-    else if let Some(root)=restored.remove(&key){hits+=1;next.insert(owner.to_owned(),(key.clone(),root.clone()));root}
+    else if let Some(root)=restored.remove(key.as_ref()){hits+=1;next.insert(owner.to_owned(),(key.clone(),root.clone()));root}
     else {misses+=1;let root=derive(dmb,class_id,owner,types.values(owner)?,authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers)?;
-     if let Ok(bytes)=rmp_serde::to_vec_named(&root){write_bytes+=bytes.len();writes.push(Change::Put(Key::new(Self::namespace(),&key),bytes));if write_bytes>=1024*1024 {if let Some(store)=&self.store{let _=store.commit(&[],&writes,None);}writes.clear();write_bytes=0;}}
+     if let Ok(bytes)=rmp_serde::to_vec_named(&root){write_bytes+=bytes.len();writes.push(Change::Put(Key::new(Self::namespace(),key.as_ref()),bytes));if write_bytes>=1024*1024 {if let Some(store)=&self.store{let _=store.commit(&[],&writes,None);}writes.clear();write_bytes=0;}}
      next.insert(owner.to_owned(),(key.clone(),root.clone()));root};
    let has_statics=!root.globals.is_empty();
    if !unchanged {
@@ -229,10 +225,10 @@ fn aggregate_charge(snapshot:&SharedLowerBindings,seen:&mut HashSet<usize>)->usi
  }
  bytes+snapshot.parent_types.iter().map(|(key,value)|key.capacity()+value.capacity()+96).sum::<usize>()
 }
-fn resident_charge(roots:&im::OrdMap<String,(String,Root)>,snapshot:&SharedLowerBindings)->usize {
+fn resident_charge(roots:&im::OrdMap<String,(Arc<str>,Root)>,snapshot:&SharedLowerBindings)->usize {
  let mut seen=HashSet::new();let mut bytes=aggregate_charge(snapshot,&mut seen);
  for (owner,(key,root)) in roots {
-  bytes+=owner.capacity()+key.capacity()+256+root.parent.as_ref().map_or(0,String::capacity);
+  bytes+=owner.capacity()+key.len()+256+root.parent.as_ref().map_or(0,String::capacity);
   for rows in [&root.types,&root.globals,&root.procs,&root.returns,&root.static_types] {if seen.insert(rows.allocation_id()){bytes+=map_charge(rows);}}
   for rows in [&root.fields,&root.known_procs] {if seen.insert(rows.allocation_id()){bytes+=set_charge(rows);}}
  }
@@ -242,7 +238,7 @@ fn resident_charge(roots:&im::OrdMap<String,(String,Root)>,snapshot:&SharedLower
 fn recency_charge(recency:&HashMap<String,u64>)->usize {
  recency.capacity()*(std::mem::size_of::<(String,u64)>()+16)+recency.keys().map(String::capacity).sum::<usize>()
 }
-fn resident_charge_excluding(roots:&im::OrdMap<String,(String,Root)>,snapshot:&SharedLowerBindings,other:Option<&SharedLowerBindings>)->usize {
+fn resident_charge_excluding(roots:&im::OrdMap<String,(Arc<str>,Root)>,snapshot:&SharedLowerBindings,other:Option<&SharedLowerBindings>)->usize {
  let mut census=AllocationCensus::default();
  if let Some(other)=other {
   for map in [&other.member_types,&other.member_globals,&other.member_procs,&other.member_proc_return_types] {for (_,rows) in map {census.observe(rows.allocation_id());}}
@@ -259,7 +255,7 @@ fn resident_charge_excluding(roots:&im::OrdMap<String,(String,Root)>,snapshot:&S
  }
  if !other.is_some_and(|other|snapshot.parent_types.ptr_eq(&other.parent_types)) {bytes+=snapshot.parent_types.iter().map(|(key,value)|key.capacity()+value.capacity()+96).sum::<usize>();}
  for (owner,(key,root)) in roots {
-  bytes+=owner.capacity()+key.capacity()+256+root.parent.as_ref().map_or(0,String::capacity);
+  bytes+=owner.capacity()+key.len()+256+root.parent.as_ref().map_or(0,String::capacity);
   for rows in [&root.types,&root.globals,&root.procs,&root.returns,&root.static_types] {bytes+=census.claim(rows.allocation_id(),map_charge(rows));}
   for rows in [&root.fields,&root.known_procs] {bytes+=census.claim(rows.allocation_id(),set_charge(rows));}
  }

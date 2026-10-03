@@ -3,6 +3,24 @@
 //! tracked presence/value/next reads. No catalog-wide dependency is observed.
 use super::*;
 use salsa::Setter as _;
+#[derive(Clone,PartialEq,Eq)]
+pub(super) struct SourceFacts {
+ pub physical:bool,pub parent:Arc<[u8]>,pub fields:[u8;32],
+ pub native:[[u8;32];2],pub types:[u8;32],pub authored:[u8;32],
+}
+#[salsa::input]
+struct SourceInput { owner:Owner, #[returns(ref)] facts:Arc<SourceFacts> }
+#[salsa::tracked(returns(clone))]
+fn source_root(db:&dyn BindingDb,input:SourceInput)->Result<Arc<str>,String>{
+ use receipts::{OwnerInputReads,OwnerInputFact as Fact};
+ let facts=input.facts(db);let mut reads=OwnerInputReads::default();
+ reads.record(Fact::Owner,input.owner(db).name(db).as_bytes().to_vec());
+ reads.record(Fact::Physical,vec![facts.physical as u8]);
+ reads.record(Fact::Parent,facts.parent.to_vec());
+ reads.record(Fact::Fields,facts.fields.to_vec());reads.record(Fact::Types,facts.types.to_vec());
+ for slot in 0..2{reads.record(Fact::Native(slot as u8),facts.native[slot].to_vec());}
+ reads.record(Fact::Authored,facts.authored.to_vec());reads.identity().map(Arc::from)
+}
 #[salsa::input]
 struct Owner {
  #[returns(ref)] name:String,
@@ -72,18 +90,36 @@ fn identity(db:&dyn BindingDb,owner:Owner)->Result<[u8;32],String>{
 #[derive(Clone,PartialEq,Eq)]
 struct SourceStamp {globals:[u8;32],fields:[u8;32],ancestor:[u8;32],alias:Option<String>}
 struct NameEntry {slot:Name,stamp:Option<[u8;32]>}
-struct OwnerEntry {slot:Owner,source:Option<SourceStamp>,names:BTreeMap<String,NameEntry>}
+struct OwnerEntry {slot:Owner,source:Option<SourceStamp>,input:Option<SourceInput>,names:BTreeMap<String,NameEntry>}
 #[derive(Default)]
 pub(super) struct Queries {db:Database,owners:BTreeMap<String,OwnerEntry>,bytes:usize,nodes:usize}
 impl Queries {
  const INPUT_LIMIT:usize=256*1024*1024;
+ pub(super) fn begin_sources(&mut self){if self.bytes>Self::INPUT_LIMIT*3/4{*self=Self::default();}}
  pub fn bytes(&self)->usize{self.bytes+self.db.results.live_bytes()}
  fn owner(&mut self,path:&str,headers:&BTreeMap<String,summary::SummaryHandle>)->Result<Owner,String>{
   if let Some(entry)=self.owners.get(path){return Ok(entry.slot);}
   let charge=path.len()+512;
   if self.owners.len()>=100256||self.bytes.saturating_add(charge)>Self::INPUT_LIMIT{return Err("named owner input arena bound".into());}
   let slot=Owner::new(&self.db,path.to_owned(),headers.contains_key(path),Vec::new(),Vec::new());
-  self.owners.insert(path.to_owned(),OwnerEntry{slot,source:None,names:BTreeMap::new()});self.bytes+=charge;Ok(slot)
+  self.owners.insert(path.to_owned(),OwnerEntry{slot,source:None,input:None,names:BTreeMap::new()});self.bytes+=charge;Ok(slot)
+ }
+ pub(super) fn source_identity(&mut self,path:&str,facts:SourceFacts)->Result<Arc<str>,String>{
+  let owner=self.owner(path,&BTreeMap::new())?;
+  let old=self.owners.get(path).and_then(|entry|entry.input);
+  let input=if let Some(input)=old{
+   if input.facts(&self.db).as_ref()!=&facts{
+    let charge=facts.parent.len()+std::mem::size_of::<SourceFacts>()+256;
+    if self.bytes.saturating_add(charge)>Self::INPUT_LIMIT{return Err("owner source input arena bound".into());}
+    self.bytes+=charge;input.set_facts(&mut self.db).to(Arc::new(facts));
+   }input
+  }else{
+   let charge=facts.parent.len()+std::mem::size_of::<SourceFacts>()+512;
+   if self.bytes.saturating_add(charge)>Self::INPUT_LIMIT{return Err("owner source input arena bound".into());}
+   self.bytes+=charge;let input=SourceInput::new(&self.db,owner,Arc::new(facts));
+   self.owners.get_mut(path).ok_or("missing owner source address")?.input=Some(input);input
+  };
+  source_root(&self.db,input)
  }
  fn name(&mut self,path:&str,name:&str,headers:&BTreeMap<String,summary::SummaryHandle>)->Result<Name,String>{
   let owner=self.owner(path,headers)?;

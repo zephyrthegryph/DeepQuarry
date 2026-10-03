@@ -31,6 +31,8 @@ fn apply(state:&mut State,row:&Contribution,add:bool)->Result<BTreeSet<String>,S
 
 fn load_contribution(records:&PackedRecords,proof:&[u8;32])->Result<Option<Contribution>,String>{let rows=records.read_many(&[format!("contribution:{}",snapshot::key_string(proof))],1024*1024,1024*1024,None).map_err(|e|e.to_string())?;rows.into_iter().next().flatten().map(|bytes|rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())).transpose()}
 impl Oracle{
+ pub(super) fn begin_sources(&mut self){self.queries.begin_sources();}
+ pub(super) fn source_identity(&mut self,owner:&str,facts:tracked::SourceFacts)->Result<Arc<str>,String>{self.queries.source_identity(owner,facts)}
  pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes+self.result_bytes+self.queries.bytes()}
  pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&im::OrdMap<String,DirectoryEntry>,shared:&SharedLowerBindings)->Result<im::OrdMap<String,Option<String>>,String>{
   let started=std::time::Instant::now();let records=records(store.clone())?;
