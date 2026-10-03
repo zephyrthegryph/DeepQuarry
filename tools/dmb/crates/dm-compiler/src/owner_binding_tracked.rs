@@ -31,7 +31,7 @@ fn lookup(db:&dyn BindingDb,owner:Owner,name:&str)->(bool,Vec<String>) {
   if !node.present(db){break;}
   reads.push(node.name(db).clone());
   if node.globals(db).contains_key(name){return (true,reads);}
-  current=node.parent(db);
+  current=*node.parent(db);
  }
  (false,reads)
 }
@@ -44,7 +44,7 @@ fn contribution(db:&dyn BindingDb,owner:Owner,named:bool)->Option<Arc<LeasedCont
  let mut row=oracle::Contribution {globals:owner.globals(db).iter().map(|(a,b)|(a.clone(),b.clone())).collect(),blocked:Vec::new(),reads:Vec::new()};
  let start=owner.alias(db).unwrap_or(owner);
  for name in owner.fields(db) {
-  let(found,visited)=if named {named_global(db,start,name.clone())}else{lookup(db,start,name)};
+  let(found,visited)=if named {named_global(db,start,name.clone()).clone()}else{lookup(db,start,name)};
   reads.extend(visited);if !found{row.blocked.push(name.clone());}
  }
  row.reads=reads.into_iter().collect();
@@ -55,7 +55,7 @@ fn contribution(db:&dyn BindingDb,owner:Owner,named:bool)->Option<Arc<LeasedCont
 #[salsa::tracked]
 fn identity(db:&dyn BindingDb,owner:Owner,named:bool)->Option<[u8;32]> {
  // Read paths are part of the durable ownership receipt. No broad ancestor hash.
- crate::content_hash::compact(b"owner-global-tracked-result-v1",&contribution(db,owner,named)?.row)
+ crate::content_hash::compact(b"owner-global-tracked-result-v1",&contribution(db,owner,named).as_ref()?.row)
 }
 #[derive(Default)]
 pub(super) struct Queries {db:Database,owners:BTreeMap<String,Owner>,bytes:usize,named:bool}
@@ -74,15 +74,15 @@ impl Queries {
   for name in &names{if !self.owners.contains_key(name){let slot=Owner::new(&self.db,name.clone(),false,CompactMap::default(),CompactSet::default(),None,None);self.owners.insert(name.clone(),slot);self.bytes+=name.len()+256;}}
   for(name,slot)in &self.owners {
    let header=headers.get(name);
-   let present=header.is_some();if slot.present(&self.db)!=present{slot.set_present(&mut self.db).to(present);}
+   let present=header.is_some();if *slot.present(&self.db)!=present{slot.set_present(&mut self.db).to(present);}
    let globals=header.map(|r|r.globals.clone()).unwrap_or_default();
    if slot.globals(&self.db)!=&globals{self.bytes+=globals.iter().map(|(a,b)|a.len()+b.len()+96).sum::<usize>();slot.set_globals(&mut self.db).to(globals);}
    let fields=header.map(|r|r.fields.clone()).unwrap_or_default();
    if slot.fields(&self.db)!=&fields{self.bytes+=fields.iter().map(|a|a.len()+64).sum::<usize>();slot.set_fields(&mut self.db).to(fields);}
    let parent=header.and_then(|r|r.parent.as_ref()).and_then(|p|self.owners.get(p)).copied();
-   if slot.parent(&self.db)!=parent{slot.set_parent(&mut self.db).to(parent);self.bytes+=64;}
+   if *slot.parent(&self.db)!=parent{slot.set_parent(&mut self.db).to(parent);self.bytes+=64;}
    let alias=shared.modified_instances.get(name).and_then(|p|self.owners.get(p)).copied();
-   if slot.alias(&self.db)!=alias{slot.set_alias(&mut self.db).to(alias);self.bytes+=64;}
+   if *slot.alias(&self.db)!=alias{slot.set_alias(&mut self.db).to(alias);self.bytes+=64;}
   }
   // Conservative full live result charge; CompactMap/Set backing is accounted
   // here independently of Summary leases and cannot outlive this arena uncharged.
@@ -90,5 +90,5 @@ impl Queries {
   self.bytes=self.bytes.max(payload.saturating_mul(2).saturating_add(named_bytes));Ok(())
  }
  pub fn identity(&self,owner:&str)->Result<[u8;32],String>{let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;identity(&self.db,slot,self.named).ok_or_else(||"owner contribution identity encoding failed".into())}
- pub fn row(&self,owner:&str)->Result<oracle::Contribution,String>{let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;contribution(&self.db,slot,self.named).map(|r|r.row.clone()).ok_or_else(||"owner contribution result residency bound".into())}
+ pub fn row(&self,owner:&str)->Result<oracle::Contribution,String>{let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;contribution(&self.db,slot,self.named).as_ref().map(|r|r.row.clone()).ok_or_else(||"owner contribution result residency bound".into())}
 }
