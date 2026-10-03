@@ -5714,13 +5714,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         pending.header_span().start,body_base,debug.iter().map(|mark|mark.relative),
                                         simple.statement_origins.iter().filter(|mark|source_debug.is_some()
                                             && source_debug.and_then(|source|body_base.checked_add(mark.start).and_then(|offset|source.resolve(offset))).is_none())
-                                            .map(|mark|mark.start))],scalar_reads:Vec::new(),
+                                            .map(|mark|mark.start))].into(),scalar_reads:Vec::new().into(),
                                     unresolved_debug:if source_debug.is_some() {simple.statement_origins.iter()
                                         .filter(|mark|source_debug.and_then(|source|source.resolve(body_base+mark.start)).is_none())
-                                        .map(|mark|mark.start).collect()} else {Vec::new()},
+                                        .map(|mark|mark.start).collect()} else {Vec::new().into()},
                                     string_ids:{let mut ids:Vec<_>=recipes.iter().filter_map(|recipe|match recipe {
                                         procedure_fragments::StringRecipe::Bytes{old_id,..}=>Some(*old_id),procedure_fragments::StringRecipe::Debug{..}=>None,
-                                    }).collect();ids.sort_unstable();ids},
+                                    }).collect();ids.sort_unstable();ids.into()},
                                     symbol_ids:relocations.iter().map(|relocation| {
                                         let at=relocation.offset as usize;
                                         match relocation.packed_tag { None=>linked_words[at],Some(_)=>((linked_words[at]>>8)<<16)|linked_words[at+1] }
