@@ -178,7 +178,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                     lowering_cache_hit: false,
                     body_base: None,
                     source_error: None,
-                    internal_panic: None,
+                    prepared: None,internal_panic: None,
                 });
                 prepared.push((
                     ordinal,
@@ -266,7 +266,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                     lowering_cache_hit,
                     body_base: None,
                     source_error: None,
-                    internal_panic: None,
+                    prepared: None,internal_panic: None,
                 });
             }
             lowering_time += lowering_started.elapsed();

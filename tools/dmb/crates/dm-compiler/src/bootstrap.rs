@@ -5138,12 +5138,17 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     if let Some(envelope) = &envelope {
                         body_base = pending.span().start + envelope.body_base_relative;
                         cached_results.push(procedure_pipeline::LoweringResult {
-                            ordinal, bindings, compiled: Ok(envelope.metadata.clone()), memo: None, lowering_cache_hit: false, body_base:None,source_error:None,internal_panic: None,
+                            ordinal, bindings, compiled: Ok(envelope.metadata.clone()), memo: None, lowering_cache_hit: false, body_base:None,source_error:None,prepared: None,internal_panic: None,
                         });
                     } else {
                         body_base = pending.span().start;
-                        pool.submit_source(ordinal,Arc::from(source_range(pending.span())?.as_ref()),
-                            pending.span().start,metadata.clone(),Arc::clone(&worker_modified),bindings);
+                        if lowering_audit.is_some(){
+                            pool.submit_source(ordinal,Arc::from(source_range(pending.span())?.as_ref()),
+                                pending.span().start,metadata.clone(),Arc::clone(&worker_modified),bindings);
+                        }else{
+                            pool.submit_prepared_source(ordinal,Arc::from(source_range(pending.span())?.as_ref()),
+                                pending.span().start,metadata.clone(),Arc::clone(&worker_modified),bindings);
+                        }
                         submitted += 1;
                     }
                     prepared.push((ordinal, pending, path, params, metadata, static_ids, body_base, key, descriptor, envelope));
@@ -5180,6 +5185,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let envelope = if let Some(envelope) = cached_envelope { envelope } else {
                         if result.lowering_cache_hit { session.emission_stats.authored_cache_reused += 1; }
                         else { session.emission_stats.authored_lowered += 1; }
+                        if let Some(prepared)=result.prepared {
+                            let envelope=Arc::clone(&prepared.envelope);
+                            if reusable {if let Some(memo)=&result.memo {
+                                session.graph.install_worker_prepared(key.clone(),descriptor.clone(),prepared,memo.dependencies.clone().into());
+                            }}
+                            envelope
+                        }else{
                         let mut envelope = dm_codegen_byond::prepared_cache::PreparedProcedureEnvelope::prepare(&simple)
                             .map_err(|error| format!("{path}: prepare code section: {error}"))?;
                         envelope.body_base_relative = body_base.saturating_sub(pending.span().start);
@@ -5191,6 +5203,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             }
                         }
                         envelope
+                        }
                     };
                     if prepared_reused { session.emission_stats.authored_prepared_reused += 1; }
                     parent_section_seconds += section_started.elapsed().as_secs_f64();

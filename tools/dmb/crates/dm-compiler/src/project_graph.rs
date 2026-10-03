@@ -37,6 +37,26 @@ fn encode_graph_payload(raw:Vec<u8>)->Option<Vec<u8>> {
     let mut bytes=Vec::with_capacity(compressed.len()+44);bytes.extend_from_slice(GRAPH_PAYLOAD_MAGIC);
     bytes.extend_from_slice(&(raw.len() as u32).to_le_bytes());bytes.extend_from_slice(&Sha256::digest(&raw));bytes.extend_from_slice(&compressed);Some(bytes)
 }
+/// Worker-produced immutable prepared payload. Private encoded fields tie the
+/// identity to the envelope producer; the coordinator still records and checks
+/// every ordinary typed semantic dependency before candidate installation.
+pub(crate) struct WorkerPrepared {
+    pub(crate) envelope:Arc<PreparedProcedureEnvelope>,
+    encoded:Option<(Vec<u8>,String,usize)>,
+}
+impl WorkerPrepared {
+    pub(crate) fn encoded_bytes(&self)->usize{self.encoded.as_ref().map_or(0,|(bytes,_,_)|bytes.len())}
+    pub(crate) fn new(envelope:Arc<PreparedProcedureEnvelope>)->Self{
+        // Four authored jobs share an 8 MiB completed-payload allowance.
+        const WORKER_PAYLOAD_BYTES:usize=2*1024*1024;
+        let encoded=envelope.encode().ok().filter(|raw|raw.len()<=WORKER_PAYLOAD_BYTES).and_then(|raw|{
+            let raw_bytes=raw.len();let payload=encode_graph_payload(raw)?;
+            if payload.len()>WORKER_PAYLOAD_BYTES{return None;}
+            let identity=format!("{:x}",Sha256::digest(&payload));Some((payload,identity,raw_bytes))
+        });
+        Self{envelope,encoded}
+    }
+}
 fn decode_graph_payload(bytes:&[u8])->io::Result<std::borrow::Cow<'_,[u8]>> {
     if !bytes.starts_with(GRAPH_PAYLOAD_MAGIC){return Ok(std::borrow::Cow::Borrowed(bytes));}
     let length=bytes.get(8..12).and_then(|bytes|bytes.try_into().ok()).map(u32::from_le_bytes).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"truncated graph payload"))? as usize;
@@ -1073,6 +1093,12 @@ impl ProjectProcedureGraph {
         dependencies: Arc<[BindingWitness]>,
         disk: Option<ProcedureMemoRef>,
     ) -> bool {
+        self.install_prepared_inner(key,descriptor,envelope,dependencies,disk,None)
+    }
+    pub(crate) fn install_worker_prepared(&mut self,key:ProcKey,descriptor:ProcDescriptor,prepared:WorkerPrepared,dependencies:Arc<[BindingWitness]>)->bool{
+        self.install_prepared_inner(key,descriptor,prepared.envelope,dependencies,None,prepared.encoded)
+    }
+    fn install_prepared_inner(&mut self,key:ProcKey,descriptor:ProcDescriptor,envelope:Arc<PreparedProcedureEnvelope>,dependencies:Arc<[BindingWitness]>,disk:Option<ProcedureMemoRef>,encoded:Option<(Vec<u8>,String,usize)>)->bool{
         if !envelope.metadata.code.items.is_empty() {
             return false;
         }
@@ -1084,7 +1110,7 @@ impl ProjectProcedureGraph {
             return false;
         }
         let persisted = std::time::Instant::now();
-        let persisted_reference = self.persist_prepared(&key, &descriptor, &envelope, &dependencies);
+        let persisted_reference = self.persist_prepared(&key, &descriptor, &envelope, &dependencies,encoded);
         let envelope = if let Some(reference)=&persisted_reference {
             crate::shared_artifacts::intern("prepared-procedure",&reference.key,envelope)
         } else {envelope};
@@ -1304,16 +1330,17 @@ impl ProjectProcedureGraph {
         descriptor: &ProcDescriptor,
         envelope: &PreparedProcedureEnvelope,
         dependencies: &[BindingWitness],
+        encoded:Option<(Vec<u8>,String,usize)>,
     ) -> Option<ProcedureMemoRef> {
         self.persistence.as_ref()?;
-        let raw=envelope.encode().ok()?;
-        let raw_bytes=raw.len();
-        let payload=encode_graph_payload(raw)?;
+        let (payload,name,raw_bytes)=if let Some(encoded)=encoded{encoded}else{
+            let raw=envelope.encode().ok()?;let raw_bytes=raw.len();let payload=encode_graph_payload(raw)?;
+            let name=format!("{:x}",Sha256::digest(&payload));(payload,name,raw_bytes)
+        };
         self.stats.prepared_payload_raw_bytes+=raw_bytes;self.stats.prepared_payload_stored_bytes+=payload.len();
         if payload.len() > MAX_PAYLOAD {
             return None;
         }
-        let name = format!("{:x}", Sha256::digest(&payload));
         let mut records = Vec::new();
         let mut witnesses = Vec::with_capacity(dependencies.len());
         let mut packed_witnesses = Vec::with_capacity(dependencies.len());

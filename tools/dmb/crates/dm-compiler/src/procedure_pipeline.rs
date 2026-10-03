@@ -30,6 +30,7 @@ enum LoweringInput {
         base: usize,
         metadata: super::ProcMetadata,
         modified: std::sync::Arc<super::ModifiedTypes>,
+        prepare:bool,
     },
 }
 
@@ -106,6 +107,7 @@ pub(crate) struct LoweringResult {
     pub lowering_cache_hit: bool,
     pub body_base: Option<usize>,
     pub source_error: Option<String>,
+    pub(crate) prepared:Option<crate::project_graph::WorkerPrepared>,
     pub(crate) internal_panic: Option<Box<dyn std::any::Any + Send>>,
 }
 
@@ -166,7 +168,30 @@ impl LoweringPool<'_> {
         modified: std::sync::Arc<super::ModifiedTypes>,
         bindings: LowerBindings,
     ) {
-        let bytes = raw.len().saturating_mul(6).saturating_add(4096);
+        self.submit_source_mode(ordinal,raw,base,metadata,modified,bindings,false);
+    }
+    pub(super) fn submit_prepared_source(
+        &mut self,
+        ordinal: usize,
+        raw: std::sync::Arc<str>,
+        base: usize,
+        metadata: super::ProcMetadata,
+        modified: std::sync::Arc<super::ModifiedTypes>,
+        bindings: LowerBindings,
+    ) {
+        self.submit_source_mode(ordinal,raw,base,metadata,modified,bindings,true);
+    }
+    fn submit_source_mode(
+        &mut self,
+        ordinal: usize,
+        raw: std::sync::Arc<str>,
+        base: usize,
+        metadata: super::ProcMetadata,
+        modified: std::sync::Arc<super::ModifiedTypes>,
+        bindings: LowerBindings,
+        prepare:bool,
+    ) {
+        let bytes = raw.len().saturating_mul(6).saturating_add(4096).saturating_add(if prepare{2*1024*1024}else{0});
         let timer = StageTimer::start(self.profiling);
         self.inner
             .submit(
@@ -179,6 +204,7 @@ impl LoweringPool<'_> {
                         base,
                         metadata,
                         modified,
+                        prepare,
                     },
                     bindings,
                     phase: LoweringPhase::Procedure,
@@ -212,6 +238,9 @@ struct LoweringWorker {
     phases: [CacheStats; 3],
     phase_cpu: [Duration; 3],
     phase_samples: [usize; 3],
+    prepared_jobs:usize,
+    prepared_bytes:usize,
+    prepared_elapsed:Duration,
 }
 
 pub(crate) fn with_lowering_pool<R>(
@@ -246,6 +275,7 @@ pub(crate) fn with_lowering_cache<R>(
             phases: [CacheStats::default(); 3],
             phase_cpu: [Duration::ZERO; 3],
             phase_samples: [0; 3],
+            prepared_jobs:0,prepared_bytes:0,prepared_elapsed:Duration::ZERO,
         },
         |worker, job: LoweringJob| {
             let _semantic_model = super::semantic_declarations::activate_optional(semantic_model.clone());
@@ -262,6 +292,7 @@ pub(crate) fn with_lowering_cache<R>(
                     rebase(&mut item.children, base);
                 }
             }
+            let prepared_anchor=match &job.body {LoweringInput::Source{base,prepare:true,..}=>Some(*base),_=>None};
             let parsed: Result<(Vec<Item>, Option<usize>), String> = match job.body {
                 LoweringInput::Parsed(body) => Ok((body, None)),
                 LoweringInput::Source {
@@ -269,6 +300,7 @@ pub(crate) fn with_lowering_cache<R>(
                     base,
                     metadata,
                     modified,
+                    ..
                 } => worker
                     .parser
                     .get_or_insert_with(|| {
@@ -303,16 +335,31 @@ pub(crate) fn with_lowering_cache<R>(
                         lowering_cache_hit: false,
                         body_base: None,
                         source_error: Some(error),
-                        internal_panic: None,
+                        prepared: None,internal_panic: None,
                     }
                 }
             };
             let outcome = worker.cache.compile_memo(&body, &job.bindings);
             let lowering_cache_hit = worker.cache.hits_count() > hits_before;
+            let mut prepared=None;
             let (compiled, memo) = match outcome {
                 Ok(memo) => {
                     let memo = std::sync::Arc::new(memo);
-                    (Ok(memo.procedure.clone()), Some(memo))
+                    let compiled=if let Some(anchor)=prepared_anchor{
+                        let prepare_started=std::time::Instant::now();
+                        let compiled=match dm_codegen_byond::prepared_cache::PreparedProcedureEnvelope::prepare_owned(memo.procedure.clone()){
+                            Ok(mut envelope)=>{
+                                envelope.body_base_relative=body_base.unwrap_or(anchor).saturating_sub(anchor);
+                                let envelope=std::sync::Arc::new(envelope);
+                                let metadata=envelope.metadata.clone();
+                                let token=crate::project_graph::WorkerPrepared::new(envelope);
+                                worker.prepared_jobs+=1;worker.prepared_bytes+=token.encoded_bytes();prepared=Some(token);metadata
+                            }
+                            Err(_)=>memo.procedure.clone(),
+                        };
+                        worker.prepared_elapsed+=prepare_started.elapsed();compiled
+                    }else{memo.procedure.clone()};
+                    (Ok(compiled), Some(memo))
                 }
                 Err(errors) => (Err(errors), None),
             };
@@ -332,7 +379,7 @@ pub(crate) fn with_lowering_cache<R>(
                 lowering_cache_hit,
                 body_base,
                 source_error: None,
-                internal_panic: None,
+                prepared,internal_panic: None,
             }
         },
         |mut worker, ordinal| {
@@ -343,6 +390,7 @@ pub(crate) fn with_lowering_cache<R>(
                 }
             }
             if profiling {
+                eprintln!("DM_BUILD_TRACE worker {ordinal} prepared payload: jobs={} encoded_bytes={} seconds={:.3}",worker.prepared_jobs,worker.prepared_bytes,worker.prepared_elapsed.as_secs_f64());
                 let parser = worker
                     .parser
                     .as_ref()

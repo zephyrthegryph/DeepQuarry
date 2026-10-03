@@ -58,15 +58,15 @@ impl PreparedProcedureEnvelope {
                 .sum::<usize>()
     }
     pub fn prepare(source: &SimpleProc) -> Result<Self, LinkError> {
-        let section = Arc::new(PreparedProc::prepare(&source.code)?);
-        let mut metadata = source.clone();
-        metadata.code = SymbolicProc::default();
-        Ok(Self {
-            metadata,
-            section,
-            body_base_relative: 0,
-            reference_origins: crate::debug::reference_origins(source),
-        })
+        Self::prepare_owned(source.clone())
+    }
+    /// Workers can transfer their owned symbolic result without cloning its
+    /// instruction tree again before replacing it with the prepared section.
+    pub fn prepare_owned(mut source:SimpleProc)->Result<Self,LinkError>{
+        let reference_origins=crate::debug::reference_origins(&source);
+        let section=Arc::new(PreparedProc::prepare(&source.code)?);
+        source.code=SymbolicProc::default();
+        Ok(Self{metadata:source,section,body_base_relative:0,reference_origins})
     }
     pub fn encode(&self) -> Result<Vec<u8>, LinkError> {
         if !self.metadata.code.items.is_empty() {
