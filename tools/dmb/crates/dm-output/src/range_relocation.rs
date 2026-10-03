@@ -69,20 +69,28 @@ impl RangeRelocationRecipe {
  /// The resolver must also authorize every external semantic/debug dependency.
  pub fn project<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,mut resolve:F)->io::Result<ProjectedPhysicalRange>
  where F:FnMut(&RangeOperand)->io::Result<u32> {
-  self.project_impl(source,builder,strings,resolve,false).map(|(range,_)|range)
+  self.project_impl(source,builder,strings,resolve,false,None).map(|(range,_)|range)
  }
  /// Resolve and prepare once; the caller consumes the opaque token immediately
  /// after its remaining current semantic/string/class gates succeed.
  pub fn project_prepared<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,resolve:F)->io::Result<(ProjectedPhysicalRange,crate::wire_image::PreparedRangeAppend)>
  where F:FnMut(&RangeOperand)->io::Result<u32>{
-  let(range,prepared)=self.project_impl(source,builder,strings,resolve,true)?;Ok((range,prepared.ok_or_else(||invalid("projected append preparation missing"))?))
+  let(range,prepared)=self.project_impl(source,builder,strings,resolve,true,None)?;Ok((range,prepared.ok_or_else(||invalid("projected append preparation missing"))?))
  }
- fn project_impl<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,mut resolve:F,prepare_once:bool)->io::Result<(ProjectedPhysicalRange,Option<crate::wire_image::PreparedRangeAppend>)>
+ /// Project an allocation-only leaf at a licensed virtual cursor. Physical
+ /// authority is checked once by the joined range's normal append preparation.
+ pub fn project_at<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,entry:PhysicalRangeCursor,strings:Vec<DmString>,resolve:F)->io::Result<ProjectedPhysicalRange>
+ where F:FnMut(&RangeOperand)->io::Result<u32>{
+  if !source.is_allocation_only()||!self.owner_prefixes.is_empty(){return Err(invalid("virtual projection requires allocation-only effects"));}
+  self.project_impl(source,builder,strings,resolve,false,Some(entry)).map(|(range,_)|range)
+ }
+ fn project_impl<F>(&self,source:&PhysicalRange,builder:&mut WireImageBuilder,strings:Vec<DmString>,mut resolve:F,prepare_once:bool,virtual_cursor:Option<PhysicalRangeCursor>)->io::Result<(ProjectedPhysicalRange,Option<crate::wire_image::PreparedRangeAppend>)>
  where F:FnMut(&RangeOperand)->io::Result<u32>{
   let projection_started=std::time::Instant::now();let identity_started=std::time::Instant::now();
   if self.version!=1||self.sites.len()>MAX_SITES||source.relocation_identity()?!=self.payload_digest{return Err(invalid("range recipe source witness mismatch"));}
   let identity_seconds=identity_started.elapsed().as_secs_f64();let sites_started=std::time::Instant::now();
-  let cursor=builder.range_cursor();
+  let cursor=virtual_cursor.unwrap_or_else(||builder.range_cursor());
+  if cursor.classes!=builder.range_cursor().classes||cursor.mutations!=builder.range_cursor().mutations{return Err(invalid("virtual projection class/mutation frontier changed"));}
   // Crossing the reserved physical slots changes inventory shape. Derive that
   // affected object instead of silently shifting dense rows or inventing holes.
   for (a,b,c) in [(source.start.procs,source.end.procs,cursor.procs),(source.start.lists,source.end.lists,cursor.lists)] {if ((a<=0xffff&&b>0xffff)||(c<=0xffff&&rebase_end(a,b,c)?>0xffff))&&a!=c{return Err(invalid("range projection crosses reserved slot policy"));}}
@@ -163,7 +171,7 @@ impl RangeRelocationRecipe {
   projected.start=cursor;projected.end=PhysicalRangeCursor {mutations:rebase_end(source.start.mutations,source.end.mutations,cursor.mutations)?,header_flags:cursor.header_flags|source.end.header_flags&0x4000_0000,classes:cursor.classes,
    procs:rebase_end(source.start.procs,source.end.procs,cursor.procs)?,variables:rebase_end(source.start.variables,source.end.variables,cursor.variables)?,lists:rebase_end(source.start.lists,source.end.lists,cursor.lists)?,strings:cursor.strings.checked_add(strings.len()).ok_or_else(||invalid("string range overflow"))?,references:rebase_end(source.start.references,source.end.references,cursor.references)?,instances:rebase_end(source.start.instances,source.end.instances,cursor.instances)?};
   projected.strings=strings;projected.publication=Some(CodePublicationBarrier::from_store(store.clone()));
-  let rows_seconds=rows_started.elapsed().as_secs_f64();let preflight_started=std::time::Instant::now();let prepared=if prepare_once{Some(builder.prepare_range_append(&projected)?)}else{builder.preflight_range(&projected)?;None};
+  let rows_seconds=rows_started.elapsed().as_secs_f64();let preflight_started=std::time::Instant::now();let prepared=if prepare_once{Some(builder.prepare_range_append(&projected)?)}else if virtual_cursor.is_some(){None}else{builder.preflight_range(&projected)?;None};
   if std::env::var_os("DM_BUILD_TRACE").is_some(){let io_after=store.io_stats();eprintln!("DM_BUILD_TRACE range sparse projection: sites={} objects={} code_windows={} identity_seconds={:.3} sites_seconds={:.3} prefix_seconds={:.3} code_seconds={:.3} durable_read_seconds={:.3} durable_windows={} rows_seconds={:.3} preflight_seconds={:.3} total_seconds={:.3}",self.sites.len(),objects,code_windows,identity_seconds,sites_seconds,prefix_seconds,code_seconds,io_after.read_seconds-io_before.read_seconds,io_after.windows-io_before.windows,rows_seconds,preflight_started.elapsed().as_secs_f64(),projection_started.elapsed().as_secs_f64());}
   Ok((ProjectedPhysicalRange{range:projected},prepared))
  }

@@ -706,6 +706,8 @@ pub struct PreparedRangeAppend {
  targets:Vec<(OwnerTarget,u32,u32)>,prefixes:Vec<(u32,usize,Option<[u8;32]>)>,replacements:Vec<(u32,Vec<u32>)>,footer_appends:Vec<(u32,Vec<u32>)>,store:Arc<CodeObjectStore>,
 }
 impl PreparedRangeAppend {
+ pub fn range(&self)->&PhysicalRange{&self.range}
+ pub(crate) fn shared_range(&self)->Arc<PhysicalRange>{self.range.clone()}
  pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
   ledger.add_owned(std::mem::size_of::<Self>()+self.targets.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.prefixes.capacity()*std::mem::size_of::<(u32,usize,Option<[u8;32]>)>()+self.replacements.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.footer_appends.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.replacements.iter().chain(&self.footer_appends).map(|(_,words)|words.capacity()*4).sum::<usize>());
   ledger.add_shared(Arc::as_ptr(&self.range),self.range.own_resident_bytes()+32);
@@ -777,6 +779,23 @@ impl PreparedPhysicalRange {
 
 }
 impl PhysicalRange {
+ pub fn is_allocation_only(&self)->bool{self.attachments.is_empty()&&self.patches.is_empty()&&self.start.mutations==self.end.mutations}
+ /// Join ordered current allocation effects, preserving all table/ID order.
+ /// Current compiler query roots authorize leaves; this checks physical shape.
+ pub fn compose_allocation_only(parts:Vec<Self>)->io::Result<Self>{
+  if parts.is_empty()||parts.len()>64{return Err(invalid("allocation composition child bound"));}
+  let total=parts.iter().try_fold(0usize,|sum,range|sum.checked_add(range.own_resident_bytes())).ok_or_else(||invalid("allocation composition accounting overflow"))?;
+  if total>BUDGET{return Err(invalid("allocation composition exceeds bound"));}
+  let mut parts=parts.into_iter();let mut joined=parts.next().ok_or_else(||invalid("allocation composition empty"))?;
+  if !joined.is_allocation_only(){return Err(invalid("allocation composition owner effects unsupported"));}
+  let barrier=joined.publication.as_ref().ok_or_else(||invalid("allocation composition publication authority missing"))?.identity();
+  for next in parts{
+   if !next.is_allocation_only()||joined.end!=next.start||next.publication.as_ref().map(CodePublicationBarrier::identity)!=Some(barrier){return Err(invalid("allocation composition frontier/store mismatch"));}
+   joined.procs.extend(next.procs);joined.variables.extend(next.variables);joined.lists.extend(next.lists);joined.strings.extend(next.strings);joined.references.extend(next.references);joined.instances.extend(next.instances);joined.end=next.end;
+  }
+  if joined.own_resident_bytes()>BUDGET{return Err(invalid("allocation composition capacity bound"));}
+  Ok(joined)
+ }
  pub fn own_resident_bytes(&self)->usize{
   let pages=|rows:&Vec<crate::typed_table::PageSliceRef>|rows.capacity()*std::mem::size_of::<crate::typed_table::PageSliceRef>()+rows.iter().map(|row|row.page.digest.capacity()).sum::<usize>();
   std::mem::size_of::<Self>()+pages(&self.procs)+pages(&self.variables)+self.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.lists.iter().map(|list|match list{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().map(|event|event.tagged_value.as_ref().map_or(0,|words|words.capacity()*4)+event.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())).sum::<usize>()+self.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()+self.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.strings.iter().map(|row|row.data.capacity()).sum::<usize>()+self.references.capacity()*4+self.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
@@ -1098,6 +1117,14 @@ impl WireImageBuilder {
         self.mutation_count=range.end.mutations;self.attachments.clear();
         crate::assembly::AssemblyImage::promote_object_ids(self);
         Ok(())
+    }
+    /// Charge the actual backing arenas already retained by this live image.
+    /// Consumers use the same ledger before charging optional shared effects,
+    /// so their incremental allocation budget never exempts a different store.
+    pub fn charge_backing_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
+        if let Some(store)=&self.lists.store{store.charge_retained(ledger);}
+        if let Some(store)=self.procs.backing_store(){ledger.add_shared(Arc::as_ptr(&store),store.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes()+std::mem::size_of::<crate::typed_pages::TypedPages<Proc>>()+32);}
+        if let Some(store)=self.variables.backing_store(){ledger.add_shared(Arc::as_ptr(&store),store.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes()+std::mem::size_of::<crate::typed_pages::TypedPages<Variable>>()+32);}
     }
     pub fn encode_prefix_to_sink(&self,sink:Box<dyn FnMut(&[u8])->io::Result<()>>)->io::Result<()> {
         self.metadata.encode_physical_to_sink(&self.lists,self,&mut DmbWireCache::default(),sink).map(|_|())

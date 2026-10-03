@@ -3913,7 +3913,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut default_plan_time=std::time::Duration::ZERO;
     let mut default_wire_time=std::time::Duration::ZERO;
     let mut operation_prefetch_time=std::time::Duration::ZERO;
-    let mut logical_groups=0usize;let mut logical_group_owners=0usize;let mut logical_group_reused=0usize;
+    let mut logical_groups=0usize;let mut logical_group_owners=0usize;let mut logical_group_reused=0usize;let composed_before=declaration_objects::composition_stats();
     for window in type_items.chunks(1024) {
     let started=std::time::Instant::now();
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers);
@@ -3934,8 +3934,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let group=&window[group_start..group_start+group_len];let plans=&owner_plans[group_start..group_start+group_len];
     let prepared_group=prepared_count>0;
     if prepared_group{logical_groups+=1;logical_group_owners+=group.len();}
+    let composed=if prepared_group{declaration_objects::replay_independent_group(group,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)?}else{0};
+    logical_group_reused+=composed;
     for (item,owner_plan) in group.iter().zip(plans) {
-        if prepared_group {
+        if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths[item.header.trim()]) {
             let class=class_paths[item.header.trim()];
             let _scope=declaration_objects::activate(item);
             if let Some(input)=declaration_objects::begin_header(item,class,&dmb,&type_metadata)? {
@@ -3975,6 +3977,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     declaration_objects::flush_output_window(&mut dmb)?;
     default_wire_time+=wire_started.elapsed();
     }
+    {let(now_attempts,now_hits,now_owners)=declaration_objects::composition_stats();trace(&format!("declaration allocation compositions: attempts={} hits={} owners={} max_owners=64",now_attempts.saturating_sub(composed_before.0),now_hits.saturating_sub(composed_before.1),now_owners.saturating_sub(composed_before.2)));}
     trace(&format!("declaration logical groups: groups={logical_groups} owners={logical_group_owners} replayed={logical_group_reused} max_owners=64"));
     // Directory reservations follow their live allocations. Observe the shared
     // stage workspace through the generic ledger before dropping its only roots.

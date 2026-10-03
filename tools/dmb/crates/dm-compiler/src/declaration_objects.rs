@@ -379,16 +379,20 @@ pub(super) fn begin_output(input:&HeaderInput,image:&impl dm_output::assembly::A
  let initial_id=input.row.lists_and_procs[3];let initial_values=if initial_id==0xffff {Some((initial_id,0,crate::content_hash::named(b"owner-initial-prefix-v1",&[] as &[u32])?))}else{let words=image.list_words(initial_id).ok()?;if words.len()>65536{return None;}let digest=crate::content_hash::named(b"owner-initial-prefix-v1",words.as_slice())?;let length=words.len();proof_bytes(3,length.saturating_mul(4));drop(words);let path=std::str::from_utf8(image.string(input.row.path_string_id())?).ok()?;if prefix_lists.iter().any(|(id,_)|*id==initial_id){return None;}prefix_lists.push((initial_id,format!("initial-values:{path}")));Some((initial_id,length,digest))};
  Some(OutputCapture{cursor:image.physical_range_cursor()?,dynamic_start:pending.len(),prefix_lists,initial_values})
 }
+fn authorize_output(input:&HeaderInput,class:u32,image:&impl dm_output::assembly::AssemblyImage)->Result<(Arc<OwnerOutput>,HashMap<String,u32>),usize>{
+ let Some(output)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().clone()))else{return Err(0);};
+ if output.input!=input.query.identity(){return Err(1);}
+ if !output.recipe.valid(){return Err(2);}
+ if output.dynamic.iter().any(|assignment|assignment.owner.is_some()&&assignment.owner!=Some(output.class)){return Err(3);}
+ let mut variable_resolutions=HashMap::new();for binding in &output.variable_bindings{let Some(id)=declaration_operations::resolve_owner_variable(binding,image,class)else{return Err(8);};variable_resolutions.insert(binding.key.clone(),id);}
+ Ok((output,variable_resolutions))
+}
 pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<bool,String>{
  use byond_dmb::dmb::ClassReferenceTable as Table;
  let _replay_timing=timing(2);
  OUTPUT_MISSED.fetch_add(1,Ordering::Relaxed);
  let reject=|reason|{rejected(reason);Ok(false)};
- let Some(output)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().clone()))else{return reject(0);};
- if output.input!=input.query.identity(){return reject(1);}
- if !output.recipe.valid(){return reject(2);}
- if output.dynamic.iter().any(|assignment|assignment.owner.is_some()&&assignment.owner!=Some(output.class)){return reject(3);}
- let mut variable_resolutions=HashMap::new();for binding in &output.variable_bindings{let Some(id)=declaration_operations::resolve_owner_variable(binding,image,class)else{return reject(8);};variable_resolutions.insert(binding.key.clone(),id);}
+ let (output,variable_resolutions)=match authorize_output(input,class,image){Ok(authorized)=>authorized,Err(reason)=>return reject(reason)};
  let Some(cursor)=image.physical_range_cursor()else{return reject(4);};
  let current_resources=|table:Table,name:&[u8]|match table{Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
  let projected;let mut prepared_append=None;
@@ -432,6 +436,55 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  for (name,id,dynamic) in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
  OUTPUT_MISSED.fetch_sub(1,Ordering::Relaxed);OUTPUT_REUSED.fetch_add(1,Ordering::Relaxed);Ok(true)
 }
+static COMPOSED_ATTEMPTS:AtomicUsize=AtomicUsize::new(0);static COMPOSED_HITS:AtomicUsize=AtomicUsize::new(0);static COMPOSED_OWNERS:AtomicUsize=AtomicUsize::new(0);
+pub(super) fn composition_stats()->(usize,usize,usize){(COMPOSED_ATTEMPTS.load(Ordering::Relaxed),COMPOSED_HITS.load(Ordering::Relaxed),COMPOSED_OWNERS.load(Ordering::Relaxed))}
+/// Current independent headers and operation roots authorize every child.
+/// Only the allocation-only physical family may be projected ahead of the
+/// live image: footer/owner-prefix writes keep sequential replay authority.
+pub(super) fn replay_independent_group(items:&[&Item],image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<usize,String>{
+ use byond_dmb::dmb::ClassReferenceTable as Table;
+ use dm_output::{range_relocation::{RangeOperand,TableKind},wire_image::PhysicalRange};
+ if items.len()<2||items.len()>64{return Ok(0);}COMPOSED_ATTEMPTS.fetch_add(1,Ordering::Relaxed);
+ let Some(mut cursor)=image.physical_range_cursor()else{return Ok(0);};
+ let mut ranges=Vec::with_capacity(items.len());let mut rows=Vec::with_capacity(items.len());let mut outputs=Vec::with_capacity(items.len());
+ let mut overlay=HashMap::<Arc<[u8]>,u32>::new();let mut static_outputs=Vec::new();let mut charge=0usize;
+ 'owners: for item in items {
+  let Some(&class)=classes.get(item.header.trim())else{break 'owners;};
+  let _scope=activate(item);let Some(mut input)=begin_header(item,class,image,metadata)?else{break 'owners;};
+  let Ok((output,variables))=authorize_output(&input,class,image)else{break 'owners;};
+  if !output.physical.is_allocation_only(){break 'owners;}let Some(relocation)=&output.relocation else{break 'owners;};
+  // Virtual allocations are dense and ordered; semantic input facts still
+  // come exclusively from the current preprepared inheritance frontier.
+  input.base=dm_output::object_directory::AllocationCounts{strings:match u32::try_from(cursor.strings){Ok(id)=>id,Err(_)=>break 'owners},variables:match u32::try_from(cursor.variables){Ok(id)=>id,Err(_)=>break 'owners},lists:match u32::try_from(cursor.lists){Ok(id)=>id,Err(_)=>break 'owners},procedures:match u32::try_from(cursor.procs){Ok(id)=>id,Err(_)=>break 'owners},references:match u32::try_from(cursor.references){Ok(id)=>id,Err(_)=>break 'owners},instances:match u32::try_from(cursor.instances){Ok(id)=>id,Err(_)=>break 'owners}};
+  let plan=match super::range_recipe::plan_strings_with_lookup(&output.string_reads,cursor.strings,|bytes|strings.0.get(bytes).copied().or_else(||overlay.get(bytes).copied())){Ok(plan)=>plan,Err(_)=>break 'owners};
+  if output.strings.iter().any(|(bytes,old)|plan.assignments.get(old).is_none_or(|current|plan.by_bytes.get(bytes.as_slice())!=Some(current))){break 'owners;}
+  for(bytes,id)in &plan.by_bytes{if !strings.0.contains_key(bytes.as_ref())&&!overlay.contains_key(bytes.as_ref()){charge=charge.saturating_add(bytes.len()+96);overlay.insert(Arc::clone(bytes),*id);}}
+  if charge>8*1024*1024{break 'owners;}
+  let assignments=plan.assignments;let Some(builder)=image.wire_builder_mut()else{break 'owners;};
+  let projected=match relocation.project_at(&output.physical,builder,cursor,plan.additions,|operand|{
+   match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Variable,key}=>variables.get(key).copied(),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).copied(),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"virtual owner operand unavailable"))
+  }){Ok(projected)=>projected.into_range(),Err(_)=>break 'owners};
+  charge=charge.saturating_add(projected.own_resident_bytes()+std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity());
+  if charge>8*1024*1024{break 'owners;}
+  let resolve=|table:Table,name:&[u8]|match table{Table::String=>strings.0.get(name).copied().or_else(||overlay.get(name).copied()),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
+  let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{break 'owners;};
+  let mut child_statics=Vec::new();for(name,ordinal,dynamic)in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=projected.start().variables&&(*id as usize)<projected.end().variables)else{break 'owners;};charge=charge.saturating_add(name.len()+64);child_statics.push((name.clone(),id,*dynamic,class));}
+  if charge>8*1024*1024{break 'owners;}static_outputs.extend(child_statics);
+  cursor=projected.end();ranges.push(projected);rows.push((class,row));outputs.push((class,output));
+ }
+ let admitted=outputs.len();if admitted<2{return Ok(0);}
+ let joined=match PhysicalRange::compose_allocation_only(ranges){Ok(joined)=>joined,Err(_)=>return Ok(0)};
+ if strings.validate_range_strings(&joined).is_err(){return Ok(0);}
+ let Some(builder)=image.wire_builder_mut()else{return Ok(0);};
+ let prepared=match dm_output::class_effects::PreparedClassGroup::prepare(builder,joined,rows){Ok(prepared)=>prepared,Err(_)=>return Ok(0)};
+ let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();builder.charge_backing_retained(&mut ledger);let baseline=ledger.bytes();prepared.charge_retained(&mut ledger);if ledger.bytes().saturating_sub(baseline).saturating_add(charge)>16*1024*1024{return Ok(0);}
+ // Every fallible optional gate above precedes the first logical write.
+ let joined=prepared.apply(builder).map_err(|error|error.to_string())?;strings.replay_range_strings(&joined)?;
+ for(class,output)in outputs{for assignment in &output.dynamic{let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}pending.push(assignment);}metadata.group_preapplied.insert(class);}
+ for(name,id,dynamic,class)in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
+ COMPOSED_HITS.fetch_add(1,Ordering::Relaxed);COMPOSED_OWNERS.fetch_add(admitted,Ordering::Relaxed);OUTPUT_REUSED.fetch_add(admitted,Ordering::Relaxed);Ok(admitted)
+}
+
 fn capture_relocations(input:&HeaderInput,cursor:dm_output::wire_image::PhysicalRangeCursor,final_row:&byond_dmb::dmb::Class,image:&impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>)->Result<Option<(Vec<dm_output::range_relocation::RangeSite>,Vec<super::range_recipe::StringRead>)>,String>{
  use dm_output::{range_relocation::{RangeSite,RangeTarget,RangeOperand,VariableReferenceSite,ListSiteEncoding,TableKind},object_directory::{OwnedReference,OwnedTable}};
  // Closed owner member programs allocate variables and declaration pairs only.

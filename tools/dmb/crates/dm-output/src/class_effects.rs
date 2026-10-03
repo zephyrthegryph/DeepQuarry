@@ -22,3 +22,22 @@ impl PreparedClassReplacement {
  }
  pub fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()}
 }
+
+/// Ordered independent class writes coupled to one allocation-only append.
+/// The current compiler dependency/readset license remains external authority.
+pub struct PreparedClassGroup {append:crate::wire_image::PreparedRangeAppend,rows:Vec<PreparedClassReplacement>}
+impl PreparedClassGroup {
+ pub fn prepare(image:&mut crate::wire_image::WireImageBuilder,range:PhysicalRange,rows:Vec<(u32,Class)>)->io::Result<Self>{
+  if !range.is_allocation_only()||rows.is_empty()||rows.len()>64{return Err(invalid("class group effect bound"));}
+  let mut seen=std::collections::HashSet::new();let mut writes=Vec::with_capacity(rows.len());
+  for(class,row)in rows{if !seen.insert(class){return Err(invalid("class group repeats owner"));}writes.push(PreparedClassReplacement::prepare(image,&range,class,row)?);}
+  let append=image.prepare_range_append(&range)?;Ok(Self{append,rows:writes})
+ }
+ pub fn range(&self)->&PhysicalRange{self.append.range()}
+ pub fn apply(self,image:&mut crate::wire_image::WireImageBuilder)->io::Result<std::sync::Arc<PhysicalRange>>{
+  // All class preconditions are checked before the first logical allocation.
+  for write in &self.rows{if image.class(write.class as usize)?!=write.expected{return Err(invalid("class group current owner changed"));}}
+  let range=self.append.shared_range();image.append_prepared_once(self.append)?;for write in self.rows{write.apply(image)?;}Ok(range)
+ }
+ pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){ledger.add_owned(std::mem::size_of::<Self>()+self.rows.capacity()*std::mem::size_of::<PreparedClassReplacement>());self.append.charge_retained(ledger);}
+}
