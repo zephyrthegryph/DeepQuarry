@@ -9,6 +9,7 @@ pub(super) use range_pages::ContextCandidatePages;
 #[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
 pub struct BindingContextProof {identity:String}
 impl BindingContextProof {
+    pub(crate) fn retained_bytes(&self)->usize {std::mem::size_of::<Self>()+self.identity.capacity()}
     /// Components must include every shared/private resolver input, dense static
     /// assignment, owner namespace, generated helper policy and implementation
     /// identity. Producer owns canonical deterministic component ordering.
