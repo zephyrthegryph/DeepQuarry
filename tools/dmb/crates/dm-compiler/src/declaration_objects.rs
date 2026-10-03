@@ -438,6 +438,11 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
 }
 static COMPOSED_ATTEMPTS:AtomicUsize=AtomicUsize::new(0);static COMPOSED_HITS:AtomicUsize=AtomicUsize::new(0);static COMPOSED_OWNERS:AtomicUsize=AtomicUsize::new(0);
 pub(super) fn composition_stats()->(usize,usize,usize){(COMPOSED_ATTEMPTS.load(Ordering::Relaxed),COMPOSED_HITS.load(Ordering::Relaxed),COMPOSED_OWNERS.load(Ordering::Relaxed))}
+const COMPOSED_REASONS:[&str;18]=["class_binding","header_input","current_semantic","owner_effects","relocation_absent","cursor_overflow","string_plan","string_assignment","scratch_budget","builder","projection","class_recipe","static_attachment","join","joined_strings","append_prepare","retained_budget","short_prefix"];
+static COMPOSED_REJECTS:[AtomicUsize;18]=[const{AtomicUsize::new(0)};18];
+fn composition_reject(reason:usize){COMPOSED_REJECTS[reason].fetch_add(1,Ordering::Relaxed);}
+pub(super) fn composition_rejections()->[usize;18]{std::array::from_fn(|index|COMPOSED_REJECTS[index].load(Ordering::Relaxed))}
+pub(super) fn composition_report(before:[usize;18])->String{let now=composition_rejections();COMPOSED_REASONS.iter().enumerate().filter_map(|(index,name)|{let count=now[index].saturating_sub(before[index]);(count>0).then(||format!("{name}={count}"))}).collect::<Vec<_>>().join(" ")}
 /// Current independent headers and operation roots authorize every child.
 /// Only the allocation-only physical family may be projected ahead of the
 /// live image: footer/owner-prefix writes keep sequential replay authority.
@@ -449,38 +454,40 @@ pub(super) fn replay_independent_group(items:&[&Item],image:&mut impl dm_output:
  let mut ranges=Vec::with_capacity(items.len());let mut rows=Vec::with_capacity(items.len());let mut outputs=Vec::with_capacity(items.len());
  let mut overlay=HashMap::<Arc<[u8]>,u32>::new();let mut static_outputs=Vec::new();let mut charge=0usize;
  'owners: for item in items {
-  let Some(&class)=classes.get(item.header.trim())else{break 'owners;};
-  let _scope=activate(item);let Some(mut input)=begin_header(item,class,image,metadata)?else{break 'owners;};
-  let Ok((output,variables))=authorize_output(&input,class,image)else{break 'owners;};
-  if !output.physical.is_allocation_only(){break 'owners;}let Some(relocation)=&output.relocation else{break 'owners;};
+  let Some(&class)=classes.get(item.header.trim())else{composition_reject(0);break 'owners;};
+  let _scope=activate(item);let Some(mut input)=begin_header(item,class,image,metadata)?else{composition_reject(1);break 'owners;};
+  let Ok((output,variables))=authorize_output(&input,class,image)else{composition_reject(2);break 'owners;};
+  if !output.physical.is_allocation_only(){composition_reject(3);break 'owners;}let Some(relocation)=&output.relocation else{composition_reject(4);break 'owners;};
   // Virtual allocations are dense and ordered; semantic input facts still
   // come exclusively from the current preprepared inheritance frontier.
-  input.base=dm_output::object_directory::AllocationCounts{strings:match u32::try_from(cursor.strings){Ok(id)=>id,Err(_)=>break 'owners},variables:match u32::try_from(cursor.variables){Ok(id)=>id,Err(_)=>break 'owners},lists:match u32::try_from(cursor.lists){Ok(id)=>id,Err(_)=>break 'owners},procedures:match u32::try_from(cursor.procs){Ok(id)=>id,Err(_)=>break 'owners},references:match u32::try_from(cursor.references){Ok(id)=>id,Err(_)=>break 'owners},instances:match u32::try_from(cursor.instances){Ok(id)=>id,Err(_)=>break 'owners}};
-  let plan=match super::range_recipe::plan_strings_with_lookup(&output.string_reads,cursor.strings,|bytes|strings.0.get(bytes).copied().or_else(||overlay.get(bytes).copied())){Ok(plan)=>plan,Err(_)=>break 'owners};
-  if output.strings.iter().any(|(bytes,old)|plan.assignments.get(old).is_none_or(|current|plan.by_bytes.get(bytes.as_slice())!=Some(current))){break 'owners;}
+  input.base=dm_output::object_directory::AllocationCounts{strings:match u32::try_from(cursor.strings){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},variables:match u32::try_from(cursor.variables){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},lists:match u32::try_from(cursor.lists){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},procedures:match u32::try_from(cursor.procs){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},references:match u32::try_from(cursor.references){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},instances:match u32::try_from(cursor.instances){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}}};
+  let plan=match super::range_recipe::plan_strings_with_lookup(&output.string_reads,cursor.strings,|bytes|strings.0.get(bytes).copied().or_else(||overlay.get(bytes).copied())){Ok(plan)=>plan,Err(_)=>{composition_reject(6);break 'owners}};
+  if output.strings.iter().any(|(bytes,old)|plan.assignments.get(old).is_none_or(|current|plan.by_bytes.get(bytes.as_slice())!=Some(current))){composition_reject(7);break 'owners;}
   for(bytes,id)in &plan.by_bytes{if !strings.0.contains_key(bytes.as_ref())&&!overlay.contains_key(bytes.as_ref()){charge=charge.saturating_add(bytes.len()+96);overlay.insert(Arc::clone(bytes),*id);}}
-  if charge>8*1024*1024{break 'owners;}
-  let assignments=plan.assignments;let Some(builder)=image.wire_builder_mut()else{break 'owners;};
+  if charge>8*1024*1024{composition_reject(8);break 'owners;}
+  let assignments=plan.assignments;let Some(builder)=image.wire_builder_mut()else{composition_reject(9);break 'owners;};
   let projected=match relocation.project_at(&output.physical,builder,cursor,plan.additions,|operand|{
    match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Variable,key}=>variables.get(key).copied(),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).copied(),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"virtual owner operand unavailable"))
-  }){Ok(projected)=>projected.into_range(),Err(_)=>break 'owners};
+  }){Ok(projected)=>projected.into_range(),Err(_)=>{composition_reject(10);break 'owners}};
   charge=charge.saturating_add(projected.own_resident_bytes()+std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity());
-  if charge>8*1024*1024{break 'owners;}
+  if charge>8*1024*1024{composition_reject(8);break 'owners;}
   let resolve=|table:Table,name:&[u8]|match table{Table::String=>strings.0.get(name).copied().or_else(||overlay.get(name).copied()),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
-  let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{break 'owners;};
-  let mut child_statics=Vec::new();for(name,ordinal,dynamic)in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=projected.start().variables&&(*id as usize)<projected.end().variables)else{break 'owners;};charge=charge.saturating_add(name.len()+64);child_statics.push((name.clone(),id,*dynamic,class));}
-  if charge>8*1024*1024{break 'owners;}static_outputs.extend(child_statics);
-  cursor=projected.end();ranges.push(projected);rows.push((class,row));outputs.push((class,output));
+  let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{composition_reject(11);break 'owners;};
+  let mut child_statics=Vec::new();for(name,ordinal,dynamic)in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=projected.start().variables&&(*id as usize)<projected.end().variables)else{composition_reject(12);break 'owners;};charge=charge.saturating_add(name.len()+64);child_statics.push((name.clone(),id,*dynamic,class));}
+  if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut dynamics=Vec::with_capacity(output.dynamic.len());charge=charge.saturating_add(output.dynamic.len()*std::mem::size_of::<crate::bootstrap::PendingDynamic>());
+  for assignment in &output.dynamic{charge=charge.saturating_add(assignment.name.len()+assignment.expression.len());if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}dynamics.push(assignment);}
+  static_outputs.extend(child_statics);
+  cursor=projected.end();ranges.push(projected);rows.push((class,row));outputs.push((class,dynamics));
  }
- let admitted=outputs.len();if admitted<2{return Ok(0);}
- let joined=match PhysicalRange::compose_allocation_only(ranges){Ok(joined)=>joined,Err(_)=>return Ok(0)};
- if strings.validate_range_strings(&joined).is_err(){return Ok(0);}
+ let admitted=outputs.len();if admitted<2{composition_reject(17);return Ok(0);}
+ let joined=match PhysicalRange::compose_allocation_only(ranges){Ok(joined)=>joined,Err(_)=>{composition_reject(13);return Ok(0)}};
+ if strings.validate_range_strings(&joined).is_err(){composition_reject(14);return Ok(0);}
  let Some(builder)=image.wire_builder_mut()else{return Ok(0);};
- let prepared=match dm_output::class_effects::PreparedClassGroup::prepare(builder,joined,rows){Ok(prepared)=>prepared,Err(_)=>return Ok(0)};
- let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();builder.charge_backing_retained(&mut ledger);let baseline=ledger.bytes();prepared.charge_retained(&mut ledger);if ledger.bytes().saturating_sub(baseline).saturating_add(charge)>16*1024*1024{return Ok(0);}
+ let prepared=match dm_output::class_effects::PreparedClassGroup::prepare(builder,joined,rows){Ok(prepared)=>prepared,Err(_)=>{composition_reject(15);return Ok(0)}};
+ let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();builder.charge_backing_retained(&mut ledger);let baseline=ledger.bytes();prepared.charge_retained(&mut ledger);if ledger.bytes().saturating_sub(baseline).saturating_add(charge)>16*1024*1024{composition_reject(16);return Ok(0);}
  // Every fallible optional gate above precedes the first logical write.
  let joined=prepared.apply(builder).map_err(|error|error.to_string())?;strings.replay_range_strings(&joined)?;
- for(class,output)in outputs{for assignment in &output.dynamic{let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}pending.push(assignment);}metadata.group_preapplied.insert(class);}
+ for(class,dynamics)in outputs{pending.extend(dynamics);metadata.group_preapplied.insert(class);}
  for(name,id,dynamic,class)in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
  COMPOSED_HITS.fetch_add(1,Ordering::Relaxed);COMPOSED_OWNERS.fetch_add(admitted,Ordering::Relaxed);OUTPUT_REUSED.fetch_add(admitted,Ordering::Relaxed);Ok(admitted)
 }

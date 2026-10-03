@@ -3913,7 +3913,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut default_plan_time=std::time::Duration::ZERO;
     let mut default_wire_time=std::time::Duration::ZERO;
     let mut operation_prefetch_time=std::time::Duration::ZERO;
-    let mut logical_groups=0usize;let mut logical_group_owners=0usize;let mut logical_group_reused=0usize;let composed_before=declaration_objects::composition_stats();
+    let mut logical_groups=0usize;let mut logical_group_owners=0usize;let mut logical_group_reused=0usize;let composed_before=declaration_objects::composition_stats();let composed_rejections_before=declaration_objects::composition_rejections();
     for window in type_items.chunks(1024) {
     let started=std::time::Instant::now();
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers);
@@ -3978,6 +3978,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     default_wire_time+=wire_started.elapsed();
     }
     {let(now_attempts,now_hits,now_owners)=declaration_objects::composition_stats();trace(&format!("declaration allocation compositions: attempts={} hits={} owners={} max_owners=64",now_attempts.saturating_sub(composed_before.0),now_hits.saturating_sub(composed_before.1),now_owners.saturating_sub(composed_before.2)));}
+    trace(&format!("declaration allocation composition fallbacks: {}",declaration_objects::composition_report(composed_rejections_before)));
     trace(&format!("declaration logical groups: groups={logical_groups} owners={logical_group_owners} replayed={logical_group_reused} max_owners=64"));
     // Directory reservations follow their live allocations. Observe the shared
     // stage workspace through the generic ledger before dropping its only roots.
