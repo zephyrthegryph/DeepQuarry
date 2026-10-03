@@ -34,14 +34,24 @@ impl DependencyReads {
         }
         Some(output)
     }
-    pub fn append_project_paths(&self, output: &mut BTreeSet<PathBuf>) {
+    pub fn finish_project(&self, output: &mut BTreeSet<PathBuf>, mut observe: impl FnMut(&Path, [u8; 32]) -> Result<(), String>) -> Result<(), String> {
+        let mut consumed = BTreeMap::new();
+        let mut add = |path: PathBuf, digest| -> Result<(), String> {
+            if let Some(previous) = consumed.insert(path.clone(), digest) {
+                if previous != digest { return Err(format!("source changed within expansion: {}", path.display())); }
+            }
+            output.insert(path);
+            Ok(())
+        };
         for root in &self.roots {
             match root {
-                ReadRoot::Source(path, _) => { output.insert(path.clone()); },
-                ReadRoot::Child { base, relative } => for path in relative.keys() {
-                    output.insert(normalize(base.join(path)));
+                ReadRoot::Source(path, digest) => { add(path.clone(), *digest)?; },
+                ReadRoot::Child { base, relative } => for (path, digest) in relative.iter() {
+                    add(normalize(base.join(path)), *digest)?;
                 },
             }
         }
+        for (path, digest) in consumed { observe(&path, digest)?; }
+        Ok(())
     }
 }

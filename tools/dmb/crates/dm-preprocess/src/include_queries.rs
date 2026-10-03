@@ -3,6 +3,12 @@
 use super::*;
 use salsa::Setter;
 const LIMIT:usize=16*1024*1024;
+static FRONTIERS:AtomicU64=AtomicU64::new(1);
+/// Cache-issued authority for one exact accepted source inventory. This is an
+/// ephemeral capability, never an output identity or durable semantic proof.
+#[derive(Clone,Copy,Debug)]
+pub struct SourceFrontier { id:u64 }
+
 #[salsa::input]
 struct SourceLeaf {digest:Option<[u8;32]>}
 #[salsa::input]
@@ -27,7 +33,7 @@ fn current(db:&dyn IncludeDb,input:IncludeInput)->bool{input.reads(db).iter().al
 #[derive(Default)]
 pub(super) struct IncludeQueries {
  db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,programs:BTreeMap<[u8;32],ProgramInput>,
- bytes:usize,armed:bool,active:bool,pub hits:usize,pub validations:usize,pub invalidated:usize,
+ bytes:usize,frontier:Option<u64>,armed:bool,active:bool,pub hits:usize,pub validations:usize,pub invalidated:usize,
 }
 struct Node {input:IncludeInput,dependencies:BTreeSet<PathBuf>}
 impl IncludeQueries {
@@ -42,12 +48,33 @@ impl IncludeQueries {
   let result=Arc::clone(ordered_program(&self.db,input));
   self.bytes+=charge;self.programs.insert(digest,input);result
  }
- pub fn advance(&mut self,sources:BTreeMap<PathBuf,[u8;32]>){
+ pub fn advance(&mut self,sources:BTreeMap<PathBuf,[u8;32]>)->Option<SourceFrontier>{
   let new_bytes:usize=sources.keys().filter(|path|!self.sources.contains_key(*path)).map(|path|path.as_os_str().len()*2+192).sum();
-  if self.bytes.saturating_add(new_bytes)>LIMIT{self.armed=false;self.active=false;return;}
+  if self.bytes.saturating_add(new_bytes)>LIMIT{self.armed=false;self.active=false;self.frontier=None;return None;}
   for(path,input)in &self.sources{let value=sources.get(path).copied();if *input.digest(&self.db)!=value{input.set_digest(&mut self.db).to(value);self.invalidated+=1;}}
   for(path,digest)in sources{if !self.sources.contains_key(&path){let leaf=SourceLeaf::new(&self.db,Some(digest));self.sources.insert(path,leaf);}}
-  self.bytes+=new_bytes;self.armed=true;
+  self.bytes+=new_bytes;self.armed=true;Some(self.issue_frontier())
+ }
+ fn issue_frontier(&mut self)->SourceFrontier{let id=FRONTIERS.fetch_add(1,Ordering::Relaxed);self.frontier=Some(id);SourceFrontier{id}}
+ pub fn delta(&mut self,prior:SourceFrontier,changes:Vec<(PathBuf,Option<[u8;32]>)>)->Option<SourceFrontier>{
+  if self.frontier!=Some(prior.id){return None;}
+  let charge:usize=changes.iter().filter(|(path,_)|!self.sources.contains_key(path)).map(|(path,_)|path.as_os_str().len()*2+192).sum();
+  if self.bytes.saturating_add(charge)>LIMIT{self.armed=false;self.active=false;self.frontier=None;return None;}
+  for(path,value)in changes{if let Some(input)=self.sources.get(&path){if *input.digest(&self.db)!=value{input.set_digest(&mut self.db).to(value);self.invalidated+=1;}}else{let input=SourceLeaf::new(&self.db,value);self.sources.insert(path,input);}}
+  self.bytes+=charge;self.armed=true;Some(self.issue_frontier())
+ }
+ pub fn observe(&mut self,path:PathBuf,digest:[u8;32]){
+  if !self.active{return;}
+  if let Some(input)=self.sources.get(&path){if *input.digest(&self.db)!=Some(digest){input.set_digest(&mut self.db).to(Some(digest));self.invalidated+=1;}return;}
+  let charge=path.as_os_str().len()*2+192;if self.bytes.saturating_add(charge)>LIMIT{self.active=false;self.frontier=None;return;}
+  self.bytes+=charge;let input=SourceLeaf::new(&self.db,Some(digest));self.sources.insert(path,input);
+ }
+ pub fn accept(&mut self,prior:SourceFrontier,contains:impl Fn(&Path)->bool)->Option<SourceFrontier>{
+  if self.frontier!=Some(prior.id){return None;}
+  // Only compact roster membership is inspected here; source values and rich
+  // query results stay untouched. Removed leaves are explicitly withdrawn.
+  for(path,input)in &self.sources{if !contains(path)&&input.digest(&self.db).is_some(){input.set_digest(&mut self.db).to(None);self.invalidated+=1;}}
+  Some(self.issue_frontier())
  }
  pub fn start(&mut self){self.active=self.armed;self.armed=false;}
  pub fn bytes(&self)->usize{self.bytes}

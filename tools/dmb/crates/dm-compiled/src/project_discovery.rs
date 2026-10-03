@@ -94,6 +94,14 @@ impl SourceProvider for RecordingFileSystem<'_> {
         Ok(text)
     }
 
+    fn observe_dependency(&self, path: &Path, expected: [u8; 32]) -> Result<(), String> {
+        self.read_shared(path)?;
+        if self.digests.borrow().get(path).copied() != Some(expected) {
+            return Err(format!("source changed while composing include result: {}", path.display()));
+        }
+        Ok(())
+    }
+
     fn fingerprint_read(&self, path: &Path, source: &str) -> [u8; 32] {
         self.digests
             .borrow()
@@ -156,6 +164,7 @@ pub struct DiscoveryCache {
     path: PathBuf,
     expansions: PreprocessCache,
     sources: BTreeMap<PathBuf, RetainedSource>,
+    include_frontier: Option<dm_preprocess::SourceFrontier>,
     prepared: Option<Arc<PreparedProject>>,
     prepared_bytes: usize,
     released_context: Option<String>,
@@ -185,6 +194,7 @@ impl DiscoveryCache {
             expansions: PreprocessCache::load_incremental(&path),
             path,
             sources: BTreeMap::new(),
+            include_frontier: None,
             prepared: None,
             prepared_bytes: 0,
             released_context: None,
@@ -409,6 +419,7 @@ impl DiscoveryCache {
             }) {
                 disk_restored = true;
                 self.sources = (*restored.sources).clone();
+                self.include_frontier = None;
                 self.prepared_bytes = restored.resident_bytes();
                 self.prepared = Some(Arc::new(restored));
                 self.released_context = None;
@@ -475,6 +486,7 @@ impl DiscoveryCache {
         trace_preparation_stage("source splice", splice_started);
         let discovery_started = std::time::Instant::now();
         let (discovered, expansion) = if let Some((discovered, expansion)) = spliced {
+            self.include_frontier = None;
             (discovered, Some(expansion))
         } else {
             let (project, sources, proof, digests, stamps, stats, pieces) = discover_with_retained(
@@ -484,6 +496,7 @@ impl DiscoveryCache {
                 &self.sources,
                 &unchanged,
                 previous,
+                &mut self.include_frontier,
             )?;
             (
                 (project, sources, proof, digests, stamps, stats),
@@ -784,6 +797,7 @@ fn discover_with_cache_with_proof(
         &BTreeMap::new(),
         &BTreeSet::new(),
         None,
+        &mut None,
     )
     .and_then(|(mut project, sources, proof, _, _, _, pieces)| {
         project.text = dm_syntax::SegmentedSource::new(pieces).try_materialize().map_err(io::Error::other)?;
@@ -925,6 +939,7 @@ fn discover_with_retained(
     retained: &BTreeMap<PathBuf, RetainedSource>,
     unchanged: &BTreeSet<PathBuf>,
     previous: Option<&InputProof>,
+    frontier: &mut Option<dm_preprocess::SourceFrontier>,
 ) -> io::Result<(
     PreprocessedProject,
     BTreeMap<PathBuf, Arc<str>>,
@@ -934,6 +949,7 @@ fn discover_with_retained(
     PreparationStats,
     Vec<Arc<str>>,
 )> {
+    let prior_frontier=frontier.take();
     for attempt in 0..3 {
         let mut paths: BTreeSet<_> = retained
             .keys()
@@ -996,9 +1012,14 @@ fn discover_with_retained(
         // The input proof already certified retained unchanged leaves. Dirty
         // leaves use the exact newly read source digest; failed reads withdraw
         // the old identity. Include consumers propagate only those changes.
-        let mut source_inputs:BTreeMap<_,_>=retained.iter().filter(|(path,_)|attempt==0&&unchanged.contains(*path)).map(|(path,source)|(path.clone(),source.digest)).collect();
-        for(path,source)in &prefetched{if let Ok(source)=source{source_inputs.insert(path.clone(),source.digest);}else{source_inputs.remove(path);}}
-        cache.advance_verified_sources(source_inputs);
+        let delta_frontier=if attempt==0 && previous.is_some() && !crate::input_proof::exact_inputs(){
+            prior_frontier.and_then(|prior|cache.advance_verified_delta(prior,prefetched.iter().map(|(path,source)|(path.clone(),source.as_ref().ok().map(|source|source.digest))).collect()))
+        }else{None};
+        let current_frontier=delta_frontier.or_else(||{
+            let mut source_inputs:BTreeMap<_,_>=retained.iter().filter(|(path,_)|attempt==0&&unchanged.contains(*path)).map(|(path,source)|(path.clone(),source.digest)).collect();
+            for(path,source)in &prefetched{if let Ok(source)=source{source_inputs.insert(path.clone(),source.digest);}else{source_inputs.remove(path);}}
+            cache.advance_verified_sources(source_inputs)
+        });
         let preprocess_started = std::time::Instant::now();
         let (discovery, pieces) =
             dm_preprocess::preprocess_project_cached_segmented(root, &provider, defines, cache);
@@ -1053,6 +1074,7 @@ fn discover_with_retained(
                     continue;
                 }
             }
+            *frontier=current_frontier.and_then(|token|cache.accept_verified_frontier(token,|path|sources.contains_key(path)));
             trace_preparation_stage("input proof establishment", proof_started);
             return Ok((discovery, sources, proof, digests, stamps, stats, pieces));
         }

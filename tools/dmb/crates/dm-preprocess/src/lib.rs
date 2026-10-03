@@ -6,8 +6,10 @@
 
 mod emission_identity;
 mod include_queries;
+pub use include_queries::SourceFrontier;
 mod macro_environment;
 mod dependency_reads;
+mod ordered_blocks;
 use macro_environment::{MacroEnvironment, MacroLookup};
 mod query_results;
 pub use emission_identity::{SourceSemanticIdentity, EmissionEdit};
@@ -137,6 +139,12 @@ pub trait SourceProvider {
 
     /// Identity of the exact text returned by the preceding read. Snapshot
     /// providers can reuse their recorded digest; ordinary providers hash bytes.
+    /// Receive the exact terminal consumed readset once, including children
+    /// replayed from authenticated expansion results. Recording providers use
+    /// this to assemble final input proofs without hidden reads per ancestor.
+    /// Semantic validity is still checked by the include query/fingerprint path.
+    fn observe_dependency(&self, _path: &Path, _digest: [u8; 32]) -> Result<(), String> { Ok(()) }
+
     fn fingerprint_read(&self, _path: &Path, source: &str) -> [u8; 32] {
         Sha256::digest(source.as_bytes()).into()
     }
@@ -206,6 +214,7 @@ impl SourceProvider for FileSystem {
 #[derive(Default)]
 pub struct PreprocessCache {
     include_queries: include_queries::IncludeQueries,
+    ordered_blocks: ordered_blocks::OrderedBlocks,
     entries: BTreeMap<PathBuf, Vec<CachedUnit>>,
     resident_bytes: usize,
     disk: Option<(PathBuf, BTreeMap<PathBuf, Vec<String>>)>,
@@ -557,7 +566,13 @@ impl PreprocessCache {
     /// Advance verified source leaves for one ordered expansion. The caller
     /// must provide exact snapshot identities; ordinary providers keep the
     /// fingerprint validation path when this authority is unavailable.
-    pub fn advance_verified_sources(&mut self,sources:BTreeMap<PathBuf,[u8;32]>){self.include_queries.advance(sources.into_iter().map(|(path,digest)|(normalize(path),digest)).collect());}
+    pub fn advance_verified_sources(&mut self,sources:BTreeMap<PathBuf,[u8;32]>)->Option<SourceFrontier>{self.include_queries.advance(sources.into_iter().map(|(path,digest)|(normalize(path),digest)).collect())}
+    /// Apply exact dirty-leaf observations only to the prior accepted inventory.
+    /// The caller must have certified all remaining leaves unchanged.
+    pub fn advance_verified_delta(&mut self,prior:SourceFrontier,changes:Vec<(PathBuf,Option<[u8;32]>)>)->Option<SourceFrontier>{self.include_queries.delta(prior,changes.into_iter().map(|(path,digest)|(normalize(path),digest)).collect())}
+    /// Accept the terminal consumed source inventory after the independent input
+    /// proof succeeds. A failed/retried discovery must discard its token.
+    pub fn accept_verified_frontier(&mut self,prior:SourceFrontier,contains:impl Fn(&Path)->bool)->Option<SourceFrontier>{self.include_queries.accept(prior,contains)}
     /// Load a small index, then decode expansion chunks only when their files
     /// are visited. Chunks are immutable SHA-256 addressed and shared by worktrees.
     pub fn load_incremental(path: &Path) -> Self {
@@ -755,12 +770,12 @@ impl PreprocessCache {
     }
 
     pub fn resident_bytes(&self) -> usize {
-        self.resident_bytes + self.raw_prefetch_bytes+self.include_queries.bytes()+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
+        self.resident_bytes + self.raw_prefetch_bytes+self.include_queries.bytes()+self.ordered_blocks.bytes()+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
     }
     /// Release resident expansions while preserving the disk index for lazy
     /// replay. Coordinators budget this cache together with prepared snapshots.
     pub fn trim_to(&mut self, limit: usize) {
-        if self.resident_bytes()>limit{self.include_queries=Default::default();}
+        if self.resident_bytes()>limit{self.include_queries=Default::default();self.ordered_blocks.clear();}
         self.enforce_budget(limit);
     }
     fn enforce_budget(&mut self, limit: usize) {
@@ -828,6 +843,7 @@ impl PreprocessCache {
         }
         let mut cache = Self {
             include_queries:Default::default(),
+            ordered_blocks:Default::default(),
             entries: file
                 .entries
                 .into_iter()
@@ -1060,7 +1076,13 @@ fn preprocess_project_inner<P: SourceProvider>(
         ctx.output_line += 1;
     }
     if let Some(builder)=ctx.origin_builder.take() { ctx.output.origin_map=Some(Arc::new(builder.finish())); }
-    ctx.reads.append_project_paths(&mut ctx.output.dependencies);
+    if let Err(message) = ctx.reads.finish_project(&mut ctx.output.dependencies, |path, digest| {
+        provider.observe_dependency(path, digest)?;
+        if let Some(cache)=ctx.cache.as_deref_mut(){cache.include_queries.observe(path.to_owned(),digest);}
+        Ok(())
+    }) {
+        ctx.output.diagnostics.push(Diagnostic {path:project.to_owned(), line:0, kind:DiagnosticKind::Io, message});
+    }
     ctx.output.final_macros = ctx.macros.materialize();
     let pieces = ctx.expanded.finish();
     if !segmented {
@@ -1074,7 +1096,7 @@ fn preprocess_project_inner<P: SourceProvider>(
             Err(error)=>ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:error}),
         }
     }
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){if let Some(cache)=ctx.cache.as_ref(){eprintln!("DM_BUILD_TRACE include query frontier: hits={} validations={} invalidated={} retained_bytes={}",cache.include_queries.hits,cache.include_queries.validations,cache.include_queries.invalidated,cache.include_queries.bytes());}}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){if let Some(cache)=ctx.cache.as_ref(){eprintln!("DM_BUILD_TRACE ordered expansion blocks: hits={} misses={} retained_bytes={}",cache.ordered_blocks.hits,cache.ordered_blocks.misses,cache.ordered_blocks.bytes());eprintln!("DM_BUILD_TRACE include query frontier: hits={} validations={} invalidated={} retained_bytes={}",cache.include_queries.hits,cache.include_queries.validations,cache.include_queries.invalidated,cache.include_queries.bytes());}}
     (ctx.output, pieces)
 }
 
@@ -1142,6 +1164,16 @@ impl ExpansionWriter {
         self.pieces.push(piece);
     }
     fn push_shared(&mut self,piece:Arc<str>){if piece.is_empty(){return;}self.commit();self.offsets.push(self.committed);self.committed+=piece.len();self.pieces.push(piece);}
+    fn shared_range(&mut self,start:usize,end:usize)->Vec<Arc<str>> {
+        self.commit();
+        let mut result=Vec::new();
+        let first=self.offsets.partition_point(|offset|*offset<=start).saturating_sub(1);
+        for(piece,offset)in self.pieces[first..].iter().zip(&self.offsets[first..]){
+            if *offset>=end{break;}let a=start.saturating_sub(*offset);let b=(end-*offset).min(piece.len());
+            if a<b{result.push(if a==0&&b==piece.len(){Arc::clone(piece)}else{Arc::from(&piece[a..b])});}
+        }
+        result
+    }
     fn visit_range(&self, start: usize, end: usize, mut visit: impl FnMut(&str)) {
         assert!(start <= end && end <= self.len());
         if start == end { return; }
@@ -1234,99 +1266,12 @@ impl<P: SourceProvider> Context<'_, P> {
         });
     }
 
-    fn visit(&mut self, path: PathBuf) {
-        let path = normalize(path);
-        if self.stack.contains(&path) {
-            let chain = self
-                .stack
-                .iter()
-                .chain(std::iter::once(&path))
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-                .join(" -> ");
-            self.error_as(
-                &path,
-                1,
-                DiagnosticKind::Include,
-                format!("include cycle: {chain}"),
-            );
-            return;
-        }
-        self.output.dependencies.insert(path.clone());
-        let source = match self.provider.read_shared(&path) {
-            Ok(s) => s,
-            Err(e) => {
-                self.error_as(
-                    &path,
-                    1,
-                    DiagnosticKind::Io,
-                    format!("cannot read source: {e}"),
-                );
-                return;
-            }
-        };
-        let exact_source_digest = self.provider.fingerprint_read(&path, &source);
-        self.reads.push((path.clone(), exact_source_digest));
-        let cache_key = path
-            .strip_prefix(&self.project_dir)
-            .unwrap_or(&path)
-            .to_path_buf();
-        if let Some(cache) = self.cache.as_deref_mut() {
-            cache.load_unit(&cache_key);
-        }
-        let nested = has_include_directive(&source);
-        // Nested units carry exact transitive source fingerprints and all side effects.
-        let cacheable = source.len() <= MAX_CACHED_LEAF_BYTES
-            && !path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("dme"))
-            && self.cache.as_ref().is_some_and(|cache| {
-                cache.entries.contains_key(&cache_key) || cache.entries.len() < MAX_CACHED_PATHS
-            });
-        // FILE_DIR affects resource resolution and remains an ordered checkpoint.
-        let mut directory_hasher = Sha256::new();
-        for (directory, definition) in self.output.file_dirs.iter().zip(&self.file_dir_definitions)
-        {
-            let name = directory.to_string_lossy();
-            directory_hasher.update((name.len() as u64).to_le_bytes());
-            directory_hasher.update(name.as_bytes());
-            directory_hasher.update(macro_hash("FILE_DIR", definition));
-        }
-        let directory_digest: [u8; 32] = directory_hasher.finalize().into();
-        let source_digest: [u8; 32] = if cacheable {
-            exact_source_digest
-        } else {
-            [0; 32]
-        };
-        if cacheable {
-            if let Some(cache) = self.cache.as_deref_mut() {
-                let queries=&mut cache.include_queries;
-                if let Some(entry) = cache.entries.get(&cache_key).and_then(|entries| {
-                    entries.iter().find(|entry| {
-                        entry.source_len == source.len()
-                            && entry.source_digest == source_digest
-                            && queries.current(include_queries::node_key(&path,entry.source_digest,entry.input_digest,*entry.query_readset.get_or_init(||include_queries::dependency_identity(&entry.dependencies))),&entry.dependencies,&self.project_dir,&self.stack).unwrap_or_else(||entry.dependencies.iter().all(|(relative, digest)| {
-                                let dependency = normalize(self.project_dir.join(relative));
-                                !self.stack.contains(&dependency)
-                                    && self
-                                        .provider
-                                        .fingerprint(&dependency)
-                                        .is_ok_and(|current| current == *digest)
-                            }))
-                            && entry.input_digest
-                                == dependency_digest(
-                                    entry.macro_dependencies.as_deref(),
-                                    &self.macros,
-                                    self.macros.digest(),
-                                    directory_digest,
-                                )
-                    })
-                }) {
+    fn replay_receipt(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>) {
                     let macro_changes = entry.macro_changes.clone();
                     let file_dir_changes = entry.file_dir_changes.clone();
                     let byte_start = self.expanded.len();
                     let line_start = self.output_line;
-                    let origin_path = Arc::new(path.clone());
+                    let origin_path = Arc::new(path.to_owned());
                     self.reads.child(Arc::new(self.project_dir.clone()), Arc::clone(&entry.dependencies));
                     self.output.map_includes.extend(
                         entry
@@ -1349,7 +1294,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             )
                         },
                     ));
-                    self.expanded.push_shared(entry.output_text.clone());
+                    if let Some(pieces)=pieces {for piece in pieces {self.expanded.push_shared(Arc::clone(piece));}} else {self.expanded.push_shared(entry.output_text.clone());}
                     // Source paths are declaration identities, not per-line data.
                     // A replayed subtree may contain hundreds of thousands of lines:
                     // intern its few paths once rather than allocating an Arc and
@@ -1391,16 +1336,198 @@ impl<P: SourceProvider> Context<'_, P> {
                             diagnostic
                         }));
                     self.output_line += entry.origins.len();
-                    cache.hits += 1;
                     for change in file_dir_changes {
                         self.change_file_dir(change);
                     }
                     for (name, definition) in macro_changes {
                         self.set_macro(name, definition);
                     }
+    }
+    fn capture_receipt(&self,path:&Path,source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,checkpoint:ordered_blocks::Checkpoint,materialize:bool)->Option<CachedUnit> {
+        let unit_end=self.expanded.len();
+        let dependencies=self.reads.bounded_since(checkpoint.reads,&self.project_dir,MAX_CACHED_PATHS)?;
+        Some(CachedUnit {
+                query_readset:Default::default(),
+                source_digest,
+                source_len,
+                input_digest,
+                macro_dependencies,
+                dependencies: Arc::new(dependencies),
+                map_includes: self.output.map_includes[checkpoint.maps..]
+                    .iter()
+                    .map(|path| {
+                        path.strip_prefix(&self.project_dir)
+                            .unwrap_or(path)
+                            .to_path_buf()
+                    })
+                    .collect(),
+                skin_includes: self.output.skin_includes[checkpoint.skins..]
+                    .iter()
+                    .map(|path| {
+                        path.strip_prefix(&self.project_dir)
+                            .unwrap_or(path)
+                            .to_path_buf()
+                    })
+                    .collect(),
+                manifest_lines: self.manifest_lines[checkpoint.manifests..]
+                    .iter()
+                    .map(|(text, path, line)| {
+                        (
+                            text.clone(),
+                            path.strip_prefix(&self.project_dir)
+                                .unwrap_or(path.as_ref())
+                                .to_path_buf(),
+                            *line,
+                        )
+                    })
+                    .collect(),
+                output_text: if materialize {Arc::from(self.expanded.range(checkpoint.bytes, unit_end))} else {Arc::from("")},
+                unit_digests: self.output.unit_digests[checkpoint.units..].to_vec(),
+                unit_parents: self.output.unit_parents[checkpoint.units..].iter().map(|parent|parent.map(|parent|parent-checkpoint.units)).collect(),
+                origins: self.origins_from(checkpoint.origins)
+                    .map(|origin| {
+                        DiskOrigin(
+                            origin.output_line - checkpoint.line + 1,
+                            origin.source_line,
+                            (origin.path.as_ref() != path).then(|| {
+                                origin
+                                    .path
+                                    .strip_prefix(&self.project_dir)
+                                    .unwrap_or(origin.path.as_ref())
+                                    .to_path_buf()
+                            }),
+                        )
+                    })
+                    .collect(),
+                units: self.output.units[checkpoint.units..]
+                    .iter()
+                    .cloned()
+                    .map(|mut unit| {
+                        unit.output_span.start -= checkpoint.bytes;
+                        unit.output_span.end -= checkpoint.bytes;
+                        unit.path = unit
+                            .path
+                            .strip_prefix(&self.project_dir)
+                            .unwrap_or(&unit.path)
+                            .to_path_buf();
+                        unit
+                    })
+                    .collect(),
+                diagnostics: self.output.diagnostics[checkpoint.diagnostics..]
+                    .iter()
+                    .cloned()
+                    .map(|mut diagnostic| {
+                        diagnostic.path = diagnostic
+                            .path
+                            .strip_prefix(&self.project_dir)
+                            .unwrap_or(&diagnostic.path)
+                            .to_path_buf();
+                        diagnostic
+                    })
+                    .collect(),
+                macro_changes: self.macro_changes[checkpoint.macros..]
+                    .iter()
+                    .cloned()
+                    .collect(),
+                file_dir_changes: self.file_dir_changes[checkpoint.directories..].to_vec(),
+        })
+    }
+    fn visit(&mut self, path: PathBuf) {
+        let path = normalize(path);
+        if self.stack.contains(&path) {
+            let chain = self
+                .stack
+                .iter()
+                .chain(std::iter::once(&path))
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(" -> ");
+            self.error_as(
+                &path,
+                1,
+                DiagnosticKind::Include,
+                format!("include cycle: {chain}"),
+            );
+            return;
+        }
+        self.output.dependencies.insert(path.clone());
+        let source = match self.provider.read_shared(&path) {
+            Ok(s) => s,
+            Err(e) => {
+                self.error_as(
+                    &path,
+                    1,
+                    DiagnosticKind::Io,
+                    format!("cannot read source: {e}"),
+                );
+                return;
+            }
+        };
+        let exact_source_digest = self.provider.fingerprint_read(&path, &source);
+        self.reads.push((path.clone(), exact_source_digest));
+        if let Some(cache)=self.cache.as_deref_mut(){cache.include_queries.observe(path.clone(),exact_source_digest);}
+        let cache_key = path
+            .strip_prefix(&self.project_dir)
+            .unwrap_or(&path)
+            .to_path_buf();
+        if let Some(cache) = self.cache.as_deref_mut() {
+            cache.load_unit(&cache_key);
+        }
+        let nested = has_include_directive(&source);
+        // Nested units carry exact transitive source fingerprints and all side effects.
+        let cacheable = source.len() <= MAX_CACHED_LEAF_BYTES
+            && !path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("dme"))
+            && self.cache.as_ref().is_some_and(|cache| {
+                cache.entries.contains_key(&cache_key) || cache.entries.len() < MAX_CACHED_PATHS
+            });
+        // FILE_DIR affects resource resolution and remains an ordered checkpoint.
+        let mut directory_hasher = Sha256::new();
+        for (directory, definition) in self.output.file_dirs.iter().zip(&self.file_dir_definitions)
+        {
+            let name = directory.to_string_lossy();
+            directory_hasher.update((name.len() as u64).to_le_bytes());
+            directory_hasher.update(name.as_bytes());
+            directory_hasher.update(macro_hash("FILE_DIR", definition));
+        }
+        let directory_digest: [u8; 32] = directory_hasher.finalize().into();
+        let source_digest: [u8; 32] = if cacheable {
+            exact_source_digest
+        } else {
+            [0; 32]
+        };
+        if cacheable {
+            if let Some(cache) = self.cache.take() {
+                let queries=&mut cache.include_queries;
+                if let Some(entry) = cache.entries.get(&cache_key).and_then(|entries| {
+                    entries.iter().find(|entry| {
+                        entry.source_len == source.len()
+                            && entry.source_digest == source_digest
+                            && queries.current(include_queries::node_key(&path,entry.source_digest,entry.input_digest,*entry.query_readset.get_or_init(||include_queries::dependency_identity(&entry.dependencies))),&entry.dependencies,&self.project_dir,&self.stack).unwrap_or_else(||entry.dependencies.iter().all(|(relative, digest)| {
+                                let dependency = normalize(self.project_dir.join(relative));
+                                !self.stack.contains(&dependency)
+                                    && self
+                                        .provider
+                                        .fingerprint(&dependency)
+                                        .is_ok_and(|current| current == *digest)
+                            }))
+                            && entry.input_digest
+                                == dependency_digest(
+                                    entry.macro_dependencies.as_deref(),
+                                    &self.macros,
+                                    self.macros.digest(),
+                                    directory_digest,
+                                )
+                    })
+                }) {
+                    self.replay_receipt(entry,&path,None);
+                    cache.hits += 1;
+                    self.cache=Some(cache);
                     return;
                 }
                 cache.misses += 1;
+                self.cache=Some(cache);
             }
         }
         let macro_dependencies = (cacheable && !nested)
@@ -1435,7 +1562,14 @@ impl<P: SourceProvider> Context<'_, P> {
         let program = if let Some(cache) = self.cache.as_deref_mut() {
             cache.include_queries.program(&source, exact_source_digest)
         } else { Arc::new(logical_lines(&strip_source_comments(&source))) };
-        for logical in program.iter() {
+        let block_results=!cacheable && self.cache.is_some();
+        for (ordinal,block) in program.chunks(ordered_blocks::LINES).enumerate() {
+            let block_key=ordered_blocks::key(self,&path,exact_source_digest,ordinal,line_number,&conditionals);
+            if block_results && self.replay_block(block_key,&path,&mut conditionals,&mut line_number){continue;}
+            if block_results{self.expanded.commit();}
+            let checkpoint=ordered_blocks::Checkpoint::capture(self);
+            let block_line_start=line_number;
+            for logical in block.iter() {
             let source_line = line_number + 1;
             line_number += logical.source_lines;
             let raw = logical.text.as_str();
@@ -1707,6 +1841,8 @@ impl<P: SourceProvider> Context<'_, P> {
                 }
             }
         }
+            if block_results{self.publish_block(block_key,&path,exact_source_digest,source.len(),checkpoint,&conditionals,line_number-block_line_start);}
+        }
         if !conditionals.is_empty() {
             self.error_as(
                 &path,
@@ -1739,92 +1875,8 @@ impl<P: SourceProvider> Context<'_, P> {
             {
                 return;
             }
-            let Some(dependencies) = self.reads.bounded_since(read_start, &self.project_dir, MAX_CACHED_PATHS) else { return; };
-            let entry = CachedUnit {
-                query_readset:Default::default(),
-                source_digest,
-                source_len: source.len(),
-                input_digest,
-                macro_dependencies,
-                dependencies: Arc::new(dependencies),
-                map_includes: self.output.map_includes[map_start..]
-                    .iter()
-                    .map(|path| {
-                        path.strip_prefix(&self.project_dir)
-                            .unwrap_or(path)
-                            .to_path_buf()
-                    })
-                    .collect(),
-                skin_includes: self.output.skin_includes[skin_start..]
-                    .iter()
-                    .map(|path| {
-                        path.strip_prefix(&self.project_dir)
-                            .unwrap_or(path)
-                            .to_path_buf()
-                    })
-                    .collect(),
-                manifest_lines: self.manifest_lines[manifest_start..]
-                    .iter()
-                    .map(|(text, path, line)| {
-                        (
-                            text.clone(),
-                            path.strip_prefix(&self.project_dir)
-                                .unwrap_or(path.as_ref())
-                                .to_path_buf(),
-                            *line,
-                        )
-                    })
-                    .collect(),
-                output_text: Arc::from(self.expanded.range(unit_start, unit_end)),
-                unit_digests: self.output.unit_digests[unit_start_index..].to_vec(),
-                unit_parents: self.output.unit_parents[unit_start_index..].iter().map(|parent|parent.map(|parent|parent-unit_start_index)).collect(),
-                origins: self.origins_from(origin_start)
-                    .map(|origin| {
-                        DiskOrigin(
-                            origin.output_line - line_start + 1,
-                            origin.source_line,
-                            (origin.path.as_ref() != &path).then(|| {
-                                origin
-                                    .path
-                                    .strip_prefix(&self.project_dir)
-                                    .unwrap_or(origin.path.as_ref())
-                                    .to_path_buf()
-                            }),
-                        )
-                    })
-                    .collect(),
-                units: self.output.units[unit_start_index..]
-                    .iter()
-                    .cloned()
-                    .map(|mut unit| {
-                        unit.output_span.start -= unit_start;
-                        unit.output_span.end -= unit_start;
-                        unit.path = unit
-                            .path
-                            .strip_prefix(&self.project_dir)
-                            .unwrap_or(&unit.path)
-                            .to_path_buf();
-                        unit
-                    })
-                    .collect(),
-                diagnostics: self.output.diagnostics[diagnostic_start..]
-                    .iter()
-                    .cloned()
-                    .map(|mut diagnostic| {
-                        diagnostic.path = diagnostic
-                            .path
-                            .strip_prefix(&self.project_dir)
-                            .unwrap_or(&diagnostic.path)
-                            .to_path_buf();
-                        diagnostic
-                    })
-                    .collect(),
-                macro_changes: self.macro_changes[macro_change_start..]
-                    .iter()
-                    .cloned()
-                    .collect(),
-                file_dir_changes: self.file_dir_changes[file_dir_change_start..].to_vec(),
-            };
+            let checkpoint=ordered_blocks::Checkpoint {bytes:unit_start,line:line_start,reads:read_start,origins:origin_start,units:unit_start_index,diagnostics:diagnostic_start,macros:macro_change_start,directories:file_dir_change_start,maps:map_start,skins:skin_start,manifests:manifest_start};
+            let Some(entry)=self.capture_receipt(&path,source_digest,source.len(),input_digest,macro_dependencies,checkpoint,true) else {return;};
             let Some(cache)=self.cache.as_deref_mut() else {return;};
             let key_bytes = cache_key.as_os_str().len();
             let is_new_key = !cache.entries.contains_key(&cache_key);
