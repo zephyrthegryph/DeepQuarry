@@ -89,7 +89,7 @@ pub(super) fn current_plan(key:&str)->Option<Arc<declaration_operations::Plan>> 
 
 pub(super) fn recorded(key:&str,plan:Arc<declaration_operations::Plan>,bytes:&[u8]) {ACTIVE.with(|active| {if let Some(active)=active.borrow().as_ref() {if active.expected_set.contains(key)&&active.encoded_bytes.get().saturating_add(bytes.len())<=1024*1024 {active.encoded_bytes.set(active.encoded_bytes.get()+bytes.len());active.plans.borrow_mut().insert(key.to_owned(),plan);active.encoded.borrow_mut().insert(key.to_owned(),bytes.to_vec());}}});}
 
-pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:String,base:dm_output::object_directory::AllocationCounts,
+pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:String,query:crate::declaration_queries::LogicalClassInput,base:dm_output::object_directory::AllocationCounts,
  // Fixed class schema bounds this inventory. These are authenticated incoming
  // typed sites, never historical numeric IDs admitted without their contents.
  protected_lists:Vec<(byond_dmb::dmb::ClassReferenceSite,u32,Vec<u8>)>}
@@ -270,11 +270,12 @@ pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly:
   Table::Procedure=>{let Some(value)=incoming.procedure(id)else{return Ok(None);};value},
  }};
  if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,header_list_identity(image,id)?));}
- reads.push((site,WitnessBytes(value)));}
+ reads.push((site,value));}
  let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string(ancestor.path_string_id()).ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
- let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v6-binary-list-merkle",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
+ let Some(query)=crate::declaration_queries::LogicalClassInput::observe(&neutral,&reads,&ancestry)else{return Ok(None);};
+ let identity=crate::content_hash::text(query.root);
  let base=dm_output::object_directory::AllocationCounts {strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
- Ok(Some(HeaderInput {key,row,identity,base,protected_lists}))
+ Ok(Some(HeaderInput {key,row,identity,query,base,protected_lists}))
 }
 pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>)->Result<bool,String> {
  use byond_dmb::dmb::ClassReferenceTable as Table;
@@ -333,7 +334,7 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  OUTPUT_MISSED.fetch_add(1,Ordering::Relaxed);
  let reject=|reason|{rejected(reason);Ok(false)};
  let Some(output)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().clone()))else{return reject(0);};
- if output.input!=input.identity{return reject(1);}
+ if output.input!=input.query.identity(){return reject(1);}
  if !output.recipe.valid(){return reject(2);}
  if output.dynamic.iter().any(|assignment|assignment.owner.is_some()&&assignment.owner!=Some(output.class)){return reject(3);}
  let mut variable_resolutions=HashMap::new();for binding in &output.variable_bindings{let Some(id)=declaration_operations::resolve_owner_variable(binding,image,class)else{return reject(8);};variable_resolutions.insert(binding.key.clone(),id);}
@@ -365,9 +366,9 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  let resolve=|table:Table,name:&[u8]|match table{Table::String=>strings.0.get(name).copied().or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)),_=>current_resources(table,name)};
  let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{return reject(13);};drop(class_timing);
  let mut static_outputs=Vec::new();for (name,ordinal,dynamic) in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=physical.start().variables&&(*id as usize)<physical.end().variables)else{return reject(14);};static_outputs.push((name.clone(),id,*dynamic));}
- image.class_mut(class as usize).map_err(|error|error.to_string())?;
+ let replacement=match dm_output::class_effects::PreparedClassReplacement::prepare(image,physical,class,row){Ok(replacement)=>replacement,Err(_)=>return reject(13)};
  let append_timing=timing(7);if !image.append_physical_range(physical).map_err(|error|error.to_string())?{return reject(15);}
- strings.replay_range_strings(physical)?;image.replace_class(class as usize,row).map_err(|error|error.to_string())?;drop(append_timing);
+ strings.replay_range_strings(physical)?;replacement.apply(image).map_err(|error|error.to_string())?;drop(append_timing);
  for assignment in &output.dynamic {let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}pending.push(assignment);}
  for (name,id,dynamic) in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
  OUTPUT_MISSED.fetch_sub(1,Ordering::Relaxed);OUTPUT_REUSED.fetch_add(1,Ordering::Relaxed);Ok(true)

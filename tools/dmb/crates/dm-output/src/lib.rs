@@ -18,6 +18,7 @@ pub mod assembly;
 pub mod wire_relocation;
 pub mod range_relocation;
 pub mod class_recipe;
+pub mod class_effects;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
