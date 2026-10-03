@@ -39,7 +39,7 @@ struct LeasedContribution {row:oracle::Contribution,_lease:dm_output::retained_m
 impl PartialEq for LeasedContribution {fn eq(&self,other:&Self)->bool{self.row==other.row}}
 impl Eq for LeasedContribution {}
 #[salsa::tracked]
-fn contribution(db:&dyn BindingDb,owner:Owner,named:bool)->Option<Arc<LeasedContribution>> {
+fn contribution(db:&dyn BindingDb,owner:Owner,named:bool)->Arc<LeasedContribution> {
  let mut reads=BTreeSet::from([owner.name(db).clone()]);
  let mut row=oracle::Contribution {globals:owner.globals(db).iter().map(|(a,b)|(a.clone(),b.clone())).collect(),blocked:Vec::new(),reads:Vec::new()};
  let start=owner.alias(db).unwrap_or(owner);
@@ -49,13 +49,12 @@ fn contribution(db:&dyn BindingDb,owner:Owner,named:bool)->Option<Arc<LeasedCont
  }
  row.reads=reads.into_iter().collect();
  let bytes=256+row.globals.iter().map(|(a,b)|a.capacity()+b.capacity()+64).sum::<usize>()+row.blocked.iter().chain(row.reads.iter()).map(|s|s.capacity()+32).sum::<usize>();
- if db.result_account().live_bytes().saturating_add(bytes)>32*1024*1024{return None;}
- let lease=db.result_account().reserve(bytes);Some(Arc::new(LeasedContribution{row,_lease:lease}))
+ let lease=db.result_account().reserve(bytes);Arc::new(LeasedContribution{row,_lease:lease})
 }
 #[salsa::tracked]
 fn identity(db:&dyn BindingDb,owner:Owner,named:bool)->Option<[u8;32]> {
  // Read paths are part of the durable ownership receipt. No broad ancestor hash.
- crate::content_hash::compact(b"owner-global-tracked-result-v1",&contribution(db,owner,named).as_ref()?.row)
+ crate::content_hash::compact(b"owner-global-tracked-result-v1",&contribution(db,owner,named).row)
 }
 #[derive(Default)]
 pub(super) struct Queries {db:Database,owners:BTreeMap<String,Owner>,bytes:usize,named:bool}
@@ -89,6 +88,6 @@ impl Queries {
   let named_bytes=if self.named {1024usize.saturating_mul(64).saturating_mul(names.iter().map(String::len).max().unwrap_or(0)+64)}else{0};
   self.bytes=self.bytes.max(payload.saturating_mul(2).saturating_add(named_bytes));Ok(())
  }
- pub fn identity(&self,owner:&str)->Result<[u8;32],String>{let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;identity(&self.db,slot,self.named).ok_or_else(||"owner contribution identity encoding failed".into())}
- pub fn row(&self,owner:&str)->Result<oracle::Contribution,String>{let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;contribution(&self.db,slot,self.named).as_ref().map(|r|r.row.clone()).ok_or_else(||"owner contribution result residency bound".into())}
+ pub fn identity(&self,owner:&str)->Result<[u8;32],String>{if self.db.results.live_bytes()>32*1024*1024{return Err("owner contribution arena admission bound".into());}let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;identity(&self.db,slot,self.named).ok_or_else(||"owner contribution identity encoding failed".into())}
+ pub fn row(&self,owner:&str)->Result<oracle::Contribution,String>{if self.db.results.live_bytes()>32*1024*1024{return Err("owner contribution arena admission bound".into());}let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;Ok(contribution(&self.db,slot,self.named).row.clone())}
 }
