@@ -245,6 +245,7 @@ version = "0.1.0"
 dependencies = [
  "dm-store",
  "dm-syntax",
+ "im",
  "salsa",
  "serde",
  "serde_json",
