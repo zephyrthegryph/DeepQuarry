@@ -25,6 +25,7 @@ mod proc_parse_cache;
 mod semantic_queries;
 pub use semantic_queries::SemanticMemo as ProcedureMemo;
 mod source_debug;
+mod variable_directories;
 pub use maps::{load_map_set, load_map_set_from_paths, MapSet};
 
 pub const TARGET_VERSION: u32 = 516;

@@ -23,6 +23,7 @@ impl AllocationAccount {
   self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes)).expect("allocation accounting overflow");
   AllocationReservation{account:self.clone(),bytes}
  }
+ pub fn live_bytes(&self)->usize {self.live.load(std::sync::atomic::Ordering::Acquire)}
  pub fn charge(self:&std::sync::Arc<Self>,ledger:&mut RetainedMemoryLedger){ledger.add_shared(std::sync::Arc::as_ptr(self),self.live.load(std::sync::atomic::Ordering::Acquire).saturating_add(std::mem::size_of::<Self>()+32));}
 }
 pub struct AllocationReservation {account:std::sync::Arc<AllocationAccount>,bytes:usize}

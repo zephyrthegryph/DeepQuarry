@@ -125,18 +125,20 @@ pub(super) fn resource_binding_names(resources:&HashMap<String,u32>)->Arc<HashMa
 }
 // Resolve only authoritative typed declaration schemas. Dense assignments are
 // projection inputs; names, values, flags and ordered membership are reads.
+/// Opaque canonical receipts are MessagePack byte strings, not integer arrays.
+/// Their containing typed site supplies the schema domain.
+struct WitnessBytes(Vec<u8>);
+impl serde::Serialize for WitnessBytes {fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{serializer.serialize_bytes(&self.0)}}
 // Unknown value families stay on ordinary derivation rather than losing a read.
 struct IncomingWitness<'a,I:dm_output::assembly::AssemblyImage> {
- image:&'a I,resources:&'a HashMap<u32,String>,class:u32,scopes:Option<HashMap<u32,(Arc<[u8]>,usize)>>,variables:HashMap<u32,[u8;32]>,bytes:usize,rows:usize,
+ image:&'a I,resources:&'a HashMap<u32,String>,directories:Option<&'a std::sync::Mutex<crate::variable_directories::VariableDirectories>>,class:u32,scopes:Option<HashMap<u32,(Arc<[u8]>,usize)>>,variables:HashMap<u32,Arc<[u8]>>,bytes:usize,rows:usize,
 }
 impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
  fn encode<T:serde::Serialize>(&mut self,value:&T)->Option<Vec<u8>> {
-  // Typed parents compose fixed-size child roots instead of embedding and
-  // repeatedly copying the complete serialized descendant proof tree. The
-  // canonical serializer still visits every consumed scalar/schema witness.
-  let (root,encoded)=crate::content_hash::compact_with_bytes(b"owner-incoming-fragment-v1",value)?;
-  proof_bytes(2,encoded);self.bytes=self.bytes.saturating_add(encoded);self.rows+=1;
-  (self.bytes<=1024*1024&&self.rows<=65536).then(||root.to_vec())
+  // Small typed values remain compact. Hashing every scalar expands a
+  // tiny payload into a digest repeatedly at every parent layer.
+  let bytes=rmp_serde::to_vec(value).ok()?;proof_bytes(2,bytes.len());self.bytes=self.bytes.saturating_add(bytes.len());self.rows+=1;
+  (self.bytes<=1024*1024&&self.rows<=65536).then_some(bytes)
  }
  fn class(&mut self,id:u32)->Option<Vec<u8>> {
   let row=self.image.class(id as usize).ok()?;let path=self.image.string(row.path_string_id())?.to_vec();
@@ -169,7 +171,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
  }
  fn variable(&mut self,id:u32)->Option<Vec<u8>> {
   // This accessor borrows one immutable current image for the entire header.
-  // Repeated typed sites therefore consume the same already-derived leaf root.
+  // Repeated typed sites therefore consume the same already-derived immutable variable receipt.
   if let Some(root)=self.variables.get(&id){return Some(root.to_vec());}
   if self.scopes.is_none() {
    // Address only variable IDs actually consumed by the typed incoming
@@ -191,16 +193,19 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
     if path.len()>16384{return None;}
     self.bytes=self.bytes.saturating_add(path.len()+32);if self.bytes>1024*1024{return None;}
     if owner.defining_variable_list_id()!=0xffff {
-     let words=self.image.list_words(owner.defining_variable_list_id()).ok()?;proof_bytes(0,words.len().saturating_mul(4));
-     if words.len()>65536||words.len()%2!=0{return None;}
-     for (ordinal,pair) in words.chunks_exact(2).enumerate(){
-      if !wanted.contains(&pair[0]){continue;}
-      if scopes.len()>=16384{return None;}
-      // Closest defining scope is authoritative; an alias on another class
-      // cannot make equal-looking variable records interchangeable.
-      if let std::collections::hash_map::Entry::Vacant(entry)=scopes.entry(pair[0]) {
-       self.bytes=self.bytes.saturating_add(96);if self.bytes>1024*1024{return None;}
-       entry.insert((Arc::clone(&path),ordinal));
+     let directory=match self.directories {Some(directories)=>directories.lock().unwrap_or_else(|error|error.into_inner()).lookup(self.image,owner.defining_variable_list_id()).ok().flatten(),None=>None};
+     if let Some(directory)=directory {
+      // The directory certifies only ID/ordinal structure under the exact
+      // current immutable list identity. Owner/path and typed variable values
+      // remain this consuming witness's reads, and nearest scope wins.
+      for variable in &wanted {if scopes.contains_key(variable){continue;}if let Some(ordinal)=directory.ordinal(*variable){if scopes.len()>=16384{return None;}self.bytes=self.bytes.saturating_add(96);if self.bytes>1024*1024{return None;}scopes.insert(*variable,(Arc::clone(&path),ordinal));}}
+     }else{
+      let words=self.image.list_words(owner.defining_variable_list_id()).ok()?;proof_bytes(0,words.len().saturating_mul(4));
+      if words.len()>65536||words.len()%2!=0{return None;}
+      for (ordinal,pair) in words.chunks_exact(2).enumerate(){
+       if !wanted.contains(&pair[0]){continue;}
+       if scopes.len()>=16384{return None;}
+       if let std::collections::hash_map::Entry::Vacant(entry)=scopes.entry(pair[0]) {self.bytes=self.bytes.saturating_add(96);if self.bytes>1024*1024{return None;}entry.insert((Arc::clone(&path),ordinal));}
       }
      }
     }
@@ -213,8 +218,8 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   let row=self.image.variable(id as usize).ok()?;
   let name=self.image.string(row.name)?.to_vec();let value=self.value(row.kind,row.value)?;
   let root=self.encode(&(scope,name,value))?;
-  self.bytes=self.bytes.saturating_add(96);if self.bytes>1024*1024||self.variables.len()>=16384{return None;}
-  self.variables.insert(id,root.as_slice().try_into().ok()?);Some(root)
+  self.bytes=self.bytes.saturating_add(64+root.len());if self.bytes>1024*1024||self.variables.len()>=16384{return None;}
+  self.variables.insert(id,Arc::from(root.as_slice()));Some(root)
  }
  fn tagged(&mut self,value:byond_dmb::operands::Value)->Option<Vec<u8>> {
   if value.tag()==42 {return self.encode(&(value.tag_word,value.data_word,value.extra_word));}
@@ -240,7 +245,13 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
     }
    },_=>return None,
   }
-  self.encode(&(site,members))
+  // The typed list is the immutable composition boundary. Header parents
+  // consume its fixed root rather than embedding the full member proof tree;
+  // every member schema/value still enters this canonical streamed digest.
+  let members:Vec<_>=members.into_iter().map(WitnessBytes).collect();
+  let (root,encoded)=crate::content_hash::compact_with_bytes(b"owner-incoming-list-v2-binary",&(site,members))?;
+  proof_bytes(2,encoded);self.bytes=self.bytes.saturating_add(encoded);self.rows+=1;
+  (self.bytes<=1024*1024&&self.rows<=65536).then(||root.to_vec())
  }
 }
 pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
@@ -250,7 +261,7 @@ pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly:
  if (class as usize)<metadata.first_generated_class||item.children.iter().any(|child|matches!(child.kind,dm_syntax::ItemKind::Var|dm_syntax::ItemKind::Unknown|dm_syntax::ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){return Ok(None);}
  let Some(key)=ACTIVE.with(|active|active.borrow().as_ref().filter(|object|!object.expected.is_empty()).map(|object|object.key.clone()))else{return Ok(None);};
  let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
- let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
+ let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string(id).ok_or("class header string missing")?.to_vec(),
   Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string(parent.path_string_id()).ok_or("class header parent path missing")?.to_vec()},
@@ -259,9 +270,9 @@ pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly:
   Table::Procedure=>{let Some(value)=incoming.procedure(id)else{return Ok(None);};value},
  }};
  if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,header_list_identity(image,id)?));}
- reads.push((site,value));}
+ reads.push((site,WitnessBytes(value)));}
  let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string(ancestor.path_string_id()).ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
- let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v4-merkle",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
+ let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v6-binary-list-merkle",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
  let base=dm_output::object_directory::AllocationCounts {strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
  Ok(Some(HeaderInput {key,row,identity,base,protected_lists}))
 }
