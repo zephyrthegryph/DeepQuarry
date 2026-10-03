@@ -306,6 +306,7 @@ pub(super) struct ProcedureFragments {
     recency: VecDeque<(String, u64)>,
     pending: Vec<dm_store::Change>,
     pending_bytes: usize,
+    publication_dropped: bool,
     pending_range_barriers:Vec<dm_output::wire_image::CodePublicationBarrier>,
     pending_metadata:Vec<PendingMetadata>,
     pending_metadata_bytes:usize,
@@ -838,45 +839,50 @@ impl ProcedureFragments {
         // procedures. Source-order emission and atomicity remain unchanged.
         if self.pending_bytes.saturating_add(self.pending_metadata_bytes) >= 8 * 1024 * 1024 || self.pending.len() >= 8192 { self.flush(); }
     }
-    pub fn flush(&mut self) {
+    pub fn flush(&mut self) {let _=self.flush_checked();}
+    /// A composition root may be published only after this succeeds. Optional
+    /// cache callers retain the existing best-effort wrapper above.
+    pub fn flush_checked(&mut self)->std::io::Result<()> {
+        if self.publication_dropped {self.pending.clear();self.packed_pending.clear();self.pending_metadata.clear();self.pending_metadata_bytes=0;self.pending_bytes=0;self.pending_range_barriers.clear();return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"output publication dropped pending artifacts; rebuild required"));}
         self.seal_metadata_page();
-        // A range can come from another typed assembly store. Register the
-        // actual source barrier, never assume the local store owns its leaves.
         let dependency_started=std::time::Instant::now();
-        let dependencies_ok=self.pending_range_barriers.iter().all(|barrier|barrier.commit().is_ok());
+        let dependencies=self.pending_range_barriers.iter().try_for_each(|barrier|barrier.commit());
         self.stats.dependency_flush_seconds+=dependency_started.elapsed().as_secs_f64();
-        if !dependencies_ok {
-            if self.pending_bytes>=16*1024*1024 {self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;self.pending_range_barriers.clear();}return;
+        if let Err(error)=dependencies {
+            if self.pending_bytes>=16*1024*1024 {self.publication_dropped=true;self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;self.pending_range_barriers.clear();}
+            return Err(error);
         }
-        // Never publish a recipe that points at an uncommitted code leaf.
-        if let Some(store)=&self.code_store {if store.flush().is_err() {
-            if self.pending_bytes>=16*1024*1024 {self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;}return;
+        if let Some(store)=&self.code_store {if let Err(error)=store.flush() {
+            if self.pending_bytes>=16*1024*1024 {self.publication_dropped=true;self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;}
+            return Err(error);
         }}
         self.pending_range_barriers.clear();
-        if self.pending.is_empty()&&self.packed_pending.is_empty() { return; }
-        if let Some(store) = &self.store {
-            let started = std::time::Instant::now();
-            let write = store.commit(&[], &self.pending, None);
-            self.stats.flush_seconds += started.elapsed().as_secs_f64();
-            self.stats.write_batches += 1;
-            if write.is_err() {
-                // Persistence is derived state. Bound failed-write retention;
-                // later builds can recompute nodes whose disk write was lost.
-                if self.pending_bytes >= 16 * 1024 * 1024 { self.pending.clear(); self.pending_bytes = 0; }
-                return;
-            }
-        }
-        if let Some(packed)=&self.packed {
-            let started=std::time::Instant::now();
-            let write=packed.write_many(&self.packed_pending,None);
+        if self.pending.is_empty()&&self.packed_pending.is_empty() {return Ok(());}
+        if !self.pending.is_empty() {
+            let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"output fragment store unavailable"))?;
+            let started=std::time::Instant::now();let write=store.commit(&[],&self.pending,None);
             self.stats.flush_seconds+=started.elapsed().as_secs_f64();self.stats.write_batches+=1;
-            if !matches!(write,Ok(dm_store::Commit::Applied)) {
-                if self.pending_bytes>=16*1024*1024 {self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;}
-                return;
+            match write {
+                Ok(dm_store::Commit::Applied)=>{},
+                failure=>{
+                    if self.pending_bytes>=16*1024*1024 {self.publication_dropped=true;self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;}
+                    return Err(match failure {Err(error)=>error,_=>std::io::Error::new(std::io::ErrorKind::WouldBlock,"output fragment publication conflicted")});
+                }
             }
         }
-        self.packed_pending.clear();
-        self.pending.clear(); self.pending_bytes = 0;
+        if !self.packed_pending.is_empty() {
+            let packed=self.packed.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"packed output fragment store unavailable"))?;
+            let started=std::time::Instant::now();let write=packed.write_many(&self.packed_pending,None);
+            self.stats.flush_seconds+=started.elapsed().as_secs_f64();self.stats.write_batches+=1;
+            match write {
+                Ok(dm_store::Commit::Applied)=>{},
+                failure=>{
+                    if self.pending_bytes>=16*1024*1024 {self.publication_dropped=true;self.pending.clear();self.packed_pending.clear();self.pending_bytes=0;}
+                    return Err(match failure {Err(error)=>error,_=>std::io::Error::new(std::io::ErrorKind::WouldBlock,"packed output fragment publication conflicted")});
+                }
+            }
+        }
+        self.packed_pending.clear();self.pending.clear();self.pending_bytes=0;Ok(())
     }
     pub fn finish(&mut self, active: &std::collections::BTreeSet<crate::ProcKey>) {
         self.handles.retain(|key, _| active.contains(key)); self.known_missing.retain(|key| active.contains(key));

@@ -12,6 +12,7 @@ const PAGE_BYTES:usize=1024*1024;
 const MAX_OBJECTS:usize=1_000_000;
 const MAX_DEPTH:u8=16;
 const ORDER_BYTES:usize=16*1024*1024;
+const RETAINED_AUTH_BYTES:usize=64*1024*1024;
 fn invalid(message:&'static str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,message)}
 #[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
 pub struct PrefixSummary {pub objects:usize,pub start:AllocationCounts,pub end:AllocationCounts}
@@ -79,14 +80,17 @@ impl CompositionDirectory {
         let mut hash=Sha256::new();hash.update(b"ordered-composition-batch-v1");for identity in identities{hash.update(identity.as_bytes());}
         let root=Key::new("content-object-roots-v1",format!("ordered-composition-v1/{:x}",hash.finalize()));
         let objects:Vec<_>=pending.objects.iter().map(|(sha,bytes)|(*sha,bytes.as_slice())).collect();let retained:Vec<_>=pending.retained.iter().copied().collect();
-        if !matches!(self.store.publish_objects(&root,&objects,&retained,None)?,dm_store::Commit::Applied){return Err(invalid("composition publication conflict"));}
+        if !matches!(self.store.publish_objects_bounded(&root,&objects,&retained,RETAINED_AUTH_BYTES,None)?,dm_store::Commit::Applied){return Err(invalid("composition publication conflict"));}
         *pending=Publication::default();Ok(())
     }
     fn publish(&self,bytes:&[u8],children:&[Digest256])->io::Result<Digest256>{
         if bytes.len()>PAGE_BYTES||children.len()>FANOUT{return Err(invalid("composition publication exceeds bound"));}
         let sha=identity(bytes);let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;
         let charge=bytes.len()+128+children.len()*128;
-        if pending.bytes.saturating_add(charge)>8*1024*1024||pending.objects.len()+pending.retained.len()+children.len()+1>8192{self.flush(&mut pending)?;}
+        // Retained IDs are cheap metadata, but their authentication reads full
+        // pages. Bound the accumulated batch by the worst-case page envelope.
+        let retained_count=pending.retained.len()+children.iter().filter(|child|!pending.retained.contains(*child)).count();
+        if pending.bytes.saturating_add(charge)>8*1024*1024||pending.objects.len()+pending.retained.len()+children.len()+1>8192||retained_count.saturating_mul(PAGE_BYTES+32)>RETAINED_AUTH_BYTES{self.flush(&mut pending)?;}
         if let Some(previous)=pending.objects.get(&sha){if previous!=bytes{return Err(invalid("composition content identity collision"));}}
         else{pending.objects.insert(sha,bytes.to_vec());pending.bytes+=bytes.len()+128;}
         for &child in children{if pending.retained.insert(child){pending.bytes+=128;}}Ok(sha)

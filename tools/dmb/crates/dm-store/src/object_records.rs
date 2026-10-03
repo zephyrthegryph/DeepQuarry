@@ -8,7 +8,8 @@ const OWNERS:TableDefinition<&str,&[u8]>=TableDefinition::new("content_payload_o
 const MAGIC:&[u8;8]=b"DMOBJR01";
 const MAX_OBJECTS:usize=8192;
 const MAX_BYTES:usize=8*1024*1024;
-pub(super) struct Prepared{root:String,root_identity:String,root_payload:AuthenticatedPayload,identities:Vec<String>,payloads:BTreeMap<String,AuthenticatedPayload>}
+const MAX_RETAINED_AUTH_BYTES:usize=64*1024*1024;
+pub(super) struct Prepared{root:String,root_identity:String,root_payload:AuthenticatedPayload,retained_auth_bytes:usize,identities:Vec<String>,payloads:BTreeMap<String,AuthenticatedPayload>}
 impl Prepared {
     pub(super) fn publication_stats(&self)->(usize,usize){(self.payloads.len(),self.payloads.values().map(|payload|payload.envelope().len()).sum())}
 }
@@ -68,7 +69,7 @@ pub(super) fn publish_payloads(prepared:&Prepared,payloads:&mut redb::Table<'_,&
         if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"content retained validation cancelled"));}
         let bytes=payloads.get(identity.as_str()).map_err(error)?.ok_or_else(||invalid_data("retained content payload missing"))?;
         let cost=bytes.value().len();
-        if cost>MAX_BYTES.saturating_sub(retained_bytes){return Err(io::Error::new(io::ErrorKind::InvalidInput,"retained content validation exceeds8MiB"));}
+        if cost>prepared.retained_auth_bytes.saturating_sub(retained_bytes){return Err(io::Error::new(io::ErrorKind::InvalidInput,"retained content validation exceeds explicit byte budget"));}
         retained_bytes+=cost;
         let value=immutable_records::verify_payload(bytes.value(),None)?;
         if value.identity()!=identity{return Err(invalid_data("retained content payload identity mismatch"));}
@@ -105,6 +106,14 @@ impl Store{
     /// Roots retain their objects until witnessed retirement. Re-publication of
     /// an existing root with a different descriptor returns Conflict atomically.
     pub fn publish_objects(&self,root:&Key,objects:&[(Digest256,&[u8])],retained:&[Digest256],cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        self.publish_objects_bounded(root,objects,retained,MAX_BYTES,cancel)
+    }
+    /// Same atomic ownership publication, with an explicit cumulative budget
+    /// for authenticating existing retained children (1..64MiB). Each retained
+    /// payload is verified and released before the next; fresh preparation
+    /// remains independently bounded to8MiB. No ownership edge is omitted.
+    pub fn publish_objects_bounded(&self,root:&Key,objects:&[(Digest256,&[u8])],retained:&[Digest256],retained_auth_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        if retained_auth_bytes==0||retained_auth_bytes>MAX_RETAINED_AUTH_BYTES{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid retained content authentication budget"));}
         if root.namespace!=ROOT_NAMESPACE||root.name.len()>16384||objects.len()>MAX_OBJECTS||retained.len()>MAX_OBJECTS{return Err(io::Error::new(io::ErrorKind::InvalidInput,"content object publication limits"));}
         let mut payloads=BTreeMap::new();let mut bytes=0usize;
         for (identity,payload) in objects{
@@ -118,7 +127,7 @@ impl Store{
         let mut identities=payloads.keys().cloned().chain(retained.iter().map(|identity|immutable_records::hex(identity.as_bytes()))).collect::<Vec<_>>();identities.sort();identities.dedup();
         if identities.len()>MAX_OBJECTS{return Err(io::Error::new(io::ErrorKind::InvalidInput,"content root exceeds8192 leaves"));}
         let root_payload=AuthenticatedPayload::owned(descriptor(&identities)?);
-        let prepared=Prepared {root:root.encode()?,root_identity:immutable_records::hex(root_payload.identity().as_bytes()),root_payload,identities,payloads};
+        let prepared=Prepared {root:root.encode()?,root_identity:immutable_records::hex(root_payload.identity().as_bytes()),root_payload,retained_auth_bytes,identities,payloads};
         let changes=[PublicationChange::Prepared(root,&prepared.root_payload)];
         self.commit_publication(&[],&changes,cancel,1,None,None,Some(&prepared))
     }

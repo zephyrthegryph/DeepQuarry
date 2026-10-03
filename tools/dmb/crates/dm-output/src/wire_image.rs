@@ -450,43 +450,79 @@ fn validate_bytes(handle:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()> {
     } Ok(())
 }
 #[derive(Clone)]
-pub struct ListSourceSegment {rows:Arc<[ListObject]>,store:Option<Arc<CodeObjectStore>>}
+pub struct ListSourceSegment {rows:Arc<Vec<ListObject>>,start:usize,end:usize,store:Option<Arc<CodeObjectStore>>}
 impl ListSourceSegment {
- pub fn len(&self)->usize {self.rows.len()}
- pub fn resident_bytes(&self)->usize {self.rows.len()*std::mem::size_of::<ListObject>()+self.rows.iter().map(|row|match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()}
+ pub fn len(&self)->usize {self.end-self.start}
+ fn iter(&self)->std::slice::Iter<'_,ListObject> {self.rows[self.start..self.end].iter()}
+ pub fn resident_bytes(&self)->usize {self.rows.capacity()*std::mem::size_of::<ListObject>()+self.rows.iter().map(list_object_charge).sum::<usize>()}
 }
-pub struct ListObjectTable {pub(crate) rows:Vec<ListObject>,pub(crate) store:Option<Arc<CodeObjectStore>>}
+const LIST_CHUNK:usize=256;
+fn list_object_charge(row:&ListObject)->usize {match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.resident_bytes()}}
+#[derive(Clone,Default)]
+struct ListChunkRows {chunks:Vec<ListSourceSegment>,ends:Vec<usize>,len:usize}
+impl ListChunkRows {
+ fn len(&self)->usize {self.len}
+ fn locate(&self,index:usize)->Option<(usize,usize)> {if index>=self.len{return None;}let chunk=self.ends.partition_point(|&end|end<=index);let base=if chunk==0{0}else{self.ends[chunk-1]};Some((chunk,self.chunks[chunk].start+index-base))}
+ fn get(&self,index:usize)->Option<&ListObject>{let(c,i)=self.locate(index)?;self.chunks[c].rows.get(i)}
+ fn get_mut(&mut self,index:usize)->Option<&mut ListObject>{let(c,i)=self.locate(index)?;Arc::make_mut(&mut self.chunks[c].rows).get_mut(i)}
+ fn iter(&self)->impl Iterator<Item=&ListObject>{self.chunks.iter().flat_map(ListSourceSegment::iter)}
+ fn range(&self,range:Range<usize>)->impl Iterator<Item=&ListObject>{let first=self.ends.partition_point(|&end|end<=range.start);let base=if first==0{0}else{self.ends[first-1]};self.chunks[first..].iter().flat_map(ListSourceSegment::iter).skip(range.start-base).take(range.len())}
+ fn push_segment(&mut self,segment:ListSourceSegment){if segment.len()==0{return;}self.len+=segment.len();self.ends.push(self.len);self.chunks.push(segment);}
+ fn push(&mut self,row:ListObject){let row=match row{ListObject::Resident(ListWords::Owned(words))=>ListObject::Resident(ListWords::Shared(words.into())),other=>other};if let Some(tail)=self.chunks.last_mut(){if tail.start==0&&tail.end==tail.rows.len()&&tail.end<LIST_CHUNK&&Arc::strong_count(&tail.rows)==1&&tail.resident_bytes().saturating_add(list_object_charge(&row)+std::mem::size_of::<ListObject>())<=BUDGET{Arc::make_mut(&mut tail.rows).push(row);tail.end+=1;self.len+=1;*self.ends.last_mut().unwrap()=self.len;return;}}self.push_segment(ListSourceSegment{rows:Arc::new(vec![row]),start:0,end:1,store:None});}
+ fn segments(&self,range:Range<usize>,store:Option<Arc<CodeObjectStore>>)->Vec<ListSourceSegment>{let mut result=Vec::new();let mut base=0;for chunk in &self.chunks{let end=base+chunk.len();if end>range.start&&base<range.end{result.push(ListSourceSegment{rows:chunk.rows.clone(),start:chunk.start+range.start.saturating_sub(base),end:chunk.start+(range.end.min(end)-base),store:store.clone()});}base=end;if base>=range.end{break;}}result}
+ fn retained_bytes(&self)->usize{let mut seen=std::collections::HashSet::new();self.chunks.capacity()*std::mem::size_of::<ListSourceSegment>()+self.ends.capacity()*std::mem::size_of::<usize>()+self.chunks.iter().filter(|chunk|seen.insert(Arc::as_ptr(&chunk.rows))).map(ListSourceSegment::resident_bytes).sum::<usize>()}
+}
+impl FromIterator<ListObject> for ListChunkRows {fn from_iter<T:IntoIterator<Item=ListObject>>(values:T)->Self{let mut rows=Self::default();for row in values{rows.push(row);}rows}}
+impl std::ops::Index<usize> for ListChunkRows {type Output=ListObject;fn index(&self,index:usize)->&ListObject{self.get(index).expect("list index out of bounds")}}
+impl std::ops::IndexMut<usize> for ListChunkRows {fn index_mut(&mut self,index:usize)->&mut ListObject{self.get_mut(index).expect("list index out of bounds")}}
+pub struct ListObjectTable {rows:ListChunkRows,pub(crate) store:Option<Arc<CodeObjectStore>>}
 impl ListObjectTable {
-    pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {rows:Vec::new(),store}}
+    pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {rows:ListChunkRows::default(),store}}
     pub fn len(&self)->usize {self.rows.len()}
-    pub fn append_resident(&mut self,words:impl Into<ListWords>)->usize {let id=self.len();self.rows.push(ListObject::Resident(words.into()));id}
+    pub fn append_resident(&mut self,words:impl Into<ListWords>)->usize {let id=self.len();let words=match words.into(){ListWords::Owned(words)=>ListWords::Shared(words.into()),other=>other};self.rows.push(ListObject::Resident(words));id}
     pub fn append_verified(&mut self,handle:VerifiedCodeHandle)->io::Result<usize> {
         if !handle.valid()||self.store.is_none() {return Err(invalid("wire list handle lacks store"));}
         let id=self.len();self.rows.push(ListObject::Addressed(handle));Ok(id)
     }
     pub fn source_segments(&mut self,start:usize,end:usize)->io::Result<Vec<ListSourceSegment>> {
         if start>end||end>self.len() {return Err(invalid("list source range out of bounds"));}
-        for row in &mut self.rows[start..end] {if let ListObject::Resident(words)=row {if let ListWords::Owned(_)=words {let old=std::mem::take(words);if let ListWords::Owned(owned)=old {*words=ListWords::Shared(owned.into());}}}}
-        Ok(self.rows[start..end].chunks(256).map(|rows|ListSourceSegment {rows:rows.to_vec().into(),store:self.store.clone()}).collect())
+        Ok(self.rows.segments(start..end,self.store.clone()))
     }
     pub fn prepare_append_source_segments(&self,segments:&[ListSourceSegment])->io::Result<Range<usize>> {
         let mut store=self.store.clone();let start=self.len();let count=segments.iter().try_fold(0usize,|count,segment|count.checked_add(segment.len())).ok_or_else(||invalid("list source count overflow"))?;
         let end=start.checked_add(count).ok_or_else(||invalid("list source count overflow"))?;u32::try_from(end).map_err(io::Error::other)?;
-        for segment in segments {if segment.rows.iter().any(|row|matches!(row,ListObject::Addressed(_))) {
-            let candidate=segment.store.as_ref().ok_or_else(||invalid("addressed list segment lacks store"))?;
+        // Segments are private immutable slices of a table whose addressed
+        // rows passed append_verified or authenticated snapshot restoration.
+        // Reusing that certificate avoids validating every unchanged handle.
+        for segment in segments {if let Some(candidate)=segment.store.as_ref() {
             if store.as_ref().is_some_and(|old|!Arc::ptr_eq(old,candidate)) {return Err(invalid("foreign addressed list segment"));}store=Some(candidate.clone());
-            if segment.rows.iter().any(|row|matches!(row,ListObject::Addressed(handle) if !handle.valid())) {return Err(invalid("invalid addressed list segment"));}
         }}
         Ok(start..end)
     }
     pub fn append_source_segments(&mut self,segments:Vec<ListSourceSegment>)->io::Result<Range<usize>> {
         let range=self.prepare_append_source_segments(&segments)?;
         if self.store.is_none() {self.store=segments.iter().find_map(|segment|segment.store.clone());}
-        for segment in segments {self.rows.extend(segment.rows.iter().cloned());}Ok(range)
+        for segment in segments {self.rows.push_segment(segment);}Ok(range)
+    }
+    /// Replace an ordered slice with already certified immutable source slices.
+    /// Logical ID relocation remains the caller's existing range-recipe duty.
+    /// Only chunk descriptors are copied; boundary slices retain their backing.
+    pub fn splice_source_segments(&mut self,range:Range<usize>,segments:Vec<ListSourceSegment>)->io::Result<Range<usize>> {
+        if range.start>range.end||range.end>self.len(){return Err(invalid("list splice range out of bounds"));}
+        let addition=self.prepare_append_source_segments(&segments)?.len();
+        let end=self.len().checked_sub(range.len()).and_then(|n|n.checked_add(addition)).ok_or_else(||invalid("list splice count overflow"))?;
+        u32::try_from(end).map_err(io::Error::other)?;
+        if segments.len()>ROW_WINDOW||segments.iter().map(ListSourceSegment::resident_bytes).try_fold(0usize,usize::checked_add).is_none_or(|bytes|bytes>BUDGET){return Err(invalid("list splice replacement exceeds bound"));}
+        let mut next=ListChunkRows::default();
+        for segment in self.rows.segments(0..range.start,self.store.clone()){next.push_segment(segment);}
+        for segment in segments{next.push_segment(segment);}
+        for segment in self.rows.segments(range.end..self.len(),self.store.clone()){next.push_segment(segment);}
+        if self.store.is_none(){self.store=next.chunks.iter().find_map(|segment|segment.store.clone());}
+        self.rows=next;Ok(range.start..range.start+addition)
     }
     pub fn prepare_range(&self,range:Range<usize>)->io::Result<()> {
         if range.end>self.len()||range.start>range.end||range.len()>ROW_WINDOW {return Err(invalid("wire list preparation range exceeds bound"));}
-        let handles:Vec<_>=self.rows[range].iter().filter_map(|row|match row {ListObject::Addressed(h)=>Some(h.clone()),_=>None}).collect();
+        let handles:Vec<_>=self.rows.range(range).filter_map(|row|match row {ListObject::Addressed(h)=>Some(h.clone()),_=>None}).collect();
         if handles.is_empty() {return Ok(());}
         let store=self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?;
         store.prefetch(&handles)
@@ -757,7 +793,7 @@ impl WireImageBuilder {
         let mut lists=Vec::with_capacity(end.lists-start.lists);
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
         if let Some(store)=self.lists.store.clone(){self.lists.stage_resident_range(start.lists..end.lists,width,&store)?;}
-        for row in &self.lists.rows[start.lists..end.lists] {
+        for row in self.lists.rows.range(start.lists..end.lists) {
             lists.push(match row {ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),ListObject::Resident(words)=>SnapshotList::Resident(words.clone())});
         }
         let list_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
@@ -846,16 +882,15 @@ impl WireImageBuilder {
     }
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
-        std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.typed_resident_bytes()+self.lists.rows.capacity()*std::mem::size_of::<ListObject>()
-        +self.lists.rows.iter().map(|row|match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()
+        std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()
         +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
         +metadata.header.version_line.capacity()+metadata.header.compatibility_line.capacity()+metadata.header.executor_line.as_ref().map_or(0,Vec::capacity)
     }
-    pub fn freeze_resident_lists(&mut self) {for row in &mut self.lists.rows {if let ListObject::Resident(words)=row {if matches!(words,ListWords::Owned(_)) {let old=std::mem::take(words);if let ListWords::Owned(old)=old {*words=ListWords::Shared(old.into());}}}}}
+    pub fn freeze_resident_lists(&mut self) {for index in 0..self.lists.len(){if matches!(self.lists.rows.get(index),Some(ListObject::Resident(ListWords::Owned(_)))){if let ListObject::Resident(words)=&mut self.lists.rows[index]{let old=std::mem::take(words);if let ListWords::Owned(old)=old{*words=ListWords::Shared(old.into());}}}}}
     pub fn snapshot(&self)->io::Result<Self> {
-        let rows=self.lists.rows.iter().map(|row|match row {ListObject::Addressed(handle)=>ListObject::Addressed(handle.clone()),ListObject::Resident(words)=>ListObject::Resident(match words {ListWords::Shared(words)=>ListWords::Shared(words.clone()),ListWords::Owned(words)=>ListWords::Shared(words.clone().into())})}).collect();
+        let rows=self.lists.rows.clone();
         Ok(Self {mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),lists:ListObjectTable {rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
     pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot> {
@@ -865,7 +900,7 @@ impl WireImageBuilder {
         let mut lists=Vec::with_capacity(self.lists.rows.len());
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
         if let Some(store)=self.lists.store.clone(){let count=self.lists.len();self.lists.stage_resident_range(0..count,width,&store)?;}
-        for row in &self.lists.rows {
+        for row in self.lists.rows.iter() {
             lists.push(match row {ListObject::Resident(words)=>SnapshotList::Resident(words.clone()),ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone())});
         }
         if let Some(store)=&self.lists.store {store.flush()?;}
@@ -954,7 +989,7 @@ impl WireImage {
                 let mut start=0;
                 while start<self.lists.len() {
                     let end=self.lists.window_end(start,ROW_WINDOW)?;
-                    let handles:Vec<_>=self.lists.rows[start..end].iter().filter_map(|row|match row {ListObject::Addressed(handle)=>Some(handle.clone()),_=>None}).collect();
+                    let handles:Vec<_>=self.lists.rows.range(start..end).filter_map(|row|match row {ListObject::Addressed(handle)=>Some(handle.clone()),_=>None}).collect();
                     let window=if handles.is_empty() {Ok(ReadWindow::default())}else {self.lists.store.as_ref().ok_or_else(||invalid("pipelined code store missing"))?.read_owned(&handles)};
                     let failed=window.is_err();
                     if sender.send(window.map(|window|(start,end,window))).is_err()||failed {return Ok(());}
@@ -984,7 +1019,7 @@ impl WireImageBuilder {
             ||a.map_objects!=b.map_objects||a.world!=b.world||a.strings.len()<b.strings.len()
             ||a.strings[..b.strings.len()]!=b.strings||self.lists.rows.len()!=prefix.lists.rows.len()
             ||!self.procs.same_prefix_as(&prefix.procs)||!self.variables.same_prefix_as(&prefix.variables) {return Ok(None);}
-        for (a,b) in self.lists.rows.iter().zip(&prefix.lists.rows) {
+        for (a,b) in self.lists.rows.iter().zip(prefix.lists.rows.iter()) {
             let same=match (a,b) {
                 (ListObject::Resident(a),ListObject::Resident(b))=>a==b,
                 (ListObject::Addressed(a),ListObject::Addressed(b))=>a.digest==b.digest&&a.width==b.width&&a.words==b.words&&a.projection==b.projection,
@@ -1038,5 +1073,6 @@ impl WireImageBuilder {
  pub fn variable_segments_range(&self,start:usize,end:usize)->io::Result<Vec<crate::typed_table::TableSegment<Variable>>> {self.variables.slice_segments(start,end)}
  pub fn list_segments_range(&mut self,start:usize,end:usize)->io::Result<Vec<ListSourceSegment>> {self.lists.source_segments(start,end)}
  pub fn append_list_segments(&mut self,segments:Vec<ListSourceSegment>)->io::Result<Range<usize>> {let range=self.lists.append_source_segments(segments)?;crate::assembly::AssemblyImage::promote_object_ids(self);Ok(range)}
+ pub fn splice_list_segments(&mut self,range:Range<usize>,segments:Vec<ListSourceSegment>)->io::Result<Range<usize>> {let range=self.lists.splice_source_segments(range,segments)?;crate::assembly::AssemblyImage::promote_object_ids(self);Ok(range)}
  pub fn typed_resident_bytes(&self)->usize {self.classes.resident_bytes()+self.procs.resident_bytes()+self.variables.resident_bytes()}
 }
