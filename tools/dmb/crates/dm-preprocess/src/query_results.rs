@@ -7,8 +7,7 @@ const RESULTS:&str="preprocess-expansion-results-v1";
 #[derive(Serialize,Deserialize)]
 struct ResultRoot {version:u8,digest:[u8;32],length:usize,chunks:Vec<QueryResultDescriptor>}
 fn applied(store:&Store,changes:&[Change],edges:&BTreeMap<Key,Vec<Key>>)->Result<(),String>{match store.commit_with_dependencies(&[],changes,edges,None).map_err(|e|e.to_string())?{Commit::Applied=>Ok(()),Commit::Conflict=>Err("preprocess result publication conflict".into())}}
-pub(super) fn publish(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8])->Result<(Vec<u8>,Vec<Key>),String>{
- if bytes.len()>PUBLICATION_BYTES{return Err("expansion result exceeds bound".into());}
+pub(super) fn input_root(store:&Store,path:&Path,entry:&DiskEntry)->Result<Key,String>{
  let mut input_keys=Vec::new();let mut pending=Vec::new();
  for (path,digest)in std::iter::once((path,&entry.source_digest)).chain(entry.dependencies.iter().map(|(path,digest)|(path.as_path(),digest))){
   let payload=serde_json::to_vec(&(path,digest)).map_err(|e|e.to_string())?;if payload.len()>32*1024{return Err("include source identity exceeds bound".into());}
@@ -22,6 +21,11 @@ pub(super) fn publish(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8])->Res
  for group in input_keys.chunks(256){let payload=serde_json::to_vec(group).map_err(|e|e.to_string())?;let key=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));applied(store,&[Change::Put(key.clone(),payload)],&BTreeMap::from([(key.clone(),group.to_vec())]))?;roots.push(key);}
  if roots.len()>1023{return Err("include input fanout exceeds bound".into());}
  let payload=serde_json::to_vec(&roots).map_err(|e|e.to_string())?;let root=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));applied(store,&[Change::Put(root.clone(),payload)],&BTreeMap::from([(root.clone(),roots)]))?;
+ Ok(root)
+}
+pub(super) fn publish(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8])->Result<(Vec<u8>,Vec<Key>),String>{
+ if bytes.len()>PUBLICATION_BYTES{return Err("expansion result exceeds bound".into());}
+ let root=input_root(store,path,entry)?;
  let digest:[u8;32]=Sha256::digest(bytes).into();let result_key=format!("{:x}",Sha256::digest(bytes));let results=QueryResults::new(store.clone(),RESULTS).map_err(|e|e.to_string())?;
  let chunks=bytes.chunks(512*1024).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{result_key}:{ordinal}"),payload:payload.to_vec(),dependencies:vec![root.clone()]}).collect::<Vec<_>>();
  let descriptors=results.publish(&chunks,None).map_err(|e|e.to_string())?;let children=descriptors.iter().map(QueryResultDescriptor::locator).collect();let mut header=MAGIC.to_vec();header.extend(serde_json::to_vec(&ResultRoot{version:1,digest,length:bytes.len(),chunks:descriptors}).map_err(|e|e.to_string())?);if header.len()>32*1024{return Err("include result descriptor exceeds bound".into());}Ok((header,children))
