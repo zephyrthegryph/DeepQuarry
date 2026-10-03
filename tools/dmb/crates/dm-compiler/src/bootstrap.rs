@@ -272,6 +272,10 @@ pub(super) struct TypeMetadataState {
     // declaration snapshot; semantic receipts still resolve current row data.
     #[serde(skip)]
     variable_directories:Option<Arc<std::sync::Mutex<crate::variable_directories::VariableDirectories>>>,
+    #[serde(skip)]
+    class_receipts:Option<Arc<std::sync::Mutex<crate::declaration_queries::ClassReceiptFrontier>>>,
+    #[serde(skip)]
+    group_preapplied:HashSet<u32>,
     // Generation-local physical topology. All authored parent/name declarations are
     // collected before defaults run; serialized declaration bases need no memo.
     #[serde(skip)]
@@ -3765,6 +3769,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         dynamic_static_scopes: HashMap::new(),
         resource_names:declaration_objects::resource_binding_names(&resource_ids),
         variable_directories:None,
+        class_receipts:None,
+        group_preapplied:HashSet::new(),
         inherited_names: Vec::new(),
         builtin_children: None,
     };
@@ -3899,12 +3905,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     declaration_objects::discard_output_window();
     let variable_directories=Arc::new(std::sync::Mutex::new(crate::variable_directories::VariableDirectories::default()));
     type_metadata.variable_directories=Some(Arc::clone(&variable_directories));
+    let class_receipts=Arc::new(std::sync::Mutex::new(crate::declaration_queries::ClassReceiptFrontier::default()));
+    type_metadata.class_receipts=Some(Arc::clone(&class_receipts));
     trace("type defaults start");
     let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();let owner_output_stats_before=declaration_objects::output_stats();let owner_rejections_before=declaration_objects::rejection_stats();let owner_demand_before=declaration_operations::owner_demand_stats();let owner_timing_before=declaration_objects::timing_snapshot();
     let mut owner_plan_time=std::time::Duration::ZERO;
     let mut default_plan_time=std::time::Duration::ZERO;
     let mut default_wire_time=std::time::Duration::ZERO;
     let mut operation_prefetch_time=std::time::Duration::ZERO;
+    let mut logical_groups=0usize;let mut logical_group_owners=0usize;let mut logical_group_reused=0usize;
     for window in type_items.chunks(1024) {
     let started=std::time::Instant::now();
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers);
@@ -3917,7 +3926,22 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     semantic_declarations::prefetch_owner_defaults(window,&owner_plans,&closed_candidates,workers);
     default_plan_time+=started.elapsed();
     let wire_started=std::time::Instant::now();
-    for (item,owner_plan) in window.iter().zip(&owner_plans) {
+    for (group,plans) in window.chunks(64).zip(owner_plans.chunks(64)) {
+    // Physical template working sets follow the same bounded source-order
+    // groups as consumption; semantic preparation remains independently bounded.
+    declaration_operations::prefetch(group);
+    let prepared_group=if audit.is_none(){prepare_independent_owner_group(group,plans,&mut dmb,&class_paths,&mut type_metadata)?}else{false};
+    if prepared_group{logical_groups+=1;logical_group_owners+=group.len();}
+    for (item,owner_plan) in group.iter().zip(plans) {
+        if prepared_group {
+            let class=class_paths[item.header.trim()];
+            let _scope=declaration_objects::activate(item);
+            if let Some(input)=declaration_objects::begin_header(item,class,&dmb,&type_metadata)? {
+                if declaration_objects::replay_output(&input,class,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)? {
+                    type_metadata.group_preapplied.insert(class);logical_group_reused+=1;
+                }
+            }
+        }
         // One requested owner fragment supplies both analysis annotations and
         // ordered emission; retain only this bounded source window.
         class_field_types.entry(item.header.trim().to_owned()).or_default()
@@ -3944,12 +3968,17 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
         }
     }
+    }
     declaration_objects::flush_output_window(&mut dmb)?;
     default_wire_time+=wire_started.elapsed();
     }
+    trace(&format!("declaration logical groups: groups={logical_groups} owners={logical_group_owners} replayed={logical_group_reused} max_owners=64"));
     // Directory reservations follow their live allocations. Observe the shared
     // stage workspace through the generic ledger before dropping its only roots.
     type_metadata.variable_directories=None;
+    type_metadata.class_receipts=None;type_metadata.group_preapplied.clear();
+    {let frontier=class_receipts.lock().unwrap_or_else(|error|error.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();frontier.charge_retained(&mut ledger);let(hits,misses)=frontier.stats();trace(&format!("declaration logical receipt frontier: hits={hits} misses={misses} charged_bytes={}",ledger.bytes()));}
+    drop(class_receipts);
     {let directories=variable_directories.lock().unwrap_or_else(|error|error.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();directories.charge_retained(&mut ledger);let(hits,misses)=directories.stats();trace(&format!("declaration ancestor directories: hits={hits} misses={misses} charged_bytes={}",ledger.bytes()));}
     drop(variable_directories);
     trace(&format!("type default stages: ownerplans={:.3}s semanticplans={:.3}s operation_prefetch={:.3}s wire={:.3}s",owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64()));
@@ -6495,6 +6524,7 @@ fn refresh_inherited_class_header(
         inherited.text = original.text;
     }
     *dmb.class_mut(class_id as usize).map_err(|error|error.to_string())? = inherited;
+    declaration_objects::prepare_inherited_receipt(class_id,parent,dmb,metadata)?;
     if class_inherits(dmb, class_id, b"/mob") {
         let parent_index = ensure_mob_record(dmb, parent)?;
         let mut record = dmb.mobs()[parent_index].clone();
@@ -6606,6 +6636,32 @@ fn propagate_builtin_parent_defaults(
     Ok(())
 }
 
+/// Prepare only independent, nonallocating inherited headers. Eligibility is
+/// derived from CURRENT declarations/parents, never historical template hits.
+/// Member effects are still projected and consumed in original source order.
+fn prepare_independent_owner_group(
+    items:&[&Item],plans:&[Arc<default_plans::OwnerDeclarationPlan>],
+    image:&mut impl AssemblyImage,classes:&HashMap<String,u32>,metadata:&mut TypeMetadataState,
+)->Result<bool,String>{
+    if items.is_empty()||items.len()>64||items.len()!=plans.len(){return Ok(false);}
+    let mut members=HashSet::new();let mut prepared=Vec::with_capacity(items.len());
+    for(item,plan)in items.iter().zip(plans){
+        let path=item.header.trim();let Some(&class)=classes.get(path)else{return Ok(false);};
+        if (class as usize)<metadata.first_generated_class||metadata.emitted.contains(&class)||!members.insert(class)||class_inherits(image,class,b"/mob"){return Ok(false);}
+        if item.children.iter().any(|child|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){return Ok(false);}
+        let lexical=path.rsplit_once('/').map(|(parent,_)|parent).filter(|parent|!parent.is_empty()).unwrap_or("/datum");
+        let Some(&parent)=classes.get(plan.explicit_parent.as_deref().unwrap_or(lexical))else{return Ok(false);};
+        let parent_row=image.class(parent as usize).map_err(|error|error.to_string())?;
+        // Nonempty overrides clone an allocation: those headers must remain
+        // interleaved with member allocations on the normal producer path.
+        if parent_row.overrides!=0xffff||((parent as usize)>=metadata.first_generated_class&&!metadata.emitted.contains(&parent)){return Ok(false);}
+        prepared.push((class,parent,path));
+    }
+    if prepared.iter().any(|(_,parent,_)|members.contains(parent)){return Ok(false);}
+    for(class,parent,path)in prepared{refresh_inherited_class_header(class,parent,path,image,metadata)?;}
+    Ok(true)
+}
+
 fn emit_type<'a>(
     item: &'a Item,
     dmb: &mut impl AssemblyImage,
@@ -6618,8 +6674,9 @@ fn emit_type<'a>(
     owner_plan: &default_plans::OwnerDeclarationPlan,
     mut audit: Option<&mut InitializerAudit>,
 ) -> Result<(), String> {
-    let _owner_object=declaration_objects::activate(item);
     let path = item.header.trim();
+    let group_preapplied=classes.get(path).is_some_and(|class|metadata.group_preapplied.contains(class));
+    let _owner_object=if group_preapplied{None}else{Some(declaration_objects::activate(item))};
     if !path.starts_with('/') || path == "/" {
         return Err(format!("type path must be absolute: {path}"));
     }
@@ -6691,9 +6748,9 @@ fn emit_type<'a>(
             .is_some_and(|header| header.split('/').any(|part| part.trim() == "const"))
     };
     let mutable_names = &owner_plan.mutable_names;
-    let header_input=if audit.is_none(){declaration_objects::begin_header(item,class_id,dmb,metadata)?}else{None};
+    let header_input=if !group_preapplied&&audit.is_none(){declaration_objects::begin_header(item,class_id,dmb,metadata)?}else{None};
     let output_capture=header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic));
-    let output_replayed=match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic,metadata)?,None=>false};
+    let output_replayed=group_preapplied||match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic,metadata)?,None=>false};
     let owner_replayed=output_replayed||declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?;
     let mut unresolved: Vec<_> = owner_plan.const_indexes.iter()
         .map(|index| &item.children[*index]).collect();
@@ -6850,6 +6907,8 @@ fn emit_type<'a>(
     }
     if !header_replayed {if let (Some(input),Some(member_row))=(header_input.as_ref(),member_row.as_ref()){declaration_objects::record_header(input,class_id,member_row,dmb,resources)?;}}
     if !output_replayed {if let (Some(input),Some(capture))=(header_input.as_ref(),output_capture){declaration_objects::record_output(input,capture,class_id,dmb,resources,pending_dynamic,metadata)?;}}
+    metadata.group_preapplied.remove(&class_id);
+    declaration_objects::record_final_receipt(class_id,dmb,metadata)?;
     Ok(())
 }
 

@@ -254,13 +254,62 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   (self.bytes<=1024*1024&&self.rows<=65536).then(||root.to_vec())
  }
 }
+fn ancestry_proof(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Option<Vec<(u32,u32,u32,bool)>>{
+ let mut proof=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff{if !seen.insert(next)||seen.len()>256{return None;}let row=image.class(next as usize).ok()?;proof.push((next,row.parent_class_id(),row.path_string_id(),metadata.authored_texts.contains(&next)));next=row.parent_class_id();}Some(proof)
+}
+fn ancestry_receipt(proof:&[(u32,u32,u32,bool)],image:&impl dm_output::assembly::AssemblyImage)->Option<[u8;32]>{
+ let mut root=crate::content_hash::compact(b"declaration-ancestry-empty-v2",&())?;for(_,_,path,authored)in proof.iter().rev(){root=crate::declaration_queries::LogicalClassInput::ancestry_step(image.string(*path)?,*authored,root)?;}Some(root)
+}
+fn current_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<Arc<crate::declaration_queries::InheritanceReceipt>>,String>{
+ let Some(frontier)=&metadata.class_receipts else{return Ok(None);};let Some(receipt)=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class)else{return Ok(None);};
+ if image.class(class as usize).map_err(|error|error.to_string())?!=receipt.row{return Ok(None);}
+ let id=receipt.row.overrides;let identity=if id==0xffff{Vec::new()}else{header_list_identity(image,id)?};if identity!=receipt.overrides_identity{return Ok(None);}
+ for(id,parent,path,authored)in &receipt.ancestry_proof{let row=image.class(*id as usize).map_err(|error|error.to_string())?;if row.parent_class_id()!=*parent||row.path_string_id()!=*path||metadata.authored_texts.contains(id)!=*authored{return Ok(None);}}Ok(Some(receipt))
+}
+fn site_value<I:dm_output::assembly::AssemblyImage>(incoming:&mut IncomingWitness<'_,I>,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>>{
+ use byond_dmb::dmb::ClassReferenceTable as Table;if id==0xffff{return Some(Vec::new());}match site.table(){Table::String=>incoming.image.string(id).map(<[u8]>::to_vec),Table::Class=>{let row=incoming.image.class(id as usize).ok()?;incoming.image.string(row.path_string_id()).map(<[u8]>::to_vec)},Table::List=>incoming.list(site,id),Table::Resource=>incoming.resource(id),Table::Procedure=>incoming.procedure(id)}
+}
+pub(super) fn record_final_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
+ use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
+ let Some(frontier)=&metadata.class_receipts else{return Ok(());};let row=image.class(class as usize).map_err(|error|error.to_string())?;
+ let previous=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class);let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
+ let Some(ancestry_proof)=ancestry_proof(class,image,metadata)else{return Ok(());};let ancestry_root=match previous.as_ref().filter(|old|old.ancestry_proof==ancestry_proof){Some(old)=>old.ancestry_root,None=>match ancestry_receipt(&ancestry_proof,image){Some(root)=>root,None=>return Ok(())}};
+ let override_fact=if let Some(old)=previous.as_ref().filter(|old|old.overrides_identity==overrides_identity){old.override_fact.clone()}else{
+  let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
+  let Some(value)=site_value(&mut incoming,Site::Overrides,row.overrides)else{return Ok(());};let Some(fact)=LogicalClassInput::fact(Site::Overrides,&value)else{return Ok(());};fact
+ };
+ frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,override_fact,ancestry_root,ancestry_proof,None);Ok(())
+}
+/// Called only by the actual inherited-header copy producer. The parent receipt
+/// is checked against its current full row/protected list before reuse; copied
+/// override words are compared exactly before their typed fact root is shared.
+pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
+ use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
+ let Some(frontier)=&metadata.class_receipts else{return Ok(());};if current_receipt(parent,image,metadata)?.is_none(){record_final_receipt(parent,image,metadata)?;}
+ let Some(parent_receipt)=current_receipt(parent,image,metadata)?else{return Ok(());};let row=image.class(class as usize).map_err(|error|error.to_string())?;
+ if row.parent_class_id()!=parent||row.lists_and_procs.iter().any(|id|*id!=0xffff){return Ok(());}
+ if (row.overrides==0xffff)!=(parent_receipt.row.overrides==0xffff){return Ok(());}
+ if row.overrides!=0xffff&&image.list_words(row.overrides).map_err(|error|error.to_string())?.as_slice()!=image.list_words(parent_receipt.row.overrides).map_err(|error|error.to_string())?.as_slice(){return Ok(());}
+ let Some(path)=image.string(row.path_string_id())else{return Ok(());};let Some(ancestry_root)=LogicalClassInput::ancestry_step(path,metadata.authored_texts.contains(&class),parent_receipt.ancestry_root)else{return Ok(());};
+ let mut neutral=row.clone();let mut references=Vec::new();let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
+ for site in Site::ALL{site.write(&mut neutral,0);let fact=if site==Site::Overrides{parent_receipt.override_fact.clone()}else{let Some(value)=site_value(&mut incoming,site,site.read(&row))else{return Ok(());};let Some(fact)=LogicalClassInput::fact(site,&value)else{return Ok(());};fact};references.push(fact);}
+ let mut ancestry_proof=Vec::with_capacity(parent_receipt.ancestry_proof.len()+1);ancestry_proof.push((class,parent,row.path_string_id(),metadata.authored_texts.contains(&class)));ancestry_proof.extend_from_slice(&parent_receipt.ancestry_proof);if ancestry_proof.len()>256{return Ok(());}
+ let Some(input)=LogicalClassInput::compose(&neutral,references,ancestry_root)else{return Ok(());};let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
+ frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,parent_receipt.override_fact.clone(),ancestry_root,ancestry_proof,Some(input));Ok(())
+}
 pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};
  let _timing=timing(0);
  // Builtin changes propagate to descendants and are deliberately derived.
  if (class as usize)<metadata.first_generated_class||item.children.iter().any(|child|matches!(child.kind,dm_syntax::ItemKind::Var|dm_syntax::ItemKind::Unknown|dm_syntax::ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){return Ok(None);}
  let Some(key)=ACTIVE.with(|active|active.borrow().as_ref().filter(|object|!object.expected.is_empty()).map(|object|object.key.clone()))else{return Ok(None);};
- let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
+ let row=image.class(class as usize).map_err(|error|error.to_string())?;
+ if let Some(receipt)=current_receipt(class,image,metadata)?{if let Some(query)=&receipt.input{
+  let mut protected_lists=Vec::new();for site in Site::ALL{let id=site.read(&row);if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff{protected_lists.push((site,id,header_list_identity(image,id)?));}}
+  let base=dm_output::object_directory::AllocationCounts{strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
+  return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),base,protected_lists}));
+ }}
+ let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
  let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string(id).ok_or("class header string missing")?.to_vec(),
