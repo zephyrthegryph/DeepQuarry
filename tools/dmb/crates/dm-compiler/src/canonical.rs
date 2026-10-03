@@ -813,7 +813,8 @@ impl OwnerFrameQueries {
         };
         let mut local = LowerBindings::default();
         seed_builtin_fields(&path, &mut local);
-        if let Some(types) = shared.member_types.get(&path) {
+        let owner_bindings=shared.owner_bindings(&path)?;
+        if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.data.types) {
             for (name, ty) in types {
                 local
                     .field_types
@@ -821,7 +822,7 @@ impl OwnerFrameQueries {
                     .or_insert_with(|| ty.clone());
             }
         }
-        if let Some(fields)=shared.known_member_fields.get(&path) {
+        if let Some(fields)=owner_bindings.as_ref().map(|guard|&guard.data.fields) {
             local.fields.extend(fields.iter().cloned());
         } else if let Some(declarations) = dmb.class_variable_declarations(owner as usize).map_err(|error|error.to_string())? {
             for (id, _) in declarations {
@@ -916,7 +917,7 @@ pub(super) struct FrozenSkeleton {
 
 impl FrozenSkeleton {
     pub(super) fn refresh_resident_charge(&self) {self.resident_charge.store(skeleton_heap(&self.image,&self.metadata),Ordering::Relaxed);}
-    pub(super) fn directory_bytes(&self)->usize {self.invocation_directory.as_ref().map_or(0,|directory|directory.resident_bytes())}
+    pub(super) fn directory_bytes(&self)->usize {self.invocation_directory.as_ref().map_or(0,|directory|directory.resident_bytes())+self.metadata.shared.lazy_owners.retained_bytes()}
     pub(super) fn publish_invocations(&self,root:&Path,key:&str)->std::io::Result<InvocationDirectory> {
         InvocationDirectory::publish(root,key,&self.metadata.invocations,&self.metadata.invocation_groups)
     }
@@ -1086,6 +1087,7 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     for set in [&shared.fields, &shared.globals, &shared.global_procs] {
         bytes += text_set(set);
     }
+    if let Some(oracle)=&shared.member_global_oracle{bytes+=std::mem::size_of_val(oracle)+oracle.iter().map(|(name,symbol)|name.capacity()+symbol.as_ref().map_or(0,String::capacity)+96).sum::<usize>();}
     bytes += shared.parent_types.iter().map(|(key,value)|key.capacity()+value.capacity()+96).sum::<usize>();
     bytes += id_map(&shared.numeric_constants) + shared.fingerprint.capacity();
     if std::env::var_os("DM_BUILD_TRACE").is_some() {

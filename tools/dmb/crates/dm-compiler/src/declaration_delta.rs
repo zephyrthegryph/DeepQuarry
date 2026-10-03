@@ -38,6 +38,13 @@ impl DeclarationInputs {
     pub(crate) fn changes<'a>(&self,revision:&str,current:&Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>,observed:impl Iterator<Item=&'a F>)->BTreeSet<F> {
         if self.revision==revision {return BTreeSet::new();}
         let old=&self.shared;
+        if old.lazy_owners.resolver.is_some()||current.lazy_owners.resolver.is_some(){
+            let old_frame=LowerBindings{shared:Some(Arc::clone(old)),..Default::default()};
+            let current_frame=LowerBindings{shared:Some(Arc::clone(current)),..Default::default()};
+            // Replay the actual graph readset through the authoritative owner
+            // resolver, never infer absence from unloaded eager compatibility maps.
+            return observed.filter(|fact|{if !fact.is_shared(){return true;}let old=old_frame.binding_fact(fact);let new=current_frame.binding_fact(fact);matches!(old,dm_codegen_byond::FactValue::Unavailable(_))||matches!(new,dm_codegen_byond::FactValue::Unavailable(_))||old!=new}).cloned().collect();
+        }
         let mut fields=changed_set(&old.fields,&current.fields);
         fields.extend(changed_inventories(&old.known_member_fields,&current.known_member_fields));
         let mut field_types=changed_map(&old.field_types,&current.field_types);

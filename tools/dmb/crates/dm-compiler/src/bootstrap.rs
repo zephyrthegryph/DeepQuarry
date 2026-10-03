@@ -224,10 +224,8 @@ fn collect_owner_fields(
         let class=dmb.class(class_id as usize).map_err(|error|error.to_string())?;
         if let Some(path) = dmb.string(class.path_string_id()) {
             seed_builtin_fields(&String::from_utf8_lossy(path), bindings);
-            if let Some(types) = shared
-                .member_types
-                .get(String::from_utf8_lossy(path).as_ref())
-            {
+            let owner_bindings=shared.owner_bindings(String::from_utf8_lossy(path).as_ref())?;
+            if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.data.types) {
                 for (name, path) in types {
                     bindings
                         .field_types
@@ -236,8 +234,9 @@ fn collect_owner_fields(
                 }
             }
         }
-        if let Some(path)=dmb.string(class.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok()).and_then(|path|shared.known_member_fields.get(path)){
-            bindings.fields.extend(path.iter().cloned());
+        let owner_bindings=if let Some(path)=dmb.string(class.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok()){shared.owner_bindings(path)?}else{None};
+        if let Some(fields)=owner_bindings.as_ref().map(|guard|&guard.data.fields){
+            bindings.fields.extend(fields.iter().cloned());
         } else if let Some(declarations) = dmb.class_variable_declarations(class_id as usize).map_err(|error|error.to_string())? {
             for (id, _) in declarations {
                 if let Some(name) = dmb.string(dmb.variable(id as usize).map_err(|error|format!("owner variable {id}: {error}"))?.name) {
@@ -1583,17 +1582,15 @@ fn declared_proc_return_type(header: &str) -> Result<Option<Option<String>>, Str
     Ok(Some(Some(path)))
 }
 
-fn inherited_return_annotation_error(shared: &SharedLowerBindings, owner: &str, name: &str) -> bool {
-    let mut owner = owner;
-    let mut visited = HashSet::new();
-    while let Some(parent) = shared.parent_types.get(owner) {
-        if !visited.insert(parent) { break; }
-        if shared.known_member_procs.get(parent).is_some_and(|members| members.contains(name))
-            || shared.member_procs.get(parent).is_some_and(|members| members.contains_key(name))
-        { return true; }
-        owner = parent;
-    }
-    false
+fn inherited_return_annotation_error(shared:&SharedLowerBindings,owner:&str,name:&str)->Result<bool,String>{
+    let mut owner=owner.to_owned();let mut visited=HashSet::new();
+    while let Some(guard)=shared.owner_bindings(&owner)? {
+        let Some(parent)=&guard.data.parent else{break};
+        if !visited.insert(parent.clone()){break;}
+        let Some(parent_guard)=shared.owner_bindings(parent)? else{break};
+        if parent_guard.data.known_procs.contains(name)||parent_guard.data.procs.contains_key(name){return Ok(true);}
+        owner=parent.clone();
+    }Ok(false)
 }
 
 fn declared_variable_type(header: &str) -> Option<(String, String)> {
@@ -2800,11 +2797,8 @@ pub(crate) fn restore_owner_bindings(
         if let Some(bytes) = dmb.string(record.path_string_id()) {
             let path = String::from_utf8_lossy(bytes);
             seed_builtin_fields(&path, bindings);
-            if let Some(types) = bindings
-                .shared
-                .as_ref()
-                .and_then(|shared| shared.member_types.get(path.as_ref()))
-            {
+            let owner_bindings=bindings.shared.as_ref().map(|shared|shared.owner_bindings(path.as_ref())).transpose()?.flatten();
+            if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.data.types) {
                 for (name, ty) in types {
                     bindings
                         .field_types
@@ -3280,7 +3274,7 @@ pub fn audit_lowering(
         .collect();
     shared.parent_types = parent_paths.iter().map(|(path,parent)|(path.clone(),parent.clone())).collect();
     for (owner, name) in return_annotations {
-        if inherited_return_annotation_error(&shared, &owner, &name) {
+        if inherited_return_annotation_error(&shared, &owner, &name)? {
             return Err(format!("{owner}/{name}: proc return type cannot be redefined from parent"));
         }
     }
@@ -4255,7 +4249,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         else if let Some(Some(return_type))=annotation{shared_bindings.global_proc_return_types.insert(name,return_type);}
     }
     for (owner, name, offset) in return_annotations {
-        if inherited_return_annotation_error(&shared_bindings, &owner, &name) {
+        if inherited_return_annotation_error(&shared_bindings, &owner, &name)? {
             return Err(source_error(source_debug, offset, &format!("{owner}/{name}"),
                 "proc return type cannot be redefined from parent"));
         }

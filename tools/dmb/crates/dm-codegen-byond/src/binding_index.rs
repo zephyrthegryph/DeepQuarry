@@ -4,6 +4,45 @@ use crate::SharedLowerBindings;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// Immutable owner-query payload, shared by eager and durable binding sources.
+#[derive(Clone,Debug,Default,Eq,PartialEq,serde::Serialize,serde::Deserialize)]
+pub struct OwnerSemanticBindings {
+ pub types:crate::CompactMap<String,String>,pub globals:crate::CompactMap<String,String>,pub fields:crate::CompactSet<String>,
+ pub procs:crate::CompactMap<String,String>,pub known_procs:crate::CompactSet<String>,pub returns:crate::CompactMap<String,String>,
+ pub static_types:crate::CompactMap<String,String>,pub parent:Option<String>,
+}
+/// The lease keeps decoded payload residency charged even after cache eviction.
+#[derive(Clone)]
+pub struct OwnerBindingGuard {pub data:Arc<OwnerSemanticBindings>,pub lease:Arc<dyn std::any::Any+Send+Sync>}
+pub trait OwnerBindingResolver:Send+Sync {
+ fn identity(&self)->&str;
+ fn resolve(&self,owner:&str)->Result<Option<OwnerBindingGuard>,String>;
+ fn retained_bytes(&self)->usize;
+}
+#[derive(Clone,Default)]
+pub struct LazyOwnerBindings {pub resolver:Option<Arc<dyn OwnerBindingResolver>>,error:Arc<std::sync::Mutex<Option<String>>>}
+impl LazyOwnerBindings {
+ pub fn new(resolver:Arc<dyn OwnerBindingResolver>)->Self{Self{resolver:Some(resolver),..Default::default()}}
+ pub fn error(&self)->Option<String>{self.error.lock().unwrap_or_else(|e|e.into_inner()).clone()}
+ pub fn record_error(&self,error:String){let mut stored=self.error.lock().unwrap_or_else(|e|e.into_inner());if stored.is_none(){*stored=Some(error);}}
+ pub fn retained_bytes(&self)->usize{self.resolver.as_ref().map_or(0,|source|source.retained_bytes())}
+}
+impl std::fmt::Debug for LazyOwnerBindings{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.debug_tuple("LazyOwnerBindings").field(&self.resolver.as_ref().map(|s|s.identity())).finish()}}
+impl PartialEq for LazyOwnerBindings{fn eq(&self,other:&Self)->bool{self.resolver.as_ref().map(|s|s.identity())==other.resolver.as_ref().map(|s|s.identity())}}
+impl Eq for LazyOwnerBindings{}
+impl SharedLowerBindings {
+ /// Explicit missing/error distinction; a returned guard owns its row lifetime.
+ pub fn owner_bindings(&self,owner:&str)->Result<Option<OwnerBindingGuard>,String>{
+  if let Some(source)=&self.lazy_owners.resolver{
+   if !self.member_types.is_empty()||!self.member_globals.is_empty()||!self.known_member_fields.is_empty()||!self.member_procs.is_empty()||!self.known_member_procs.is_empty()||!self.member_proc_return_types.is_empty()||!self.parent_types.is_empty(){return Err("immutable lazy owner bindings mixed with mutable eager rows".into());}
+   return source.resolve(owner);
+  }
+  if !self.member_types.contains_key(owner)&&!self.member_globals.contains_key(owner)&&!self.known_member_fields.contains_key(owner)&&!self.member_procs.contains_key(owner)&&!self.known_member_procs.contains_key(owner)&&!self.member_proc_return_types.contains_key(owner)&&!self.parent_types.contains_key(owner){return Ok(None);}
+  let data=Arc::new(OwnerSemanticBindings{types:self.member_types.get(owner).cloned().unwrap_or_default(),globals:self.member_globals.get(owner).cloned().unwrap_or_default(),fields:self.known_member_fields.get(owner).cloned().unwrap_or_default(),procs:self.member_procs.get(owner).cloned().unwrap_or_default(),known_procs:self.known_member_procs.get(owner).cloned().unwrap_or_default(),returns:self.member_proc_return_types.get(owner).cloned().unwrap_or_default(),parent:self.parent_types.get(owner).cloned(),..Default::default()});
+  Ok(Some(OwnerBindingGuard{data,lease:Arc::new(())}))
+ }
+}
+
 /// A prepared name oracle for the computed-receiver class-global shortcut.
 ///
 /// The strong source guard keeps the allocation alive and prevents safe in-place
@@ -38,6 +77,10 @@ impl PreparedMemberGlobals {
     /// names; each guarded lookup is expected O(1).
     pub fn new(source: Arc<SharedLowerBindings>) -> Self {
         let mut names = HashMap::new();
+        if let Some(oracle)=&source.member_global_oracle {
+            for (name,symbol) in oracle{names.insert(name.clone(),match symbol{Some(symbol)=>MemberGlobalEntry::Unique(symbol.clone()),None=>MemberGlobalEntry::Ambiguous});}
+            return Self{inner:Some(Arc::new(MemberGlobalIndex{source,names}))};
+        }
         for (owner, fields) in &source.known_member_fields {
             for name in fields {
                 if names.contains_key(name) {
@@ -65,6 +108,8 @@ impl PreparedMemberGlobals {
             inner: Some(Arc::new(MemberGlobalIndex { source, names })),
         }
     }
+
+    pub fn oracle(&self)->crate::CompactMap<String,Option<String>>{self.inner.as_ref().map(|index|index.names.iter().map(|(name,value)|(name.clone(),match value{MemberGlobalEntry::Unique(symbol)=>Some(symbol.clone()),MemberGlobalEntry::Ambiguous=>None})).collect()).unwrap_or_default()}
 
     /// `None` means no valid accelerator: the caller must use its raw oracle.
     /// `Some(Absent)` is a valid negative lookup in this exact frozen snapshot.

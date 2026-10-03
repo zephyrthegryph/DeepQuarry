@@ -161,13 +161,18 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0};
     let directory=match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}};
     let metadata=&value.metadata;
+    if let Some(source)=&metadata.shared.lazy_owners.resolver{
+        // A skipped resolver must never be serialized as an empty eager model.
+        if binding_descriptor.as_deref()!=Some(source.identity()){return None;}
+    }
+    let mut shared_overlay=binding_descriptor.as_ref().map(|_|owner_binding_queries::snapshot::global_overlay(&metadata.shared));
     let manifest=Manifest {
         image:put(&mut writes,&value.image.snapshot().ok()?.export_snapshot().ok()?)?, strings:put(&mut writes,&metadata.strings)?,
         proc_paths:put(&mut writes,&metadata.proc_paths)?, class_paths:put(&mut writes,&metadata.class_paths)?,
         pending:put_rows(&mut writes,&metadata.pending)?, dynamic:put_rows(&mut writes,&metadata.dynamic)?,
         initializers:put_rows(&mut writes,&metadata.initializers)?,modified_initializers:put_rows(&mut writes,&metadata.modified_initializers)?,
         initializer_globals:put(&mut writes,&metadata.initializer_globals)?,global_proc_ids:put(&mut writes,&metadata.global_proc_ids)?,
-        shared:if binding_descriptor.is_some(){put(&mut writes,&owner_binding_queries::snapshot::global_overlay(&metadata.shared))?}else{put(&mut writes,&metadata.shared)?},owner_bindings:binding_descriptor.clone(),invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
+        shared:if let Some(overlay)=&shared_overlay{put(&mut writes,overlay)?}else{put(&mut writes,&metadata.shared)?},owner_bindings:binding_descriptor.clone(),invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
     };
     let bytes=serde_json::to_vec(&manifest).ok()?;
     let binding_identity:[u8;32]=Sha256::digest(&bytes).into();
@@ -191,6 +196,11 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     if roots.len()>512{return None;}
     let name=format!("manifest:{key}");let edges=BTreeMap::from([(packed.locator_key(&name),roots)]);
     if packed.write_many_with_external_dependencies(&[(name,bytes)],&edges,None).ok()?!=dm_store::Commit::Applied{return None;}
+    // Current-generation consumers use the same durable guards as cold-start
+    // consumers. Publication failure leaves the original eager model intact.
+    if let (Some(mut overlay),Some(identity))=(shared_overlay.take(),binding_descriptor.as_ref()){
+        if let Ok(resolver)=owner_binding_queries::snapshot::open(writes.store.clone(),identity){overlay.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(resolver);value.metadata.shared=Arc::new(overlay);value.refresh_resident_charge();}
+    }
     let _=value.binding_artifact_identity.set(binding_identity);
     if let Some(directory)=directory {value.invocation_directory=Some(directory);value.metadata.invocations=Vec::new();value.metadata.invocation_groups=Vec::new();value.refresh_resident_charge();}
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE declaration snapshot persisted {} bytes in {:.3}s",writes.written,started.elapsed().as_secs_f64());}
@@ -215,7 +225,7 @@ pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::Cod
         pending:get_rows(&store,&manifest.pending)?,dynamic:get_rows(&store,&manifest.dynamic)?,
         initializers:get_rows(&store,&manifest.initializers)?,modified_initializers:get_rows(&store,&manifest.modified_initializers)?,
         initializer_globals:get(&store,&manifest.initializer_globals)?,global_proc_ids:get(&store,&manifest.global_proc_ids)?,
-        shared:if let Some(identity)=&manifest.owner_bindings{Arc::new(owner_binding_queries::snapshot::hydrate(store.clone(),identity,get(&store,&manifest.shared)?).ok()?)}else{get(&store,&manifest.shared)?},invocations:get_rows(&store,&manifest.invocations)?,invocation_groups:Vec::new(),
+        shared:if let Some(identity)=&manifest.owner_bindings{{let mut overlay:SharedLowerBindings=get(&store,&manifest.shared)?;if overlay.member_global_oracle.is_none(){return None;}overlay.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(owner_binding_queries::snapshot::open(store.clone(),identity).ok()?);Arc::new(overlay)}}else{get(&store,&manifest.shared)?},invocations:get_rows(&store,&manifest.invocations)?,invocation_groups:Vec::new(),
     };
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
         let fragments=manifest.image.len()+manifest.strings.len()+manifest.proc_paths.len()+manifest.class_paths.len()+manifest.pending.iter().map(Vec::len).sum::<usize>()+manifest.dynamic.iter().map(Vec::len).sum::<usize>()+manifest.initializer_globals.len()+manifest.global_proc_ids.len()+manifest.shared.len()+manifest.invocations.iter().map(Vec::len).sum::<usize>();

@@ -163,6 +163,10 @@ mod binding_codec_tests {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct SharedLowerBindings {
+    #[serde(skip)]
+    pub lazy_owners:crate::LazyOwnerBindings,
+    #[serde(default)]
+    pub member_global_oracle:Option<CompactMap<String,Option<String>>>,
     /// Stable modified-type aliases mapped to their original runtime type.
     #[serde(default)]
     pub modified_instances: HashMap<String, String>,
@@ -203,6 +207,7 @@ pub struct SharedLowerBindings {
 }
 
 impl LowerBindings {
+    fn owner_fact_value(&self,value:crate::FactValue)->crate::FactValue{if let Some(error)=self.shared.as_ref().and_then(|shared|shared.lazy_owners.error()){crate::FactValue::Unavailable(error)}else{value}}
     pub fn hide_owner_field(&mut self, name: &str) {
         self.fields.remove(name);
         self.hidden_owner_fields.insert(name.to_owned());
@@ -247,19 +252,19 @@ impl LowerBindings {
         );
         result
     }
-    fn member_type(&self, owner: &str, name: &str) -> Option<&str> {
+    fn member_type(&self, owner: &str, name: &str) -> Option<String> {
         let result = self.member_type_raw(owner, name);
         crate::dependencies::observe(
             crate::BindingFact::MemberType(owner.into(), name.into()),
-            crate::FactValue::text(result),
+            self.owner_fact_value(crate::FactValue::text(result.as_deref())),
         );
         result
     }
-    fn member_global(&self, owner: &str, name: &str) -> Option<&str> {
+    fn member_global(&self, owner: &str, name: &str) -> Option<String> {
         let result = self.member_global_raw(owner, name);
         crate::dependencies::observe(
             crate::BindingFact::MemberGlobal(owner.into(), name.into()),
-            crate::FactValue::text(result),
+            self.owner_fact_value(crate::FactValue::text(result.as_deref())),
         );
         result
     }
@@ -267,15 +272,15 @@ impl LowerBindings {
         let result = self.unique_member_global_raw(name);
         crate::dependencies::observe(
             crate::BindingFact::UniqueMemberGlobal(name.into()),
-            crate::FactValue::text(result),
+            self.owner_fact_value(crate::FactValue::text(result)),
         );
         result
     }
-    fn member_proc(&self, owner: &str, name: &str) -> Option<&str> {
+    fn member_proc(&self, owner: &str, name: &str) -> Option<String> {
         let result = self.member_proc_raw(owner, name);
         crate::dependencies::observe(
             crate::BindingFact::MemberProc(owner.into(), name.into()),
-            crate::FactValue::text(result),
+            self.owner_fact_value(crate::FactValue::text(result.as_deref())),
         );
         result
     }
@@ -283,7 +288,7 @@ impl LowerBindings {
         let result = self.has_declared_member_proc_raw(owner, name);
         crate::dependencies::observe(
             crate::BindingFact::DeclaredMemberProc(owner.into(), name.into()),
-            crate::FactValue::Boolean(result),
+            self.owner_fact_value(crate::FactValue::Boolean(result)),
         );
         result
     }
@@ -295,19 +300,19 @@ impl LowerBindings {
         );
         result
     }
-    fn member_proc_return_type(&self, owner: &str, name: &str) -> Option<&str> {
+    fn member_proc_return_type(&self, owner: &str, name: &str) -> Option<String> {
         let result = self.member_proc_return_type_raw(owner, name, false);
         crate::dependencies::observe(
             crate::BindingFact::MemberProcReturnType(owner.into(), name.into()),
-            crate::FactValue::text(result),
+            self.owner_fact_value(crate::FactValue::text(result.as_deref())),
         );
         result
     }
-    fn parent_proc_return_type(&self, owner: &str, name: &str) -> Option<&str> {
+    fn parent_proc_return_type(&self, owner: &str, name: &str) -> Option<String> {
         let result = self.member_proc_return_type_raw(owner, name, true);
         crate::dependencies::observe(
             crate::BindingFact::ParentProcReturnType(owner.into(), name.into()),
-            crate::FactValue::text(result),
+            self.owner_fact_value(crate::FactValue::text(result.as_deref())),
         );
         result
     }
@@ -350,22 +355,24 @@ impl LowerBindings {
 
     /// Replay the exact fact used by lowering against a new frozen declaration
     /// skeleton. This path is shared by disk memo validation and tracked inputs.
+    pub fn try_binding_fact(&self,fact:&crate::BindingFact)->Result<crate::FactValue,String>{match self.binding_fact(fact){crate::FactValue::Unavailable(error)=>Err(error),value=>Ok(value)}}
+
     pub fn binding_fact(&self, fact: &crate::BindingFact) -> crate::FactValue {
         use crate::{BindingFact as F, FactValue as V};
-        match fact {
+        let value=match fact {
             F::Field(n) => V::Boolean(self.has_field_raw(n)),
             F::Global(n) => V::Boolean(self.has_global_raw(n)),
             F::GlobalProc(n) => V::Boolean(self.has_global_proc_raw(n)),
             F::FieldType(n) => V::text(self.field_type_raw(n)),
             F::GlobalType(n) => V::text(self.global_type_raw(n)),
-            F::MemberType(o, n) => V::text(self.member_type_raw(o, n)),
-            F::MemberGlobal(o, n) => V::text(self.member_global_raw(o, n)),
+            F::MemberType(o, n) => V::text(self.member_type_raw(o, n).as_deref()),
+            F::MemberGlobal(o, n) => V::text(self.member_global_raw(o, n).as_deref()),
             F::UniqueMemberGlobal(n) => V::text(self.unique_member_global_raw(n)),
-            F::MemberProc(o, n) => V::text(self.member_proc_raw(o, n)),
+            F::MemberProc(o, n) => V::text(self.member_proc_raw(o, n).as_deref()),
             F::DeclaredMemberProc(o, n) => V::Boolean(self.has_declared_member_proc_raw(o, n)),
             F::GlobalProcReturnType(n) => V::text(self.global_proc_return_type_raw(n)),
-            F::MemberProcReturnType(o, n) => V::text(self.member_proc_return_type_raw(o, n, false)),
-            F::ParentProcReturnType(o, n) => V::text(self.member_proc_return_type_raw(o, n, true)),
+            F::MemberProcReturnType(o, n) => V::text(self.member_proc_return_type_raw(o, n, false).as_deref()),
+            F::ParentProcReturnType(o, n) => V::text(self.member_proc_return_type_raw(o, n, true).as_deref()),
             F::NumericConstant(n) => self
                 .shared
                 .as_ref()
@@ -385,9 +392,9 @@ impl LowerBindings {
                     .map(String::as_str),
             ),
             F::SharedPresence => V::Boolean(self.shared.is_some()),
-        }
+        };
+        if let Some(error)=self.shared.as_ref().and_then(|shared|shared.lazy_owners.error()){crate::FactValue::Unavailable(error)}else{value}
     }
-
     fn has_field_raw(&self, name: &str) -> bool {
         self.fields.contains(name)
             || (!self.hidden_owner_fields.contains(name)
@@ -436,33 +443,30 @@ impl LowerBindings {
             .map(String::as_str)
     }
 
-    fn member_type_raw(&self, owner: &str, name: &str) -> Option<&str> {
-        let shared = self.shared.as_ref()?;
-        let mut path = shared
-            .modified_instances
-            .get(owner)
-            .map(String::as_str)
-            .unwrap_or(owner);
+    fn owner_lookup(&self,owner:&str,name:&str,kind:u8,parent_only:bool)->Option<String>{
+        let shared=self.shared.as_ref()?;
+        if shared.lazy_owners.resolver.is_none(){
+            let mut path=shared.modified_instances.get(owner).map(String::as_str).unwrap_or(owner);
+            if parent_only{path=shared.parent_types.get(path)?;}
+            for _ in 0..64{let value=match kind{0=>shared.member_types.get(path),1=>shared.member_globals.get(path),2=>shared.member_procs.get(path),_=>shared.member_proc_return_types.get(path)}.and_then(|rows|rows.get(name));if let Some(value)=value{return Some(value.clone());}path=shared.parent_types.get(path)?;}return None;
+        }
+        let mut path=shared.modified_instances.get(owner).map(String::as_str).unwrap_or(owner).to_owned();
+        if parent_only{let guard=match shared.owner_bindings(&path){Ok(Some(guard))=>guard,Ok(None)=>return None,Err(error)=>{shared.lazy_owners.record_error(error);return None;}};path=guard.data.parent.clone()?;}
         for _ in 0..64 {
-            if let Some(member) = shared
-                .member_types
-                .get(path)
-                .and_then(|members| members.get(name))
-            {
-                return Some(member);
-            }
-            path = shared.parent_types.get(path)?;
+            let guard=match shared.owner_bindings(&path){Ok(Some(guard))=>guard,Ok(None)=>return None,Err(error)=>{shared.lazy_owners.record_error(error);return None;}};
+            let value=match kind{0=>guard.data.types.get(name),1=>guard.data.globals.get(name),2=>guard.data.procs.get(name),_=>guard.data.returns.get(name)};
+            if let Some(value)=value{return Some(value.clone());}
+            path=guard.data.parent.clone()?;
         }
         None
     }
-
-    fn member_global_raw(&self, owner: &str, name: &str) -> Option<&str> {
-        let shared = self.shared.as_ref()?;
-        crate::binding_index::member_global(shared, owner, name)
-    }
+    fn member_type_raw(&self,owner:&str,name:&str)->Option<String>{self.owner_lookup(owner,name,0,false)}
+    fn member_global_raw(&self,owner:&str,name:&str)->Option<String>{self.owner_lookup(owner,name,1,false)}
 
     fn unique_member_global_raw(&self, name: &str) -> Option<&str> {
         let shared = self.shared.as_ref()?;
+        if let Some(oracle)=&shared.member_global_oracle{return oracle.get(name).and_then(Option::as_deref);}
+        if shared.lazy_owners.resolver.is_some(){shared.lazy_owners.record_error("lazy owner snapshot missing current member-global oracle".into());return None;}
         if let Some(result) = self.prepared_member_globals.resolve(shared, name) {
             return match result {
                 crate::binding_index::MemberGlobalResolution::Unique(symbol) => Some(symbol),
@@ -487,49 +491,14 @@ impl LowerBindings {
         found
     }
 
-    fn member_proc_raw(&self, owner: &str, name: &str) -> Option<&str> {
-        let shared = self.shared.as_ref()?;
-        let mut path = shared
-            .modified_instances
-            .get(owner)
-            .map(String::as_str)
-            .unwrap_or(owner);
-        for _ in 0..64 {
-            if let Some(proc_path) = shared
-                .member_procs
-                .get(path)
-                .and_then(|members| members.get(name))
-            {
-                return Some(proc_path);
-            }
-            path = shared.parent_types.get(path)?;
-        }
-        None
-    }
-
-    fn has_declared_member_proc_raw(&self, owner: &str, name: &str) -> bool {
-        let Some(shared) = self.shared.as_ref() else {
-            return false;
-        };
-        let mut path = shared
-            .modified_instances
-            .get(owner)
-            .map(String::as_str)
-            .unwrap_or(owner);
-        for _ in 0..64 {
-            if shared
-                .known_member_procs
-                .get(path)
-                .is_some_and(|names| names.contains(name))
-            {
-                return true;
-            }
-            let Some(parent) = shared.parent_types.get(path) else {
-                return false;
-            };
-            path = parent;
-        }
-        false
+    fn member_proc_raw(&self,owner:&str,name:&str)->Option<String>{self.owner_lookup(owner,name,2,false)}
+    fn has_declared_member_proc_raw(&self,owner:&str,name:&str)->bool{
+        let Some(shared)=self.shared.as_ref()else{return false};let mut path=shared.modified_instances.get(owner).map(String::as_str).unwrap_or(owner).to_owned();
+        for _ in 0..64{
+            let guard=match shared.owner_bindings(&path){Ok(Some(guard))=>guard,Ok(None)=>return false,Err(error)=>{shared.lazy_owners.record_error(error);return false;}};
+            if guard.data.known_procs.contains(name){return true;}
+            let Some(parent)=&guard.data.parent else{return false};path=parent.clone();
+        }false
     }
     fn global_proc_return_type_raw(&self, name: &str) -> Option<&str> {
         self.shared
@@ -538,33 +507,8 @@ impl LowerBindings {
             .get(name)
             .map(String::as_str)
     }
-    fn member_proc_return_type_raw(
-        &self,
-        owner: &str,
-        name: &str,
-        parent_only: bool,
-    ) -> Option<&str> {
-        let shared = self.shared.as_ref()?;
-        let mut path = shared
-            .modified_instances
-            .get(owner)
-            .map(String::as_str)
-            .unwrap_or(owner);
-        if parent_only {
-            path = shared.parent_types.get(path)?;
-        }
-        for _ in 0..64 {
-            if let Some(return_type) = shared
-                .member_proc_return_types
-                .get(path)
-                .and_then(|members| members.get(name))
-            {
-                return Some(return_type);
-            }
-            path = shared.parent_types.get(path)?;
-        }
-        None
-    }
+    fn member_proc_return_type_raw(&self,owner:&str,name:&str,parent_only:bool)->Option<String>{self.owner_lookup(owner,name,3,parent_only)}
+
 }
 
 #[cfg(test)]
@@ -704,6 +648,7 @@ pub fn compile_simple_proc_with_bindings(
             }
         }
     }
+    if let Some(error)=bindings.shared.as_ref().and_then(|shared|shared.lazy_owners.error()){return Err(vec![LowerError{statement:String::new(),reason:format!("owner binding resolution failed: {error}"),statement_origin:None}]);}
     Ok(compiler.result)
 }
 
@@ -3104,28 +3049,28 @@ impl Compiler<'_> {
                     .or_else(|| self.bindings.parameter_types.get(name).map(String::as_str))
                     .or_else(|| self.bindings.field_type(name))
                     .or_else(|| self.bindings.global_type(name))
-                    .map(str::to_owned)
+                    .map(|value|value.to_owned())
             }
             ExprKind::Group(inner) => self.inferred_expression_type(inner),
             ExprKind::Member {
                 object, selector, ..
             } => {
                 if matches!(&object.kind, ExprKind::Ident(name) if name == "global") {
-                    return self.bindings.global_type(selector).map(str::to_owned);
+                    return self.bindings.global_type(selector).map(|value|value.to_owned());
                 }
                 if matches!(&object.kind, ExprKind::Ident(name) if name == "src") {
-                    return self.bindings.field_type(selector).map(str::to_owned);
+                    return self.bindings.field_type(selector).map(|value|value.to_owned());
                 }
                 let owner = self.inferred_expression_type(object)?;
                 self.bindings
                     .member_type(&owner, selector)
-                    .map(str::to_owned)
+                    .map(|value|value.to_owned())
             }
             ExprKind::SafeMember { object, selector } => {
                 let owner = self.inferred_expression_type(object)?;
                 self.bindings
                     .member_type(&owner, selector)
-                    .map(str::to_owned)
+                    .map(|value|value.to_owned())
             }
             ExprKind::Call { callee, .. } => self.inferred_call_type(callee),
             _ => None,
@@ -3133,7 +3078,7 @@ impl Compiler<'_> {
         inferred.map(|path| {
             self.bindings
                 .modified_instance(&path)
-                .map(str::to_owned)
+                .map(|value|value.to_owned())
                 .unwrap_or(path)
         })
     }
@@ -3150,7 +3095,7 @@ impl Compiler<'_> {
                     .next()?;
                 self.bindings
                     .parent_proc_return_type(owner, name)
-                    .map(str::to_owned)
+                    .map(|value|value.to_owned())
             }
             ExprKind::Ident(name) => {
                 // Bare builtin calls take precedence over authored procedures
@@ -3186,11 +3131,11 @@ impl Compiler<'_> {
                 if let Some(owner) = member {
                     self.bindings
                         .member_proc_return_type(owner, name)
-                        .map(str::to_owned)
+                        .map(|value|value.to_owned())
                 } else if self.bindings.has_global_proc(name) {
                     self.bindings
                         .global_proc_return_type(name)
-                        .map(str::to_owned)
+                        .map(|value|value.to_owned())
                 } else {
                     None
                 }
@@ -3202,7 +3147,7 @@ impl Compiler<'_> {
                 let owner = self.inferred_expression_type(object)?;
                 self.bindings
                     .member_proc_return_type(&owner, selector)
-                    .map(str::to_owned)
+                    .map(|value|value.to_owned())
             }
             ExprKind::Group(inner) => self.inferred_call_type(inner),
             _ => None,
@@ -3655,7 +3600,7 @@ impl Compiler<'_> {
                         }
                         return Ok(());
                     }
-                    if let Some(value) = self.bindings.string_constant(name).map(str::to_owned) {
+                    if let Some(value) = self.bindings.string_constant(name).map(|value|value.to_owned()) {
                         self.intern_string(&value);
                         self.emit(
                             opcode::PUSH_VAL,
@@ -3808,7 +3753,7 @@ impl Compiler<'_> {
                                     &object.kind
                                 {
                                     if let ExprKind::TypePath(path) = &callee.kind {
-                                        self.bindings.member_proc(path, selector).map(str::to_owned)
+                                        self.bindings.member_proc(path, selector).map(|value|value.to_owned())
                                     } else {
                                         None
                                     }
@@ -4081,7 +4026,7 @@ impl Compiler<'_> {
                         .and_then(|owner| {
                             self.bindings
                                 .member_proc(&owner, selector)
-                                .map(str::to_owned)
+                                .map(|value|value.to_owned())
                         })
                         .map(member_proc_selector)
                         .unwrap_or_else(|| VariableWord::DynamicProc(selector.replace('_', " ")));
@@ -4158,7 +4103,7 @@ impl Compiler<'_> {
                         .and_then(|owner| {
                             self.bindings
                                 .member_proc(&owner, selector)
-                                .map(str::to_owned)
+                                .map(|value|value.to_owned())
                         })
                         .map(member_proc_selector)
                         .unwrap_or_else(|| VariableWord::DynamicProc(selector.replace('_', " ")));
@@ -5188,7 +5133,7 @@ impl Compiler<'_> {
                         .bindings
                         .current_type_path
                         .as_deref()
-                        .and_then(|owner| self.bindings.member_proc(owner, name).map(str::to_owned))
+                        .and_then(|owner| self.bindings.member_proc(owner, name).map(|value|value.to_owned()))
                         .map(member_proc_selector)
                         .unwrap_or_else(|| VariableWord::DynamicProc(name.replace('_', " ")));
                     if self.bindings.shared.is_some()
@@ -6375,7 +6320,7 @@ mod tests {
             let ast = dm_syntax::parse(&source);
             let compiled = compile_simple_proc_with_params(
                 &ast.items[0].children,
-                &params.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                &params.into_iter().map(|value|value.to_owned()).collect::<Vec<_>>(),
             )
             .unwrap();
             let linked = link_proc(&compiled.code, &Ledger::default()).unwrap();
@@ -6758,7 +6703,7 @@ mod tests {
             let ast = dm_syntax::parse(&source);
             let compiled = compile_simple_proc_with_params(
                 &ast.items[0].children,
-                &params.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                &params.into_iter().map(|value|value.to_owned()).collect::<Vec<_>>(),
             )
             .unwrap();
             let linked = link_proc(&compiled.code, &Ledger::default()).unwrap();
@@ -7870,7 +7815,7 @@ mod tests {
                 _ => vec!["target", "name", "L"],
             }
             .into_iter()
-            .map(str::to_owned)
+            .map(|value|value.to_owned())
             .collect::<Vec<_>>();
             let compiled = compile_simple_proc_with_params(&item.children, &params).unwrap();
             let linked = link_proc(&compiled.code, &Ledger::default()).unwrap();
@@ -7985,7 +7930,7 @@ mod tests {
                 _ => vec!["a", "b"],
             }
             .into_iter()
-            .map(str::to_owned)
+            .map(|value|value.to_owned())
             .collect::<Vec<_>>();
             let compiled = compile_simple_proc_with_params(&item.children, &params).unwrap();
             let mut ledger = Ledger::default();
@@ -8172,7 +8117,7 @@ mod tests {
                 vec!["a", "b"]
             }
             .into_iter()
-            .map(str::to_owned)
+            .map(|value|value.to_owned())
             .collect::<Vec<_>>();
             let compiled =
                 compile_simple_proc_with_params(&ast.items[id].children, &params).unwrap();
@@ -8730,7 +8675,7 @@ mod tests {
                 .unwrap();
             let bindings = LowerBindings {
                 current_proc_path: Some(path.into()),
-                current_type_path: owner.map(str::to_owned),
+                current_type_path: owner.map(|value|value.to_owned()),
                 ..LowerBindings::default()
             };
             let compiled = compile_simple_proc_with_bindings(&item.children, &bindings).unwrap();
@@ -9395,7 +9340,7 @@ mod tests {
             let source = format!("{path}({parameters})\n    {body}\n");
             let ast = dm_syntax::parse(&source);
             assert!(ast.diagnostics.is_empty(), "{name}: {:?}", ast.diagnostics);
-            let params = parameters.split(',').map(str::to_owned).collect::<Vec<_>>();
+            let params = parameters.split(',').map(|value|value.to_owned()).collect::<Vec<_>>();
             let compiled =
                 compile_simple_proc_with_params(&ast.items[0].children, &params).unwrap();
             let mut ledger = Ledger::default();

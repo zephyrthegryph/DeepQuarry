@@ -36,6 +36,8 @@ impl BindingFact {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum FactValue {
+    /// Authenticated binding payload could not be resolved; never semantic absence.
+    Unavailable(String),
     Absent,
     Boolean(bool),
     Text(String),
@@ -60,10 +62,13 @@ pub(crate) fn observe(fact: BindingFact, value: FactValue) {
     READS.with(|reads| {
         if let Some(frame) = reads.borrow_mut().last_mut() {
             if let Some(previous) = frame.insert(fact, value.clone()) {
-                assert_eq!(
-                    previous, value,
-                    "lowering observed a mutable semantic snapshot"
-                );
+                // An unavailable authenticated payload is a failed read, not
+                // evidence of a changed semantic value. Successful lowerings
+                // still enforce exact repeatability; failure witnesses retain
+                // their explicit unavailable tag and cannot match absence.
+                if !matches!(&previous,FactValue::Unavailable(_))&&!matches!(&value,FactValue::Unavailable(_)){
+                    assert_eq!(previous,value,"lowering observed a mutable semantic snapshot");
+                }
             }
         }
     });

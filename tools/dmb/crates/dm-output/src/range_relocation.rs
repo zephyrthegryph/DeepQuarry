@@ -104,14 +104,26 @@ impl RangeRelocationRecipe {
   let (mut procs,mut vars)=tables(builder,source)?;let mut projected=source.clone();for event in &mut projected.attachments{event.before_identity=None;}let mut changed_procs=false;let mut changed_vars=false;
   let base=AllocationCounts {strings:u32::try_from(cursor.strings).map_err(io::Error::other)?,variables:u32::try_from(cursor.variables).map_err(io::Error::other)?,lists:u32::try_from(cursor.lists).map_err(io::Error::other)?,procedures:u32::try_from(cursor.procs).map_err(io::Error::other)?,references:u32::try_from(cursor.references).map_err(io::Error::other)?,instances:u32::try_from(cursor.instances).map_err(io::Error::other)?};
   let mut seen=HashSet::new();let mut list_sites=BTreeMap::<usize,Vec<RelocationSite>>::new();
-  let mut proc_row:Option<(u32,Proc)>=None;let mut variable_row:Option<(u32,Variable)>=None;
+  let mut typed_row_writes=0usize;let mut typed_field_writes=0usize;let mut proc_row:Option<(u32,Proc,bool)>=None;let mut variable_row:Option<(u32,Variable,bool)>=None;
   for site in &self.sites {
    if !seen.insert(&site.target){return Err(invalid("duplicate range relocation target"));}
    let current=match &site.operand {RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||invalid("range owned operand overflow"))?,RangeOperand::Absent=>0xffff,_=>resolve(&site.operand)?};
    let expected=site.expected;
    match site.target {
-    RangeTarget::Proc{ordinal,field}=>{let mut row=match &proc_row {Some((previous,row)) if *previous==ordinal=>row.clone(),_=>procs.get(ordinal as usize)?};if proc_operand(&row,field)?!=expected{return Err(invalid("proc operand witness mismatch"));}if current!=expected {replace_proc_operand(&mut row,field,current)?;procs.replace(ordinal as usize,row.clone())?;changed_procs=true;}proc_row=Some((ordinal,row));},
-    RangeTarget::Variable{ordinal,field}=>{let mut row=match &variable_row {Some((previous,row)) if *previous==ordinal=>row.clone(),_=>vars.get(ordinal as usize)?};if variable_operand(&row,field)?!=expected{return Err(invalid("variable operand witness mismatch"));}if current!=expected {replace_variable_operand(&mut row,field,current)?;vars.replace(ordinal as usize,row.clone())?;changed_vars=true;}variable_row=Some((ordinal,row));},
+    RangeTarget::Proc{ordinal,field}=>{
+     if proc_row.as_ref().is_some_and(|(previous,_,_)|*previous!=ordinal){if let Some((previous,row,dirty))=proc_row.take(){if dirty{procs.replace(previous as usize,row)?;typed_row_writes+=1;}}}
+     if proc_row.is_none(){proc_row=Some((ordinal,procs.get(ordinal as usize)?,false));}
+     let (_,row,dirty)=proc_row.as_mut().ok_or_else(||invalid("proc projection buffer missing"))?;
+     if proc_operand(row,field)?!=expected{return Err(invalid("proc operand witness mismatch"));}
+     if current!=expected{replace_proc_operand(row,field,current)?;*dirty=true;changed_procs=true;typed_field_writes+=1;}
+    },
+    RangeTarget::Variable{ordinal,field}=>{
+     if variable_row.as_ref().is_some_and(|(previous,_,_)|*previous!=ordinal){if let Some((previous,row,dirty))=variable_row.take(){if dirty{vars.replace(previous as usize,row)?;typed_row_writes+=1;}}}
+     if variable_row.is_none(){variable_row=Some((ordinal,vars.get(ordinal as usize)?,false));}
+     let (_,row,dirty)=variable_row.as_mut().ok_or_else(||invalid("variable projection buffer missing"))?;
+     if variable_operand(row,field)?!=expected{return Err(invalid("variable kind witness mismatch"));}
+     if current!=expected{replace_variable_operand(row,field,current)?;*dirty=true;changed_vars=true;typed_field_writes+=1;}
+    },
     RangeTarget::List{ordinal,offset,encoding}=>{if ordinal as usize>=source.lists.len(){return Err(invalid("range list ordinal invalid"));}list_sites.entry(ordinal as usize).or_default().push(match encoding{ListSiteEncoding::Direct=>RelocationSite::Direct{offset,expected,current},ListSiteEncoding::Tagged{tag}=>RelocationSite::Tagged{offset,tag,expected,current}});},
     RangeTarget::Reference{ordinal}=>{let id=projected.references.get_mut(ordinal as usize).ok_or_else(||invalid("range reference ordinal invalid"))?;if *id!=expected{return Err(invalid("reference witness mismatch"));}*id=current;},
     RangeTarget::Instance{ordinal,field}=>{let row=projected.instances.get_mut(ordinal as usize).ok_or_else(||invalid("range instance ordinal invalid"))?;let id=match field {InstanceReferenceSite::Class=>&mut row.class,InstanceReferenceSite::Initializer=>&mut row.initializer};if *id!=expected{return Err(invalid("instance witness mismatch"));}*id=current;},
@@ -122,6 +134,11 @@ impl RangeRelocationRecipe {
     RangeTarget::PatchWord{ordinal,word}=>{let id=projected.patches.get_mut(ordinal as usize).and_then(|patch|patch.words.get_mut(word as usize)).ok_or_else(||invalid("range patch operand invalid"))?;if *id!=expected{return Err(invalid("patch word witness mismatch"));}*id=current;},
    }
   }
+  // Commit each authenticated row once after all adjacent field sites. This
+  // retains exact old-operand checks while avoiding repeated overlay updates
+  // and identity-cache invalidation for every field of the same typed row.
+  if let Some((ordinal,row,true))=proc_row.take(){procs.replace(ordinal as usize,row)?;typed_row_writes+=1;}
+  if let Some((ordinal,row,true))=variable_row.take(){vars.replace(ordinal as usize,row)?;typed_row_writes+=1;}
   let sites_seconds=sites_started.elapsed().as_secs_f64();
   let prefix_started=std::time::Instant::now();
   if self.owner_prefixes.len()>4096{return Err(invalid("owner prefix recipe count exceeds bound"));}
@@ -179,7 +196,7 @@ impl RangeRelocationRecipe {
    procs:rebase_end(source.start.procs,source.end.procs,cursor.procs)?,variables:rebase_end(source.start.variables,source.end.variables,cursor.variables)?,lists:rebase_end(source.start.lists,source.end.lists,cursor.lists)?,strings:cursor.strings.checked_add(strings.len()).ok_or_else(||invalid("string range overflow"))?,references:rebase_end(source.start.references,source.end.references,cursor.references)?,instances:rebase_end(source.start.instances,source.end.instances,cursor.instances)?};
   projected.strings=strings;projected.publication=Some(CodePublicationBarrier::from_store(store.clone()));
   let rows_seconds=rows_started.elapsed().as_secs_f64();let preflight_started=std::time::Instant::now();let prepared=if prepare_once{Some(builder.prepare_range_append(&projected)?)}else if virtual_cursor.is_some(){None}else{builder.preflight_range(&projected)?;None};
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){let io_after=store.io_stats();eprintln!("DM_BUILD_TRACE range sparse projection: sites={} objects={} code_windows={} identity_seconds={:.3} sites_seconds={:.3} prefix_seconds={:.3} code_seconds={:.3} durable_read_seconds={:.3} durable_windows={} rows_seconds={:.3} preflight_seconds={:.3} total_seconds={:.3}",self.sites.len(),objects,code_windows,identity_seconds,sites_seconds,prefix_seconds,code_seconds,io_after.read_seconds-io_before.read_seconds,io_after.windows-io_before.windows,rows_seconds,preflight_started.elapsed().as_secs_f64(),projection_started.elapsed().as_secs_f64());}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){let io_after=store.io_stats();eprintln!("DM_BUILD_TRACE range sparse projection: typed_row_writes={typed_row_writes} typed_field_writes={typed_field_writes} sites={} objects={} code_windows={} identity_seconds={:.3} sites_seconds={:.3} prefix_seconds={:.3} code_seconds={:.3} durable_read_seconds={:.3} durable_windows={} rows_seconds={:.3} preflight_seconds={:.3} total_seconds={:.3}",self.sites.len(),objects,code_windows,identity_seconds,sites_seconds,prefix_seconds,code_seconds,io_after.read_seconds-io_before.read_seconds,io_after.windows-io_before.windows,rows_seconds,preflight_started.elapsed().as_secs_f64(),projection_started.elapsed().as_secs_f64());}
   Ok((ProjectedPhysicalRange{range:projected},prepared))
  }
 }

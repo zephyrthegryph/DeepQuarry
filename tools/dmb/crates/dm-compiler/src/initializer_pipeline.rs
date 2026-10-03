@@ -214,7 +214,8 @@ pub(super) fn emit_initializer_groups_with_pool(
                     {
                         let path = String::from_utf8_lossy(path);
                         seed_builtin_fields(&path, &mut bindings);
-                        if let Some(fields) = shared.member_types.get(path.as_ref()) {
+                        let owner_bindings=shared.owner_bindings(path.as_ref())?;
+                        if let Some(fields) = owner_bindings.as_ref().map(|guard|&guard.data.types) {
                             for (name, ty) in fields {
                                 bindings
                                     .field_types

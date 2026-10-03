@@ -6,12 +6,7 @@ use super::*;
 use serde::{Serialize,Deserialize};
 use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
 use sha2::{Digest,Sha256};
-#[derive(Clone,Default,Serialize,Deserialize)]
-struct Root {
- types:CompactMap<String,String>,globals:CompactMap<String,String>,fields:CompactSet<String>,
- procs:CompactMap<String,String>,known_procs:CompactSet<String>,returns:CompactMap<String,String>,
- static_types:CompactMap<String,String>,parent:Option<String>,
-}
+type Root=dm_codegen_byond::OwnerSemanticBindings;
 #[derive(Default)]
 pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(String,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,bytes:usize,
@@ -34,6 +29,7 @@ impl OwnerBindingQueries {
  pub(super) fn clear(&mut self){self.directory.clear();self.directory_bytes=0;self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
   let started=std::time::Instant::now();let mut restore_seconds=0.0;
+  shared.lazy_owners=Default::default();shared.member_global_oracle=None;
   shared.member_types=self.snapshot.member_types.clone();shared.member_globals=self.snapshot.member_globals.clone();
   shared.known_member_fields=self.snapshot.known_member_fields.clone();shared.member_procs=self.snapshot.member_procs.clone();
   shared.known_member_procs=self.snapshot.known_member_procs.clone();shared.member_proc_return_types=self.snapshot.member_proc_return_types.clone();shared.parent_types=self.snapshot.parent_types.clone();
