@@ -10,6 +10,11 @@ static HEADER_REUSED:AtomicUsize=AtomicUsize::new(0);static HEADER_MISSED:Atomic
 pub(super) fn stats()->(usize,usize) {(REUSED.load(Ordering::Relaxed),DERIVED.load(Ordering::Relaxed))}
 pub(super) fn output_stats()->(usize,usize,usize,usize){(OUTPUT_REUSED.load(Ordering::Relaxed),OUTPUT_MISSED.load(Ordering::Relaxed),OUTPUT_RECORDED.load(Ordering::Relaxed),OUTPUT_UNSUPPORTED.load(Ordering::Relaxed))}
 pub(super) fn header_stats()->(usize,usize,usize){(HEADER_REUSED.load(Ordering::Relaxed),HEADER_MISSED.load(Ordering::Relaxed),HEADER_RECORDED.load(Ordering::Relaxed))}
+const REJECTION_NAMES:[&str;24]=["template_absent","incoming_semantic","recipe_integrity","dynamic_owner","cursor_unavailable","relocation_absent","string_plan","string_assignment","external_owner","builder_unavailable","range_projection","string_membership","physical_preflight","class_projection","static_attachment","append_rejected","capture_plan_resources","capture_resource_alias","capture_protected_content","capture_protected_family","capture_token","capture_relocations","capture_statics","capture_budget"];
+static REJECTIONS:[AtomicUsize;24]=[const {AtomicUsize::new(0)};24];
+fn rejected(reason:usize){REJECTIONS[reason].fetch_add(1,Ordering::Relaxed);}
+pub(super) fn rejection_stats()->[usize;24]{std::array::from_fn(|index|REJECTIONS[index].load(Ordering::Relaxed))}
+pub(super) fn rejection_report(before:[usize;24])->String{let now=rejection_stats();REJECTION_NAMES.iter().enumerate().filter_map(|(index,name)|{let count=now[index].saturating_sub(before[index]);(count>0).then(||format!("{name}={count}"))}).collect::<Vec<_>>().join(" ")}
 #[derive(Clone,serde::Serialize,serde::Deserialize)]
 pub(super) struct OwnerOutput {pub physical:dm_output::wire_image::PhysicalRange,pub recipe:dm_output::class_recipe::SymbolicClassRecipe,pub input:String,pub class:u32,pub strings:Vec<(Vec<u8>,u32)>,pub resources:Vec<(String,u32)>,pub dynamic:Vec<crate::bootstrap::PendingDynamic>,#[serde(default)] pub relocation:Option<dm_output::range_relocation::RangeRelocationRecipe>,#[serde(default)] pub string_reads:Vec<super::range_recipe::StringRead>,#[serde(default)] pub statics:Vec<(String,u32,bool)>}
 pub(super) struct OutputCapture {cursor:dm_output::wire_image::PhysicalRangeCursor,dynamic_start:usize,prefix_lists:Vec<(u32,String)>}
@@ -288,37 +293,40 @@ pub(super) fn begin_output(input:&HeaderInput,image:&impl dm_output::assembly::A
 pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<bool,String>{
  use byond_dmb::dmb::ClassReferenceTable as Table;
  OUTPUT_MISSED.fetch_add(1,Ordering::Relaxed);
- let Some(output)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().clone()))else{return Ok(false);};
- if output.input!=input.identity||!output.recipe.valid()||output.dynamic.iter().any(|assignment|assignment.owner.is_some()&&assignment.owner!=Some(output.class)){return Ok(false);}
- let Some(cursor)=image.physical_range_cursor()else{return Ok(false);};
+ let reject=|reason|{rejected(reason);Ok(false)};
+ let Some(output)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().clone()))else{return reject(0);};
+ if output.input!=input.identity{return reject(1);}
+ if !output.recipe.valid(){return reject(2);}
+ if output.dynamic.iter().any(|assignment|assignment.owner.is_some()&&assignment.owner!=Some(output.class)){return reject(3);}
+ let Some(cursor)=image.physical_range_cursor()else{return reject(4);};
  let current_resources=|table:Table,name:&[u8]|match table{Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
  let projected;
  let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.strings.iter().all(|(bytes,id)|strings.0.get(bytes)==Some(id))&&strings.validate_range_strings(&output.physical).is_ok(){&output.physical}else{
-  let Some(relocation)=output.relocation.as_ref()else{return Ok(false);};
-  let plan=match super::range_recipe::plan_strings(&output.string_reads,strings,cursor.strings){Ok(plan)=>plan,Err(_)=>return Ok(false)};
+  let Some(relocation)=output.relocation.as_ref()else{return reject(5);};
+  let plan=match super::range_recipe::plan_strings(&output.string_reads,strings,cursor.strings){Ok(plan)=>plan,Err(_)=>return reject(6)};
   // External strings can disappear after an earlier structural edit. Admit
   // them only through the same complete read/assignment witness that supplies
   // new strings to the generic range projector, before mutating either image.
   if output.strings.iter().any(|(bytes,old)|plan.assignments.get(old).is_none_or(|current|
-   plan.by_bytes.get(bytes.as_slice())!=Some(current))){return Ok(false);}
+   plan.by_bytes.get(bytes.as_slice())!=Some(current))){return reject(7);}
   let assignments=plan.assignments;let additions=plan.additions;
-  let footer=*image.variable_footer();let mut prefix_resolutions=HashMap::new();for site in &relocation.sites{if let dm_output::range_relocation::RangeOperand::External{table:dm_output::range_relocation::TableKind::List,key}=&site.operand{if let Some(path)=key.strip_prefix("owner:"){let Some(owner)=classes.get(path)else{return Ok(false);};let row=image.class(*owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[4]);}}}
-  let Some(builder)=image.wire_builder_mut()else{return Ok(false);};
+  let footer=*image.variable_footer();let mut prefix_resolutions=HashMap::new();for site in &relocation.sites{if let dm_output::range_relocation::RangeOperand::External{table:dm_output::range_relocation::TableKind::List,key}=&site.operand{if let Some(path)=key.strip_prefix("owner:"){let Some(owner)=classes.get(path)else{return reject(8);};let row=image.class(*owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[4]);}}}
+  let Some(builder)=image.wire_builder_mut()else{return reject(9);};
   projected=match relocation.project(&output.physical,builder,additions,|operand|{
    use dm_output::range_relocation::{RangeOperand,TableKind};
    match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::List,key} if key=="footer"=>Some(footer),RangeOperand::External{table:TableKind::List,key}=>prefix_resolutions.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).copied(),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner relocation operand unavailable"))
-  }){Ok(projected)=>projected.into_range(),Err(_)=>return Ok(false)};
+  }){Ok(projected)=>projected.into_range(),Err(_)=>return reject(10)};
   &projected
  };
  // Replay membership itself is a preflight: a duplicate or conflicting
  // addition must reject the optional recipe before any declaration writes.
- if strings.validate_range_strings(physical).is_err(){return Ok(false);}
- if let Some(builder)=image.wire_builder_mut(){if builder.preflight_range(physical).is_err(){return Ok(false);}}
+ if strings.validate_range_strings(physical).is_err(){return reject(11);}
+ if let Some(builder)=image.wire_builder_mut(){if builder.preflight_range(physical).is_err(){return reject(12);}}
  let resolve=|table:Table,name:&[u8]|match table{Table::String=>strings.0.get(name).copied().or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)),_=>current_resources(table,name)};
- let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{return Ok(false);};
- let mut static_outputs=Vec::new();for (name,ordinal,dynamic) in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=physical.start().variables&&(*id as usize)<physical.end().variables)else{return Ok(false);};static_outputs.push((name.clone(),id,*dynamic));}
+ let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{return reject(13);};
+ let mut static_outputs=Vec::new();for (name,ordinal,dynamic) in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=physical.start().variables&&(*id as usize)<physical.end().variables)else{return reject(14);};static_outputs.push((name.clone(),id,*dynamic));}
  image.class_mut(class as usize).map_err(|error|error.to_string())?;
- if !image.append_physical_range(physical).map_err(|error|error.to_string())?{return Ok(false);}
+ if !image.append_physical_range(physical).map_err(|error|error.to_string())?{return reject(15);}
  strings.replay_range_strings(physical)?;image.replace_class(class as usize,row).map_err(|error|error.to_string())?;
  for assignment in &output.dynamic {let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}pending.push(assignment);}
  for (name,id,dynamic) in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
@@ -356,8 +364,8 @@ fn capture_relocations(input:&HeaderInput,cursor:dm_output::wire_image::Physical
 }
 pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>,pending:&[crate::bootstrap::PendingDynamic],metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};use dm_output::{class_recipe::{ClassOperand,SymbolicClassRecipe},object_directory::{OwnedReference,OwnedTable}};
- let Some(resource_reads)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|{if !object.materialize(){return None;}let plans=object.plans.borrow();declaration_operations::fragment_resources(&plans,resources)}))else{OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
- let mut resource_names=HashSet::new();if resource_reads.iter().any(|(_,id)|!resource_names.insert(*id)){OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}
+ let Some(resource_reads)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|{if !object.materialize(){return None;}let plans=object.plans.borrow();declaration_operations::fragment_resources(&plans,resources)}))else{rejected(16);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
+ let mut resource_names=HashSet::new();if resource_reads.iter().any(|(_,id)|!resource_names.insert(*id)){rejected(17);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}
  let member_resources:HashMap<String,u32>=resource_reads.iter().cloned().collect();
  let final_row=image.class(class as usize).map_err(|error|error.to_string())?;
  // Closed declaration replay only owns variable declarations/footer appends.
@@ -365,15 +373,15 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  // aliasing a mutated declaration/footer list is rejected by this same check.
  for (site,id,identity) in &input.protected_lists {
   if site.read(&final_row)!=*id||header_list_identity(image,*id)?!=*identity {
-   OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());
+   rejected(18);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());
   }
  }
  // An absent protected family becoming nonempty is a mutation too, including
  // allocations that the generic class recipe might otherwise encode as Owned.
  for site in Site::ALL {if (site.table()==Table::Procedure||(site.table()==Table::List&&site!=Site::Declarations))
-  &&site.read(&final_row)!=site.read(&input.row) {OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}}
+  &&site.read(&final_row)!=site.read(&input.row) {rejected(19);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}}
  let mut operands=Vec::new();let mut external_strings=std::collections::BTreeMap::new();
- let token=match image.capture_physical_range(capture.cursor){Ok(Some(token))=>token,_=>{OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}};
+ let token=match image.capture_physical_range(capture.cursor){Ok(Some(token))=>token,_=>{rejected(20);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}};
  // Closed variables use null, number, string or resource values only. Every
  // external string used by the typed rows is checked against current interning.
  for start in (capture.cursor.variables..image.variable_count()).step_by(1024){for row in image.variable_range(start,(start+1024).min(image.variable_count())).map_err(|error|error.to_string())?{for id in std::iter::once(row.name).chain((row.kind==6).then_some(row.value)){if (id as usize)<capture.cursor.strings{let Some(bytes)=image.string(id)else{return Ok(());};external_strings.insert(bytes.to_vec(),id);}}}}
@@ -382,15 +390,15 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
   Table::Class=>{let row=image.class(id as usize).map_err(|error|error.to_string())?;let Some(name)=image.string(row.path_string_id())else{return Ok(());};ClassOperand::Named{table:Table::Class,name:name.to_vec()}},
   Table::Resource=>{let Some(name)=member_resources.iter().filter(|(_,value)|**value==id).map(|(name,_)|name).min()else{return Ok(());};ClassOperand::Named{table:Table::Resource,name:name.as_bytes().to_vec()}},
   Table::List if (id as usize)>=capture.cursor.lists&&(id as usize)<image.list_count()=>{let Some(mut ordinal)=id.checked_sub(input.base.lists)else{return Ok(());};if input.base.lists<=0xffff&&id>0xffff{ordinal=match ordinal.checked_sub(1){Some(value)=>value,None=>return Ok(())};}ClassOperand::Owned(OwnedReference{table:OwnedTable::List,ordinal})},_=>return Ok(()),}};operands.push(operand);}
- let Some((sites,string_reads))=capture_relocations(input,capture.cursor,&final_row,image,&member_resources)?else{OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
+ let Some((sites,string_reads))=capture_relocations(input,capture.cursor,&final_row,image,&member_resources)?else{rejected(21);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
  let recipe=SymbolicClassRecipe::capture(&input.key,&input.identity,final_row,operands).map_err(|error|error.to_string())?;
- let Some(statics)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|declaration_operations::fragment_statics(&object.plans.borrow(),metadata,class,capture.cursor.variables,image.variable_count())))else{OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
+ let Some(statics)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|declaration_operations::fragment_statics(&object.plans.borrow(),metadata,class,capture.cursor.variables,image.variable_count())))else{rejected(22);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
  let strings:Vec<(Vec<u8>,u32)>=external_strings.into_iter().collect();let dynamic=pending[capture.dynamic_start..].to_vec();
  let owner_charge=ACTIVE.with(|active|active.borrow().as_ref().map(|object|object.encoded_bytes.get().saturating_add(object.expected.iter().map(|key|key.capacity()*2+128).sum::<usize>()).saturating_add(object.keys_by_child.iter().map(|key|32+key.as_ref().map_or(0,String::capacity)).sum::<usize>()).saturating_add(object.plans.borrow().capacity()*64).saturating_add(object.members.capacity()*(std::mem::size_of::<(String,Arc<[u8]>)>()+16)+object.members.iter().map(|(key,bytes)|key.capacity()+bytes.len()).sum::<usize>())).unwrap_or(0));
  let semantic_bytes=rmp_serde::to_vec_named(&(&recipe,&strings,&resource_reads,&dynamic,&sites,&string_reads,&statics,&capture.prefix_lists)).map_err(|error|error.to_string())?.len();
  let schema_charge=image.variable_count().saturating_sub(capture.cursor.variables).saturating_mul(192);
  let charge=token.resident_bytes().saturating_add(semantic_bytes).saturating_add(schema_charge).saturating_add(owner_charge).saturating_add(256);
- if charge>8*1024*1024 {OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}
+ if charge>8*1024*1024 {rejected(23);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}
  let full=OUTPUT_WINDOW.with(|window|{let window=window.borrow();window.pending.len()>=1024||window.bytes.saturating_add(charge)>8*1024*1024});
  if full {flush_output_window(image)?;}
  let Some(object)=ACTIVE.with(|active|active.borrow().clone())else{return Ok(());};object.output_pending.set(true);

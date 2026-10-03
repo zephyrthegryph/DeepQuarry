@@ -3893,7 +3893,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     declaration_objects::discard_output_window();
     trace("type defaults start");
-    let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();let owner_output_stats_before=declaration_objects::output_stats();
+    let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();let owner_output_stats_before=declaration_objects::output_stats();let owner_rejections_before=declaration_objects::rejection_stats();
     let mut owner_plan_time=std::time::Duration::ZERO;
     let mut default_plan_time=std::time::Duration::ZERO;
     let mut default_wire_time=std::time::Duration::ZERO;
@@ -3943,6 +3943,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     trace(&format!("type default stages: ownerplans={:.3}s semanticplans={:.3}s operation_prefetch={:.3}s wire={:.3}s",owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64()));
     if std::env::var_os("DM_BUILD_TRACE").is_some(){let(hits,misses)=declaration_operations::stats();eprintln!("DM_BUILD_TRACE typed declaration operations: reused={} derived={}",hits.saturating_sub(operation_stats_before.0),misses.saturating_sub(operation_stats_before.1));}
     let output_stats=declaration_objects::output_stats();trace(&format!("declaration owner output fragments: reused={} missed={} recorded={} unsupported={}",output_stats.0.saturating_sub(owner_output_stats_before.0),output_stats.1.saturating_sub(owner_output_stats_before.1),output_stats.2.saturating_sub(owner_output_stats_before.2),output_stats.3.saturating_sub(owner_output_stats_before.3)));
+    trace(&format!("declaration owner rejection reasons: {}",declaration_objects::rejection_report(owner_rejections_before)));
     let owner_stats=declaration_objects::stats();trace(&format!("declaration owner objects: reused={} derived={}",owner_stats.0.saturating_sub(owner_object_stats_before.0),owner_stats.1.saturating_sub(owner_object_stats_before.1)));
     let header_stats=declaration_objects::header_stats();trace(&format!("declaration owner headers: reused={} missed={} recorded={}",header_stats.0.saturating_sub(owner_header_stats_before.0),header_stats.1.saturating_sub(owner_header_stats_before.1),header_stats.2.saturating_sub(owner_header_stats_before.2)));
     trace("type defaults complete");

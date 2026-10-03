@@ -59,10 +59,15 @@ pub(super) fn replay(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedur
   if procedure_range_proof(graph,keys,&capture,context).as_ref()!=Some(&child.physical){return miss(Miss::Physical);}
   let Some(row)=composition.row(&child.physical)else{return miss(Miss::Physical);};let Some(prepared)=composition.prepared(&child.physical)else{return miss(Miss::Preparation);};let Some(sidecars)=current_sidecars(composition,&child.physical,&row,keys.get(ordinal..end).ok_or("coarse key bounds")?,&mut sidecar_bytes)else{return miss(Miss::Sidecars);};
   if row.version!=2||row.proof!=child.physical||row.physical.start()!=cursor||row.emitted.len()!=child.length||sidecars.len()!=child.length||!row.emitted.windows(2).all(|pair|pair[0]<pair[1])||row.emitted.iter().any(|&id|id<cursor.procs||id>=row.physical.end().procs){return miss(Miss::Physical);}
-  let next=match preview.preview_range_strings(&row.physical,baseline,7*1024*1024){Ok(next)=>next,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE coarse string preview miss: group_start={} child_start={ordinal} child_end={end} appended_strings={} newly_retained_bytes={} budget_bytes={} reason={error}",plan.start,row.physical.strings().len(),preview.lookup.allocation_bytes().saturating_sub(baseline),7*1024*1024);}return miss(Miss::Strings)}};
+  let next=match preview.preview_range_strings(&row.physical,baseline,7*1024*1024){Ok(next)=>next,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE coarse string preview miss: group_start={} child_start={ordinal} child_end={end} appended_strings={} newly_retained_bytes={} budget_bytes={} reason={error}",plan.start,row.physical.strings().len(),preview.lookup.allocation_bytes().saturating_sub(baseline),7*1024*1024);}
+   // The full current aggregate license covers these exact child licenses.
+   // Consume its already validated prefix instead of discarding useful work
+   // when the next child exceeds the shared allocation reservation.
+   if children.len()>=2&&error=="subtree literal preview allocation bound"{composition.observe_coarse(Some(Miss::Strings));break;}
+   return miss(Miss::Strings)}};
   cursor=row.physical.end();ordinal=end;physical.push(prepared);children.push((capture,row,sidecars));preview=next;
  }
- if ordinal!=plan.end{return miss(Miss::Physical);}let transition=StringTransition{incoming,outgoing:preview.outgoing,lookup:preview.lookup};
+ if ordinal>plan.end||children.len()<2{return miss(Miss::Physical);}let transition=StringTransition{incoming,outgoing:preview.outgoing,lookup:preview.lookup};
  let subtree=match dm_output::wire_image::PreparedPhysicalSubtree::compose(&physical){Ok(subtree)=>subtree,Err(_)=>return miss(Miss::Effects)};
  if subtree.composition_metadata_bytes().saturating_add(children.len()*4096).saturating_add(sidecar_bytes)>1024*1024||!strings.transition_current(&transition){return miss(Miss::Effects);}
  if !image.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{return miss(Miss::Preflight);}
