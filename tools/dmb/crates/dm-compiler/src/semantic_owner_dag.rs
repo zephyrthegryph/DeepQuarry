@@ -304,29 +304,23 @@ fn persist_frontier(model:&SemanticDeclarations) {
     let mut pending_dependencies=BTreeMap::<String,Vec<(Key,Key)>>::new();
     fn flush_pending(store:&Store,packed:&dm_store::PackedRecords,pending:&mut Vec<(String,Vec<u8>)>,bytes:&mut usize,dependencies:&mut BTreeMap<String,Vec<(Key,Key)>>)->Option<()> {
         if pending.is_empty(){return Some(());}
-        let keys:Vec<_>=pending.iter().map(|(key,_)|packed.locator_key(key)).collect();
-        // Immutable content-addressed frontier pages are already authenticated by
-        // PackedRecords. Exact retained locators avoid republishing old pages.
-        let locators=store.read_many_bounded(&keys,1024,1024*1024,None).ok()?;
-        let missing:Vec<_>=pending.iter().zip(locators.values).filter_map(|(row,locator)|locator.is_none().then_some(row.clone())).collect();
-        if !missing.is_empty()&&!matches!(packed.write_many(&missing,None),Ok(dm_store::Commit::Applied)){return None;}
-        // Add cross-namespace logical recipe/source edges to exact observed
-        // locator generations. Store supplies the physical page edge itself.
-        let read=store.read_many_bounded(&keys,1024,1024*1024,None).ok()?;
+        // Publish locator heads through PackedRecords itself. An ordinary Put
+        // changes their mandatory inline envelope into a CAS envelope, which
+        // cannot be decoded by the packed reader. Rewriting the bounded page
+        // batch also repairs legacy malformed heads without trusting them.
         let targets:Vec<_>=dependencies.values().flat_map(|rows|rows.iter().map(|(packed,_)|packed.clone())).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         if targets.len()>64000{return None;}
         let observed=store.read_many_bounded(&targets,1024,8*1024*1024,None).ok()?;
-        let available:std::collections::BTreeSet<_>=targets.iter().zip(&observed.values).filter_map(|(key,value)|value.is_some().then_some(key.clone())).collect();
-        let mut logical=BTreeMap::new();let mut changes=Vec::new();
-        for ((name,_),(key,value)) in pending.iter().zip(keys.iter().zip(&read.values)) {
+        let available:BTreeSet<_>=targets.iter().zip(&observed.values).filter_map(|(key,value)|value.is_some().then_some(key.clone())).collect();
+        let mut logical=BTreeMap::new();
+        for (name,_) in pending.iter() {
             let mut children=Vec::new();
             for (target,legacy) in dependencies.get(name).into_iter().flatten() {
                 children.push(if available.contains(target){target.clone()}else{legacy.clone()});
             }
-            children.sort();children.dedup();
-            let value=value.as_ref()?;changes.push(Change::Put(key.clone(),value.clone()));logical.insert(key.clone(),children);
+            children.sort();children.dedup();logical.insert(packed.locator_key(name),children);
         }
-        if !matches!(store.commit_with_dependencies(&read.witnesses,&changes,&logical,None),Ok(dm_store::Commit::Applied)){return None;}
+        if !matches!(packed.write_many_with_external_dependencies(pending,&logical,None),Ok(dm_store::Commit::Applied)){return None;}
         pending.clear();dependencies.clear();*bytes=0;Some(())
     }
     fn flush_page(store:&Store,packed:&dm_store::PackedRecords,page:&mut Vec<Vec<u8>>,bytes:&mut usize,pages:&mut Vec<String>,pending:&mut Vec<(String,Vec<u8>)>,pending_bytes:&mut usize,page_dependencies:&mut Vec<(Key,Key)>,pending_dependencies:&mut BTreeMap<String,Vec<(Key,Key)>>)->Option<()> {
@@ -395,14 +389,17 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
     let mut authored=im::HashMap::new();let mut shards=Vec::new();let mut total=0usize;let mut valid=true;let mut failure:Option<String>=None;
     for pages in head.pages.chunks(8) {
         let keys:Vec<_>=pages.iter().map(|page|Key::new(frontier_namespace(),page)).collect();
-        default_plans::read_named_stage(Some(&packed),&store,&keys,2*1024*1024,8*1024*1024,&mut |key,bytes| {
-            let Some(bytes)=bytes else{valid=false;failure.get_or_insert_with(||"page unavailable".into());return;};total=total.saturating_add(bytes.len());
-            if total>FRONTIER_BYTES {valid=false;failure.get_or_insert_with(||"aggregate byte bound".into());return;}
-            if format!("{:x}",Sha256::digest(&bytes))!=key.name {valid=false;failure.get_or_insert_with(||"page content identity".into());return;}
-            let rows=match rmp_serde::from_slice::<FrontierPage>(&bytes){Ok(FrontierPage(rows))=>rows,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("page schema: {error}"));return;}};
-            if rows.len()>256 {valid=false;failure.get_or_insert_with(||"page row count".into());return;}
+        // Frontier pages have no legacy producer. Preserve packed integrity
+        // errors instead of turning a malformed locator into an absent page.
+        let rows=match packed.read_many(pages,2*1024*1024,8*1024*1024,None){Ok(rows)=>rows,Err(error)=>{rejected(&format!("packed page read: {error}"));return None;}};
+        for (key,bytes) in keys.iter().zip(rows) {
+            let Some(bytes)=bytes else{valid=false;failure.get_or_insert_with(||"page unavailable".into());continue;};total=total.saturating_add(bytes.len());
+            if total>FRONTIER_BYTES {valid=false;failure.get_or_insert_with(||"aggregate byte bound".into());continue;}
+            if format!("{:x}",Sha256::digest(&bytes))!=key.name {valid=false;failure.get_or_insert_with(||"page content identity".into());continue;}
+            let rows=match rmp_serde::from_slice::<FrontierPage>(&bytes){Ok(FrontierPage(rows))=>rows,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("page schema: {error}"));continue;}};
+            if rows.len()>256 {valid=false;failure.get_or_insert_with(||"page row count".into());continue;}
             for bytes in rows {
-                let row=match rmp_serde::from_slice::<FrontierRow>(&bytes){Ok(row)=>row,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("row schema: {error}"));return;}};
+                let row=match rmp_serde::from_slice::<FrontierRow>(&bytes){Ok(row)=>row,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("row schema: {error}"));continue;}};
                 match row {
                     FrontierRow::Owner(path,key)=>{if key.len()!=64||!key.bytes().all(|byte|byte.is_ascii_hexdigit())||recipes.insert(path,key).is_some(){valid=false;}},
                     FrontierRow::Global(name,field)=>{if globals.insert(name,field).is_some(){valid=false;}},
@@ -415,7 +412,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
                     }
                 }
             }
-        });
+        }
         if !valid {rejected(failure.as_deref().unwrap_or("row identity or duplicate key"));return None;}
         if recipes.len()>128000||globals.len()>65536||shards.len()>8192 {rejected("directory count bound");return None;}
     }

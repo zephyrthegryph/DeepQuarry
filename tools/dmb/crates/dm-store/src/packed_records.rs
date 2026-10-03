@@ -146,7 +146,27 @@ impl PackedRecords {
             if targets.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed logical child count exceeds1023"));}
             named.insert(self.locator_key(source),targets.iter().map(|target|self.locator_key(target)).collect());
         }
-        self.write_many_inner(records,Some(&named),cancel)
+        self.write_many_with_external_dependencies(records,&named,cancel)
+    }
+    /// Publish prepared pages, inline locators and exact cross-namespace child
+    /// edges in one existing Store transaction. Sources must be this writer's
+    /// locator_key(name) and occur in records. Targets may use other namespaces
+    /// in the same Store; no cross-database atomicity is implied. Rewriting a
+    /// legacy named HEAD locator repairs it to the authoritative inline layout.
+    pub fn write_many_with_external_dependencies(&self,records:&[(String,Vec<u8>)],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        if dependencies.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source count exceeds64000"));}
+        let mut bytes=0usize;
+        for (source,targets) in dependencies{
+            if source.namespace!=self.locators||source.namespace.len()>KEY_BYTES||source.name.len()>KEY_BYTES{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source is not a bounded local locator"));}
+            if targets.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed logical child count exceeds1023"));}
+            bytes=bytes.saturating_add(source.namespace.len()+source.name.len()+96);
+            for target in targets{
+                if target.namespace.len()>KEY_BYTES||target.name.len()>KEY_BYTES{return Err(io::Error::new(io::ErrorKind::InvalidInput,"external packed dependency key exceeds limit"));}
+                bytes=bytes.saturating_add(target.namespace.len()+target.name.len()+96);
+            }
+            if bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed external dependency batch exceeds64MiB"));}
+        }
+        self.write_many_inner(records,Some(dependencies),cancel)
     }
     fn write_many_inner(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if records.len()>64000 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
