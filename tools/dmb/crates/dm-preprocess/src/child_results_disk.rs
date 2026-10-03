@@ -14,19 +14,21 @@ fn addressed(query:&QueryResults,payload:Vec<u8>,dependencies:Vec<dm_store::Key>
 pub(super) fn publish(store:&Store,recipes:&[child_results::Recipe],project:&Path)->Result<Option<QueryResultDescriptor>,String>{
  if recipes.is_empty(){return Ok(None);}if recipes.len()>1024{return Err("child recipe count bound".into());}
  let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
- let mut pages=Vec::new();let mut rows=Vec::new();let mut bytes=0usize;let mut total=0usize;
- let flush=|rows:&mut Vec<Row>,pages:&mut Vec<QueryResultDescriptor>|->Result<(),String>{
+ let mut pages=Vec::new();let mut rows=Vec::new();let mut bytes=0usize;let mut total=0usize;let mut leases=Vec::<readset_transport::PublishedReads>::new();let mut lease_bytes=0usize;
+ let flush=|rows:&mut Vec<Row>,pages:&mut Vec<QueryResultDescriptor>,leases:&mut Vec<readset_transport::PublishedReads>|->Result<(),String>{
   let payload=serde_json::to_vec(rows).map_err(|e|e.to_string())?;if payload.len()>1024*1024{return Err("recipe page payload bound".into());}
-  let dependencies=rows.iter().map(|row|row.reads.locator()).collect();pages.push(addressed(&query,payload,dependencies)?);rows.clear();Ok(())
+  let dependencies=rows.iter().map(|row|row.reads.locator()).collect();pages.push(addressed(&query,payload,dependencies)?);for lease in leases.drain(..){lease.parent_published()?;}rows.clear();Ok(())
  };
  for recipe in recipes{
   let reads=readset_transport::publish(store,&recipe.result.current(),project)?;
-  let row=Row{path:recipe.path.strip_prefix(project).unwrap_or(&recipe.path).to_path_buf(),writes:recipe.writes.clone(),directories:recipe.directories.iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(path.strip_prefix(project).unwrap_or(path).to_path_buf(),value.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),effect:recipe.result.effect,reads,license:recipe.result.license()};
+  if !rows.is_empty()&&lease_bytes.saturating_add(reads.retained_bytes())>8*1024*1024{flush(&mut rows,&mut pages,&mut leases)?;bytes=0;lease_bytes=0;}
+  let descriptor=reads.descriptor.clone();
+  let row=Row{path:recipe.path.strip_prefix(project).unwrap_or(&recipe.path).to_path_buf(),writes:recipe.writes.clone(),directories:recipe.directories.iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(path.strip_prefix(project).unwrap_or(path).to_path_buf(),value.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),effect:recipe.result.effect,reads:descriptor,license:recipe.result.license()};
   let size=serde_json::to_vec(&row).map_err(|e|e.to_string())?.len();total=total.saturating_add(size+2);if total>LIMIT{return Err("recipe transport exceeds2MiB".into());}
-  if !rows.is_empty()&&(rows.len()>=64||bytes.saturating_add(size)>512*1024){flush(&mut rows,&mut pages)?;bytes=0;}
-  bytes+=size;rows.push(row);
+  if !rows.is_empty()&&(rows.len()>=64||bytes.saturating_add(size)>512*1024){flush(&mut rows,&mut pages,&mut leases)?;bytes=0;lease_bytes=0;}
+  bytes+=size;rows.push(row);lease_bytes+=reads.retained_bytes();leases.push(reads);
  }
- if !rows.is_empty(){flush(&mut rows,&mut pages)?;}
+ if !rows.is_empty(){flush(&mut rows,&mut pages,&mut leases)?;}
  if pages.len()>1023{return Err("recipe root fanout bound".into());}
  let payload=serde_json::to_vec(&Root{version:1,pages:pages.clone()}).map_err(|e|e.to_string())?;
  if payload.len()>32*1024{return Err("recipe root metadata bound".into());}

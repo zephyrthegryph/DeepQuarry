@@ -49,7 +49,7 @@ impl OwnerBindingQueries {
    Err(error)=>return Err(error),
   }}else{None};
   let stage=store.begin_producer_stage(None)?;
-  let records=records(store.clone())?;let mut current_pages=publisher.pages.clone();let mut pending=Vec::new();let mut edges=BTreeMap::new();let mut pending_bytes=0usize;let mut serialized_owners=0usize;let mut fresh_nodes=Vec::new();
+  let records=records(store.clone())?;let mut current_pages=publisher.pages.clone();let mut pending=Vec::new();let mut edges=BTreeMap::new();let mut pending_bytes=0usize;let mut serialized_owners=0usize;let mut fresh_nodes=Vec::new();let mut leaf_witnesses=Vec::new();
   // Only buckets whose CURRENT owner result roots changed need serialization.
   // Canonical ordering and page boundaries exactly match fresh publication.
   let changed=if rebuild_pages{self.directory.values().map(|entry|entry.bucket).collect::<BTreeSet<_>>()}else{publisher.dirty.clone()};
@@ -63,12 +63,17 @@ impl OwnerBindingQueries {
     if bytes.len()>1024*1024{return Err(invalid());}
     let name=format!("page:{:x}",Sha256::digest(&bytes));
     let children=chunk.iter().map(|(_,root)|Key::new(Self::namespace(),key_string(root))).collect();
+    for(owner,root)in chunk{
+     if let Some(digest)=self.directory.get(owner.as_str()).and_then(|entry|entry.published){
+      leaf_witnesses.push(dm_store::ReadWitness{key:Key::new(Self::namespace(),key_string(root)),value_digest:Some(key_string(&digest))});
+     }
+    }
     pending_bytes+=bytes.len();edges.insert(records.locator_key(&name),children);pending.push((name.clone(),bytes));fresh_nodes.push(records.locator_key(&name));names.push(name);
-    if pending.len()>=16||pending_bytes>=1024*1024{applied(records.write_many_owned(&pending,&edges,&stage,None)?)?;pending.clear();edges.clear();pending_bytes=0;}
+    if pending.len()>=16||pending_bytes>=1024*1024{applied(records.write_many_owned(&pending,&edges,&stage,None)?)?;mark_leaves(&store,&mut leaf_witnesses)?;pending.clear();edges.clear();pending_bytes=0;}
    }
    if names.is_empty(){current_pages.remove(&bucket);}else{current_pages.insert(bucket,names);}
   }
-  if !pending.is_empty(){applied(records.write_many_owned(&pending,&edges,&stage,None)?)?;}
+  if !pending.is_empty(){applied(records.write_many_owned(&pending,&edges,&stage,None)?)?;mark_leaves(&store,&mut leaf_witnesses)?;}
   let pages:Vec<_>=current_pages.iter().flat_map(|(bucket,names)|names.iter().map(move|name|(*bucket,name.clone()))).collect();
   let page_count=pages.len();
   let bytes=rmp_serde::to_vec_named(&Index{version:2,count:self.directory.len(),pages:pages.clone()}).map_err(|_|invalid())?;
@@ -83,9 +88,7 @@ impl OwnerBindingQueries {
   // Publisher state is installed only after the complete immutable DAG is owned.
   applied(store.commit_with_dependencies(&previous.witnesses,&[dm_store::Change::Put(alias.clone(),identity.as_bytes().to_vec())],&ownership,None)?)?;
   fresh_nodes.push(index_key);
-  let eligible=store.read_many_bounded(&fresh_nodes,64*1024,8*1024*1024,None)?;
-  if eligible.witnesses.len()!=fresh_nodes.len()||eligible.witnesses.iter().any(|root|root.value_digest.is_none()){return Err(invalid());}
-  applied(store.mark_retirable_roots(&eligible.witnesses,None)?)?;
+  stage.mark_complete_packed_members(None)?;
   drop(stage);
   publisher.pages=current_pages;publisher.dirty.clear();publisher.identity=Some(identity.clone());publisher.pin=Some(new_pin);
   let old_root=previous_pin.as_ref().map(|pin|pin.root().clone());drop(previous_pin);
@@ -99,6 +102,14 @@ impl OwnerBindingQueries {
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor: owners={} pages={} serialized_owners={serialized_owners} metadata_bytes={} publication_seconds={:.3}",self.directory.len(),page_count,self.directory_bytes,started.elapsed().as_secs_f64());}
   Ok(Some(identity))
  }
+}
+// Root payloads are finite embedded semantic maps with no external handles.
+// Only physical receipts minted by the successful current writer or a current
+// canonical authenticated restore are eligible. The owning descriptor page has
+// already joined the transactional publication stage before this is called.
+fn mark_leaves(store:&Store,witnesses:&mut Vec<dm_store::ReadWitness>)->io::Result<()>{
+ for window in witnesses.chunks(1024){applied(store.mark_retirable_roots(window,None)?)?;}
+ witnesses.clear();Ok(())
 }
 pub(crate) fn global_overlay(shared:&SharedLowerBindings)->SharedLowerBindings{
  let mut overlay=shared.clone();overlay.member_global_oracle=Some(dm_codegen_byond::PreparedMemberGlobals::new(Arc::new(shared.clone())).oracle());overlay.lazy_owners=Default::default();overlay.member_types.clear();overlay.member_globals.clear();overlay.known_member_fields.clear();

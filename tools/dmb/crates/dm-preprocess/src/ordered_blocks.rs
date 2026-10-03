@@ -26,6 +26,8 @@ pub(super) struct BlockResult {
     pub pieces: Vec<Arc<str>>,
     pub conditionals: Vec<Conditional>,
     pub source_lines: usize,
+    pub physical_start:usize,
+    pub line_sensitive:bool,
     pub deferred_bytes:usize,
     pub backing:Vec<dm_store::QueryResultDescriptor>,
     pub owner:PathBuf,
@@ -74,10 +76,10 @@ fn scoped_path(hash:&mut Sha256,path:&Path,project:&Path){
     let(relative,name)=match path.strip_prefix(project){Ok(name)=>(true,name),Err(_)=>(false,path)};
     let name=name.to_string_lossy().replace('\\',"/");hash.update([relative as u8]);hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());
 }
-pub(super) fn key<P:SourceProvider>(context:&Context<'_,P>,path:&Path,source:[u8;32],ordinal:usize,line:usize,conditionals:&[Conditional])->[u8;32]{
-    let mut hash=Sha256::new();hash.update(b"ordered-expansion-block-v3-project-relative");
+pub(super) fn key<P:SourceProvider>(context:&Context<'_,P>,path:&Path,source:[u8;32],_ordinal:usize,_line:usize,conditionals:&[Conditional])->[u8;32]{
+    let mut hash=Sha256::new();hash.update(b"ordered-expansion-block-v4-stable-relative");
     scoped_path(&mut hash,path,&context.project_dir);
-    hash.update(source);hash.update((ordinal as u64).to_le_bytes());hash.update((line as u64).to_le_bytes());
+    hash.update(source);
     hash.update((conditionals.len()as u64).to_le_bytes());
     for entry in conditionals{hash.update([entry.parent_active as u8,entry.branch_taken as u8,entry.active as u8,entry.else_seen as u8]);}
     for(path,definition)in context.output.file_dirs.iter().zip(&context.file_dir_definitions){
@@ -104,7 +106,7 @@ impl<P:SourceProvider> Context<'_,P>{
         let candidate=self.cache.as_ref().and_then(|cache|{
             cache.ordered_blocks.candidates(&key).into_iter().find(|result|{
                 let receipt=&result.receipt;
-                receipt.input_digest==dependency_digest(receipt.macro_dependencies.as_deref(),&self.macros,self.macros.digest(),key)
+                (!result.line_sensitive||result.physical_start==*line)&&receipt.input_digest==dependency_digest(receipt.macro_dependencies.as_deref(),&self.macros,self.macros.digest(),key)
             })
         });
         let prior_rebindings=self.cache.as_ref().map_or(0,|cache|cache.child_rebindings);
@@ -131,15 +133,17 @@ impl<P:SourceProvider> Context<'_,P>{
             let was_dirty=cache.ordered_blocks.dirty.contains(&key);
             cache.ordered_blocks.insert(key,resident.clone());if !was_dirty{cache.ordered_blocks.dirty.remove(&key);}Arc::new(resident)
         };
-        self.replay_receipt(&result.receipt,path,Some(&result.pieces));
+        let Some(source_shift)=isize::try_from(*line).ok().and_then(|current|isize::try_from(result.physical_start).ok().and_then(|prior|current.checked_sub(prior)))else{return false;};
+        if result.receipt.origins.iter().any(|origin|origin.2.is_none()&&origin.1.checked_add_signed(source_shift).is_none())||result.receipt.manifest_lines.iter().any(|(_,relative,line)|self.project_dir.join(relative)==path&&line.checked_add_signed(source_shift).is_none()){return false;}
+        self.replay_receipt_shifted(&result.receipt,path,Some(&result.pieces),source_shift);
         *conditionals=result.conditionals.clone();*line+=result.source_lines;true
     }
-    pub(super) fn publish_block(&mut self,key:[u8;32],path:&Path,source:[u8;32],source_len:usize,checkpoint:Checkpoint,conditionals:&[Conditional],source_lines:usize,incoming:&MacroEnvironment,names:Option<Vec<String>>,direct:Option<Vec<String>>){
+    pub(super) fn publish_block(&mut self,key:[u8;32],path:&Path,source:[u8;32],source_len:usize,checkpoint:Checkpoint,conditionals:&[Conditional],source_lines:usize,incoming:&MacroEnvironment,names:Option<Vec<String>>,direct:Option<Vec<String>>,physical_start:usize,line_sensitive:bool){
         if self.output.diagnostics.len()!=checkpoint.diagnostics || self.output.units.len()-checkpoint.units>MAX_CACHED_ORIGINS{return;}
         let Some(receipt)=self.capture_receipt(path,source,source_len,dependency_digest(names.as_deref(),incoming,incoming.digest(),key),names,direct,checkpoint,false) else{return;};
         if let Some(node)=&receipt.dependency_node{self.reads.collapse_since(checkpoint.reads,Arc::clone(node));}
         let pieces=self.expanded.shared_range(checkpoint.bytes,self.expanded.len());
-        let result=BlockResult{receipt,pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,charge:0};
+        let result=BlockResult{receipt,pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,physical_start,line_sensitive,charge:0};
         if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.insert(key,result);}
     }
 }

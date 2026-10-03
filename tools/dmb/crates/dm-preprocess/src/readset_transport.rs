@@ -1,7 +1,7 @@
 //! Bounded authenticated transport of the expansion recorder's child DAG.
 //! These nodes describe reads; current source leaves remain the Salsa authority.
 use super::*;
-use dm_store::{QueryResults,QueryResultRecord,QueryResultDescriptor,Store};
+use dm_store::{QueryResults,QueryResultRecord,QueryResultDescriptor,Store,ProducerStage};
 use dependency_reads::{ReadNode,ReadPart,ReadRoot,DependencyReads};
 const NAMESPACE:&str="preprocess-readset-nodes-v1";
 const ROW:usize=512*1024;
@@ -9,13 +9,22 @@ const BUDGET:usize=16*1024*1024;
 const ENCODED_BUDGET:usize=4*1024*1024;
 #[derive(Serialize,Deserialize)]
 struct WireNode{version:u8,sources:Vec<(PathBuf,[u8;32])>,children:Vec<QueryResultDescriptor>}
-pub(super) fn publish(store:&Store,node:&Arc<ReadNode>,project:&Path)->Result<QueryResultDescriptor,String>{
-    let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
-    let mut writer=Writer{query,project,memo:BTreeMap::new(),bytes:0,rows:0,pending:Vec::new(),pending_bytes:0};let result=writer.node(node,0)?;writer.flush()?;Ok(result)
+pub(super) struct PublishedReads{pub descriptor:QueryResultDescriptor,stage:ProducerStage}
+impl PublishedReads{
+ pub fn retained_bytes(&self)->usize{self.stage.retained_bytes()}
+ /// Only call after an Applied parent publication owns descriptor.locator().
+ pub fn parent_published(self)->Result<(),String>{
+  self.stage.mark_complete_packed_members(None).map_err(|e|e.to_string())
+ }
 }
-struct Writer<'a>{query:QueryResults,project:&'a Path,memo:BTreeMap<[u8;32],QueryResultDescriptor>,bytes:usize,rows:usize,pending:Vec<QueryResultRecord>,pending_bytes:usize}
+pub(super) fn publish(store:&Store,node:&Arc<ReadNode>,project:&Path)->Result<PublishedReads,String>{
+    let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
+    let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+    let mut writer=Writer{query,stage:stage.clone(),project,memo:BTreeMap::new(),bytes:0,rows:0,pending:Vec::new(),pending_bytes:0};let result=writer.node(node,0)?;writer.flush()?;Ok(PublishedReads{descriptor:result,stage})
+}
+struct Writer<'a>{query:QueryResults,stage:ProducerStage,project:&'a Path,memo:BTreeMap<[u8;32],QueryResultDescriptor>,bytes:usize,rows:usize,pending:Vec<QueryResultRecord>,pending_bytes:usize}
 impl Writer<'_>{
- fn flush(&mut self)->Result<(),String>{if self.pending.is_empty(){return Ok(());}self.query.publish(&self.pending,None).map_err(|e|e.to_string())?;self.pending.clear();self.pending_bytes=0;Ok(())}
+ fn flush(&mut self)->Result<(),String>{if self.pending.is_empty(){return Ok(());}self.query.publish_owned(&self.pending,&self.stage,None).map_err(|e|e.to_string())?;self.pending.clear();self.pending_bytes=0;Ok(())}
  fn row(&mut self,sources:Vec<(PathBuf,[u8;32])>,children:Vec<QueryResultDescriptor>)->Result<QueryResultDescriptor,String>{
   let dependencies=children.iter().map(QueryResultDescriptor::locator).collect();
   let payload=serde_json::to_vec(&WireNode{version:1,sources,children}).map_err(|e|e.to_string())?;
@@ -48,6 +57,11 @@ impl Writer<'_>{
  }
 }
 pub(super) fn read(store:&Store,descriptor:&QueryResultDescriptor,project:&Path)->Result<Arc<ReadNode>,String>{
+ // Pin the named root before any lazy descendant demand. Its immutable
+ // ownership closure then protects the entire bounded read walk.
+ let observed=store.read_many_bounded(&[descriptor.locator()],4096,4096,None).map_err(|e|e.to_string())?;
+ let witness=observed.witnesses.first().ok_or("readset root witness missing")?;
+ let _pin=store.pin_named_root(witness,None).map_err(|e|e.to_string())?;
  let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
  let mut reader=Reader{query,project,memo:BTreeMap::new(),wire:BTreeMap::new(),bytes:0,encoded:0};reader.load(descriptor)?;reader.node(descriptor,0)
 }

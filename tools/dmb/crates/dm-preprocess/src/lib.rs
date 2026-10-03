@@ -14,6 +14,7 @@ mod child_results;
 mod child_results_disk;
 mod readset_transport;
 mod ordered_blocks;
+mod stable_blocks;
 mod ordered_blocks_disk;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod query_results;
@@ -1313,7 +1314,8 @@ impl<P: SourceProvider> Context<'_, P> {
         });
     }
 
-    fn replay_receipt(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>) {
+    fn replay_receipt(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>) {self.replay_receipt_shifted(entry,path,pieces,0);}
+    fn replay_receipt_shifted(&mut self,entry:&CachedUnit,path:&Path,pieces:Option<&[Arc<str>]>,source_shift:isize) {
                     self.macro_reads.import(entry.macro_dependencies.as_deref());
                     let macro_changes = entry.macro_changes.clone();
                     let file_dir_changes = entry.file_dir_changes.clone();
@@ -1338,7 +1340,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             (
                                 text.clone(),
                                 Arc::new(self.project_dir.join(relative)),
-                                *line,
+                                if self.project_dir.join(relative)==path{line.checked_add_signed(source_shift).expect("licensed owner manifest shift")}else{*line},
                             )
                         },
                     ));
@@ -1349,6 +1351,7 @@ impl<P: SourceProvider> Context<'_, P> {
                     // joined PathBuf for each origin on every procedure edit.
                     let mut origin_paths: BTreeMap<PathBuf, Arc<PathBuf>> = BTreeMap::new();
                     for origin in entry.origins.iter() {
+                        let owner=origin.2.is_none();
                         let path = origin.2.map_or_else(
                             || Arc::clone(&origin_path),
                             |relative| {
@@ -1360,7 +1363,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         let origin=Origin {
                             output_line: origin.0 + line_start - 1,
                             path,
-                            source_line: origin.1,
+                            source_line: if owner{origin.1.checked_add_signed(source_shift).expect("licensed owner source shift")}else{origin.1},
                         };
                         if let Some(builder)=&mut self.origin_builder {builder.push(origin);} else {self.output.origins.push(origin);}
                     }
@@ -1609,10 +1612,12 @@ impl<P: SourceProvider> Context<'_, P> {
         let mut line_number = 0;
         let program = if let Some(cache) = self.cache.as_deref_mut() {
             cache.include_queries.program(&source, exact_source_digest)
-        } else { Arc::new(logical_lines(&strip_source_comments(&source))) };
+        } else { Arc::new(LogicalProgram::new(logical_lines(&strip_source_comments(&source)))) };
         let block_results=!cacheable && self.cache.is_some();
-        for (ordinal,block) in program.chunks(ordered_blocks::LINES).enumerate() {
-            let fragment=ordered_blocks::fragment(block);
+        for (ordinal,planned) in program.blocks().enumerate() {
+            let block=&program.lines[planned.logical.clone()];
+            let fragment=planned.payload;
+            debug_assert_eq!(line_number,planned.physical_start);
             let block_key=ordered_blocks::key(self,&path,fragment,ordinal,line_number,&conditionals);
             if block_results && self.replay_block(block_key,&path,&mut conditionals,&mut line_number){continue;}
             if block_results{self.expanded.commit();}
@@ -1894,8 +1899,9 @@ impl<P: SourceProvider> Context<'_, P> {
             }
         }
             if block_results{
+                let line_sensitive=self.macro_reads.location_sensitive(macro_read_scope);
                 let(names,direct)=self.macro_reads.end_partitioned(macro_read_scope);
-                self.publish_block(block_key,&path,fragment,source.len(),checkpoint,&conditionals,line_number-block_line_start,incoming_macros.as_ref().expect("entry scope captured"),names,direct);
+                self.publish_block(block_key,&path,fragment,source.len(),checkpoint,&conditionals,line_number-block_line_start,incoming_macros.as_ref().expect("entry scope captured"),names,direct,block_line_start,line_sensitive);
                 self.recipe_frames.pop();
             }
         }
@@ -2012,6 +2018,24 @@ struct LogicalLine {
     text: String,
     source_lines: usize,
     identity: [u8;32],
+}
+
+/// Current parsed-source query result owns its stable partitions. Parser cache
+/// admission accounts these rows; visiting the same source does not replan it.
+#[derive(Clone,Debug,Eq,PartialEq)]
+struct LogicalProgram {lines:Vec<LogicalLine>,stable:Option<Vec<stable_blocks::Block>>}
+impl LogicalProgram {
+ fn new(lines:Vec<LogicalLine>)->Self{let stable=stable_blocks::plan(&lines).ok();Self{lines,stable}}
+ fn blocks(&self)->Box<dyn Iterator<Item=stable_blocks::Block>+'_>{
+  if let Some(blocks)=&self.stable{return Box::new(blocks.iter().cloned());}
+  // Optional planner pressure preserves the existing fixed-size semantics. No
+  // extra retained block vector is admitted on this fallback path.
+  Box::new(self.lines.chunks(ordered_blocks::LINES).enumerate().scan(0usize,|physical,(ordinal,lines)|{
+   let count=lines.iter().map(|line|line.source_lines).sum();let start=ordinal*ordered_blocks::LINES;
+   let block=stable_blocks::Block{logical:start..start+lines.len(),physical_start:*physical,source_lines:count,payload:ordered_blocks::fragment(lines),occurrence:ordinal as u32};
+   *physical+=count;Some(block)
+  }))
+ }
 }
 
 #[derive(Default)]
@@ -2405,6 +2429,7 @@ fn expand_mode_disabled<'a>(
                 continue;
             }
             if token_text == "__LINE__" {
+                macros.observe_location();
                 out.push_str(&location.line.to_string());
                 i += 1;
                 continue;

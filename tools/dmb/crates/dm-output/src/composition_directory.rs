@@ -98,11 +98,7 @@ impl CompositionDirectory {
     fn finish_stage(&self)->io::Result<()>{
         let stage=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?.stage.take();
         let Some(stage)=stage else{return Ok(());};
-        for group in stage.members().chunks(512){
-            let batch=self.store.read_many_bounded(group,4096,2*1024*1024,None)?;
-            if batch.values.iter().any(Option::is_none){return Err(invalid("composition staged node disappeared"));}
-            if !matches!(self.store.mark_retirable_roots(&batch.witnesses,None)?,dm_store::Commit::Applied){return Err(invalid("composition eligibility publication conflicted"));}
-        }
+        stage.mark_complete_packed_members(None)?;
         // Complete root pins/checkpoints now own the graph. Releasing this
         // producer stage makes only unreachable intermediate nodes collectible.
         drop(stage);Ok(())

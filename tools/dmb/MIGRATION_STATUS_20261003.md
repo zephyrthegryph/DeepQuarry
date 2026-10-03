@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `744b27bcba`. No Rust tests,
+claim. The last coherent workspace check passed at `5792280ad6`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -78,11 +78,12 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
 
 ## Migration still in progress
 
-* Recipe parents still use a full entry-macro license; selective direct/child
-  observations need composition through their recorded entry transitions.
+* Selective macro licenses now compose direct parent observations and current
+  child observations through recorded preceding writes. Unsupported/overbudget
+  observations retain the conservative full-scope fallback.
 * Stable structural block addressing must replace positional chunk boundaries.
-* Automatic bounded eligible-node inventory collection is being integrated with
-  cache maintenance. Legacy roots without complete ownership remain protected;
+* Automatic bounded eligible-node inventory collection is wired into cache
+  maintenance. Legacy roots without complete ownership remain protected;
   crash-leaked reader/stage roots are deliberately not reclaimed by timeouts.
 * Actual real-project owner-frontier admission coverage remains unmeasured.
 
@@ -90,3 +91,13 @@ Dense canonical table allocation and complete DMB generation publication remain
 observable ordered work. A claim of fully minimal recomputation requires later
 measurement and independent fresh-build comparisons; compilation alone cannot
 establish it.
+
+## Next migration checkpoint (source saved; not yet checked)
+
+* The common query store supports publication under a transactional producer
+  stage. Persisted preprocessing readset nodes use it across topological batches.
+* Child recipe pages hand off readset ownership only after Applied publication;
+  exact node witnesses then authorize retirement. Readset readers pin the root
+  before bounded descendant hydration. Pending lease metadata is bounded.
+* Stable ordered block consumers and owner payload eligibility remain in active
+  integration. These changes have not been benchmarked or runtime validated.

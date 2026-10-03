@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 pub(crate) trait MacroLookup {
+    fn observe_location(&self) {}
     fn get_key_value(&self, name: &str) -> Option<(&String, &Macro)>;
     fn get(&self, name: &str) -> Option<&Macro> {
         self.get_key_value(name).map(|(_, value)| value)
@@ -65,7 +66,7 @@ pub(crate) struct MacroReads { state: RefCell<ReadState> }
 #[derive(Default)]
 struct ReadState { frames:Vec<ReadFrame>, barriers:Vec<usize>, bytes:usize }
 #[derive(Default)]
-struct ReadFrame { names:BTreeSet<String>, direct:BTreeSet<String>, written:BTreeSet<String>, bytes:usize, full:bool, direct_full:bool }
+struct ReadFrame { names:BTreeSet<String>, direct:BTreeSet<String>, written:BTreeSet<String>, bytes:usize, full:bool, direct_full:bool, location:bool }
 impl MacroReads {
     pub fn begin(&self)->Option<usize>{
         let mut state=self.state.borrow_mut();
@@ -80,6 +81,8 @@ impl MacroReads {
         (if frame.full{None}else{Some(frame.names.into_iter().collect())},if frame.direct_full{None}else{Some(frame.direct.into_iter().collect())})
     }
     pub fn begin_child(&self)->Option<usize>{let mut state=self.state.borrow_mut();if state.barriers.len()>=64{for frame in &mut state.frames{frame.direct_full=true;}return None;}let index=state.barriers.len();let start=state.frames.len();state.barriers.push(start);Some(index)}
+    pub fn location_sensitive(&self,index:Option<usize>)->bool{let state=self.state.borrow();index.and_then(|index|state.frames.get(index)).is_none_or(|frame|frame.location||frame.direct_full)}
+    fn observe_location(&self){let mut state=self.state.borrow_mut();let first=state.barriers.last().copied().unwrap_or(0);for frame in state.frames.iter_mut().skip(first){frame.location=true;}}
     pub fn end_child(&self,index:Option<usize>){if let Some(index)=index{let mut state=self.state.borrow_mut();assert_eq!(state.barriers.len(),index+1);state.barriers.pop();}}
     fn record(&self,name:&str,imported:bool){
         let mut state=self.state.borrow_mut();let direct_start=state.barriers.last().copied().unwrap_or(0);let ReadState{frames,bytes,..}=&mut *state;
@@ -111,6 +114,7 @@ impl MacroReads {
 }
 pub(crate) struct RecordingLookup<'a>{scope:&'a MacroEnvironment,reads:&'a MacroReads}
 impl MacroLookup for RecordingLookup<'_>{
+    fn observe_location(&self){self.reads.observe_location();}
     fn get_key_value(&self,name:&str)->Option<(&String,&Macro)>{
         self.reads.record(name,false);self.scope.get_key_value(name)
     }

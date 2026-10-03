@@ -20,8 +20,8 @@ struct ResultInput {reads:TreeInput,effect:[u8;32],expected_macro:[u8;32],curren
 #[salsa::input]
 struct ProgramInput {#[returns(ref)] source:Arc<str>}
 #[salsa::tracked]
-fn ordered_program(db:&dyn IncludeDb,input:ProgramInput)->Arc<Vec<LogicalLine>>{
- Arc::new(logical_lines(&strip_source_comments(input.source(db))))
+fn ordered_program(db:&dyn IncludeDb,input:ProgramInput)->Arc<LogicalProgram>{
+ Arc::new(LogicalProgram::new(logical_lines(&strip_source_comments(input.source(db)))))
 }
 #[salsa::db]
 trait IncludeDb:salsa::Database{}
@@ -50,14 +50,14 @@ struct Node {input:IncludeInput,dependencies:BTreeSet<PathBuf>}
 #[derive(Default)]
 struct ProgramQueries {db:Database,inputs:BTreeMap<[u8;32],ProgramInput>,bytes:usize}
 impl ProgramQueries {
- fn program(&mut self,source:&str,digest:[u8;32])->Arc<Vec<LogicalLine>>{
+ fn program(&mut self,source:&str,digest:[u8;32])->Arc<LogicalProgram>{
   if let Some(input)=self.inputs.get(&digest){return Arc::clone(ordered_program(&self.db,*input));}
   // Source input, stripped logical text and one row per physical line. Admission
   // occurs outside the pure tracked parser; budget pressure never becomes truth.
   let lines=source.bytes().filter(|byte|*byte==b'\n').count().saturating_add(1);
-  let charge=source.len().saturating_mul(3).saturating_add(lines.saturating_mul(128)).saturating_add(512);
+  let charge=source.len().saturating_mul(3).saturating_add(lines.saturating_mul(192)).saturating_add(512);
   const PROGRAM_LIMIT:usize=32*1024*1024;
-  if charge>PROGRAM_LIMIT{return Arc::new(logical_lines(&strip_source_comments(source)));}
+  if charge>PROGRAM_LIMIT{return Arc::new(LogicalProgram::new(logical_lines(&strip_source_comments(source))));}
   if self.bytes.saturating_add(charge)>PROGRAM_LIMIT{*self=Self::default();}
   let input=ProgramInput::new(&self.db,Arc::<str>::from(source));
   let result=Arc::clone(ordered_program(&self.db,input));
@@ -65,7 +65,7 @@ impl ProgramQueries {
  }
 }
 impl IncludeQueries {
- pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<Vec<LogicalLine>>{self.programs.program(source,digest)}
+ pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<LogicalProgram>{self.programs.program(source,digest)}
  pub fn clear_programs(&mut self){self.programs=Default::default();}
  fn current_composed(&mut self,node:&Arc<dependency_reads::ReadNode>)->Option<bool>{
   if !self.active{return None;}

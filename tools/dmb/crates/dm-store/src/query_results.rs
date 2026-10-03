@@ -43,6 +43,14 @@ impl QueryResults {
  /// Return addressed descriptors only after the existing packed publication
  /// reports Applied. Roots are retained conservatively until explicitly retired.
  pub fn publish(&self,records:&[QueryResultRecord],cancel:Option<&AtomicBool>)->io::Result<Vec<QueryResultDescriptor>>{
+  self.publish_inner(records,None,cancel)
+ }
+ /// Publish under a transactional producer lease until a complete parent owns
+ /// these locators. Existing exact-admitted rows acquire the same protection.
+ pub fn publish_owned(&self,records:&[QueryResultRecord],stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Vec<QueryResultDescriptor>>{
+  self.publish_inner(records,Some(stage),cancel)
+ }
+ fn publish_inner(&self,records:&[QueryResultRecord],stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Vec<QueryResultDescriptor>>{
   if records.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result window exceeds1024"));}
   let mut charge=0usize;let mut rows=Vec::with_capacity(records.len());let mut edges=BTreeMap::new();let mut descriptors=Vec::with_capacity(records.len());
   for record in records{
@@ -51,7 +59,8 @@ impl QueryResults {
    let descriptor=self.planned_descriptor(record)?;
    edges.insert(descriptor.locator(),record.dependencies.clone());rows.push((descriptor.address.clone(),record.payload.clone()));descriptors.push(descriptor);
   }
-  match self.packed.write_many_with_external_dependencies(&rows,&edges,cancel)?{Commit::Applied=>Ok(descriptors),Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"query result publication conflict"))}
+  let committed=match stage{Some(stage)=>self.packed.write_many_owned(&rows,&edges,stage,cancel)?,None=>self.packed.write_many_with_external_dependencies(&rows,&edges,cancel)?};
+  match committed{Commit::Applied=>Ok(descriptors),Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"query result publication conflict"))}
  }
  /// Missing addressed rows stay None; located corrupt pages or a mismatched
  /// result digest fail. Consumers decide whether absence permits recomputation.

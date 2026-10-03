@@ -15,6 +15,17 @@ struct Stage{store:Store,state:Mutex<State>}
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,bytes:usize}
 impl ProducerStage{
     pub fn members(&self)->Vec<Key>{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.iter().cloned().collect()}
+    /// Producer assertion: every retained member is an immutable packed locator
+    /// with complete child edges, and an Applied parent (or root pin) now owns
+    /// the result. Mark exact heads eligible before this stage is released.
+    /// This does not infer completeness from namespace names or age.
+    pub fn mark_complete_packed_members(&self,cancel:Option<&AtomicBool>)->io::Result<()>{
+        for group in self.members().chunks(512){
+            let observed=self.0.store.read_many_bounded(group,4096,2*1024*1024,cancel)?;
+            if observed.values.iter().any(Option::is_none){return Err(invalid_data("staged packed member disappeared"));}
+            if !matches!(self.0.store.mark_retirable_roots(&observed.witnesses,cancel)?,Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged member eligibility conflicted"));}
+        }Ok(())
+    }
     pub fn owns(&self,key:&Key)->bool{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.contains(key)}
     /// Retain observed existing roots without copying their payloads. The exact
     /// witnesses and ownership edges are checked in the same write transaction.

@@ -15,7 +15,7 @@ use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
 use sha2::{Digest,Sha256};
 type Root=dm_codegen_byond::OwnerSemanticBindings;
 #[derive(Clone)]
-pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8}
+pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8,published:Option<[u8;32]>}
 #[derive(Default)]
 pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(Arc<str>,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,producer_alias:Option<Key>,bytes:usize,
@@ -102,7 +102,7 @@ impl OwnerBindingQueries {
   }
   // The directory comes from these exact current query inputs, never from the
   // evictable decoded recipe inventory. Bound optional metadata independently.
-  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+128).sum::<usize>();
+  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+168).sum::<usize>();
   {
    let publisher=self.publisher.get_mut().unwrap_or_else(|e|e.into_inner());
    if directory_bytes<=8*1024*1024{
@@ -112,7 +112,7 @@ impl OwnerBindingQueries {
      let root=snapshot::parse_digest(key).ok_or("owner binding input digest malformed")?;
      if self.directory.get(*owner).is_some_and(|entry|entry.root==root){continue;}
      let bucket=self.directory.get(*owner).map_or_else(||Sha256::digest(owner.as_bytes())[0],|entry|entry.bucket);
-     self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket});publisher.changed(bucket);
+     self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket,published:None});publisher.changed(bucket);
     }
     let removed:Vec<_>=self.directory.keys().filter(|owner|!present.contains(owner.as_str())).cloned().collect();
     for owner in removed{if let Some(entry)=self.directory.remove(&owner){publisher.changed(entry.bucket);}}
@@ -123,14 +123,14 @@ impl OwnerBindingQueries {
   if self.store.is_some()&&!self.directory.is_empty(){drop(projections);return self.finish_lazy(dmb,inputs,types,&authored,shared,source_debug,started,input_seconds,headers);}
   let mut next=self.roots.clone();let present:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();
   let removed:BTreeSet<_>=self.snapshot.member_types.keys().chain(next.keys()).filter(|owner|!present.contains(owner.as_str())).cloned().collect();for owner in removed{next.remove(&owner);shared.member_types.remove(&owner);shared.member_globals.remove(&owner);shared.known_member_fields.remove(&owner);shared.member_procs.remove(&owner);shared.known_member_procs.remove(&owner);shared.member_proc_return_types.remove(&owner);shared.parent_types.remove(&owner);}
-  let mut aliases=HashMap::new();let mut writes=Vec::new();let mut write_bytes=0;let mut hits=0;let mut misses=0;
+  let mut aliases=HashMap::new();let mut writes=Vec::new();let mut write_bytes=0;let mut leaf_receipts=Vec::new();let mut hits=0;let mut misses=0;
   let mut input_iter=inputs.into_iter();
   loop {
    let window:Vec<_>=input_iter.by_ref().take(1024).collect();if window.is_empty(){break;}
   let restore_started=std::time::Instant::now();let mut restored=HashMap::new();let mut restored_bytes=0usize;
   if let Some(store)=self.store.clone(){
    let keys:Vec<_>=window.iter().filter(|(_,owner,key)|self.roots.get(*owner).is_none_or(|(old,_)|old!=key)).map(|(_,_,key)|Key::new(Self::namespace(),key.as_ref())).collect();
-   default_plans::read_stage_batch(&store,&keys,1024*1024,8*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {let charge=bytes.len().saturating_mul(3);if restored_bytes.saturating_add(charge)<=16*1024*1024 {if let Ok(root)=rmp_serde::from_slice::<Root>(&bytes){restored_bytes+=charge;restored.insert(key.name.clone(),root);}}}});
+   default_plans::read_stage_batch(&store,&keys,1024*1024,8*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {let charge=bytes.len().saturating_mul(3);if restored_bytes.saturating_add(charge)<=16*1024*1024 {if let Ok(root)=rmp_serde::from_slice::<Root>(&bytes){restored_bytes+=charge;let digest=canonical_leaf_digest(&root,&bytes);restored.insert(key.name.clone(),(root,digest));}}}});
   }
   restore_seconds+=restore_started.elapsed().as_secs_f64();
   for (class_id,owner,key) in window {
@@ -139,9 +139,15 @@ impl OwnerBindingQueries {
    if let Some(recency)=self.recency.get_mut(owner){*recency=self.clock;}else{self.recency.insert(owner.to_owned(),self.clock);}
    let unchanged=self.snapshot_ready&&self.roots.get(owner).is_some_and(|(old,_)|old==&key);
    let root=if let Some((old,root))=self.roots.get(owner).filter(|(old,_)|old==&key){let _=old;hits+=1;root.clone()}
-    else if let Some(root)=restored.remove(key.as_ref()){hits+=1;next.insert(owner.to_owned(),(key.clone(),root.clone()));root}
+    else if let Some((root,digest))=restored.remove(key.as_ref()){hits+=1;record_leaf(&mut self.directory,owner,key.as_ref(),digest)?;next.insert(owner.to_owned(),(key.clone(),root.clone()));root}
     else {misses+=1;let root=derive(dmb,class_id,owner,types.values(owner)?,authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers)?;
-     if let Ok(bytes)=rmp_serde::to_vec_named(&root){write_bytes+=bytes.len();writes.push(Change::Put(Key::new(Self::namespace(),key.as_ref()),bytes));if write_bytes>=1024*1024 {if let Some(store)=&self.store{let _=store.commit(&[],&writes,None);}writes.clear();write_bytes=0;}}
+     if let Some(store)=&self.store{
+      let bytes=rmp_serde::to_vec_named(&root).map_err(|error|format!("owner binding root encode {owner}: {error}"))?;
+      if bytes.len()>1024*1024{return Err("owner binding root payload limit".into());}
+      leaf_receipts.push((owner.to_owned(),key.to_string(),Sha256::digest(&bytes).into()));
+      write_bytes+=bytes.len();writes.push(Change::Put(Key::new(Self::namespace(),key.as_ref()),bytes));
+      if write_bytes>=1024*1024{publish_leaves(store,&mut self.directory,&mut writes,&mut leaf_receipts)?;write_bytes=0;}
+     }
      next.insert(owner.to_owned(),(key.clone(),root.clone()));root};
    let has_statics=!root.globals.is_empty();
    if !unchanged {
@@ -156,7 +162,7 @@ impl OwnerBindingQueries {
    }}
   }
   }
-  if !writes.is_empty(){if let Some(store)=&self.store{let _=store.commit(&[],&writes,None);}}
+  if !writes.is_empty(){if let Some(store)=&self.store{publish_leaves(store,&mut self.directory,&mut writes,&mut leaf_receipts)?;}}
   drop(projections);
   // Optional owner recipes use bounded LRU admission, rather than discarding
   // the complete inventory when one owner pushes it over budget.
@@ -266,4 +272,24 @@ fn resident_charge_excluding(roots:&im::OrdMap<String,(Arc<str>,Root)>,snapshot:
   for rows in [&root.fields,&root.known_procs] {bytes+=census.claim(rows.allocation_id(),set_charge(rows));}
  }
  bytes
+}
+
+// Physical publication receipts are separate from symbolic owner query identities.
+// A restored legacy byte representation stays protected unless it is precisely
+// the current finite Root encoding; unknown trailing fields are never a leaf proof.
+fn canonical_leaf_digest(root:&Root,bytes:&[u8])->Option<[u8;32]>{
+ rmp_serde::to_vec_named(root).ok().filter(|canonical|canonical.as_slice()==bytes).map(|_|Sha256::digest(bytes).into())
+}
+fn record_leaf(directory:&mut im::OrdMap<String,DirectoryEntry>,owner:&str,key:&str,digest:Option<[u8;32]>)->Result<(),String>{
+ if let Some(digest)=digest{if let Some(entry)=directory.get_mut(owner){
+  if snapshot::parse_digest(key)!=Some(entry.root){return Err("owner leaf receipt/current query mismatch".into());}
+  entry.published=Some(digest);
+ }}Ok(())
+}
+fn publish_leaves(store:&Store,directory:&mut im::OrdMap<String,DirectoryEntry>,writes:&mut Vec<Change>,receipts:&mut Vec<(String,String,[u8;32])>)->Result<(),String>{
+ match store.commit(&[],writes,None).map_err(|error|format!("owner root publication: {error}"))?{
+  dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("owner root publication conflict".into()),
+ }
+ for(owner,key,digest)in receipts.drain(..){record_leaf(directory,&owner,&key,Some(digest))?;}
+ writes.clear();Ok(())
 }

@@ -117,8 +117,8 @@ impl OwnerBindingQueries{
    if known.len()!=window.len(){return Err("owner summary extent mismatch".into());}
    let missing_keys:Vec<_>=window.iter().zip(&known).zip(&memo).filter(|((_,bytes),memo)|bytes.is_none()&&memo.is_none()).map(|((( _,_,key),_),_)|Key::new(Self::namespace(),key.as_ref())).collect();
    let mut restored=HashMap::new();let mut restored_bytes=0usize;let mut restored_reservations=Vec::new();
-   default_plans::read_stage_batch(&store,&missing_keys,1024*1024,8*1024*1024,&mut|key,bytes|{if let Some(bytes)=bytes{if restored_bytes.saturating_add(bytes.len().saturating_mul(4))<=16*1024*1024{if let Ok(root)=rmp_serde::from_slice::<Root>(&bytes){let charge=root_charge("",&key.name,&root)+64;if restored_bytes.saturating_add(charge)<=16*1024*1024{restored_bytes+=charge;restored_reservations.push(working_account.reserve(charge));restored.insert(key.name.clone(),root);}}}}});
-   let mut root_writes=Vec::new();let mut summary_writes=Vec::new();let mut write_bytes=0usize;
+   default_plans::read_stage_batch(&store,&missing_keys,1024*1024,8*1024*1024,&mut|key,bytes|{if let Some(bytes)=bytes{if restored_bytes.saturating_add(bytes.len().saturating_mul(4))<=16*1024*1024{if let Ok(root)=rmp_serde::from_slice::<Root>(&bytes){let charge=root_charge("",&key.name,&root)+64;if restored_bytes.saturating_add(charge)<=16*1024*1024{restored_bytes+=charge;restored_reservations.push(working_account.reserve(charge));let digest=canonical_leaf_digest(&root,&bytes);restored.insert(key.name.clone(),(root,digest));}}}}});
+   let mut root_writes=Vec::new();let mut leaf_receipts=Vec::new();let mut summary_writes=Vec::new();let mut write_bytes=0usize;
    // Durable metadata/publication retains its wide batch. Only missing Root
    // payload demands are decoded in a separately charged 64-owner window.
    let mut current=window.into_iter().zip(known).zip(memo);
@@ -129,7 +129,7 @@ impl OwnerBindingQueries{
     let _field_reservation=working_account.reserve(field_charge);
     for(((class_id,owner,key),known),memo)in demand_window{
     let header=if let Some(header)=memo{memo_reused+=1;header}else if let Some(bytes)=known{reused+=1;let row=rmp_serde::from_slice::<Summary>(&bytes).map_err(|e|format!("owner summary {owner}: {e}"))?;self.summaries.admit(key.to_string(),row)}else{
-     let root=if let Some(root)=restored.remove(key.as_ref()){roots_restored+=1;root}else{derived+=1;let root=derive(dmb,class_id,owner,field_values.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers_input)?;let bytes=rmp_serde::to_vec_named(&root).map_err(|e|e.to_string())?;if bytes.len()>1024*1024{return Err("owner binding root payload limit".into());}write_bytes+=bytes.len();root_writes.push(Change::Put(Key::new(Self::namespace(),key.as_ref()),bytes));root};
+     let root=if let Some((root,digest))=restored.remove(key.as_ref()){roots_restored+=1;record_leaf(&mut self.directory,owner,key.as_ref(),digest)?;root}else{derived+=1;let root=derive(dmb,class_id,owner,field_values.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers_input)?;let bytes=rmp_serde::to_vec_named(&root).map_err(|e|e.to_string())?;if bytes.len()>1024*1024{return Err("owner binding root payload limit".into());}leaf_receipts.push((owner.to_owned(),key.to_string(),Sha256::digest(&bytes).into()));write_bytes+=bytes.len();root_writes.push(Change::Put(Key::new(Self::namespace(),key.as_ref()),bytes));root};
      let header=Summary::from_root(owner,&root);summary_writes.push((key.to_string(),header.clone()));self.summaries.admit(key.to_string(),header)
     };
     let charge=owner.len()+320+header.parent.as_ref().map_or(0,String::capacity)+map_charge(&header.globals)+map_charge(&header.static_types)+set_charge(&header.fields);
@@ -143,10 +143,10 @@ impl OwnerBindingQueries{
     }}
     shared.global_types.extend(header.static_types.iter().map(|(name,ty)|(name.clone(),ty.clone())));
     headers.insert(owner.to_owned(),header);
-    if write_bytes>=1024*1024{match store.commit(&[],&root_writes,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("owner root publication conflict".into())};root_writes.clear();write_bytes=0;}
+    if write_bytes>=1024*1024{publish_leaves(&store,&mut self.directory,&mut root_writes,&mut leaf_receipts)?;write_bytes=0;}
    }
    }
-   if !root_writes.is_empty(){match store.commit(&[],&root_writes,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("owner root publication conflict".into())}}
+   if !root_writes.is_empty(){publish_leaves(&store,&mut self.directory,&mut root_writes,&mut leaf_receipts)?;}
    if !summary_writes.is_empty(){publish(&packed,&results,&summary_writes)?;}
   }
   drop(projections);
