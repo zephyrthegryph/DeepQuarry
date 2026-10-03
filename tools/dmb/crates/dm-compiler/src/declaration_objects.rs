@@ -285,8 +285,9 @@ pub(super) fn record_final_receipt(class:u32,image:&impl dm_output::assembly::As
 /// override words are compared exactly before their typed fact root is shared.
 pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
  use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
- let Some(frontier)=&metadata.class_receipts else{return Ok(());};if current_receipt(parent,image,metadata)?.is_none(){record_final_receipt(parent,image,metadata)?;}
- let Some(parent_receipt)=current_receipt(parent,image,metadata)?else{return Ok(());};let row=image.class(class as usize).map_err(|error|error.to_string())?;
+ let Some(frontier)=&metadata.class_receipts else{return Ok(());};
+ let parent_receipt=match current_receipt(parent,image,metadata)?{Some(receipt)=>Some(receipt),None=>{record_final_receipt(parent,image,metadata)?;current_receipt(parent,image,metadata)?}};
+ let Some(parent_receipt)=parent_receipt else{return Ok(());};let row=image.class(class as usize).map_err(|error|error.to_string())?;
  if row.parent_class_id()!=parent||row.lists_and_procs.iter().any(|id|*id!=0xffff){return Ok(());}
  if (row.overrides==0xffff)!=(parent_receipt.row.overrides==0xffff){return Ok(());}
  if row.overrides!=0xffff&&image.list_words(row.overrides).map_err(|error|error.to_string())?.as_slice()!=image.list_words(parent_receipt.row.overrides).map_err(|error|error.to_string())?.as_slice(){return Ok(());}

@@ -3926,11 +3926,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     semantic_declarations::prefetch_owner_defaults(window,&owner_plans,&closed_candidates,workers);
     default_plan_time+=started.elapsed();
     let wire_started=std::time::Instant::now();
-    for (group,plans) in window.chunks(64).zip(owner_plans.chunks(64)) {
-    // Physical template working sets follow the same bounded source-order
-    // groups as consumption; semantic preparation remains independently bounded.
-    declaration_operations::prefetch(group);
-    let prepared_group=if audit.is_none(){prepare_independent_owner_group(group,plans,&mut dmb,&class_paths,&mut type_metadata)?}else{false};
+    let mut group_start=0;
+    while group_start<window.len(){
+    let group_end=(group_start+64).min(window.len());
+    let prepared_count=if audit.is_none(){prepare_independent_owner_group(&window[group_start..group_end],&owner_plans[group_start..group_end],&mut dmb,&class_paths,&mut type_metadata)?}else{0};
+    let group_len=prepared_count.max(1);
+    let group=&window[group_start..group_start+group_len];let plans=&owner_plans[group_start..group_start+group_len];
+    let prepared_group=prepared_count>0;
     if prepared_group{logical_groups+=1;logical_group_owners+=group.len();}
     for (item,owner_plan) in group.iter().zip(plans) {
         if prepared_group {
@@ -3968,6 +3970,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
         }
     }
+    group_start+=group_len;
     }
     declaration_objects::flush_output_window(&mut dmb)?;
     default_wire_time+=wire_started.elapsed();
@@ -3976,7 +3979,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // Directory reservations follow their live allocations. Observe the shared
     // stage workspace through the generic ledger before dropping its only roots.
     type_metadata.variable_directories=None;
-    type_metadata.class_receipts=None;type_metadata.group_preapplied.clear();
+    type_metadata.class_receipts=None;type_metadata.group_preapplied=HashSet::new();
     {let frontier=class_receipts.lock().unwrap_or_else(|error|error.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();frontier.charge_retained(&mut ledger);let(hits,misses)=frontier.stats();trace(&format!("declaration logical receipt frontier: hits={hits} misses={misses} charged_bytes={}",ledger.bytes()));}
     drop(class_receipts);
     {let directories=variable_directories.lock().unwrap_or_else(|error|error.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();directories.charge_retained(&mut ledger);let(hits,misses)=directories.stats();trace(&format!("declaration ancestor directories: hits={hits} misses={misses} charged_bytes={}",ledger.bytes()));}
@@ -6642,24 +6645,26 @@ fn propagate_builtin_parent_defaults(
 fn prepare_independent_owner_group(
     items:&[&Item],plans:&[Arc<default_plans::OwnerDeclarationPlan>],
     image:&mut impl AssemblyImage,classes:&HashMap<String,u32>,metadata:&mut TypeMetadataState,
-)->Result<bool,String>{
-    if items.is_empty()||items.len()>64||items.len()!=plans.len(){return Ok(false);}
+)->Result<usize,String>{
+    if items.is_empty()||items.len()>64||items.len()!=plans.len(){return Ok(0);}
     let mut members=HashSet::new();let mut prepared=Vec::with_capacity(items.len());
     for(item,plan)in items.iter().zip(plans){
-        let path=item.header.trim();let Some(&class)=classes.get(path)else{return Ok(false);};
-        if (class as usize)<metadata.first_generated_class||metadata.emitted.contains(&class)||!members.insert(class)||class_inherits(image,class,b"/mob"){return Ok(false);}
-        if item.children.iter().any(|child|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){return Ok(false);}
+        let path=item.header.trim();let Some(&class)=classes.get(path)else{break;};
+        if (class as usize)<metadata.first_generated_class||metadata.emitted.contains(&class)||members.contains(&class)||class_inherits(image,class,b"/mob"){break;}
+        if !item.children.iter().any(|child|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")){break;}
+        if item.children.iter().any(|child|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){break;}
         let lexical=path.rsplit_once('/').map(|(parent,_)|parent).filter(|parent|!parent.is_empty()).unwrap_or("/datum");
-        let Some(&parent)=classes.get(plan.explicit_parent.as_deref().unwrap_or(lexical))else{return Ok(false);};
+        let Some(&parent)=classes.get(plan.explicit_parent.as_deref().unwrap_or(lexical))else{break;};
         let parent_row=image.class(parent as usize).map_err(|error|error.to_string())?;
         // Nonempty overrides clone an allocation: those headers must remain
         // interleaved with member allocations on the normal producer path.
-        if parent_row.overrides!=0xffff||((parent as usize)>=metadata.first_generated_class&&!metadata.emitted.contains(&parent)){return Ok(false);}
-        prepared.push((class,parent,path));
+        if parent_row.overrides!=0xffff||((parent as usize)>=metadata.first_generated_class&&!metadata.emitted.contains(&parent)){break;}
+        if members.contains(&parent){break;}
+        members.insert(class);prepared.push((class,parent,path));
     }
-    if prepared.iter().any(|(_,parent,_)|members.contains(parent)){return Ok(false);}
+    let count=prepared.len();
     for(class,parent,path)in prepared{refresh_inherited_class_header(class,parent,path,image,metadata)?;}
-    Ok(true)
+    Ok(count)
 }
 
 fn emit_type<'a>(
