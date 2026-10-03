@@ -180,6 +180,19 @@ impl Capture {
 }
 #[derive(Serialize,Deserialize)]
 enum SchemaKey {Class(String),OwnerList(Option<(String,u8)>),Resource(String),Variable(String),Procedure(String),AuthoredProcedure(crate::ProcKey),Instance(String)}
+/// Normalize only finalized, unambiguous assignment producers. Owner-list and
+/// lexical/static variable lookups remain ordered timeline observations.
+pub(super) fn named_operand(operand:&dm_output::range_relocation::RangeOperand)->Option<(&'static str,String)> {
+ use dm_output::range_relocation::RangeOperand;
+ let RangeOperand::External{key,..}=operand else{return None;};
+ if let Some(key)=key.strip_prefix("schema:"){return match serde_json::from_str::<SchemaKey>(key).ok()? {
+  SchemaKey::Class(key)=>Some(("classes",key)),SchemaKey::Resource(key)=>Some(("resources",key)),
+  SchemaKey::Variable(key)=>Some(("globals",key)),SchemaKey::Procedure(key)=>Some(("procedures",key)),
+  SchemaKey::Instance(key)=>Some(("instances",key)),_=>None,
+ };}
+ let (_,symbol):(u32,Symbol)=serde_json::from_str(key).ok()?;
+ match symbol.table {Table::Resource=>Some(("resources",symbol.key)),Table::Proc=>Some(("procedures",symbol.key)),Table::Instance=>Some(("instances",symbol.key)),_=>None}
+}
 fn schema_key(key:&SchemaKey)->std::io::Result<String> {Ok(format!("schema:{}",serde_json::to_string(key).map_err(std::io::Error::other)?))}
 fn invalid(message:impl std::fmt::Display)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message.to_string())}
 pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRange,image:&dm_output::wire_image::WireImageBuilder,

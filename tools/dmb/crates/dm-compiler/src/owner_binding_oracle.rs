@@ -12,39 +12,39 @@ pub(super) struct Contribution{pub globals:Vec<(String,String)>,pub blocked:Vec<
 #[derive(Serialize,Deserialize)]
 struct Index{version:u32,owner_count:usize,owners:Vec<String>,counts:Vec<String>}
 #[derive(Default)]
-pub(super) struct Oracle{state:Option<State>,bytes:usize,queries:tracked::Queries}
+pub(super) struct Oracle{state:Option<State>,bytes:usize,queries:tracked::Queries,result:Option<CompactMap<String,Option<String>>>,result_bytes:usize,durable:bool}
 fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-global-oracle-v3-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
 fn encode<T:Serialize+?Sized>(value:&T)->Result<Vec<u8>,String>{rmp_serde::to_vec_named(value).map_err(|e|e.to_string())}
 fn publish(records:&PackedRecords,rows:&[(String,Vec<u8>)],edges:&BTreeMap<Key,Vec<Key>>)->Result<(),String>{match records.write_many_with_external_dependencies(rows,edges,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err("owner oracle publication conflict".into())}}
 fn charge(state:&State)->usize{state.proofs.iter().map(|(owner,_)|owner.capacity()+128).sum::<usize>()+state.counts.iter().map(|(name,row)|name.capacity()+128+row.symbols.iter().map(|(symbol,_)|symbol.capacity()+96).sum::<usize>()).sum::<usize>()}
-fn apply(state:&mut State,row:&Contribution,add:bool)->Result<(),String>{
+fn apply(state:&mut State,row:&Contribution,add:bool)->Result<BTreeSet<String>,String>{
  fn ensure(state:&mut State,name:&str){if !state.counts.contains_key(name){state.counts.insert(name.to_owned(),Count::default());state.bytes+=name.len()+128;}}
  let mut touched=BTreeSet::new();
- for(name,symbol)in &row.globals{ensure(state,name);touched.insert(name.as_str());let count=state.counts.get_mut(name).ok_or("missing owner oracle name")?;
+ for(name,symbol)in &row.globals{ensure(state,name);touched.insert(name.clone());let count=state.counts.get_mut(name).ok_or("missing owner oracle name")?;
   if add{if !count.symbols.contains_key(symbol){state.bytes+=symbol.len()+96;}let value=count.symbols.entry(symbol.clone()).or_default();*value=value.checked_add(1).ok_or("owner oracle count overflow")?;}
   else{let value=count.symbols.get_mut(symbol).ok_or("owner oracle symbol count missing")?;*value=value.checked_sub(1).ok_or("owner oracle symbol count mismatch")?;if *value==0{let(key,_)=count.symbols.remove_entry(symbol).ok_or("owner oracle missing symbol")?;state.bytes=state.bytes.saturating_sub(key.capacity()+96);}}
  }
- for name in &row.blocked{ensure(state,name);touched.insert(name.as_str());let count=state.counts.get_mut(name).ok_or("missing owner oracle name")?;if add{count.blocked=count.blocked.checked_add(1).ok_or("owner oracle blocker overflow")?;}else{count.blocked=count.blocked.checked_sub(1).ok_or("owner oracle blocker count mismatch")?;}}
- for name in touched{if state.counts.get(name).is_some_and(|row|row.blocked==0&&row.symbols.is_empty()){let(key,_)=state.counts.remove_entry(name).ok_or("owner oracle count missing")?;state.bytes=state.bytes.saturating_sub(key.capacity()+128);}}
- Ok(())
+ for name in &row.blocked{ensure(state,name);touched.insert(name.clone());let count=state.counts.get_mut(name).ok_or("missing owner oracle name")?;if add{count.blocked=count.blocked.checked_add(1).ok_or("owner oracle blocker overflow")?;}else{count.blocked=count.blocked.checked_sub(1).ok_or("owner oracle blocker count mismatch")?;}}
+ for name in &touched{if state.counts.get(name).is_some_and(|row|row.blocked==0&&row.symbols.is_empty()){let(key,_)=state.counts.remove_entry(name).ok_or("owner oracle count missing")?;state.bytes=state.bytes.saturating_sub(key.capacity()+128);}}
+ Ok(touched)
 }
 
 fn load_contribution(records:&PackedRecords,proof:&[u8;32])->Result<Option<Contribution>,String>{let rows=records.read_many(&[format!("contribution:{}",snapshot::key_string(proof))],1024*1024,1024*1024,None).map_err(|e|e.to_string())?;rows.into_iter().next().flatten().map(|bytes|rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())).transpose()}
 impl Oracle{
- pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes+self.queries.bytes()}
+ pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes+self.result_bytes+self.queries.bytes()}
  pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&[(String,[u8;32])],shared:&SharedLowerBindings)->Result<CompactMap<String,Option<String>>,String>{
   let started=std::time::Instant::now();let records=records(store.clone())?;
-  if self.state.is_none(){match restore(&records){Ok(state)=>self.state=state,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
+  if self.state.is_none(){self.result=None;self.result_bytes=0;self.durable=false;match restore(&records){Ok(state)=>{self.durable=state.is_some();self.state=state;},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
   self.queries.update(headers,shared)?;
   let mut proofs=BTreeMap::new();
   for owner in headers.keys(){proofs.insert(owner.clone(),self.queries.identity(owner)?);}
-  let mut state=self.state.take().unwrap_or_default();let previous_proofs=std::mem::take(&mut state.proofs);let mut rebuild=false;let mut removed=0usize;
+  let mut state=self.state.take().unwrap_or_default();let previous_proofs=std::mem::take(&mut state.proofs);let mut rebuild=false;let mut removed=0usize;let mut touched=BTreeSet::new();
   // Subtract changed contributions one at a time; a large structural change
   // cannot retain the entire old decoded field inventory as rollback storage.
   for(owner,proof)in &previous_proofs{if proofs.get(owner)!=Some(proof){
-   match load_contribution(&records,proof)?{Some(row)=>{apply(&mut state,&row,false)?;removed+=1;},None=>{rebuild=true;break;}}
+   match load_contribution(&records,proof)?{Some(row)=>{touched.extend(apply(&mut state,&row,false)?);removed+=1;},None=>{rebuild=true;break;}}
   }}
-  if rebuild{state=State::default();}else{
+  if rebuild{state=State::default();self.result=None;self.result_bytes=0;touched.clear();}else{
    state.proofs=previous_proofs;let mut removed_bytes=0;
    state.proofs.retain(|owner,_|{let keep=proofs.contains_key(owner);if !keep{removed_bytes+=owner.capacity()+128;}keep});
    state.bytes=state.bytes.saturating_sub(removed_bytes);
@@ -72,13 +72,35 @@ impl Oracle{
    }
    edges.insert(records.locator_key(&name),children);pending_bytes+=bytes.len();pending.push((name,bytes));
    if pending.len()>=256||pending_bytes>=1024*1024{publish(&records,&pending,&edges)?;pending.clear();edges.clear();pending_bytes=0;}
-   apply(&mut state,&row,true)?;if state.proofs.insert(owner.clone(),*proof).is_none(){state.bytes+=owner.len()+128;}
+   touched.extend(apply(&mut state,&row,true)?);if state.proofs.insert(owner.clone(),*proof).is_none(){state.bytes+=owner.len()+128;}
    if state.bytes>24*1024*1024{return Err("owner oracle counted frontier exceeds 24 MiB".into());}
   }
   }
   if !pending.is_empty(){publish(&records,&pending,&edges)?;}
-  let result=state.counts.iter().map(|(name,count)|(name.clone(),if count.blocked==0&&count.symbols.len()==1{count.symbols.keys().next().cloned()}else{None})).collect();
-  if let Err(error)=persist(&records,descriptor,&state){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle state publication fallback: {error}");}}self.bytes=state.bytes;self.state=Some(state);
+  // This is a projection of the authenticated counted state, not another
+  // semantic authority. Unchanged proof rosters share the existing result;
+  // accepted contribution deltas replace only the names they actually touch.
+  let mut result=self.result.take().unwrap_or_else(||{
+   self.result_bytes=0;
+   state.counts.iter().map(|(name,count)|{
+    let value=if count.blocked==0&&count.symbols.len()==1{count.symbols.keys().next().cloned()}else{None};
+    self.result_bytes+=name.len()+128+value.as_ref().map_or(0,|value|value.len()+64);
+    (name.clone(),value)
+   }).collect()
+  });
+  for name in touched{
+   if let Some(old)=result.remove(&name){self.result_bytes=self.result_bytes.saturating_sub(name.len()+128+old.as_ref().map_or(0,|value|value.len()+64));}
+   if let Some(count)=state.counts.get(&name){
+    let value=if count.blocked==0&&count.symbols.len()==1{count.symbols.keys().next().cloned()}else{None};
+    self.result_bytes+=name.len()+128+value.as_ref().map_or(0,|value|value.len()+64);
+    result.insert(name,value);
+   }
+  }
+  if self.result_bytes>24*1024*1024{return Err("owner oracle result projection bound".into());}
+  if !self.durable||rebuild||removed!=0||!changed.is_empty(){
+   match persist(&records,descriptor,&state){Ok(())=>self.durable=true,Err(error)=>{self.durable=false;if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle state publication fallback: {error}");}}}
+  }
+  self.result=Some(result.clone());self.bytes=state.bytes;self.state=Some(state);
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner global oracle aggregate: unchanged={unchanged} reused={reused} derived={derived} removed={} resident_bytes={} seconds={:.3}",removed,self.bytes,started.elapsed().as_secs_f64());}
   Ok(result)
  }

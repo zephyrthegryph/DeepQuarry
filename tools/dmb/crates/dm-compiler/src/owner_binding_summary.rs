@@ -108,7 +108,7 @@ impl OwnerBindingQueries{
   let working_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut header_reservations=Vec::new();let mut derived=0usize;let mut reused=0usize;let mut memo_reused=0usize;let mut roots_restored=0usize;
   let mut iterator=inputs.into_iter();let mut projections=projection::Build::new(&mut self.projections);
   loop{
-   let window:Vec<_>=iterator.by_ref().take(64).collect();if window.is_empty(){break;}
+   let window:Vec<_>=iterator.by_ref().take(1024).collect();if window.is_empty(){break;}
    let keys:Vec<_>=window.iter().map(|(_,_,key)|key.clone()).collect();
    let mut known:Vec<Option<Vec<u8>>>=keys.iter().map(|_|None).collect();let mut memo=Vec::with_capacity(keys.len());let mut missing=Vec::new();let mut missing_ordinals=Vec::new();
    for (ordinal,key) in keys.iter().enumerate(){let hit=self.summaries.get(key);if hit.is_none(){missing.push(key.clone());missing_ordinals.push(ordinal);}memo.push(hit);}
@@ -118,11 +118,16 @@ impl OwnerBindingQueries{
    let missing_keys:Vec<_>=window.iter().zip(&known).zip(&memo).filter(|((_,bytes),memo)|bytes.is_none()&&memo.is_none()).map(|((( _,_,key),_),_)|Key::new(Self::namespace(),key)).collect();
    let mut restored=HashMap::new();let mut restored_bytes=0usize;let mut restored_reservations=Vec::new();
    default_plans::read_stage_batch(&store,&missing_keys,1024*1024,8*1024*1024,&mut|key,bytes|{if let Some(bytes)=bytes{if restored_bytes.saturating_add(bytes.len().saturating_mul(4))<=16*1024*1024{if let Ok(root)=rmp_serde::from_slice::<Root>(&bytes){let charge=root_charge("",&key.name,&root)+64;if restored_bytes.saturating_add(charge)<=16*1024*1024{restored_bytes+=charge;restored_reservations.push(working_account.reserve(charge));restored.insert(key.name.clone(),root);}}}}});
-   let demanded:Vec<_>=window.iter().zip(&known).zip(&memo).filter(|((( _,_,key),bytes),memo)|bytes.is_none()&&memo.is_none()&&!restored.contains_key(key)).map(|((( _,owner,_),_),_)|*owner).collect();
-   let (mut field_values,field_charge)=types.demand(&demanded)?;
-   let _field_reservation=working_account.reserve(field_charge);
    let mut root_writes=Vec::new();let mut summary_writes=Vec::new();let mut write_bytes=0usize;
-   for(((class_id,owner,key),known),memo)in window.into_iter().zip(known).zip(memo){
+   // Durable metadata/publication retains its wide batch. Only missing Root
+   // payload demands are decoded in a separately charged 64-owner window.
+   let mut current=window.into_iter().zip(known).zip(memo);
+   loop{
+    let demand_window:Vec<_>=current.by_ref().take(64).collect();if demand_window.is_empty(){break;}
+    let demanded:Vec<_>=demand_window.iter().filter(|((( _,_,key),bytes),memo)|bytes.is_none()&&memo.is_none()&&!restored.contains_key(key)).map(|((( _,owner,_),_),_)|*owner).collect();
+    let (mut field_values,field_charge)=types.demand(&demanded)?;
+    let _field_reservation=working_account.reserve(field_charge);
+    for(((class_id,owner,key),known),memo)in demand_window{
     let header=if let Some(header)=memo{memo_reused+=1;header}else if let Some(bytes)=known{reused+=1;let row=rmp_serde::from_slice::<Summary>(&bytes).map_err(|e|format!("owner summary {owner}: {e}"))?;self.summaries.admit(key.clone(),row)}else{
      let root=if let Some(root)=restored.remove(&key){roots_restored+=1;root}else{derived+=1;let root=derive(dmb,class_id,owner,field_values.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers_input)?;let bytes=rmp_serde::to_vec_named(&root).map_err(|e|e.to_string())?;if bytes.len()>1024*1024{return Err("owner binding root payload limit".into());}write_bytes+=bytes.len();root_writes.push(Change::Put(Key::new(Self::namespace(),&key),bytes));root};
      let header=Summary::from_root(owner,&root);summary_writes.push((key.clone(),header.clone()));self.summaries.admit(key.clone(),header)
@@ -133,6 +138,7 @@ impl OwnerBindingQueries{
     shared.global_types.extend(header.static_types.iter().map(|(name,ty)|(name.clone(),ty.clone())));
     headers.insert(owner.to_owned(),header);
     if write_bytes>=1024*1024{match store.commit(&[],&root_writes,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("owner root publication conflict".into())};root_writes.clear();write_bytes=0;}
+   }
    }
    if !root_writes.is_empty(){match store.commit(&[],&root_writes,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("owner root publication conflict".into())}}
    if !summary_writes.is_empty(){publish(&packed,&results,&summary_writes)?;}

@@ -60,3 +60,45 @@ where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
 }
 
 impl ObservedLinks {pub fn license(&mut self,queries:&mut crate::physical_projection::Queries)->Result<(),String>{let license=queries.license(self.recipe_key,&self.inputs,&self.reads)?;self.reads.push(license);Ok(())}}
+
+/// Complete finalized producer snapshots, minted once per generation. Their
+/// receipt is admission authority, never a broad dependency of a projection.
+pub(super) fn publish_assignments(queries:&mut crate::physical_projection::Queries,domain:&str,identity:&str,rows:&std::collections::HashMap<String,u32>)->Result<crate::physical_projection::DomainReceipt,String>{
+ queries.publish_domain(domain,identity,rows.iter().map(|(key,value)|(key.clone(),Some(*value))))
+}
+impl ObservedLinks {
+ pub fn license_with_domains(&mut self,portable:&range_recipe::PortableRange,queries:&mut crate::physical_projection::Queries,receipts:&[crate::physical_projection::DomainReceipt])->Result<(),String>{
+  use crate::physical_projection::ReadSource;
+  let license=if queries.has_named_recipe(self.recipe_key){
+   let sources=queries.read_sources(self.recipe_key).ok_or("missing recorded physical read sources")?;
+   if sources.len()!=self.inputs.len(){return Err("recorded physical observation extent differs".into());}
+   let timeline:Vec<_>=sources.iter().zip(&self.inputs).filter_map(|(source,read)|matches!(source,ReadSource::Timeline(_)).then(||read.clone())).collect();
+   queries.license_current(self.recipe_key,&timeline,&self.reads,receipts)?
+  }else{
+   let operands:Vec<_>=portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())).collect();
+   let sources:Vec<_>=self.inputs.iter().enumerate().map(|(slot,read)|operands.get(slot).and_then(|operand|range_recipe::named_operand(operand)).map_or_else(||ReadSource::Timeline(read.clone()),|(domain,locator)|ReadSource::Named{domain:domain.into(),locator})).collect();
+   queries.license_named(self.recipe_key,&sources,&self.reads,receipts)?
+  };
+  // A producer certificate must agree with the exact ordinary linked operands,
+  // including absence; an incomplete or differently scoped map cannot mint it.
+  let values=queries.resolved_values(self.recipe_key,receipts)?;
+  if !values.iter().copied().eq(self.inputs.iter().map(|read|read.value)){return Err("producer assignments disagree with ordinary physical observations".into());}
+  self.reads.push(license);Ok(())
+ }
+}
+
+/// Existing recipes read producer-updated named cells directly. No symbolic
+/// lookup or invocation-summary revalidation is needed for these assignments.
+pub(super) fn named_values(portable:&range_recipe::PortableRange,queries:&crate::physical_projection::Queries,receipts:&[crate::physical_projection::DomainReceipt])->Result<std::collections::HashMap<(dm_output::range_relocation::TableKind,String),u32>,String>{
+ let key=crate::content_hash::compact(b"observed-physical-recipe-v1",&(&portable.recipe,&portable.strings,&portable.emitted)).ok_or("observed recipe encoding")?;
+ let Some(sources)=queries.read_sources(key)else{return Ok(Default::default());};
+ let values=queries.resolved_values(key,receipts)?;
+ if sources.len()!=values.len(){return Err("named assignment result extent mismatch".into());}
+ let mut result=std::collections::HashMap::new();
+ let operands:Vec<_>=portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())).collect();
+ for(slot,(source,value))in sources.iter().zip(values).enumerate(){if matches!(source,crate::physical_projection::ReadSource::Named{..}){
+  let value=value.ok_or("observed physical named assignment now absent")?;
+  let Some(RangeOperand::External{table,key})=operands.get(slot).copied()else{return Err("named read is not an external operand".into());};
+  result.insert((*table,key.clone()),value);
+ }}Ok(result)
+}
