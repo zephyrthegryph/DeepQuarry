@@ -1172,6 +1172,7 @@ impl CanonicalSession {
         self.emission_plans = super::emission_plans::EmissionPlans::open(&root, &project_identity);
         self.procedure_fragments = super::procedure_fragments::ProcedureFragments::open(&root, &project_identity);
         self.output_composition.bind(self.procedure_fragments.composition_store());
+        self.output_composition.set_parent_code_store(self.procedure_fragments.code_store());
         self.output_projections =
             Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open(
                 &root,
@@ -1195,6 +1196,11 @@ impl CanonicalSession {
     pub(crate) fn resident_bytes(&self) -> usize {
         // Prefixes with equal content identities share one immutable allocation
         // across sessions. Divide its conservative charge among live Arc owners.
+        let mut output_ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
+        let code_store=self.procedure_fragments.code_store();
+        if let Some(store)=&code_store {store.charge_retained(&mut output_ledger);}
+        self.output_composition.charge_retained(&mut output_ledger);
+        let fragment_bytes=self.procedure_fragments.resident_bytes().saturating_sub(code_store.as_ref().map_or(0,|store|store.resident_bytes()));
         self.graph
             .resident_bytes()
             .saturating_add(self.declaration_base.as_ref().map_or(0,|(_,bytes)|bytes.capacity()))
@@ -1205,8 +1211,8 @@ impl CanonicalSession {
             .saturating_add(self.constant_closures.resident_bytes())
             .saturating_add(self.output_projections.resident_bytes())
             .saturating_add(self.emission_plans.resident_bytes())
-            .saturating_add(self.procedure_fragments.resident_bytes())
-            .saturating_add(self.output_composition.resident_bytes())
+            .saturating_add(fragment_bytes)
+            .saturating_add(output_ledger.bytes())
             .saturating_add(self.invocation_fragments.resident_bytes())
             .saturating_add(self.invocation_queries.resident_bytes())
             .saturating_add(self.physical_rows.resident_bytes())
@@ -1321,6 +1327,7 @@ impl CanonicalSession {
         self.output_validation = Default::default();
         self.emission_plans = super::emission_plans::EmissionPlans::open(cache_root, &identity.to_string_lossy());
         self.procedure_fragments = super::procedure_fragments::ProcedureFragments::open(cache_root, &identity.to_string_lossy());
+        self.output_composition.bind(self.procedure_fragments.composition_store());
         self.output_projections =
             Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open(
                 cache_root,

@@ -106,6 +106,7 @@ impl CodePublicationBarrier {
     pub fn resident_bytes(&self)->usize {self.store.resident_bytes()}
 }
 impl CodeObjectStore {
+    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger) {ledger.add_shared(self as *const Self,self.resident_bytes()+std::mem::size_of::<Self>()+32);}
     pub fn open(root:&Path)->io::Result<Arc<Self>> {
         if !root.join("wire-list-objects.redb").exists() {
             let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
@@ -697,22 +698,28 @@ pub struct PreparedPhysicalRange {
  owners:Vec<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>,
  store:Arc<CodeObjectStore>,
 }
+#[derive(Default,Clone,Copy,Debug)]
+pub struct PreparedReplayStats {pub hits:usize,pub cursor:usize,pub store:usize,pub pointer:usize,pub kind:usize,pub content:usize,pub errors:usize}
+fn prepared_stats()->&'static Mutex<PreparedReplayStats>{static STATS:std::sync::OnceLock<Mutex<PreparedReplayStats>>=std::sync::OnceLock::new();STATS.get_or_init(||Mutex::new(PreparedReplayStats::default()))}
+pub fn prepared_replay_stats()->PreparedReplayStats{*prepared_stats().lock().unwrap_or_else(|error|error.into_inner())}
+fn prepared_observation(update:impl FnOnce(&mut PreparedReplayStats)){update(&mut prepared_stats().lock().unwrap_or_else(|error|error.into_inner()));}
+impl PreparedReplayStats {pub fn since(self,previous:Self)->Self{Self{hits:self.hits.saturating_sub(previous.hits),cursor:self.cursor.saturating_sub(previous.cursor),store:self.store.saturating_sub(previous.store),pointer:self.pointer.saturating_sub(previous.pointer),kind:self.kind.saturating_sub(previous.kind),content:self.content.saturating_sub(previous.content),errors:self.errors.saturating_sub(previous.errors)}}}
 impl PreparedPhysicalRange {
  pub fn range(&self)->&PhysicalRange {&self.range}
- pub fn resident_bytes(&self)->usize {
+ pub fn resident_bytes(&self)->usize {let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
+ pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger) {
     let slices=|rows:&Vec<crate::typed_table::PageSliceRef>|rows.capacity()*std::mem::size_of::<crate::typed_table::PageSliceRef>()+rows.iter().map(|row|row.page.digest.capacity()).sum::<usize>();
-    let mut list_allocations=std::collections::HashSet::new();
-    std::mem::size_of::<Self>()+std::mem::size_of::<PhysicalRange>()+64
-    +slices(&self.range.procs)+slices(&self.range.variables)
+    let range_bytes=std::mem::size_of::<PhysicalRange>()+32+slices(&self.range.procs)+slices(&self.range.variables)
     +self.range.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.range.lists.iter().map(|row|match row{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()
     +self.range.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()
     +self.range.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()
     +self.range.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.range.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
-    +self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
-    +self.lists.capacity()*std::mem::size_of::<ListSourceSegment>()+self.lists.iter().filter(|segment|list_allocations.insert(Arc::as_ptr(&segment.rows))).map(ListSourceSegment::resident_bytes).sum::<usize>()
-    +self.owners.capacity()*std::mem::size_of::<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.resident_bytes()+after.resident_bytes()).sum::<usize>()
-    +crate::typed_table::retained_segment_bytes(&self.procs,|_|0)+crate::typed_table::retained_segment_bytes(&self.variables,|_|0)
-    +self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()
+    +self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>();
+    ledger.add_shared(Arc::as_ptr(&self.range),range_bytes);
+    ledger.add_owned(std::mem::size_of::<Self>()+32+self.lists.capacity()*std::mem::size_of::<ListSourceSegment>()+self.owners.capacity()*std::mem::size_of::<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.resident_bytes()+after.resident_bytes()).sum::<usize>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>());
+    for segment in &self.lists {ledger.add_shared(Arc::as_ptr(&segment.rows),segment.resident_bytes()+32);if let Some(store)=&segment.store {store.charge_retained(ledger);}}
+    crate::typed_table::charge_retained_segments(&self.procs,|_|0,ledger);crate::typed_table::charge_retained_segments(&self.variables,|_|0,ledger);
+    self.store.charge_retained(ledger);
  }
 
 }
@@ -876,14 +883,16 @@ impl WireImageBuilder {
     /// observations. Final consumption still authenticates every code/page SHA.
     fn preflight_prepared_range(&mut self,prepared:&PreparedPhysicalRange)->io::Result<bool> {
         let range=&prepared.range;
-        if self.range_cursor()!=range.start||!self.lists.store.as_ref().is_some_and(|store|Arc::ptr_eq(store,&prepared.store)){return Ok(false);}
-        for &(target,before,_) in &prepared.pointers{if self.owner_pointer(target)?!=before{return Ok(false);}}
+        if self.range_cursor()!=range.start{prepared_observation(|stats|stats.cursor=stats.cursor.saturating_add(1));return Ok(false);}
+        if !self.lists.store.as_ref().is_some_and(|store|Arc::ptr_eq(store,&prepared.store)){prepared_observation(|stats|stats.store=stats.store.saturating_add(1));return Ok(false);}
+        for &(target,before,_) in &prepared.pointers{if self.owner_pointer(target)?!=before{prepared_observation(|stats|stats.pointer=stats.pointer.saturating_add(1));return Ok(false);}}
         for (id,before,_) in &prepared.owners {
             // Width changes are an expected representation miss. A failed
             // authenticated read or malformed current handle must propagate.
-            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle)) if handle.width!=before.width){return Ok(false);}
+            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle)) if handle.width!=before.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
             let actual=self.lists.reference_identity(*id as usize,before.width)?.ok_or_else(||invalid("prepared owner identity missing"))?;
-            if actual.kind!=ListReferenceIdentityKind::RawBytesSHA||actual.digest!=before.digest||actual.words!=before.words||actual.width!=before.width{return Ok(false);}
+            if actual.kind!=ListReferenceIdentityKind::RawBytesSHA{prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            if actual.digest!=before.digest||actual.words!=before.words||actual.width!=before.width{prepared_observation(|stats|stats.content=stats.content.saturating_add(1));return Ok(false);}
         }
         self.procs.prepare_append_segments(&prepared.procs)?;self.variables.prepare_append_segments(&prepared.variables)?;self.lists.prepare_append_source_segments(&prepared.lists)?;
         for &(target,_,_) in &prepared.pointers{if let OwnerTarget::Class{class,..}=target{self.classes.row_mut(class as usize)?;}}
@@ -892,14 +901,14 @@ impl WireImageBuilder {
     pub fn append_prepared_range(&mut self,prepared:&PreparedPhysicalRange)->io::Result<bool> {
         // A mismatched prefix is an ordinary cache miss before logical mutation.
         // Errors after admission propagate; callers must never replay twice.
-        if !self.preflight_prepared_range(prepared)?{return Ok(false);}
+        match self.preflight_prepared_range(prepared){Ok(true)=>{},Ok(false)=>return Ok(false),Err(error)=>{prepared_observation(|stats|stats.errors=stats.errors.saturating_add(1));return Err(error);}}
         let range=&prepared.range;
         self.procs.append_segments(prepared.procs.clone())?;self.variables.append_segments(prepared.variables.clone())?;self.lists.append_source_segments(prepared.lists.clone())?;
         self.metadata.strings.extend_from_slice(&range.strings);self.metadata.proc_references.extend_from_slice(&range.references);self.metadata.instances.extend_from_slice(&range.instances);
         for (id,_,after) in &prepared.owners{self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
         for &(target,_,after) in &prepared.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=range.end.mutations;self.attachments.clear();self.metadata.header.flags=range.end.header_flags;
-        if self.range_cursor()!=range.end{return Err(invalid("prepared range end mismatch"));}Ok(true)
+        if self.range_cursor()!=range.end{return Err(invalid("prepared range end mismatch"));}prepared_observation(|stats|stats.hits=stats.hits.saturating_add(1));Ok(true)
     }
     /// Same complete preparation as append, including exact owner-prefix
     /// observations. This may hydrate/seal representations but changes no

@@ -259,6 +259,10 @@ pub(super) struct TypeMetadataState {
     authored_texts: HashSet<u32>,
     static_ids: HashMap<String, u32>,
     dynamic_static_scopes: HashMap<String, u32>,
+    // Generation-local resolved resource bindings. Shared clones avoid another
+    // retained copy; disk bases restore no index and rebuild from current inputs.
+    #[serde(skip)]
+    resource_names:Arc<HashMap<u32,String>>,
     // Generation-local physical topology. All authored parent/name declarations are
     // collected before defaults run; serialized declaration bases need no memo.
     #[serde(skip)]
@@ -3727,7 +3731,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let path=item.header.trim();let class=*base.class_paths.get(path).ok_or("invalid declaration base class handle")?;
             for child in &item.children {if matches!(child.kind,ItemKind::Proc|ItemKind::Verb) {pending.push(PendingProc {source_offset:declaration_type_offsets[&(*item as *const Item as usize)],item:child,owner:Some(class),owner_path:path.to_owned(),verb:child.kind==ItemKind::Verb});}}
         }
-        (base.strings.decode()?,base.proc_paths,base.class_paths,base.metadata,pending,base.dynamic,base.globals,base.global_types,base.field_types)
+        let mut metadata=base.metadata;
+        metadata.resource_names=declaration_objects::resource_binding_names(&resource_ids);
+        (base.strings.decode()?,base.proc_paths,base.class_paths,metadata,pending,base.dynamic,base.globals,base.global_types,base.field_types)
     } else {
     let mut strings = StringIndex::new(&dmb)?;
     dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name);
@@ -3742,6 +3748,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         authored_texts: HashSet::new(),
         static_ids: HashMap::new(),
         dynamic_static_scopes: HashMap::new(),
+        resource_names:declaration_objects::resource_binding_names(&resource_ids),
         inherited_names: Vec::new(),
         builtin_children: None,
     };

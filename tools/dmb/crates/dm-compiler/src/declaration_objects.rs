@@ -76,22 +76,139 @@ fn header_list_identity(image:&impl dm_output::assembly::AssemblyImage,id:u32)->
   Ok(crate::content_hash::named(b"owner-header-list-v1",words.as_slice()).ok_or("class header list identity failed")?.to_vec())
  }
 }
+/// One frozen binding directory per declaration generation. Its bounded Arc
+/// is shared by metadata snapshots and never persisted as semantic truth.
+pub(super) fn resource_binding_names(resources:&HashMap<String,u32>)->Arc<HashMap<u32,String>> {
+ let mut names=HashMap::<u32,String>::new();let mut bytes=0usize;
+ for (name,id) in resources {
+  if name.len()>16384{return Arc::new(HashMap::new());}
+  match names.entry(*id) {
+   std::collections::hash_map::Entry::Vacant(entry)=>{
+    bytes=bytes.saturating_add(name.len()+96);if bytes>4*1024*1024{return Arc::new(HashMap::new());}
+    entry.insert(name.clone());
+   },
+   std::collections::hash_map::Entry::Occupied(mut entry)=>{if name<entry.get(){bytes=bytes.saturating_sub(entry.get().len()).saturating_add(name.len());entry.insert(name.clone());}},
+  }
+ }
+ let bytes=names.capacity().saturating_mul(std::mem::size_of::<(u32,String)>()+8)
+  .saturating_add(names.values().map(String::capacity).sum::<usize>());
+ if bytes>4*1024*1024{return Arc::new(HashMap::new());}
+ if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE incoming resource binding directory: entries={} charged_bytes={bytes}",names.len());}
+ Arc::new(names)
+}
+// Resolve only authoritative typed declaration schemas. Dense assignments are
+// projection inputs; names, values, flags and ordered membership are reads.
+// Unknown value families stay on ordinary derivation rather than losing a read.
+struct IncomingWitness<'a,I:dm_output::assembly::AssemblyImage> {
+ image:&'a I,resources:&'a HashMap<u32,String>,class:u32,scopes:Option<HashMap<u32,(Vec<u8>,usize)>>,bytes:usize,rows:usize,
+}
+impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
+ fn encode<T:serde::Serialize>(&mut self,value:&T)->Option<Vec<u8>> {
+  let bytes=rmp_serde::to_vec(value).ok()?;self.bytes=self.bytes.saturating_add(bytes.len());self.rows+=1;
+  (self.bytes<=1024*1024&&self.rows<=65536).then_some(bytes)
+ }
+ fn class(&mut self,id:u32)->Option<Vec<u8>> {
+  let row=self.image.class(id as usize).ok()?;let path=self.image.string(row.path_string_id())?.to_vec();
+  self.encode(&path)
+ }
+ fn resource(&mut self,id:u32)->Option<Vec<u8>> {
+  let name=self.resources.get(&id)?.clone();
+  // The path binding and native resource kind/content index together describe
+  // the exact generation resource; no integer resemblance creates a reference.
+  let row=self.image.resources().get(id as usize)?.clone();self.encode(&(name,row))
+ }
+ fn procedure(&mut self,id:u32)->Option<Vec<u8>> {
+  let row=self.image.proc(id as usize).ok()?;
+  let mut strings=Vec::new();for id in row.strings {strings.push(if id==0xffff{None}else{Some(self.image.string(id)?.to_vec())});}
+  let mut lists=Vec::new();for id in row.code_locals_args {lists.push(if id==0xffff{None}else{Some(header_list_identity(self.image,id).ok()?)});}
+  self.encode(&(strings,row.source_parameter,row.source_kind,row.flags,row.extended_flags,lists))
+ }
+ fn value(&mut self,tag:u8,payload:u32)->Option<Vec<u8>> {
+  let value=match tag {
+   0|42=>self.encode(&payload)?,
+   6=>{let bytes=self.image.string(payload)?.to_vec();self.encode(&bytes)?},
+   12=>self.resource(payload)?,
+   8=>{let class=self.image.mobs().get(payload as usize)?.class;self.class(class)?},
+   59 if payload==0=>self.encode(&b"/client".as_slice())?,
+   36|39|40 if payload==0=>self.encode(&(tag,0u32))?,
+   9|10|11|32|36|39|40|63|89=>self.class(payload)?,
+   38=>self.procedure(payload)?,
+   _=>return None,
+  };self.encode(&(tag,value))
+ }
+ fn variable(&mut self,id:u32)->Option<Vec<u8>> {
+  if self.scopes.is_none() {
+   let mut scopes=HashMap::new();let mut next=self.class;let mut seen=HashSet::new();
+   while next!=0xffff {
+    if !seen.insert(next)||seen.len()>256{return None;}
+    let owner=self.image.class(next as usize).ok()?;let path=self.image.string(owner.path_string_id())?.to_vec();
+    if path.len()>16384{return None;}
+    if owner.defining_variable_list_id()!=0xffff {
+     let words=self.image.list_words(owner.defining_variable_list_id()).ok()?;
+     if words.len()>65536||words.len()%2!=0{return None;}
+     for (ordinal,pair) in words.chunks_exact(2).enumerate(){
+      if scopes.len()>=16384{return None;}
+      // Closest defining scope is authoritative; an alias on another class
+      // cannot make equal-looking variable records interchangeable.
+      if let std::collections::hash_map::Entry::Vacant(entry)=scopes.entry(pair[0]) {
+       self.bytes=self.bytes.saturating_add(path.len()+96);if self.bytes>1024*1024{return None;}
+       entry.insert((path.clone(),ordinal));
+      }
+     }
+    }
+    next=owner.parent_class_id();
+   }
+   self.scopes=Some(scopes);
+  }
+  let scope=self.scopes.as_ref()?.get(&id)?.clone();
+  let row=self.image.variable(id as usize).ok()?;
+  let name=self.image.string(row.name)?.to_vec();let value=self.value(row.kind,row.value)?;
+  self.encode(&(scope,name,value))
+ }
+ fn tagged(&mut self,value:byond_dmb::operands::Value)->Option<Vec<u8>> {
+  if value.tag()==42 {return self.encode(&(value.tag_word,value.data_word,value.extra_word));}
+  let target=self.value(value.tag(),value.id())?;
+  // Keep non-ID tag/data bits exact, including unusual scalar flags.
+  self.encode(&(value.tag_word&!0xff00,value.data_word&!0xffff,value.extra_word,target))
+ }
+ fn list(&mut self,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>> {
+  use byond_dmb::dmb::ClassReferenceSite as Site;
+  let borrowed=self.image.list_words(id).ok()?;
+  if borrowed.len()>65536{return None;}
+  let words=borrowed.to_vec();drop(borrowed);
+  let mut members=Vec::new();
+  match site {
+   Site::Declarations=>{if words.len()%2!=0{return None;}for pair in words.chunks_exact(2){let variable=self.variable(pair[0])?;members.push(self.encode(&(variable,pair[1]))?);}},
+   Site::Verbs|Site::Procedures=>{for id in words.iter(){members.push(self.procedure(*id)?);}},
+   Site::InitialValues|Site::Overrides=>{
+    let mut at=0;while at<words.len(){let key=*words.get(at)?;
+     let (value,len)=byond_dmb::operands::Value::decode(words.get(at+1..)?).ok()?;
+     let key=if site==Site::InitialValues{self.variable(key)?}else{let bytes=self.image.string(key)?.to_vec();self.encode(&bytes)?};
+     let value=self.tagged(value)?;members.push(self.encode(&(key,value))?);at=at.checked_add(len+1)?;
+    }
+   },_=>return None,
+  }
+  self.encode(&(site,members))
+ }
+}
 pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};
  // Builtin changes propagate to descendants and are deliberately derived.
  if (class as usize)<metadata.first_generated_class||item.children.iter().any(|child|matches!(child.kind,dm_syntax::ItemKind::Var|dm_syntax::ItemKind::Unknown|dm_syntax::ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){return Ok(None);}
  let Some(key)=ACTIVE.with(|active|active.borrow().as_ref().filter(|object|!object.expected.is_empty()).map(|object|object.key.clone()))else{return Ok(None);};
  let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
+ let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,class,scopes:None,bytes:0,rows:0};
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string(id).ok_or("class header string missing")?.to_vec(),
   Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string(parent.path_string_id()).ok_or("class header parent path missing")?.to_vec()},
-  Table::List=>header_list_identity(image,id)?,
-  Table::Resource|Table::Procedure=>id.to_le_bytes().to_vec(),
+  Table::List=>{let Some(value)=incoming.list(site,id)else{return Ok(None);};value},
+  Table::Resource=>{let Some(value)=incoming.resource(id)else{return Ok(None);};value},
+  Table::Procedure=>{let Some(value)=incoming.procedure(id)else{return Ok(None);};value},
  }};
- if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,value.clone()));}
+ if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,header_list_identity(image,id)?));}
  reads.push((site,value));}
  let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string(ancestor.path_string_id()).ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
- let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v2",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
+ let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v3-typed",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
  let base=dm_output::object_directory::AllocationCounts {strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
  Ok(Some(HeaderInput {key,row,identity,base,protected_lists}))
 }

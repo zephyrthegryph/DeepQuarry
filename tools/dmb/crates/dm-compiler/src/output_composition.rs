@@ -8,6 +8,8 @@ const RETAINED_LIMIT:usize=64*1024*1024;
 const BLOCK_LIMIT:usize=4096;
 const CHECKPOINT_LIMIT:usize=1024*1024;
 struct Region {start:usize,end:usize,root:CompositionRoot}
+#[derive(Default,Clone,Copy,Debug)]
+struct SelectionStats {row_hit:usize,row_not_live:usize,row_absent:usize,prepared_hit:usize,prepared_not_live:usize,prepared_absent:usize,prepared_over_budget:usize}
 #[derive(Serialize,Deserialize)]
 struct RegionLocator {start:usize,end:usize,identity:dm_store::Digest256}
 #[derive(Serialize,Deserialize)]
@@ -22,8 +24,10 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 pub(super) struct OutputComposition {
  directory:Option<CompositionDirectory>,regions:Vec<Region>,checkpoint:Option<(dm_store::Store,dm_store::Key)>,
  previous:Vec<LinkedObject>,current:Vec<LinkedObject>,
+ parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  live_proofs:HashSet<String>,
  prepared:HashMap<String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>)>,retained:usize,
+ selection:std::sync::Mutex<SelectionStats>,replay_start:dm_output::wire_image::PreparedReplayStats,
  pub reused:usize,pub admitted:usize,pub rejected:usize,
 }
 pub(super) fn counts(cursor:PhysicalRangeCursor)->Option<AllocationCounts>{Some(AllocationCounts{strings:cursor.strings.try_into().ok()?,variables:cursor.variables.try_into().ok()?,lists:cursor.lists.try_into().ok()?,procedures:cursor.procs.try_into().ok()?,references:cursor.references.try_into().ok()?,instances:cursor.instances.try_into().ok()?})}
@@ -43,14 +47,43 @@ impl OutputComposition {
   if let Some((regions,previous))=restored{self.live_proofs=previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();self.regions=regions;self.previous=previous;}
   self.directory=Some(directory);self.checkpoint=Some((store,key));
  }
- pub fn begin(&mut self){self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;}
- pub fn resident_bytes(&self)->usize{self.retained+self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.iter().chain(&self.current).map(|object|object.key.capacity()+object.witness.semantic_identity.capacity()+object.witness.recipe_identity.capacity()+object.witness.read_identities.iter().map(String::capacity).sum::<usize>()+object.pages.physical_manifest.capacity()+256).sum::<usize>()}
- pub fn prepared(&self,proof:&str)->Option<Arc<PreparedPhysicalRange>>{if !self.live_proofs.contains(proof){return None;}self.prepared.get(proof).map(|(prepared,_)|prepared.clone())}
+ /// Only this exact arena is owned/accounted by the parent session. A weak
+ /// reference cannot itself prolong parent ownership or exempt foreign stores.
+ pub fn set_parent_code_store(&mut self,store:Option<Arc<dm_output::wire_image::CodeObjectStore>>) {self.parent_code_store=store.as_ref().map(Arc::downgrade);self.enforce_retention();}
+ pub fn begin(&mut self){self.enforce_retention();self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();}
+ fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
+ fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
+  ledger.add_owned(self.prepared.capacity()*(std::mem::size_of::<(String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>))>()+16));
+  for (proof,(prepared,row)) in &self.prepared {ledger.add_owned(proof.capacity());prepared.charge_retained(ledger);ledger.add_shared(Arc::as_ptr(row),std::mem::size_of::<super::procedure_fragments::ProcedureRange>()+32+row.emitted.capacity()*std::mem::size_of::<usize>()+row.proof.capacity());}
+ }
+ fn preparation_bytes(&self)->usize {
+  let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
+  // Local budget covers incremental preparation ownership. The global session
+  // ledger still charges this parent's live arena once against its total cap.
+  if let Some(store)=self.parent_code_store.as_ref().and_then(std::sync::Weak::upgrade) {store.charge_retained(&mut ledger);}
+  let parent_bytes=ledger.bytes();self.charge_preparations(&mut ledger);ledger.bytes().saturating_sub(parent_bytes)
+ }
+ fn enforce_retention(&mut self) {
+  self.retained=self.preparation_bytes();
+  // Store caches can grow between builds. Clear optional preparations rather
+  // than repeatedly walking the forest for one-at-a-time eviction.
+  if self.retained>RETAINED_LIMIT {self.prepared.clear();self.prepared.shrink_to_fit();self.retained=0;}
+ }
+ pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
+  self.charge_preparations(ledger);
+  ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.iter().chain(&self.current).map(|object|object.key.capacity()+object.witness.semantic_identity.capacity()+object.witness.recipe_identity.capacity()+object.witness.read_identities.iter().map(String::capacity).sum::<usize>()+object.pages.physical_manifest.capacity()+256).sum::<usize>());
+ }
+ pub fn resident_bytes(&self)->usize {let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
+ pub fn prepared(&self,proof:&str)->Option<Arc<PreparedPhysicalRange>>{
+  if !self.live_proofs.contains(proof){self.observe_selection(|stats|stats.prepared_not_live=stats.prepared_not_live.saturating_add(1));return None;}
+  if self.preparation_bytes()>RETAINED_LIMIT{self.observe_selection(|stats|stats.prepared_over_budget=stats.prepared_over_budget.saturating_add(1));return None;}
+  let prepared=self.prepared.get(proof).map(|(prepared,_)|prepared.clone());self.observe_selection(|stats|if prepared.is_some(){stats.prepared_hit=stats.prepared_hit.saturating_add(1)}else{stats.prepared_absent=stats.prepared_absent.saturating_add(1)});prepared
+ }
  pub fn row(&self,proof:&str)->Option<Arc<super::procedure_fragments::ProcedureRange>>{
   // previous is loaded from authenticated directory leaves or checked local
   // publication. The locator is still selected by the current graph proof.
-  if !self.live_proofs.contains(proof){return None;}
-  self.prepared.get(proof).map(|(_,row)|row.clone())
+  if !self.live_proofs.contains(proof){self.observe_selection(|stats|stats.row_not_live=stats.row_not_live.saturating_add(1));return None;}
+  let row=self.prepared.get(proof).map(|(_,row)|row.clone());self.observe_selection(|stats|if row.is_some(){stats.row_hit=stats.row_hit.saturating_add(1)}else{stats.row_absent=stats.row_absent.saturating_add(1)});row
  }
  pub fn record(&mut self,key:String,semantic:String,proof:String,debug:&str,incoming:[u8;32],context:&str,row:Arc<super::procedure_fragments::ProcedureRange>,image:&mut WireImageBuilder)->Option<()> {
   let range=&row.physical;let start=counts(range.start())?;let end=counts(range.end())?;
@@ -63,17 +96,21 @@ impl OutputComposition {
   self.current.push(object);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
-  if let Some(old)=self.previous.iter().find(|object|object.key==self.current.last().unwrap().key&&object.pages.physical_manifest!=proof){if let Some((prepared,row))=self.prepared.remove(&old.pages.physical_manifest){self.retained=self.retained.saturating_sub(prepared.resident_bytes()+row.emitted.capacity()*std::mem::size_of::<usize>()+row.proof.capacity());}}
-  if !self.prepared.contains_key(&proof){if self.retained<RETAINED_LIMIT{if let Ok(prepared)=image.capture_prepared_range(row.physical.clone()){
-   let charge=prepared.resident_bytes()+row.emitted.capacity()*std::mem::size_of::<usize>()+row.proof.capacity();
-   if self.retained.saturating_add(charge)<=RETAINED_LIMIT{self.retained+=charge;self.prepared.insert(proof,(Arc::new(prepared),row));self.admitted+=1;}else{self.rejected+=1;}
-  }}}else{self.reused+=1;}
+  if let Some(old)=self.previous.iter().find(|object|object.key==self.current.last().unwrap().key&&object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);}
+  self.enforce_retention();
+  if !self.prepared.contains_key(&proof){if let Ok(prepared)=image.capture_prepared_range(row.physical.clone()){
+   self.prepared.insert(proof.clone(),(Arc::new(prepared),row));
+   let charge=self.preparation_bytes();
+   if charge<=RETAINED_LIMIT {self.retained=charge;self.admitted+=1;}else{self.prepared.remove(&proof);self.retained=self.preparation_bytes();self.rejected+=1;}
+  }}else{self.reused+=1;}
+  self.enforce_retention();
   Some(())
  }
  /// Checked dependencies precede every directory/checkpoint publication. Each
  /// region remains strictly contiguous; there is no proof for skipped helpers.
  pub fn publish(&mut self,fragments:&mut super::procedure_fragments::ProcedureFragments)->Result<(),String>{
-  fragments.flush_checked().map_err(|error|error.to_string())?;let Some(directory)=self.directory.as_ref()else{return Ok(());};
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){let selection=*self.selection.lock().unwrap_or_else(|error|error.into_inner());let replay=dm_output::wire_image::prepared_replay_stats().since(self.replay_start);eprintln!("DM_BUILD_TRACE ordered composition selection: directory_bound={} committed_live={} retained_entries={} selection={selection:?} preflight={replay:?}",self.directory.is_some(),self.live_proofs.len(),self.prepared.len());}
+  fragments.flush_checked().map_err(|error|error.to_string())?;let Some(directory)=self.directory.as_ref()else{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication disabled: output-fragment backing store is unbound; no committed directory authority");}return Ok(());};
   let mut regions=Vec::new();let mut start=0;
   while start<self.current.len(){let mut end=start+1;while end<self.current.len()&&self.current[end-1].end==self.current[end].witness.start{end+=1;}
    let old=self.regions.iter().find(|region|region.start==start&&region.end==end);
@@ -88,6 +125,6 @@ impl OutputComposition {
   self.regions=regions;self.previous=std::mem::take(&mut self.current);
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
   let live:HashSet<_>=self.previous.iter().map(|object|object.pages.physical_manifest.as_str()).collect();self.prepared.retain(|key,_|live.contains(key.as_str()));
-  self.retained=self.prepared.values().map(|(prepared,row)|prepared.resident_bytes()+row.emitted.capacity()*std::mem::size_of::<usize>()+row.proof.capacity()).sum();Ok(())
+  self.enforce_retention();Ok(())
  }
 }
