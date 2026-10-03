@@ -79,10 +79,11 @@ const WITNESS_MEMO_BYTES: usize = 8 * 1024 * 1024;
 const COMMITTED_WITNESS_ROWS: usize = 32_768;
 
 #[derive(Clone, Eq, PartialEq, Ord, PartialOrd)]
-enum WitnessValueKey { Absent, Boolean(bool), Text(String), Bits(u32) }
+enum WitnessValueKey { Absent, Boolean(bool), Text(String), Bits(u32), Unavailable(String) }
 impl From<&FactValue> for WitnessValueKey {
     fn from(value: &FactValue) -> Self {
         match value {
+            FactValue::Unavailable(error) => Self::Unavailable(error.clone()),
             FactValue::Absent => Self::Absent,
             FactValue::Boolean(v) => Self::Boolean(*v),
             FactValue::Text(v) => Self::Text(v.clone()),
