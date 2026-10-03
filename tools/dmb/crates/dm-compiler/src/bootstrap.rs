@@ -33,6 +33,7 @@ mod output_composition;
 mod persistent_strings;
 #[path = "ordered_rows.rs"]
 mod ordered_rows;
+#[path="output_coarse.rs"] mod output_coarse;
 #[path = "emission_plans.rs"]
 mod emission_plans;
 #[path = "canonical.rs"]
@@ -1899,6 +1900,7 @@ struct ProcedureRangeCapture {
     semantic_override:Option<String>,
     projection_key:Option<[u8;32]>,
     projection_context:Option<crate::project_graph::BindingContextProof>,
+    coarse_plan:Option<Arc<output_coarse::Plan>>,
 }
 fn procedure_range_proof(
     graph:&mut crate::ProjectProcedureGraph,keys:&[crate::ProcKey],capture:&ProcedureRangeCapture,
@@ -1941,6 +1943,7 @@ fn persist_procedure_range(
     let composition_semantic=capture.semantic_override.clone().or_else(||graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors));
     if let (Some(semantic),Some(key))=(composition_semantic,crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&keys[capture.start..capture.end]).map(crate::content_hash::text)) {
         if let (Some(query),Some(context))=(capture.projection_key,capture.projection_context.as_ref()){composition.record_aggregate_child(graph,context,query,&semantic,capture.end-capture.start,&capture.debug,capture.cursor,row.physical.end());}
+        if let (Some(plan),Some(query))=(capture.coarse_plan.as_ref(),capture.projection_key){composition.record_coarse_child(plan.clone(),graph,fragments,capture.start,capture.end,capture.cursor,row.physical.end(),output_coarse::Child{query,semantic:semantic.clone(),debug:capture.debug.clone(),physical:row.proof.clone(),length:capture.end-capture.start});}
         composition.record(key,semantic,row.proof.clone(),&capture.debug,capture.incoming_strings,link_context,row.clone(),image);
         composition.record_string_transition(&row.proof,capture.incoming_strings,strings);
         composition.record_sidecars(&row.proof,emitted.range(capture.emitted_start,emitted.len()).cloned().collect::<Vec<_>>().into());
@@ -4700,6 +4703,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let range_headers:Vec<_>=pending.iter().map(PendingProc::header_span).collect();
     // Boundaries are a function of current authored order and helper contracts,
     // independent of whether a preceding proc replays singly or lowers in a batch.
+    let mut coarse_plans=HashMap::<usize,Option<Arc<output_coarse::Plan>>>::new();
     let mut range_boundaries=Vec::new();let mut at=0usize;
     while at<procedure_count {
         if invocations.helper(at).map_err(|error|error.to_string())? {at+=1;continue;}
@@ -4759,6 +4763,23 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 // because they also update the deferred helper work queue.
                 if range_capture.is_none()&&reusable&&lowering_audit.is_none()&&outline.is_none() {
                     if let (Some(context),Some(incoming_strings))=(&range_link_context,strings.range_identity()) {
+                        let coarse_group=range_boundary_index/output_coarse::CHILDREN*output_coarse::CHILDREN;
+                        if coarse_plans.len()>=512&&!coarse_plans.contains_key(&coarse_group){coarse_plans.clear();}
+                        let coarse_plan=coarse_plans.entry(coarse_group).or_insert_with(||output_coarse::current_plan(&range_boundaries,coarse_group,binding_context.as_ref(),&invocations,frontend.as_deref(),source_debug,&range_headers,&parser_spans)).clone();
+                        if let Some(plan)=coarse_plan.as_ref().filter(|plan|plan.start==progress_ordinal){
+                            if let Some(record)=session.output_composition.coarse_record(plan,&mut session.procedure_fragments){
+                                if let Some(hit)=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb)?{
+                                    let child_count=hit.children.len();
+                                    for(child,row,sidecars)in hit.children{
+                                        if let Some(key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[child.start..child.end]).map(crate::content_hash::text){session.output_composition.record(key,child.semantic_override.clone().unwrap(),row.proof.clone(),&child.debug,child.incoming_strings,context,row,&mut dmb);}
+                                        emitted.append_shared(sidecars);
+                                    }
+                                    for index in progress_ordinal..hit.end{session.active_keys.insert(procedure_keys[index].clone());pending.next();}
+                                    let procedures=hit.end-progress_ordinal;session.procedure_fragments.stats.ranges_reused+=child_count;session.procedure_fragments.stats.range_procedures_reused+=procedures;session.procedure_fragments.stats.reused+=procedures;session.emission_stats.authored_prepared_reused+=procedures;
+                                    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE coarse subtree hit: children={child_count} procedures={procedures} child_query_discovery_skipped=true");}continue;
+                                }
+                            }
+                        }
                         // Batch only children licensed by CURRENT graph, source and debug
                         // queries. Old directory roots alone never authorize this selector.
                         let mut subtree_rows=Vec::new();let mut subtree_parts=Vec::new();
@@ -4777,7 +4798,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             let Some(semantic)=session.graph.projected_range_identity(&query)else{break;};
                             let spans:Vec<_>=(child_start..child_end).map(|index|(range_headers[index],parser_spans[index])).collect();
                             let Some(debug)=(match source_debug{Some(index)=>index.range_identity(&spans),None=>Some("debug-disabled".into())})else{break;};
-                            let child_capture=ProcedureRangeCapture{start:child_start,end:child_end,cursor:virtual_cursor,incoming_strings:virtual_strings,debug,descriptors:Vec::new(),emitted_start:emitted.len(),argument_sources:pending_argument_sources.len(),portable:Default::default(),semantic_override:Some(semantic.clone()),projection_key:Some(query),projection_context:binding_context.clone()};
+                            let child_capture=ProcedureRangeCapture{start:child_start,end:child_end,cursor:virtual_cursor,incoming_strings:virtual_strings,debug,descriptors:Vec::new(),emitted_start:emitted.len(),argument_sources:pending_argument_sources.len(),portable:Default::default(),semantic_override:Some(semantic.clone()),projection_key:Some(query),projection_context:binding_context.clone(),coarse_plan:None};
                             let Some(proof)=procedure_range_proof(&mut session.graph,&procedure_keys,&child_capture,context)else{break;};
                             let Some(row)=session.output_composition.row(&proof)else{break;};
                             let Some(state)=preview.as_ref()else{break;};
@@ -4822,6 +4843,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                             if !strings.install_transition(&transition){return Err("subtree string transition changed after preflight".into());}
                                             let child_count=subtree_rows.len();
                                             for ((child,semantic,row),sidecars) in subtree_rows.into_iter().zip(subtree_sidecars){
+                                                let group=range_boundaries.partition_point(|(begin,_)|*begin<child.start)/output_coarse::CHILDREN*output_coarse::CHILDREN;
+                                                if coarse_plans.len()>=512&&!coarse_plans.contains_key(&group){coarse_plans.clear();}
+                                                let plan=coarse_plans.entry(group).or_insert_with(||output_coarse::current_plan(&range_boundaries,group,binding_context.as_ref(),&invocations,frontend.as_deref(),source_debug,&range_headers,&parser_spans)).clone();
+                                                if let (Some(plan),Some(query))=(plan,child.projection_key){session.output_composition.record_coarse_child(plan,&mut session.graph,&mut session.procedure_fragments,child.start,child.end,child.cursor,row.physical.end(),output_coarse::Child{query,semantic:semantic.clone(),debug:child.debug.clone(),physical:row.proof.clone(),length:child.end-child.start});}
+
                                                 if let Some(key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[child.start..child.end]).map(crate::content_hash::text){session.output_composition.record(key,semantic,row.proof.clone(),&child.debug,child.incoming_strings,context,row,&mut dmb);}
                                                 emitted.append_shared(sidecars);
                                             }
@@ -4856,7 +4882,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             let debug=match source_debug {Some(index)=>index.range_identity(&spans),None=>Some("debug-disabled".into())};
                             session.procedure_fragments.stats.range_debug_seconds+=debug_started.elapsed().as_secs_f64();
                             if let Some(debug)=debug {
-                                let mut capture=ProcedureRangeCapture {start,end,semantic_override,projection_key,projection_context:binding_context.clone(),cursor:dmb.range_cursor(),incoming_strings,debug,descriptors,
+                                let mut capture=ProcedureRangeCapture {start,end,semantic_override,projection_key,projection_context:binding_context.clone(),coarse_plan:coarse_plan.clone(),cursor:dmb.range_cursor(),incoming_strings,debug,descriptors,
                                     emitted_start:emitted.len(),argument_sources:pending_argument_sources.len(),portable:range_recipe::Capture::default()};
                                 session.procedure_fragments.stats.range_attempts+=1;
                                 let proof_started=std::time::Instant::now();
@@ -4945,6 +4971,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     let strings_installed=!projected_hit&&string_transition.as_ref().is_some_and(|transition|strings.install_transition(transition));
                                     if !strings_installed{strings.replay_range_strings(&saved.physical)?;}
                                     if let (Some(semantic),Some(key))=(capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors)),crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text)) {
+                                        if let (Some(plan),Some(query))=(capture.coarse_plan.as_ref(),capture.projection_key){session.output_composition.record_coarse_child(plan.clone(),&mut session.graph,&mut session.procedure_fragments,capture.start,capture.end,capture.cursor,saved.physical.end(),output_coarse::Child{query,semantic:semantic.clone(),debug:capture.debug.clone(),physical:saved.proof.clone(),length:capture.end-capture.start});}
                                         session.output_composition.record(key,semantic,saved.proof.clone(),&capture.debug,capture.incoming_strings,context,saved.clone(),&mut dmb);
                                         session.output_composition.record_string_transition(&saved.proof,capture.incoming_strings,&strings);
                                     }

@@ -114,6 +114,13 @@ impl<'a> SourceDebugIndex<'a> {
         }
         Some(format!("{:x}",digest.finalize()))
     }
+    /// Conservative coarse coverage includes every authored mapping in the
+    /// complete interval, including gaps between declarations and synthetic
+    /// endpoints. Exact expansion leaves prove its internal span partition.
+    pub(crate) fn cover_identity(&self,first:dm_syntax::Span,last:dm_syntax::Span)->Option<String>{
+        if first.start>first.end||last.start>last.end||first.start>last.start{return None;}
+        self.range_identity(&[(first,dm_syntax::Span::new(first.start,last.end))])
+    }
     fn line_number(&self,offset:usize)->Option<usize> {
         if offset>=self.source_len {return None;}
         self.segmented.as_ref().and_then(|source|source.line_number(offset))

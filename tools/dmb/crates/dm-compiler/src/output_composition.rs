@@ -9,7 +9,7 @@ const BLOCK_LIMIT:usize=4096;
 const CHECKPOINT_LIMIT:usize=1024*1024;
 struct Region {start:usize,end:usize,root:CompositionRoot}
 #[derive(Default,Clone,Copy,Debug)]
-struct SelectionStats {row_hit:usize,row_not_live:usize,row_absent:usize,prepared_hit:usize,prepared_not_live:usize,prepared_absent:usize,prepared_over_budget:usize}
+struct SelectionStats {coarse_probe_hit:usize,coarse_probe_miss:usize,coarse_hit:usize,coarse_license_miss:usize,coarse_physical_miss:usize,coarse_preparation_miss:usize,coarse_sidecar_miss:usize,coarse_string_miss:usize,coarse_effect_miss:usize,coarse_preflight_miss:usize,row_hit:usize,row_not_live:usize,row_absent:usize,prepared_hit:usize,prepared_not_live:usize,prepared_absent:usize,prepared_over_budget:usize}
 #[derive(Serialize,Deserialize)]
 struct RegionLocator {start:usize,end:usize,identity:dm_store::Digest256}
 #[derive(Serialize,Deserialize)]
@@ -30,6 +30,7 @@ pub(super) struct OutputComposition {
  prepared:HashMap<String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>)>,retained:usize,
  string_transitions:HashMap<String,super::StringTransition>,
  sidecars:HashMap<String,Arc<[super::PhysicalEmittedProc]>>,
+ coarse_records:HashMap<[u8;32],Arc<super::output_coarse::Record>>,coarse_pending:Option<super::output_coarse::Pending>,
  aggregate_children:Vec<([u8;32],String)>,aggregate_provenance:Vec<(usize,String)>,aggregate_context:Option<crate::project_graph::BindingContextProof>,aggregate_end:Option<PhysicalRangeCursor>,
  selection:std::sync::Mutex<SelectionStats>,replay_start:dm_output::wire_image::PreparedReplayStats,
  pub reused:usize,pub admitted:usize,pub rejected:usize,
@@ -68,7 +69,29 @@ impl OutputComposition {
   }}
   self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;
  }
- pub fn begin(&mut self){self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ pub fn observe_coarse(&self,reason:Option<super::output_coarse::Miss>){self.observe_selection(|stats|{let slot=match reason{None=>&mut stats.coarse_hit,Some(super::output_coarse::Miss::License)=>&mut stats.coarse_license_miss,Some(super::output_coarse::Miss::Physical)=>&mut stats.coarse_physical_miss,Some(super::output_coarse::Miss::Preparation)=>&mut stats.coarse_preparation_miss,Some(super::output_coarse::Miss::Sidecars)=>&mut stats.coarse_sidecar_miss,Some(super::output_coarse::Miss::Strings)=>&mut stats.coarse_string_miss,Some(super::output_coarse::Miss::Effects)=>&mut stats.coarse_effect_miss,Some(super::output_coarse::Miss::Preflight)=>&mut stats.coarse_preflight_miss};*slot=slot.saturating_add(1);});}
+ fn coarse_bytes(&self)->usize{self.coarse_records.capacity()*(std::mem::size_of::<([u8;32],Arc<super::output_coarse::Record>)>()+16)+self.coarse_records.values().map(|record|record.resident_bytes()).sum::<usize>()}
+ pub fn coarse_record(&mut self,plan:&super::output_coarse::Plan,fragments:&mut super::procedure_fragments::ProcedureFragments)->Option<Arc<super::output_coarse::Record>>{
+  if let Some(record)=self.coarse_records.get(&plan.probe).filter(|record|record.valid(plan)){self.observe_selection(|stats|stats.coarse_probe_hit=stats.coarse_probe_hit.saturating_add(1));return Some(record.clone());}
+  let record:Option<super::output_coarse::Record>=fragments.read_range(&super::output_coarse::Record::locator(plan.probe));let Some(record)=record.filter(|record|record.valid(plan))else{self.observe_selection(|stats|stats.coarse_probe_miss=stats.coarse_probe_miss.saturating_add(1));return None;};self.observe_selection(|stats|stats.coarse_probe_hit=stats.coarse_probe_hit.saturating_add(1));
+  let record=Arc::new(record);self.coarse_records.insert(plan.probe,record.clone());if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}Some(record)
+ }
+ pub fn record_coarse_child(&mut self,plan:Arc<super::output_coarse::Plan>,graph:&mut crate::ProjectProcedureGraph,fragments:&mut super::procedure_fragments::ProcedureFragments,start:usize,end:usize,cursor:PhysicalRangeCursor,end_cursor:PhysicalRangeCursor,child:super::output_coarse::Child){
+  if self.coarse_records.contains_key(&plan.probe){return;}
+  if self.coarse_pending.as_ref().is_none_or(|pending|pending.plan.probe!=plan.probe){self.coarse_pending=None;if start!=plan.start{return;}self.coarse_pending=Some(super::output_coarse::Pending{plan:plan.clone(),children:Vec::with_capacity(plan.lengths.len()),next:start,end_cursor:None});}
+  let pending=self.coarse_pending.as_mut().unwrap();
+  if pending.next!=start||end-start!=child.length||pending.children.len()>=plan.lengths.len()||plan.lengths[pending.children.len()]!=child.length||pending.end_cursor.is_some_and(|old|old!=cursor){self.coarse_pending=None;return;}
+  pending.next=end;pending.end_cursor=Some(end_cursor);pending.children.push(child);
+  if end!=plan.end{return;}let pending=self.coarse_pending.take().unwrap();
+  if pending.children.len()!=plan.lengths.len(){return;}
+  let children:Vec<_>=pending.children.iter().map(|child|(child.query,child.semantic.clone())).collect();let provenance:Vec<_>=pending.children.iter().map(|child|(child.length,child.debug.clone())).collect();
+  let Some((aggregate,semantic))=super::range_recipe::aggregate_inputs(graph,&plan.context,&children,&provenance)else{return;};
+  if !graph.retain_aggregate_projection(aggregate,&children,&semantic,&plan.context){graph.defer_aggregate_projection(aggregate,&children,&semantic,&plan.context);}
+  let record=Arc::new(super::output_coarse::Record{version:1,probe:plan.probe,aggregate,semantic,children:pending.children});if !record.valid(&plan){return;}
+  fragments.retain_range_with_barrier(super::output_coarse::Record::locator(plan.probe),record.as_ref(),None);
+  self.coarse_records.insert(plan.probe,record);if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}
+ }
+ pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -115,6 +138,9 @@ impl OutputComposition {
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
   self.charge_preparations(ledger);
+  ledger.add_owned(self.coarse_records.capacity()*(std::mem::size_of::<([u8;32],Arc<super::output_coarse::Record>)>()+16));for record in self.coarse_records.values(){ledger.add_shared(Arc::as_ptr(record),record.resident_bytes());}
+  if let Some(pending)=&self.coarse_pending{ledger.add_owned(std::mem::size_of::<super::output_coarse::Pending>()+pending.children.capacity()*std::mem::size_of::<super::output_coarse::Child>()+pending.children.iter().map(|child|child.semantic.capacity()+child.debug.capacity()+child.physical.capacity()).sum::<usize>());ledger.add_shared(Arc::as_ptr(&pending.plan),std::mem::size_of::<super::output_coarse::Plan>()+pending.plan.lengths.capacity()*std::mem::size_of::<usize>()+pending.plan.context.identity.capacity()+32);}
+
   ledger.add_owned(self.aggregate_children.capacity()*std::mem::size_of::<([u8;32],String)>()+self.aggregate_children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+self.aggregate_provenance.capacity()*std::mem::size_of::<(usize,String)>()+self.aggregate_provenance.iter().map(|(_,debug)|debug.capacity()).sum::<usize>()+self.aggregate_context.as_ref().map_or(0,|context|context.retained_bytes()));
   ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
   ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.iter().chain(&self.current).map(|object|object.key.capacity()+object.witness.semantic_identity.capacity()+object.witness.recipe_identity.capacity()+object.witness.read_identities.iter().map(String::capacity).sum::<usize>()+object.pages.physical_manifest.capacity()+256).sum::<usize>());

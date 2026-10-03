@@ -1,0 +1,58 @@
+//! Coarse current-input probes index existing graph licenses; they never
+//! authorize reuse independently of the graph and committed physical forest.
+use super::*;
+use serde::{Serialize,Deserialize};
+pub(super) const CHILDREN:usize=8;
+pub(super) enum Miss{License,Physical,Preparation,Sidecars,Strings,Effects,Preflight}
+#[derive(Clone)]
+pub(super) struct Plan {pub probe:[u8;32],pub start:usize,pub end:usize,pub lengths:Vec<usize>,pub context:crate::project_graph::BindingContextProof}
+#[derive(Clone,Serialize,Deserialize)]
+pub(super) struct Child {pub query:[u8;32],pub semantic:String,pub debug:String,pub physical:String,pub length:usize}
+#[derive(Clone,Serialize,Deserialize)]
+pub(super) struct Record {pub version:u8,pub probe:[u8;32],pub aggregate:[u8;32],pub semantic:String,#[serde(deserialize_with="decode_children")]pub children:Vec<Child>}
+fn decode_children<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<Child>,D::Error>{struct Rows;impl<'de> serde::de::Visitor<'de> for Rows{type Value=Vec<Child>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded coarse child licenses")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(CHILDREN));while let Some(row)=seq.next_element()?{if rows.len()==CHILDREN{return Err(serde::de::Error::custom("coarse child bound"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(Rows)}
+fn sha(text:&str)->bool{text.len()==64&&text.bytes().all(|byte|byte.is_ascii_hexdigit())}
+impl Record {
+ pub fn valid(&self,plan:&Plan)->bool{self.version==1&&self.probe==plan.probe&&self.children.len()>=2&&self.children.len()<=CHILDREN&&self.children.len()==plan.lengths.len()&&sha(&self.semantic)&&self.children.iter().zip(&plan.lengths).all(|(child,length)|child.length==*length&&child.length>=8&&child.length<=1024&&sha(&child.semantic)&&sha(&child.physical)&&(sha(&child.debug)||child.debug=="debug-disabled"))}
+ pub fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+32+self.semantic.capacity()+self.children.capacity()*std::mem::size_of::<Child>()+self.children.iter().map(|child|child.semantic.capacity()+child.debug.capacity()+child.physical.capacity()).sum::<usize>()}
+ pub fn locator(probe:[u8;32])->String{crate::content_hash::text(crate::content_hash::compact(b"dm-coarse-probe-locator-v1",&probe).expect("fixed coarse probe digest serializes"))}
+}
+pub(super) fn current_plan(bounds:&[(usize,usize)],group:usize,binding:Option<&crate::project_graph::BindingContextProof>,invocations:&canonical::InvocationView<'_>,frontend:Option<&crate::frontend::OutlineSession>,debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,headers:&[dm_syntax::Span],bodies:&[dm_syntax::Span])->Option<Arc<Plan>>{
+ let bounds=bounds.get(group..bounds.len().min(group+CHILDREN))?;if bounds.len()<2||bounds.windows(2).any(|pair|pair[0].1!=pair[1].0){return None;}
+ let first=bounds.first()?.0;let last=bounds.last()?.1;let binding=binding?;
+ let order=invocations.range_identity(first,last)?;let source=frontend?.procedure_range_identity(*headers.get(first)?,*bodies.get(last-1)?)?;
+ let debug=match debug{Some(index)=>index.cover_identity(*headers.get(first)?,*bodies.get(last-1)?)?,None=>"debug-disabled".into()};
+ let lengths:Vec<_>=bounds.iter().map(|(start,end)|end-start).collect();let endpoints=(bodies.get(first)?.start.checked_sub(headers.get(first)?.start)?,bodies.get(last-1)?.end.checked_sub(headers.get(first)?.start)?);
+ let probe=crate::content_hash::compact(b"dm-current-coarse-inputs-v1",&(binding,order,source,debug,&lengths,endpoints))?;
+ Some(Arc::new(Plan{probe,start:first,end:last,lengths,context:binding.clone()}))
+}
+pub(super) struct Pending {pub plan:Arc<Plan>,pub children:Vec<Child>,pub next:usize,pub end_cursor:Option<dm_output::wire_image::PhysicalRangeCursor>}
+pub(super) struct Hit {pub children:Vec<(ProcedureRangeCapture,Arc<procedure_fragments::ProcedureRange>,Arc<[PhysicalEmittedProc]>)>,pub end:usize}
+/// The caller's probe covers current source/order/header partition/origin map.
+/// The old descriptor contributes locators only; current graph license and exact
+/// image/interner entry witnesses authorize each constituent physical effect.
+pub(super) fn replay(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,composition:&mut output_composition::OutputComposition,context:&str,keys:&[crate::ProcKey],strings:&mut StringIndex,image:&mut dm_output::wire_image::WireImageBuilder)->Result<Option<Hit>,String>{
+ let miss=|reason|{composition.observe_coarse(Some(reason));Ok(None)};
+ if !record.valid(plan){return miss(Miss::License);}
+ let licenses:Vec<_>=record.children.iter().map(|child|(child.query,child.semantic.clone())).collect();let provenance:Vec<_>=record.children.iter().map(|child|(child.length,child.debug.clone())).collect();
+ let Some((key,root))=range_recipe::aggregate_inputs(graph,&plan.context,&licenses,&provenance)else{return miss(Miss::License);};
+ if key!=record.aggregate||root!=record.semantic{return miss(Miss::License);}
+ if graph.projected_range_identity(&key).as_ref()!=Some(&root){if !graph.retain_aggregate_projection(key,&licenses,&root,&plan.context)||graph.projected_range_identity(&key).as_ref()!=Some(&root){return miss(Miss::License);}}
+ let Some(incoming)=strings.range_identity()else{return miss(Miss::Strings);};let Some(mut preview)=strings.capture_transition(incoming)else{return miss(Miss::Strings);};let baseline=preview.lookup.allocation_bytes();
+ let mut cursor=image.range_cursor();let mut ordinal=plan.start;let mut children=Vec::with_capacity(record.children.len());let mut physical=Vec::with_capacity(record.children.len());
+ for child in &record.children{
+  let end=ordinal.checked_add(child.length).ok_or("coarse ordinal overflow")?;if end>plan.end{return miss(Miss::Physical);}
+  let capture=ProcedureRangeCapture{start:ordinal,end,cursor,incoming_strings:preview.outgoing,debug:child.debug.clone(),descriptors:Vec::new(),emitted_start:0,argument_sources:0,portable:Default::default(),semantic_override:Some(child.semantic.clone()),projection_key:Some(child.query),projection_context:Some(plan.context.clone()),coarse_plan:None};
+  if procedure_range_proof(graph,keys,&capture,context).as_ref()!=Some(&child.physical){return miss(Miss::Physical);}
+  let Some(row)=composition.row(&child.physical)else{return miss(Miss::Physical);};let Some(prepared)=composition.prepared(&child.physical)else{return miss(Miss::Preparation);};let Some(sidecars)=composition.sidecars(&child.physical)else{return miss(Miss::Sidecars);};
+  if row.version!=2||row.proof!=child.physical||row.physical.start()!=cursor||row.emitted.len()!=child.length||sidecars.len()!=child.length||!row.emitted.windows(2).all(|pair|pair[0]<pair[1])||row.emitted.iter().any(|&id|id<cursor.procs||id>=row.physical.end().procs){return miss(Miss::Physical);}
+  let next=match preview.preview_range_strings(&row.physical,baseline,7*1024*1024){Ok(next)=>next,Err(_)=>return miss(Miss::Strings)};
+  cursor=row.physical.end();ordinal=end;physical.push(prepared);children.push((capture,row,sidecars));preview=next;
+ }
+ if ordinal!=plan.end{return miss(Miss::Physical);}let transition=StringTransition{incoming,outgoing:preview.outgoing,lookup:preview.lookup};
+ let subtree=match dm_output::wire_image::PreparedPhysicalSubtree::compose(&physical){Ok(subtree)=>subtree,Err(_)=>return miss(Miss::Effects)};
+ if subtree.composition_metadata_bytes().saturating_add(children.len()*4096)>1024*1024||!strings.transition_current(&transition){return miss(Miss::Effects);}
+ if !image.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{return miss(Miss::Preflight);}
+ if !strings.install_transition(&transition){return Err("coarse interner entry changed after physical append".into());}
+ composition.observe_coarse(None);Ok(Some(Hit{children,end:ordinal}))
+}
