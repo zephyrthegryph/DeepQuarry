@@ -4,20 +4,20 @@
 use super::*;
 const MAX_ENCODED:usize=32*1024*1024;
 const MAX_DECODED:usize=256*1024*1024;
-const NAMESPACE:&str="declaration-allocation-base-v2";
+const NAMESPACE:&str="declaration-allocation-base-v3";
 pub(crate) struct DeclarationBase {
  pub image:dm_output::wire_image::WireImageBuilder,pub strings:StringIndexRecipe,
  pub proc_paths:HashSet<Vec<u8>>,pub class_paths:HashMap<String,u32>,
  pub metadata:TypeMetadataState,pub dynamic:Vec<PendingDynamic>,
  pub globals:HashMap<String,u32>,pub global_types:HashMap<String,String>,
- pub field_types:HashMap<String,HashMap<String,String>>,pub type_order:Vec<usize>,
+ pub field_types:OwnerFieldTypes,pub type_order:Vec<usize>,
 }
 #[derive(Serialize,Deserialize)]
 struct BaseWire {image:dm_output::wire_image::PhysicalSnapshot,strings:StringIndexRecipe,
  proc_paths:HashSet<Vec<u8>>,class_paths:HashMap<String,u32>,
  metadata:TypeMetadataState,dynamic:Vec<PendingDynamic>,
  globals:HashMap<String,u32>,global_types:HashMap<String,String>,
- field_types:HashMap<String,HashMap<String,String>>,type_order:Vec<usize>,
+ field_types:OwnerFieldTypes,type_order:Vec<usize>,
 }
 pub(super) fn encode(base:&mut DeclarationBase)->Option<Vec<u8>> {
  let wire=BaseWire {image:base.image.export_snapshot().ok()?,strings:base.strings.clone(),proc_paths:base.proc_paths.clone(),class_paths:base.class_paths.clone(),metadata:base.metadata.clone(),dynamic:base.dynamic.clone(),globals:base.globals.clone(),global_types:base.global_types.clone(),field_types:base.field_types.clone(),type_order:base.type_order.clone()};

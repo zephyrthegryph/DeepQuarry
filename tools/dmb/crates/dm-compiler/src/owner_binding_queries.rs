@@ -5,6 +5,8 @@
 #[path="owner_binding_summary.rs"] mod summary;
 #[path="owner_binding_oracle.rs"] mod oracle;
 #[path="owner_binding_tracked.rs"] mod tracked;
+#[path="owner_binding_field_types.rs"] mod field_types;
+pub(crate) use field_types::OwnerFieldTypes;
 #[path="owner_binding_receipts.rs"] mod receipts;
 pub(crate) use receipts::{ClassBindingReceipt,BindingReceiptFrontier};
 use super::*;
@@ -17,30 +19,34 @@ pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(String,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,bytes:usize,
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
- directory:Vec<(String,[u8;32])>,directory_bytes:usize,oracle:oracle::Oracle,summaries:summary::SummaryMemo,
+ directory:Vec<(String,[u8;32])>,directory_bytes:usize,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
 }
 impl OwnerBindingQueries {
+ pub(crate) fn begin_field_types(&self)->field_types::Builder{field_types::Builder::new(self.field_type_outputs.clone(),self.store.clone())}
+ pub(crate) fn accept_field_types(&mut self,types:OwnerFieldTypes){self.field_type_outputs=types;}
  const LIMIT:usize=32*1024*1024;
  fn namespace()->String {format!("owner-binding-roots-v6-{}",env!("DM_EMISSION_FINGERPRINT"))}
  pub(super) fn bind(&mut self,root:&Path){*self=Self {store:Store::open(root.join("declaration-fragments.redb")).ok(),..Default::default()};}
- pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()+self.summaries.bytes()}
+ pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes()}
  pub(super) fn resident_bytes_excluding(&self,shared:&Arc<SharedLowerBindings>)->usize {
   let mut cached=self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner());
   if let Some((weak,bytes))=&*cached {if weak.upgrade().is_some_and(|old|Arc::ptr_eq(&old,shared)){return *bytes;}}
-  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()+self.summaries.bytes();
+  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes();
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding allocation census: standalone_bytes={} unique_after_frozen_bytes={} shared_bytes={}",self.bytes,bytes,self.bytes.saturating_sub(bytes));}
   *cached=Some((Arc::downgrade(shared),bytes));bytes
  }
- pub(super) fn clear(&mut self){self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_bytes=0;self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
+ pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_bytes=0;self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
-  self.build_with_receipts(dmb,types,pending,shared,source_debug,None,None)
+  self.build_with_receipts(dmb,OwnerFieldTypes::legacy(types)?,pending,shared,source_debug,None,None)
  }
- pub(crate) fn build_with_receipts(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,receipts:Option<&Arc<std::sync::Mutex<BindingReceiptFrontier>>>,headers:Option<&super::invocation_queries::AuthoredHeaders>)->Result<HashMap<String,u32>,String>{
+ pub(crate) fn build_with_receipts(&mut self,dmb:&impl AssemblyImage,mut types:OwnerFieldTypes,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,receipts:Option<&Arc<std::sync::Mutex<BindingReceiptFrontier>>>,headers:Option<&super::invocation_queries::AuthoredHeaders>)->Result<HashMap<String,u32>,String>{
   let started=std::time::Instant::now();let mut restore_seconds=0.0;
   shared.lazy_owners=Default::default();shared.member_global_oracle=None;
   shared.member_types=self.snapshot.member_types.clone();shared.member_globals=self.snapshot.member_globals.clone();
   shared.known_member_fields=self.snapshot.known_member_fields.clone();shared.member_procs=self.snapshot.member_procs.clone();
   shared.known_member_procs=self.snapshot.known_member_procs.clone();shared.member_proc_return_types=self.snapshot.member_proc_return_types.clone();shared.parent_types=self.snapshot.parent_types.clone();
+  types.bind(self.store.as_ref())?;
+  self.field_type_outputs=types.clone();
   let mut authored:HashMap<&str,Vec<&PendingProc<'_>>>=HashMap::new();
   for procedure in pending.iter().filter(|_|headers.is_none()) {if !procedure.owner_path.is_empty(){authored.entry(&procedure.owner_path).or_default().push(procedure);}}
   let mut projections=projection::Build::new(&mut self.projections);
@@ -52,8 +58,7 @@ impl OwnerBindingQueries {
    reads.record(Fact::Parent,dmb.class(class.parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]).to_vec());
    let receipt=receipts.map(|frontier|frontier.lock().unwrap_or_else(|e|e.into_inner()).get(dmb,class_id as u32)).transpose()?.flatten();
    reads.record(Fact::Fields,if let Some(receipt)=&receipt{receipt.fields}else{projections.get(dmb,class.defining_variable_list_id(),false)?.digest}.to_vec());
-   let mut field_types:Vec<_>=types.get(owner).map(|fields|fields.iter().collect()).unwrap_or_default();field_types.sort();
-   reads.record(Fact::Types,crate::content_hash::compact(b"owner-binding-field-types-v1",&field_types).ok_or("owner field type receipt failed")?.to_vec());
+   reads.record(Fact::Types,types.root(owner).to_vec());
    for slot in 0..2{reads.record(Fact::Native(slot as u8),if let Some(receipt)=&receipt{receipt.native[slot]}else{projections.get(dmb,class.lists_and_procs[slot],true)?.digest}.to_vec());}
    let authored_root=if let Some(headers)=headers{headers.owners.get(owner).map(|partition|partition.root).unwrap_or([0;32])}else{
     let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");
@@ -69,8 +74,7 @@ impl OwnerBindingQueries {
   for owner in synthetic {
    use receipts::{OwnerInputReads,OwnerInputFact as Fact};let mut reads=OwnerInputReads::default();
    reads.record(Fact::Owner,owner.as_bytes().to_vec());reads.record(Fact::Physical,vec![0]);reads.record(Fact::Parent,Vec::new());reads.record(Fact::Fields,vec![0;32]);
-   let mut field_types:Vec<_>=types.get(owner).map(|fields|fields.iter().collect()).unwrap_or_default();field_types.sort();
-   reads.record(Fact::Types,crate::content_hash::compact(b"owner-binding-field-types-v1",&field_types).ok_or("synthetic owner field type receipt failed")?.to_vec());
+   reads.record(Fact::Types,types.root(owner).to_vec());
    for slot in 0..2{reads.record(Fact::Native(slot),vec![0;32]);}
    let authored_root=if let Some(headers)=headers{headers.owners[owner].root}else{
     let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");for procedure in &authored[owner]{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}hash.finalize().into()
@@ -104,7 +108,7 @@ impl OwnerBindingQueries {
    let unchanged=self.snapshot_ready&&self.roots.get(owner).is_some_and(|(old,_)|old==&key);
    let root=if let Some((old,root))=self.roots.get(owner).filter(|(old,_)|old==&key){let _=old;hits+=1;root.clone()}
     else if let Some(root)=restored.remove(&key){hits+=1;next.insert(owner.to_owned(),(key.clone(),root.clone()));root}
-    else {misses+=1;let root=derive(dmb,class_id,owner,types.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers)?;
+    else {misses+=1;let root=derive(dmb,class_id,owner,types.values(owner)?,authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers)?;
      if let Ok(bytes)=rmp_serde::to_vec_named(&root){write_bytes+=bytes.len();writes.push(Change::Put(Key::new(Self::namespace(),&key),bytes));if write_bytes>=1024*1024 {if let Some(store)=&self.store{let _=store.commit(&[],&writes,None);}writes.clear();write_bytes=0;}}
      next.insert(owner.to_owned(),(key.clone(),root.clone()));root};
    let has_statics=!root.globals.is_empty();
@@ -148,8 +152,8 @@ fn owner_variable_name(dmb:&impl AssemblyImage,id:u32)->Result<Option<&[u8]>,Str
  let row=dmb.variable(id as usize).map_err(|error|error.to_string())?;Ok(dmb.string(row.name))
 }
 
-fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option<HashMap<String,String>>,authored:&[&PendingProc<'_>],source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,projections:&mut projection::Build<'_>,headers:Option<&super::invocation_queries::AuthoredHeaders>)->Result<Root,String>{
- let mut root=Root::default();if let Some(types)=types{root.types=types.into_iter().collect();}
+fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option<CompactMap<String,String>>,authored:&[&PendingProc<'_>],source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,projections:&mut projection::Build<'_>,headers:Option<&super::invocation_queries::AuthoredHeaders>)->Result<Root,String>{
+ let mut root=Root::default();if let Some(types)=types{root.types=types;}
  let declared_types=root.types.clone();
  let mut builtin=LowerBindings::default();seed_builtin_fields(owner,&mut builtin);
  root.fields.extend(builtin.fields);for(name,ty)in builtin.field_types{root.types.entry(name).or_insert(ty);}

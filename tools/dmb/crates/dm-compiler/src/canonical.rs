@@ -21,7 +21,7 @@ mod owner_binding_queries;
 #[path = "invocation_queries.rs"]
 mod invocation_queries;
 pub(super) use invocation_queries::{InvocationQueries, MetadataContext};
-pub(super) use owner_binding_queries::{OwnerBindingQueries,ClassBindingReceipt,BindingReceiptFrontier};
+pub(super) use owner_binding_queries::{OwnerBindingQueries,OwnerFieldTypes,ClassBindingReceipt,BindingReceiptFrontier};
 pub(super) use declaration_delta::DeclarationInputs;
 
 
@@ -1116,6 +1116,7 @@ pub(crate) struct CanonicalSession {
     pub(super) invocation_fragments: InvocationFragments,
     pub(super) invocation_queries: InvocationQueries,
     pub(super) physical_rows:crate::physical_rows::PhysicalRowsDirectory,
+    pub(super) physical_projection:crate::physical_projection::Queries,
     pub(super) initializer_sources:initializer_pipeline::InitializerSources,
     pub(super) constant_closures:super::constant_closures::ConstantClosures,
     pub(super) owner_bindings:OwnerBindingQueries,
@@ -1245,6 +1246,7 @@ impl CanonicalSession {
             .saturating_add(self.invocation_fragments.resident_bytes())
             .saturating_add(self.invocation_queries.resident_bytes())
             .saturating_add(self.physical_rows.resident_bytes())
+            .saturating_add(self.physical_projection.resident_bytes())
             .saturating_add(self.skeleton.as_ref().map_or_else(||self.owner_bindings.resident_bytes(),|(_,prefix)|self.owner_bindings.resident_bytes_excluding(&prefix.metadata.shared)))
             .saturating_add(
                 self.owner_frames
@@ -1321,6 +1323,7 @@ impl CanonicalSession {
         self.declaration_base = None;
         self.emission_plans.clear();
         self.physical_rows.clear();
+        self.physical_projection.clear();
         self.procedure_fragments.clear_decoded();
         // These are optional duplicate decoded declaration fragments; frozen
         // plans and addressed disk handles retain the authoritative inputs.

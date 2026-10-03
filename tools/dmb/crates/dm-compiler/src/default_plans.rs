@@ -277,7 +277,9 @@ pub(super) struct OwnerDeclarationPlan {
     pub explicit_parent: Option<String>,
     pub const_indexes: Vec<usize>,
     pub mutable_names: HashSet<String>,
-    pub field_types: HashMap<String, String>,
+    pub field_types: dm_codegen_byond::CompactMap<String, String>,
+    #[serde(default)] pub field_types_root:[u8;32],
+    #[serde(default)] pub field_types_bytes:usize,
 }
 #[derive(Default)]
 struct OwnerCache {
@@ -296,7 +298,7 @@ fn owner_cache() -> &'static Mutex<OwnerCache> {
     CACHE.get_or_init(|| Mutex::new(OwnerCache::default()))
 }
 fn owner_namespace() -> String {
-    format!("owner-declarations-v2-{}", env!("DM_EMISSION_FINGERPRINT"))
+    format!("owner-declarations-v3-{}", env!("DM_EMISSION_FINGERPRINT"))
 }
 pub(super) fn owner_key(item:&Item)->String {
     let mut hash = Sha256::new();
@@ -318,7 +320,7 @@ pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
     let key=owner_key(item);
     if let Some(plan) = owner_cache().lock().unwrap_or_else(|e|e.into_inner()).entries.get(&key).map(|(plan,_)|Arc::clone(plan)) { return plan; }
     if let Some(plan)=restore_owner(&key) {return plan;}
-    let mut plan = OwnerDeclarationPlan { identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_indexes: Vec::new(), mutable_names: HashSet::new(), field_types: HashMap::new() };
+    let mut plan = OwnerDeclarationPlan { identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_indexes: Vec::new(), mutable_names: HashSet::new(), field_types: Default::default(),field_types_root:[0;32],field_types_bytes:0 };
     for (index, child) in item.children.iter().enumerate() {
         if plan.explicit_parent.is_none() {
             plan.explicit_parent = child.header.trim().strip_prefix("parent_type")
@@ -345,6 +347,9 @@ pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
         if is_const { plan.const_indexes.push(index); }
         else if let Some(name) = child.header.split('=').next().and_then(|header|header.trim().rsplit('/').next()) { plan.mutable_names.insert(name.to_owned()); }
     }
+    let ordered:Vec<_>=plan.field_types.iter().collect();
+    plan.field_types_root=crate::content_hash::compact(b"owner-binding-field-types-v1",&ordered).expect("serializable authored field-type pairs");
+    plan.field_types_bytes=plan.field_types.storage_bytes()+plan.field_types.iter().map(|(a,b)|a.capacity()+b.capacity()+64).sum::<usize>();
     let mut semantic=Sha256::new();
     semantic.update(serde_json::to_vec(&(&plan.explicit_parent,&plan.expressions)).unwrap_or_default());
     plan.semantic_identity=format!("{:x}",semantic.finalize());

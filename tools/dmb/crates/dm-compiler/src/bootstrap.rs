@@ -1924,7 +1924,7 @@ fn persist_procedure_range(
     graph:&mut crate::ProjectProcedureGraph,fragments:&mut procedure_fragments::ProcedureFragments,
     image:&mut dm_output::wire_image::WireImageBuilder,emitted:&ordered_rows::OrderedRows<PhysicalEmittedProc>,argument_sources:usize,
     strings:&StringIndex,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,prefix:&mut range_recipe::PrefixProcedures,
-    composition:&mut output_composition::OutputComposition,
+    composition:&mut output_composition::OutputComposition,physical_queries:&mut crate::physical_projection::Queries,
 ) {
     if argument_sources!=capture.argument_sources||emitted.len().checked_sub(capture.emitted_start)!=Some(capture.end-capture.start) {return;}
     prefix.observe(emitted,keys);
@@ -1959,7 +1959,10 @@ fn persist_procedure_range(
     if let Some(portable_proof)=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors)
         .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug)) {
         match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
-            Ok(portable)=>{fragments.stats.portable_captured+=1;fragments.retain_range_with_barrier(portable_proof,&portable,barrier);}
+            Ok(portable)=>{
+                match procedure_linker::captured_observations(&portable,&row.physical).and_then(|mut observed|{observed.license(physical_queries)?;Ok(observed)}){Ok(observed)=>{composition.record_observed_links(&row.proof,&observed);},Err(error)=>{if fragments.stats.portable_captured<3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked producer unavailable: error={error}");}}}
+                fragments.stats.portable_captured+=1;fragments.retain_range_with_barrier(portable_proof,&portable,barrier);
+            }
             Err(error)=>{fragments.stats.portable_capture_misses+=1;if fragments.stats.portable_capture_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range capture miss: {error}");}}
         }
     }
@@ -3860,7 +3863,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         .filter(|item| item.kind == ItemKind::Var)
         .filter_map(|item| declared_variable_type(&item.header))
         .collect();
-    let mut class_field_types: HashMap<String, HashMap<String, String>> = HashMap::new();
+    let mut class_field_types=session.owner_bindings.begin_field_types();
     // Constants can refer to globals declared later. Resolve their dependency
     // graph before emitting runtime initializers or type settings.
     let mut unresolved_consts: Vec<_> = declaration_items.iter().map(|declaration|declaration.item)
@@ -3947,8 +3950,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
         // One requested owner fragment supplies both analysis annotations and
         // ordered emission; retain only this bounded source window.
-        class_field_types.entry(item.header.trim().to_owned()).or_default()
-            .extend(owner_plan.field_types.iter().map(|(name,ty)|(name.clone(),ty.clone())));
+        class_field_types.append(item.header.trim(),owner_plan)?;
         let pending_start=pending.len();
         let result = emit_type(
             item,
@@ -3996,6 +3998,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let owner_stats=declaration_objects::stats();trace(&format!("declaration owner objects: reused={} derived={}",owner_stats.0.saturating_sub(owner_object_stats_before.0),owner_stats.1.saturating_sub(owner_object_stats_before.1)));
     let header_stats=declaration_objects::header_stats();trace(&format!("declaration owner headers: reused={} missed={} recorded={}",header_stats.0.saturating_sub(owner_header_stats_before.0),header_stats.1.saturating_sub(owner_header_stats_before.1),header_stats.2.saturating_sub(owner_header_stats_before.2)));
     trace("type defaults complete");
+    let class_field_types=class_field_types.finish()?;
+    session.owner_bindings.accept_field_types(class_field_types.clone());
     let source_handles:HashMap<usize,usize>=source_types.iter().enumerate().map(|(index,item)|(*item as *const Item as usize,index)).collect();
     let type_order=type_items.iter().map(|item|source_handles[&(*item as *const Item as usize)]).collect::<Vec<_>>();
     if reusable {
@@ -4830,7 +4834,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let capture=range_capture.take().unwrap();
                     if progress_ordinal==capture.end&&strings.range_identity().is_some() {
                         if let Some(context)=&range_link_context {persist_procedure_range(capture,context,&procedure_keys,
-                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition);}
+                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition,&mut session.physical_projection);}
                     }
                 }
                 // A manifest hit composes a complete immutable physical range;
@@ -4998,7 +5002,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
                                     &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs));
                                 let membership=shape&&(transition_current||saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok()));
-                                let mut valid=shape&&membership;let mut projected_hit=false;let mut projected_append=None;
+                                let mut valid=shape&&membership;let mut projected_hit=false;let mut projected_append=None;let mut projected_observation=None;let mut observed_payload_reused=false;
                                 if !valid&&proof.is_some() {
                                     let portable_started=std::time::Instant::now();
                                     session.procedure_fragments.stats.portable_attempts+=1;
@@ -5026,11 +5030,31 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                     }
                                                 }
                                                 let semantic=portable_semantic.as_deref().ok_or("current symbolic linker semantic license missing")?;
-                                                procedure_linker::link(procedure_linker::CurrentLicense{semantic,debug:&capture.debug,physical_proof:proof.as_ref().unwrap(),procedures:end-start},&portable,&source,&mut dmb,&strings,plan,|operand,plan|match operand{
+                                                let mut resolve=|operand:&dm_output::range_relocation::RangeOperand,plan:&range_recipe::StringPlan|match operand{
                                                     dm_output::range_relocation::RangeOperand::External{table,key}=>external.get(&(*table,key.as_str())).copied().ok_or_else(||std::io::Error::other("portable external assignment missing")),
                                                     dm_output::range_relocation::RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|id|plan.assignments.get(&id).copied()).ok_or_else(||std::io::Error::other("portable string assignment missing")),
                                                     _=>Err(std::io::Error::other("unsupported portable resolved operand")),
-                                                })
+                                                };
+                                                let observed=procedure_linker::current_observations(&portable,&dmb,&strings,&plan,&mut resolve).and_then(|mut observed|{observed.license(&mut session.physical_projection)?;Ok(observed)});
+                                                let observed=match observed{Ok(observed)=>Some(observed),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked certificate unavailable: start={start} end={end} error={error}");}None}};
+                                                let key=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text).ok_or("observed block key encoding")?;
+                                                let prior=session.output_composition.prior_observed_object(&key,semantic).cloned();
+                                                if let Some(object)=prior.filter(|object|observed.as_ref().is_some_and(|observed|session.output_composition.observed_links_match(object,observed))){
+                                                    let previous=session.output_composition.row(&object.pages.physical_manifest).or_else(||session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(&object.pages.physical_manifest).map(Arc::new));
+                                                    if let Some(previous)=previous.filter(|row|row.version==2&&row.proof==object.pages.physical_manifest&&row.emitted.len()==end-start){
+                                                        if previous.physical.relocation_identity().map_err(|error|error.to_string())?!=object.witness.recipe_identity{return Err("observed linked artifact witness mismatch".into());}
+                                                        let physical=previous.physical.rebase_unchanged_payload(capture.cursor,std::mem::take(&mut plan.additions)).map_err(|error|error.to_string())?;
+                                                        strings.validate_range_strings(&physical)?;
+                                                        let append=dmb.prepare_range_append(&physical).map_err(|error|error.to_string())?;
+                                                        let base=output_composition::counts(capture.cursor).ok_or("observed emission cursor overflow")?;
+                                                        let emitted=portable.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize).ok_or("observed emitted assignment overflow")).collect::<Result<Vec<_>,_>>()?;
+                                                        if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=physical.end().procs){return Err("observed emitted range shape mismatch".into());}
+                                                        projected_observation=observed;observed_payload_reused=true;
+                                                        return Ok((procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(physical),emitted},append));
+                                                    }
+                                                }
+                                                projected_observation=observed;
+                                                procedure_linker::link(procedure_linker::CurrentLicense{semantic,debug:&capture.debug,physical_proof:proof.as_ref().unwrap(),procedures:end-start},&portable,&source,&mut dmb,&strings,plan,&mut resolve)
                                             })();
                                             match projection {
                                                 Ok((row,append))=>{saved=Some(Arc::new(row));projected_append=Some(append);valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;}
@@ -5074,8 +5098,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     if let (Some(semantic),Some(key))=(capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors)),crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text)) {
                                         if let (Some(plan),Some(query))=(capture.coarse_plan.as_ref(),capture.projection_key){session.output_composition.record_coarse_child(plan.clone(),&mut session.graph,&mut session.procedure_fragments,capture.start,capture.end,capture.cursor,saved.physical.end(),output_coarse::Child{query,semantic:semantic.clone(),debug:capture.debug.clone(),physical:saved.proof.clone(),length:capture.end-capture.start});}
                                         session.output_composition.record(key,semantic,saved.proof.clone(),&capture.debug,capture.incoming_strings,context,saved.clone(),&mut dmb);
+                                        if let Some(observed)=projected_observation.as_ref(){session.output_composition.record_observed_links(&saved.proof,observed);}
+                                        else{session.output_composition.carry_observed_links(&saved.proof);}
                                         session.output_composition.record_string_transition(&saved.proof,capture.incoming_strings,&strings);
                                     }
+                                    if observed_payload_reused&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed immutable linked range reused: start={start} end={end} site_projection_avoided=true");}
                                     if projected_hit {let barrier=saved.physical.publication_barrier();session.procedure_fragments.retain_range_with_barrier(saved.proof.clone(),&saved,barrier);}
                                     let sidecars=session.output_composition.sidecars(&saved.proof).unwrap_or_else(||(start..end).zip(saved.emitted.iter().copied()).map(|(index,proc_index)|PhysicalEmittedProc{path:procedure_keys[index].path.clone(),proc_index}).collect::<Vec<_>>().into());
                                     for index in start..end {
@@ -5701,7 +5728,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             pool.cancel_prefetch();
             if let (Some(capture),Some(context))=(range_capture.take(),range_link_context.as_ref()) {
                 if capture.end==procedure_count&&strings.range_identity().is_some() {persist_procedure_range(capture,context,&procedure_keys,
-                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition);}
+                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition,&mut session.physical_projection);}
             }
             let ranges=&session.procedure_fragments.stats;
             trace(&format!("procedure physical ranges: ranges={} procedures={} attempts={} semantic_misses={} disk_misses={} shape_misses={} membership_misses={} capture_failures={} proof_seconds={:.3} debug_seconds={:.3} capture_seconds={:.3}",ranges.ranges_reused,ranges.range_procedures_reused,ranges.range_attempts,ranges.range_semantic_misses,ranges.range_disk_misses,ranges.range_shape_misses,ranges.range_membership_misses,ranges.range_capture_failures,ranges.range_proof_seconds,ranges.range_debug_seconds,ranges.range_capture_seconds));

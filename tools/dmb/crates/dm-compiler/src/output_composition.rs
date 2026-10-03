@@ -168,6 +168,25 @@ impl OutputComposition {
   if rows.len()>1024||!rows.iter().map(|row|row.proc_index).eq(range.emitted.iter().copied()){return;}
   self.sidecars.insert(proof.to_owned(),rows);if self.preparation_bytes()>RETAINED_LIMIT{self.sidecars.remove(proof);}
  }
+ /// Exact observed-ID certificates are minted only by the ordinary symbolic
+ /// recipe producer/linker. Empty historical directory vectors never qualify.
+ pub fn record_observed_links(&mut self,proof:&str,observed:&super::procedure_linker::ObservedLinks)->bool{
+  let Some(object)=self.current.iter_mut().rev().find(|object|object.pages.physical_manifest==proof)else{return false;};
+  let mut witness=object.witness.clone();
+  witness.allocation_mask=AllocationMask::NONE;
+  witness.symbol_ids=observed.symbols.clone();witness.string_ids=observed.strings.clone();witness.debug_ids=observed.debug.clone();
+  witness.read_identities=observed.reads.clone();witness.scalar_reads=observed.scalars.clone();
+  if !witness.valid(){return false;}object.witness=witness;true
+ }
+ pub fn carry_observed_links(&mut self,proof:&str)->bool{
+  let Some(old)=self.previous.iter().find(|object|object.pages.physical_manifest==proof&&object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v1"))).map(|object|object.witness.clone())else{return false;};
+  let Some(current)=self.current.iter_mut().rev().find(|object|object.pages.physical_manifest==proof&&object.witness.recipe_identity==old.recipe_identity)else{return false;};current.witness=old;true
+ }
+ pub fn prior_observed_object(&self,key:&str,semantic:&str)->Option<&LinkedObject>{self.previous.iter().find(|object|object.key==key&&object.witness.semantic_identity==semantic&&object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v1"))&&object.valid_ranges())}
+ pub fn observed_links_match(&self,object:&LinkedObject,observed:&super::procedure_linker::ObservedLinks)->bool{
+  object.witness.read_identities==observed.reads&&object.witness.scalar_reads==observed.scalars
+   &&object.witness.symbol_ids==observed.symbols&&object.witness.string_ids==observed.strings&&object.witness.debug_ids==observed.debug
+ }
  pub fn record(&mut self,key:String,semantic:String,proof:String,debug:&str,incoming:[u8;32],context:&str,row:Arc<super::procedure_fragments::ProcedureRange>,image:&mut WireImageBuilder)->Option<()> {
   let range=&row.physical;let start=counts(range.start())?;let end=counts(range.end())?;
   let retained_row=self.prepared.get(&proof).is_some_and(|(_,previous)|Arc::ptr_eq(previous,&row));
@@ -177,6 +196,9 @@ impl OutputComposition {
   let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new(),string_ids:Vec::new(),debug_ids:Vec::new(),read_identities:vec![crate::incremental::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::incremental::digest(context.as_bytes())],scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64],unresolved_debug:Vec::new()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
   if !object.valid_ranges()||self.current.len()==BLOCK_LIMIT{self.rejected+=1;return None;}
   self.current.push(object);
+  // Exact ordinary hits, including coarse replay, retain the same producer
+  // certificate instead of erasing its observed IDs on each generation.
+  self.carry_observed_links(&proof);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
   if let Some(old)=self.previous.iter().find(|object|object.key==self.current.last().unwrap().key&&object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);self.protected_preparations.remove(&old.pages.physical_manifest);self.string_transitions.remove(&old.pages.physical_manifest);self.sidecars.remove(&old.pages.physical_manifest);}

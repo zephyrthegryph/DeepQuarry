@@ -836,6 +836,20 @@ impl PhysicalRange {
   std::mem::size_of::<Self>()+pages(&self.procs)+pages(&self.variables)+self.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.lists.iter().map(|list|match list{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().map(|event|event.tagged_value.as_ref().map_or(0,|words|words.capacity()*4)+event.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())).sum::<usize>()+self.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()+self.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.strings.iter().map(|row|row.data.capacity()).sum::<usize>()+self.references.capacity()*4+self.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
  }
 }
+impl PhysicalRange {
+    /// Reuse authenticated immutable payload pages after the linker has proved
+    /// its complete observed-ID projection unchanged. This changes allocation
+    /// metadata only; append still checks current owner-prefix and typed effects.
+    pub fn rebase_unchanged_payload(&self,cursor:PhysicalRangeCursor,strings:Vec<byond_dmb::dmb::DmString>)->io::Result<Self>{
+        if self.start.header_flags&0x4000_0000!=cursor.header_flags&0x4000_0000
+            ||self.strings.len()!=strings.len()||self.strings.iter().zip(&strings).any(|(old,new)|old.data!=new.data||old.long_chunks!=new.long_chunks){return Err(invalid("unchanged payload allocation/string policy differs"));}
+        let shift=|old_start:usize,old_end:usize,new_start:usize|new_start.checked_add(old_end.checked_sub(old_start).ok_or_else(||invalid("unchanged payload reversed cursor"))?).ok_or_else(||invalid("unchanged payload cursor overflow"));
+        for(old_start,old_end,new_start)in[(self.start.procs,self.end.procs,cursor.procs),(self.start.lists,self.end.lists,cursor.lists)]{let end=shift(old_start,old_end,new_start)?;if old_start!=new_start&&((old_start<=0xffff&&old_end>0xffff)||(new_start<=0xffff&&end>0xffff)){return Err(invalid("unchanged payload reserved inventory policy changed"));}}
+        let mut range=self.clone();range.start=cursor;
+        range.end=PhysicalRangeCursor{classes:cursor.classes,mutations:shift(self.start.mutations,self.end.mutations,cursor.mutations)?,header_flags:cursor.header_flags|(self.end.header_flags&0x4000_0000),procs:shift(self.start.procs,self.end.procs,cursor.procs)?,variables:shift(self.start.variables,self.end.variables,cursor.variables)?,lists:shift(self.start.lists,self.end.lists,cursor.lists)?,strings:shift(self.start.strings,self.end.strings,cursor.strings)?,references:shift(self.start.references,self.end.references,cursor.references)?,instances:shift(self.start.instances,self.end.instances,cursor.instances)?};
+        range.strings=strings;Ok(range)
+    }
+}
 impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} 
  pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}pub fn release_publication(&mut self) {self.publication=None;}}
 /// Immediate immutable effect/list snapshot with typed rows still staged.
