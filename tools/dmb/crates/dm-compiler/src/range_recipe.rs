@@ -247,3 +247,13 @@ pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:u
         _=>Err(invalid("portable operand must be resolved by output core")),
     }
 }
+
+/// Aggregate inputs derive solely from current existing child query licenses.
+/// Relative invocation counts and exact debug roots preserve source partitioning.
+pub(super) fn aggregate_inputs(graph:&crate::ProjectProcedureGraph,context:&crate::project_graph::BindingContextProof,children:&[([u8;32],String)],provenance:&[(usize,String)])->Option<([u8;32],String)>{
+ if children.len()<2||children.len()>64||children.len()!=provenance.len(){return None;}
+ let source=crate::content_hash::compact(b"dm-aggregate-current-provenance-v1",provenance)?;
+ let key=graph.aggregate_projection_key(context,children,source)?;
+ let roots:Vec<_>=children.iter().map(|(_,root)|root.as_str()).collect();
+ Some((key,crate::content_hash::text(crate::content_hash::compact(b"dm-aggregate-semantic-children-v1",&roots)?)))
+}

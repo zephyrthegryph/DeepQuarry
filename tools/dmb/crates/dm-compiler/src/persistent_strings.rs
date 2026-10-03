@@ -34,6 +34,9 @@ impl LiteralLookup {
  pub fn contains_key<K:AsRef<[u8]>+?Sized>(&self,key:&K)->bool{self.get(key).is_some()}
  pub fn insert(&mut self,key:Vec<u8>,id:u32)->Option<u32>{let reservation=self.account.reserve(key.len()+32+std::mem::size_of::<LiteralKey>()+32);let key=Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation});let prior=insert(&mut self.root,key,id);if prior.is_none(){self.len+=1;}prior}
  pub fn len(&self)->usize{self.len}
+ pub fn shares_account(&self,other:&Self)->bool{Arc::ptr_eq(&self.account,&other.account)}
+ pub fn insertion_reservation_bound(&self,key_bytes:usize)->usize{(height(&self.root) as usize+8).saturating_mul(std::mem::size_of::<Node>()+32).saturating_add(key_bytes+32+std::mem::size_of::<LiteralKey>()+32)}
+ pub fn allocation_bytes(&self)->usize{let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.account.charge(&mut ledger);ledger.bytes()}
  pub fn iter(&self)->LiteralIter<'_>{let mut iter=LiteralIter{stack:Vec::with_capacity(32)};iter.descend(self.root.as_deref());iter}
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger,_seen:&mut HashSet<usize>){self.account.charge(ledger);}
 }

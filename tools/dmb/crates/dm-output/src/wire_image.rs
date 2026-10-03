@@ -759,7 +759,10 @@ impl PreparedPhysicalRange {
  }
 
 }
-impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}pub fn release_publication(&mut self) {self.publication=None;}}
+impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn composition_metadata_bytes(&self)->usize{
+  std::mem::size_of::<Self>()+self.children.capacity()*std::mem::size_of::<Arc<PreparedPhysicalRange>>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.owners.capacity()*std::mem::size_of::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)+after.resident_bytes()).sum::<usize>()+self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>()
+ }
+ pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}pub fn release_publication(&mut self) {self.publication=None;}}
 /// Immediate immutable effect/list snapshot with typed rows still staged.
 /// Finalize one bounded source-order owner window before publishing locators.
 pub struct RangeCaptureToken {range:PhysicalRange,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}

@@ -1940,6 +1940,7 @@ fn persist_procedure_range(
     fragments.retain_range_with_barrier(proof.clone(),&row,barrier.clone());
     let composition_semantic=capture.semantic_override.clone().or_else(||graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors));
     if let (Some(semantic),Some(key))=(composition_semantic,crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&keys[capture.start..capture.end]).map(crate::content_hash::text)) {
+        if let (Some(query),Some(context))=(capture.projection_key,capture.projection_context.as_ref()){composition.record_aggregate_child(graph,context,query,&semantic,capture.end-capture.start,&capture.debug,capture.cursor,row.physical.end());}
         composition.record(key,semantic,row.proof.clone(),&capture.debug,capture.incoming_strings,link_context,row.clone(),image);
         composition.record_string_transition(&row.proof,capture.incoming_strings,strings);
         composition.record_sidecars(&row.proof,emitted.range(capture.emitted_start,emitted.len()).cloned().collect::<Vec<_>>().into());
@@ -4764,6 +4765,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let mut subtree_strings=Vec::new();let mut subtree_sidecars=Vec::new();
                         let mut virtual_cursor=dmb.range_cursor();let mut virtual_strings=incoming_strings;
                         let mut next_ordinal=progress_ordinal;
+                        let mut preview=strings.capture_transition(incoming_strings);
+                        let preview_baseline=preview.as_ref().map_or(0,|state|state.lookup.allocation_bytes());
+                        let mut preview_payload=0usize;
                         for &(child_start,child_end) in range_boundaries.iter().skip(range_boundary_index).take(64){
                             if child_start!=next_ordinal||child_end-child_start<8{break;}
                             let Some(binding)=binding_context.as_ref()else{break;};
@@ -4776,24 +4780,45 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             let child_capture=ProcedureRangeCapture{start:child_start,end:child_end,cursor:virtual_cursor,incoming_strings:virtual_strings,debug,descriptors:Vec::new(),emitted_start:emitted.len(),argument_sources:pending_argument_sources.len(),portable:Default::default(),semantic_override:Some(semantic.clone()),projection_key:Some(query),projection_context:binding_context.clone()};
                             let Some(proof)=procedure_range_proof(&mut session.graph,&procedure_keys,&child_capture,context)else{break;};
                             let Some(row)=session.output_composition.row(&proof)else{break;};
-                            let Some(transition)=session.output_composition.string_transition(&proof)else{break;};
+                            let Some(state)=preview.as_ref()else{break;};
+                            let cached_transition=session.output_composition.string_transition(&proof).filter(|transition|transition.incoming==virtual_strings&&transition.lookup.shares_account(&state.lookup));
+                            let transition=if let Some(cached)=cached_transition{cached}else{
+                                let charge=row.physical.strings().iter().fold(0usize,|sum,value|sum.saturating_add(value.data.len()+128));
+                                preview_payload=preview_payload.saturating_add(charge);if preview_payload>8*1024*1024{break;}
+                                let Ok(transition)=state.preview_range_strings(&row.physical,preview_baseline,7*1024*1024)else{break;};transition
+                            };
+                            if transition.lookup.allocation_bytes().saturating_sub(preview_baseline)>7*1024*1024{break;}
                             let Some(prepared)=session.output_composition.prepared(&proof)else{break;};
                             let Some(sidecars)=session.output_composition.sidecars(&proof)else{break;};
                             if row.version!=2||row.proof!=proof||row.physical.start()!=virtual_cursor||transition.incoming!=virtual_strings
                                 ||row.emitted.len()!=child_end-child_start||!row.emitted.windows(2).all(|pair|pair[0]<pair[1])
                                 ||row.emitted.iter().any(|&id|id<virtual_cursor.procs||id>=row.physical.end().procs)
                                 ||sidecars.len()!=row.emitted.len()||!sidecars.iter().zip(&procedure_keys[child_start..child_end]).all(|(sidecar,key)|sidecar.path==key.path){break;}
-                            virtual_cursor=row.physical.end();virtual_strings=transition.outgoing;next_ordinal=child_end;
+                            virtual_cursor=row.physical.end();virtual_strings=transition.outgoing;next_ordinal=child_end;preview=Some(transition.clone());
                             subtree_rows.push((child_capture,semantic,row));subtree_parts.push(prepared);subtree_strings.push(transition);subtree_sidecars.push(sidecars);
                         }
-                        if subtree_rows.len()>=2{
+                        let aggregate_license=if let Some(binding)=binding_context.as_ref(){
+                            let children:Vec<_>=subtree_rows.iter().filter_map(|(capture,semantic,_)|capture.projection_key.map(|key|(key,semantic.clone()))).collect();
+                            let provenance:Vec<_>=subtree_rows.iter().map(|(capture,_,_)|(capture.end-capture.start,capture.debug.clone())).collect();
+                            range_recipe::aggregate_inputs(&session.graph,binding,&children,&provenance).is_some_and(|(key,root)|{
+                                let hit=session.graph.projected_range_identity(&key).as_ref()==Some(&root);
+                                let retained=hit||session.graph.retain_aggregate_projection(key,&children,&root,binding);
+                                if !retained{session.graph.defer_aggregate_projection(key,&children,&root,binding);}
+                                let licensed=retained&&session.graph.projected_range_identity(&key).as_ref()==Some(&root);
+                                if licensed&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE aggregate subtree license: children={} memo_hit={hit}",children.len());}licensed
+                            })
+                        }else{false};
+                        if subtree_rows.len()>=2&&aggregate_license{
                             let transitions:Vec<_>=subtree_strings.iter().collect();
                             if let Some(transition)=StringTransition::compose(&transitions){
                                 if strings.transition_current(&transition){
                                     // Unsupported owner chains are normal fallback. Actual
                                     // backing authentication errors during append propagate.
                                     if let Ok(subtree)=dm_output::wire_image::PreparedPhysicalSubtree::compose(&subtree_parts){
-                                        if dmb.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{
+                                        // Reserve 1 MiB for bounded selector/effect descriptors,
+                                        // leaving 7 MiB of genuine new lookup allocations.
+                                        let metadata=subtree.composition_metadata_bytes().saturating_add(subtree_rows.len()*4096);
+                                        if metadata<=1024*1024&&dmb.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{
                                             if !strings.install_transition(&transition){return Err("subtree string transition changed after preflight".into());}
                                             let child_count=subtree_rows.len();
                                             for ((child,semantic,row),sidecars) in subtree_rows.into_iter().zip(subtree_sidecars){
@@ -5524,6 +5549,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 trace("canonical procedure audit complete; no dynamic initializers or output");
                 return Ok(());
             }
+            session.output_composition.finish_aggregate_children(&mut session.graph);
             if let Err(error)=session.output_composition.publish(&mut session.procedure_fragments){
                 if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication fallback: {error}");}
             }
@@ -5605,7 +5631,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     {
         dmb.world_mut().set_client_import_handler(true);
     }
-    reorder_member_override_lists(&mut dmb)?;
+    reorder_member_override_lists(&mut dmb,&emitted)?;
     trace("member override order finalized; argument helper linking start");
     for (reference_index, envelope, static_ids) in pending_argument_sources {
         let simple = &envelope.metadata;
@@ -5747,7 +5773,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     Ok((dmb, emitted.materialize(), rsc_bytes))
 }
 
-fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),String> {
+fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_rows::OrderedRows<PhysicalEmittedProc>) -> Result<(),String> {
     let started=std::time::Instant::now();
     let mut path_hits=0usize;let mut unique_paths=0usize;let mut rewritten=0usize;let mut row_batches=0usize;
     // The pass only changes member lists. Procedure rows and string bindings
@@ -5757,6 +5783,20 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
     let mut recency=std::collections::VecDeque::<usize>::new();
     let mut window_bytes=0usize;let mut window_hits=0usize;
     const WINDOW_BYTES:usize=4*1024*1024;
+    enum MemberPath<'a>{Borrowed(&'a str),Decoded(Arc<str>)}
+    impl MemberPath<'_>{fn as_ref(&self)->&str{match self{Self::Borrowed(path)=>path,Self::Decoded(path)=>path.as_ref()}}}
+    // Physical emitted rows already own the exact paths selected by authored
+    // emission/replay. Borrow them instead of decoding procedure tables again.
+    // The optional dense index is bounded metadata, never copied string bytes.
+    let mut sidecar=if dmb.proc_count().checked_mul(std::mem::size_of::<Option<&str>>()+1).is_some_and(|bytes|bytes<=8*1024*1024){vec![None;dmb.proc_count()]}else{Vec::new()};
+    let mut ambiguous=vec![false;sidecar.len()];
+    for row in emitted.iter(){
+        if let Some(slot)=sidecar.get_mut(row.proc_index){
+            if slot.is_some_and(|old|old!=row.path.as_str()){*slot=None;ambiguous[row.proc_index]=true;}
+            else if !ambiguous[row.proc_index]{*slot=Some(row.path.as_str());}
+        }
+    }
+    let mut sidecar_hits=0usize;
     for class_id in 0..dmb.class_count() {
         let class=dmb.class(class_id).map_err(|error|error.to_string())?;
         let Some(owner)=dmb.string(class.path_string_id()).map(|path|String::from_utf8_lossy(path).into_owned()) else {continue;};
@@ -5766,12 +5806,13 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
         for slot in [0,1] {
             let list_id=class.lists_and_procs[slot];if list_id==0xffff {continue;}
             let members=dmb.list_words(list_id).map_err(|error|error.to_string())?.to_vec();
-            let mut paths=Vec::<Arc<str>>::with_capacity(members.len());
+            let mut paths=Vec::<MemberPath>::with_capacity(members.len());
             for id in &members {
                 let index=*id as usize;if index>=dmb.proc_count(){return Err("member procedure ID out of bounds".into());}
+                if let Some(path)=sidecar.get(index).copied().flatten(){paths.push(MemberPath::Borrowed(path));sidecar_hits+=1;continue;}
                 let page=index/1024;
                 if let Some((values,_))=windows.get(&page){
-                    paths.push(Arc::clone(&values[index%1024]));window_hits+=1;path_hits+=1;
+                    paths.push(MemberPath::Decoded(Arc::clone(&values[index%1024])));window_hits+=1;path_hits+=1;
                     if let Some(position)=recency.iter().position(|old|*old==page){recency.remove(position);}recency.push_back(page);
                     continue;
                 }
@@ -5790,10 +5831,10 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
                     // Consume the requested row through the ordinary authority.
                     drop(values);
                     let row=dmb.proc(index).map_err(|error|error.to_string())?;
-                    paths.push(Arc::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default()));
+                    paths.push(MemberPath::Decoded(Arc::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default())));
                     continue;
                 }
-                paths.push(Arc::clone(&values[index%1024]));
+                paths.push(MemberPath::Decoded(Arc::clone(&values[index%1024])));
                 if charge<=WINDOW_BYTES {
                     while windows.len()>=8||window_bytes.saturating_add(charge)>WINDOW_BYTES {
                         let Some(old)=recency.pop_front()else{break;};
@@ -5808,13 +5849,13 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
             for (&id,path) in members.iter().zip(&paths) {grouped.entry(path.as_ref()).or_default().push(id);}
             let ordered:Vec<_>=paths.iter().map(|path|grouped.get_mut(path.as_ref()).unwrap().pop().unwrap()).collect();
             drop(grouped);
-            let implicit:HashSet<&str>=paths.iter().filter_map(|path|path.strip_prefix(&implicit_prefix).filter(|name|!name.contains('/'))).collect();
+            let implicit:HashSet<&str>=paths.iter().filter_map(|path|path.as_ref().strip_prefix(&implicit_prefix).filter(|name|!name.contains('/'))).collect();
             let final_members=if implicit.is_empty() {ordered} else {
                 let mut active=Vec::new();let mut other=Vec::new();let mut shadowed=Vec::new();
                 for (id,path) in ordered.into_iter().zip(&paths) {
-                    if path.strip_prefix(&implicit_prefix).is_some_and(|name|implicit.contains(name)) {active.push(id);}
-                    else if path.strip_prefix(&proc_prefix).is_some_and(|name|implicit.contains(name))
-                        ||path.strip_prefix(&verb_prefix).is_some_and(|name|implicit.contains(name)) {shadowed.push(id);}
+                    if path.as_ref().strip_prefix(&implicit_prefix).is_some_and(|name|implicit.contains(name)) {active.push(id);}
+                    else if path.as_ref().strip_prefix(&proc_prefix).is_some_and(|name|implicit.contains(name))
+                        ||path.as_ref().strip_prefix(&verb_prefix).is_some_and(|name|implicit.contains(name)) {shadowed.push(id);}
                     else {other.push(id);}
                 }
                 active.extend(other);active.extend(shadowed);active
@@ -5822,7 +5863,7 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),Stri
             if final_members!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())?=final_members.into();rewritten+=1;}
         }
     }
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",started.elapsed().as_secs_f64());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} sidecar_hits={sidecar_hits} sidecar_index_bytes={} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",sidecar.capacity()*std::mem::size_of::<Option<&str>>()+ambiguous.capacity(),started.elapsed().as_secs_f64());}
     Ok(())
 }
 
@@ -7834,6 +7875,28 @@ mod byte_string_index {
     }
 }
 
+fn range_string_append_identity(previous:[u8;32],bytes:&[u8],id:u32)->[u8;32]{
+    use sha2::{Digest,Sha256};let mut hash=Sha256::new();hash.update(b"canonical-string-append-v1");hash.update(previous);hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);hash.update(id.to_le_bytes());hash.finalize().into()
+}
+fn validate_range_string_lookup(lookup:&persistent_strings::LiteralLookup,range:&dm_output::wire_image::PhysicalRange)->Result<(),String>{
+    let mut additions=HashMap::<&[u8],u32>::new();
+    for(offset,value)in range.strings().iter().enumerate(){
+        let id=u32::try_from(range.start().strings.checked_add(offset).ok_or("range string ID overflow")?).map_err(|_|"range string ID overflow")?;
+        if crate::native_reserved_string_id(id){if !value.data.is_empty(){return Err("range reserved string is nonempty".into());}continue;}
+        if lookup.contains_key(&value.data)||additions.insert(&value.data,id).is_some(){return Err("range appended string already interned".into());}
+    }Ok(())
+}
+impl StringTransition{
+    fn preview_range_strings(&self,range:&dm_output::wire_image::PhysicalRange,baseline:usize,budget:usize)->Result<Self,String>{
+        if self.lookup.allocation_bytes().saturating_sub(baseline).saturating_add(range.strings().len().saturating_mul(128))>budget{return Err("subtree literal validation metadata bound".into());}
+        validate_range_string_lookup(&self.lookup,range)?;let mut next=self.clone();next.incoming=self.outgoing;
+        for(offset,value)in range.strings().iter().enumerate(){let id=u32::try_from(range.start().strings.checked_add(offset).ok_or("range string ID overflow")?).map_err(|_|"range string ID overflow")?;
+            if crate::native_reserved_string_id(id){continue;}
+            if next.lookup.allocation_bytes().saturating_sub(baseline).saturating_add(next.lookup.insertion_reservation_bound(value.data.len()))>budget{return Err("subtree literal preview allocation bound".into());}
+            next.outgoing=range_string_append_identity(next.outgoing,&value.data,id);next.lookup.insert(value.data.clone(),id);
+        }Ok(next)
+    }
+}
 impl StringIndex {
     pub(super) fn capture_transition(&self,incoming:[u8;32])->Option<StringTransition>{if self.6.is_some(){return None;}Some(StringTransition{incoming,outgoing:self.7?,lookup:self.0.clone()})}
     pub(super) fn transition_current(&self,transition:&StringTransition)->bool{self.6.is_none()&&self.7==Some(transition.incoming)}
@@ -7852,18 +7915,8 @@ impl StringIndex {
         hash.update(self.5.unwrap_or(u32::MAX).to_le_bytes());let root=hash.finalize().into();self.7=Some(root);root
     }
     pub(super) fn range_identity(&self)->Option<[u8;32]> {self.7}
-    fn record_range_intern(&mut self,bytes:&[u8],id:u32) {
-        use sha2::{Digest,Sha256};
-        if let Some(previous)=self.7 {let mut hash=Sha256::new();hash.update(b"canonical-string-append-v1");hash.update(previous);hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);hash.update(id.to_le_bytes());self.7=Some(hash.finalize().into());}
-    }
-    pub(super) fn validate_range_strings(&self,range:&dm_output::wire_image::PhysicalRange)->Result<(),String> {
-        let mut additions=HashMap::<&[u8],u32>::new();
-        for (offset,value) in range.strings().iter().enumerate() {
-            let id=u32::try_from(range.start().strings.checked_add(offset).ok_or("range string ID overflow")?).map_err(|_|"range string ID overflow")?;
-            if crate::native_reserved_string_id(id) {if !value.data.is_empty() {return Err("range reserved string is nonempty".into());}continue;}
-            if self.0.contains_key(&value.data)||additions.insert(&value.data,id).is_some() {return Err("range appended string already interned".into());}
-        }Ok(())
-    }
+    fn record_range_intern(&mut self,bytes:&[u8],id:u32){if let Some(previous)=self.7{self.7=Some(range_string_append_identity(previous,bytes,id));}}
+    pub(super) fn validate_range_strings(&self,range:&dm_output::wire_image::PhysicalRange)->Result<(),String>{validate_range_string_lookup(&self.0,range)}
     pub(super) fn replay_range_strings(&mut self,range:&dm_output::wire_image::PhysicalRange)->Result<(),String> {
         self.validate_range_strings(range)?;
         for (offset,value) in range.strings().iter().enumerate() {let id=u32::try_from(range.start().strings+offset).map_err(|_|"range string ID overflow")?;

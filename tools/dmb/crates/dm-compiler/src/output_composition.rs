@@ -30,6 +30,7 @@ pub(super) struct OutputComposition {
  prepared:HashMap<String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>)>,retained:usize,
  string_transitions:HashMap<String,super::StringTransition>,
  sidecars:HashMap<String,Arc<[super::PhysicalEmittedProc]>>,
+ aggregate_children:Vec<([u8;32],String)>,aggregate_provenance:Vec<(usize,String)>,aggregate_context:Option<crate::project_graph::BindingContextProof>,aggregate_end:Option<PhysicalRangeCursor>,
  selection:std::sync::Mutex<SelectionStats>,replay_start:dm_output::wire_image::PreparedReplayStats,
  pub reused:usize,pub admitted:usize,pub rejected:usize,
 }
@@ -53,7 +54,21 @@ impl OutputComposition {
  /// Only this exact arena is owned/accounted by the parent session. A weak
  /// reference cannot itself prolong parent ownership or exempt foreign stores.
  pub fn set_parent_code_store(&mut self,store:Option<Arc<dm_output::wire_image::CodeObjectStore>>) {self.parent_code_store=store.as_ref().map(Arc::downgrade);self.enforce_retention();}
- pub fn begin(&mut self){self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ /// Cold capture records bounded unlicensed aggregation intent in the same
+ /// graph query system; sealing leaf page proofs decides whether it becomes live.
+ pub fn record_aggregate_child(&mut self,graph:&mut crate::ProjectProcedureGraph,context:&crate::project_graph::BindingContextProof,key:[u8;32],semantic:&str,count:usize,debug:&str,start:PhysicalRangeCursor,end:PhysicalRangeCursor){
+  if self.aggregate_context.as_ref().is_some_and(|old|old!=context)||self.aggregate_end.is_some_and(|old|old!=start){self.finish_aggregate_children(graph);}
+  if self.aggregate_context.is_none(){self.aggregate_context=Some(context.clone());}
+  self.aggregate_children.push((key,semantic.into()));self.aggregate_provenance.push((count,debug.into()));self.aggregate_end=Some(end);
+  if self.aggregate_children.len()==64{self.finish_aggregate_children(graph);}
+ }
+ pub fn finish_aggregate_children(&mut self,graph:&mut crate::ProjectProcedureGraph){
+  if let Some(context)=&self.aggregate_context{if let Some((key,root))=super::range_recipe::aggregate_inputs(graph,context,&self.aggregate_children,&self.aggregate_provenance){
+   if !graph.retain_aggregate_projection(key,&self.aggregate_children,&root,context){graph.defer_aggregate_projection(key,&self.aggregate_children,&root,context);}
+  }}
+  self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;
+ }
+ pub fn begin(&mut self){self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -100,6 +115,7 @@ impl OutputComposition {
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
   self.charge_preparations(ledger);
+  ledger.add_owned(self.aggregate_children.capacity()*std::mem::size_of::<([u8;32],String)>()+self.aggregate_children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+self.aggregate_provenance.capacity()*std::mem::size_of::<(usize,String)>()+self.aggregate_provenance.iter().map(|(_,debug)|debug.capacity()).sum::<usize>()+self.aggregate_context.as_ref().map_or(0,|context|context.identity.capacity()+std::mem::size_of::<crate::project_graph::BindingContextProof>()));
   ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
   ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.iter().chain(&self.current).map(|object|object.key.capacity()+object.witness.semantic_identity.capacity()+object.witness.recipe_identity.capacity()+object.witness.read_identities.iter().map(String::capacity).sum::<usize>()+object.pages.physical_manifest.capacity()+256).sum::<usize>());
  }
