@@ -4,7 +4,7 @@ use dm_store::{PackedRecords,QueryResults,QueryResultRecord,QueryResultDescripto
 #[derive(Clone,Default,Serialize,Deserialize)]
 pub(super) struct Summary {
  pub globals:CompactMap<String,String>,pub static_types:CompactMap<String,String>,pub fields:CompactSet<String>,
- pub parent:Option<String>,pub global_facts:[u8;32],pub ancestor_facts:[u8;32],
+ pub parent:Option<String>,#[serde(default)] pub fields_facts:[u8;32],#[serde(default)] pub globals_facts:[u8;32],pub global_facts:[u8;32],pub ancestor_facts:[u8;32],
  pub has_fields:bool,pub unresolved_fields:bool,
 }
 struct SummaryBacking {row:Summary,_reservation:Option<dm_output::retained_memory::AllocationReservation>}
@@ -38,20 +38,22 @@ impl SummaryMemo {
 impl Summary {
  pub fn from_root(owner:&str,root:&Root)->Self {
   fn text(hash:&mut Sha256,text:&str){hash.update((text.len()as u64).to_le_bytes());hash.update(text.as_bytes());}
+  let mut fields=Sha256::new();fields.update(b"owner-binding-field-name-facts-v1");text(&mut fields,owner);
   let mut local=Sha256::new();local.update(b"owner-global-local-facts-v2");text(&mut local,owner);
-  local.update((root.fields.len()as u64).to_le_bytes());for field in &root.fields{text(&mut local,field);}
+  fields.update((root.fields.len()as u64).to_le_bytes());local.update((root.fields.len()as u64).to_le_bytes());for field in &root.fields{text(&mut local,field);text(&mut fields,field);}
   let mut ancestor=Sha256::new();ancestor.update(b"owner-global-lookup-facts-v2");text(&mut ancestor,owner);
   for hash in [&mut local,&mut ancestor] {
    hash.update((root.globals.len()as u64).to_le_bytes());
    for(name,symbol)in &root.globals{text(hash,name);text(hash,symbol);}
   }
+  let globals_facts:[u8;32]=ancestor.clone().finalize().into();
   match &root.parent{Some(parent)=>{ancestor.update([1]);text(&mut ancestor,parent);},None=>ancestor.update([0])}
-  Self{globals:root.globals.clone(),static_types:root.static_types.clone(),fields:root.fields.clone(),parent:root.parent.clone(),
+  Self{fields_facts:fields.finalize().into(),globals_facts,globals:root.globals.clone(),static_types:root.static_types.clone(),fields:root.fields.clone(),parent:root.parent.clone(),
    global_facts:local.finalize().into(),ancestor_facts:ancestor.finalize().into(),
    has_fields:!root.fields.is_empty(),unresolved_fields:root.fields.iter().any(|field|!root.globals.contains_key(field))}
  }
 }
-pub(super) fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-binding-summary-selectors-v4-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
+pub(super) fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-binding-summary-selectors-v5-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
 pub(super) fn publish(records:&PackedRecords,results:&QueryResults,rows:&[(String,Summary)])->Result<(),String>{
  let mut pending=Vec::new();let mut pending_bytes=0usize;
  fn flush(records:&PackedRecords,results:&QueryResults,pending:&mut Vec<QueryResultRecord>)->Result<(),String>{
@@ -97,7 +99,7 @@ fn read_summaries(records:&PackedRecords,results:&QueryResults,keys:&[String])->
 impl OwnerBindingQueries{
  pub(super) fn finish_lazy(&mut self,dmb:&impl AssemblyImage,inputs:Vec<(Option<usize>,&str,String)>,mut types:HashMap<String,HashMap<String,String>>,authored:&HashMap<&str,Vec<&PendingProc<'_>>>,shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,started:std::time::Instant,input_seconds:f64,headers_input:Option<&super::super::invocation_queries::AuthoredHeaders>)->Result<HashMap<String,u32>,String>{
   let store=self.store.clone().ok_or("owner binding store unavailable")?;let packed=records(store.clone())?;
-  let results=QueryResults::new(store.clone(),format!("owner-binding-summary-results-v2-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())?;
+  let results=QueryResults::new(store.clone(),format!("owner-binding-summary-results-v3-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())?;
   // The producer retains compact static/ancestry receipts, not the full owner
   // model. Actual member consumers demand the original authenticated roots.
   self.roots.clear();self.snapshot=SharedLowerBindings::default();self.snapshot_ready=false;self.recency.clear();self.bytes=0;

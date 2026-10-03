@@ -1,15 +1,23 @@
-//! Current owner inputs and actual named ancestry reads. Persisted results remain
-//! owned by the same Root locators; Salsa supplies changed-result propagation.
+//! Demand-addressed owner/name inputs. Mutable maps only locate stable handles;
+//! all semantic authority is in current authenticated Summary projections and
+//! tracked presence/value/next reads. No catalog-wide dependency is observed.
 use super::*;
 use salsa::Setter as _;
 #[salsa::input]
 struct Owner {
  #[returns(ref)] name:String,
  present:bool,
- #[returns(ref)] globals:CompactMap<String,String>,
- #[returns(ref)] fields:CompactSet<String>,
- parent:Option<Owner>,
- alias:Option<Owner>,
+ #[returns(ref)] globals:Vec<Name>,
+ #[returns(ref)] fields:Vec<Name>,
+}
+#[salsa::input]
+struct Name {
+ owner:Owner,
+ #[returns(ref)] name:String,
+ available:bool,
+ has_value:bool,
+ #[returns(ref)] value:Option<String>,
+ next:Option<Name>,
 }
 #[salsa::db]
 trait BindingDb:salsa::Database {fn result_account(&self)->&Arc<dm_output::retained_memory::AllocationAccount>;}
@@ -18,76 +26,145 @@ trait BindingDb:salsa::Database {fn result_account(&self)->&Arc<dm_output::retai
 struct Database {storage:salsa::Storage<Self>,results:Arc<dm_output::retained_memory::AllocationAccount>}
 #[salsa::db] impl salsa::Database for Database {}
 #[salsa::db] impl BindingDb for Database {fn result_account(&self)->&Arc<dm_output::retained_memory::AllocationAccount>{&self.results}}
-// The name is part of the query key, including absent names. Adding a name to
-// the current map invalidates the named query; unchanged answers stop propagation.
-#[salsa::tracked]
-fn named_global(db:&dyn BindingDb,owner:Owner,name:String)->(bool,Vec<String>) {
- lookup(db,owner,&name)
+#[salsa::tracked(returns(clone))]
+fn named_value(db:&dyn BindingDb,name:Name)->Result<Option<String>,String>{
+ if !*name.available(db){return Err("unavailable current owner/name input".into());}
+ if !*name.owner(db).present(db){return Ok(None);}
+ Ok(name.value(db).clone())
 }
-fn lookup(db:&dyn BindingDb,owner:Owner,name:&str)->(bool,Vec<String>) {
- let mut current=Some(owner);let mut reads=Vec::new();
- for _ in 0..64 {let Some(node)=current else{break};
-  // Record absent owner slots too: later introduction changes this exact input.
-  if !node.present(db){break;}
-  reads.push(node.name(db).clone());
-  if node.globals(db).contains_key(name){return (true,reads);}
-  current=*node.parent(db);
- }
- (false,reads)
-}
+#[salsa::tracked(returns(copy))]
+fn named_presence(db:&dyn BindingDb,name:Name)->bool{*name.has_value(db)}
 struct LeasedContribution {row:oracle::Contribution,_lease:dm_output::retained_memory::AllocationReservation}
 impl PartialEq for LeasedContribution {fn eq(&self,other:&Self)->bool{self.row==other.row}}
 impl Eq for LeasedContribution {}
-#[salsa::tracked]
-fn contribution(db:&dyn BindingDb,owner:Owner,named:bool)->Arc<LeasedContribution> {
+#[salsa::tracked(returns(clone),lru=16)]
+fn contribution(db:&dyn BindingDb,owner:Owner)->Result<Arc<LeasedContribution>,String> {
  let mut reads=BTreeSet::from([owner.name(db).clone()]);
- let mut row=oracle::Contribution {globals:owner.globals(db).iter().map(|(a,b)|(a.clone(),b.clone())).collect(),blocked:Vec::new(),reads:Vec::new()};
- let start=owner.alias(db).unwrap_or(owner);
- for name in owner.fields(db) {
-  let(found,visited)=if named {named_global(db,start,name.clone()).clone()}else{lookup(db,start,name)};
-  reads.extend(visited);if !found{row.blocked.push(name.clone());}
+ let mut row=oracle::Contribution::default();
+ for name in owner.globals(db){
+  let value=named_value(db,*name)?.ok_or("current global name has no value")?;
+  row.globals.push((name.name(db).clone(),value));
+ }
+ for start in owner.fields(db) {
+  let mut current=Some(*start);let mut found=false;
+  for _ in 0..64 {
+   let Some(name)=current else{break};
+   if !*name.available(db){return Err("unavailable current named ancestor input".into());}
+   let ancestor=*name.owner(db);
+   // Explicit absent owner inputs invalidate readers when that owner appears.
+   if !*ancestor.present(db){break;}
+   reads.insert(ancestor.name(db).clone());
+   if named_presence(db,name){found=true;break;}
+   current=*name.next(db);
+  }
+  if !found{row.blocked.push(start.name(db).clone());}
  }
  row.reads=reads.into_iter().collect();
  let bytes=256+row.globals.iter().map(|(a,b)|a.capacity()+b.capacity()+64).sum::<usize>()+row.blocked.iter().chain(row.reads.iter()).map(|s|s.capacity()+32).sum::<usize>();
- let lease=db.result_account().reserve(bytes);Arc::new(LeasedContribution{row,_lease:lease})
+ // Reservation has no effect on the semantic result. Optional admission/GC is
+ // outside this pure query; source bounds limit a single transient result.
+ let lease=db.result_account().reserve(bytes);Ok(Arc::new(LeasedContribution{row,_lease:lease}))
 }
-#[salsa::tracked]
-fn identity(db:&dyn BindingDb,owner:Owner,named:bool)->Option<[u8;32]> {
- // Read paths are part of the durable ownership receipt. No broad ancestor hash.
- crate::content_hash::compact(b"owner-global-tracked-result-v1",&contribution(db,owner,named).row)
+#[salsa::tracked(returns(clone))]
+fn identity(db:&dyn BindingDb,owner:Owner)->Result<[u8;32],String>{
+ crate::content_hash::compact(b"owner-global-tracked-result-v1",&contribution(db,owner)?.row).ok_or_else(||"owner contribution identity encoding failed".into())
 }
+#[derive(Clone,PartialEq,Eq)]
+struct SourceStamp {globals:[u8;32],fields:[u8;32],ancestor:[u8;32],alias:Option<String>}
+struct NameEntry {slot:Name,stamp:Option<[u8;32]>}
+struct OwnerEntry {slot:Owner,source:Option<SourceStamp>,names:BTreeMap<String,NameEntry>}
 #[derive(Default)]
-pub(super) struct Queries {db:Database,owners:BTreeMap<String,Owner>,bytes:usize,named:bool}
+pub(super) struct Queries {db:Database,owners:BTreeMap<String,OwnerEntry>,bytes:usize,nodes:usize}
 impl Queries {
+ const INPUT_LIMIT:usize=256*1024*1024;
  pub fn bytes(&self)->usize{self.bytes+self.db.results.live_bytes()}
- pub fn update(&mut self,headers:&BTreeMap<String,summary::SummaryHandle>,shared:&SharedLowerBindings)->Result<(),String>{
-  let mut names:BTreeSet<String>=headers.keys().cloned().collect();
-  for row in headers.values(){if let Some(parent)=&row.parent{names.insert(parent.clone());}}
-  for(owner,target)in &shared.modified_instances{if headers.contains_key(owner){names.insert(target.clone());}}
-  let payload=headers.iter().map(|(name,row)|name.len()+256+row.globals.iter().map(|(a,b)|a.len()+b.len()+96).sum::<usize>()+row.fields.iter().map(|a|a.len()+64).sum::<usize>()).sum::<usize>();
-  if names.len()>100256||payload>64*1024*1024{return Err("owner tracked input arena bound".into());}
-  // Salsa arenas retain old versions. Bound cumulative replacements as well as
-  // current payload, resetting only the optional query arena, never disk truth.
-  if self.owners.len().saturating_add(names.iter().filter(|n|!self.owners.contains_key(*n)).count())>100256||self.bytes.saturating_add(payload)>96*1024*1024{*self=Self::default();}
-  self.named=headers.values().map(|row|row.fields.len()).sum::<usize>()<=1024;
-  for name in &names{if !self.owners.contains_key(name){let slot=Owner::new(&self.db,name.clone(),false,CompactMap::default(),CompactSet::default(),None,None);self.owners.insert(name.clone(),slot);self.bytes+=name.len()+256;}}
-  for(name,slot)in &self.owners {
-   let header=headers.get(name);
-   let present=header.is_some();if *slot.present(&self.db)!=present{slot.set_present(&mut self.db).to(present);}
-   let globals=header.map(|r|r.globals.clone()).unwrap_or_default();
-   if slot.globals(&self.db)!=&globals{self.bytes+=globals.iter().map(|(a,b)|a.len()+b.len()+96).sum::<usize>();slot.set_globals(&mut self.db).to(globals);}
-   let fields=header.map(|r|r.fields.clone()).unwrap_or_default();
-   if slot.fields(&self.db)!=&fields{self.bytes+=fields.iter().map(|a|a.len()+64).sum::<usize>();slot.set_fields(&mut self.db).to(fields);}
-   let parent=header.and_then(|r|r.parent.as_ref()).and_then(|p|self.owners.get(p)).copied();
-   if *slot.parent(&self.db)!=parent{slot.set_parent(&mut self.db).to(parent);self.bytes+=64;}
-   let alias=shared.modified_instances.get(name).and_then(|p|self.owners.get(p)).copied();
-   if *slot.alias(&self.db)!=alias{slot.set_alias(&mut self.db).to(alias);self.bytes+=64;}
-  }
-  // Conservative full live result charge; CompactMap/Set backing is accounted
-  // here independently of Summary leases and cannot outlive this arena uncharged.
-  let named_bytes=if self.named {1024usize.saturating_mul(64).saturating_mul(names.iter().map(String::len).max().unwrap_or(0)+64)}else{0};
-  self.bytes=self.bytes.max(payload.saturating_mul(2).saturating_add(named_bytes));Ok(())
+ fn owner(&mut self,path:&str,headers:&BTreeMap<String,summary::SummaryHandle>)->Result<Owner,String>{
+  if let Some(entry)=self.owners.get(path){return Ok(entry.slot);}
+  let charge=path.len()+512;
+  if self.owners.len()>=100256||self.bytes.saturating_add(charge)>Self::INPUT_LIMIT{return Err("named owner input arena bound".into());}
+  let slot=Owner::new(&self.db,path.to_owned(),headers.contains_key(path),Vec::new(),Vec::new());
+  self.owners.insert(path.to_owned(),OwnerEntry{slot,source:None,names:BTreeMap::new()});self.bytes+=charge;Ok(slot)
  }
- pub fn identity(&self,owner:&str)->Result<[u8;32],String>{if self.db.results.live_bytes()>32*1024*1024{return Err("owner contribution arena admission bound".into());}let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;identity(&self.db,slot,self.named).ok_or_else(||"owner contribution identity encoding failed".into())}
- pub fn row(&self,owner:&str)->Result<oracle::Contribution,String>{if self.db.results.live_bytes()>32*1024*1024{return Err("owner contribution arena admission bound".into());}let slot=self.owners.get(owner).copied().ok_or("missing current tracked owner")?;Ok(contribution(&self.db,slot,self.named).row.clone())}
+ fn name(&mut self,path:&str,name:&str,headers:&BTreeMap<String,summary::SummaryHandle>)->Result<Name,String>{
+  let owner=self.owner(path,headers)?;
+  if let Some(entry)=self.owners.get(path).and_then(|e|e.names.get(name)){return Ok(entry.slot);}
+  // Includes both address-tree metadata and Salsa input/query cells, not just
+  // string bytes. No uncharged parallel semantic map is retained.
+  let value=headers.get(path).and_then(|r|r.globals.get(name)).cloned();
+  let charge=name.len().saturating_mul(2)+value.as_ref().map_or(0,String::capacity)+768;
+  if self.bytes.saturating_add(charge)>Self::INPUT_LIMIT{return Err("demanded named input arena bound".into());}
+  let slot=Name::new(&self.db,owner,name.to_owned(),false,value.is_some(),value,None);
+  self.owners.get_mut(path).ok_or("missing named owner address")?.names.insert(name.to_owned(),NameEntry{slot,stamp:None});
+  self.bytes+=charge;self.nodes+=1;Ok(slot)
+ }
+ fn ensure_chain(&mut self,path:&str,name:&str,headers:&BTreeMap<String,summary::SummaryHandle>)->Result<Name,String>{
+  let first=self.name(path,name,headers)?;let mut path=path.to_owned();let mut seen=BTreeSet::new();
+  for _ in 0..64 {
+   if !seen.insert(path.clone()){break;}
+   let node=self.name(&path,name,headers)?;
+   let header=headers.get(&path);
+   let stamp=header.map(|r|r.ancestor_facts).unwrap_or([0;32]);
+   if self.owners.get(&path).and_then(|r|r.names.get(name)).is_some_and(|r|r.stamp==Some(stamp)){break;}
+   let value=header.and_then(|r|r.globals.get(name)).cloned();
+   let parent=if value.is_some(){None}else{header.and_then(|r|r.parent.clone())};
+   let next=parent.as_deref().map(|p|self.name(p,name,headers)).transpose()?;
+   if *node.has_value(&self.db)!=value.is_some(){node.set_has_value(&mut self.db).to(value.is_some());}
+   if node.value(&self.db)!=&value{self.bytes+=value.as_ref().map_or(0,String::len)+64;node.set_value(&mut self.db).to(value);}
+   if *node.next(&self.db)!=next{self.bytes+=32;node.set_next(&mut self.db).to(next);}
+   if !*node.available(&self.db){node.set_available(&mut self.db).to(true);}
+   self.owners.get_mut(&path).and_then(|r|r.names.get_mut(name)).ok_or("missing named input stamp")?.stamp=Some(stamp);
+   let Some(parent)=parent else{break};path=parent;
+  }
+  Ok(first)
+ }
+ pub fn update(&mut self,headers:&BTreeMap<String,summary::SummaryHandle>,shared:&SharedLowerBindings)->Result<(),String>{
+  let started=std::time::Instant::now();
+  // Tombstones and old Salsa versions cannot be freed individually. Reset only
+  // this optional memo/address arena before admitting the next bounded frontier.
+  if self.bytes>Self::INPUT_LIMIT*3/4{*self=Self::default();}
+  let mut changed=Vec::new();let mut refreshed=0usize;let mut unchanged=0usize;
+  for(path,header)in headers {
+   let slot=self.owner(path,headers)?;
+   let stamp=SourceStamp{globals:header.globals_facts,fields:header.fields_facts,ancestor:header.ancestor_facts,alias:shared.modified_instances.get(path).cloned()};
+   let prior=self.owners.get(path).and_then(|e|e.source.clone());
+   if prior.as_ref()==Some(&stamp){unchanged+=1;continue;}
+   if !*slot.present(&self.db){slot.set_present(&mut self.db).to(true);}
+   // Only current changed semantic projections inspect payload inventories.
+   if prior.as_ref().is_none_or(|p|p.globals!=stamp.globals){
+    let names:Vec<_>=header.globals.keys().map(|name|self.ensure_chain(path,name,headers)).collect::<Result<_,_>>()?;
+    self.bytes+=names.capacity()*std::mem::size_of::<Name>()+64;slot.set_globals(&mut self.db).to(names);
+   }
+   if prior.as_ref().is_none_or(|p|p.fields!=stamp.fields||p.alias!=stamp.alias){
+    let start=stamp.alias.as_deref().unwrap_or(path);
+    let names:Vec<_>=header.fields.iter().map(|name|self.ensure_chain(start,name,headers)).collect::<Result<_,_>>()?;
+    self.bytes+=names.capacity()*std::mem::size_of::<Name>()+64;slot.set_fields(&mut self.db).to(names);
+   }
+   if prior.as_ref().is_none_or(|p|p.ancestor!=stamp.ancestor){changed.push(path.clone());}
+   self.owners.get_mut(path).ok_or("missing current owner source stamp")?.source=Some(stamp);refreshed+=1;
+  }
+  let removed:Vec<_>=self.owners.iter().filter(|(path,e)|e.source.is_some()&&!headers.contains_key(*path)).map(|(path,_)|path.clone()).collect();
+  for path in removed {
+   let entry=self.owners.get_mut(&path).ok_or("missing removed owner slot")?;let slot=entry.slot;entry.source=None;
+   slot.set_present(&mut self.db).to(false);slot.set_globals(&mut self.db).to(Vec::new());slot.set_fields(&mut self.db).to(Vec::new());changed.push(path);
+  }
+  // Changes refresh ONLY names already demanded at this owner. New ancestor
+  // routes extend those exact chains, including explicit absent name/owner slots.
+  for path in changed {
+   let names:Vec<_>=self.owners.get(&path).ok_or("missing changed name owner")?.names.keys().cloned().collect();
+   for name in names{self.ensure_chain(&path,&name,headers)?;}
+  }
+  if self.bytes>Self::INPUT_LIMIT{return Err("named input cumulative arena bound".into());}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner named inputs: unchanged={unchanged} refreshed={refreshed} owners={} demanded_names={} resident_bytes={} seconds={:.3}",self.owners.len(),self.nodes,self.bytes(),started.elapsed().as_secs_f64());}
+  Ok(())
+ }
+ fn admit_result(&mut self)->Result<(),String>{
+  if self.db.results.live_bytes()>12*1024*1024{
+   // Salsa LRU releases values at revision boundaries. This private database
+   // synthetic revision changes no authoritative input and no semantic output.
+   salsa::Database::synthetic_write(&mut self.db,salsa::Durability::LOW);
+  }
+  if self.db.results.live_bytes()>32*1024*1024{return Err("owner contribution value admission bound".into());}Ok(())
+ }
+ pub fn identity(&mut self,path:&str)->Result<[u8;32],String>{self.admit_result()?;let owner=self.owners.get(path).ok_or("missing current tracked owner")?.slot;identity(&self.db,owner)}
+ pub fn row(&mut self,path:&str)->Result<oracle::Contribution,String>{self.admit_result()?;let owner=self.owners.get(path).ok_or("missing current tracked owner")?.slot;Ok(contribution(&self.db,owner)?.row.clone())}
 }

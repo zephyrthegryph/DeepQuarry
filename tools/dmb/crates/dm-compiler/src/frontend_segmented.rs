@@ -31,6 +31,24 @@ impl OutlineSession {
         Arc::ptr_eq(source, &chunk.ast).then_some(chunk.digest.as_str())
     }
 
+    /// Visit only the producer's immutable authored inventory, in original
+    /// recursive order. Unknown/re-written chunks retain the normal traversal.
+    pub(crate) fn visit_declaration_procedures<'a>(&self,offset:usize,source:&'a Arc<AstFile>,output:&mut Vec<(&'a Item,usize)>)->bool {
+        let Ok(index)=self.last_layout.binary_search_by_key(&offset,|(at,_)|*at)else{return false;};
+        let chunk=&self.last_layout[index].1;
+        if !Arc::ptr_eq(source,&chunk.ast){return false;}
+        let Some(paths)=&chunk.procedure_paths else{return false;};
+        let entry=output.len();
+        for path in paths.iter(){
+            let mut items=source.items.as_slice();let mut resolved=None;
+            for index in path {let Some(item)=items.get(*index)else{output.truncate(entry);return false;};resolved=Some(item);items=&item.children;}
+            let Some(item)=resolved else{output.truncate(entry);return false;};
+            if !matches!(item.kind,ItemKind::Proc|ItemKind::Verb){output.truncate(entry);return false;}
+            output.push((item,offset));
+        }
+        true
+    }
+
     /// Body identity lookup in source-order fragments, without constructing a
     /// project-sized span-to-String map for every request.
     pub fn procedure_digest_at(&self, span: Span) -> Option<&str> {

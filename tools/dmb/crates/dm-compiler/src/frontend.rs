@@ -61,10 +61,35 @@ struct ParsedChunk {
     source_len: usize,
     digest: String,
     ast: Arc<AstFile>,
+    procedure_paths: Option<Arc<[Vec<usize>]>>,
     fragments: Vec<Fragment>,
     resources: Vec<Span>,
     disk_hit: bool,
     resident_bytes: usize,
+}
+
+// Producer-owned locators share the immutable AST lifetime. They are never
+// restored as unvalidated pointers or used against another chunk generation.
+fn authored_procedure_paths(items: &[Item]) -> Option<Arc<[Vec<usize>]>> {
+    fn collect(items: &[Item], path: &mut Vec<usize>, rows: &mut Vec<Vec<usize>>, bytes: &mut usize) -> bool {
+        for (index,item) in items.iter().enumerate() {
+            path.push(index);
+            if matches!(item.kind,ItemKind::Proc|ItemKind::Verb) {
+                let row=path.clone();
+                *bytes=bytes.saturating_add(std::mem::size_of::<Vec<usize>>()+row.capacity()*std::mem::size_of::<usize>());
+                if *bytes>2*1024*1024{return false;}
+                rows.push(row);
+            }else if !collect(&item.children,path,rows,bytes){return false;}
+            path.pop();
+        }
+        true
+    }
+    let mut rows=Vec::new();
+    let mut bytes=0;
+    collect(items,&mut Vec::new(),&mut rows,&mut bytes).then(||rows.into())
+}
+fn procedure_path_bytes(paths:&Option<Arc<[Vec<usize>]>>)->usize {
+    paths.as_ref().map_or(0,|rows|32+rows.len()*std::mem::size_of::<Vec<usize>>()+rows.iter().map(|row|row.capacity()*std::mem::size_of::<usize>()).sum::<usize>())
 }
 
 #[salsa::tracked(no_eq)]
@@ -135,7 +160,8 @@ fn parse_fragment(source: &str, digest: &str, cache_root: Option<&Path>) -> Resu
         .into_iter()
         .map(|[start, end]| Span::new(start, end))
         .collect();
-    let ast_bytes = item_bytes(&ast.items);
+    let procedure_paths=authored_procedure_paths(&ast.items);
+    let ast_bytes = item_bytes(&ast.items)+procedure_path_bytes(&procedure_paths);
     let resident_bytes = ast_bytes
         + resources.capacity() * std::mem::size_of::<Span>()
         + fragments
@@ -151,6 +177,7 @@ fn parse_fragment(source: &str, digest: &str, cache_root: Option<&Path>) -> Resu
         source_len: source.len(),
         digest: digest.to_owned(),
         ast: Arc::new(ast),
+        procedure_paths,
         fragments,
         resources,
         disk_hit,
@@ -170,7 +197,7 @@ impl ParsedChunk {
                 locally_patchable: fragment.locally_patchable,
             })
             .collect();
-        let resident_bytes = item_bytes(&self.ast.items)
+        let resident_bytes = item_bytes(&self.ast.items)+procedure_path_bytes(&self.procedure_paths)
             + self.resources.len() * std::mem::size_of::<Span>()
             + fragments
                 .iter()
@@ -180,6 +207,7 @@ impl ParsedChunk {
             source_len: self.source_len,
             digest: self.digest.clone(),
             ast: Arc::clone(&self.ast),
+            procedure_paths:self.procedure_paths.clone(),
             fragments,
             resources: self.resources.clone(),
             disk_hit: self.disk_hit,
@@ -219,8 +247,9 @@ fn restore_fragment_segmented(source: &dm_syntax::SegmentedSource, span: Span, d
     let fragments: Vec<_>=stored.descriptors.into_iter().zip(stored.fragments).map(|(descriptor,cached)|Fragment {
         descriptor,source:None,digest:cached.digest,locally_patchable:cached.locally_patchable,
     }).collect();
-    let resident_bytes=item_bytes(&ast.items)+resources.capacity()*std::mem::size_of::<Span>()+fragments.iter().map(|fragment|fragment.descriptor.path.len()+fragment.digest.len()+192).sum::<usize>();
-    Some(Arc::new(ParsedChunk {source_len:len,digest:digest.to_owned(),ast:Arc::new(ast),fragments,resources,disk_hit:true,resident_bytes}))
+    let procedure_paths=authored_procedure_paths(&ast.items);
+    let resident_bytes=item_bytes(&ast.items)+procedure_path_bytes(&procedure_paths)+resources.capacity()*std::mem::size_of::<Span>()+fragments.iter().map(|fragment|fragment.descriptor.path.len()+fragment.digest.len()+192).sum::<usize>();
+    Some(Arc::new(ParsedChunk {source_len:len,digest:digest.to_owned(),ast:Arc::new(ast),procedure_paths,fragments,resources,disk_hit:true,resident_bytes}))
 }
 
 fn valid_descriptors(source: &str, descriptors: &[OutlineDescriptor]) -> bool {

@@ -4602,7 +4602,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     let mut current = Vec::with_capacity(state.pending.len());
     if let Some(fragments) = &shared_declarations {
-        for (offset, fragment) in fragments { current_procedures(&fragment.items,*offset,&mut current); }
+        let mut indexed=0usize;let mut fallback=0usize;
+        for (offset, fragment) in fragments {
+            let begin=current.len();
+            if frontend.as_ref().is_some_and(|frontend|frontend.visit_declaration_procedures(*offset,fragment,&mut current)){indexed+=current.len()-begin;}
+            else{current_procedures(&fragment.items,*offset,&mut current);fallback+=current.len()-begin;}
+        }
+        trace(&format!("authored procedure inventory: producer_rows={indexed} fallback_rows={fallback}"));
     } else { current_procedures(&ast.items,0,&mut current); }
     // Fragment order and recursive declaration order already follow source spans.
     if current.len() != state.pending.len() { return Err("cached skeleton procedure count mismatch".into()); }

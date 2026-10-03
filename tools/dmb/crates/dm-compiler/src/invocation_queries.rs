@@ -78,7 +78,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         }
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE invocation native namespace: owners={} list_roots={} proc_rows={} seconds={:.3}",native.owners.len(),native_lists.len(),native_rows.len(),namespace_started.elapsed().as_secs_f64());}
-        let shards=queries.descriptor_shards(fragments);
+        let shards=queries.descriptor_shards(fragments,None);
         let mut declarations=HashMap::new();let mut descriptors=HashMap::new();let mut authored_headers=HashMap::new();
         for proc in pending {
             let (identity,requires_recipe,header)=queries.descriptor(proc,shards.get(&proc.source_offset).copied())
@@ -606,7 +606,7 @@ impl AuthoredHeaders{
 struct DescriptorValue {owner:String,verb:bool,value:Arc<(String,String)>,header:Arc<AuthoredInvocationHeader>,requires_recipe:bool,charge:usize}
 struct DescriptorShard {source:std::sync::Weak<dm_syntax::AstFile>,procedures:HashSet<usize>,rows:HashMap<usize,DescriptorValue>,bytes:usize}
 impl InvocationQueries {
-    fn descriptor_shards(&mut self,fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>)->HashMap<usize,usize> {
+    fn descriptor_shards(&mut self,fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>,frontend:Option<&OutlineSession>)->HashMap<usize,usize> {
         const LIMIT:usize=16*1024*1024;
         let expired:Vec<_>=self.descriptor_cache.iter().filter(|(_,shard)|shard.source.strong_count()==0).map(|(key,_)|*key).collect();
         for key in expired {if let Some(shard)=self.descriptor_cache.remove(&key){self.descriptor_bytes=self.descriptor_bytes.saturating_sub(shard.bytes);}}
@@ -617,7 +617,10 @@ impl InvocationQueries {
             let key=Arc::as_ptr(source) as usize;
             if !self.descriptor_cache.get(&key).is_some_and(|shard|shard.source.upgrade().is_some_and(|old|Arc::ptr_eq(&old,source))) {
                 if let Some(old)=self.descriptor_cache.remove(&key){self.descriptor_bytes=self.descriptor_bytes.saturating_sub(old.bytes);}
-                let mut procedures=HashSet::new();collect(&source.items,&mut procedures);
+                let mut procedures=HashSet::new();let mut indexed=Vec::new();
+                if frontend.is_some_and(|frontend|frontend.visit_declaration_procedures(*offset,source,&mut indexed)){
+                    procedures.extend(indexed.into_iter().map(|(item,_)|item as *const Item as usize));
+                }else{collect(&source.items,&mut procedures);}
                 let bytes=procedures.capacity()*32+256;
                 if self.descriptor_bytes+bytes>LIMIT {continue;}
                 self.descriptor_bytes+=bytes;self.descriptor_cache.insert(key,DescriptorShard {source:Arc::downgrade(source),procedures,rows:HashMap::new(),bytes});
@@ -641,7 +644,7 @@ impl InvocationQueries {
     /// Reuse the existing immutable authored-source query result. No semantic
     /// header fact is reconstructed from inherited metadata or physical IDs.
     pub(crate) fn authored_headers(&mut self,pending:&[PendingProc<'_>],fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,frontend:Option<&OutlineSession>)->Result<AuthoredHeaders,String>{
-        let shards=self.descriptor_shards(fragments);
+        let shards=self.descriptor_shards(fragments,frontend);
         self.restore_source_partitions(pending,fragments,frontend,source_debug,&shards)?;
         let mut rows=Vec::with_capacity(pending.len());let mut owners=BTreeMap::<String,AuthoredOwnerPartition>::new();let mut reused=0usize;let mut derived=0usize;let mut retained=0usize;
         for procedure in pending{
@@ -677,6 +680,31 @@ fn semantic_group_identity(key:&str,events:&[MetadataEvent],templates:&[Arc<Invo
 struct SourceQueryRow { header:Arc<AuthoredInvocationHeader>,requires_recipe:bool }
 #[derive(Serialize,Deserialize)]
 struct SourceQueryPartition { key:String,rows:Vec<SourceQueryRow> }
+struct SourcePublication {key:String,input_name:String,input:Vec<u8>,payload:Vec<u8>}
+fn publish_source_window(selectors:&dm_store::PackedRecords,results:&dm_store::QueryResults,pending:&mut Vec<SourcePublication>)->Result<(),String>{
+    if pending.is_empty(){return Ok(());}
+    // Transfer buffer ownership between phases; no duplicated source payload tree.
+    let inputs:Vec<_>=pending.iter_mut().map(|row|(row.input_name.clone(),std::mem::take(&mut row.input))).collect();
+    match selectors.write_many(&inputs,None).map_err(|error|format!("source query input publication failed: {error}"))?{
+        dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("source query input publication conflict; retry build".into())
+    }
+    drop(inputs);
+    let records:Vec<_>=pending.iter_mut().map(|row|dm_store::QueryResultRecord{key:row.key.clone(),payload:std::mem::take(&mut row.payload),dependencies:vec![selectors.locator_key(&row.input_name)]}).collect();
+    let descriptors=results.publish(&records,None).map_err(|error|format!("source query result publication failed: {error}"))?;
+    drop(records);
+    if descriptors.len()!=pending.len(){return Err("source query publication descriptor extent mismatch".into());}
+    let mut rows=Vec::with_capacity(pending.len());let mut edges=BTreeMap::new();
+    for (row,descriptor)in pending.iter().zip(descriptors){
+        if descriptor.key()!=row.key{return Err("source query publication descriptor key mismatch".into());}
+        let selector=format!("selector:{}",row.key);
+        edges.insert(selectors.locator_key(&selector),vec![descriptor.locator(),selectors.locator_key(&row.input_name)]);
+        rows.push((selector,rmp_serde::to_vec_named(&descriptor).map_err(|error|error.to_string())?));
+    }
+    match selectors.write_many_with_external_dependencies(&rows,&edges,None).map_err(|error|format!("source query selector publication failed: {error}"))?{
+        dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("source query selector publication conflict; retry build".into())
+    }
+    pending.clear();Ok(())
+}
 impl InvocationQueries {
     fn install_source_row(&mut self,procedure:&PendingProc<'_>,shard:Option<usize>,row:SourceQueryRow) {
         let item=procedure.item as *const Item as usize;
@@ -692,19 +720,29 @@ impl InvocationQueries {
     fn restore_source_partitions(&mut self,pending:&[PendingProc<'_>],fragments:Option<&[(usize,Arc<AstFile>)]>,frontend:Option<&OutlineSession>,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,shards:&HashMap<usize,usize>)->Result<(),String>{
         let (Some(frontend),Some(fragments),Some(results),Some(selectors))=(frontend,fragments,self.source_results.clone(),self.source_selectors.clone())else{return Ok(());};
         let sources:HashMap<_,_>=fragments.iter().map(|(offset,source)|(*offset,source)).collect();
-        let mut restored=0usize;let mut derived=0usize;let mut oversized=0usize;let mut unlicensed=0usize;
+        let mut restored=0usize;let mut derived=0usize;let mut oversized=0usize;let mut unlicensed=0usize;let mut split=0usize;
+        let mut publications=Vec::<SourcePublication>::new();let mut publication_bytes=0usize;let mut publication_windows=0usize;
         // The pending inventory is already source-ordered. A partition never crosses
         // a current immutable chunk and is bounded independently of project size.
-        let mut start=0;
-        while start<pending.len(){
+        let mut requests=VecDeque::new();let mut next=0;
+        while next<pending.len()||!requests.is_empty(){
+            if requests.is_empty(){let mut end=next+1;while end<pending.len()&&pending[end].source_offset==pending[next].source_offset&&end-next<512{end+=1;}requests.push_back((next,end));next=end;}
+            let (start,end)=requests.pop_front().expect("source partition request exists");
             let offset=pending[start].source_offset;
-            let mut end=start+1;while end<pending.len()&&pending[end].source_offset==offset&&end-start<512 {end+=1;}
-            let current=&pending[start..end];start=end;
+            let current=&pending[start..end];
             let Some(source)=sources.get(&offset)else{unlicensed+=current.len();continue;};
             let Some(chunk)=frontend.declaration_chunk_identity(offset,source)else{unlicensed+=current.len();continue;};
             let contexts:Vec<_>=current.iter().map(|procedure|(procedure.item.span.start,procedure.item.span.end,&procedure.owner_path,procedure.verb)).collect();
-            let input=rmp_serde::to_vec_named(&(chunk,&contexts)).map_err(|error|error.to_string())?;
-            if input.len()>1024*1024{oversized+=1;continue;}
+            let context_bytes=current.iter().fold(chunk.len()+128,|bytes,procedure|bytes.saturating_add(procedure.owner_path.len()+64));
+            if context_bytes>768*1024{
+                if end-start>1{let middle=start+(end-start)/2;requests.push_front((middle,end));requests.push_front((start,middle));split+=1;}else{oversized+=1;}
+                continue;
+            }
+            let input=rmp_serde::to_vec_named(&(chunk,&contexts)).map_err(|error|error.to_string())?.into_boxed_slice().into_vec();
+            if input.len()>1024*1024{
+                if end-start>1{let middle=start+(end-start)/2;requests.push_front((middle,end));requests.push_front((start,middle));split+=1;}else{oversized+=1;}
+                continue;
+            }
             let key=crate::content_hash::text(crate::content_hash::compact(b"authored-invocation-shard-v1",&(chunk,&contexts)).ok_or("source query input encoding")?);
             let selector=format!("selector:{key}");let input_name=format!("input:{key}");
             let selected=selectors.read_many(&[selector.clone()],1024*1024,2*1024*1024,None).map_err(|error|format!("source query selector read failed: {error}"))?.pop().flatten();
@@ -717,20 +755,30 @@ impl InvocationQueries {
                 let partition:SourceQueryPartition=rmp_serde::from_slice(&bytes).map_err(|error|format!("invalid source query result: {error}"))?;
                 restored+=current.len();partition
             }else{
-                let mut rows=Vec::with_capacity(current.len());
+                let mut rows=Vec::with_capacity(current.len());let mut decoded_bytes=0usize;
                 for procedure in current{
                     let (_,requires_recipe,header)=self.descriptor(procedure,shards.get(&offset).copied()).map_err(|reason|source_error(source_debug,procedure.span().start,&procedure.item.header,&reason))?;
                     let mut header=(*header).clone();header.body_digest=frontend.procedure_digest_at(procedure.span()).map(str::to_owned);
+                    decoded_bytes=decoded_bytes.saturating_add(header.retained_bytes()+std::mem::size_of::<SourceQueryRow>());
                     rows.push(SourceQueryRow{header:Arc::new(header),requires_recipe});
+                    if decoded_bytes>1024*1024{break;}
+                }
+                if decoded_bytes>1024*1024{
+                    if end-start>1{let middle=start+(end-start)/2;requests.push_front((middle,end));requests.push_front((start,middle));split+=1;}else{oversized+=1;}
+                    continue;
                 }
                 let partition=SourceQueryPartition{key:key.clone(),rows};
-                let bytes=rmp_serde::to_vec_named(&partition).map_err(|error|error.to_string())?;
-                if bytes.len()>1024*1024{oversized+=1;continue;}
-                match selectors.write_many(&[(input_name.clone(),input)],None).map_err(|error|format!("source query input publication failed: {error}"))?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("source query input publication conflict; retry build".into())}
-                let descriptor=results.publish(&[dm_store::QueryResultRecord{key:key.clone(),payload:bytes,dependencies:vec![selectors.locator_key(&input_name)]}],None).map_err(|error|format!("source query result publication failed: {error}"))?.pop().ok_or("source query publication missing descriptor")?;
-                let bytes=rmp_serde::to_vec_named(&descriptor).map_err(|error|error.to_string())?;
-                let mut edges=BTreeMap::new();edges.insert(selectors.locator_key(&selector),vec![descriptor.locator(),selectors.locator_key(&input_name)]);
-                match selectors.write_many_with_external_dependencies(&[(selector.clone(),bytes)],&edges,None).map_err(|error|format!("source query selector publication failed: {error}"))?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("source query selector publication conflict; retry build".into())}
+                let bytes=rmp_serde::to_vec_named(&partition).map_err(|error|error.to_string())?.into_boxed_slice().into_vec();
+                if bytes.len()>1024*1024{
+                    if end-start>1{let middle=start+(end-start)/2;requests.push_front((middle,end));requests.push_front((start,middle));split+=1;}else{oversized+=1;}
+                    continue;
+                }
+                let charge=input.capacity()+bytes.capacity()+key.capacity()+input_name.capacity()+256;
+                if publication_bytes.saturating_add(charge)>3*1024*1024||publications.len()>=1024{
+                    publish_source_window(&selectors,&results,&mut publications)?;publication_windows+=1;publication_bytes=0;
+                }
+                publication_bytes=publication_bytes.saturating_add(charge);
+                publications.push(SourcePublication{key:key.clone(),input_name,input,payload:bytes});
                 derived+=current.len();partition
             };
             if partition.key!=key||partition.rows.len()!=current.len(){return Err("source query partition extent mismatch".into());}
@@ -739,7 +787,8 @@ impl InvocationQueries {
                 self.install_source_row(procedure,shards.get(&offset).copied(),row);
             }
         }
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE immutable source query partitions: restored_rows={restored} derived_rows={derived} oversized_partitions={oversized} unlicensed_source_rows={unlicensed}");}
+        if !publications.is_empty(){publish_source_window(&selectors,&results,&mut publications)?;publication_windows+=1;}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE immutable source query partitions: restored_rows={restored} derived_rows={derived} oversized_partitions={oversized} unlicensed_source_rows={unlicensed} split_partitions={split} publication_windows={publication_windows}");}
         Ok(())
     }
 }

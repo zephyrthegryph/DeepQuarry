@@ -1677,9 +1677,8 @@ impl ProjectProcedureGraph {
     /// handles remain bounded and stable if that authored proc later returns.
     pub fn remove(&mut self, key: &ProcKey) {
         self.invalidate_context_candidate(key);
-        if let Some(descriptor) = self.certificates.get(key).map(|c| c.descriptor.expanded()) {
-            self.ensure_record(key, &descriptor);
-        }
+        // A disk-only deletion retires its stable certificate directly. It
+        // needs neither a decoded payload nor a newly allocated query input.
         if !self.records.contains_key(key) {
             // Removing a disk-only root must not require capacity for a new
             // live Salsa record. Retire the root even at the metadata limit,
