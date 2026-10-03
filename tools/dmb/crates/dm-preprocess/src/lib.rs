@@ -203,6 +203,9 @@ pub struct PreprocessCache {
     entries: BTreeMap<PathBuf, Vec<CachedUnit>>,
     resident_bytes: usize,
     disk: Option<(PathBuf, BTreeMap<PathBuf, Vec<String>>)>,
+    // Keep session ownership across prefetch calls. The Store's bounded lease
+    // reaper still closes idle databases; this handle does not pin a live DB.
+    disk_store: Option<(PathBuf, dm_store::Store)>,
     dirty: BTreeSet<PathBuf>,
     raw_prefetch: BTreeMap<String, Option<Arc<[u8]>>>,
     raw_prefetch_bytes: usize,
@@ -594,10 +597,14 @@ impl PreprocessCache {
                 }
                 if requested.len() >= 32 { break; }
             }
-            let store = dm_store::Store::open(database);
+            if self.disk_store.as_ref().is_none_or(|(bound,_)|bound!=database) {
+                self.disk_store=None;
+                if let Ok(store)=dm_store::Store::open(database) {self.disk_store=Some((database.clone(),store));}
+            }
+            let store=self.disk_store.as_ref().map(|(_,store)|store);
             let read = |names: &[String]| {
                 let query: Vec<_> = names.iter().map(|key| dm_store::Key::new(BLOB_NAMESPACE,key.clone())).collect();
-                store.as_ref().ok()?.read_prefix_bounded(&query, PUBLICATION_BYTES, PREFETCH_BYTES, None).ok()
+                store?.read_prefix_bounded(&query, PUBLICATION_BYTES, PREFETCH_BYTES, None).ok()
             };
             let batch = read(&requested).or_else(|| { requested = keys.clone(); read(&requested) });
             self.raw_prefetch.clear();
@@ -723,6 +730,7 @@ impl PreprocessCache {
         })
         .map_err(|error| error.to_string())?;
         write_atomic(&path.with_extension("index.json"), &bytes, true)?;
+        self.disk_store=Some((directory.clone(),store));
         self.disk = Some((directory, index));
         self.dirty.clear();
         if std::env::var_os("DM_BUILD_TRACE").is_some() { eprintln!("DM_BUILD_TRACE preprocessing persistence: {} paths, encode workers {:.3}s, hash/read/write workers {:.3}s, wall {:.3}s",paths.len(),encoding_ns.load(Ordering::Relaxed) as f64/1e9,publication_ns.load(Ordering::Relaxed) as f64/1e9,started.elapsed().as_secs_f64()); }
@@ -730,7 +738,7 @@ impl PreprocessCache {
     }
 
     pub fn resident_bytes(&self) -> usize {
-        self.resident_bytes + self.raw_prefetch_bytes
+        self.resident_bytes + self.raw_prefetch_bytes+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
     }
     /// Release resident expansions while preserving the disk index for lazy
     /// replay. Coordinators budget this cache together with prepared snapshots.
@@ -820,6 +828,7 @@ impl PreprocessCache {
                 .collect(),
             resident_bytes: 0,
             disk: None,
+            disk_store: None,
             dirty: BTreeSet::new(),
             hits: 0,
             misses: 0,
@@ -881,6 +890,8 @@ impl PreprocessCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.disk = None;
+        self.disk_store=None;
+        self.raw_prefetch.clear();self.raw_prefetch_bytes=0;
         self.dirty.clear();
         self.resident_bytes = 0;
         self.hits = 0;

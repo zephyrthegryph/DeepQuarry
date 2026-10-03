@@ -66,8 +66,8 @@ fn read_blob(store:&dm_store::Store,namespace:&str,name:&str,limit:usize)->io::R
     let bytes=store.read_many_bounded(&[dm_store::Key::new(namespace,name)],limit,limit+32,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
     if address(&bytes)!=name{return Err(invalid());}Ok(bytes)
 }
-fn latest(p:&Persistence,namespace:&str)->io::Result<IndexHead> {
-    let bytes=p.store.read_many_bounded(&[dm_store::Key::new(namespace,"latest")],HEAD_BYTES,HEAD_BYTES,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
+fn named_index(p:&Persistence,namespace:&str,name:&str)->io::Result<IndexHead> {
+    let bytes=p.store.read_many_bounded(&[dm_store::Key::new(namespace,name)],HEAD_BYTES,HEAD_BYTES,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
     let head:IndexHead=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
     if !matches!(head.version,1|2|3|4|5|6)||head.rows>128000||head.primary>head.rows||head.pages.len()>MAX_PAGES||head.private_pages.len()>MAX_PAGES
         ||head.edges>16_000_000||(head.version>=2&&head.witness_roots.len()!=head.rows){return Err(invalid());}
@@ -75,6 +75,49 @@ fn latest(p:&Persistence,namespace:&str)->io::Result<IndexHead> {
         shape.name!=*name||shape.edges>head.edges||shape.readers.is_empty()||shape.readers.len()>1024
         ||shape.readers.iter().any(|id|*id as usize>=head.rows)||!shape.readers.windows(2).all(|p|p[0]<p[1]))){return Err(invalid());}Ok(head)
 }
+fn latest(p:&Persistence,namespace:&str)->io::Result<IndexHead>{named_index(p,namespace,"latest")}
+fn context_index_name(proof:&BindingContextProof,keys:&str,primary:usize)->io::Result<String> {
+    let bytes=rmp_serde::to_vec(&("graph-context-index-query-v1",proof,keys,primary)).map_err(io::Error::other)?;
+    Ok(format!("context-{}",address(&bytes)))
+}
+fn matching_index(p:&Persistence,namespace:&str,blobs:&str,proof:&BindingContextProof,keys:&str,primary:usize)->io::Result<Option<IndexHead>> {
+    let name=context_index_name(proof,keys,primary)?;
+    // Latest is only a compatibility hint. Another worktree's publication must
+    // not displace this exact query's authenticated historical index root.
+    for name in [name.as_str(),"latest"] {
+        let Ok(index)=named_index(p,namespace,name)else{continue;};
+        if !matches!(index.version,4|5|6)||index.primary!=primary {continue;}
+        let Ok(bytes)=read_blob(&p.store,blobs,&index.context,1024*1024)else{continue;};
+        let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes)else{continue;};
+        if saved.version==1&&saved.count==index.rows&&saved.pages.len()<=256&&saved.proof==*proof&&saved.keys==keys{
+            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse context selected: addressed={} rows={}",name!="latest",index.rows);}
+            return Ok(Some(index));
+        }
+    }
+    Ok(None)
+}
+/// Exact addressed and compatibility heads use the same transactional ownership
+/// publication. Fanout bounds preserve the Store's shared edge limit; context
+/// and readset pages remain reachable even when another worktree replaces latest.
+fn publish_index_heads(p:&Persistence,namespace:&str,blobs:&str,head:&ContextHead,index:&IndexHead,context_bytes:Vec<u8>,index_bytes:Vec<u8>,hint:bool)->io::Result<()> {
+    let mut changes=Vec::new();let mut dependencies=BTreeMap::new();
+    let context_key=dm_store::Key::new(blobs,&index.context);
+    changes.push(dm_store::Change::Put(context_key.clone(),context_bytes));
+    dependencies.insert(context_key.clone(),head.pages.iter().map(|name|dm_store::Key::new(format!("graph-context-pages-v1-{DISK_STAGE}"),name)).collect());
+    let children:Vec<_>=std::iter::once(context_key).chain(index.pages.iter().chain(&index.private_pages).map(|name|dm_store::Key::new(blobs,name))).collect();
+    let mut roots=Vec::new();
+    for group in children.chunks(512) {
+        let bytes=rmp_serde::to_vec(group).map_err(io::Error::other)?;
+        let key=dm_store::Key::new(namespace,format!("fanout-{}",address(&bytes)));
+        changes.push(dm_store::Change::Put(key.clone(),bytes));dependencies.insert(key.clone(),group.to_vec());roots.push(key);
+    }
+    let key=dm_store::Key::new(namespace,context_index_name(&head.proof,&head.keys,index.primary)?);
+    changes.push(dm_store::Change::Put(key.clone(),index_bytes.clone()));dependencies.insert(key,roots.clone());
+    if hint {let key=dm_store::Key::new(namespace,"latest");changes.push(dm_store::Change::Put(key.clone(),index_bytes));dependencies.insert(key,roots);}
+    if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"context index ownership publication conflicted"));}
+    Ok(())
+}
+
 fn context_rows(p:&Persistence,blobs:&str,index:&IndexHead)->io::Result<(ContextHead,Vec<ContextRow>)> {
     let bytes=read_blob(&p.store,blobs,&index.context,1024*1024)?;
     let head:ContextHead=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
@@ -167,19 +210,22 @@ impl ProjectProcedureGraph {
         let Some(p)=self.persistence.as_ref()else{return false;};
         let namespace=format!("{}-reverse-v1",p.headers_namespace);
         let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");
-        let Ok(index)=latest(p,&namespace)else{return false;};
-        if !matches!(index.version,4|5|6)||index.primary!=primary{return false;}
-        let Ok(bytes)=read_blob(&p.store,&blobs,&index.context,1024*1024)else{return false;};
-        let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes)else{return false;};
-        saved.version==1&&saved.count==index.rows&&saved.proof==*proof&&saved.keys==keys
+        matching_index(p,&namespace,&blobs,proof,keys,primary).ok().flatten().is_some()
     }
     pub(super) fn publish_context_index(&self,head:&ContextHead,rows:&[ContextRow],primary:usize)->io::Result<()> {
         let Some(p)=self.persistence.as_ref() else{return Ok(());};let started=std::time::Instant::now();
         let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");
-        let previous=latest(p,&namespace).ok();
+        let previous=matching_index(p,&namespace,&blobs,&head.proof,&head.keys,primary)?.or_else(||latest(p,&namespace).ok());
         if let Some(index)=&previous {
             if matches!(index.version,4|5|6)&&index.primary==primary {if let Ok(bytes)=read_blob(&p.store,&blobs,&index.context,1024*1024) {
                 if let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes) {if saved.version==1&&saved.count==index.rows&&saved.proof==head.proof&&saved.keys==head.keys {
+                    // Promote compatible legacy latest to an addressed root,
+                    // retaining its existing row-ID domain and dependency pages.
+                    let name=context_index_name(&head.proof,&head.keys,primary)?;
+                    if !named_index(p,&namespace,&name).is_ok_and(|addressed|addressed.context==index.context&&addressed.rows==index.rows&&addressed.primary==index.primary){
+                        let index_bytes=rmp_serde::to_vec(index).map_err(io::Error::other)?;
+                        publish_index_heads(p,&namespace,&blobs,&saved,index,bytes,index_bytes,false)?;
+                    }
                     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index historical baseline reused: rows={} seconds={:.3}",index.rows,started.elapsed().as_secs_f64());}return Ok(());
                 }}
             }}
@@ -276,7 +322,7 @@ impl ProjectProcedureGraph {
         let bytes=rmp_serde::to_vec(head).map_err(io::Error::other)?;let context=address(&bytes);
         let index=IndexHead{version:6,context:context.clone(),pages:shared.ids,rows:rows.len(),primary,edges:edge_count,witness_roots:roots,private_pages:private.ids,private_shapes:private.shapes};
         let head_started=std::time::Instant::now();let index_bytes=rmp_serde::to_vec(&index).map_err(io::Error::other)?;if index_bytes.len()>HEAD_BYTES{return Err(limited("index head wire"));}
-        p.store.put_many(vec![(dm_store::Key::new(&blobs,context),bytes),(dm_store::Key::new(namespace,"latest"),index_bytes)],None)?;
+        publish_index_heads(p,&namespace,&blobs,head,&index,bytes,index_bytes,true)?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index seal components: current_root_seconds={root_seconds:.3} historical_candidate_roots={historical_candidate_roots} certificate_seconds={witness_seconds:.3} carried_shared_bytes={} carried_shared_read_seconds={:.3} carried_shared_decode_seconds={:.3} carried_private_bytes={} carried_private_read_seconds={:.3} carried_private_decode_seconds={:.3} head_seconds={:.3}",shared_read.wire,shared_read.read_seconds,shared_read.decode_seconds,private_read.wire,private_read.read_seconds,private_read.decode_seconds,head_started.elapsed().as_secs_f64());}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index sealed: rows={} edges={} retained_readsets={} reread_readsets={} reused_private_pages={} reread_private_pages={} bytes={} seconds={:.3}",rows.len(),edge_count,retained.len(),rows.len()-retained.len(),reused_private_pages,reread_private_pages,shared.wire+private.wire,started.elapsed().as_secs_f64());}Ok(())
     }
@@ -289,7 +335,7 @@ impl ProjectProcedureGraph {
     fn admit_context_delta_inner(&mut self,_proof:&BindingContextProof,keys:&[ProcKey],resolve:&mut impl FnMut(&ProcKey,&BindingFact,Option<[u8;32]>)->(Option<FactValue>,Option<[u8;32]>))->io::Result<bool> {
         if !self.records.is_empty()||self.certificates.values().any(|c|!c.context_only){return Ok(false);}
         let Some(p)=self.persistence.as_ref() else{return Ok(false);};let started=std::time::Instant::now();
-        let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");let index=latest(p,&namespace)?;
+        let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");let index=matching_index(p,&namespace,&blobs,_proof,&keys_digest(keys)?,keys.len())?.or_else(||latest(p,&namespace).ok()).ok_or_else(invalid)?;
         // Previous all-private formats remain optional rebuildable caches. The
         // streamed format is the sole scalable production admission route.
         if !matches!(index.version,4|5|6){return Ok(false);}let context_started=std::time::Instant::now();let (_,rows)=context_rows(p,&blobs,&index)?;let context_seconds=context_started.elapsed().as_secs_f64();
