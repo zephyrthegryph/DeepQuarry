@@ -183,6 +183,17 @@ fn current_locator_target(key:&Key,heads:&redb::Table<'_,&str,&[u8]>,records:&re
 fn replace_batched(edges:&mut redb::Table<'_,&str,&[u8]>,counts:&redb::Table<'_,&str,u64>,deltas:&mut BTreeMap<String,IncomingDelta>,bytes:&mut usize,source:&str,extras:&[String],delete:bool,old_physical:Option<&str>,new_physical:Option<&str>,implicit:bool,inventory_complete:bool)->io::Result<()>{
     let previous=edges.get(source).map_err(error)?.map(|value|decode_edges(value.value())).transpose()?;
     let stored=previous.as_deref().unwrap_or_default();
+    // The common schema7 packed record has precisely one implicit physical
+    // edge. Avoid allocating/sorting two target vectors per locator while
+    // retaining the same authenticated old edge/count arithmetic.
+    if implicit&&previous.is_none()&&extras.is_empty(){
+        if let Some(old)=old_physical {if incoming(deltas,counts,old,bytes)?.initial==0{return Err(invalid_data("live named edge has no positive count"));}}
+        if old_physical!=new_physical {
+            if let Some(old)=old_physical {let count=incoming(deltas,counts,old,bytes)?;count.removed=count.removed.checked_add(1).ok_or_else(||invalid_data("named removed count overflow"))?;}
+            if let Some(new)=new_physical {let count=incoming(deltas,counts,new,bytes)?;count.added=count.added.checked_add(1).ok_or_else(||invalid_data("named added count overflow"))?;}
+        }
+        return Ok(());
+    }
     if !implicit{if let Some(physical)=old_physical{
         if previous.is_some()&&!stored.iter().any(|target|target==physical){return Err(invalid_data("explicit locator edge disagrees with authenticated body"));}
         if previous.is_none()&&inventory_complete{return Err(invalid_data("inventoried locator lacks explicit physical edge"));}
@@ -212,6 +223,9 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::
     let mut protected=tx.open_table(PROTECTED).map_err(error)?;
     let mut deltas=BTreeMap::new();let mut delta_bytes=0usize;
     let changed:BTreeMap<_,_>=updates.iter().map(|u|(u.source.as_str(),!u.delete)).collect();
+    // Tables are unchanged during this dependency pass. Borrow target strings
+    // from bounded updates, so dedup adds no second copy of long key payloads.
+    let mut verified_targets=std::collections::BTreeSet::<&str>::new();
     // Register batch-wide legacy protection before validating any deletion.
     for update in updates{if !update.delete{if let Some(namespace)=legacy_pages(&decode_key(&update.source)?.namespace){protected.insert(namespace.as_str(),1).map_err(error)?;}}}
     for update in updates{
@@ -220,7 +234,12 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::
         }
         for target in update.targets.iter().chain(update.physical.iter()){
             if changed.get(target.as_str())==Some(&false){return Err(invalid_data("named dependency target deleted in batch"));}
-            if changed.get(target.as_str())!=Some(&true)&&heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("named dependency target missing"));}
+            if changed.get(target.as_str())!=Some(&true)&&!verified_targets.contains(target.as_str()) {
+                if heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("named dependency target missing"));}
+                // Bounded acceleration only; excess distinct targets use the
+                // exact ordinary probes rather than retaining unbounded nodes.
+                if verified_targets.len()<4096 {verified_targets.insert(target.as_str());}
+            }
         }
         let old_physical=if update.locator{current_locator_target(&decode_key(&update.source)?,heads,records,payloads)?}else{None};
         let implicit=update.locator&&state.as_ref().is_some_and(|state|implicit_source(state,&update.source));

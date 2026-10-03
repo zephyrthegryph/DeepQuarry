@@ -32,7 +32,7 @@ impl From<&InvocationPlan> for InvocationSummary {fn from(plan:&InvocationPlan)-
 #[derive(Default)]
 struct SummaryStats {reads:std::sync::atomic::AtomicU64,bytes:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,hash_ns:std::sync::atomic::AtomicU64,decode_ns:std::sync::atomic::AtomicU64}
 impl SummaryStats {fn snapshot(&self)->[u64;5]{use std::sync::atomic::Ordering::Relaxed;[self.reads.load(Relaxed),self.bytes.load(Relaxed),self.read_ns.load(Relaxed),self.hash_ns.load(Relaxed),self.decode_ns.load(Relaxed)]}}
-pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest,identity:String,summary_stats:SummaryStats,window:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>,headers:Mutex<Option<(usize,Vec<Arc<InvocationHeader>>,usize)>>,summaries:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>}
+pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest,identity:String,summary_stats:SummaryStats,order_leaves:Mutex<HashMap<usize,[u8;32]>>,window:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>,headers:Mutex<Option<(usize,Vec<Arc<InvocationHeader>>,usize)>>,summaries:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>}
 fn invalid(message:&str)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message)}
 fn encode<T:Serialize+?Sized>(value:&T)->std::io::Result<Vec<u8>> {rmp_serde::to_vec_named(value).map_err(std::io::Error::other)}
 fn digest(bytes:&[u8])->String {format!("{:x}",Sha256::digest(bytes))}
@@ -118,7 +118,7 @@ impl InvocationDirectory {
         let name=format!("manifest:{identity}");
         publish_owned_records(&records,&[(name.clone(),encode(&index)?)],&BTreeMap::from([(name,roots)]))?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation directory: reused={reused} encoded={encoded} encoded_bytes={encoded_bytes} manifest_bytes={} selector_seconds={selector_seconds:.3} total_seconds={:.3}",bytes.len(),started.elapsed().as_secs_f64());}
-        let _=key;Ok(Self {records,manifest,identity,headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),window:Mutex::new(None)})
+        let _=key;Ok(Self {records,manifest,identity,headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),order_leaves:Mutex::new(HashMap::new()),window:Mutex::new(None)})
     }
     pub(in crate::bootstrap) fn open(root:&Path,key:&str)->std::io::Result<Option<Self>> {
         let records=Self::records(root)?;let mut rows=records.read_many(&[format!("manifest:{key}")],4096,4096,None)?;
@@ -136,13 +136,34 @@ impl InvocationDirectory {
         let mut cursor=0;for page in &manifest.pages {if page.start!=cursor||page.len==0||page.len>ROWS||!valid_name(&page.headers,"headers:")||!valid_name(&page.summaries,"summaries:"){return Err(invalid("invocation manifest page"));}cursor+=page.len;}
         if cursor!=manifest.count {return Err(invalid("invocation manifest extent"));}
         let mut previous=None;for (ordinal,slots) in &manifest.static_slots{if *ordinal>=manifest.count||previous.is_some_and(|old|old>=*ordinal)||slots.is_empty(){return Err(invalid("invocation static overlay"));}previous=Some(*ordinal);}
-        Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),window:Mutex::new(None)}))
+        Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),order_leaves:Mutex::new(HashMap::new()),window:Mutex::new(None)}))
     }
     pub(in crate::bootstrap) fn identity(&self)->&str {&self.identity}
     pub(in crate::bootstrap) fn order(&self)->Arc<[crate::ProcKey]>{Arc::clone(&self.manifest.order)}
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if index>=self.len(){return Err(invalid("invocation helper index"));}Ok(self.manifest.helpers[index/8]&(1<<(index%8))!=0)}
     pub(in crate::bootstrap) fn frame(&self,index:usize)->std::io::Result<String>{self.manifest.frames.get(index).copied().map(frame_text).ok_or_else(||invalid("invocation frame index"))}
-    pub(in crate::bootstrap) fn range_identity(&self,start:usize,end:usize)->Option<[u8;32]>{if start>=end||end>self.len()||end-start>WINDOW{return None;}crate::content_hash::compact(b"invocation-order-range-v1",&(&self.manifest.order[start..end],&self.manifest.frames[start..end]))}
+    pub(in crate::bootstrap) fn range_identity(&self,start:usize,end:usize)->Option<[u8;32]>{
+        if start>=end||end>self.len()||end-start>WINDOW.checked_mul(64)? {return None;}
+        if end-start<=WINDOW {return crate::content_hash::compact(b"invocation-order-range-v1",&(&self.manifest.order[start..end],&self.manifest.frames[start..end]));}
+        // The manifest has already been authenticated. Cache only complete,
+        // aligned leaf digests; boundary pieces retain their exact current rows.
+        // This cache is bounded by the manifest's two-million-row admission cap.
+        let mut cached=self.order_leaves.lock().ok()?;
+        let mut leaves=Vec::with_capacity((end-start).div_ceil(WINDOW)+1);
+        let mut cursor=start;
+        while cursor<end {
+            let stop=((cursor/WINDOW+1)*WINDOW).min(end);
+            let full=cursor%WINDOW==0&&stop-cursor==WINDOW;
+            let hash=if full {
+                if let Some(hash)=cached.get(&cursor){*hash}else{
+                    let hash=crate::content_hash::compact(b"invocation-order-range-v1",&(&self.manifest.order[cursor..stop],&self.manifest.frames[cursor..stop]))?;
+                    cached.insert(cursor,hash);hash
+                }
+            }else{crate::content_hash::compact(b"invocation-order-range-v1",&(&self.manifest.order[cursor..stop],&self.manifest.frames[cursor..stop]))?};
+            leaves.push((cursor-start,stop-cursor,hash));cursor=stop;
+        }
+        crate::content_hash::compact(b"invocation-order-subtree-v1",&leaves)
+    }
     pub(in crate::bootstrap) fn summary(&self,index:usize)->std::io::Result<Arc<InvocationSummary>> {
         if index>=self.len(){return Err(invalid("invocation summary index"));}
         if let Some(row)=self.window.lock().map_err(|_|invalid("invocation summary window poisoned"))?.as_ref().and_then(|(start,rows,_)|index.checked_sub(*start).and_then(|offset|rows.get(offset))).map(Arc::clone){return Ok(row);}
