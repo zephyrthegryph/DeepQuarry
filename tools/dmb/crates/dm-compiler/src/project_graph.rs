@@ -413,7 +413,7 @@ impl CompactIdentity {
     }}
     fn heap_bytes(&self)->usize {match self {Self::Sha256(_)=>0,Self::Literal(text)=>text.capacity()}}
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct CompactDescriptor { body:CompactIdentity, frame:CompactIdentity }
 impl CompactDescriptor {
     fn new(value:&ProcDescriptor)->Self {Self {body:CompactIdentity::new(&value.body_digest),frame:CompactIdentity::new(&value.frame_digest)}}

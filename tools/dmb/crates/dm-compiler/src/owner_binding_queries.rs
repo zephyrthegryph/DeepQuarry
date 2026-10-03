@@ -5,7 +5,7 @@
 #[path="owner_binding_summary.rs"] mod summary;
 #[path="owner_binding_oracle.rs"] mod oracle;
 #[path="owner_binding_receipts.rs"] mod receipts;
-pub(super) use receipts::{ClassBindingReceipt,BindingReceiptFrontier};
+pub(crate) use receipts::{ClassBindingReceipt,BindingReceiptFrontier};
 use super::*;
 use serde::{Serialize,Deserialize};
 use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
