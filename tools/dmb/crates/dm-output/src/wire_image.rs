@@ -899,6 +899,7 @@ impl WireImageBuilder {
         // OwnerTarget has no ordering contract: preserve first authored event.
         let mut ordered=Vec::<(OwnerTarget,u32,u32)>::new();
         for event in &range.attachments {
+            if !event.valid_tagged()||matches!(event.target,OwnerTarget::Class{slot:3,..})!=event.tagged_value.is_some(){return Err(invalid("prepared tagged owner family mismatch"));}
             let key=match event.target{OwnerTarget::Class{class,slot}=>(0,class,slot),OwnerTarget::World=>(1,0,0),OwnerTarget::VariableFooter=>(2,0,0)};
             let index=*pointers.entry(key).or_insert_with(||{ordered.push((event.target,event.before,event.before));ordered.len()-1});
             if ordered[index].2!=event.before{return Err(invalid("prepared owner pointer sequence mismatch"));}ordered[index].2=event.after;
@@ -929,7 +930,7 @@ impl WireImageBuilder {
         let lists=self.lists.source_segments(range.start.lists,range.end.lists)?;
         Ok(PreparedPhysicalRange{range,procs,variables,lists,pointers:ordered,owners,entry_identities,store})
     }
-    fn owner_pointer(&self,target:OwnerTarget)->io::Result<u32>{Ok(match target{OwnerTarget::Class{class,slot}=>{if slot>1&&slot!=4&&!(slot==3&&tagged){return Err(invalid("owner slot invalid"));}self.classes.get(class as usize)?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer})}
+    fn owner_pointer(&self,target:OwnerTarget)->io::Result<u32>{Ok(match target{OwnerTarget::Class{class,slot}=>{if slot>1&&slot!=4&&slot!=3{return Err(invalid("owner slot invalid"));}self.classes.get(class as usize)?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer})}
     /// Install previously certified physical effects after exact current prefix
     /// observations. Final consumption still authenticates every code/page SHA.
     fn preflight_prepared_range(&mut self,prepared:&PreparedPhysicalRange)->io::Result<bool> {
