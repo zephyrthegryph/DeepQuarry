@@ -5748,87 +5748,70 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
 }
 
 fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),String> {
-    // Inherited member lists repeat the same procedure rows for thousands of
-    // owners. Decode each path once in this bounded finalization window.
-    let mut procedure_paths=HashMap::<u32,Arc<str>>::new();
-    let mut path_bytes=0usize;
-    let mut path_hits=0usize;
-    let mut rewritten=0usize;
     let started=std::time::Instant::now();
+    let mut path_hits=0usize;let mut unique_paths=0usize;let mut rewritten=0usize;let mut row_batches=0usize;
     for class_id in 0..dmb.class_count() {
-        let Some(owner) = dmb
-            .string(dmb.class(class_id).map_err(|error|error.to_string())?.path_string_id())
-            .map(|path| String::from_utf8_lossy(path).into_owned())
-        else {
-            continue;
-        };
-        for slot in [0, 1] {
-            let list_id = dmb.class(class_id).map_err(|error|error.to_string())?.lists_and_procs[slot];
-            if list_id == 0xffff {
-                continue;
-            }
-            let members = dmb.list_words(list_id).map_err(|error|error.to_string())?.to_vec();
-            let paths: Vec<_> = members
-                .iter()
-                .map(|id| {
-                    if let Some(path)=procedure_paths.get(id) {path_hits+=1;return Ok(Arc::clone(path));}
-                    let path:Arc<str>=Arc::from(dmb.string(dmb.proc(*id as usize).map_err(|error|error.to_string())?.strings[0])
-                        .map(|path| String::from_utf8_lossy(path).into_owned())
-                        .unwrap_or_default());
-                    let charge=path.len()+96;
-                    if path_bytes.saturating_add(charge)<=8*1024*1024 {path_bytes+=charge;procedure_paths.insert(*id,Arc::clone(&path));}
-                    Ok(path)
-                })
-                .collect::<Result<Vec<_>,String>>()?;
-            // DreamDaemon selects the first matching member; reopened definitions
-            // therefore precede their earlier same-path implementations.
-            let mut grouped = HashMap::<Arc<str>, Vec<u32>>::new();
-            for (&id, path) in members.iter().zip(&paths) {
-                grouped.entry(path.clone()).or_default().push(id);
-            }
-            let ordered_members: Vec<_> = paths
-                .iter()
-                .map(|path| grouped.get_mut(path).unwrap().pop().unwrap())
-                .collect();
-            let implicit: HashSet<_> = paths
-                .iter()
-                .filter_map(|path| {
-                    path.strip_prefix(&format!("{owner}/"))
-                        .filter(|name| !name.contains('/'))
-                        .map(str::to_owned)
-                })
-                .collect();
-            if implicit.is_empty() {
-                if ordered_members!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())? = ordered_members.into();rewritten+=1;}
-                continue;
-            }
-            let mut active = Vec::new();
-            let mut other = Vec::new();
-            let mut shadowed = Vec::new();
-            for (id, path) in ordered_members.into_iter().zip(paths) {
-                if path
-                    .strip_prefix(&format!("{owner}/"))
-                    .is_some_and(|name| implicit.contains(name))
-                {
-                    active.push(id);
-                } else if path
-                    .strip_prefix(&format!("{owner}/proc/"))
-                    .is_some_and(|name| implicit.contains(name))
-                    || path
-                        .strip_prefix(&format!("{owner}/verb/"))
-                        .is_some_and(|name| implicit.contains(name))
-                {
-                    shadowed.push(id);
-                } else {
-                    other.push(id);
+        let class=dmb.class(class_id).map_err(|error|error.to_string())?;
+        let Some(owner)=dmb.string(class.path_string_id()).map(|path|String::from_utf8_lossy(path).into_owned()) else {continue;};
+        let implicit_prefix=format!("{owner}/");
+        let proc_prefix=format!("{owner}/proc/");
+        let verb_prefix=format!("{owner}/verb/");
+        for slot in [0,1] {
+            let list_id=class.lists_and_procs[slot];if list_id==0xffff {continue;}
+            let members=dmb.list_words(list_id).map_err(|error|error.to_string())?.to_vec();
+            // The ordinary typed row reader authenticates bounded contiguous
+            // windows. Do not decode one immutable procedure page per member,
+            // or retain a whole-project path map whose entries are used once.
+            let paths:Vec<Arc<str>>=if members.len()<=65536 {
+                let mut ids=members.clone();ids.sort_unstable();ids.dedup();
+                path_hits+=members.len()-ids.len();unique_paths+=ids.len();
+                let mut addressed=HashMap::with_capacity(ids.len());
+                for window in ids.chunks(1024) {
+                    let mut at=0;
+                    while at<window.len() {
+                        let first=window[at];let mut end=at+1;
+                        while end<window.len()&&window[end-1].checked_add(1)==Some(window[end]) {end+=1;}
+                        let stop=window[end-1].checked_add(1).ok_or("member procedure ID overflow")?;
+                        let rows=dmb.proc_range(first as usize,stop as usize).map_err(|error|error.to_string())?;
+                        if rows.len()!=end-at {return Err("member procedure row window mismatch".into());}
+                        row_batches+=1;
+                        for (&id,row) in window[at..end].iter().zip(rows) {
+                            let path:Arc<str>=Arc::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default());
+                            addressed.insert(id,path);
+                        }
+                        at=end;
+                    }
                 }
-            }
-            active.extend(other);
-            active.extend(shadowed);
-            if active!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())? = active.into();rewritten+=1;}
+                members.iter().map(|id|Arc::clone(&addressed[id])).collect()
+            } else {
+                // Oversized unusual membership keeps the ordinary point reader;
+                // the bounded acceleration never expands its working window.
+                unique_paths+=members.len();
+                members.iter().map(|id|dmb.proc(*id as usize).map_err(|error|error.to_string()).map(|row|
+                    Arc::<str>::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default())))
+                    .collect::<Result<Vec<_>,_>>()?
+            };
+            // Reverse only equal-path implementations at their existing source
+            // positions; the VM chooses the first matching implementation.
+            let mut grouped=HashMap::<&str,Vec<u32>>::new();
+            for (&id,path) in members.iter().zip(&paths) {grouped.entry(path.as_ref()).or_default().push(id);}
+            let ordered:Vec<_>=paths.iter().map(|path|grouped.get_mut(path.as_ref()).unwrap().pop().unwrap()).collect();
+            drop(grouped);
+            let implicit:HashSet<&str>=paths.iter().filter_map(|path|path.strip_prefix(&implicit_prefix).filter(|name|!name.contains('/'))).collect();
+            let final_members=if implicit.is_empty() {ordered} else {
+                let mut active=Vec::new();let mut other=Vec::new();let mut shadowed=Vec::new();
+                for (id,path) in ordered.into_iter().zip(&paths) {
+                    if path.strip_prefix(&implicit_prefix).is_some_and(|name|implicit.contains(name)) {active.push(id);}
+                    else if path.strip_prefix(&proc_prefix).is_some_and(|name|implicit.contains(name))
+                        ||path.strip_prefix(&verb_prefix).is_some_and(|name|implicit.contains(name)) {shadowed.push(id);}
+                    else {other.push(id);}
+                }
+                active.extend(other);active.extend(shadowed);active
+            };
+            if final_members!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())?=final_members.into();rewritten+=1;}
         }
     }
-    if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE member override finalization: path_hits={} unique_paths={} rewritten_lists={} seconds={:.3}",path_hits,procedure_paths.len(),rewritten,started.elapsed().as_secs_f64());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} rewritten_lists={rewritten} seconds={:.3}",started.elapsed().as_secs_f64());}
     Ok(())
 }
 

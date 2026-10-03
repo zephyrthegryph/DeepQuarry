@@ -2,7 +2,7 @@
 //! The database is always dropped before its advisory lock is released.
 use super::*;
 use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicUsize};
-const IDLE: Duration = Duration::from_millis(25);
+const IDLE: Duration = Duration::from_millis(100);
 const OWNERSHIP: Duration = Duration::from_millis(250);
 const CACHE_LIMIT: usize = 64 * 1024 * 1024;
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
@@ -60,6 +60,26 @@ pub(super) fn session(path:&Path)->Arc<Session> {
     if let Some(session)=rows.get(path).and_then(Weak::upgrade){return session;}
     let session=Arc::new(Session::default());rows.insert(path.to_owned(),Arc::downgrade(&session));session
 }
+/// Free one inactive local lease under cache pressure, even before its idle
+/// timeout. Never wait for an active access or hold the registry during redb
+/// close. The requesting session already owns its state lock and is excluded.
+fn evict_oldest_idle(requester:&Session)->bool {
+    let Some(registry)=SESSIONS.get() else{return false;};
+    let sessions={let rows=registry.lock().unwrap_or_else(|error|error.into_inner());rows.values().filter_map(Weak::upgrade).collect::<Vec<_>>()};
+    let mut oldest:Option<(Instant,Arc<Session>)>=None;
+    for session in sessions {
+        if std::ptr::eq(session.as_ref(),requester){continue;}
+        if let Ok(state)=session.state.try_lock(){
+            if let Some(lease)=state.as_ref(){if oldest.as_ref().is_none_or(|(time,_)|lease.touched<*time){oldest=Some((lease.touched,session.clone()));}}
+        };
+    }
+    let Some((observed,session))=oldest else{return false;};
+    // A new access may have happened after selection. Never evict that refreshed
+    // lease or block its owner; retry admission/selection instead.
+    let Ok(mut state)=session.state.try_lock() else{return false;};
+    if state.as_ref().is_none_or(|lease|lease.touched!=observed){return false;}
+    drop(state.take());true
+}
 impl Session {
     pub(super) fn access<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&Database)->io::Result<T>)->io::Result<T> {
         let started=Instant::now();
@@ -94,6 +114,7 @@ impl Session {
                     && CACHE_BYTES.compare_exchange_weak(held,held+store.cache_bytes,Ordering::AcqRel,Ordering::Acquire).is_ok() {break CachePermit(store.cache_bytes);}
                 if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {return Err(io::Error::new(io::ErrorKind::Interrupted,"store cache admission cancelled"));}
                 if started.elapsed()>=store.timeout {return Err(io::Error::new(io::ErrorKind::TimedOut,"store cache admission timed out"));}
+                if evict_oldest_idle(self){continue;}
                 std::thread::sleep(Duration::from_millis(5));
             };
             let lock=store.lock(cancel)?;

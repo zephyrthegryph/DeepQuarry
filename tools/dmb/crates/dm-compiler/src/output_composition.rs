@@ -26,6 +26,7 @@ pub(super) struct OutputComposition {
  previous:Vec<LinkedObject>,current:Vec<LinkedObject>,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  live_proofs:HashSet<String>,
+ protected_preparations:HashSet<String>,
  prepared:HashMap<String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>)>,retained:usize,
  string_transitions:HashMap<String,super::StringTransition>,
  sidecars:HashMap<String,Arc<[super::PhysicalEmittedProc]>>,
@@ -52,13 +53,22 @@ impl OutputComposition {
  /// Only this exact arena is owned/accounted by the parent session. A weak
  /// reference cannot itself prolong parent ownership or exempt foreign stores.
  pub fn set_parent_code_store(&mut self,store:Option<Arc<dm_output::wire_image::CodeObjectStore>>) {self.parent_code_store=store.as_ref().map(Arc::downgrade);self.enforce_retention();}
- pub fn begin(&mut self){self.enforce_retention();self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();}
+ pub fn begin(&mut self){self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
- fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
+ fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
+  let initial=ledger.bytes();
   ledger.add_owned(self.prepared.capacity()*(std::mem::size_of::<(String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>))>()+16));
   for (proof,(prepared,row)) in &self.prepared {ledger.add_owned(proof.capacity());prepared.charge_retained(ledger);ledger.add_shared(Arc::as_ptr(row),std::mem::size_of::<super::procedure_fragments::ProcedureRange>()+32+row.emitted.capacity()*std::mem::size_of::<usize>()+row.proof.capacity());}
+  let physical=ledger.bytes().saturating_sub(initial);
   ledger.add_owned(self.string_transitions.capacity()*(std::mem::size_of::<(String,super::StringTransition)>()+16));let mut seen=HashSet::new();for(proof,transition)in &self.string_transitions{ledger.add_owned(proof.capacity());transition.charge_retained(ledger,&mut seen);}
+  let lookup=ledger.bytes().saturating_sub(initial).saturating_sub(physical);
   ledger.add_owned(self.sidecars.capacity()*(std::mem::size_of::<(String,Arc<[super::PhysicalEmittedProc]>)>()+16));for(proof,rows)in &self.sidecars{ledger.add_owned(proof.capacity());ledger.add_shared(Arc::as_ptr(rows),32+rows.len()*std::mem::size_of::<super::PhysicalEmittedProc>()+rows.iter().map(|row|row.path.capacity()).sum::<usize>());}
+  [physical,lookup,ledger.bytes().saturating_sub(initial).saturating_sub(physical).saturating_sub(lookup)]
+ }
+ fn preparation_components(&self)->[usize;3] {
+  let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
+  if let Some(store)=self.parent_code_store.as_ref().and_then(std::sync::Weak::upgrade){store.charge_retained(&mut ledger);}
+  self.charge_preparations(&mut ledger)
  }
  fn preparation_bytes(&self)->usize {
   let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
@@ -67,20 +77,30 @@ impl OutputComposition {
   if let Some(store)=self.parent_code_store.as_ref().and_then(std::sync::Weak::upgrade) {store.charge_retained(&mut ledger);}
   let parent_bytes=ledger.bytes();self.charge_preparations(&mut ledger);ledger.bytes().saturating_sub(parent_bytes)
  }
+ /// Optional semantic snapshots can include a growing shared lookup arena.
+ /// Drop these accelerators before durable physical preparations. Their absence
+ /// uses the same exact membership replay as an ordinary manifest hit.
+ fn release_optional_overage(&mut self){
+  if self.preparation_bytes()>RETAINED_LIMIT&&!self.string_transitions.is_empty(){self.string_transitions.clear();self.string_transitions.shrink_to_fit();}
+  if self.preparation_bytes()>RETAINED_LIMIT&&!self.sidecars.is_empty(){self.sidecars.clear();self.sidecars.shrink_to_fit();}
+ }
  fn enforce_retention(&mut self) {
-  self.retained=self.preparation_bytes();
-  // Retention changes as shared backing pages hydrate. Evict deterministic
-  // halves, preserving useful entries with logarithmically bounded rescans.
-  let before=self.prepared.len();
+  let components=self.preparation_components();let before=self.prepared.len();let transitions=self.string_transitions.len();let sidecars=self.sidecars.len();
+  self.release_optional_overage();self.retained=self.preparation_bytes();
+  // New read-through candidates cannot displace not-yet-visited committed
+  // generation entries. Genuine backing growth still enforces the hard cap.
   while self.retained>RETAINED_LIMIT&&!self.prepared.is_empty(){
-   let mut keys:Vec<_>=self.prepared.keys().cloned().collect();keys.sort_unstable();
-   for key in keys.into_iter().take((self.prepared.len()+1)/2){self.prepared.remove(&key);self.string_transitions.remove(&key);self.sidecars.remove(&key);}
-   self.prepared.shrink_to_fit();self.string_transitions.shrink_to_fit();self.sidecars.shrink_to_fit();self.retained=self.preparation_bytes();
+   let mut keys:Vec<_>=self.prepared.keys().filter(|key|!self.protected_preparations.contains(*key)).cloned().collect();
+   if keys.is_empty(){keys=self.prepared.keys().cloned().collect();}
+   keys.sort_unstable();let remove=(keys.len()+1)/2;
+   for key in keys.into_iter().take(remove){self.prepared.remove(&key);self.string_transitions.remove(&key);self.sidecars.remove(&key);self.protected_preparations.remove(&key);}
+   self.prepared.shrink_to_fit();self.retained=self.preparation_bytes();
   }
-  if before!=self.prepared.len()&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition retention eviction: before={before} after={} resident_bytes={}",self.prepared.len(),self.retained);}
+  if (before!=self.prepared.len()||transitions!=self.string_transitions.len()||sidecars!=self.sidecars.len())&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition retention eviction: before={before} after={} lookup_before={transitions} lookup_after={} sidecars_before={sidecars} sidecars_after={} physical_bytes={} lookup_bytes={} sidecar_bytes={} resident_bytes={} protected={}",self.prepared.len(),self.string_transitions.len(),self.sidecars.len(),components[0],components[1],components[2],self.retained,self.protected_preparations.len());}
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
   self.charge_preparations(ledger);
+  ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
   ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.iter().chain(&self.current).map(|object|object.key.capacity()+object.witness.semantic_identity.capacity()+object.witness.recipe_identity.capacity()+object.witness.read_identities.iter().map(String::capacity).sum::<usize>()+object.pages.physical_manifest.capacity()+256).sum::<usize>());
  }
  pub fn resident_bytes(&self)->usize {let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
@@ -117,12 +137,12 @@ impl OutputComposition {
   self.current.push(object);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
-  if let Some(old)=self.previous.iter().find(|object|object.key==self.current.last().unwrap().key&&object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);self.string_transitions.remove(&old.pages.physical_manifest);self.sidecars.remove(&old.pages.physical_manifest);}
+  if let Some(old)=self.previous.iter().find(|object|object.key==self.current.last().unwrap().key&&object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);self.protected_preparations.remove(&old.pages.physical_manifest);self.string_transitions.remove(&old.pages.physical_manifest);self.sidecars.remove(&old.pages.physical_manifest);}
   self.enforce_retention();
   if !self.prepared.contains_key(&proof){if let Ok(prepared)=image.capture_prepared_range(row.physical.clone()){
    self.prepared.insert(proof.clone(),(Arc::new(prepared),row));
-   let charge=self.preparation_bytes();
-   if charge<=RETAINED_LIMIT {self.retained=charge;self.admitted+=1;}else{self.prepared.remove(&proof);self.retained=self.preparation_bytes();self.rejected+=1;}
+   self.release_optional_overage();let charge=self.preparation_bytes();
+   if charge<=RETAINED_LIMIT {self.retained=charge;self.admitted+=1;}else{self.prepared.remove(&proof);self.prepared.shrink_to_fit();self.retained=self.preparation_bytes();self.rejected+=1;}
   }}else{self.reused+=1;}
   self.enforce_retention();
   Some(())
@@ -148,6 +168,6 @@ impl OutputComposition {
   let live:HashSet<_>=self.previous.iter().map(|object|object.pages.physical_manifest.as_str()).collect();self.prepared.retain(|key,_|live.contains(key.as_str()));
   self.string_transitions.retain(|proof,_|live.contains(proof.as_str())&&self.prepared.contains_key(proof));
   self.sidecars.retain(|proof,_|live.contains(proof.as_str())&&self.prepared.contains_key(proof));
-  self.enforce_retention();Ok(())
+  self.protected_preparations.retain(|proof|self.prepared.contains_key(proof));self.enforce_retention();Ok(())
  }
 }
