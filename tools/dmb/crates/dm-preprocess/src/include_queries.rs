@@ -32,22 +32,33 @@ impl IncludeDb for Database{}
 fn current(db:&dyn IncludeDb,input:IncludeInput)->bool{input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))}
 #[derive(Default)]
 pub(super) struct IncludeQueries {
- db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,programs:BTreeMap<[u8;32],ProgramInput>,
+ db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,programs:ProgramQueries,
  bytes:usize,frontier:Option<u64>,armed:bool,active:bool,pub hits:usize,pub validations:usize,pub invalidated:usize,
 }
 struct Node {input:IncludeInput,dependencies:BTreeSet<PathBuf>}
-impl IncludeQueries {
- pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<Vec<LogicalLine>>{
-  if let Some(input)=self.programs.get(&digest){return Arc::clone(ordered_program(&self.db,*input));}
+/// Decoded parser residency is disposable and independent of the source/readset
+/// database. Evicting text cannot revoke a verified source frontier or force
+/// unrelated include dependency metadata out of its bounded arena.
+#[derive(Default)]
+struct ProgramQueries {db:Database,inputs:BTreeMap<[u8;32],ProgramInput>,bytes:usize}
+impl ProgramQueries {
+ fn program(&mut self,source:&str,digest:[u8;32])->Arc<Vec<LogicalLine>>{
+  if let Some(input)=self.inputs.get(&digest){return Arc::clone(ordered_program(&self.db,*input));}
   // Source input, stripped logical text and one row per physical line. Admission
   // occurs outside the pure tracked parser; budget pressure never becomes truth.
   let lines=source.bytes().filter(|byte|*byte==b'\n').count().saturating_add(1);
   let charge=source.len().saturating_mul(3).saturating_add(lines.saturating_mul(128)).saturating_add(512);
-  if self.bytes.saturating_add(charge)>LIMIT{return Arc::new(logical_lines(&strip_source_comments(source)));}
+  const PROGRAM_LIMIT:usize=32*1024*1024;
+  if charge>PROGRAM_LIMIT{return Arc::new(logical_lines(&strip_source_comments(source)));}
+  if self.bytes.saturating_add(charge)>PROGRAM_LIMIT{*self=Self::default();}
   let input=ProgramInput::new(&self.db,Arc::<str>::from(source));
   let result=Arc::clone(ordered_program(&self.db,input));
-  self.bytes+=charge;self.programs.insert(digest,input);result
+  self.bytes+=charge;self.inputs.insert(digest,input);result
  }
+}
+impl IncludeQueries {
+ pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<Vec<LogicalLine>>{self.programs.program(source,digest)}
+ pub fn clear_programs(&mut self){self.programs=Default::default();}
  pub fn advance(&mut self,sources:BTreeMap<PathBuf,[u8;32]>)->Option<SourceFrontier>{
   let new_bytes:usize=sources.keys().filter(|path|!self.sources.contains_key(*path)).map(|path|path.as_os_str().len()*2+192).sum();
   if self.bytes.saturating_add(new_bytes)>LIMIT{self.armed=false;self.active=false;self.frontier=None;return None;}
@@ -77,7 +88,7 @@ impl IncludeQueries {
   Some(self.issue_frontier())
  }
  pub fn start(&mut self){self.active=self.armed;self.armed=false;}
- pub fn bytes(&self)->usize{self.bytes}
+ pub fn bytes(&self)->usize{self.bytes+self.programs.bytes}
  pub fn current(&mut self,key:[u8;32],dependencies:&BTreeMap<PathBuf,[u8;32]>,base:&Path,stack:&[PathBuf])->Option<bool>{
   if !self.active{return None;}
   if let Some(node)=self.nodes.get(&key){if stack.iter().any(|path|node.dependencies.contains(path)){return Some(false);}self.hits+=1;return Some(*current(&self.db,node.input));}

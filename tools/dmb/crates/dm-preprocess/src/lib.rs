@@ -780,6 +780,7 @@ impl PreprocessCache {
     /// Release resident expansions while preserving the disk index for lazy
     /// replay. Coordinators budget this cache together with prepared snapshots.
     pub fn trim_to(&mut self, limit: usize) {
+        if self.resident_bytes()>limit{self.include_queries.clear_programs();}
         if self.resident_bytes()>limit{self.include_queries=Default::default();self.ordered_blocks.clear();}
         self.enforce_budget(limit);
     }
