@@ -6527,7 +6527,6 @@ fn refresh_inherited_class_header(
         inherited.text = original.text;
     }
     *dmb.class_mut(class_id as usize).map_err(|error|error.to_string())? = inherited;
-    declaration_objects::prepare_inherited_receipt(class_id,parent,dmb,metadata)?;
     if class_inherits(dmb, class_id, b"/mob") {
         let parent_index = ensure_mob_record(dmb, parent)?;
         let mut record = dmb.mobs()[parent_index].clone();
@@ -6663,7 +6662,7 @@ fn prepare_independent_owner_group(
         members.insert(class);prepared.push((class,parent,path));
     }
     let count=prepared.len();
-    for(class,parent,path)in prepared{refresh_inherited_class_header(class,parent,path,image,metadata)?;}
+    for(class,parent,path)in prepared{refresh_inherited_class_header(class,parent,path,image,metadata)?;declaration_objects::prepare_inherited_receipt(class,parent,image,metadata)?;}
     Ok(count)
 }
 
@@ -6681,7 +6680,8 @@ fn emit_type<'a>(
 ) -> Result<(), String> {
     let path = item.header.trim();
     let group_preapplied=classes.get(path).is_some_and(|class|metadata.group_preapplied.contains(class));
-    let _owner_object=if group_preapplied{None}else{Some(declaration_objects::activate(item))};
+    let has_owner_program=item.children.iter().any(|child|declaration_operations::eligible(&child.header));
+    let _owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item))};
     if !path.starts_with('/') || path == "/" {
         return Err(format!("type path must be absolute: {path}"));
     }
@@ -6753,10 +6753,15 @@ fn emit_type<'a>(
             .is_some_and(|header| header.split('/').any(|part| part.trim() == "const"))
     };
     let mutable_names = &owner_plan.mutable_names;
-    let header_input=if !group_preapplied&&audit.is_none(){declaration_objects::begin_header(item,class_id,dmb,metadata)?}else{None};
+    // Empty/proc-only owners have no symbolic member template. Their current
+    // parent facts are demand-derived later if a real member owner reads them.
+    if !group_preapplied&&has_owner_program&&(class_id as usize)>=metadata.first_generated_class {
+        declaration_objects::prepare_inherited_receipt(class_id,parent,dmb,metadata)?;
+    }
+    let header_input=if !group_preapplied&&has_owner_program&&audit.is_none(){declaration_objects::begin_header(item,class_id,dmb,metadata)?}else{None};
     let output_capture=header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic));
     let output_replayed=group_preapplied||match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic,metadata)?,None=>false};
-    let owner_replayed=output_replayed||declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?;
+    let owner_replayed=output_replayed||(has_owner_program&&declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?);
     let mut unresolved: Vec<_> = owner_plan.const_indexes.iter()
         .map(|index| &item.children[*index]).collect();
     if owner_replayed {unresolved.clear();}

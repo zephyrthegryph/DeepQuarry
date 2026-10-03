@@ -269,10 +269,11 @@ fn current_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,meta
 fn site_value<I:dm_output::assembly::AssemblyImage>(incoming:&mut IncomingWitness<'_,I>,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>>{
  use byond_dmb::dmb::ClassReferenceTable as Table;if id==0xffff{return Some(Vec::new());}match site.table(){Table::String=>incoming.image.string(id).map(<[u8]>::to_vec),Table::Class=>{let row=incoming.image.class(id as usize).ok()?;incoming.image.string(row.path_string_id()).map(<[u8]>::to_vec)},Table::List=>incoming.list(site,id),Table::Resource=>incoming.resource(id),Table::Procedure=>incoming.procedure(id)}
 }
-pub(super) fn record_final_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
+pub(super) fn record_final_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{record_receipt(class,image,metadata,false)}
+fn record_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState,force:bool)->Result<(),String>{
  use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
- let Some(frontier)=&metadata.class_receipts else{return Ok(());};let row=image.class(class as usize).map_err(|error|error.to_string())?;
- let previous=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class);let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
+ let Some(frontier)=&metadata.class_receipts else{return Ok(());};
+ let previous=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class);if previous.is_none()&&!force{return Ok(());}let row=image.class(class as usize).map_err(|error|error.to_string())?;let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
  let Some(ancestry_proof)=ancestry_proof(class,image,metadata)else{return Ok(());};let ancestry_root=match previous.as_ref().filter(|old|old.ancestry_proof==ancestry_proof){Some(old)=>old.ancestry_root,None=>match ancestry_receipt(&ancestry_proof,image){Some(root)=>root,None=>return Ok(())}};
  let override_fact=if let Some(old)=previous.as_ref().filter(|old|old.overrides_identity==overrides_identity){old.override_fact.clone()}else{
   let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
@@ -286,7 +287,7 @@ pub(super) fn record_final_receipt(class:u32,image:&impl dm_output::assembly::As
 pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
  use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
  let Some(frontier)=&metadata.class_receipts else{return Ok(());};
- let parent_receipt=match current_receipt(parent,image,metadata)?{Some(receipt)=>Some(receipt),None=>{record_final_receipt(parent,image,metadata)?;current_receipt(parent,image,metadata)?}};
+ let parent_receipt=match current_receipt(parent,image,metadata)?{Some(receipt)=>Some(receipt),None=>{record_receipt(parent,image,metadata,true)?;current_receipt(parent,image,metadata)?}};
  let Some(parent_receipt)=parent_receipt else{return Ok(());};let row=image.class(class as usize).map_err(|error|error.to_string())?;
  if row.parent_class_id()!=parent||row.lists_and_procs.iter().any(|id|*id!=0xffff){return Ok(());}
  if (row.overrides==0xffff)!=(parent_receipt.row.overrides==0xffff){return Ok(());}
@@ -390,8 +391,11 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  let mut variable_resolutions=HashMap::new();for binding in &output.variable_bindings{let Some(id)=declaration_operations::resolve_owner_variable(binding,image,class)else{return reject(8);};variable_resolutions.insert(binding.key.clone(),id);}
  let Some(cursor)=image.physical_range_cursor()else{return reject(4);};
  let current_resources=|table:Table,name:&[u8]|match table{Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
- let projected;
- let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.variable_bindings.iter().all(|binding|variable_resolutions.get(&binding.key)==Some(&binding.old))&&output.strings.iter().all(|(bytes,id)|strings.0.get(bytes)==Some(id))&&strings.validate_range_strings(&output.physical).is_ok(){&output.physical}else{
+ let projected;let mut prepared_append=None;
+ let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.variable_bindings.iter().all(|binding|variable_resolutions.get(&binding.key)==Some(&binding.old))&&output.strings.iter().all(|(bytes,id)|strings.0.get(bytes)==Some(id))&&strings.validate_range_strings(&output.physical).is_ok(){
+  if let Some(builder)=image.wire_builder_mut(){prepared_append=match builder.prepare_range_append(&output.physical){Ok(prepared)=>Some(prepared),Err(_)=>return reject(12)};}
+  &output.physical
+ }else{
   let Some(relocation)=output.relocation.as_ref()else{return reject(5);};
   let string_timing=timing(3);let plan=match super::range_recipe::plan_strings(&output.string_reads,strings,cursor.strings){Ok(plan)=>plan,Err(_)=>return reject(6)};
   // External strings can disappear after an earlier structural edit. Admit
@@ -402,22 +406,27 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
   let assignments=plan.assignments;let additions=plan.additions;drop(string_timing);
   let footer=*image.variable_footer();let mut prefix_resolutions=HashMap::new();for site in &relocation.sites{if let dm_output::range_relocation::RangeOperand::External{table:dm_output::range_relocation::TableKind::List,key}=&site.operand{if let Some(path)=key.strip_prefix("initial-values:"){let Some(owner)=classes.get(path)else{return reject(8);};let row=image.class(*owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[3]);}else if let Some(path)=key.strip_prefix("owner:"){let Some(owner)=classes.get(path)else{return reject(8);};let row=image.class(*owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[4]);}}}
   let Some(builder)=image.wire_builder_mut()else{return reject(9);};
-  let projection_timing=timing(4);projected=match relocation.project(&output.physical,builder,additions,|operand|{
+  let projection_timing=timing(4);projected=match relocation.project_prepared(&output.physical,builder,additions,|operand|{
    use dm_output::range_relocation::{RangeOperand,TableKind};
    match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Variable,key}=>variable_resolutions.get(key).copied(),RangeOperand::External{table:TableKind::List,key} if key=="footer"=>Some(footer),RangeOperand::External{table:TableKind::List,key}=>prefix_resolutions.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).copied(),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner relocation operand unavailable"))
-  }){Ok(projected)=>projected.into_range(),Err(_)=>return reject(10)};
+  }){Ok((projected,prepared))=>{prepared_append=Some(prepared);projected.into_range()},Err(_)=>return reject(10)};
   drop(projection_timing);&projected
  };
  // Replay membership itself is a preflight: a duplicate or conflicting
  // addition must reject the optional recipe before any declaration writes.
  let preflight_timing=timing(5);if strings.validate_range_strings(physical).is_err(){return reject(11);}
- if let Some(builder)=image.wire_builder_mut(){if builder.preflight_range(physical).is_err(){return reject(12);}}
+ if prepared_append.is_none(){if let Some(builder)=image.wire_builder_mut(){if builder.preflight_range(physical).is_err(){return reject(12);}}}
  drop(preflight_timing);let class_timing=timing(6);
  let resolve=|table:Table,name:&[u8]|match table{Table::String=>strings.0.get(name).copied().or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)),_=>current_resources(table,name)};
  let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{return reject(13);};drop(class_timing);
  let mut static_outputs=Vec::new();for (name,ordinal,dynamic) in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=physical.start().variables&&(*id as usize)<physical.end().variables)else{return reject(14);};static_outputs.push((name.clone(),id,*dynamic));}
  let replacement=match dm_output::class_effects::PreparedClassReplacement::prepare(image,physical,class,row){Ok(replacement)=>replacement,Err(_)=>return reject(13)};
- let append_timing=timing(7);if !image.append_physical_range(physical).map_err(|error|error.to_string())?{return reject(15);}
+ let append_timing=timing(7);
+ if let Some(prepared)=prepared_append {
+  // The projector/entry preparation already authenticated typed/list source
+  // segments. Consumption rechecks exact cursor/store/prefix witnesses once.
+  image.wire_builder_mut().ok_or("prepared owner append lost wire builder")?.append_prepared_once(prepared).map_err(|error|error.to_string())?;
+ }else if !image.append_physical_range(physical).map_err(|error|error.to_string())?{return reject(15);}
  strings.replay_range_strings(physical)?;replacement.apply(image).map_err(|error|error.to_string())?;drop(append_timing);
  for assignment in &output.dynamic {let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}pending.push(assignment);}
  for (name,id,dynamic) in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
