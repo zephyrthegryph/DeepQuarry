@@ -68,7 +68,16 @@ impl ProjectProcedureGraph {
         for (key,memo) in &mut self.range_projections {
             if &memo.context!=context||!memo.children.is_empty(){continue;}
             if self.context_candidate_pages.matches(&memo.pages){continue;}
-            let Some(ids)=memo.candidates.iter().map(|(key,disk)|self.certificates.get(key).filter(|certificate|certificate.valid&&certificate.disk==*disk).map(|certificate|certificate.id)).collect::<Option<Vec<_>>>()else{memo.pages.clear();continue;};
+            let Some(ids)=memo.candidates.iter().map(|(key,disk)|{
+                if let Some(record)=self.records.get(key) {
+                    if !record.active{return None;}
+                    let candidate=current_candidate(&self.db,record.input).as_ref()?;
+                    if candidate.disk.as_ref().is_none_or(|value|CompactIdentity::new(&value.key)!=*disk){return None;}
+                    Some(record.id)
+                }else{
+                    self.certificates.get(key).filter(|certificate|certificate.active&&certificate.valid&&certificate.disk==*disk).map(|certificate|certificate.id)
+                }
+            }).collect::<Option<Vec<_>>>()else{memo.pages.clear();continue;};
             let Some(pages)=self.context_candidate_pages.proof(&ids)else{memo.pages.clear();continue;};memo.pages=pages;
             let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:(*key).into(),memo:RangeProjectionMemo{children:Vec::new(),context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}})else{continue;};
             if bytes.len()>512*1024||p.pending_bytes.saturating_add(bytes.len())>16*1024*1024{continue;}

@@ -59,6 +59,37 @@ fn range_page_proofs<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(usize,dm_
 fn range_projection_cost(memo:&RangeProjectionMemo)->usize {memo.candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+memo.candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+memo.root.capacity()+memo.children.capacity()*std::mem::size_of::<(dm_store::Digest256,String)>()+memo.children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+memo.context.identity.capacity()+memo.pages.capacity()*std::mem::size_of::<(usize,dm_store::Digest256)>()+std::mem::size_of::<RangeProjectionMemo>()+96}
 
 impl ProjectProcedureGraph {
+    /// Publishing an output generation is not a semantic eviction. Retain
+    /// live Salsa inputs and their recorded reverse edges within the existing
+    /// metadata budget; disk-only certificates stay thin. Query admission and
+    /// artifact residency already have separate bounded accounting.
+    fn sealed_query_frontier(&mut self, rows:&[ContextRow])->io::Result<Vec<u32>> {
+        let mut ids=Vec::with_capacity(rows.len());
+        for row in rows {
+            if let Some(record)=self.records.get(&row.key) {
+                // `rows` were produced from current_candidate immediately
+                // before the publication above. No query inputs can mutate
+                // during that single-threaded store transaction. Preserve its
+                // input handle without replaying every dependency a second time.
+                ids.push(record.id);
+            } else {
+                let certificate=self.certificates.get(&row.key)
+                    .filter(|certificate|certificate.active&&certificate.valid
+                        &&certificate.descriptor==row.descriptor&&certificate.disk==row.disk)
+                    .ok_or_else(||io::Error::other("sealed disk query is not current"))?;
+                ids.push(certificate.id);
+            }
+        }
+        // Bytecode residency is independent of the semantic dependency graph.
+        // Releasing decoded payloads must not reset the Salsa database.
+        self.trim_decoded_to(0);
+        self.private_scopes.clear();self.private_scope_bytes=0;
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){
+            eprintln!("DM_BUILD_TRACE sealed semantic frontier: live_queries={} disk_queries={} facts={} metadata_bytes={} database_reset=false",
+                self.records.len(),self.certificates.len(),self.stats.facts,self.stats.metadata_bytes);
+        }
+        Ok(ids)
+    }
     /// Source and directory roots are projections of authenticated immutable
     /// inputs. Candidate snapshots additionally prevent historical-root reuse
     /// from leaving a newer same-context graph generation behind on a revert.
@@ -97,8 +128,14 @@ impl ProjectProcedureGraph {
         if !memo.pages.is_empty()&&self.context_candidate_pages.matches(&memo.pages){self.stats.range_page_hits+=1;return Some(memo.root.clone());}
         self.stats.range_row_fallbacks+=1;
         for (key,disk) in &memo.candidates {
-            let certificate=self.certificates.get(key)?;
-            if !certificate.valid||certificate.disk!=*disk||self.records.contains_key(key){return None;}
+            if let Some(record)=self.records.get(key) {
+                if !record.active {return None;}
+                let candidate=current_candidate(&self.db,record.input).as_ref()?;
+                if candidate.disk.as_ref().is_none_or(|value|CompactIdentity::new(&value.key)!=*disk){return None;}
+            } else {
+                let certificate=self.certificates.get(key)?;
+                if !certificate.active||!certificate.valid||certificate.disk!=*disk{return None;}
+            }
         }
         Some(memo.root.clone())
     }
@@ -439,19 +476,11 @@ impl ProjectProcedureGraph {
         writes.push((head_key,rmp_serde::to_vec(&head).map_err(io::Error::other)?));
         let changes:Vec<_>=writes.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
         if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied {return Err(io::Error::new(io::ErrorKind::WouldBlock,"context ownership publication conflicted"));}
-        let selected:BTreeSet<_>=self.context_candidate_pages.row_ids.iter().copied().collect();
-        self.certificates.retain(|_,certificate|selected.contains(&certificate.id));
-        for (key,record) in &self.records {
-            if !selected.contains(&record.id){continue;}
-            let candidate=current_candidate(&self.db,record.input);let candidate=candidate.as_ref().expect("validated before publication");
-            self.certificates.insert(key.clone(),ValidatedCertificate{id:record.id,descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&candidate.disk.as_ref().unwrap().key),facts:Vec::new(),valid:true,active:true,context_only:true});
-        }
-        for certificate in self.certificates.values_mut(){certificate.facts=Vec::new();certificate.context_only=true;}
-        self.records.clear();self.shared_facts.clear();self.fact_ids.clear();self.fact_names=Vec::new();self.values.clear();self.reverse.clear();self.compact_reverse.clear();self.readsets.clear();
-        self.decoded_nodes=DecodedDagNodes::default();self.dirty.clear();self.pending_shared.clear();self.pending_private.clear();self.lru.clear();self.db=Database::default();self.private_scopes.clear();self.private_scope_bytes=0;
-        if let Some(p)=&mut self.persistence{p.fact_rows.clear();p.value_rows.clear();p.witness_memo_bytes=0;}
-        self.stats.resident_bytes=0;self.stats.facts=0;self.stats.procedures=self.certificates.len();
-        self.stats.metadata_bytes=self.certificates.iter().map(|(k,c)|certificate_heap(k,c)).sum::<usize>()+self.procedure_names.iter().map(|k|k.path.capacity()+std::mem::size_of::<ProcKey>()).sum::<usize>();
+        // Exact candidate IDs survive generation publication. The unchanged
+        // query frontier must continue observing the same Salsa inputs, rather
+        // than becoming dependent on one whole-program context certificate.
+        self.trim_decoded_to(0);
+        self.private_scopes.clear();self.private_scope_bytes=0;
         let ids=self.context_candidate_pages.row_ids.clone();self.context_candidate_pages=ContextCandidatePages::restore(&head,ids,self.procedure_names.len());
         self.refresh_range_page_proofs();self.flush()?;self.finalize_aggregate_projections();
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context page composition: rebuilt={} reused={} bytes={}",dirty.len(),head.pages.len().saturating_sub(dirty.len()),bytes_written);eprintln!("DM_BUILD_TRACE graph context roster composition: previous={} current={}",old_count,roster_count);}
@@ -511,29 +540,8 @@ impl ProjectProcedureGraph {
         if let Err(error)=self.publish_context_index(&head,&rows,keys.len()) {
             if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context index unavailable: {error}");}
         }
-        self.private_scopes.clear();self.private_scope_bytes=0;
-        // The durable complete-context proof now licenses these descriptors
-        // directly. Keep compact candidate identities, not a second resident
-        // copy of every unchanged dependency and Salsa input. A context change
-        // revokes these rows and restores their persisted exact readsets.
-        let mut certificates=BTreeMap::new();
-        let mut names=Vec::with_capacity(rows.len());
-        for row in rows {
-            let id=u32::try_from(names.len()).map_err(io::Error::other)?;
-            names.push(row.key.clone());
-            certificates.insert(row.key,ValidatedCertificate {id,descriptor:row.descriptor,disk:row.disk,
-                facts:Vec::new(),valid:true,active:true,context_only:true});
-        }
-        self.certificates=certificates;self.procedure_names=names;
-        self.records.clear();self.shared_facts.clear();self.fact_ids.clear();self.fact_names=Vec::new();
-        self.values.clear();self.reverse.clear();self.compact_reverse.clear();self.readsets.clear();
-        self.decoded_nodes=DecodedDagNodes::default();self.dirty.clear();self.pending_shared.clear();
-        self.pending_private.clear();self.lru.clear();self.db=Database::default();
-        if let Some(p)=&mut self.persistence {p.fact_rows.clear();p.value_rows.clear();p.witness_memo_bytes=0;}
-        self.stats.resident_bytes=0;self.stats.facts=0;self.stats.procedures=self.certificates.len();
-        self.stats.metadata_bytes=self.certificates.iter().map(|(key,c)|certificate_heap(key,c)).sum::<usize>()
-            +self.procedure_names.iter().map(|key|key.path.capacity()+std::mem::size_of::<ProcKey>()).sum::<usize>();
-        self.context_candidate_pages=ContextCandidatePages::restore(&head,(0..head.count).map(|id|id as u32).collect(),self.procedure_names.len());
+        let ids=self.sealed_query_frontier(&rows)?;
+        self.context_candidate_pages=ContextCandidatePages::restore(&head,ids,self.procedure_names.len());
         self.accepted_context=Some(proof.clone());
         self.refresh_range_page_proofs();
         self.flush()?;
