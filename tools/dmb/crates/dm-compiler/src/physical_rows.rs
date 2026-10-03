@@ -22,19 +22,18 @@ impl PhysicalRowsDirectory {
     procs:Arc::new(Mutex::new(TypedPages::open(root,"wire-proc-v1",1024*1024,|_|0)?)),variables:Arc::new(Mutex::new(TypedPages::open(root,"wire-variable-v1",1024*1024,|_|0)?))})})();
   Self {disk:disk.ok(),..Default::default()}
  }
- /// Retain directories for prior declaration layouts instead of overwriting
- /// their row locations on every structural edit. This selects candidates;
- /// the exact current physical-row fingerprint still authorizes every reuse.
- pub fn select_context(&mut self,proof:Option<&crate::project_graph::BindingContextProof>)->io::Result<()> {
+ /// Context is not a physical-row dependency. This directory only locates a
+ /// candidate; reuse independently checks the complete current Proc/Variable
+ /// fingerprint and authenticated immutable page contents. A structural edit
+ /// must therefore not clear unrelated candidates or select a whole-program
+ /// namespace. Changed physical IDs still fail the exact fingerprint gate.
+ pub fn select_context(&mut self,_proof:Option<&crate::project_graph::BindingContextProof>)->io::Result<()> {
   let Some(disk)=&self.disk else {return Ok(());};
-  let namespace=match proof {
-   Some(proof)=>format!("{}-{}",disk.base_namespace,crate::content_hash::text(crate::content_hash::compact(b"physical-layout-context-v1\0",proof).ok_or_else(||io::Error::other("physical layout context encoding failed"))?)),
-   None=>disk.base_namespace.clone(),
-  };
-  if namespace==disk.selected_namespace {return Ok(());}
+  if disk.selected_namespace==disk.base_namespace {return Ok(());}
+  let namespace=disk.base_namespace.clone();
   let records=dm_store::PackedRecords::new(disk.store.clone(),namespace.clone())?;
-  self.clear();
   if let Some(disk)=&mut self.disk {disk.records=records;disk.selected_namespace=namespace;}
+  self.restored.clear();self.known.clear();
   Ok(())
  }
  pub fn clear(&mut self) {if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical rows pressure/reset clear: entries={} bytes={}",self.entries.len(),self.resident_bytes());}let disk=self.disk.take();if let Some(disk)=&disk {disk.records.clear_index_cache();disk.procs.lock().unwrap_or_else(|e|e.into_inner()).clear_decoded();disk.variables.lock().unwrap_or_else(|e|e.into_inner()).clear_decoded();}*self=Self {disk,..Default::default()};}

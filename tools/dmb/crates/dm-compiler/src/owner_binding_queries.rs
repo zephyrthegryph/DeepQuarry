@@ -159,7 +159,7 @@ fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option
  }
  if let Some(headers)=headers{
   if let Some(partition)=headers.owners.get(owner){for ordinal in &partition.ordinals {
-   let header=headers.rows.get(*ordinal).ok_or("authored binding header ordinal unavailable")?;
+   let header=headers.header(*ordinal)?;
    let name=header.path.rsplit('/').next().unwrap_or("").to_owned();root.known_procs.insert(name.clone());
    if let Some(Some(ty))=&header.return_annotation{root.returns.insert(name.clone(),ty.clone());}
    if header.has_name_setting{root.procs.insert(name,header.path.clone());}

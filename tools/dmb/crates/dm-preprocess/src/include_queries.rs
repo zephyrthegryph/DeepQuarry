@@ -7,6 +7,12 @@ const LIMIT:usize=16*1024*1024;
 struct SourceLeaf {digest:Option<[u8;32]>}
 #[salsa::input]
 struct IncludeInput {#[returns(ref)] reads:Vec<(SourceLeaf,[u8;32])>}
+#[salsa::input]
+struct ProgramInput {#[returns(ref)] source:Arc<str>}
+#[salsa::tracked]
+fn ordered_program(db:&dyn IncludeDb,input:ProgramInput)->Arc<Vec<LogicalLine>>{
+ Arc::new(logical_lines(&strip_source_comments(input.source(db))))
+}
 #[salsa::db]
 trait IncludeDb:salsa::Database{}
 #[salsa::db]
@@ -20,11 +26,22 @@ impl IncludeDb for Database{}
 fn current(db:&dyn IncludeDb,input:IncludeInput)->bool{input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))}
 #[derive(Default)]
 pub(super) struct IncludeQueries {
- db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,
+ db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,programs:BTreeMap<[u8;32],ProgramInput>,
  bytes:usize,armed:bool,active:bool,pub hits:usize,pub validations:usize,pub invalidated:usize,
 }
 struct Node {input:IncludeInput,dependencies:BTreeSet<PathBuf>}
 impl IncludeQueries {
+ pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<Vec<LogicalLine>>{
+  if let Some(input)=self.programs.get(&digest){return Arc::clone(ordered_program(&self.db,*input));}
+  // Source input, stripped logical text and one row per physical line. Admission
+  // occurs outside the pure tracked parser; budget pressure never becomes truth.
+  let lines=source.bytes().filter(|byte|*byte==b'\n').count().saturating_add(1);
+  let charge=source.len().saturating_mul(3).saturating_add(lines.saturating_mul(128)).saturating_add(512);
+  if self.bytes.saturating_add(charge)>LIMIT{return Arc::new(logical_lines(&strip_source_comments(source)));}
+  let input=ProgramInput::new(&self.db,Arc::<str>::from(source));
+  let result=Arc::clone(ordered_program(&self.db,input));
+  self.bytes+=charge;self.programs.insert(digest,input);result
+ }
  pub fn advance(&mut self,sources:BTreeMap<PathBuf,[u8;32]>){
   let new_bytes:usize=sources.keys().filter(|path|!self.sources.contains_key(*path)).map(|path|path.as_os_str().len()*2+192).sum();
   if self.bytes.saturating_add(new_bytes)>LIMIT{self.armed=false;self.active=false;return;}

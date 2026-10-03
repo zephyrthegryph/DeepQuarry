@@ -4248,8 +4248,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut return_annotations=Vec::new();
     // Owner-local annotations are cached in immutable roots. Only diagnostics'
     // current locations and global declarations belong to this publication.
-    if authored_binding_headers.rows.len()!=pending.len(){return Err("authored binding header extent mismatch".into());}
-    for (procedure,header) in pending.iter().zip(&authored_binding_headers.rows) {
+    if authored_binding_headers.len()!=pending.len(){return Err("authored binding header extent mismatch".into());}
+    for (ordinal,procedure) in pending.iter().enumerate() {
+        let header=authored_binding_headers.header(ordinal)?;
         let Some(annotation)=&header.return_annotation else{continue};
         let name=header.path.rsplit('/').next().unwrap_or("").to_owned();
         if !header.owner.is_empty(){return_annotations.push((header.owner.clone(),name,procedure.span().start));}
@@ -4271,7 +4272,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     trace("procedure binding index complete; invocation plans start");
     let mut invocation_plans = Vec::with_capacity(pending.len());
-    let mut metadata_context = canonical::MetadataContext::new(&dmb,&pending,source_debug,&mut session.invocation_queries,shared_declarations.as_deref())?;
+    let mut metadata_context = canonical::MetadataContext::new(&dmb,&pending,source_debug,&mut session.invocation_queries,shared_declarations.as_deref(),&authored_binding_headers)?;
     let mut dynamic_by_name: HashMap<String, Vec<usize>> = HashMap::new();
     for (index, assignment) in pending_dynamic.iter().enumerate() {
         dynamic_by_name.entry(assignment.name.clone()).or_default().push(index);
@@ -4336,7 +4337,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     if let Some(template)=grouped_template.clone().or_else(||session.invocation_queries.candidate(&declaration_identity,&inherited_identity)) {
                         if template.statics.is_empty() {
                             metadata_context.publish(&pending.owner_path,name,pending.verb,&template.metadata);
-                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)),static_ids:HashMap::new()});
+                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)?),static_ids:HashMap::new()});
                             continue;
                         }
                     }
@@ -4366,7 +4367,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings:Arc::clone(frame),frame_digest:digest.clone(),
                                 statics:syntax.statics.clone(),declaration_identity,inherited_identity});
                             session.invocation_queries.remember(Arc::clone(&template));
-                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)),static_ids:HashMap::new()});
+                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)?),static_ids:HashMap::new()});
                             continue;
                         }
                     }
@@ -4544,7 +4545,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings,frame_digest,
             statics:syntax.statics.clone(),declaration_identity,inherited_identity});
         session.invocation_queries.remember(Arc::clone(&template));
-        invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)),static_ids});
+        invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)?),static_ids});
     }
     if semantic_group_end!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end]);invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE parameter queries: hits={} derived={} restored={} errors={} batches={} parse_seconds={:.3}",c.parameter_hits,c.parameter_derived,c.parameter_restored,c.parameter_errors,c.parameter_batches,c.parameter_parse_seconds);}

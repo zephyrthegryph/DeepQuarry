@@ -6,6 +6,9 @@
 
 mod emission_identity;
 mod include_queries;
+mod macro_environment;
+mod dependency_reads;
+use macro_environment::{MacroEnvironment, MacroLookup};
 mod query_results;
 pub use emission_identity::{SourceSemanticIdentity, EmissionEdit};
 mod origin_map;
@@ -222,7 +225,7 @@ struct CachedUnit {
     source_len: usize,
     input_digest: [u8; 32],
     macro_dependencies: Option<Vec<String>>,
-    dependencies: BTreeMap<PathBuf, [u8; 32]>,
+    dependencies: Arc<BTreeMap<PathBuf, [u8; 32]>>,
     map_includes: Vec<PathBuf>,
     skin_includes: Vec<PathBuf>,
     manifest_lines: Vec<(String, PathBuf, usize)>,
@@ -377,7 +380,7 @@ impl From<&CachedUnit> for DiskEntry {
             source_len: entry.source_len,
             input_digest: entry.input_digest,
             macro_dependencies: entry.macro_dependencies.clone(),
-            dependencies: entry.dependencies.clone(),
+            dependencies: (*entry.dependencies).clone(),
             map_includes: entry.map_includes.clone(),
             skin_includes: entry.skin_includes.clone(),
             manifest_lines: entry.manifest_lines.clone(),
@@ -410,7 +413,7 @@ impl From<DiskEntry> for CachedUnit {
             source_len: entry.source_len,
             input_digest: entry.input_digest,
             macro_dependencies: entry.macro_dependencies,
-            dependencies: entry.dependencies,
+            dependencies: Arc::new(entry.dependencies),
             map_includes: entry.map_includes,
             skin_includes: entry.skin_includes,
             manifest_lines: entry.manifest_lines,
@@ -998,13 +1001,12 @@ fn preprocess_project_inner<P: SourceProvider>(
         expanded: ExpansionWriter::default(),
         stack: Vec::new(),
         output_line: 1,
-        macro_digest: [0; 32],
-        macro_hashes: BTreeMap::new(),
+        macros: MacroEnvironment::default(),
         file_dir_changes: Vec::new(),
         file_dir_definitions: Vec::new(),
         project_dir: normalize(project.parent().unwrap_or(Path::new("")).to_path_buf()),
         manifest_lines: Vec::new(),
-        reads: Vec::new(),
+        reads: dependency_reads::DependencyReads::default(),
         macro_changes: Vec::new(),
     };
     for (name, replacement) in [
@@ -1058,6 +1060,8 @@ fn preprocess_project_inner<P: SourceProvider>(
         ctx.output_line += 1;
     }
     if let Some(builder)=ctx.origin_builder.take() { ctx.output.origin_map=Some(Arc::new(builder.finish())); }
+    ctx.reads.append_project_paths(&mut ctx.output.dependencies);
+    ctx.output.final_macros = ctx.macros.materialize();
     let pieces = ctx.expanded.finish();
     if !segmented {
         ctx.output.text = pieces.iter().map(|piece| piece.as_ref()).collect();
@@ -1082,7 +1086,7 @@ struct Conditional {
     else_seen: bool,
 }
 
-fn macro_defined(name: &str, macros: &BTreeMap<String, Macro>) -> bool {
+fn macro_defined(name: &str, macros: &dyn MacroLookup) -> bool {
     matches!(name, "__FILE__" | "__LINE__") || macros.contains_key(name)
 }
 
@@ -1173,13 +1177,12 @@ struct Context<'a, P: SourceProvider> {
     expanded: ExpansionWriter,
     stack: Vec<PathBuf>,
     output_line: usize,
-    macro_digest: [u8; 32],
-    macro_hashes: BTreeMap<String, [u8; 32]>,
+    macros: MacroEnvironment,
     file_dir_changes: Vec<FileDirChange>,
     file_dir_definitions: Vec<Macro>,
     project_dir: PathBuf,
     manifest_lines: Vec<(String, std::sync::Arc<PathBuf>, usize)>,
-    reads: Vec<(PathBuf, [u8; 32])>,
+    reads: dependency_reads::DependencyReads,
     macro_changes: Vec<(String, Option<Macro>)>,
 }
 
@@ -1209,16 +1212,7 @@ impl<P: SourceProvider> Context<'_, P> {
 
     fn set_macro(&mut self, name: String, definition: Option<Macro>) {
         self.macro_changes.push((name.clone(), definition.clone()));
-        self.output.final_macros.remove(&name);
-        if let Some(previous) = self.macro_hashes.remove(&name) {
-            xor_digest(&mut self.macro_digest, previous);
-        }
-        if let Some(definition) = definition {
-            let hash = macro_hash(&name, &definition);
-            xor_digest(&mut self.macro_digest, hash);
-            self.macro_hashes.insert(name.clone(), hash);
-            self.output.final_macros.insert(name, definition);
-        }
+        self.macros.set(name, definition);
     }
 
     fn error(&mut self, path: &Path, line: usize, message: impl Into<String>) {
@@ -1322,8 +1316,8 @@ impl<P: SourceProvider> Context<'_, P> {
                             && entry.input_digest
                                 == dependency_digest(
                                     entry.macro_dependencies.as_deref(),
-                                    &self.macro_hashes,
-                                    self.macro_digest,
+                                    &self.macros,
+                                    self.macros.digest(),
                                     directory_digest,
                                 )
                     })
@@ -1333,11 +1327,7 @@ impl<P: SourceProvider> Context<'_, P> {
                     let byte_start = self.expanded.len();
                     let line_start = self.output_line;
                     let origin_path = Arc::new(path.clone());
-                    for (relative, digest) in &entry.dependencies {
-                        let dependency = normalize(self.project_dir.join(relative));
-                        self.output.dependencies.insert(dependency.clone());
-                        self.reads.push((dependency, *digest));
-                    }
+                    self.reads.child(Arc::new(self.project_dir.clone()), Arc::clone(&entry.dependencies));
                     self.output.map_includes.extend(
                         entry
                             .map_includes
@@ -1414,12 +1404,12 @@ impl<P: SourceProvider> Context<'_, P> {
             }
         }
         let macro_dependencies = (cacheable && !nested)
-            .then(|| macro_dependencies(&source, &self.output.final_macros))
+            .then(|| macro_dependencies(&source, &self.macros))
             .flatten();
         let input_digest = dependency_digest(
             macro_dependencies.as_deref(),
-            &self.macro_hashes,
-            self.macro_digest,
+            &self.macros,
+            self.macros.digest(),
             directory_digest,
         );
         let macro_change_start = self.macro_changes.len();
@@ -1442,11 +1432,13 @@ impl<P: SourceProvider> Context<'_, P> {
             .replace('\\', "/");
         let mut conditionals: Vec<Conditional> = Vec::new();
         let mut line_number = 0;
-        let uncommented = strip_source_comments(&source);
-        for logical in logical_lines(&uncommented) {
+        let program = if let Some(cache) = self.cache.as_deref_mut() {
+            cache.include_queries.program(&source, exact_source_digest)
+        } else { Arc::new(logical_lines(&strip_source_comments(&source))) };
+        for logical in program.iter() {
             let source_line = line_number + 1;
             line_number += logical.source_lines;
-            let raw = logical.text;
+            let raw = logical.text.as_str();
             let trimmed = raw.trim_start();
             let directive = trimmed.strip_prefix('#').map(str::trim_start);
             let active = conditionals.last().is_none_or(|c| c.active);
@@ -1458,7 +1450,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             false
                         } else if word == "ifdef" {
                             match directive_identifier(rest) {
-                                Ok(name) => macro_defined(name, &self.output.final_macros),
+                                Ok(name) => macro_defined(name, &self.macros),
                                 Err(error) => {
                                     self.error_as(
                                         &path,
@@ -1471,7 +1463,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             }
                         } else if word == "ifndef" {
                             match directive_identifier(rest) {
-                                Ok(name) => !macro_defined(name, &self.output.final_macros),
+                                Ok(name) => !macro_defined(name, &self.macros),
                                 Err(error) => {
                                     self.error_as(
                                         &path,
@@ -1483,7 +1475,7 @@ impl<P: SourceProvider> Context<'_, P> {
                                 }
                             }
                         } else {
-                            match eval_condition(rest, &self.output.final_macros) {
+                            match eval_condition(rest, &self.macros) {
                                 Ok(v) => v,
                                 Err(e) => {
                                     self.error_as(
@@ -1524,7 +1516,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         let yes = if !c.parent_active || c.branch_taken {
                             false
                         } else {
-                            match eval_condition(rest, &self.output.final_macros) {
+                            match eval_condition(rest, &self.macros) {
                                 Ok(v) => v,
                                 Err(e) => {
                                     self.error_as(
@@ -1674,7 +1666,7 @@ impl<P: SourceProvider> Context<'_, P> {
                 // Their extension does not change the language of active lines.
                 let expanded = match expand(
                     raw.trim_end_matches(['\r', '\n']),
-                    &self.output.final_macros,
+                    &self.macros,
                     0,
                     ExpandLocation {
                         file_name: &file_name,
@@ -1743,27 +1735,18 @@ impl<P: SourceProvider> Context<'_, P> {
                 || unit_end - unit_start > MAX_CACHED_LEAF_BYTES
                 || self.origin_count() - origin_start > MAX_CACHED_ORIGINS
                 || self.output.units.len() - unit_start_index > MAX_CACHED_ORIGINS
-                || self.reads.len() - read_start > MAX_CACHED_PATHS
+
             {
                 return;
             }
+            let Some(dependencies) = self.reads.bounded_since(read_start, &self.project_dir, MAX_CACHED_PATHS) else { return; };
             let entry = CachedUnit {
                 query_readset:Default::default(),
                 source_digest,
                 source_len: source.len(),
                 input_digest,
                 macro_dependencies,
-                dependencies: self.reads[read_start..]
-                    .iter()
-                    .map(|(path, digest)| {
-                        (
-                            path.strip_prefix(&self.project_dir)
-                                .unwrap_or(path)
-                                .to_path_buf(),
-                            *digest,
-                        )
-                    })
-                    .collect(),
+                dependencies: Arc::new(dependencies),
                 map_includes: self.output.map_includes[map_start..]
                     .iter()
                     .map(|path| {
@@ -1863,7 +1846,7 @@ impl<P: SourceProvider> Context<'_, P> {
 /// Conservative identifier closure includes strings/interpolations, directive operands,
 /// undefined names, and identifiers in transitive replacement text. Token pasting can
 /// synthesize arbitrary names, so those files retain the whole environment checkpoint.
-fn macro_dependencies(source: &str, macros: &BTreeMap<String, Macro>) -> Option<Vec<String>> {
+fn macro_dependencies(source: &str, macros: &dyn MacroLookup) -> Option<Vec<String>> {
     fn identifiers(text: &str, names: &mut BTreeSet<String>) -> bool {
         let mut chars = text.char_indices().peekable();
         while let Some((start, character)) = chars.next() {
@@ -1914,7 +1897,7 @@ fn macro_dependencies(source: &str, macros: &BTreeMap<String, Macro>) -> Option<
 
 fn dependency_digest(
     names: Option<&[String]>,
-    macro_hashes: &BTreeMap<String, [u8; 32]>,
+    macros: &MacroEnvironment,
     full: [u8; 32],
     directories: [u8; 32],
 ) -> [u8; 32] {
@@ -1925,7 +1908,7 @@ fn dependency_digest(
         for name in names {
             hasher.update((name.len() as u64).to_le_bytes());
             hasher.update(name.as_bytes());
-            if let Some(hash) = macro_hashes.get(name) {
+            if let Some(hash) = macros.hash(name) {
                 hasher.update([1]);
                 hasher.update(hash);
             } else {
@@ -1962,6 +1945,7 @@ fn normalize(path: PathBuf) -> PathBuf {
     out
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct LogicalLine {
     text: String,
     source_lines: usize,
@@ -2116,7 +2100,7 @@ fn strip_macro_comments(replacement: &str) -> String {
 
 fn expand(
     source: &str,
-    macros: &BTreeMap<String, Macro>,
+    macros: &dyn MacroLookup,
     depth: usize,
     location: ExpandLocation<'_>,
 ) -> Result<String, String> {
@@ -2125,7 +2109,7 @@ fn expand(
 
 fn expand_mode(
     source: &str,
-    macros: &BTreeMap<String, Macro>,
+    macros: &dyn MacroLookup,
     depth: usize,
     location: ExpandLocation<'_>,
     substitute_only: bool,
@@ -2142,7 +2126,7 @@ fn expand_mode(
 
 fn expand_mode_disabled<'a>(
     source: &str,
-    macros: &'a BTreeMap<String, Macro>,
+    macros: &'a dyn MacroLookup,
     depth: usize,
     location: ExpandLocation<'_>,
     substitute_only: bool,
@@ -2448,7 +2432,7 @@ fn expand_mode_disabled<'a>(
 
 fn expand_interpolations<'a>(
     literal: &str,
-    macros: &'a BTreeMap<String, Macro>,
+    macros: &'a dyn MacroLookup,
     depth: usize,
     location: ExpandLocation<'_>,
     substitute_only: bool,
@@ -2550,7 +2534,7 @@ fn expand_interpolations<'a>(
 /// forwarding macros such as WRAP(x) -> STRINGIFY(x) or CHECK(x) -> defined(x).
 fn raw_macro_parameters(
     definition: &Macro,
-    macros: &BTreeMap<String, Macro>,
+    macros: &dyn MacroLookup,
     visiting: &mut BTreeSet<String>,
 ) -> BTreeSet<String> {
     let scanned = lex_spans(&definition.replacement);
@@ -2655,7 +2639,7 @@ fn parse_arguments(
     Err("unterminated macro invocation".into())
 }
 
-fn eval_condition(expr: &str, macros: &BTreeMap<String, Macro>) -> Result<bool, String> {
+fn eval_condition(expr: &str, macros: &dyn MacroLookup) -> Result<bool, String> {
     // Evaluate defined() before expansion: its operand is a macro name, not its value.
     let tokens = lex_spans(expr)
         .tokens
@@ -2738,7 +2722,7 @@ fn eval_condition(expr: &str, macros: &BTreeMap<String, Macro>) -> Result<bool, 
 struct ConditionParser<'a> {
     tokens: Vec<dm_syntax::Token>,
     index: usize,
-    macros: &'a BTreeMap<String, Macro>,
+    macros: &'a dyn MacroLookup,
     expansion_depth: usize,
 }
 
