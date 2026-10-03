@@ -8,16 +8,17 @@ pub(super) enum ReadRoot {
     Source(PathBuf, [u8; 32]),
     Child { base: Arc<PathBuf>, relative: Arc<BTreeMap<PathBuf, [u8; 32]>> },
     Node(Arc<ReadNode>),
+    Result(Arc<super::child_results::ChildResult>),
 }
 pub(super) struct ReadNode {pub identity:[u8;32],roots:Vec<ReadRoot>,pub charge:usize}
 impl ReadNode{
-    pub fn parts(&self)->impl Iterator<Item=ReadPart<'_>>{self.roots.iter().map(|root|match root{ReadRoot::Source(path,digest)=>ReadPart::Source(path,*digest),ReadRoot::Child{base,relative}=>ReadPart::Legacy(base,relative),ReadRoot::Node(node)=>ReadPart::Child(node)})}
+    pub fn parts(&self)->impl Iterator<Item=ReadPart<'_>>{self.roots.iter().map(|root|match root{ReadRoot::Source(path,digest)=>ReadPart::Source(path,*digest),ReadRoot::Child{base,relative}=>ReadPart::Legacy(base,relative),ReadRoot::Node(node)=>ReadPart::Child(node),ReadRoot::Result(result)=>ReadPart::Result(result)})}
     pub fn flatten(&self,base:&Path,limit:usize)->Option<BTreeMap<PathBuf,[u8;32]>>{DependencyReads{roots:self.roots.clone()}.bounded_since(0,base,limit)}
 }
-pub(super) enum ReadPart<'a>{Source(&'a Path,[u8;32]),Legacy(&'a Path,&'a BTreeMap<PathBuf,[u8;32]>),Child(&'a Arc<ReadNode>)}
+pub(super) enum ReadPart<'a>{Source(&'a Path,[u8;32]),Legacy(&'a Path,&'a BTreeMap<PathBuf,[u8;32]>),Child(&'a Arc<ReadNode>),Result(&'a Arc<super::child_results::ChildResult>)}
 fn visit(root:&ReadRoot,depth:usize,add:&mut dyn FnMut(PathBuf,[u8;32])->Result<(),String>)->Result<(),String>{
     if depth>256{return Err("include dependency composition depth exceeded".into());}
-    match root{ReadRoot::Source(path,digest)=>add(path.clone(),*digest),ReadRoot::Child{base,relative}=>{for(path,digest)in relative.iter(){add(normalize(base.join(path)),*digest)?;}Ok(())},ReadRoot::Node(node)=>{for child in &node.roots{visit(child,depth+1,add)?;}Ok(())}}
+    match root{ReadRoot::Source(path,digest)=>add(path.clone(),*digest),ReadRoot::Child{base,relative}=>{for(path,digest)in relative.iter(){add(normalize(base.join(path)),*digest)?;}Ok(())},ReadRoot::Node(node)=>{for child in &node.roots{visit(child,depth+1,add)?;}Ok(())},ReadRoot::Result(result)=>{for child in &result.current().roots{visit(child,depth+1,add)?;}Ok(())}}
 }
 #[derive(Default)]
 pub(super) struct DependencyReads { roots: Vec<ReadRoot> }
@@ -40,6 +41,7 @@ impl DependencyReads {
             ReadRoot::Source(path,digest)=>{hash.update([0]);let path=path.to_string_lossy();hash.update((path.len()as u64).to_le_bytes());hash.update(path.as_bytes());hash.update(digest);charge+=path.len()*2;},
             ReadRoot::Child{base,relative}=>{hash.update([1]);let name=base.to_string_lossy();hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());hash.update(super::include_queries::dependency_identity(relative));charge+=base.as_os_str().len()*2+relative.keys().map(|path|path.as_os_str().len()*2+128).sum::<usize>();},
             ReadRoot::Node(node)=>{hash.update([2]);hash.update(node.identity);charge=charge.saturating_add(node.charge);}
+            ReadRoot::Result(result)=>{hash.update([3]);hash.update(result.key);hash.update(result.effect);charge=charge.saturating_add(256+result.current().charge);}
         }}
         Arc::new(ReadNode{identity:hash.finalize().into(),roots,charge})
     }

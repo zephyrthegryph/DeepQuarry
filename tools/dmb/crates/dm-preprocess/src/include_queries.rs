@@ -14,7 +14,9 @@ struct SourceLeaf {digest:Option<[u8;32]>}
 #[salsa::input]
 struct IncludeInput {#[returns(ref)] reads:Vec<(SourceLeaf,[u8;32])>}
 #[salsa::input]
-struct TreeInput {#[returns(ref)] reads:Vec<(SourceLeaf,[u8;32])>,#[returns(ref)] children:Vec<TreeInput>,acyclic:bool}
+struct TreeInput {#[returns(ref)] reads:Vec<(SourceLeaf,[u8;32])>,#[returns(ref)] children:Vec<TreeInput>,#[returns(ref)] results:Vec<(ResultInput,[u8;32])>,acyclic:bool}
+#[salsa::input]
+struct ResultInput {reads:TreeInput,effect:[u8;32]}
 #[salsa::input]
 struct ProgramInput {#[returns(ref)] source:Arc<str>}
 #[salsa::tracked]
@@ -33,10 +35,12 @@ impl IncludeDb for Database{}
 #[salsa::tracked]
 fn current(db:&dyn IncludeDb,input:IncludeInput)->bool{input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))}
 #[salsa::tracked]
-fn current_tree(db:&dyn IncludeDb,input:TreeInput)->bool{*input.acyclic(db)&&input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))&&input.children(db).iter().all(|child|*current_tree(db,*child))}
+fn current_tree(db:&dyn IncludeDb,input:TreeInput)->bool{*input.acyclic(db)&&input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))&&input.children(db).iter().all(|child|*current_tree(db,*child))&&input.results(db).iter().all(|(result,expected)|*current_result(db,*result)==Some(*expected))}
+#[salsa::tracked]
+fn current_result(db:&dyn IncludeDb,input:ResultInput)->Option<[u8;32]>{(*current_tree(db,*input.reads(db))).then_some(*input.effect(db))}
 #[derive(Default)]
 pub(super) struct IncludeQueries {
- db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,trees:BTreeMap<[u8;32],TreeInput>,programs:ProgramQueries,
+ db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,trees:BTreeMap<[u8;32],TreeInput>,results:BTreeMap<[u8;32],ResultInput>,programs:ProgramQueries,
  bytes:usize,frontier:Option<u64>,armed:bool,active:bool,pub hits:usize,pub validations:usize,pub invalidated:usize,
 }
 struct Node {input:IncludeInput,dependencies:BTreeSet<PathBuf>}
@@ -77,14 +81,25 @@ impl IncludeQueries {
   if depth>256{return None;}
   let key=node.identity;
   if let Some(input)=self.trees.get(&key){self.hits+=1;return Some(*input);}
-  let mut reads=Vec::new();let mut children=Vec::new();
+  let mut reads=Vec::new();let mut children=Vec::new();let mut results=Vec::new();
   for part in node.parts(){match part{
    dependency_reads::ReadPart::Source(path,digest)=>{let leaf=*self.sources.get(path)?;if leaf.digest(&self.db).is_none(){return None;}reads.push((leaf,digest));},
    dependency_reads::ReadPart::Legacy(base,relative)=>{for(path,digest)in relative{let path=normalize(base.join(path));let leaf=*self.sources.get(&path)?;if leaf.digest(&self.db).is_none(){return None;}reads.push((leaf,*digest));}},
    dependency_reads::ReadPart::Child(child)=>children.push(self.tree_input(child,depth+1)?),
+   dependency_reads::ReadPart::Result(result)=>results.push((self.result_input(result,depth+1)?,result.effect)),
   }}
-  let charge=256+reads.capacity()*std::mem::size_of::<(SourceLeaf,[u8;32])>()+children.capacity()*std::mem::size_of::<TreeInput>();if self.bytes.saturating_add(charge)>LIMIT{return None;}
-  self.bytes+=charge;self.validations+=1;let input=TreeInput::new(&self.db,reads,children,true);self.trees.insert(key,input);Some(input)
+  let charge=256+reads.capacity()*std::mem::size_of::<(SourceLeaf,[u8;32])>()+children.capacity()*std::mem::size_of::<TreeInput>()+results.capacity()*std::mem::size_of::<(ResultInput,[u8;32])>();if self.bytes.saturating_add(charge)>LIMIT{return None;}
+  self.bytes+=charge;self.validations+=1;let input=TreeInput::new(&self.db,reads,children,results,true);self.trees.insert(key,input);Some(input)
+ }
+ fn result_input(&mut self,result:&Arc<child_results::ChildResult>,depth:usize)->Option<ResultInput>{
+  let reads=self.tree_input(&result.current(),depth)?;
+  if let Some(input)=self.results.get(&result.key).copied(){if *input.reads(&self.db)!=reads{input.set_reads(&mut self.db).to(reads);}return Some(input);}
+  if self.bytes.saturating_add(256)>LIMIT{return None;}self.bytes+=256;
+  let input=ResultInput::new(&self.db,reads,result.effect);self.results.insert(result.key,input);Some(input)
+ }
+ pub fn refresh_result(&mut self,result:&Arc<child_results::ChildResult>){let _=self.result_input(result,0);}
+ pub fn result_green(&mut self,result:&Arc<child_results::ChildResult>)->Option<bool>{
+  if !self.active{return None;}let input=self.result_input(result,0)?;Some(*current_result(&self.db,input)==Some(result.effect))
  }
  pub fn advance(&mut self,sources:BTreeMap<PathBuf,[u8;32]>)->Option<SourceFrontier>{
   let new_bytes:usize=sources.keys().filter(|path|!self.sources.contains_key(*path)).map(|path|path.as_os_str().len()*2+192).sum();

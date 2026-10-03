@@ -35,6 +35,9 @@ impl Writer<'_>{
    ReadPart::Source(path,digest)=>{let path=path.strip_prefix(self.project).unwrap_or(path).to_path_buf();if sources.insert(path,digest).is_some_and(|old|old!=digest){return Err("conflicting recorded source".into());}},
    ReadPart::Legacy(base,relative)=>{for(path,digest)in relative{let path=normalize(base.join(path));let path=path.strip_prefix(self.project).unwrap_or(&path).to_path_buf();if sources.insert(path,*digest).is_some_and(|old|old!=*digest){return Err("conflicting recorded source".into());}}},
    ReadPart::Child(child)=>children.push(self.node(child,depth+1)?),
+   // Legacy durable consumers retain the current authenticated source closure;
+   // the in-memory semantic result slot is never serialized as unchecked truth.
+   ReadPart::Result(result)=>children.push(self.node(&result.current(),depth+1)?),
   }}
   // Compact bounded fanout; no ancestor repeats its children's source vectors.
   let sources=sources.into_iter().collect::<Vec<_>>();let mut groups=Vec::new();

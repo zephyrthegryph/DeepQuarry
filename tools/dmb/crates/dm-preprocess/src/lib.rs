@@ -9,6 +9,8 @@ mod include_queries;
 pub use include_queries::SourceFrontier;
 mod macro_environment;
 mod dependency_reads;
+mod expansion_effect;
+mod child_results;
 mod readset_transport;
 mod ordered_blocks;
 mod ordered_blocks_disk;
@@ -233,6 +235,7 @@ pub struct PreprocessCache {
 
 #[derive(Clone)]
 struct CachedUnit {
+    child_recipes:Arc<[child_results::Recipe]>,
     dependency_node:Option<Arc<dependency_reads::ReadNode>>,
     query_readset:std::sync::OnceLock<[u8;32]>,
     source_digest: [u8; 32],
@@ -422,6 +425,7 @@ impl From<&CachedUnit> for DiskEntry {
 impl From<DiskEntry> for CachedUnit {
     fn from(entry: DiskEntry) -> Self {
         Self {
+            child_recipes:Arc::from([]),
             query_readset:Default::default(),
             dependency_node:None,
             source_digest: entry.source_digest,
@@ -535,6 +539,7 @@ impl CachedUnit {
                 .sum::<usize>()
             + std::mem::size_of::<Self>()
             +self.dependency_node.as_ref().map_or(0,|node|node.charge)
+            +self.child_recipes.iter().map(|recipe|recipe.charge).sum::<usize>()
     }
 }
 
@@ -1035,6 +1040,8 @@ fn preprocess_project_inner<P: SourceProvider>(
         manifest_lines: Vec::new(),
         reads: dependency_reads::DependencyReads::default(),
         macro_changes: Vec::new(),
+        recipe_frames:Vec::new(),
+        last_unit_outcome:None,
     };
     for (name, replacement) in [
         ("EXCEPTION", "new /exception(message, __FILE__, __LINE__)"),
@@ -1213,6 +1220,8 @@ impl ExpansionWriter {
 }
 
 struct Context<'a, P: SourceProvider> {
+    recipe_frames:Vec<child_results::Frame>,
+    last_unit_outcome:Option<child_results::Outcome>,
     provider: &'a P,
     cache: Option<&'a mut PreprocessCache>,
     output: PreprocessedProject,
@@ -1361,6 +1370,7 @@ impl<P: SourceProvider> Context<'_, P> {
         let unit_end=self.expanded.len();
         let dependencies=self.reads.bounded_since(checkpoint.reads,&self.project_dir,MAX_CACHED_PATHS)?;
         Some(CachedUnit {
+                child_recipes:self.recipe_frames.last().filter(|frame|frame.supported).map_or_else(||Arc::from([]),|frame|Arc::from(frame.recipes.clone())),
                 query_readset:Default::default(),
                 dependency_node:Some(self.reads.composed_since(checkpoint.reads)),
                 source_digest,
@@ -1447,7 +1457,7 @@ impl<P: SourceProvider> Context<'_, P> {
                 file_dir_changes: self.file_dir_changes[checkpoint.directories..].iter().map(|change|match change{FileDirChange::Push(path,definition)=>FileDirChange::Push(path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),definition.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),
         })
     }
-    fn visit(&mut self, path: PathBuf) {
+    fn visit_inner(&mut self, path: PathBuf) {
         let path = normalize(path);
         if self.stack.contains(&path) {
             let chain = self
@@ -1513,11 +1523,14 @@ impl<P: SourceProvider> Context<'_, P> {
             [0; 32]
         };
         if cacheable {
+            let recipes=self.cache.as_ref().and_then(|cache|cache.entries.get(&cache_key)).and_then(|entries|entries.iter().find(|entry|entry.source_digest==source_digest&&entry.source_len==source.len()&&entry.input_digest==dependency_digest(entry.macro_dependencies.as_deref(),&self.macros,self.macros.digest(),directory_digest))).map(|entry|Arc::clone(&entry.child_recipes));
+            let children_current=recipes.as_ref().is_none_or(|recipes|self.demand_children(recipes));
             if let Some(cache) = self.cache.take() {
                 let queries=&mut cache.include_queries;
                 if let Some(entry) = cache.entries.get(&cache_key).and_then(|entries| {
                     entries.iter().find(|entry| {
                         entry.source_len == source.len()
+                            && children_current
                             && entry.source_digest == source_digest
                             && queries.current_receipt(include_queries::node_key(&path,entry.source_digest,entry.input_digest,*entry.query_readset.get_or_init(||include_queries::dependency_identity(&entry.dependencies))),&entry.dependencies,&self.project_dir,&self.stack,entry.dependency_node.as_ref()).unwrap_or_else(||entry.dependencies.iter().all(|(relative, digest)| {
                                 let dependency = normalize(self.project_dir.join(relative));
@@ -1536,6 +1549,7 @@ impl<P: SourceProvider> Context<'_, P> {
                                 )
                     })
                 }) {
+                    self.last_unit_outcome=entry.effect_identity(None).map(|effect|child_results::Outcome{effect,reads:dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Source(path.clone(),exact_source_digest),dependency_reads::ReadRoot::Node(entry.dependency_node.as_ref().cloned().unwrap_or_else(||dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Child{base:Arc::new(self.project_dir.clone()),relative:Arc::clone(&entry.dependencies)}])))] )});
                     self.replay_receipt(entry,&path,None);
                     cache.hits += 1;
                     self.cache=Some(cache);
@@ -1577,6 +1591,7 @@ impl<P: SourceProvider> Context<'_, P> {
             if block_results && self.replay_block(block_key,&path,&mut conditionals,&mut line_number){continue;}
             if block_results{self.expanded.commit();}
             let checkpoint=ordered_blocks::Checkpoint::capture(self);
+            if block_results{self.recipe_frames.push(child_results::Frame::new(checkpoint.macros,checkpoint.directories));}
             let block_line_start=line_number;
             let incoming_macros=block_results.then(||self.macros.clone());
             let macro_read_scope=if block_results{self.macro_reads.begin()}else{None};
@@ -1855,6 +1870,7 @@ impl<P: SourceProvider> Context<'_, P> {
             if block_results{
                 let names=self.macro_reads.end(macro_read_scope);
                 self.publish_block(block_key,&path,fragment,source.len(),checkpoint,&conditionals,line_number-block_line_start,incoming_macros.as_ref().expect("entry scope captured"),names);
+                self.recipe_frames.pop();
             }
         }
         if !conditionals.is_empty() {
@@ -1880,7 +1896,9 @@ impl<P: SourceProvider> Context<'_, P> {
             source_lines: line_number,
         });
         self.stack.pop();
-        let macro_dependencies=if cacheable{self.macro_reads.end(unit_macro_reads)}else{None};
+        let mut macro_dependencies=if cacheable{self.macro_reads.end(unit_macro_reads)}else{None};
+        if self.recipe_frames.last().is_some_and(|frame|frame.supported&&!frame.recipes.is_empty()){macro_dependencies=None;}
+        self.last_unit_outcome=None;
         if cacheable && self.cache.is_some() {
             let incoming=incoming_scope.as_ref().expect("unit entry scope captured");
             let input_digest=dependency_digest(macro_dependencies.as_deref(),incoming,incoming.digest(),directory_digest);
@@ -1894,6 +1912,7 @@ impl<P: SourceProvider> Context<'_, P> {
             }
             let checkpoint=ordered_blocks::Checkpoint {bytes:unit_start,line:line_start,reads:read_start,origins:origin_start,units:unit_start_index,diagnostics:diagnostic_start,macros:macro_change_start,directories:file_dir_change_start,maps:map_start,skins:skin_start,manifests:manifest_start};
             let Some(entry)=self.capture_receipt(&path,source_digest,source.len(),input_digest,macro_dependencies,checkpoint,true) else {return;};
+            self.last_unit_outcome=entry.effect_identity(None).map(|effect|child_results::Outcome{effect,reads:dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Source(path.clone(),exact_source_digest),dependency_reads::ReadRoot::Node(Arc::clone(entry.dependency_node.as_ref().expect("captured readset")))])});
             if let Some(node)=&entry.dependency_node{self.reads.collapse_since(read_start,Arc::clone(node));}
             let Some(cache)=self.cache.as_deref_mut() else {return;};
             let key_bytes = cache_key.as_os_str().len();

@@ -101,11 +101,14 @@ impl<P:SourceProvider> Context<'_,P>{
                 }
             }
         }
-        let candidate=self.cache.as_deref_mut().and_then(|cache|{
-            let result=cache.ordered_blocks.candidates(&key).into_iter().find(|result|{
+        let candidate=self.cache.as_ref().and_then(|cache|{
+            cache.ordered_blocks.candidates(&key).into_iter().find(|result|{
                 let receipt=&result.receipt;
                 receipt.input_digest==dependency_digest(receipt.macro_dependencies.as_deref(),&self.macros,self.macros.digest(),key)
-            })?;
+            })
+        });
+        let candidate=candidate.filter(|result|self.demand_children(&result.receipt.child_recipes));
+        let candidate=candidate.and_then(|result|self.cache.as_deref_mut().and_then(|cache|{
             let receipt=&result.receipt;
             let query_key=include_queries::node_key(path,receipt.source_digest,receipt.input_digest,*receipt.query_readset.get_or_init(||include_queries::dependency_identity(&receipt.dependencies)));
             let valid=cache.include_queries.current_receipt(query_key,&receipt.dependencies,&self.project_dir,&self.stack,receipt.dependency_node.as_ref())
@@ -114,7 +117,7 @@ impl<P:SourceProvider> Context<'_,P>{
                 }));
             if !valid{return None;}cache.ordered_blocks.hits+=1;
             if receipt.macro_dependencies.is_some(){cache.ordered_blocks.selective_hits+=1;}else{cache.ordered_blocks.full_hits+=1;}Some(result)
-        });
+        }));
         let Some(result)=candidate else {if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.misses+=1;}return false;};
         let result=if result.backing.is_empty(){result}else{
             let Some(cache)=self.cache.as_deref_mut() else{return false;};
@@ -127,7 +130,8 @@ impl<P:SourceProvider> Context<'_,P>{
         self.replay_receipt(&result.receipt,path,Some(&result.pieces));
         *conditionals=result.conditionals.clone();*line+=result.source_lines;true
     }
-    pub(super) fn publish_block(&mut self,key:[u8;32],path:&Path,source:[u8;32],source_len:usize,checkpoint:Checkpoint,conditionals:&[Conditional],source_lines:usize,incoming:&MacroEnvironment,names:Option<Vec<String>>){
+    pub(super) fn publish_block(&mut self,key:[u8;32],path:&Path,source:[u8;32],source_len:usize,checkpoint:Checkpoint,conditionals:&[Conditional],source_lines:usize,incoming:&MacroEnvironment,mut names:Option<Vec<String>>){
+        if self.recipe_frames.last().is_some_and(|frame|frame.supported&&!frame.recipes.is_empty()){names=None;}
         if self.output.diagnostics.len()!=checkpoint.diagnostics || self.output.units.len()-checkpoint.units>MAX_CACHED_ORIGINS{return;}
         let Some(receipt)=self.capture_receipt(path,source,source_len,dependency_digest(names.as_deref(),incoming,incoming.digest(),key),names,checkpoint,false) else{return;};
         if let Some(node)=&receipt.dependency_node{self.reads.collapse_since(checkpoint.reads,Arc::clone(node));}

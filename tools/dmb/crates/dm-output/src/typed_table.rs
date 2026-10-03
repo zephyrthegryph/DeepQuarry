@@ -71,7 +71,10 @@ impl<'a,T> IdentitySpan<'a,T> {
 #[derive(Clone,Default)]
 pub struct PrefixVersion(Arc<()>);
 #[derive(Clone)]
-pub struct RowLicense {origin:PrefixVersion,version:PrefixVersion,index:usize}
+pub struct RowLicense {origin:PrefixVersion,version:RowVersion,index:usize}
+#[derive(Clone)]
+enum RowVersion {Initial,Append(u64),Changed(PrefixVersion)}
+impl RowVersion {fn matches(&self,other:&Self)->bool{match(self,other){(Self::Initial,Self::Initial)=>true,(Self::Append(a),Self::Append(b))=>a==b,(Self::Changed(a),Self::Changed(b))=>Arc::ptr_eq(&a.0,&b.0),_=>false}}}
 #[derive(Clone)]
 pub struct PrefixLicense {version:PrefixVersion,extent:usize}
 impl PrefixVersion {
@@ -81,17 +84,43 @@ impl PrefixVersion {
 }
 /// Shared logical row provenance. Representation changes preserve it; any
 /// mutable existing-row access revokes that row before exposing the borrow.
+#[derive(Clone,Copy)]
+struct AppendRun {end:usize,serial:u64}
 #[derive(Clone,Default)]
-pub struct RowVersions {origin:PrefixVersion,rows:im::OrdMap<usize,PrefixVersion>,appends:im::OrdMap<usize,PrefixVersion>}
+pub struct RowVersions {
+ origin:PrefixVersion,rows:im::OrdMap<usize,PrefixVersion>,appends:im::OrdMap<usize,AppendRun>,
+ // Exact clones share the issuer. Independent append branches cannot reuse
+ // a row serial even when their dense index ranges happen to be identical.
+ issuer:Arc<std::sync::atomic::AtomicU64>,
+}
 impl RowVersions {
- pub fn license(&self,index:usize,len:usize)->Option<RowLicense>{(index<len).then(||RowLicense{origin:self.origin.clone(),version:self.version(index).clone(),index})}
- pub fn accepts(&self,license:&RowLicense,len:usize)->bool{license.index<len&&Arc::ptr_eq(&self.origin.0,&license.origin.0)&&Arc::ptr_eq(&self.version(license.index).0,&license.version.0)}
- fn version(&self,index:usize)->&PrefixVersion{self.rows.get(&index).or_else(||self.appends.range(..=index).next_back().map(|(_,version)|version)).unwrap_or(&self.origin)}
+ pub fn license(&self,index:usize,len:usize)->Option<RowLicense>{(index<len).then(||RowLicense{origin:self.origin.clone(),version:self.version(index),index})}
+ pub fn accepts(&self,license:&RowLicense,len:usize)->bool{license.index<len&&Arc::ptr_eq(&self.origin.0,&license.origin.0)&&self.version(license.index).matches(&license.version)}
+ fn version(&self,index:usize)->RowVersion{
+  if let Some(version)=self.rows.get(&index){return RowVersion::Changed(version.clone());}
+  if let Some((start,run))=self.appends.range(..=index).next_back(){if index<run.end{return RowVersion::Append(run.serial+(index-start)as u64);}}
+  RowVersion::Initial
+ }
  fn admit(&mut self){if self.rows.len()+self.appends.len()>=65536{self.revoke();}}
- pub fn mutate(&mut self,index:usize){self.admit();self.rows.insert(index,PrefixVersion::default());}
- pub fn append(&mut self,start:usize,end:usize){if start<end{self.admit();self.appends.insert(start,PrefixVersion::default());}}
+ pub fn mutate(&mut self,index:usize){if !self.rows.contains_key(&index){self.admit();}self.rows.insert(index,PrefixVersion::default());}
+ pub fn append(&mut self,start:usize,end:usize){
+  if start>=end{return;}
+  use std::sync::atomic::Ordering;
+  let count=(end-start)as u64;
+  let serial=match self.issuer.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|current|current.checked_add(count)){
+   Ok(serial)=>serial,
+   Err(_)=>{self.revoke();self.issuer=Arc::new(std::sync::atomic::AtomicU64::new(count));0}
+  };
+  if let Some((old_start,run))=self.appends.iter().next_back(){
+   let old_start=*old_start;let run=*run;
+   if run.end==start&&run.serial.checked_add((run.end-old_start)as u64)==Some(serial){
+    self.appends.insert(old_start,AppendRun{end,serial:run.serial});return;
+   }
+  }
+  self.admit();self.appends.insert(start,AppendRun{end,serial});
+ }
  pub fn revoke(&mut self){self.origin.revoke();self.rows.clear();self.appends.clear();}
- pub fn bytes(&self)->usize{(self.rows.len()+self.appends.len())*128+64}
+ pub fn bytes(&self)->usize{(self.rows.len()+self.appends.len())*128+96}
 }
 pub struct TypedTable<T> {versions:RowVersions,prefix:PrefixVersion,segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Mutex<BTreeMap<(usize,usize),String>>}
 impl<T> Default for TypedTable<T> {fn default()->Self {Self {versions:Default::default(),prefix:PrefixVersion::default(),segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Mutex::new(BTreeMap::new())}}}

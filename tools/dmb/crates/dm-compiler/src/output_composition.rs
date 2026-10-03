@@ -4,10 +4,13 @@
 use dm_output::{composition_directory::{CompositionDirectory,CompositionRoot},object_directory::{AllocationCounts,AllocationMask,LinkedObject,ObjectPages,ObjectRange,ObjectWitness,OrderedDirectory},wire_image::{PhysicalRangeCursor,PreparedPhysicalRange,WireImageBuilder}};
 use serde::{Deserialize,Serialize};
 use std::{collections::{HashMap,HashSet},sync::Arc};
+use dm_output::retained_memory::{RetainedMemoryLedger,RetainedRegistration,RetainedRegistry};
 const RETAINED_LIMIT:usize=64*1024*1024;
 const BLOCK_LIMIT:usize=4096;
 const CHECKPOINT_LIMIT:usize=1024*1024;
 struct Region {start:usize,end:usize,root:CompositionRoot}
+#[derive(Clone,Copy)]
+enum PreparationKind{Physical=0,Transition=1,Sidecar=2}
 #[derive(Default,Clone,Copy,Debug)]
 struct SelectionStats {coarse_probe_hit:usize,coarse_probe_miss:usize,coarse_hit:usize,coarse_license_miss:usize,coarse_physical_miss:usize,coarse_preparation_miss:usize,coarse_sidecar_miss:usize,coarse_string_miss:usize,coarse_effect_miss:usize,coarse_preflight_miss:usize,row_hit:usize,row_not_live:usize,row_absent:usize,prepared_hit:usize,prepared_not_live:usize,prepared_absent:usize,prepared_over_budget:usize}
 #[derive(Serialize,Deserialize)]
@@ -31,6 +34,7 @@ pub(super) struct OutputComposition {
  prepared:HashMap<String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>)>,retained:usize,
  string_transitions:HashMap<String,super::StringTransition>,
  sidecars:HashMap<String,Arc<[super::PhysicalEmittedProc]>>,
+ preparation_registry:RetainedRegistry,preparation_registrations:[HashMap<String,RetainedRegistration>;3],registration_metadata:usize,
  coarse_records:HashMap<[u8;32],Arc<super::output_coarse::Record>>,coarse_pending:Option<super::output_coarse::Pending>,
  aggregate_children:Vec<([u8;32],String)>,aggregate_provenance:Vec<(usize,String)>,aggregate_context:Option<crate::project_graph::BindingContextProof>,aggregate_end:Option<PhysicalRangeCursor>,
  selection:std::sync::Mutex<SelectionStats>,replay_start:dm_output::wire_image::PreparedReplayStats,
@@ -38,6 +42,41 @@ pub(super) struct OutputComposition {
 }
 pub(super) fn counts(cursor:PhysicalRangeCursor)->Option<AllocationCounts>{Some(AllocationCounts{strings:cursor.strings.try_into().ok()?,variables:cursor.variables.try_into().ok()?,lists:cursor.lists.try_into().ok()?,procedures:cursor.procs.try_into().ok()?,references:cursor.references.try_into().ok()?,instances:cursor.instances.try_into().ok()?})}
 impl OutputComposition {
+ fn registration_bytes(&self)->usize {
+  self.registration_metadata+self.preparation_registry.metadata_bytes()
+   +self.preparation_registrations.iter().map(|rows|rows.capacity()*(std::mem::size_of::<(String,RetainedRegistration)>()+16)).sum::<usize>()
+ }
+ fn unregister_preparation(&mut self,kind:PreparationKind,proof:&str){
+  // Remove while its immutable payload is still owned by the corresponding
+  // map: a raw allocation address is never left registered after its release.
+  if let Some((key,registration))=self.preparation_registrations[kind as usize].remove_entry(proof){
+   self.preparation_registry.remove(&registration);
+   self.registration_metadata=self.registration_metadata.checked_sub(key.capacity()+registration.metadata_bytes()).expect("preparation registration metadata mismatch");
+  }
+ }
+ fn register_preparation(&mut self,kind:PreparationKind,proof:&str){
+  self.unregister_preparation(kind,proof);let mut ledger=RetainedMemoryLedger::new();
+  match kind {
+   PreparationKind::Physical=>{let Some((key,(prepared,row)))=self.prepared.get_key_value(proof)else{return;};ledger.add_owned(key.capacity());prepared.charge_retained(&mut ledger);ledger.add_shared(Arc::as_ptr(row),std::mem::size_of::<super::procedure_fragments::ProcedureRange>()+32+row.emitted.capacity()*std::mem::size_of::<usize>()+row.proof.capacity());},
+   PreparationKind::Transition=>{let Some((key,transition))=self.string_transitions.get_key_value(proof)else{return;};ledger.add_owned(key.capacity());transition.charge_retained(&mut ledger,&mut HashSet::new());},
+   PreparationKind::Sidecar=>{let Some((key,rows))=self.sidecars.get_key_value(proof)else{return;};ledger.add_owned(key.capacity());ledger.add_shared(Arc::as_ptr(rows),32+rows.len()*std::mem::size_of::<super::PhysicalEmittedProc>()+rows.iter().map(|row|row.path.capacity()).sum::<usize>());},
+  }
+  let key=proof.to_owned();let registration=ledger.into_registration();
+  self.registration_metadata=self.registration_metadata.checked_add(key.capacity()+registration.metadata_bytes()).expect("preparation registration metadata overflow");
+  self.preparation_registry.add(&registration);self.preparation_registrations[kind as usize].insert(key,registration);
+ }
+ fn remove_component(&mut self,kind:PreparationKind,proof:&str){
+  self.unregister_preparation(kind,proof);
+  match kind {PreparationKind::Physical=>{self.prepared.remove(proof);},PreparationKind::Transition=>{self.string_transitions.remove(proof);},PreparationKind::Sidecar=>{self.sidecars.remove(proof);}}
+ }
+ fn remove_preparation(&mut self,proof:&str){
+  self.remove_component(PreparationKind::Transition,proof);self.remove_component(PreparationKind::Sidecar,proof);self.remove_component(PreparationKind::Physical,proof);self.protected_preparations.remove(proof);
+ }
+ fn clear_component(&mut self,kind:PreparationKind){
+  for (key,registration) in self.preparation_registrations[kind as usize].drain(){self.preparation_registry.remove(&registration);self.registration_metadata=self.registration_metadata.checked_sub(key.capacity()+registration.metadata_bytes()).expect("preparation registration metadata mismatch");}
+  self.preparation_registrations[kind as usize].shrink_to_fit();
+  match kind {PreparationKind::Physical=>{self.prepared.clear();self.prepared.shrink_to_fit();},PreparationKind::Transition=>{self.string_transitions.clear();self.string_transitions.shrink_to_fit();},PreparationKind::Sidecar=>{self.sidecars.clear();self.sidecars.shrink_to_fit();}}
+ }
  fn object_index_bytes(&self)->usize{
   [&self.previous_by_key,&self.previous_by_proof,&self.current_by_proof].into_iter().map(|index|
    index.capacity()*(std::mem::size_of::<(String,Vec<usize>)>()+16)
@@ -54,6 +93,7 @@ impl OutputComposition {
  fn previous_key<'a>(&'a self,key:&str)->impl Iterator<Item=&'a LinkedObject>{self.previous_by_key.get(key).into_iter().flatten().map(|index|&self.previous[*index])}
  fn previous_proof<'a>(&'a self,proof:&str)->impl Iterator<Item=&'a LinkedObject>{self.previous_by_proof.get(proof).into_iter().flatten().map(|index|&self.previous[*index])}
  pub fn bind(&mut self,store:Option<(dm_store::Store,String)>){
+  self.clear_component(PreparationKind::Transition);self.clear_component(PreparationKind::Sidecar);self.clear_component(PreparationKind::Physical);
   *self=Self::default();let Some((store,name))=store else{return;};let key=dm_store::Key::new("ordered-output-checkpoints-v2",name);let directory=CompositionDirectory::new(store.clone());
   let restored=(||->Option<(Vec<Region>,Vec<LinkedObject>)>{
    let bytes=store.read_many_bounded(&[key.clone()],CHECKPOINT_LIMIT,CHECKPOINT_LIMIT,None).ok()?.values.into_iter().next().flatten()?;
@@ -125,21 +165,23 @@ impl OutputComposition {
   self.charge_preparations(&mut ledger)
  }
  fn preparation_bytes(&self)->usize {
-  let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
-  // Local budget covers incremental preparation ownership. The global session
-  // ledger still charges this parent's live arena once against its total cap.
-  if let Some(store)=self.parent_code_store.as_ref().and_then(std::sync::Weak::upgrade) {store.charge_retained(&mut ledger);}
-  let parent_bytes=ledger.bytes();self.charge_preparations(&mut ledger);ledger.bytes().saturating_sub(parent_bytes)
+  // Immutable allocations were registered once at producer admission. Mutable
+  // stores and literal arenas remain live accounts, never frozen byte snapshots.
+  let parent=self.parent_code_store.as_ref().and_then(std::sync::Weak::upgrade).map(|store|store.allocation_account());
+  self.preparation_registry.bytes_excluding(parent.as_ref())+self.registration_bytes()
+   +self.prepared.capacity()*(std::mem::size_of::<(String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>))>()+16)
+   +self.string_transitions.capacity()*(std::mem::size_of::<(String,super::StringTransition)>()+16)
+   +self.sidecars.capacity()*(std::mem::size_of::<(String,Arc<[super::PhysicalEmittedProc]>)>()+16)
  }
  /// Optional semantic snapshots can include a growing shared lookup arena.
  /// Drop these accelerators before durable physical preparations. Their absence
  /// uses the same exact membership replay as an ordinary manifest hit.
  fn release_optional_overage(&mut self){
-  if self.preparation_bytes()>RETAINED_LIMIT&&!self.string_transitions.is_empty(){self.string_transitions.clear();self.string_transitions.shrink_to_fit();}
-  if self.preparation_bytes()>RETAINED_LIMIT&&!self.sidecars.is_empty(){self.sidecars.clear();self.sidecars.shrink_to_fit();}
+  if self.preparation_bytes()>RETAINED_LIMIT&&!self.string_transitions.is_empty(){self.clear_component(PreparationKind::Transition);}
+  if self.preparation_bytes()>RETAINED_LIMIT&&!self.sidecars.is_empty(){self.clear_component(PreparationKind::Sidecar);}
  }
  fn enforce_retention(&mut self) {
-  let components=self.preparation_components();let before=self.prepared.len();let transitions=self.string_transitions.len();let sidecars=self.sidecars.len();
+  let components=if self.preparation_bytes()>RETAINED_LIMIT&&std::env::var_os("DM_BUILD_TRACE").is_some(){self.preparation_components()}else{[0;3]};let before=self.prepared.len();let transitions=self.string_transitions.len();let sidecars=self.sidecars.len();
   self.release_optional_overage();self.retained=self.preparation_bytes();
   // New read-through candidates cannot displace not-yet-visited committed
   // generation entries. Genuine backing growth still enforces the hard cap.
@@ -147,13 +189,14 @@ impl OutputComposition {
    let mut keys:Vec<_>=self.prepared.keys().filter(|key|!self.protected_preparations.contains(*key)).cloned().collect();
    if keys.is_empty(){keys=self.prepared.keys().cloned().collect();}
    keys.sort_unstable();let remove=(keys.len()+1)/2;
-   for key in keys.into_iter().take(remove){self.prepared.remove(&key);self.string_transitions.remove(&key);self.sidecars.remove(&key);self.protected_preparations.remove(&key);}
+   for key in keys.into_iter().take(remove){self.remove_preparation(&key);}
    self.prepared.shrink_to_fit();self.retained=self.preparation_bytes();
   }
   if (before!=self.prepared.len()||transitions!=self.string_transitions.len()||sidecars!=self.sidecars.len())&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition retention eviction: before={before} after={} lookup_before={transitions} lookup_after={} sidecars_before={sidecars} sidecars_after={} physical_bytes={} lookup_bytes={} sidecar_bytes={} resident_bytes={} protected={}",self.prepared.len(),self.string_transitions.len(),self.sidecars.len(),components[0],components[1],components[2],self.retained,self.protected_preparations.len());}
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
   self.charge_preparations(ledger);
+  ledger.add_owned(self.registration_bytes());
   ledger.add_owned(self.coarse_records.capacity()*(std::mem::size_of::<([u8;32],Arc<super::output_coarse::Record>)>()+16));for record in self.coarse_records.values(){ledger.add_shared(Arc::as_ptr(record),record.resident_bytes());}
   if let Some(pending)=&self.coarse_pending{ledger.add_owned(std::mem::size_of::<super::output_coarse::Pending>()+pending.children.capacity()*std::mem::size_of::<super::output_coarse::Child>()+pending.children.iter().map(|child|child.semantic.capacity()+child.debug.capacity()+child.physical.capacity()).sum::<usize>());ledger.add_shared(Arc::as_ptr(&pending.plan),std::mem::size_of::<super::output_coarse::Plan>()+pending.plan.lengths.capacity()*std::mem::size_of::<usize>()+pending.plan.context.retained_bytes().saturating_sub(std::mem::size_of_val(&pending.plan.context))+32);}
 
@@ -176,13 +219,13 @@ impl OutputComposition {
  pub fn string_transition(&self,proof:&str)->Option<super::StringTransition>{if !self.live_proofs.contains(proof){return None;}self.string_transitions.get(proof).cloned()}
  pub fn record_string_transition(&mut self,proof:&str,incoming:[u8;32],strings:&super::StringIndex){
   if !self.prepared.contains_key(proof)||self.string_transitions.contains_key(proof){return;}
-  if let Some(transition)=strings.capture_transition(incoming){self.string_transitions.insert(proof.to_owned(),transition);if self.preparation_bytes()>RETAINED_LIMIT{self.string_transitions.remove(proof);}}
+  if let Some(transition)=strings.capture_transition(incoming){self.string_transitions.insert(proof.to_owned(),transition);self.register_preparation(PreparationKind::Transition,proof);if self.preparation_bytes()>RETAINED_LIMIT{self.remove_component(PreparationKind::Transition,proof);}}
  }
  pub fn sidecars(&self,proof:&str)->Option<Arc<[super::PhysicalEmittedProc]>>{if !self.live_proofs.contains(proof){return None;}self.sidecars.get(proof).cloned()}
  pub fn record_sidecars(&mut self,proof:&str,rows:Arc<[super::PhysicalEmittedProc]>){
   if self.sidecars.contains_key(proof){return;}let Some((_,range))=self.prepared.get(proof)else{return;};
   if rows.len()>1024||!rows.iter().map(|row|row.proc_index).eq(range.emitted.iter().copied()){return;}
-  self.sidecars.insert(proof.to_owned(),rows);if self.preparation_bytes()>RETAINED_LIMIT{self.sidecars.remove(proof);}
+  self.sidecars.insert(proof.to_owned(),rows);self.register_preparation(PreparationKind::Sidecar,proof);if self.preparation_bytes()>RETAINED_LIMIT{self.remove_component(PreparationKind::Sidecar,proof);}
  }
  /// Exact observed-ID certificates are minted only by the ordinary symbolic
  /// recipe producer/linker. Empty historical directory vectors never qualify.
@@ -222,12 +265,13 @@ impl OutputComposition {
   self.carry_observed_links(&proof);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
-  if let Some(old)=self.previous_by_key.get(&self.current.last().unwrap().key).into_iter().flatten().map(|index|&self.previous[*index]).find(|object|object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);self.protected_preparations.remove(&old.pages.physical_manifest);self.string_transitions.remove(&old.pages.physical_manifest);self.sidecars.remove(&old.pages.physical_manifest);}
+  if let Some(old)=self.previous_by_key.get(&self.current.last().unwrap().key).into_iter().flatten().map(|index|&self.previous[*index]).find(|object|object.pages.physical_manifest!=proof).map(|object|object.pages.physical_manifest.clone()){self.remove_preparation(&old);}
   self.enforce_retention();
   if !self.prepared.contains_key(&proof){if let Ok(prepared)=image.capture_prepared_range(row.physical.clone()){
    self.prepared.insert(proof.clone(),(Arc::new(prepared),row));
+   self.register_preparation(PreparationKind::Physical,&proof);
    self.release_optional_overage();let charge=self.preparation_bytes();
-   if charge<=RETAINED_LIMIT {self.retained=charge;self.admitted+=1;}else{self.prepared.remove(&proof);self.prepared.shrink_to_fit();self.retained=self.preparation_bytes();self.rejected+=1;}
+   if charge<=RETAINED_LIMIT {self.retained=charge;self.admitted+=1;}else{self.remove_preparation(&proof);self.prepared.shrink_to_fit();self.retained=self.preparation_bytes();self.rejected+=1;}
   }}else{self.reused+=1;}
   self.enforce_retention();
   Some(())
@@ -250,9 +294,12 @@ impl OutputComposition {
   if let Some((store,key))=&self.checkpoint{if !matches!(store.commit(&[],&[dm_store::Change::Put(key.clone(),bytes)],None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("ordered composition checkpoint conflicted".into());}}
   self.regions=regions;self.previous=std::mem::take(&mut self.current);self.current_by_proof.clear();self.index_previous();
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
-  let live:HashSet<_>=self.previous.iter().map(|object|object.pages.physical_manifest.as_str()).collect();self.prepared.retain(|key,_|live.contains(key.as_str()));
-  self.string_transitions.retain(|proof,_|live.contains(proof.as_str())&&self.prepared.contains_key(proof));
-  self.sidecars.retain(|proof,_|live.contains(proof.as_str())&&self.prepared.contains_key(proof));
+  let retired:Vec<_>=self.prepared.keys().filter(|proof|!self.live_proofs.contains(*proof)).cloned().collect();
+  for proof in retired{self.remove_preparation(&proof);}
+  let retired:Vec<_>=self.string_transitions.keys().filter(|proof|!self.live_proofs.contains(*proof)||!self.prepared.contains_key(*proof)).cloned().collect();
+  for proof in retired{self.remove_component(PreparationKind::Transition,&proof);}
+  let retired:Vec<_>=self.sidecars.keys().filter(|proof|!self.live_proofs.contains(*proof)||!self.prepared.contains_key(*proof)).cloned().collect();
+  for proof in retired{self.remove_component(PreparationKind::Sidecar,&proof);}
   self.protected_preparations.retain(|proof|self.prepared.contains_key(proof));self.enforce_retention();Ok(())
  }
 }

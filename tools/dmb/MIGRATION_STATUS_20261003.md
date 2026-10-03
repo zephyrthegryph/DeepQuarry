@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `ca4e116cd9`. No Rust tests,
+claim. The last coherent workspace check passed at `03543cddb1`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -41,6 +41,18 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
   Recursive tracked queries consume shared child handles and source leaves;
   ancestors do not copy each transitive source closure. Disposable parsed
   programs have a separate bounded database from authoritative dependencies.
+* Persisted include readsets use the common query store as a composed tree.
+  Topological publication and bounded breadth-first reads batch nodes and retain
+  their ownership edges; descriptors are exposed only after publication succeeds.
+* Owner directories publish changed buckets and reuse unchanged addressed pages.
+  Current readers share the accepted producer directory rather than immediately
+  reopening every page. Root identity uses the existing binding query database.
+* Procedure and initializer dependency admission follows requested composition
+  windows. Current positive and negative observations are established before
+  probing reusable candidates; unrelated procedures are not restored eagerly.
+* Immutable output witnesses share their operand vectors. Mutable code and typed
+  page stores expose live allocation accounts, including mutation reservations.
+  The generic retained registry supports incremental ownership registration.
 
 ## Migration still in progress
 
@@ -48,12 +60,10 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
   exact entry-scope dependencies. A raw child-file change still conservatively
   reexecutes its containing block.
 * Stable structural block addressing must replace positional chunk boundaries.
-* Owner directory publication still serializes unchanged buckets; a delta
-  publisher is being connected to the current Root producers.
-* Procedure dependency readsets still restore broadly before fact refresh; lazy
-  requested-window admission needs to validate new observations before reuse.
-* Persisted include receipts still need the composed tree transport; old disk
-  receipts use the conservative flat readset admission path.
+* Output preparation must consume the retained registry on every insertion,
+  retirement and eviction instead of scanning the retained graph on cache hits.
+* Append provenance needs compressed clone-safe runs: a separate token for every
+  appended row exceeds its metadata bound on the real owner-list table.
 * Historical query root retirement and collection need complete ownership rules.
 
 Dense canonical table allocation and complete DMB generation publication remain
