@@ -10,11 +10,11 @@ static HEADER_REUSED:AtomicUsize=AtomicUsize::new(0);static HEADER_MISSED:Atomic
 pub(super) fn stats()->(usize,usize) {(REUSED.load(Ordering::Relaxed),DERIVED.load(Ordering::Relaxed))}
 pub(super) fn output_stats()->(usize,usize,usize,usize){(OUTPUT_REUSED.load(Ordering::Relaxed),OUTPUT_MISSED.load(Ordering::Relaxed),OUTPUT_RECORDED.load(Ordering::Relaxed),OUTPUT_UNSUPPORTED.load(Ordering::Relaxed))}
 pub(super) fn header_stats()->(usize,usize,usize){(HEADER_REUSED.load(Ordering::Relaxed),HEADER_MISSED.load(Ordering::Relaxed),HEADER_RECORDED.load(Ordering::Relaxed))}
-const REJECTION_NAMES:[&str;24]=["template_absent","incoming_semantic","recipe_integrity","dynamic_owner","cursor_unavailable","relocation_absent","string_plan","string_assignment","external_owner","builder_unavailable","range_projection","string_membership","physical_preflight","class_projection","static_attachment","append_rejected","capture_plan_resources","capture_resource_alias","capture_protected_content","capture_protected_family","capture_token","capture_relocations","capture_statics","capture_budget"];
-static REJECTIONS:[AtomicUsize;24]=[const {AtomicUsize::new(0)};24];
+const REJECTION_NAMES:[&str;27]=["template_absent","incoming_semantic","recipe_integrity","dynamic_owner","cursor_unavailable","relocation_absent","string_plan","string_assignment","external_owner","builder_unavailable","range_projection","string_membership","physical_preflight","class_projection","static_attachment","append_rejected","capture_plan_resources","capture_resource_alias","capture_protected_content","capture_protected_family","capture_token","capture_relocations","capture_statics","capture_budget","capture_member_missing","capture_member_unsupported","capture_resource_missing"];
+static REJECTIONS:[AtomicUsize;27]=[const {AtomicUsize::new(0)};27];
 fn rejected(reason:usize){REJECTIONS[reason].fetch_add(1,Ordering::Relaxed);}
-pub(super) fn rejection_stats()->[usize;24]{std::array::from_fn(|index|REJECTIONS[index].load(Ordering::Relaxed))}
-pub(super) fn rejection_report(before:[usize;24])->String{let now=rejection_stats();REJECTION_NAMES.iter().enumerate().filter_map(|(index,name)|{let count=now[index].saturating_sub(before[index]);(count>0).then(||format!("{name}={count}"))}).collect::<Vec<_>>().join(" ")}
+pub(super) fn rejection_stats()->[usize;27]{std::array::from_fn(|index|REJECTIONS[index].load(Ordering::Relaxed))}
+pub(super) fn rejection_report(before:[usize;27])->String{let now=rejection_stats();REJECTION_NAMES.iter().enumerate().filter_map(|(index,name)|{let count=now[index].saturating_sub(before[index]);(count>0).then(||format!("{name}={count}"))}).collect::<Vec<_>>().join(" ")}
 #[derive(Clone,serde::Serialize,serde::Deserialize)]
 pub(super) struct OwnerOutput {pub physical:dm_output::wire_image::PhysicalRange,pub recipe:dm_output::class_recipe::SymbolicClassRecipe,pub input:String,pub class:u32,pub strings:Vec<(Vec<u8>,u32)>,pub resources:Vec<(String,u32)>,pub dynamic:Vec<crate::bootstrap::PendingDynamic>,#[serde(default)] pub relocation:Option<dm_output::range_relocation::RangeRelocationRecipe>,#[serde(default)] pub string_reads:Vec<super::range_recipe::StringRead>,#[serde(default)] pub statics:Vec<(String,u32,bool)>}
 pub(super) struct OutputCapture {cursor:dm_output::wire_image::PhysicalRangeCursor,dynamic_start:usize,prefix_lists:Vec<(u32,String)>}
@@ -364,7 +364,12 @@ fn capture_relocations(input:&HeaderInput,cursor:dm_output::wire_image::Physical
 }
 pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>,pending:&[crate::bootstrap::PendingDynamic],metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};use dm_output::{class_recipe::{ClassOperand,SymbolicClassRecipe},object_directory::{OwnedReference,OwnedTable}};
- let Some(resource_reads)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|{if !object.materialize(){return None;}let plans=object.plans.borrow();declaration_operations::fragment_resources(&plans,resources)}))else{rejected(16);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
+ let resource_reads=ACTIVE.with(|active|{
+  let active=active.borrow();let Some(object)=active.as_ref()else{return Err(24);};
+  if !object.materialize(){return Err(24);}
+  let plans=object.plans.borrow();declaration_operations::fragment_resources(&plans,resources).map_err(|failure|match failure{declaration_operations::FragmentResourceFailure::UnsupportedPlan=>25,declaration_operations::FragmentResourceFailure::MissingBinding=>26})
+ });
+ let resource_reads=match resource_reads {Ok(reads)=>reads,Err(reason)=>{rejected(16);rejected(reason);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}};
  let mut resource_names=HashSet::new();if resource_reads.iter().any(|(_,id)|!resource_names.insert(*id)){rejected(17);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}
  let member_resources:HashMap<String,u32>=resource_reads.iter().cloned().collect();
  let final_row=image.class(class as usize).map_err(|error|error.to_string())?;
