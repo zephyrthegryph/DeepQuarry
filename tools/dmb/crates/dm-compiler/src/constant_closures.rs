@@ -26,7 +26,7 @@ impl ConstantClosures {
         self.bytes+=charge;self.resident.insert(key,sites);
     }
     fn key(identity:byond_dmb::dmb::ListReferenceIdentity)->String {
-        format!("{}:{}:{}",identity.digest,identity.words,identity.width)
+        format!("{}:{}:{}:{}",identity.kind as u8,identity.digest,identity.words,identity.width)
     }
     fn decode(bytes:&[u8])->Option<Arc<Vec<(usize,u32,u32)>>> {
         let count=u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?) as usize;

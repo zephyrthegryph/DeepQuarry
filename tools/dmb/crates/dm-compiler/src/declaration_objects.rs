@@ -69,7 +69,7 @@ pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:Str
  protected_lists:Vec<(byond_dmb::dmb::ClassReferenceSite,u32,Vec<u8>)>}
 fn header_list_identity(image:&impl dm_output::assembly::AssemblyImage,id:u32)->Result<Vec<u8>,String> {
  if let Some(identity)=image.list_reference_identity(id).map_err(|error|error.to_string())? {
-  let mut bytes=identity.digest.into_bytes();bytes.extend_from_slice(&(identity.words as u64).to_le_bytes());
+  let mut bytes=vec![identity.kind as u8];bytes.extend_from_slice(identity.digest.as_bytes());bytes.extend_from_slice(&(identity.words as u64).to_le_bytes());
   bytes.extend_from_slice(&(identity.width as u64).to_le_bytes());Ok(bytes)
  } else {
   let words=image.list_words(id).map_err(|error|error.to_string())?;

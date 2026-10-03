@@ -77,7 +77,7 @@ impl RangeRelocationRecipe {
   for (a,b,c) in [(source.start.procs,source.end.procs,cursor.procs),(source.start.lists,source.end.lists,cursor.lists)] {if ((a<=0xffff&&b>0xffff)||(c<=0xffff&&rebase_end(a,b,c)?>0xffff))&&a!=c{return Err(invalid("range projection crosses reserved slot policy"));}}
   let (mut procs,mut vars)=tables(builder,source)?;let mut projected=source.clone();let mut changed_procs=false;let mut changed_vars=false;
   let base=AllocationCounts {strings:u32::try_from(cursor.strings).map_err(io::Error::other)?,variables:u32::try_from(cursor.variables).map_err(io::Error::other)?,lists:u32::try_from(cursor.lists).map_err(io::Error::other)?,procedures:u32::try_from(cursor.procs).map_err(io::Error::other)?,references:u32::try_from(cursor.references).map_err(io::Error::other)?,instances:u32::try_from(cursor.instances).map_err(io::Error::other)?};
-  let mut seen=HashSet::new();let mut list_sites=BTreeMap::<usize,Vec<RelocationSite>>::new();let mut changed_bytes=0usize;
+  let mut seen=HashSet::new();let mut list_sites=BTreeMap::<usize,Vec<RelocationSite>>::new();
   let mut proc_row:Option<(u32,Proc)>=None;let mut variable_row:Option<(u32,Variable)>=None;
   for site in &self.sites {
    if !seen.insert(&site.target){return Err(invalid("duplicate range relocation target"));}
@@ -125,7 +125,7 @@ impl RangeRelocationRecipe {
   for patch in &mut projected.patches {if patch.variable_pairs {patch.before_len=builder.lists.word_count(patch.id as usize)?;}}
   let prefix_seconds=prefix_started.elapsed().as_secs_f64();
   let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
-  let io_before=store.io_stats();let code_started=std::time::Instant::now();let mut code_windows=0usize;let mut objects=0usize;
+  let io_before=store.io_stats();let code_started=std::time::Instant::now();let code_windows=0usize;let mut objects=0usize;
   let mut pending=list_sites.into_iter().peekable();
   while pending.peek().is_some() {
    let mut group=Vec::new();let mut bytes=0usize;
@@ -137,12 +137,12 @@ impl RangeRelocationRecipe {
     let handle=match &source.lists[ordinal] {SnapshotList::Addressed(handle)=>handle.clone(),SnapshotList::Resident(words)=>store.stage_words(words,if cursor.header_flags&0x4000_0000!=0 {4}else{2})?};
     bytes+=charge;group.push((ordinal,sites,handle));
    }
-   let handles:Vec<_>=group.iter().map(|(_,_,handle)|handle.clone()).collect();store.prefetch(&handles)?;code_windows+=1;objects+=group.len();
+   objects+=group.len();
    for (ordinal,sites,handle) in group {
-    let plan=RelocationPlan::new(&handle,sites)?;let bytes=store.restore(&handle)?;
-    // Even unchanged sites check actual old operands; no address-only trust.
-    if plan.changed(){changed_bytes=changed_bytes.checked_add(2+handle.word_count()*handle.object_width()).ok_or_else(||invalid("range relocation byte overflow"))?;if changed_bytes>8*1024*1024{return Err(invalid("range relocation exceeds byte bound"));}projected.lists[ordinal]=SnapshotList::Addressed(store.stage_projection(&handle,&plan,&bytes)?);}
-    else {plan.validate(&handle,&bytes)?;}
+    let plan=RelocationPlan::new(&handle,sites)?;
+    // Preserve even no-op witnesses in the deferred recipe. Final bounded
+    // consumption checks their actual original operands against the base SHA.
+    projected.lists[ordinal]=SnapshotList::Addressed(store.stage_deferred_projection(&handle,&plan)?);
    }
   }
   let code_seconds=code_started.elapsed().as_secs_f64();let rows_started=std::time::Instant::now();

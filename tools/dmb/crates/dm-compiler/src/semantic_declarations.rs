@@ -162,6 +162,19 @@ impl SemanticDeclarations {
         let mut derived=default_plans::owner_batch(&missing,workers).into_iter();
         plans.iter_mut().map(|plan|plan.take().unwrap_or_else(||derived.next().expect("missing ordered authored owner plan"))).collect()
     }
+    pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Self>> {
+        owner_dag::restore_frontier(builtin,builtin_image)
+    }
+    /// The recipe directory is authoritative; decoded owners are bounded
+    /// optional working sets shared with ordinary owner derivation.
+    fn owner(&self,path:&str)->Option<Arc<Owner>> {
+        if let Some(owner)=self.owners.get(path){return Some(Arc::clone(owner));}
+        let identity=self.recipes.get(path)?;
+        owner_dag::load_owner(identity).or_else(|| {
+            let plans=self.source_index.as_ref()?.plans(path)?;
+            Some(owner_dag::owner_fragment(identity,self.builtins.owners.get(path),path,&plans))
+        })
+    }
     pub(super) fn owner_recipe_identity(&self,path:&str)->Option<&str> {self.recipes.get(path).map(String::as_str)}
     pub(super) fn changes_from(&self,previous:Option<&Self>)->DeclarationChanges {
         if previous.is_some_and(|model|model.generation==self.generation) {return DeclarationChanges::default();}
@@ -175,28 +188,29 @@ impl SemanticDeclarations {
         DeclarationChanges {owners,globals}
     }
     pub(super) fn resident_bytes(&self)->usize {
-        let map_charge=self.owners.len()*96+self.globals.len()*96+self.recipes.len()*160+self.builtin_identity.capacity();
-        let owners=self.owners.values().map(|owner|owner.fields.iter().map(|(name,field)|
-            name.capacity()+field.expression.as_ref().map_or(0,String::capacity)+128).sum::<usize>() / Arc::strong_count(owner).max(1)).sum::<usize>();
+        let map_charge=self.owners.keys().map(|path|path.capacity()+96).sum::<usize>()
+            +self.globals.iter().map(|(name,field)|name.capacity()+field.expression.as_ref().map_or(0,String::capacity)+128).sum::<usize>()
+            +self.recipes.iter().map(|(path,key)|path.capacity()+key.capacity()+96).sum::<usize>()+self.builtin_identity.capacity();
+        let owners=self.owners.values().map(|owner|owner_dag::charge(owner).div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>();
         map_charge+owners+self.changes.owners.iter().chain(&self.changes.globals).map(|name|name.capacity()+64).sum::<usize>()+self.source_index.as_ref().map_or(0,|index|index.resident_bytes())
     }
     fn resolve(&self,owner:&str,name:&str,blocked:&HashSet<String>,active:&mut HashSet<(String,String)>,reads:&RefCell<BTreeMap<SemanticRead,String>>) -> Option<const_eval::Constant> {
         if let Some((path,field))=name.split_once("::") {return self.field(path,field,true,active,reads);}
         if blocked.contains(name) {return None;}
-        let mut path=owner;
+        let mut path=owner.to_owned();
         let mut visited=HashSet::new();
-        while !path.is_empty() && visited.insert(path.to_owned()) {
+        while !path.is_empty() && visited.insert(path.clone()) {
             self.observe(SemanticRead::Field(path.to_owned(),name.to_owned()),reads);
             self.observe(SemanticRead::Parent(path.to_owned()),reads);
-            let Some(scope)=self.owners.get(path) else {
-                path = lexical_parent(path)?;
+            let Some(scope)=self.owner(&path) else {
+                path = lexical_parent(&path)?.to_owned();
                 continue;
             };
             if let Some(field)=scope.fields.get(name) {
                 let constant = field.constant || (field.override_only && self.inherited_constant(scope.parent.as_deref(), name, reads));
-                return if constant {self.value(path,name,field,active,reads)} else {None};
+                return if constant {self.value(&path,name,field,active,reads)} else {None};
             }
-            path=scope.parent.as_deref().unwrap_or("");
+            path=scope.parent.clone().unwrap_or_default();
         }
         self.observe(SemanticRead::Global(name.to_owned()),reads);
         if let Some(field)=self.globals.get(name) {
@@ -206,34 +220,31 @@ impl SemanticDeclarations {
         builtin_constant(name)
     }
     fn field(&self,path:&str,name:&str,allow_mutable:bool,active:&mut HashSet<(String,String)>,reads:&RefCell<BTreeMap<SemanticRead,String>>) -> Option<const_eval::Constant> {
-        let mut path=path;
+        let mut path=path.to_owned();
         let mut visited=HashSet::new();
-        while visited.insert(path.to_owned()) {
+        while visited.insert(path.clone()) {
             self.observe(SemanticRead::Field(path.to_owned(),name.to_owned()),reads);
             self.observe(SemanticRead::Parent(path.to_owned()),reads);
-            let Some(scope)=self.owners.get(path) else {
-                path=lexical_parent(path)?;
+            let Some(scope)=self.owner(&path) else {
+                path=lexical_parent(&path)?.to_owned();
                 continue;
             };
             if let Some(field)=scope.fields.get(name) {
-                return if allow_mutable||field.constant {self.value(path,name,field,active,reads)} else {None};
+                return if allow_mutable||field.constant {self.value(&path,name,field,active,reads)} else {None};
             }
-            path=scope.parent.as_deref()?;
+            path=scope.parent.clone()?;
         }
         None
     }
-    fn inherited_constant<'a>(&'a self, mut path: Option<&'a str>, name: &str, reads:&RefCell<BTreeMap<SemanticRead,String>>) -> bool {
-        let mut visited = HashSet::new();
-        while let Some(current) = path {
-            if !visited.insert(current) { return false; }
-            self.observe(SemanticRead::Field(current.to_owned(),name.to_owned()),reads);
-            self.observe(SemanticRead::Parent(current.to_owned()),reads);
-            let Some(owner) = self.owners.get(current) else { path = lexical_parent(current); continue; };
-            if let Some(field) = owner.fields.get(name) {
-                if field.constant { return true; }
-                if !field.override_only { return false; }
-            }
-            path = owner.parent.as_deref();
+    fn inherited_constant(&self,path:Option<&str>,name:&str,reads:&RefCell<BTreeMap<SemanticRead,String>>)->bool {
+        let mut path=path.map(str::to_owned);let mut visited=HashSet::new();
+        while let Some(current)=path {
+            if !visited.insert(current.clone()){return false;}
+            self.observe(SemanticRead::Field(current.clone(),name.to_owned()),reads);
+            self.observe(SemanticRead::Parent(current.clone()),reads);
+            let Some(owner)=self.owner(&current) else {path=lexical_parent(&current).map(str::to_owned);continue;};
+            if let Some(field)=owner.fields.get(name){if field.constant{return true;}if !field.override_only{return false;}}
+            path=owner.parent.clone();
         }
         false
     }
@@ -242,9 +253,9 @@ impl SemanticDeclarations {
     }
     fn read_identity(&self,key:&SemanticRead)->String {
         match key {
-            SemanticRead::Field(path,name)=>field_identity(self.owners.get(path).and_then(|owner|owner.fields.get(name))),
+            SemanticRead::Field(path,name)=>self.owner(path).map(|owner|field_identity(owner.fields.get(name))).unwrap_or_else(||field_identity(None)),
             SemanticRead::Global(name)=>field_identity(self.globals.get(name)),
-            SemanticRead::Parent(path)=>self.owners.get(path).map(|owner|format!("owner:{}",owner.parent.as_deref().unwrap_or(""))).unwrap_or_else(||"missing".to_owned()),
+            SemanticRead::Parent(path)=>self.owner(path).map(|owner|format!("owner:{}",owner.parent.as_deref().unwrap_or(""))).unwrap_or_else(||"missing".to_owned()),
             SemanticRead::Builtin(name)=>field_identity(Some(&Field {expression:None,constant:true,override_only:false,imported:builtin_constant(name)})),
         }
     }

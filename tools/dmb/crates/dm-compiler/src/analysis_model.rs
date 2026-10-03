@@ -2,12 +2,14 @@
 use super::*;
 impl dm_analysis::ResolvedModel for SemanticDeclarations {
     fn owners(&self)->Vec<dm_analysis::ResolvedOwner> {
-        let mut owners:Vec<_>=self.owners.iter().map(|(path,owner)|dm_analysis::ResolvedOwner {owner:path.clone(),parent:owner.parent.clone()}).collect();
+        let paths:BTreeSet<_>=self.owners.keys().chain(self.recipes.keys()).cloned().collect();
+        let mut owners:Vec<_>=paths.into_iter().filter_map(|path|self.owner(&path).map(|owner|dm_analysis::ResolvedOwner {owner:path,parent:owner.parent.clone()})).collect();
         owners.sort_by(|left,right|left.owner.cmp(&right.owner));owners
     }
     fn fields(&self,owner:&str)->Vec<dm_analysis::ResolvedField> {
+        let scope=(!owner.is_empty()).then(||self.owner(owner)).flatten();
         let fields:Box<dyn Iterator<Item=(&String,&Field)>+'_>=if owner.is_empty() {Box::new(self.globals.iter())}
-            else if let Some(scope)=self.owners.get(owner) {Box::new(scope.fields.iter())} else {Box::new(std::iter::empty())};
+            else if let Some(scope)=scope.as_ref() {Box::new(scope.fields.iter())} else {Box::new(std::iter::empty())};
         let mut output:Vec<_>=fields.map(|(name,field)|dm_analysis::ResolvedField {owner:owner.to_owned(),name:name.clone(),constant:field.constant,override_only:field.override_only,expression:field.expression.clone()}).collect();
         output.sort_by(|left,right|left.name.cmp(&right.name));output
     }

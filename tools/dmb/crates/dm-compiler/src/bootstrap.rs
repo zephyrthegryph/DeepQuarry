@@ -3660,6 +3660,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     trace("skeleton identity complete");
     let current_resource_refs = dmb.resources.clone();
     let reusable = capture.is_none() && audit.is_none() && lowering_audit.is_none();
+    // A whole-session eviction may leave the physical skeleton on disk while
+    // its semantic owner graph is absent. Restore only the compact query
+    // frontier, keeping existing owner payloads addressed until actually read.
+    if reusable&&session.semantic_declarations.is_none() {
+        session.semantic_declarations=semantic_declarations::SemanticDeclarations::restore_frontier(&dmb,builtin_image);
+    }
     let frozen = if reusable { session.skeleton(&skeleton_key, lowering_cache.cache_root()) } else { None };
     let frozen = if let Some(frozen) = frozen {
         trace("frozen declaration skeleton reused");

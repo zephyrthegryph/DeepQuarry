@@ -21,7 +21,7 @@ impl<'a> Build<'a> {
   if id==0xffff{return Ok(Arc::new(Projection::default()));}
   if let Some(row)=self.current.get(&(native,id)){self.hits+=1;return Ok(Arc::clone(row));}
   let identity=dmb.list_reference_identity(id).map_err(|error|error.to_string())?;
-  let key=identity.map(|identity|(native,format!("{}:{}:{}",identity.digest,identity.words,identity.width)));
+  let key=identity.map(|identity|(native,format!("{}:{}:{}:{}",identity.kind as u8,identity.digest,identity.words,identity.width)));
   if let Some(row)=key.as_ref().and_then(|key|self.cache.rows.get(key)).map(|(row,_)|Arc::clone(row)){
    let mut valid=true;for witness in &row.witnesses{
     let current=if let Some(identity)=self.validated.get(&(native,witness.id)){identity.clone()}else{let identity=if native{dmb.proc_row_identity(witness.id as usize)}else{dmb.variable_row_identity(witness.id as usize)}.map_err(|error|error.to_string())?;if self.validated.len()<32768{self.validated.insert((native,witness.id),identity.clone());}identity};

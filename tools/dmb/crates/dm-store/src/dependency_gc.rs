@@ -1,7 +1,8 @@
-//! Explicit named-record ownership edges. All mutation and collection is under
+//! Named ownership with typed implicit physical locator dependencies. All mutation
+//! and collection is under
 //! the same redb transaction as named heads; no file leases or payload scanning.
 //! Packed locator migration is resumable and collection is disabled until both
-//! the legacy locator inventory and named packed-page inventory are complete.
+//! the legacy locator/page inventory and explicit-edge compaction are complete.
 use super::*;
 const EDGES:TableDefinition<&str,&[u8]>=TableDefinition::new("named_edges_v5");
 const COUNTS:TableDefinition<&str,u64>=TableDefinition::new("named_incoming_v5");
@@ -11,10 +12,10 @@ const STATE:TableDefinition<&str,&[u8]>=TableDefinition::new("dependency_gc_v5")
 const LOCATORS:&str="-packed-locators-v4";
 const PAGE_SUFFIX:&str="-packed-pages-v2";
 #[derive(Default,Serialize,Deserialize)]
-struct State{phase:u8,cursor:Option<String>,sweep:Option<String>}
+struct State{phase:u8,cursor:Option<String>,sweep:Option<String>,#[serde(default)] implicit:bool,#[serde(default)] compact_cursor:Option<String>}
 #[derive(Clone,Copy,Debug,Default)]
 pub struct DependencyGcStats{pub scanned:usize,pub migrated_sources:usize,pub pages_deleted:usize,pub reclaimed_bytes:usize,pub migration_complete:bool}
-pub(super) struct Update{source:String,targets:Vec<String>,delete:bool,page:bool,size:usize}
+pub(super) struct Update{source:String,targets:Vec<String>,physical:Option<String>,locator:bool,delete:bool,page:bool,size:usize}
 fn decode_key(name:&str)->io::Result<Key>{serde_json::from_str(name).map_err(error)}
 fn legacy_pages(namespace:&str)->Option<String>{
     let (base,version)=namespace.rsplit_once("-packed-locators-v")?;
@@ -30,17 +31,18 @@ pub(super) fn prepare(changes:&[Change],_inline:Option<&str>,dependencies:Option
     for change in changes{
         let (key,value)=match change{Change::Put(k,v)=>(k,Some(v.as_slice())),Change::Delete(k)=>(k,None)};
         let mut targets=dependencies.and_then(|d|d.get(key)).cloned().unwrap_or_default();
-        if key.namespace.ends_with(LOCATORS){
-            if let Some(value)=value {targets.push(locator_target(key,value)?);}
-        }
+        let locator=key.namespace.ends_with(LOCATORS);
+        let physical=if locator{value.map(|value|locator_target(key,value).and_then(|target|target.encode())).transpose()?}else{None};
         targets.sort_by(|a,b|(&a.namespace,&a.name).cmp(&(&b.namespace,&b.name)));targets.dedup();
-        if targets.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named edge count exceeds1024"));}
         if value.is_none()&&!targets.is_empty(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"deleted source has dependencies"));}
         let source=key.encode()?;let mut targets=targets.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;targets.sort();
-        if serde_json::to_vec(&targets).map_err(error)?.len()>2*1024*1024-32{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named dependency row exceeds2MiB"));}
-        bytes=bytes.saturating_add(source.len()+targets.iter().map(String::len).sum::<usize>());
+        if let Some(physical)=&physical{targets.retain(|target|target!=physical);}
+        let complete=visit_dependencies(&targets,physical.as_deref());
+        if complete.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named edge count exceeds1024"));}
+        if serde_json::to_vec(&complete).map_err(error)?.len()>2*1024*1024-32{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named dependency row exceeds2MiB"));}
+        bytes=bytes.saturating_add(source.len()+targets.iter().map(String::len).sum::<usize>()+physical.as_ref().map_or(0,String::len));
         if bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named edge batch exceeds64MiB"));}
-        updates.insert(source.clone(),Update{source,targets,delete:value.is_none(),page:key.namespace.ends_with(PAGE_SUFFIX),size:value.map_or(0,|v|v.len()+32)});
+        updates.insert(source.clone(),Update{source,targets,physical,locator,delete:value.is_none(),page:key.namespace.ends_with(PAGE_SUFFIX),size:value.map_or(0,|v|v.len()+32)});
     }
     if let Some(dependencies)=dependencies{for key in dependencies.keys(){if !updates.contains_key(&key.encode()?){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency source is not in change batch"));}}}
     Ok(updates.into_values().collect())
@@ -50,13 +52,20 @@ fn load(tx:&redb::WriteTransaction)->io::Result<State>{
     let value=table.get("state").map_err(error)?.ok_or_else(||invalid_data("missing dependency GC state"))?;
     if value.value().len()>2*1024*1024{return Err(invalid_data("oversize dependency GC state"));}
     let state:State=serde_json::from_slice(&decode_record(value.value())?).map_err(error)?;
-    if state.phase>2{return Err(invalid_data("invalid dependency migration phase"));}Ok(state)
+    if state.phase>2||state.implicit&&state.phase!=2||state.compact_cursor.is_some()&&state.phase!=2{return Err(invalid_data("invalid dependency migration phase"));}Ok(state)
 }
 fn save(tx:&redb::WriteTransaction,state:&State)->io::Result<()>{
     let bytes=encode_record(&serde_json::to_vec(state).map_err(error)?);tx.open_table(STATE).map_err(error)?.insert("state",bytes.as_slice()).map_err(error)?;Ok(())
 }
-pub(super) fn initialize(tx:&redb::WriteTransaction)->io::Result<()>{
-    tx.open_table(EDGES).map_err(error)?;tx.open_table(COUNTS).map_err(error)?;tx.open_table(PAGES).map_err(error)?;tx.open_table(PROTECTED).map_err(error)?;save(tx,&State::default())
+pub(super) fn initialize(tx:&redb::WriteTransaction,fresh:bool)->io::Result<()>{
+    tx.open_table(EDGES).map_err(error)?;tx.open_table(COUNTS).map_err(error)?;tx.open_table(PAGES).map_err(error)?;tx.open_table(PROTECTED).map_err(error)?;save(tx,&State{phase:if fresh{2}else{0},implicit:fresh,..Default::default()})
+}
+// v5/v6 HEAD inventory did not include possible generic named locators.
+// Revisit that bounded phase before compacting; existing counts are preserved.
+pub(super) fn upgrade_implicit(tx:&redb::WriteTransaction)->io::Result<()>{
+    let mut state=load(tx)?;
+    if state.phase>=1{state.phase=1;state.cursor=None;}
+    state.implicit=false;state.compact_cursor=None;state.sweep=None;save(tx,&state)
 }
 fn decode_edges(bytes:&[u8])->io::Result<Vec<String>>{
     if bytes.len()>2*1024*1024{return Err(invalid_data("oversize named dependency row"));}
@@ -92,24 +101,47 @@ fn incoming<'a>(deltas:&'a mut BTreeMap<String,IncomingDelta>,counts:&redb::Tabl
     }
     Ok(deltas.get_mut(target).expect("incoming target just admitted"))
 }
-fn replace_batched(edges:&mut redb::Table<'_,&str,&[u8]>,counts:&redb::Table<'_,&str,u64>,deltas:&mut BTreeMap<String,IncomingDelta>,bytes:&mut usize,source:&str,targets:&[String],delete:bool)->io::Result<()>{
+// One visitor defines both representations: physical locator dependencies are
+// typed from authenticated bodies; persisted extras are exact named targets.
+fn visit_dependencies(extras:&[String],physical:Option<&str>)->Vec<String>{
+    let mut targets=extras.to_vec();if let Some(physical)=physical{targets.push(physical.to_owned());}targets.sort();targets.dedup();targets
+}
+fn current_locator_target(key:&Key,heads:&redb::Table<'_,&str,&[u8]>,records:&redb::Table<'_,&str,&[u8]>,payloads:&redb::Table<'_,&str,&[u8]>)->io::Result<Option<String>>{
+    let source=key.encode()?;
+    let body=if let Some(head)=heads.get(source.as_str()).map_err(error)?{
+        let (identity,len)=immutable_records::decode_head(head.value())?;if len!=36{return Err(invalid_data("invalid packed locator head length"));}
+        let payload=payloads.get(identity.as_str()).map_err(error)?.ok_or_else(||invalid_data("packed locator payload missing"))?;
+        Some(immutable_records::verify_payload(payload.value(),Some((&identity,len)))?.bytes().to_vec())
+    }else{records.get(source.as_str()).map_err(error)?.map(|value|{
+        if value.value().len()!=68{return Err(invalid_data("invalid packed locator envelope length"));}decode_record(value.value())
+    }).transpose()?};
+    body.map(|body|locator_target(key,&body).and_then(|target|target.encode())).transpose()
+}
+fn replace_batched(edges:&mut redb::Table<'_,&str,&[u8]>,counts:&redb::Table<'_,&str,u64>,deltas:&mut BTreeMap<String,IncomingDelta>,bytes:&mut usize,source:&str,extras:&[String],delete:bool,old_physical:Option<&str>,new_physical:Option<&str>,implicit:bool,inventory_complete:bool)->io::Result<()>{
     let previous=edges.get(source).map_err(error)?.map(|value|decode_edges(value.value())).transpose()?;
-    let old=previous.as_deref().unwrap_or_default();
-    for target in old{if incoming(deltas,counts,target,bytes)?.initial==0{return Err(invalid_data("live named edge has no positive count"));}}
+    let stored=previous.as_deref().unwrap_or_default();
+    if !implicit{if let Some(physical)=old_physical{
+        if previous.is_some()&&!stored.iter().any(|target|target==physical){return Err(invalid_data("explicit locator edge disagrees with authenticated body"));}
+        if previous.is_none()&&inventory_complete{return Err(invalid_data("inventoried locator lacks explicit physical edge"));}
+    }}
+    // Before inventory, absent explicit rows describe uncounted legacy sources.
+    let old=visit_dependencies(stored,old_physical.filter(|_|implicit||previous.is_some()));
+    let targets=visit_dependencies(extras,new_physical);
+    let next_stored=if implicit{extras.to_vec()}else{targets.clone()};
+    for target in &old{if incoming(deltas,counts,target,bytes)?.initial==0{return Err(invalid_data("live named edge has no positive count"));}}
     if old!=targets{
-        for target in old{let count=incoming(deltas,counts,target,bytes)?;count.removed=count.removed.checked_add(1).ok_or_else(||invalid_data("named removed count overflow"))?;}
-        for target in targets{let count=incoming(deltas,counts,target,bytes)?;count.added=count.added.checked_add(1).ok_or_else(||invalid_data("named added count overflow"))?;}
+        for target in &old{let count=incoming(deltas,counts,target,bytes)?;count.removed=count.removed.checked_add(1).ok_or_else(||invalid_data("named removed count overflow"))?;}
+        for target in &targets{let count=incoming(deltas,counts,target,bytes)?;count.added=count.added.checked_add(1).ok_or_else(||invalid_data("named added count overflow"))?;}
     }
-    if old.is_empty()&&targets.is_empty()&&!delete{return Ok(());}
-    if delete{edges.remove(source).map_err(error)?;}else if previous.is_none()||old!=targets{
-        let wire=encode_record(&serde_json::to_vec(targets).map_err(error)?);edges.insert(source,wire.as_slice()).map_err(error)?;
-    }
+    if delete||next_stored.is_empty(){if previous.is_some(){edges.remove(source).map_err(error)?;}}
+    else if stored!=next_stored{let wire=encode_record(&serde_json::to_vec(&next_stored).map_err(error)?);edges.insert(source,wire.as_slice()).map_err(error)?;}
     Ok(())
 }
-pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::Table<'_,&str,&[u8]>,records:&redb::Table<'_,&str,&[u8]>)->io::Result<()>{
+pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::Table<'_,&str,&[u8]>,records:&redb::Table<'_,&str,&[u8]>,payloads:&redb::Table<'_,&str,&[u8]>)->io::Result<()>{
     // Legacy locator ownership is not fully counted until migration completes.
     // Reject explicit page deletion as well as automatic collection in that window.
-    if updates.iter().any(|update|update.page&&update.delete)&&load(tx)?.phase<2{
+    let state=if updates.iter().any(|update|update.locator||update.page&&update.delete){Some(load(tx)?)}else{None};
+    if updates.iter().any(|update|update.page&&update.delete)&&state.as_ref().is_some_and(|state|state.phase<2||!state.implicit){
         return Err(io::Error::new(io::ErrorKind::InvalidInput,"cannot delete packed pages before dependency migration completes"));
     }
     let mut edges=tx.open_table(EDGES).map_err(error)?;let mut counts=tx.open_table(COUNTS).map_err(error)?;
@@ -123,11 +155,13 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::
         if update.page&&update.delete&&protected.get(decode_key(&update.source)?.namespace.as_str()).map_err(error)?.is_some(){
             return Err(io::Error::new(io::ErrorKind::InvalidInput,"cannot delete a packed page protected by legacy locators"));
         }
-        for target in &update.targets{
+        for target in update.targets.iter().chain(update.physical.iter()){
             if changed.get(target.as_str())==Some(&false){return Err(invalid_data("named dependency target deleted in batch"));}
             if changed.get(target.as_str())!=Some(&true)&&heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("named dependency target missing"));}
         }
-        replace_batched(&mut edges,&counts,&mut deltas,&mut delta_bytes,&update.source,&update.targets,update.delete)?;
+        let old_physical=if update.locator{current_locator_target(&decode_key(&update.source)?,heads,records,payloads)?}else{None};
+        let implicit=update.locator&&state.as_ref().is_some_and(|state|state.implicit||state.phase==2&&state.compact_cursor.as_deref().is_some_and(|cursor|update.source.as_str()<=cursor));
+        replace_batched(&mut edges,&counts,&mut deltas,&mut delta_bytes,&update.source,&update.targets,update.delete,old_physical.as_deref(),update.physical.as_deref(),implicit,state.as_ref().is_some_and(|state|state.phase==2))?;
         if update.page{if update.delete{pages.remove(update.source.as_str()).map_err(error)?;}else{pages.insert(update.source.as_str(),update.size as u64).map_err(error)?;}}
     }
     for (target,delta) in deltas {
@@ -149,20 +183,28 @@ impl Store{
             if state.phase<2{
                 let mut rows=Vec::new();let mut bytes=0usize;let mut exhausted=true;let mut legacy=Vec::new();
                 let table=tx.open_table(if state.phase==0{RECORDS}else{HEADS}).map_err(error)?;
+                let payloads=tx.open_table(PAYLOADS).map_err(error)?;
                 for row in table.range(state.cursor.as_deref().unwrap_or("")..).map_err(error)?{
                     let (key,value)=row.map_err(error)?;let key=key.value();if state.cursor.as_deref()==Some(key){continue;}
                     if cancel.is_some_and(|c|c.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"dependency GC cancelled"));}
                     let parsed=if key==SCHEMA_KEY{None}else{Some(decode_key(key)?)};
                     if let Some(namespace)=parsed.as_ref().and_then(|k|legacy_pages(&k.namespace)){legacy.push(namespace);}
-                    let relevant=parsed.as_ref().is_some_and(|k|if state.phase==0{k.namespace.ends_with(LOCATORS)||k.namespace.ends_with(PAGE_SUFFIX)}else{k.namespace.ends_with(PAGE_SUFFIX)});
+                    let relevant=parsed.as_ref().is_some_and(|key|key.namespace.ends_with(LOCATORS)||key.namespace.ends_with(PAGE_SUFFIX));
                     let cost=key.len()+if relevant{value.value().len()}else{0};
                     if rows.len()==max_rows||cost>max_bytes.saturating_sub(bytes){if rows.is_empty(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency migration row exceeds budget"));}exhausted=false;break;}
                     bytes+=cost;
                     let action=if let Some(parsed)=&parsed{
-                        if state.phase==0&&parsed.namespace.ends_with(LOCATORS){Some((Some(locator_target(parsed,&decode_record(value.value())?)?.encode()?),0))}
+                        if parsed.namespace.ends_with(LOCATORS){
+                            let body=if state.phase==0{if value.value().len()!=68{return Err(invalid_data("invalid legacy locator envelope length"));}decode_record(value.value())?}else{
+                                let (identity,len)=immutable_records::decode_head(value.value())?;if len!=36{return Err(invalid_data("invalid legacy locator head length"));}
+                                let raw=payloads.get(identity.as_str()).map_err(error)?.ok_or_else(||invalid_data("legacy locator payload missing"))?;
+                                immutable_records::verify_payload(raw.value(),Some((&identity,len)))?.bytes().to_vec()
+                            };
+                            Some((Some(locator_target(parsed,&body)?.encode()?),0))
+                        }
                         else if parsed.namespace.ends_with(PAGE_SUFFIX){let size=if state.phase==1{let (_,len)=immutable_records::decode_head(value.value())?;len+32}else{decode_record(value.value())?.len()+32};Some((None,size))}else{None}
                     }else{None};rows.push((key.to_owned(),action));
-                }drop(table);
+                }drop(table);drop(payloads);
                 let mut protected=tx.open_table(PROTECTED).map_err(error)?;for namespace in legacy{protected.insert(namespace.as_str(),1).map_err(error)?;}
                 let mut edges=tx.open_table(EDGES).map_err(error)?;let mut counts=tx.open_table(COUNTS).map_err(error)?;let mut pages=tx.open_table(PAGES).map_err(error)?;
                 for (key,action) in rows{if let Some((target,size))=action{
@@ -170,6 +212,33 @@ impl Store{
                     else{pages.insert(key.as_str(),size as u64).map_err(error)?;}
                 }state.cursor=Some(key);stats.scanned+=1;}
                 if exhausted{state.phase+=1;state.cursor=None;}
+            }else if !state.implicit{
+                // Inventory is authoritative before any representation changes.
+                // Counts remain untouched while explicit physical edges compact.
+                let mut rows=Vec::new();let mut bytes=0usize;let mut exhausted=true;
+                let edges=tx.open_table(EDGES).map_err(error)?;let counts=tx.open_table(COUNTS).map_err(error)?;
+                let heads=tx.open_table(HEADS).map_err(error)?;let records=tx.open_table(RECORDS).map_err(error)?;let payloads=tx.open_table(PAYLOADS).map_err(error)?;
+                for row in edges.range(state.compact_cursor.as_deref().unwrap_or("")..).map_err(error)?{
+                    let (source,value)=row.map_err(error)?;let source=source.value();if state.compact_cursor.as_deref()==Some(source){continue;}
+                    if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"dependency compaction cancelled"));}
+                    let key=decode_key(source)?;let locator=key.namespace.ends_with(LOCATORS);
+                    let cost=source.len().saturating_add(value.value().len()).saturating_add(if locator{68}else{0});
+                    if rows.len()==max_rows||cost>max_bytes.saturating_sub(bytes){if rows.is_empty(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency compaction row exceeds budget"));}exhausted=false;break;}bytes+=cost;
+                    let next=if locator{
+                        let physical=current_locator_target(&key,&heads,&records,&payloads)?.ok_or_else(||invalid_data("explicit locator dependency has no source"))?;
+                        let mut targets=decode_edges(value.value())?;
+                        let at=targets.binary_search(&physical).map_err(|_|invalid_data("explicit locator dependency disagrees with body"))?;
+                        for target in &targets{if counts.get(target.as_str()).map_err(error)?.is_none_or(|value|value.value()==0){return Err(invalid_data("compacting locator has no positive dependency count"));}}
+                        targets.remove(at);Some(targets)
+                    }else{None};rows.push((source.to_owned(),next));
+                }
+                drop(edges);drop(counts);drop(heads);drop(records);drop(payloads);
+                let mut edges=tx.open_table(EDGES).map_err(error)?;
+                for (source,next) in rows{
+                    if let Some(targets)=next{if targets.is_empty(){edges.remove(source.as_str()).map_err(error)?;}else{let wire=encode_record(&serde_json::to_vec(&targets).map_err(error)?);edges.insert(source.as_str(),wire.as_slice()).map_err(error)?;}stats.migrated_sources+=1;}
+                    state.compact_cursor=Some(source);stats.scanned+=1;
+                }
+                if exhausted{state.implicit=true;state.compact_cursor=None;}
             }else{
                 let mut removals=Vec::new();let mut bytes=0usize;let mut exhausted=true;
                 let protected=tx.open_table(PROTECTED).map_err(error)?;let pages=tx.open_table(PAGES).map_err(error)?;let counts=tx.open_table(COUNTS).map_err(error)?;
@@ -194,7 +263,7 @@ impl Store{
                     stats.pages_deleted+=1;stats.reclaimed_bytes+=size;
                 }if exhausted{state.sweep=None;}
             }
-            stats.migration_complete=state.phase==2;save(&tx,&state)?;tx.commit().map_err(error)?;Ok(stats)
+            stats.migration_complete=state.phase==2&&state.implicit;save(&tx,&state)?;tx.commit().map_err(error)?;Ok(stats)
         })
     }
 }

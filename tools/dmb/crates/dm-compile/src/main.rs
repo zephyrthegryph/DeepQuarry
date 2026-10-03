@@ -152,10 +152,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut heads=0;let mut payloads=0;let mut deleted=0;let mut bytes=0;let mut complete=false;
             let mut dependency_rows=0;let mut pages_deleted=0;let mut orphan_page_bytes=0;let mut dependency_complete=false;
             for _ in 0..steps {
-                let page_step=store.maintain_dependencies(256,8*1024*1024,None)?;
+                // A maximal 8MiB legacy page also carries its key and SHA envelope.
+                // Keep transactions bounded while admitting that complete row.
+                let page_step=store.maintain_dependencies(256,16*1024*1024,None)?;
                 dependency_rows+=page_step.scanned;pages_deleted+=page_step.pages_deleted;
                 orphan_page_bytes+=page_step.reclaimed_bytes;dependency_complete=page_step.migration_complete;
-                let step=store.maintain_payloads(256,8*1024*1024,None)?;
+                let step=store.maintain_payloads(256,16*1024*1024,None)?;
                 heads+=step.heads_scanned;payloads+=step.payloads_scanned;deleted+=step.payloads_deleted;bytes+=step.reclaimed_bytes;complete=step.migration_complete;
                 if step.heads_scanned==0&&step.payloads_scanned==0&&page_step.scanned==0&&complete&&dependency_complete{break;}
             }

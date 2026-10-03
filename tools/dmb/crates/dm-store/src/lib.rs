@@ -34,7 +34,8 @@ const LEGACY_SCHEMA: &[u8] = b"dm-store-v2-sha256";
 const PREVIOUS_SCHEMA: &[u8] = b"dm-store-v3-immutable-heads";
 const PAYLOAD_SCHEMA: &[u8] = b"dm-store-v4-payload-refs";
 const DEPENDENCY_SCHEMA: &[u8] = b"dm-store-v5-explicit-dependencies";
-const SCHEMA: &[u8] = b"dm-store-v6-rooted-content-objects";
+const CONTENT_SCHEMA: &[u8] = b"dm-store-v6-rooted-content-objects";
+const SCHEMA: &[u8] = b"dm-store-v7-implicit-locator-edges";
 const HEADS: TableDefinition<&str, &[u8]> = TableDefinition::new("named_heads_v3");
 const PAYLOADS: TableDefinition<&str, &[u8]> = TableDefinition::new("immutable_payloads_v3");
 const MAX_RECORD: usize = 256 * 1024 * 1024;
@@ -202,23 +203,38 @@ impl Store {
         })?;
         let schema = {
             let tx = db.begin_read().map_err(error)?;
-            match tx.open_table(RECORDS) {
+            let schema=match tx.open_table(RECORDS) {
                 Ok(table) => table.get(SCHEMA_KEY).map_err(error)?.map(|v| v.value().to_vec()),
                 Err(redb::TableError::TableDoesNotExist(_)) => None,
                 Err(e) => return Err(error(e)),
+            };
+            if schema.is_none(){
+                // Immediate implicit accounting is licensed only by an empty
+                // database, never by a missing tag on pre-existing cache data.
+                for definition in [RECORDS,HEADS,PAYLOADS]{
+                    let table=match tx.open_table(definition){
+                        Ok(table)=>table,
+                        Err(redb::TableError::TableDoesNotExist(_))=>continue,
+                        Err(failure)=>return Err(error(failure)),
+                    };
+                    let mut rows=table.iter().map_err(error)?;
+                    if rows.next().transpose().map_err(error)?.is_some(){return Err(invalid_data("nonempty dm-store lacks a schema tag"));}
+                }
             }
+            schema
         };
-        let had_dependencies=schema.as_deref()==Some(DEPENDENCY_SCHEMA);
+        let fresh=schema.is_none();
+        let had_dependencies=schema.as_deref()==Some(DEPENDENCY_SCHEMA)||schema.as_deref()==Some(CONTENT_SCHEMA);
         let had_payload_refs=had_dependencies||schema.as_deref()==Some(PAYLOAD_SCHEMA);
         match schema {
-            Some(value) if value != SCHEMA && value != PREVIOUS_SCHEMA && value != LEGACY_SCHEMA && value != PAYLOAD_SCHEMA && value != DEPENDENCY_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
+            Some(value) if value != SCHEMA && value != PREVIOUS_SCHEMA && value != LEGACY_SCHEMA && value != PAYLOAD_SCHEMA && value != DEPENDENCY_SCHEMA && value != CONTENT_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
             Some(value) if value == SCHEMA => {},
             _ => {
                 let tx=db.begin_write().map_err(error)?;
                 { let mut table=tx.open_table(RECORDS).map_err(error)?; table.insert(SCHEMA_KEY,SCHEMA).map_err(error)?; }
                 {tx.open_table(HEADS).map_err(error)?;tx.open_table(PAYLOADS).map_err(error)?;}
                 if !had_payload_refs{payload_gc::initialize(&tx)?;}
-                if !had_dependencies{dependency_gc::initialize(&tx)?;}
+                if !had_dependencies{dependency_gc::initialize(&tx,fresh)?;}else{dependency_gc::upgrade_implicit(&tx)?;}
                 object_records::initialize(&tx)?;
                 tx.commit().map_err(error)?;
             }
@@ -375,7 +391,7 @@ impl Store {
                     if !object_records::immutable_root_matches(objects,&heads,&table,&payloads)?{return Ok(Commit::Conflict);}
                     object_records::publish_payloads(objects,&mut payloads,cancel)?;
                 }
-                dependency_gc::publish(&tx,&dependency_updates,&heads,&table)?;
+                dependency_gc::publish(&tx,&dependency_updates,&heads,&table,&payloads)?;
                 for (key, (value,inline)) in encoded {
                     if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {
                         return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));

@@ -33,10 +33,17 @@ impl RelocationPlan {
  }
  pub(crate) fn sites(&self)->&[RelocationSite]{&self.sites}
  pub fn changed(&self)->bool{self.sites.iter().any(|site|{let(old,new)=site.values();old!=new})}
- pub fn validate(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()>{
-  if source.digest()!=self.digest||source.word_count()!=self.words||source.object_width()!=self.width
-   ||bytes.len()!=2+self.words*self.width||bytes.get(..2)!=Some((self.words as u16).to_le_bytes().as_slice())
-   ||format!("{:x}",Sha256::digest(bytes))!=self.digest{return Err(invalid("relocation source proof mismatch"));}
+ pub(crate) fn validate_layout(&self,source:&VerifiedCodeHandle)->io::Result<()> {
+  if source.digest()!=self.digest||source.word_count()!=self.words||source.object_width()!=self.width{return Err(invalid("relocation layout identity mismatch"));}Ok(())
+ }
+ pub fn validate(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()> {
+  self.validate_layout(source)?;
+  let digest=source.byte_digest().ok_or_else(||invalid("projected plan needs authenticated rendered source"))?;
+  if format!("{:x}",Sha256::digest(bytes))!=digest{return Err(invalid("relocation source proof mismatch"));}
+  self.validate_operands(bytes)
+ }
+ fn validate_operands(&self,bytes:&[u8])->io::Result<()> {
+  if bytes.len()!=2+self.words*self.width||bytes.get(..2)!=Some((self.words as u16).to_le_bytes().as_slice()){return Err(invalid("relocation source shape mismatch"));}
   let read=|offset:u32|->u32 {let start=2+offset as usize*self.width;let value=&bytes[start..start+self.width];if self.width==2 {u16::from_le_bytes(value.try_into().unwrap()) as u32}else{u32::from_le_bytes(value.try_into().unwrap())}};
   // Complete preflight: failure cannot expose a partially rewritten object.
   for site in &self.sites {match site {
@@ -46,7 +53,14 @@ impl RelocationPlan {
   Ok(())
  }
  pub fn apply(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<Vec<u8>>{
-  self.validate(source,bytes)?;
+  self.validate(source,bytes)?;self.render(bytes)
+ }
+ /// Only the code store calls this after comparing against its authenticated
+ /// bounded render; a symbolic identity alone is never byte authentication.
+ pub(crate) fn apply_after_source_authentication(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<Vec<u8>> {
+  self.validate_layout(source)?;self.validate_operands(bytes)?;self.render(bytes)
+ }
+ fn render(&self,bytes:&[u8])->io::Result<Vec<u8>> {
   let mut output=bytes.to_vec();
   let write=|output:&mut [u8],offset:u32,value:u32| {let start=2+offset as usize*self.width;if self.width==2{output[start..start+2].copy_from_slice(&(value as u16).to_le_bytes());}else{output[start..start+4].copy_from_slice(&value.to_le_bytes());}};
   for site in &self.sites {match site {

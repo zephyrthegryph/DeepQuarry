@@ -689,10 +689,12 @@ pub trait WireRecordSource {
         (start..end).map(|index|self.variable_row(index)).collect()
     }
 }
-/// Exact immutable list bytes and shape. Equality licenses reuse of a previous
-/// successful reference check; it does not license publishing unchecked bytes.
+/// Exact immutable bytes or a typed deferred recipe and shape. Equality can
+/// reuse a previous successful reference check, never publish unchecked bytes.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub enum ListReferenceIdentityKind {RawBytesSHA,ProjectedPlanIdentity}
 #[derive(Clone,Debug,Eq,PartialEq)]
-pub struct ListReferenceIdentity {pub digest:String,pub words:usize,pub width:usize}
+pub struct ListReferenceIdentity {pub kind:ListReferenceIdentityKind,pub digest:String,pub words:usize,pub width:usize}
 pub trait WireListSource {
     fn len(&self)->usize;
     fn word_count(&self,index:usize)->io::Result<usize>;

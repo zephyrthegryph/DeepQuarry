@@ -52,8 +52,11 @@ impl OutputFragment {
     /// and exact linked assignment witness before physical reuse.
     fn validate_metadata(&self)->bool {
         let Some(words)=self.code_word_count else {return false;};
-        if words>u16::MAX as u32||self.code_digest.as_ref().is_none_or(|digest|digest.len()!=64
-            ||!digest.bytes().all(|byte|byte.is_ascii_hexdigit())) {return false;}
+        if words>u16::MAX as u32 {return false;}
+        if let Some(digest)=&self.code_digest {
+            if digest.len()!=64||!digest.bytes().all(|byte|byte.is_ascii_hexdigit()) {return false;}
+            if self.wire_code.as_ref().is_some_and(|handle|handle.byte_digest()!=Some(digest.as_str())) {return false;}
+        } else if self.wire_code.is_none() {return false;}
         if self.wire_code.as_ref().is_some_and(|handle|handle.word_count()!=words as usize) {return false;}
         if self.allocated_rows.as_ref().is_some_and(|layout|!layout.valid()
             ||layout.variable_count as usize!=self.variables.len()||self.record.code_locals_args!=[0,1,2]) {return false;}
@@ -90,15 +93,16 @@ impl OutputFragment {
     fn encode(&self) -> Option<Vec<u8>> {
         let metadata = rmp_serde::to_vec(self).ok()?;
         let mut result = Vec::with_capacity(12 + metadata.len() + self.words.len() * 4);
-        result.extend_from_slice(if self.code_digest.is_some() { b"DMOUTF03" } else { b"DMOUTF02" });
+        result.extend_from_slice(if self.wire_code.is_some()&&self.code_digest.is_none() {b"DMOUTF04"}
+            else if self.code_digest.is_some() { b"DMOUTF03" } else { b"DMOUTF02" });
         result.extend_from_slice(&u32::try_from(metadata.len()).ok()?.to_le_bytes());
         result.extend_from_slice(&metadata);
-        if self.code_digest.is_none() { for word in self.words.iter() { result.extend_from_slice(&word.to_le_bytes()); } }
+        if self.code_digest.is_none()&&self.wire_code.is_none() { for word in self.words.iter() { result.extend_from_slice(&word.to_le_bytes()); } }
         if result.len() > 16 * 1024 * 1024 { return None; }
         let compressed = lz4_flex::compress_prepend_size(&result);
         let mut encoded = Vec::with_capacity(8 + compressed.len());
         encoded.extend_from_slice(b"DMOCMP04");
-        encoded.extend_from_slice(&u32::try_from(self.words.len()).ok()?.to_le_bytes());
+        encoded.extend_from_slice(&self.code_word_count.unwrap_or(u32::try_from(self.words.len()).ok()?).to_le_bytes());
         encoded.extend_from_slice(&compressed);
         Some(encoded)
     }
@@ -115,7 +119,7 @@ impl OutputFragment {
         let expanded = lz4_flex::decompress_size_prepended(encoded.get(compression_start..)?).ok()?;
         let bytes = expanded.as_slice();
         let version = bytes.get(..8)?;
-        if version != b"DMOUTF01" && version != b"DMOUTF02" && version != b"DMOUTF03" { return None; }
+        if version != b"DMOUTF01" && version != b"DMOUTF02" && version != b"DMOUTF03" && version != b"DMOUTF04" { return None; }
         let length = u32::from_le_bytes(bytes.get(8..12)?.try_into().ok()?) as usize;
         let split = 12usize.checked_add(length)?;
         let mut fragment: Self = if version != b"DMOUTF01" {
@@ -130,6 +134,12 @@ impl OutputFragment {
         if version == b"DMOUTF03" {
             if !words.is_empty() || !fragment.code_digest.as_ref().is_some_and(|digest|digest.len()==64)
                 || declared_words.is_some_and(|words|fragment.code_word_count!=Some(words)) { return None; }
+            return Some(fragment);
+        }
+        if version==b"DMOUTF04" {
+            if !words.is_empty()||fragment.code_digest.is_some()||fragment.wire_code.is_none()
+                ||declared_words.is_some_and(|words|fragment.code_word_count!=Some(words))
+                ||!fragment.validate_metadata() {return None;}
             return Some(fragment);
         }
         if !fragment.validate() { return None; }
@@ -700,7 +710,7 @@ impl ProcedureFragments {
         while start<handles.len() {
             let mut end=start;let mut bytes=0usize;
             while end<handles.len()&&end-start<1024 {
-                let charge=2+handles[end].word_count()*handles[end].object_width();
+                let charge=2+handles[end].word_count()*handles[end].object_width()+handles[end].resident_bytes();
                 if end>start&&bytes+charge>8*1024*1024 {break;}bytes+=charge;end+=1;
             }
             let started=std::time::Instant::now();let result=store.prefetch(&handles[start..end]);
@@ -794,10 +804,10 @@ impl ProcedureFragments {
     }
     pub fn retain(&mut self, key: crate::ProcKey, descriptor: crate::ProcDescriptor, candidate: String, mut fragment: OutputFragment) {
         let encode_start = std::time::Instant::now();
-        fragment.code_word_count=Some(fragment.words.len() as u32);
         if fragment.wire_code.is_none() {fragment.wire_code=self.code_store.as_ref().and_then(|store|store.stage_words(&fragment.words,4).ok());}
+        fragment.code_word_count=Some(fragment.wire_code.as_ref().map_or(fragment.words.len(),|handle|handle.word_count()) as u32);
         let legacy_code=if let Some(handle)=&fragment.wire_code {
-            fragment.code_digest=Some(handle.digest().to_owned());None
+            fragment.code_digest=handle.byte_digest().map(str::to_owned);None
         } else {
             let mut raw_code=Vec::with_capacity(fragment.words.len()*4);
             for word in fragment.words.iter() {raw_code.extend_from_slice(&word.to_le_bytes());}

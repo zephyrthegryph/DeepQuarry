@@ -1,6 +1,6 @@
 //! Physical images with fallible addressed list objects. No logical Dmb is
 //! exposed until all actual lists have been explicitly materialized.
-use byond_dmb::dmb::{Dmb,ListWords,ChunkedDmb,DmbWireCache,WireListSource,ListReferenceIdentity,ReferenceValidatedImage,Class,Proc,Variable,WireRecordSource};
+use byond_dmb::dmb::{Dmb,ListWords,ChunkedDmb,DmbWireCache,WireListSource,ListReferenceIdentity,ListReferenceIdentityKind,ReferenceValidatedImage,Class,Proc,Variable,WireRecordSource};
 use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,HashSet,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
@@ -20,6 +20,14 @@ fn object_identity(hex:&str)->io::Result<dm_store::Digest256> {
 #[derive(Clone,Serialize,Deserialize)]
 pub struct VerifiedCodeHandle {digest:String,words:usize,width:usize,#[serde(default,skip_serializing_if="Option::is_none")] projection:Option<Arc<SparseCodeProjection>>}
 const MAX_PROJECTION_SITES:usize=8192;
+/// Byte identities and symbolic plans are disjoint cache/publication domains.
+#[derive(Clone,Debug,Eq,PartialEq,Hash)]
+pub enum CodeArtifactIdentity<'a> {RawBytesSHA(&'a str),ProjectedPlanIdentity(&'a str)}
+fn projection_identity(base:&str,words:usize,width:usize,sites:&[crate::wire_relocation::RelocationSite])->String {
+    let mut hash=Sha256::new();hash.update(b"wire-projected-plan-v2");hash.update(base.as_bytes());hash.update((words as u64).to_le_bytes());hash.update((width as u64).to_le_bytes());
+    for site in sites {hash.update(site.offset().to_le_bytes());hash.update(site.count().to_le_bytes());let (old,new)=site.values();hash.update(old.to_le_bytes());hash.update(new.to_le_bytes());match site{crate::wire_relocation::RelocationSite::Direct{..}=>hash.update([0,0]),crate::wire_relocation::RelocationSite::Tagged{tag,..}=>hash.update([1,*tag])};}
+    format!("projected-plan-v2:{:x}",hash.finalize())
+}
 #[derive(Clone,Eq,PartialEq,Serialize,Deserialize)]
 struct SparseCodeProjection {version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>}
 fn decode_projection_sites<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<Vec<crate::wire_relocation::RelocationSite>,D::Error> {
@@ -29,13 +37,27 @@ fn decode_projection_sites<'de,D:serde::Deserializer<'de>>(deserializer:D)->Resu
  }deserializer.deserialize_seq(Sites)
 }
 impl VerifiedCodeHandle {
+    /// Opaque artifact key. Deferred plans use an explicit tagged identity;
+    /// callers requiring an encoded-byte SHA must use byte_digest().
     pub fn digest(&self)->&str {&self.digest}
+    pub fn artifact_identity(&self)->CodeArtifactIdentity<'_> {if self.projection.as_ref().is_some_and(|recipe|recipe.version==2){CodeArtifactIdentity::ProjectedPlanIdentity(&self.digest)}else{CodeArtifactIdentity::RawBytesSHA(&self.digest)}}
+    pub fn byte_digest(&self)->Option<&str> {match self.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(digest)=>Some(digest),CodeArtifactIdentity::ProjectedPlanIdentity(_)=>None}}
     pub fn word_count(&self)->usize {self.words}
     pub fn object_width(&self)->usize {self.width}
     pub fn resident_bytes(&self)->usize {self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>())}
     fn base_handle(&self)->Self {Self {digest:self.projection.as_ref().map_or_else(||self.digest.clone(),|recipe|recipe.base_digest.clone()),words:self.words,width:self.width,projection:None}}
-    fn valid(&self)->bool {self.projection.as_ref().is_none_or(|recipe|recipe.version==1&&recipe.base_digest.len()==64&&recipe.base_digest.bytes().all(|c|c.is_ascii_hexdigit())&&recipe.sites.len()<=MAX_PROJECTION_SITES)&&self.digest.len()==64&&self.digest.bytes().all(|c|c.is_ascii_hexdigit())
-        &&self.words<=u16::MAX as usize&&matches!(self.width,2|4)}
+    fn valid(&self)->bool {
+        let hex=|value:&str|value.len()==64&&value.bytes().all(|c|c.is_ascii_hexdigit());
+        if self.words>u16::MAX as usize||!matches!(self.width,2|4){return false;}
+        match &self.projection {
+            None=>hex(&self.digest),
+            Some(recipe)=>hex(&recipe.base_digest)&&recipe.sites.len()<=MAX_PROJECTION_SITES&&match recipe.version {
+                1=>hex(&self.digest),
+                2=>self.digest==projection_identity(&recipe.base_digest,self.words,self.width,&recipe.sites),
+                _=>false,
+            },
+        }
+    }
 }
 #[derive(Clone)]
 pub enum ListObject {Resident(ListWords),Addressed(VerifiedCodeHandle)}
@@ -191,7 +213,7 @@ impl CodeObjectStore {
     pub fn stage_projection(&self,source:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan,bytes:&[u8])->io::Result<VerifiedCodeHandle> {
         if !source.valid(){return Err(invalid("invalid projection source"));}
         if source.projection.is_some() {let authenticated=self.restore(source)?;if authenticated.as_ref()!=bytes{return Err(invalid("projection source observation changed"));}}
-        let output=plan.apply(source,bytes)?;if !plan.changed(){return Ok(source.clone());}
+        let output=if source.byte_digest().is_some(){plan.apply(source,bytes)?}else{plan.apply_after_source_authentication(source,bytes)?};if !plan.changed(){return Ok(source.clone());}
         let mut sites=std::collections::BTreeMap::new();
         if let Some(recipe)=&source.projection {for site in &recipe.sites {sites.insert(site.offset(),site.clone());}}
         for next in plan.sites() {
@@ -212,6 +234,33 @@ impl CodeObjectStore {
         if sites.is_empty(){if digest!=base.digest{return Err(invalid("composed projection base mismatch"));}return Ok(base);}
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
         Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {version:1,base_digest:base.digest,sites}))})
+    }
+    /// Capture a typed plan without hydrating its immutable base. Every old
+    /// operand witness is checked when bounded consumption renders the object.
+    pub fn stage_deferred_projection(&self,source:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan)->io::Result<VerifiedCodeHandle> {
+        if !source.valid(){return Err(invalid("invalid deferred projection source"));}plan.validate_layout(source)?;
+        // Legacy v1 binds an encoded-output SHA. Authenticate that historical
+        // obligation once before replacing it with a structural v2 recipe.
+        if source.projection.as_ref().is_some_and(|recipe|recipe.version==1){self.restore(source)?;}
+        let mut sites=std::collections::BTreeMap::new();
+        if let Some(recipe)=&source.projection {for site in &recipe.sites {sites.insert(site.offset(),site.clone());}}
+        for next in plan.sites() {
+            let composed=if let Some(old)=sites.get(&next.offset()) {
+                if old.count()!=next.count()||old.values().1!=next.values().0 {let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
+                let expected=old.values().0;let current=next.values().1;
+                match (old,next) {
+                    (crate::wire_relocation::RelocationSite::Direct{offset,..},crate::wire_relocation::RelocationSite::Direct{..})=>crate::wire_relocation::RelocationSite::Direct{offset:*offset,expected,current},
+                    (crate::wire_relocation::RelocationSite::Tagged{offset,tag,..},crate::wire_relocation::RelocationSite::Tagged{tag:next_tag,..}) if tag==next_tag=>crate::wire_relocation::RelocationSite::Tagged{offset:*offset,tag:*tag,expected,current},
+                    _=>{let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
+                }
+            }else{next.clone()};sites.insert(next.offset(),composed);
+        }
+        let sites:Vec<_>=sites.into_values().collect();let base=source.base_handle();
+        if sites.len()>MAX_PROJECTION_SITES||crate::wire_relocation::RelocationPlan::new(&base,sites.clone()).is_err(){let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
+        if sites.is_empty(){return Ok(source.clone());}
+        let digest=projection_identity(&base.digest,source.words,source.width,&sites);
+        {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=2+source.words*source.width;}
+        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{version:2,base_digest:base.digest,sites}))})
     }
     /// Same-store producer roots retain immutable leaves atomically. Batch root
     /// names are derived only from sorted content identities; they never enter
@@ -363,7 +412,7 @@ impl CodeObjectStore {
             if let Some(recipe)=&handle.projection {if next.projections.get(handle.digest()).is_some_and(|recipes|recipes.iter().any(|previous|previous==recipe)){continue;}}
             else if next.rows.contains_key(handle.digest()){continue;}
             let base=handle.base_handle();let input=base_window.rows.get(base.digest()).ok_or_else(||invalid("projected base missing"))?;
-            let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;rendered+=1;if format!("{:x}",Sha256::digest(&output))!=handle.digest{return Err(invalid("projected output digest mismatch"));}Arc::<[u8]>::from(output)}else{input.clone()};
+            let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;rendered+=1;if recipe.version==1&&format!("{:x}",Sha256::digest(&output))!=handle.digest{return Err(invalid("projected output digest mismatch"));}Arc::<[u8]>::from(output)}else{input.clone()};
             validate_bytes(handle,&output)?;
             if !next.rows.contains_key(handle.digest()) {next.bytes+=output.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),output);}
             if let Some(recipe)=&handle.projection {next.projections.entry(handle.digest.clone()).or_default().push(recipe.clone());next.bytes+=32+handle.resident_bytes();}
@@ -462,10 +511,10 @@ impl WireListSource for ListObjectTable {
     fn resident_words(&self,index:usize)->Option<&ListWords> {match self.rows.get(index)? {ListObject::Resident(words)=>Some(words),_=>None}}
     fn reference_identity(&self,index:usize,width:usize)->io::Result<Option<ListReferenceIdentity>> {
         let identity=match self.rows.get(index).ok_or_else(||invalid("wire list index out of bounds"))? {
-            ListObject::Resident(words)=>ListReferenceIdentity {digest:format!("{:x}",Sha256::digest(encode(words,width)?)),words:words.len(),width},
+            ListObject::Resident(words)=>ListReferenceIdentity {kind:ListReferenceIdentityKind::RawBytesSHA,digest:format!("{:x}",Sha256::digest(encode(words,width)?)),words:words.len(),width},
             ListObject::Addressed(handle)=>{
                 if !handle.valid()||handle.width!=width||self.store.is_none() {return Err(invalid("wire list identity witness mismatch"));}
-                ListReferenceIdentity {digest:handle.digest.clone(),words:handle.words,width}
+                ListReferenceIdentity {kind:match handle.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity},digest:handle.digest.clone(),words:handle.words,width}
             }
         };Ok(Some(identity))
     }
@@ -839,9 +888,8 @@ impl WireImageBuilder {
         crate::assembly::AssemblyImage::promote_object_ids(self);Ok(id)
     }
     pub fn relink_code(&self,handle:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan)->io::Result<VerifiedCodeHandle> {
-        if !plan.changed() {return Ok(handle.clone());}
         let store=self.lists.store.as_ref().ok_or_else(||invalid("wire code store missing"))?;
-        let bytes=store.restore(handle)?;store.stage_projection(handle,plan,&bytes)
+        store.stage_deferred_projection(handle,plan)
     }
     pub fn finish(self,cache:&mut byond_dmb::dmb::ReferenceValidationCache)->io::Result<WireImage> {
         let flush_started=std::time::Instant::now();
