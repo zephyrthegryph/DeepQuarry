@@ -10,6 +10,7 @@ pub(crate) struct PhysicalRead {
     pub value:Option<u32>,
 }
 #[salsa::input]
+#[derive(Debug)]
 struct Observation { value:Option<u32> }
 #[salsa::input]
 struct Projection {
