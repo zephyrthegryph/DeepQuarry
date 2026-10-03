@@ -6,19 +6,26 @@ use dependency_reads::{ReadNode,ReadPart,ReadRoot,DependencyReads};
 const NAMESPACE:&str="preprocess-readset-nodes-v1";
 const ROW:usize=512*1024;
 const BUDGET:usize=16*1024*1024;
+const ENCODED_BUDGET:usize=4*1024*1024;
 #[derive(Serialize,Deserialize)]
 struct WireNode{version:u8,sources:Vec<(PathBuf,[u8;32])>,children:Vec<QueryResultDescriptor>}
 pub(super) fn publish(store:&Store,node:&Arc<ReadNode>,project:&Path)->Result<QueryResultDescriptor,String>{
     let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
-    let mut writer=Writer{query,project,memo:BTreeMap::new(),bytes:0};writer.node(node,0)
+    let mut writer=Writer{query,project,memo:BTreeMap::new(),bytes:0,rows:0,pending:Vec::new(),pending_bytes:0};let result=writer.node(node,0)?;writer.flush()?;Ok(result)
 }
-struct Writer<'a>{query:QueryResults,project:&'a Path,memo:BTreeMap<[u8;32],QueryResultDescriptor>,bytes:usize}
+struct Writer<'a>{query:QueryResults,project:&'a Path,memo:BTreeMap<[u8;32],QueryResultDescriptor>,bytes:usize,rows:usize,pending:Vec<QueryResultRecord>,pending_bytes:usize}
 impl Writer<'_>{
+ fn flush(&mut self)->Result<(),String>{if self.pending.is_empty(){return Ok(());}self.query.publish(&self.pending,None).map_err(|e|e.to_string())?;self.pending.clear();self.pending_bytes=0;Ok(())}
  fn row(&mut self,sources:Vec<(PathBuf,[u8;32])>,children:Vec<QueryResultDescriptor>)->Result<QueryResultDescriptor,String>{
   let dependencies=children.iter().map(QueryResultDescriptor::locator).collect();
   let payload=serde_json::to_vec(&WireNode{version:1,sources,children}).map_err(|e|e.to_string())?;
-  if payload.len()>ROW||self.bytes.saturating_add(payload.len())>BUDGET{return Err("readset transport byte bound".into());}self.bytes+=payload.len();
-  let key=format!("{:x}",Sha256::digest(&payload));self.query.publish(&[QueryResultRecord{key,payload,dependencies}],None).map_err(|e|e.to_string())?.pop().ok_or("readset result absent".into())
+  if payload.len()>ROW||self.bytes.saturating_add(payload.len())>ENCODED_BUDGET||self.rows>=8192{return Err("readset transport byte bound".into());}self.bytes+=payload.len();self.rows+=1;
+  let key=format!("{:x}",Sha256::digest(&payload));let record=QueryResultRecord{key,payload,dependencies};
+  let descriptor=self.query.planned_descriptor(&record).map_err(|e|e.to_string())?;
+  // Conservative shared-store publication charge, including edge identities.
+  let charge=(record.key.len()+record.payload.len())*2+1024+record.dependencies.iter().map(|key|(key.name.len()+key.namespace.len())*2+256).sum::<usize>();
+  if self.pending.len()>=256||self.pending_bytes.saturating_add(charge)>4*1024*1024{self.flush()?;}
+  self.pending_bytes+=charge;self.pending.push(record);Ok(descriptor)
  }
  fn node(&mut self,node:&Arc<ReadNode>,depth:usize)->Result<QueryResultDescriptor,String>{
   if depth>64||self.memo.len()>=8192{return Err("readset transport node bound".into());}
@@ -39,21 +46,33 @@ impl Writer<'_>{
 }
 pub(super) fn read(store:&Store,descriptor:&QueryResultDescriptor,project:&Path)->Result<Arc<ReadNode>,String>{
  let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
- let mut reader=Reader{query,project,memo:BTreeMap::new(),bytes:0};reader.node(descriptor,0)
+ let mut reader=Reader{query,project,memo:BTreeMap::new(),wire:BTreeMap::new(),bytes:0,encoded:0};reader.load(descriptor)?;reader.node(descriptor,0)
 }
-struct Reader<'a>{query:QueryResults,project:&'a Path,memo:BTreeMap<String,Arc<ReadNode>>,bytes:usize}
+struct Reader<'a>{query:QueryResults,project:&'a Path,memo:BTreeMap<dm_store::Key,Arc<ReadNode>>,wire:BTreeMap<dm_store::Key,WireNode>,bytes:usize,encoded:usize}
 impl Reader<'_>{
+ fn load(&mut self,root:&QueryResultDescriptor)->Result<(),String>{
+  let mut pending=BTreeMap::from([(root.locator(),root.clone())]);
+  while !pending.is_empty(){
+   if self.wire.len()+pending.len()>8192{return Err("readset restore node bound".into());}
+   let mut batch=Vec::new();while batch.len()<8{let Some((key,descriptor))=pending.pop_first()else{break;};if !self.wire.contains_key(&key){batch.push(descriptor);}}
+   if batch.is_empty(){continue;}
+   let values=self.query.read_many(&batch,ROW,8*ROW,None).map_err(|e|e.to_string())?;
+   for(descriptor,bytes)in batch.into_iter().zip(values){let bytes=bytes.ok_or("readset child missing")?;
+    if descriptor.key()!=format!("{:x}",Sha256::digest(&bytes)){return Err("readset addressed identity mismatch".into());}
+    let charge=bytes.len().saturating_mul(3)+256;if self.bytes.saturating_add(charge)>BUDGET||self.encoded.saturating_add(bytes.len())>ENCODED_BUDGET{return Err("readset restore byte bound".into());}self.bytes+=charge;self.encoded+=bytes.len();
+    let wire:WireNode=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;if wire.version!=1||wire.sources.len()>64||wire.children.len()>256{return Err("readset node shape mismatch".into());}
+    for child in &wire.children{if !self.wire.contains_key(&child.locator()){pending.insert(child.locator(),child.clone());}}
+    self.wire.insert(descriptor.locator(),wire);
+   }
+  }Ok(())
+ }
  fn node(&mut self,descriptor:&QueryResultDescriptor,depth:usize)->Result<Arc<ReadNode>,String>{
   if depth>256||self.memo.len()>=8192{return Err("readset restore node bound".into());}
-  if let Some(node)=self.memo.get(descriptor.key()){return Ok(Arc::clone(node));}
-  let bytes=self.query.read_many(std::slice::from_ref(descriptor),ROW,ROW,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("readset child missing")?;
-  if descriptor.key()!=format!("{:x}",Sha256::digest(&bytes)){return Err("readset addressed identity mismatch".into());}
-  if self.bytes.saturating_add(bytes.len().saturating_mul(3))>BUDGET{return Err("readset restore byte bound".into());}self.bytes+=bytes.len()*3;
-  let wire:WireNode=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
-  if wire.version!=1||wire.sources.len()>64||wire.children.len()>256{return Err("readset node shape mismatch".into());}
+  if let Some(node)=self.memo.get(&descriptor.locator()){return Ok(Arc::clone(node));}
+  let wire=self.wire.remove(&descriptor.locator()).ok_or("readset cycle or missing staged child")?;
   let mut roots=Vec::with_capacity(wire.sources.len()+wire.children.len());
   for(path,digest)in wire.sources{roots.push(ReadRoot::Source(normalize(self.project.join(path)),digest));}
   for child in wire.children{roots.push(ReadRoot::Node(self.node(&child,depth+1)?));}
-  let node=DependencyReads::compose(roots);self.memo.insert(descriptor.key().to_owned(),Arc::clone(&node));Ok(node)
+  let node=DependencyReads::compose(roots);self.memo.insert(descriptor.locator(),Arc::clone(&node));Ok(node)
  }
 }
