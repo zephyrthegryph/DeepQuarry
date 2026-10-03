@@ -119,6 +119,53 @@ impl ProjectProcedureGraph {
         if children.is_empty()||children.len()>64{return None;}
         crate::content_hash::compact(b"validated-range-aggregate-v2",&(context,children,source))
     }
+    /// Capture a cold-build intent in the existing bounded memo working set.
+    /// Empty page proofs confer no admission authority and are never persisted.
+    /// The completed context transaction promotes it through the ordinary leaf
+    /// proof path, without repeating source/debug projection discovery.
+    pub fn defer_aggregate_projection(&mut self,key:[u8;32],children:&[([u8;32],String)],root:&str,context:&BindingContextProof)->bool {
+        if children.is_empty()||children.len()>64||root.len()!=64||!root.bytes().all(|b|b.is_ascii_hexdigit()){return false;}
+        let mut stored=Vec::with_capacity(children.len());
+        for (child,expected) in children {
+            if child==&key||self.ensure_range_projection(child).is_none(){return false;}
+            let Some(memo)=self.range_projections.get(child)else{return false;};
+            if !memo.children.is_empty()||memo.context!=*context||memo.root!=*expected||memo.candidates.is_empty(){return false;}
+            for (candidate,disk) in &memo.candidates {
+                if let Some(record)=self.records.get(candidate){
+                    if !record.active||current_candidate(&self.db,record.input).as_ref().and_then(|value|value.disk.as_ref()).is_none_or(|value|CompactIdentity::new(&value.key)!=*disk){return false;}
+                }else if !self.certificates.get(candidate).is_some_and(|c|c.valid&&c.active&&c.disk==*disk){return false;}
+            }
+            stored.push(((*child).into(),expected.clone()));
+        }
+        if let Some(old)=self.range_projections.get(&key){
+            if old.context==*context&&old.root==root&&old.children==stored{return true;}
+            // The query key identifies exact inputs; a differing existing value
+            // must remain an ordinary miss rather than silently being replaced.
+            return false;
+        }
+        let memo=RangeProjectionMemo{children:stored,context:context.clone(),root:root.into(),candidates:Vec::new(),pages:Vec::new()};
+        let cost=range_projection_cost(&memo);
+        if self.range_projection_bytes.saturating_add(cost)>16*1024*1024{return false;}
+        self.range_projection_bytes+=cost;self.range_projections.insert(key,memo);true
+    }
+    fn clear_unlicensed_aggregates(&mut self){
+        self.range_projections.retain(|_,memo|memo.children.is_empty()||!memo.pages.is_empty());
+        self.range_projection_bytes=self.range_projections.values().map(range_projection_cost).sum();
+    }
+    fn finalize_aggregate_projections(&mut self){
+        let pending:Vec<_>=self.range_projections.iter().filter(|(_,memo)|!memo.children.is_empty()&&memo.pages.is_empty()).map(|(key,_)|*key).collect();
+        let mut promoted=0usize;
+        for key in pending {
+            let Some(memo)=self.range_projections.get(&key)else{continue;};
+            let context=memo.context.clone();let root=memo.root.clone();
+            let children:Vec<_>=memo.children.iter().map(|(key,root)|(*key.as_bytes(),root.clone())).collect();
+            if self.retain_aggregate_projection(key,&children,&root,&context){promoted+=1;}
+            else if let Some(old)=self.range_projections.get(&key).filter(|memo|!memo.children.is_empty()&&memo.pages.is_empty()){
+                self.range_projection_bytes=self.range_projection_bytes.saturating_sub(range_projection_cost(old));self.range_projections.remove(&key);
+            }
+        }
+        if promoted>0&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph aggregate context promotion: promoted={promoted}");}
+    }
     pub fn retain_aggregate_projection(&mut self,key:[u8;32],children:&[([u8;32],String)],root:&str,context:&BindingContextProof)->bool {
         if children.is_empty()||children.len()>64||root.len()!=64||!root.bytes().all(|b|b.is_ascii_hexdigit())||self.accepted_context.as_ref()!=Some(context){return false;}
         let mut pages=BTreeMap::new();let mut stored=Vec::with_capacity(children.len());
@@ -183,6 +230,7 @@ impl ProjectProcedureGraph {
         self.certificates.values().any(|certificate|certificate.context_only&&!certificate.valid&&certificate.active)
     }
     fn revoke_context_only(&mut self) {
+        self.clear_unlicensed_aggregates();
         self.context_candidate_pages=ContextCandidatePages::default();
         // A revoked context certificate is already unusable through its valid
         // bit. It has no fact edges to enqueue: cloning every ProcKey into dirty
@@ -346,7 +394,7 @@ impl ProjectProcedureGraph {
         self.stats.resident_bytes=0;self.stats.facts=0;self.stats.procedures=self.certificates.len();
         self.stats.metadata_bytes=self.certificates.iter().map(|(k,c)|certificate_heap(k,c)).sum::<usize>()+self.procedure_names.iter().map(|k|k.path.capacity()+std::mem::size_of::<ProcKey>()).sum::<usize>();
         let ids=self.context_candidate_pages.row_ids.clone();self.context_candidate_pages=ContextCandidatePages::restore(&head,ids,self.procedure_names.len());
-        self.refresh_range_page_proofs();self.flush()?;
+        self.refresh_range_page_proofs();self.flush()?;self.finalize_aggregate_projections();
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context page composition: rebuilt={} reused={} bytes={}",dirty.len(),head.pages.len().saturating_sub(dirty.len()),bytes_written);eprintln!("DM_BUILD_TRACE graph context roster composition: previous={} current={}",old_count,roster_count);}
         Ok(true)
     }
@@ -354,6 +402,11 @@ impl ProjectProcedureGraph {
     /// transaction; concurrent builds may replace the head only with their own
     /// fully published generation, and descriptor checks disambiguate bodies.
     pub fn seal_context(&mut self,proof:&BindingContextProof,keys:&[ProcKey])->io::Result<bool> {
+        let result=self.seal_context_inner(proof,keys);
+        if !matches!(&result,Ok(true)){self.clear_unlicensed_aggregates();}
+        result
+    }
+    fn seal_context_inner(&mut self,proof:&BindingContextProof,keys:&[ProcKey])->io::Result<bool> {
         if self.persistence.is_none(){return Ok(false);}
         self.flush()?;
         if self.seal_changed_context_pages(proof,keys)?{return Ok(true);}
@@ -425,6 +478,7 @@ impl ProjectProcedureGraph {
         self.accepted_context=Some(proof.clone());
         self.refresh_range_page_proofs();
         self.flush()?;
+        self.finalize_aggregate_projections();
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph prepared storage: raw_bytes={} stored_bytes={}",self.stats.prepared_payload_raw_bytes,self.stats.prepared_payload_stored_bytes);}
         if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE sealed graph context retained: procedures={} metadata_bytes={}",self.certificates.len(),self.stats.metadata_bytes);}
         Ok(true)
