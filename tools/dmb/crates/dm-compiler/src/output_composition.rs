@@ -301,4 +301,6 @@ impl OutputComposition {
   for proof in retired{self.remove_component(PreparationKind::Transition,&proof);}
   let retired:Vec<_>=self.sidecars.keys().filter(|proof|!self.live_proofs.contains(*proof)||!self.prepared.contains_key(*proof)).cloned().collect();
   for proof in retired{self.remove_component(PreparationKind::Sidecar,&proof);}
-  self.protected_preparati
+  self.protected_preparations.retain(|proof|self.prepared.contains_key(proof));self.enforce_retention();Ok(())
+ }
+}
