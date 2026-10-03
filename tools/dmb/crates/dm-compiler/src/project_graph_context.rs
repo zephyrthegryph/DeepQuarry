@@ -182,7 +182,12 @@ impl ProjectProcedureGraph {
             ||row.descriptor.body.heap_bytes()>256||row.descriptor.frame.heap_bytes()>256){return Ok(false);}
         let mut restored_ids=Vec::with_capacity(rows.len());
         for row in rows {
-            if self.records.contains_key(&row.key){continue;}
+            if let Some(record)=self.records.get(&row.key){
+                // Preserve the authenticated roster position even when this
+                // candidate was already replaced by the current invocation.
+                restored_ids.push(record.id);
+                continue;
+            }
             let id=if let Some(old)=self.certificates.get(&row.key){old.id}else{
                 let id=u32::try_from(self.procedure_names.len()).map_err(io::Error::other)?;self.procedure_names.push(row.key.clone());id
             };
@@ -191,6 +196,10 @@ impl ProjectProcedureGraph {
             self.dirty.remove(&row.key);self.persistence.as_mut().unwrap().headers_seen.insert(row.key);
         }
         self.context_candidate_pages=ContextCandidatePages::restore(&head,restored_ids,self.procedure_names.len());
+        // Existing live records are current candidates, not licensed old-page
+        // certificates. Revoke their pages so sealing rebuilds and validates
+        // only those pages; never admit the old descriptor for a changed body.
+        for record in self.records.values(){self.context_candidate_pages.invalidate(Some(record.id));}
         self.accepted_context=Some(proof.clone());
         self.stats.procedures=self.records.len()+self.certificates.len();
         self.stats.metadata_bytes=self.certificates.iter().map(|(key,c)|certificate_heap(key,c)).sum::<usize>()
