@@ -27,6 +27,8 @@ pub(super) struct OutputComposition {
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  live_proofs:HashSet<String>,
  prepared:HashMap<String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>)>,retained:usize,
+ string_transitions:HashMap<String,super::StringTransition>,
+ sidecars:HashMap<String,Arc<[super::PhysicalEmittedProc]>>,
  selection:std::sync::Mutex<SelectionStats>,replay_start:dm_output::wire_image::PreparedReplayStats,
  pub reused:usize,pub admitted:usize,pub rejected:usize,
 }
@@ -55,6 +57,8 @@ impl OutputComposition {
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
   ledger.add_owned(self.prepared.capacity()*(std::mem::size_of::<(String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>))>()+16));
   for (proof,(prepared,row)) in &self.prepared {ledger.add_owned(proof.capacity());prepared.charge_retained(ledger);ledger.add_shared(Arc::as_ptr(row),std::mem::size_of::<super::procedure_fragments::ProcedureRange>()+32+row.emitted.capacity()*std::mem::size_of::<usize>()+row.proof.capacity());}
+  ledger.add_owned(self.string_transitions.capacity()*(std::mem::size_of::<(String,super::StringTransition)>()+16));let mut seen=HashSet::new();for(proof,transition)in &self.string_transitions{ledger.add_owned(proof.capacity());transition.charge_retained(ledger,&mut seen);}
+  ledger.add_owned(self.sidecars.capacity()*(std::mem::size_of::<(String,Arc<[super::PhysicalEmittedProc]>)>()+16));for(proof,rows)in &self.sidecars{ledger.add_owned(proof.capacity());ledger.add_shared(Arc::as_ptr(rows),32+rows.len()*std::mem::size_of::<super::PhysicalEmittedProc>()+rows.iter().map(|row|row.path.capacity()).sum::<usize>());}
  }
  fn preparation_bytes(&self)->usize {
   let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
@@ -65,9 +69,15 @@ impl OutputComposition {
  }
  fn enforce_retention(&mut self) {
   self.retained=self.preparation_bytes();
-  // Store caches can grow between builds. Clear optional preparations rather
-  // than repeatedly walking the forest for one-at-a-time eviction.
-  if self.retained>RETAINED_LIMIT {self.prepared.clear();self.prepared.shrink_to_fit();self.retained=0;}
+  // Retention changes as shared backing pages hydrate. Evict deterministic
+  // halves, preserving useful entries with logarithmically bounded rescans.
+  let before=self.prepared.len();
+  while self.retained>RETAINED_LIMIT&&!self.prepared.is_empty(){
+   let mut keys:Vec<_>=self.prepared.keys().cloned().collect();keys.sort_unstable();
+   for key in keys.into_iter().take((self.prepared.len()+1)/2){self.prepared.remove(&key);self.string_transitions.remove(&key);self.sidecars.remove(&key);}
+   self.prepared.shrink_to_fit();self.string_transitions.shrink_to_fit();self.sidecars.shrink_to_fit();self.retained=self.preparation_bytes();
+  }
+  if before!=self.prepared.len()&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition retention eviction: before={before} after={} resident_bytes={}",self.prepared.len(),self.retained);}
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
   self.charge_preparations(ledger);
@@ -85,6 +95,17 @@ impl OutputComposition {
   if !self.live_proofs.contains(proof){self.observe_selection(|stats|stats.row_not_live=stats.row_not_live.saturating_add(1));return None;}
   let row=self.prepared.get(proof).map(|(_,row)|row.clone());self.observe_selection(|stats|if row.is_some(){stats.row_hit=stats.row_hit.saturating_add(1)}else{stats.row_absent=stats.row_absent.saturating_add(1)});row
  }
+ pub fn string_transition(&self,proof:&str)->Option<super::StringTransition>{if !self.live_proofs.contains(proof){return None;}self.string_transitions.get(proof).cloned()}
+ pub fn record_string_transition(&mut self,proof:&str,incoming:[u8;32],strings:&super::StringIndex){
+  if !self.prepared.contains_key(proof)||self.string_transitions.contains_key(proof){return;}
+  if let Some(transition)=strings.capture_transition(incoming){self.string_transitions.insert(proof.to_owned(),transition);if self.preparation_bytes()>RETAINED_LIMIT{self.string_transitions.remove(proof);}}
+ }
+ pub fn sidecars(&self,proof:&str)->Option<Arc<[super::PhysicalEmittedProc]>>{if !self.live_proofs.contains(proof){return None;}self.sidecars.get(proof).cloned()}
+ pub fn record_sidecars(&mut self,proof:&str,rows:Arc<[super::PhysicalEmittedProc]>){
+  if self.sidecars.contains_key(proof){return;}let Some((_,range))=self.prepared.get(proof)else{return;};
+  if rows.len()>1024||!rows.iter().map(|row|row.proc_index).eq(range.emitted.iter().copied()){return;}
+  self.sidecars.insert(proof.to_owned(),rows);if self.preparation_bytes()>RETAINED_LIMIT{self.sidecars.remove(proof);}
+ }
  pub fn record(&mut self,key:String,semantic:String,proof:String,debug:&str,incoming:[u8;32],context:&str,row:Arc<super::procedure_fragments::ProcedureRange>,image:&mut WireImageBuilder)->Option<()> {
   let range=&row.physical;let start=counts(range.start())?;let end=counts(range.end())?;
   let retained_row=self.prepared.get(&proof).is_some_and(|(_,previous)|Arc::ptr_eq(previous,&row));
@@ -96,7 +117,7 @@ impl OutputComposition {
   self.current.push(object);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
-  if let Some(old)=self.previous.iter().find(|object|object.key==self.current.last().unwrap().key&&object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);}
+  if let Some(old)=self.previous.iter().find(|object|object.key==self.current.last().unwrap().key&&object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);self.string_transitions.remove(&old.pages.physical_manifest);self.sidecars.remove(&old.pages.physical_manifest);}
   self.enforce_retention();
   if !self.prepared.contains_key(&proof){if let Ok(prepared)=image.capture_prepared_range(row.physical.clone()){
    self.prepared.insert(proof.clone(),(Arc::new(prepared),row));
@@ -125,6 +146,8 @@ impl OutputComposition {
   self.regions=regions;self.previous=std::mem::take(&mut self.current);
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
   let live:HashSet<_>=self.previous.iter().map(|object|object.pages.physical_manifest.as_str()).collect();self.prepared.retain(|key,_|live.contains(key.as_str()));
+  self.string_transitions.retain(|proof,_|live.contains(proof.as_str())&&self.prepared.contains_key(proof));
+  self.sidecars.retain(|proof,_|live.contains(proof.as_str())&&self.prepared.contains_key(proof));
   self.enforce_retention();Ok(())
  }
 }

@@ -153,9 +153,10 @@ impl PackedRecords {
     /// locator_key(name) and occur in records. Targets may use other namespaces
     /// in the same Store; no cross-database atomicity is implied. Rewriting a
     /// legacy named HEAD locator repairs it to the authoritative inline layout.
-    /// Exact payload+logical-edge matches are snapshot admitted and transaction
-    /// rechecked; only changed records need new pages. Concurrent proof changes
-    /// return Conflict without publishing a stale partial batch.
+    /// Exact payload+logical-edge matches are snapshot admitted. Entirely
+    /// unchanged batches finish at that snapshot; mixed batches transactionally
+    /// recheck proofs and return Conflict on concurrent changes. Only changed
+    /// records need new pages.
     pub fn write_many_with_external_dependencies(&self,records:&[(String,Vec<u8>)],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if dependencies.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source count exceeds64000"));}
         let mut bytes=0usize;
@@ -181,6 +182,11 @@ impl PackedRecords {
         }
         if dependencies.keys().any(|source|!last.contains_key(source.name.as_str())){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency source is not in packed record batch"));}
         let admissions=self.store.with_read_snapshot(cancel,|snapshot|self.admit_exact(snapshot,records,&last,dependencies,cancel))?;
+        // No publication effect exists when every final logical record and
+        // exact child set was authenticated in the same snapshot. That snapshot
+        // is the successful operation's linearization point; do not create a
+        // no-op write transaction. Mixed batches still recheck all proofs.
+        if admissions.len()==last.len(){return Ok(Commit::Applied);}
         self.write_many_admitted(records,Some(dependencies),&admissions,cancel)
     }
     /// Snapshot admission is provisional until the ordinary write transaction
@@ -188,6 +194,10 @@ impl PackedRecords {
     fn admit_exact(&self,snapshot:&redb::ReadTransaction,records:&[(String,Vec<u8>)],last:&std::collections::HashMap<&str,usize>,dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Vec<dependency_gc::PackedAdmission>>{
         let inline=snapshot.open_table(RECORDS).map_err(error)?;let heads=snapshot.open_table(HEADS).map_err(error)?;
         let mut proofs=Vec::new();let mut proof_bytes=0usize;
+        // One current verified page is bounded by8MiB encoded+8MiB decoded
+        // plus<=1024 offsets. It never survives this read transaction; page
+        // authority/existence is observed afresh in every later snapshot.
+        let mut current_page:Option<(Key,crate::VerifiedRecord,DecodedPage)>=None;
         for (index,(name,wanted)) in records.iter().enumerate(){
             if last.get(name.as_str())!=Some(&index){continue;}
             if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed admission cancelled"));}
@@ -200,24 +210,28 @@ impl PackedRecords {
             let page=Key::new(&self.pages,&locator_value.page);
             let charge=source.namespace.len()+source.name.len()+page.namespace.len()+page.name.len()+256;
             if charge>(64*1024*1024usize).saturating_sub(proof_bytes){continue;}
-            let batch=match self.read_pages(snapshot,std::slice::from_ref(&page),PAGE_BYTES+32,cancel){
-                Ok(batch)=>batch,
-                // Absence licenses a rewrite, never an admission. Other SHA or
-                // shape failures remain integrity errors and must propagate.
-                Err(error) if error.kind()==io::ErrorKind::InvalidData&&error.to_string()=="immutable payload missing"=>continue,
-                Err(error)=>return Err(error),
-            };
-            let Some(payload)=batch.values.into_iter().next().flatten() else{continue;};
-            if payload.identity()!=page.name{return Err(invalid_data("packed admission page SHA mismatch"));}
-            let decoded=self.decode_cached_page(&page,&payload)?;
+            if current_page.as_ref().is_none_or(|(key,_,_)|key!=&page){
+                current_page=None;
+                let batch=match self.read_pages(snapshot,std::slice::from_ref(&page),PAGE_BYTES+32,cancel){
+                    Ok(batch)=>batch,
+                    // Absence licenses repair; corrupt SHA/shape remains error.
+                    Err(error) if error.kind()==io::ErrorKind::InvalidData&&error.to_string()=="immutable payload missing"=>continue,
+                    Err(error)=>return Err(error),
+                };
+                let Some(payload)=batch.values.into_iter().next().flatten() else{continue;};
+                if payload.identity()!=page.name{return Err(invalid_data("packed admission page SHA mismatch"));}
+                let decoded=self.decode_cached_page(&page,&payload)?;
+                current_page=Some((page.clone(),payload,decoded));
+            }
+            let (_,payload,decoded)=current_page.as_ref().unwrap();
             let Some(&(key_start,key_end,start,end))=decoded.offsets.get(locator_value.slot as usize) else{continue;};
             if &decoded.bytes[key_start..key_end]!=name.as_bytes()||&decoded.bytes[start..end]!=wanted.as_slice(){continue;}
             let mut targets=dependencies.get(&source).into_iter().flatten().map(Key::encode).collect::<io::Result<Vec<_>>>()?;targets.sort();targets.dedup();let physical=page.encode()?;targets.retain(|target|target!=&physical);
             let wanted_identity=dependency_gc::logical_identity(&targets)?;
-            if dependency_gc::read_logical_identity(snapshot,&source,&page)?!=Some(wanted_identity){continue;}
             proof_bytes+=charge;
             proofs.push(dependency_gc::PackedAdmission {source,source_identity:immutable_records::hex(&locator.value()[..32]),page_identity:payload.identity().to_owned(),page,logical_identity:wanted_identity});
         }
+        dependency_gc::retain_logical_admissions(snapshot,&mut proofs,cancel)?;
         Ok(proofs)
     }
     fn write_many_inner(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{

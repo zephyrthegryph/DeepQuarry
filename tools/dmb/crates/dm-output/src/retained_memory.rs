@@ -13,3 +13,18 @@ impl RetainedMemoryLedger {
  }
  pub fn bytes(&self)->usize {self.bytes}
 }
+
+/// Live ownership of an arena's allocations. Reservations follow allocation
+/// lifetimes, independently of which immutable root currently reaches them.
+#[derive(Default)]
+pub struct AllocationAccount {live:std::sync::atomic::AtomicUsize}
+impl AllocationAccount {
+ pub fn reserve(self:&std::sync::Arc<Self>,bytes:usize)->AllocationReservation{
+  self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes)).expect("allocation accounting overflow");
+  AllocationReservation{account:self.clone(),bytes}
+ }
+ pub fn charge(self:&std::sync::Arc<Self>,ledger:&mut RetainedMemoryLedger){ledger.add_shared(std::sync::Arc::as_ptr(self),self.live.load(std::sync::atomic::Ordering::Acquire).saturating_add(std::mem::size_of::<Self>()+32));}
+}
+pub struct AllocationReservation {account:std::sync::Arc<AllocationAccount>,bytes:usize}
+impl AllocationReservation {pub fn account(&self)->&std::sync::Arc<AllocationAccount>{&self.account}}
+impl Drop for AllocationReservation {fn drop(&mut self){self.account.live.fetch_sub(self.bytes,std::sync::atomic::Ordering::AcqRel);}}

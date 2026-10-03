@@ -58,10 +58,10 @@ impl Capture {
 #[derive(Default)]
 pub(super) struct PrefixProcedures {by_id:HashMap<u32,usize>,by_key:HashMap<crate::ProcKey,u32>,seen:usize,bytes:usize,failed:bool}
 impl PrefixProcedures {
-    pub fn observe(&mut self,emitted:&[PhysicalEmittedProc],keys:&[crate::ProcKey]) {
+    pub fn observe(&mut self,emitted:&impl super::ordered_rows::OrderedRowSource<PhysicalEmittedProc>,keys:&[crate::ProcKey]) {
         if self.failed{return;}
         while self.seen<emitted.len(){
-            let Some(key)=keys.get(self.seen) else{self.failed=true;return;};let row=&emitted[self.seen];
+            let Some(key)=keys.get(self.seen) else{self.failed=true;return;};let Some(row)=emitted.get(self.seen)else{self.failed=true;return;};
             let Ok(id)=u32::try_from(row.proc_index) else{self.failed=true;return;};
             self.bytes=self.bytes.saturating_add(key.path.len()+128);
             if row.path!=key.path||self.bytes>MAX_BYTES||self.by_id.contains_key(&id)||self.by_key.contains_key(key){self.failed=true;return;}

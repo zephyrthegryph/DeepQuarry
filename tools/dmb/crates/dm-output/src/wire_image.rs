@@ -698,6 +698,37 @@ pub struct PreparedPhysicalRange {
  owners:Vec<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>,
  store:Arc<CodeObjectStore>,
 }
+/// Generic ordered composition of admitted physical leaves. Children retain
+/// their graph certificates at the compiler layer; this joins physical effects
+/// only, and cannot authorize reuse from an old semantic root by itself.
+pub struct PreparedPhysicalSubtree {children:Vec<Arc<PreparedPhysicalRange>>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,pointers:Vec<(OwnerTarget,u32,u32)>,owners:Vec<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>,store:Arc<CodeObjectStore>}
+fn same_raw_handle(a:&VerifiedCodeHandle,b:&VerifiedCodeHandle)->bool{a.byte_digest().is_some()&&a.byte_digest()==b.byte_digest()&&a.words==b.words&&a.width==b.width}
+impl PreparedPhysicalSubtree {
+ pub fn start(&self)->PhysicalRangeCursor{self.start}
+ pub fn end(&self)->PhysicalRangeCursor{self.end}
+ pub fn compose(children:&[Arc<PreparedPhysicalRange>])->io::Result<Self>{
+  if children.is_empty()||children.len()>64{return Err(invalid("prepared subtree child count exceeds bound"));}
+  let first=&children[0];let start=first.range.start;let mut end=start;let mut pointers=Vec::<(OwnerTarget,u32,u32)>::new();let mut pointer_slots=HashMap::new();let mut owners=Vec::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>::new();let mut owner_slots=HashMap::new();let mut charge=children.len()*64;
+  for(child_index,child)in children.iter().enumerate(){
+   if child.range.start!=end||!Arc::ptr_eq(&first.store,&child.store){return Err(invalid("prepared subtree allocation/store chain mismatch"));}
+   for &(target,before,after)in &child.pointers{if let Some(&slot)=pointer_slots.get(&target){let prior:&mut(OwnerTarget,u32,u32)=&mut pointers[slot];if prior.2!=before{return Err(invalid("prepared subtree owner pointer chain mismatch"));}prior.2=after;}else{pointer_slots.insert(target,pointers.len());pointers.push((target,before,after));charge+=96;}}
+   for(id,before,after)in &child.owners{
+    if let Some(&slot)=owner_slots.get(id){let prior:&mut(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)=&mut owners[slot];if !same_raw_handle(&prior.2,before){return Err(invalid("prepared subtree owner content chain mismatch"));}prior.2=after.clone();}
+    else{let external=(*id as usize)<start.lists;if !external{
+      let source=children[..child_index].iter().find(|source|(*id as usize)>=source.range.start.lists&&(*id as usize)<source.range.end.lists).ok_or_else(||invalid("prepared subtree internal owner missing"))?;
+      let mut local=*id as usize-source.range.start.lists;let mut row=None;for segment in &source.lists{if local<segment.len(){row=segment.rows.get(segment.start+local);break;}local-=segment.len();}
+      let matches=match row{Some(ListObject::Addressed(handle))=>same_raw_handle(handle,before),Some(ListObject::Resident(words))=>words.len()==before.words&&format!("{:x}",Sha256::digest(encode(words,before.width)?))==before.digest,_=>false};
+      if !matches{return Err(invalid("prepared subtree internal owner source mismatch"));}
+     }
+     owner_slots.insert(*id,owners.len());owners.push((*id,external.then(||before.clone()),after.clone()));charge=charge.saturating_add(before.resident_bytes()+after.resident_bytes()+128);
+    }
+   }
+   if charge>BUDGET{return Err(invalid("prepared subtree effects exceed bound"));}end=child.range.end;
+  }
+  Ok(Self{children:children.to_vec(),start,end,pointers,owners,store:first.store.clone()})
+ }
+ pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){ledger.add_owned(std::mem::size_of::<Self>()+self.children.capacity()*std::mem::size_of::<Arc<PreparedPhysicalRange>>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.owners.capacity()*std::mem::size_of::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)+after.resident_bytes()).sum::<usize>());for child in &self.children{child.charge_retained(ledger);}}
+}
 #[derive(Default,Clone,Copy,Debug)]
 pub struct PreparedReplayStats {pub hits:usize,pub cursor:usize,pub store:usize,pub pointer:usize,pub kind:usize,pub content:usize,pub errors:usize}
 fn prepared_stats()->&'static Mutex<PreparedReplayStats>{static STATS:std::sync::OnceLock<Mutex<PreparedReplayStats>>=std::sync::OnceLock::new();STATS.get_or_init(||Mutex::new(PreparedReplayStats::default()))}
@@ -909,6 +940,34 @@ impl WireImageBuilder {
         for &(target,_,after) in &prepared.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=range.end.mutations;self.attachments.clear();self.metadata.header.flags=range.end.header_flags;
         if self.range_cursor()!=range.end{return Err(invalid("prepared range end mismatch"));}prepared_observation(|stats|stats.hits=stats.hits.saturating_add(1));Ok(true)
+    }
+    pub fn append_prepared_subtree(&mut self,subtree:&PreparedPhysicalSubtree)->io::Result<bool>{
+        if self.range_cursor()!=subtree.start{prepared_observation(|stats|stats.cursor=stats.cursor.saturating_add(1));return Ok(false);}
+        if !self.lists.store.as_ref().is_some_and(|store|Arc::ptr_eq(store,&subtree.store)){prepared_observation(|stats|stats.store=stats.store.saturating_add(1));return Ok(false);}
+        for &(target,before,_)in &subtree.pointers{if self.owner_pointer(target)?!=before{prepared_observation(|stats|stats.pointer=stats.pointer.saturating_add(1));return Ok(false);}}
+        for(id,before,_)in &subtree.owners{if let Some(before)=before{
+            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle))if handle.width!=before.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            let current=self.lists.reference_identity(*id as usize,before.width)?.ok_or_else(||invalid("prepared subtree owner identity missing"))?;
+            if current.kind!=ListReferenceIdentityKind::RawBytesSHA{prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            if current.digest!=before.digest||current.words!=before.words||current.width!=before.width{prepared_observation(|stats|stats.content=stats.content.saturating_add(1));return Ok(false);}
+        }}
+        let descriptor_bytes=subtree.children.iter().try_fold(0usize,|total,child|{
+            let bytes=child.procs.len().checked_mul(std::mem::size_of::<crate::typed_table::TableSegment<Proc>>())?
+                .checked_add(child.variables.len().checked_mul(std::mem::size_of::<crate::typed_table::TableSegment<Variable>>())?)?
+                .checked_add(child.lists.len().checked_mul(std::mem::size_of::<ListSourceSegment>())?)?;
+            total.checked_add(bytes)
+        }).ok_or_else(||invalid("prepared subtree descriptor size overflow"))?;
+        if descriptor_bytes>BUDGET{return Err(invalid("prepared subtree source descriptors exceed bound"));}
+        let procs:Vec<_>=subtree.children.iter().flat_map(|child|child.procs.iter().cloned()).collect();let variables:Vec<_>=subtree.children.iter().flat_map(|child|child.variables.iter().cloned()).collect();let lists:Vec<_>=subtree.children.iter().flat_map(|child|child.lists.iter().cloned()).collect();
+        let descriptor_bytes=procs.len()*std::mem::size_of::<crate::typed_table::TableSegment<Proc>>()+variables.len()*std::mem::size_of::<crate::typed_table::TableSegment<Variable>>()+lists.len()*std::mem::size_of::<ListSourceSegment>();if descriptor_bytes>BUDGET{return Err(invalid("prepared subtree source descriptors exceed bound"));}
+        self.procs.prepare_append_segments(&procs)?;self.variables.prepare_append_segments(&variables)?;self.lists.prepare_append_source_segments(&lists)?;
+        for &(target,_,_)in &subtree.pointers{if let OwnerTarget::Class{class,..}=target{self.classes.row_mut(class as usize)?;}}
+        self.procs.append_segments(procs)?;self.variables.append_segments(variables)?;self.lists.append_source_segments(lists)?;
+        for child in &subtree.children{self.metadata.strings.extend_from_slice(&child.range.strings);self.metadata.proc_references.extend_from_slice(&child.range.references);self.metadata.instances.extend_from_slice(&child.range.instances);}
+        for(id,_,after)in &subtree.owners{self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
+        for &(target,_,after)in &subtree.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
+        self.mutation_count=subtree.end.mutations;self.metadata.header.flags=subtree.end.header_flags;self.attachments.clear();
+        if self.range_cursor()!=subtree.end{return Err(invalid("prepared subtree end mismatch"));}prepared_observation(|stats|stats.hits=stats.hits.saturating_add(1));Ok(true)
     }
     /// Same complete preparation as append, including exact owner-prefix
     /// observations. This may hydrate/seal representations but changes no

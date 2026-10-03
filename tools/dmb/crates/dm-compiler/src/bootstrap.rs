@@ -29,6 +29,10 @@ mod procedure_fragments;
 mod range_recipe;
 #[path = "output_composition.rs"]
 mod output_composition;
+#[path = "persistent_strings.rs"]
+mod persistent_strings;
+#[path = "ordered_rows.rs"]
+mod ordered_rows;
 #[path = "emission_plans.rs"]
 mod emission_plans;
 #[path = "canonical.rs"]
@@ -677,6 +681,7 @@ pub struct CompiledProject {
     pub artifact_reuse: ArtifactReuseStats,
     pub checkpoint: Option<crate::incremental::EmissionCheckpoint>,
 }
+#[derive(Clone)]
 pub struct PhysicalEmittedProc {pub path:String,pub proc_index:usize}
 pub struct PhysicalCompiledProject {
     pub dmb:dm_output::wire_image::WireImage,
@@ -1907,7 +1912,7 @@ fn procedure_range_proof(
 fn persist_procedure_range(
     capture:ProcedureRangeCapture,link_context:&str,keys:&[crate::ProcKey],
     graph:&mut crate::ProjectProcedureGraph,fragments:&mut procedure_fragments::ProcedureFragments,
-    image:&mut dm_output::wire_image::WireImageBuilder,emitted:&[PhysicalEmittedProc],argument_sources:usize,
+    image:&mut dm_output::wire_image::WireImageBuilder,emitted:&ordered_rows::OrderedRows<PhysicalEmittedProc>,argument_sources:usize,
     strings:&StringIndex,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,prefix:&mut range_recipe::PrefixProcedures,
     composition:&mut output_composition::OutputComposition,
 ) {
@@ -1931,11 +1936,13 @@ fn persist_procedure_range(
     };
     let barrier=physical.publication_barrier();
     let row=Arc::new(procedure_fragments::ProcedureRange {version:2,proof:proof.clone(),physical:Arc::new(physical),
-        emitted:emitted[capture.emitted_start..].iter().map(|row|row.proc_index).collect()});
+        emitted:emitted.range(capture.emitted_start,emitted.len()).map(|row|row.proc_index).collect()});
     fragments.retain_range_with_barrier(proof.clone(),&row,barrier.clone());
     let composition_semantic=capture.semantic_override.clone().or_else(||graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors));
     if let (Some(semantic),Some(key))=(composition_semantic,crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&keys[capture.start..capture.end]).map(crate::content_hash::text)) {
         composition.record(key,semantic,row.proof.clone(),&capture.debug,capture.incoming_strings,link_context,row.clone(),image);
+        composition.record_string_transition(&row.proof,capture.incoming_strings,strings);
+        composition.record_sidecars(&row.proof,emitted.range(capture.emitted_start,emitted.len()).cloned().collect::<Vec<_>>().into());
     }
     if let Some(portable_proof)=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors)
         .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug)) {
@@ -4549,7 +4556,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let pending_dynamic = state.dynamic.clone();
     let shared_bindings = Arc::clone(&state.shared);
     let prepared_member_globals = PreparedMemberGlobals::new(Arc::clone(&shared_bindings));
-    let mut emitted = Vec::new();
+    let mut emitted = ordered_rows::OrderedRows::<PhysicalEmittedProc>::default();
     let mut prefix_procedures=range_recipe::PrefixProcedures::default();
     let mut pending_argument_sources = Vec::new();
     let mut argument_source_indices: HashMap<String, usize> = HashMap::new();
@@ -4780,12 +4787,14 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 if capture.semantic_override.is_none(){if let Some(key)=capture.projection_key {if let Some(root)=session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors){if let Some(proof)=binding_context.as_ref(){session.graph.retain_range_projection(key,&procedure_keys[start..end],&root,proof);}capture.semantic_override=Some(root);}}}
                                 session.procedure_fragments.stats.range_proof_seconds+=proof_started.elapsed().as_secs_f64();
                                 let mut saved=proof.as_ref().and_then(|proof|session.output_composition.row(proof).or_else(||session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(proof).map(Arc::new)));
+                                let string_transition=proof.as_ref().and_then(|proof|session.output_composition.string_transition(proof));
+                                let transition_current=string_transition.as_ref().is_some_and(|transition|strings.transition_current(transition));
                                 let shape=saved.as_ref().is_some_and(|saved|saved.version==2&&Some(&saved.proof)==proof.as_ref()
                                     &&saved.physical.start()==capture.cursor&&saved.emitted.len()==end-start
                                     &&saved.emitted.windows(2).all(|pair|pair[0]<pair[1])
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
                                     &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs));
-                                let membership=shape&&saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok());
+                                let membership=shape&&(transition_current||saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok()));
                                 let mut valid=shape&&membership;let mut projected_hit=false;
                                 if !valid&&proof.is_some() {
                                     let portable_started=std::time::Instant::now();
@@ -4847,7 +4856,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 if valid {
                                     let saved=saved.unwrap();
                                     // String membership validates before any image mutation.
-                                    strings.validate_range_strings(&saved.physical)?;
+                                    if projected_hit||!transition_current{strings.validate_range_strings(&saved.physical)?;}
                                     let prepared=session.output_composition.prepared(&saved.proof);
                                     let reused_prepared=if let Some(prepared)=prepared.as_ref(){dmb.append_prepared_range(prepared).map_err(|error|error.to_string())?}else{false};
                                     if !reused_prepared {dmb.append_range(&saved.physical).map_err(|error|error.to_string())?;}
@@ -4856,16 +4865,19 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         let end=saved.physical.end();
                                         eprintln!("DM_BUILD_TRACE physical range hit: start={} end={} strings={} variables={} lists={} procs={} refs={} instances={}",capture.start,capture.end,end.strings,end.variables,end.lists,end.procs,end.references,end.instances);
                                     }
-                                    strings.replay_range_strings(&saved.physical)?;
+                                    let strings_installed=!projected_hit&&string_transition.as_ref().is_some_and(|transition|strings.install_transition(transition));
+                                    if !strings_installed{strings.replay_range_strings(&saved.physical)?;}
                                     if let (Some(semantic),Some(key))=(capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors)),crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text)) {
                                         session.output_composition.record(key,semantic,saved.proof.clone(),&capture.debug,capture.incoming_strings,context,saved.clone(),&mut dmb);
+                                        session.output_composition.record_string_transition(&saved.proof,capture.incoming_strings,&strings);
                                     }
                                     if projected_hit {let barrier=saved.physical.publication_barrier();session.procedure_fragments.retain_range_with_barrier(saved.proof.clone(),&saved,barrier);}
-                                    for (index,proc_index) in (start..end).zip(saved.emitted.iter().copied()) {
+                                    let sidecars=session.output_composition.sidecars(&saved.proof).unwrap_or_else(||(start..end).zip(saved.emitted.iter().copied()).map(|(index,proc_index)|PhysicalEmittedProc{path:procedure_keys[index].path.clone(),proc_index}).collect::<Vec<_>>().into());
+                                    for index in start..end {
                                         session.active_keys.insert(procedure_keys[index].clone());
-                                        emitted.push(PhysicalEmittedProc {path:procedure_keys[index].path.clone(),proc_index});
                                         pending.next();
                                     }
+                                    emitted.append_shared(sidecars.clone());session.output_composition.record_sidecars(&saved.proof,sidecars);
                                     session.procedure_fragments.stats.ranges_reused+=1;
                                     session.procedure_fragments.stats.range_procedures_reused+=end-start;
                                     session.procedure_fragments.stats.reused+=end-start;
@@ -5591,7 +5603,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         // The emitted directory already names user procedures. Read only rows
         // named by constant expressions, and authenticate their wire spelling;
         // builtin/alias cases retain the complete-table fallback below.
-        for procedure in &emitted {
+        for procedure in emitted.iter() {
             if strings.2.contains_key(&procedure.path) {
                 let row=dmb.proc(procedure.proc_index).map_err(|error|error.to_string())?;
                 if let Some(path)=dmb.string(row.strings[0]) {
@@ -5680,7 +5692,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             symbols: symbols.into_iter().collect(),
         });
     }
-    Ok((dmb, emitted, rsc_bytes))
+    Ok((dmb, emitted.materialize(), rsc_bytes))
 }
 
 fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I) -> Result<(),String> {
@@ -7735,7 +7747,7 @@ fn collect_variable_range<I:AssemblyImage>(dmb:&I,start:usize,end:usize)->Result
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct StringIndex(
     #[serde(with = "byte_string_index")]
-    HashMap<Vec<u8>, u32>,
+    persistent_strings::LiteralLookup,
     HashMap<String, u32>,
     HashMap<String, u32>,
     HashMap<String, u32>,
@@ -7750,16 +7762,21 @@ struct StringTrace {
     bytes: HashSet<u32>,
     debug: usize,
 }
+#[derive(Clone)]
+pub(super) struct StringTransition {incoming:[u8;32],outgoing:[u8;32],lookup:persistent_strings::LiteralLookup}
+impl StringTransition {
+    pub(super) fn compose(parts:&[&Self])->Option<Self>{let first=*parts.first()?;let mut previous=first.outgoing;for part in &parts[1..]{if part.incoming!=previous{return None;}previous=part.outgoing;}Some(Self{incoming:first.incoming,outgoing:previous,lookup:parts.last()?.lookup.clone()})}
+    pub(super) fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger,seen:&mut HashSet<usize>){self.lookup.charge_retained(ledger,seen);}
+}
 
 mod byte_string_index {
     use super::*;
     use serde::{Deserialize, Deserializer, Serializer};
-    pub(super) fn serialize<S: Serializer>(values: &HashMap<Vec<u8>, u32>, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut ordered: Vec<_> = values.iter().collect();
-        ordered.sort_by(|a, b| a.0.cmp(b.0));
+    pub(super) fn serialize<S: Serializer>(values: &persistent_strings::LiteralLookup, serializer: S) -> Result<S::Ok, S::Error> {
+        let ordered: Vec<_> = values.iter().collect();
         serde::Serialize::serialize(&ordered, serializer)
     }
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<HashMap<Vec<u8>, u32>, D::Error> {
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<persistent_strings::LiteralLookup, D::Error> {
         let values = Vec::<(Vec<u8>, u32)>::deserialize(deserializer)?;
         let mut index = HashMap::with_capacity(values.len());
         for (name, id) in values {
@@ -7767,17 +7784,24 @@ mod byte_string_index {
                 return Err(serde::de::Error::custom("duplicate cached string identity"));
             }
         }
-        Ok(index)
+        Ok(index.into())
     }
 }
 
 impl StringIndex {
+    pub(super) fn capture_transition(&self,incoming:[u8;32])->Option<StringTransition>{if self.6.is_some(){return None;}Some(StringTransition{incoming,outgoing:self.7?,lookup:self.0.clone()})}
+    pub(super) fn transition_current(&self,transition:&StringTransition)->bool{self.6.is_none()&&self.7==Some(transition.incoming)}
+    pub(super) fn install_transition(&mut self,transition:&StringTransition)->bool{
+        if !self.transition_current(transition){return false;}
+        // The snapshot includes every literal assignment at the certified exit.
+        // Installing only the rolling digest would leave lookup state stale.
+        self.0=transition.lookup.clone();self.7=Some(transition.outgoing);true
+    }
     fn invalidate_range_tracking(&mut self) {self.7=None;}
     pub(super) fn begin_range_tracking(&mut self)->[u8;32] {
         use sha2::{Digest,Sha256};
         let mut hash=Sha256::new();hash.update(b"canonical-string-index-v1");
-        let mut bytes:Vec<_>=self.0.iter().collect();bytes.sort_by(|a,b|a.0.cmp(b.0));
-        for (bytes,id) in bytes {hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);hash.update(id.to_le_bytes());}
+        for (bytes,id) in self.0.iter() {hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);hash.update(id.to_le_bytes());}
         for map in [&self.1,&self.2,&self.3,&self.4] {hash.update((map.len() as u64).to_le_bytes());let mut entries:Vec<_>=map.iter().collect();entries.sort_by(|a,b|a.0.cmp(b.0));for (name,id) in entries {hash.update((name.len() as u64).to_le_bytes());hash.update(name.as_bytes());hash.update(id.to_le_bytes());}}
         hash.update(self.5.unwrap_or(u32::MAX).to_le_bytes());let root=hash.finalize().into();self.7=Some(root);root
     }
@@ -7822,7 +7846,7 @@ impl StringIndex {
             (variable.kind == 82 && dmb.string(variable.name) == Some(b"vars")).then_some(id as u32)
         });
         Ok(Self(
-            index,
+            index.into(),
             HashMap::new(),
             HashMap::new(),
             classes,

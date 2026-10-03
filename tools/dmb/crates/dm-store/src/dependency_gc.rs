@@ -66,16 +66,25 @@ pub(super) fn logical_identity(targets:&[String])->io::Result<Digest256>{
     if targets.len()>1023||bytes.len()>2*1024*1024-32{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed logical admission proof exceeds bound"));}
     Ok(Digest256::new(Sha256::digest(bytes).into()))
 }
-pub(super) fn read_logical_identity(tx:&redb::ReadTransaction,source:&Key,physical:&Key)->io::Result<Option<Digest256>>{
+/// Filter provisional payload proofs against one dependency snapshot. Table
+/// handles and migration state are shared across the complete bounded batch.
+pub(super) fn retain_logical_admissions(tx:&redb::ReadTransaction,proofs:&mut Vec<PackedAdmission>,cancel:Option<&AtomicBool>)->io::Result<()> {
+    if proofs.is_empty(){return Ok(());}
     let state_table=tx.open_table(STATE).map_err(error)?;let state=state_table.get("state").map_err(error)?.ok_or_else(||invalid_data("missing dependency GC state"))?;let state=parse_state(state.value())?;
-    let source=source.encode()?;let physical=physical.encode()?;let edges=tx.open_table(EDGES).map_err(error)?;let row=edges.get(source.as_str()).map_err(error)?;
-    let Some(targets)=logical_edges(row.as_ref().map(|row|row.value()),&physical,implicit_source(&state,&source))? else{return Ok(None);};
-    let counts=tx.open_table(COUNTS).map_err(error)?;let heads=tx.open_table(HEADS).map_err(error)?;let records=tx.open_table(RECORDS).map_err(error)?;
-    for target in targets.iter().chain(std::iter::once(&physical)){
-        if counts.get(target.as_str()).map_err(error)?.is_none_or(|count|count.value()==0){return Err(invalid_data("admitted dependency has no positive incoming count"));}
-        if heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("admitted dependency target missing"));}
-    }
-    logical_identity(&targets).map(Some)
+    let edges=tx.open_table(EDGES).map_err(error)?;let counts=tx.open_table(COUNTS).map_err(error)?;let heads=tx.open_table(HEADS).map_err(error)?;let records=tx.open_table(RECORDS).map_err(error)?;
+    let mut index=0;
+    while index<proofs.len(){
+        if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed dependency admission cancelled"));}
+        let proof=&proofs[index];let source=proof.source.encode()?;let physical=proof.page.encode()?;
+        let row=edges.get(source.as_str()).map_err(error)?;
+        let Some(targets)=logical_edges(row.as_ref().map(|row|row.value()),&physical,implicit_source(&state,&source))? else{proofs.swap_remove(index);continue;};
+        for target in targets.iter().chain(std::iter::once(&physical)){
+            if counts.get(target.as_str()).map_err(error)?.is_none_or(|count|count.value()==0){return Err(invalid_data("admitted dependency has no positive incoming count"));}
+            if heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("admitted dependency target missing"));}
+        }
+        if logical_identity(&targets)?!=proof.logical_identity {proofs.swap_remove(index);continue;}
+        index+=1;
+    }Ok(())
 }
 pub(super) fn validate_packed_admissions(tx:&redb::WriteTransaction,proofs:&[PackedAdmission],heads:&redb::Table<'_,&str,&[u8]>,records:&redb::Table<'_,&str,&[u8]>)->io::Result<bool>{
     if proofs.is_empty(){return Ok(true);}

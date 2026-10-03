@@ -1169,10 +1169,7 @@ impl CanonicalSession {
         self.skeleton = None;
         self.declaration_base = None;
         self.output_validation = Default::default();
-        self.emission_plans = super::emission_plans::EmissionPlans::open(&root, &project_identity);
-        self.procedure_fragments = super::procedure_fragments::ProcedureFragments::open(&root, &project_identity);
-        self.output_composition.bind(self.procedure_fragments.composition_store());
-        self.output_composition.set_parent_code_store(self.procedure_fragments.code_store());
+        self.bind_output_artifacts(&root,&project_identity);
         self.output_projections =
             Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open(
                 &root,
@@ -1311,6 +1308,13 @@ impl CanonicalSession {
         self.declaration_base = None;
         before.saturating_sub(self.resident_bytes())
     }
+    /// Both entry points bind one coherent artifact arena and retention owner.
+    fn bind_output_artifacts(&mut self,root:&Path,identity:&str){
+        self.emission_plans=super::emission_plans::EmissionPlans::open(root,identity);
+        self.procedure_fragments=super::procedure_fragments::ProcedureFragments::open(root,identity);
+        self.output_composition.bind(self.procedure_fragments.composition_store());
+        self.output_composition.set_parent_code_store(self.procedure_fragments.code_store());
+    }
     pub(crate) fn bind_project(&mut self, project: &Path, cache_root: &Path) {
         let identity = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
         if self.project.as_ref() == Some(&identity) {
@@ -1325,9 +1329,7 @@ impl CanonicalSession {
         self.skeleton = None;
         self.declaration_base = None;
         self.output_validation = Default::default();
-        self.emission_plans = super::emission_plans::EmissionPlans::open(cache_root, &identity.to_string_lossy());
-        self.procedure_fragments = super::procedure_fragments::ProcedureFragments::open(cache_root, &identity.to_string_lossy());
-        self.output_composition.bind(self.procedure_fragments.composition_store());
+        self.bind_output_artifacts(cache_root,&identity.to_string_lossy());
         self.output_projections =
             Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open(
                 cache_root,

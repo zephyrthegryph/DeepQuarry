@@ -100,7 +100,7 @@ pub(super) fn resource_binding_names(resources:&HashMap<String,u32>)->Arc<HashMa
 // projection inputs; names, values, flags and ordered membership are reads.
 // Unknown value families stay on ordinary derivation rather than losing a read.
 struct IncomingWitness<'a,I:dm_output::assembly::AssemblyImage> {
- image:&'a I,resources:&'a HashMap<u32,String>,class:u32,scopes:Option<HashMap<u32,(Vec<u8>,usize)>>,bytes:usize,rows:usize,
+ image:&'a I,resources:&'a HashMap<u32,String>,class:u32,scopes:Option<HashMap<u32,(Arc<[u8]>,usize)>>,bytes:usize,rows:usize,
 }
 impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
  fn encode<T:serde::Serialize>(&mut self,value:&T)->Option<Vec<u8>> {
@@ -138,24 +138,39 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
  }
  fn variable(&mut self,id:u32)->Option<Vec<u8>> {
   if self.scopes.is_none() {
+   // Address only variable IDs actually consumed by the typed incoming
+   // schemas. Unrelated ancestor fields must not become decoded query reads.
+   let incoming=self.image.class(self.class as usize).ok()?;
+   let mut wanted=HashSet::new();wanted.insert(id);
+   for (slot,pairs) in [(incoming.defining_variable_list_id(),true),(incoming.initialized_variable_list_id(),false)] {
+    if slot==0xffff{continue;}
+    let words=self.image.list_words(slot).ok()?;if words.len()>65536{return None;}
+    if pairs {if words.len()%2!=0{return None;}for pair in words.chunks_exact(2){wanted.insert(pair[0]);}}
+    else {let mut at=0;while at<words.len(){wanted.insert(*words.get(at)?);let (_,len)=byond_dmb::operands::Value::decode(words.get(at+1..)?).ok()?;at=at.checked_add(len+1)?;}}
+    if wanted.len()>16384{return None;}
+   }
+   self.bytes=self.bytes.saturating_add(wanted.capacity()*(std::mem::size_of::<u32>()+8));if self.bytes>1024*1024{return None;}
    let mut scopes=HashMap::new();let mut next=self.class;let mut seen=HashSet::new();
    while next!=0xffff {
     if !seen.insert(next)||seen.len()>256{return None;}
-    let owner=self.image.class(next as usize).ok()?;let path=self.image.string(owner.path_string_id())?.to_vec();
+    let owner=self.image.class(next as usize).ok()?;let path:Arc<[u8]>=Arc::from(self.image.string(owner.path_string_id())?);
     if path.len()>16384{return None;}
+    self.bytes=self.bytes.saturating_add(path.len()+32);if self.bytes>1024*1024{return None;}
     if owner.defining_variable_list_id()!=0xffff {
      let words=self.image.list_words(owner.defining_variable_list_id()).ok()?;
      if words.len()>65536||words.len()%2!=0{return None;}
      for (ordinal,pair) in words.chunks_exact(2).enumerate(){
+      if !wanted.contains(&pair[0]){continue;}
       if scopes.len()>=16384{return None;}
       // Closest defining scope is authoritative; an alias on another class
       // cannot make equal-looking variable records interchangeable.
       if let std::collections::hash_map::Entry::Vacant(entry)=scopes.entry(pair[0]) {
-       self.bytes=self.bytes.saturating_add(path.len()+96);if self.bytes>1024*1024{return None;}
-       entry.insert((path.clone(),ordinal));
+       self.bytes=self.bytes.saturating_add(96);if self.bytes>1024*1024{return None;}
+       entry.insert((Arc::clone(&path),ordinal));
       }
      }
     }
+    if scopes.len()==wanted.len(){break;}
     next=owner.parent_class_id();
    }
    self.scopes=Some(scopes);
