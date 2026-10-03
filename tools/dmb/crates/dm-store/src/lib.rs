@@ -9,6 +9,7 @@ mod packed_records;
 mod immutable_records;
 mod payload_gc;
 mod dependency_gc;
+mod object_records;
 pub use dependency_gc::DependencyGcStats;
 pub use payload_gc::PayloadGcStats;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
@@ -32,7 +33,8 @@ const SCHEMA_KEY: &str = "@schema";
 const LEGACY_SCHEMA: &[u8] = b"dm-store-v2-sha256";
 const PREVIOUS_SCHEMA: &[u8] = b"dm-store-v3-immutable-heads";
 const PAYLOAD_SCHEMA: &[u8] = b"dm-store-v4-payload-refs";
-const SCHEMA: &[u8] = b"dm-store-v5-explicit-dependencies";
+const DEPENDENCY_SCHEMA: &[u8] = b"dm-store-v5-explicit-dependencies";
+const SCHEMA: &[u8] = b"dm-store-v6-rooted-content-objects";
 const HEADS: TableDefinition<&str, &[u8]> = TableDefinition::new("named_heads_v3");
 const PAYLOADS: TableDefinition<&str, &[u8]> = TableDefinition::new("immutable_payloads_v3");
 const MAX_RECORD: usize = 256 * 1024 * 1024;
@@ -206,16 +208,18 @@ impl Store {
                 Err(e) => return Err(error(e)),
             }
         };
-        let had_payload_refs=schema.as_deref()==Some(PAYLOAD_SCHEMA);
+        let had_dependencies=schema.as_deref()==Some(DEPENDENCY_SCHEMA);
+        let had_payload_refs=had_dependencies||schema.as_deref()==Some(PAYLOAD_SCHEMA);
         match schema {
-            Some(value) if value != SCHEMA && value != PREVIOUS_SCHEMA && value != LEGACY_SCHEMA && value != PAYLOAD_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
+            Some(value) if value != SCHEMA && value != PREVIOUS_SCHEMA && value != LEGACY_SCHEMA && value != PAYLOAD_SCHEMA && value != DEPENDENCY_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
             Some(value) if value == SCHEMA => {},
             _ => {
                 let tx=db.begin_write().map_err(error)?;
                 { let mut table=tx.open_table(RECORDS).map_err(error)?; table.insert(SCHEMA_KEY,SCHEMA).map_err(error)?; }
                 {tx.open_table(HEADS).map_err(error)?;tx.open_table(PAYLOADS).map_err(error)?;}
                 if !had_payload_refs{payload_gc::initialize(&tx)?;}
-                dependency_gc::initialize(&tx)?;
+                if !had_dependencies{dependency_gc::initialize(&tx)?;}
+                object_records::initialize(&tx)?;
                 tx.commit().map_err(error)?;
             }
         }
@@ -307,6 +311,10 @@ impl Store {
         self.commit(std::slice::from_ref(witness),&[Change::Delete(witness.key.clone())],cancel)
     }
     fn commit_bounded(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<Commit> {
+        self.commit_content(witnesses,changes,cancel,max_changes,inline_namespace,dependencies,None)
+    }
+    fn commit_content(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>)->io::Result<Commit>{
+        object_records::validate_changes(witnesses,changes,objects)?;
         if changes.len() > max_changes || witnesses.len() > 64_000 {
             return Err(error("batch exceeds record limit"));
         }
@@ -343,7 +351,8 @@ impl Store {
         }
         let dependency_updates=dependency_gc::prepare(changes,inline_namespace,dependencies)?;
         let trace = std::env::var_os("DM_BUILD_TRACE").is_some();
-        let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,Vec::len)).sum::<usize>()} else {0};
+        let (object_leaves,object_bytes)=if trace {objects.map_or((0,0),object_records::Prepared::publication_stats)}else{(0,0)};
+        let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,Vec::len)).sum::<usize>().saturating_add(object_bytes)} else {0};
         let transaction_started = Instant::now();
         let result = self.access(cancel, |db| {
             let tx = db.begin_write().map_err(error)?;
@@ -362,11 +371,16 @@ impl Store {
                         return Ok(Commit::Conflict);
                     }
                 }
+                if let Some(objects)=objects{
+                    if !object_records::immutable_root_matches(objects,&heads,&table,&payloads)?{return Ok(Commit::Conflict);}
+                    object_records::publish_payloads(objects,&mut payloads,cancel)?;
+                }
                 dependency_gc::publish(&tx,&dependency_updates,&heads,&table)?;
                 for (key, (value,inline)) in encoded {
                     if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {
                         return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));
                     }
+                    object_records::replace_owner(&tx,&mut gc_counts,&key,objects)?;
                     let old_identity=heads.get(key.as_str()).map_err(error)?.map(|head|immutable_records::decode_head(head.value()).map(|identity|identity.0)).transpose()?;
                     let new_identity=if inline{None}else{value.as_ref().map(|value|immutable_records::hex(&value[..32]))};
                     payload_gc::replace(&mut gc_counts,&gc_state,&key,old_identity.as_deref(),new_identity.as_deref())?;
@@ -398,8 +412,8 @@ impl Store {
             Ok(Commit::Applied)
         });
         if trace {
-            eprintln!("DM_BUILD_TRACE store transaction: {} changes={} witnesses={} encoded_bytes={} elapsed={:.3}s outcome={:?}",
-                self.path.display(),changes.len(),witnesses.len(),encoded_bytes,transaction_started.elapsed().as_secs_f64(),result.as_ref().map_err(|failure|failure.kind()));
+            eprintln!("DM_BUILD_TRACE store transaction: {} changes={} witnesses={} encoded_bytes={} elapsed={:.3}s outcome={:?} object_leaves={} object_bytes={}",
+                self.path.display(),changes.len(),witnesses.len(),encoded_bytes,transaction_started.elapsed().as_secs_f64(),result.as_ref().map_err(|failure|failure.kind()),object_leaves,object_bytes);
         }
         result
     }

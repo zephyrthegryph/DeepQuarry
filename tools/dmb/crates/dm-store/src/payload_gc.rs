@@ -1,4 +1,5 @@
-//! Transactional raw-payload collection. Named records and DAG pages are roots;
+//! Transactional raw-payload collection. Named heads and explicit content-owner
+//! edges contribute to the same counts; named records and DAG pages are roots;
 //! this module never removes them. Maintenance is explicit and bounded.
 use super::*;
 pub(super) const COUNTS:TableDefinition<&str,u64>=TableDefinition::new("payload_refs_v4");

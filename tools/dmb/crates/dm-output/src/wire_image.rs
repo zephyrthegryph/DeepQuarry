@@ -8,6 +8,15 @@ const WINDOW:usize=1024;
 const ROW_WINDOW:usize=4096;
 const BUDGET:usize=8*1024*1024;
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
+fn object_identity(hex:&str)->io::Result<dm_store::Digest256> {
+    if hex.len()!=64{return Err(invalid("wire object SHA length invalid"));}
+    let mut bytes=[0u8;32];
+    for (slot,pair) in bytes.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+        let digit=|byte:u8|->io::Result<u8>{match byte {b'0'..=b'9'=>Ok(byte-b'0'),b'a'..=b'f'=>Ok(byte-b'a'+10),b'A'..=b'F'=>Ok(byte-b'A'+10),_=>Err(invalid("wire object SHA character invalid"))}};
+        *slot=(digit(pair[0])?<<4)|digit(pair[1])?;
+    }
+    Ok(dm_store::Digest256::new(bytes))
+}
 #[derive(Clone,Serialize,Deserialize)]
 pub struct VerifiedCodeHandle {digest:String,words:usize,width:usize,#[serde(default,skip_serializing_if="Option::is_none")] projection:Option<Arc<SparseCodeProjection>>}
 const MAX_PROJECTION_SITES:usize=8192;
@@ -204,11 +213,27 @@ impl CodeObjectStore {
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
         Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {version:1,base_digest:base.digest,sites}))})
     }
+    /// Same-store producer roots retain immutable leaves atomically. Batch root
+    /// names are derived only from sorted content identities; they never enter
+    /// DMB output or depend on daemon/worktree edit history.
+    fn publish_payloads(&self,objects:&[(dm_store::Digest256,&[u8])])->io::Result<()> {
+        if objects.is_empty(){return Ok(());}
+        let mut identities:Vec<_>=objects.iter().map(|(identity,_)|*identity).collect();identities.sort_unstable();identities.dedup();
+        let mut hash=Sha256::new();hash.update(b"wire-list-object-batch-root-v1");
+        for identity in identities{hash.update(identity.as_bytes());}
+        let root=dm_store::Key::new("content-object-roots-v1",format!("wire-list-v1/{:x}",hash.finalize()));
+        if !matches!(self.store.publish_objects(&root,objects,&[],None)?,dm_store::Commit::Applied){return Err(invalid("wire object publication conflict"));}
+        Ok(())
+    }
     /// Admit only after an accepted durable transaction. Moving the committed
     /// payloads into shared ownership avoids keeping a second Vec pool.
     fn commit_pending(&self,pending:&mut PendingWrites)->io::Result<()> {
         if pending.rows.is_empty(){return Ok(());}
-        if !matches!(self.store.commit(&[],&pending.rows,None)?,dm_store::Commit::Applied){return Err(invalid("wire object publication conflict"));}
+        let objects:Vec<_>=pending.rows.iter().map(|change|match change {
+            dm_store::Change::Put(key,value)=>Ok((object_identity(&key.name)?,value.as_slice())),
+            _=>Err(invalid("wire object pending deletion unsupported")),
+        }).collect::<io::Result<_>>()?;
+        self.publish_payloads(&objects)?;drop(objects);
         let completed=std::mem::take(pending);let mut count=0usize;let mut bytes=0usize;
         {let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
             for change in completed.rows {if let dm_store::Change::Put(key,value)=change {count+=1;bytes+=value.len();arena.insert(self.arena_root.clone(),&key.name,Arc::<[u8]>::from(value));}}
@@ -224,10 +249,12 @@ impl CodeObjectStore {
         if self.repair_backing.load(std::sync::atomic::Ordering::Relaxed)||!self.root.join("wire-list-objects.redb").exists() {
             let rows:Vec<_>={let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());arena.rows.iter().filter(|((root,_),_)|root.as_path()==self.root.as_path()).map(|((_,digest),bytes)|(digest.clone(),bytes.clone())).collect()};
             let mut batch=Vec::new();let mut bytes=0usize;
-            for (digest,value) in rows {if !batch.is_empty()&&(batch.len()>=WINDOW||bytes+value.len()>BUDGET){self.store.put_many(std::mem::take(&mut batch),None)?;bytes=0;}
-                bytes+=value.len();batch.push((dm_store::Key::new(Self::namespace(),digest),value.to_vec()));
+            for (digest,value) in &rows {
+                let charge=value.len()+32;
+                if !batch.is_empty()&&(batch.len()>=WINDOW||bytes+charge>BUDGET){self.publish_payloads(&batch)?;batch.clear();bytes=0;}
+                bytes+=charge;batch.push((object_identity(digest)?,value.as_ref()));
             }
-            if !batch.is_empty(){self.store.put_many(batch,None)?;}
+            if !batch.is_empty(){self.publish_payloads(&batch)?;}
             self.repair_backing.store(false,std::sync::atomic::Ordering::Relaxed);
         }
         let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());
@@ -280,17 +307,31 @@ impl CodeObjectStore {
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.pending_objects+=pending_objects;stats.pending_bytes+=pending_bytes;}
         let missing:Vec<_>=unique.iter().copied().filter(|handle|!next.rows.contains_key(&handle.digest)).collect();
         if !missing.is_empty() {
-            let keys:Vec<_>=missing.iter().map(|h|dm_store::Key::new(Self::namespace(),&h.digest)).collect();
+            let identities:Vec<_>=missing.iter().map(|handle|object_identity(&handle.digest)).collect::<io::Result<_>>()?;
             let started=std::time::Instant::now();
-            let batch=self.store.read_many_bounded(&keys,2+u16::MAX as usize*4,BUDGET,None)?;
-            {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.windows+=1;
-                stats.bytes+=batch.values.iter().filter_map(|value|value.as_ref()).map(Vec::len).sum::<usize>();stats.read_seconds+=started.elapsed().as_secs_f64();}
-            for ((handle,bytes),witness) in missing.into_iter().zip(batch.values).zip(batch.witnesses) {
-                let bytes=bytes.ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,format!("missing wire list object: digest={} words={} width={}",handle.digest,handle.words,handle.width)))?;
-                if witness.value_digest.as_deref()!=Some(handle.digest.as_str()) {return Err(invalid("wire list digest mismatch"));}
-                validate_bytes(handle,&bytes)?;
-                next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.into());
+            let mut values=self.store.read_objects(&identities,2+u16::MAX as usize*4,BUDGET+WINDOW*32,None)?;
+            // Existing caches retain their named records. Only absent immutable
+            // leaves use that legacy path; corruption remains an error.
+            let legacy_ids:Vec<_>=values.iter().enumerate().filter_map(|(id,value)|value.is_none().then_some(id)).collect();
+            let mut legacy_values=HashMap::new();
+            if !legacy_ids.is_empty() {
+                let keys:Vec<_>=legacy_ids.iter().map(|&id|dm_store::Key::new(Self::namespace(),&missing[id].digest)).collect();
+                let legacy=self.store.read_many_bounded(&keys,2+u16::MAX as usize*4,BUDGET,None)?;
+                for ((id,value),witness) in legacy_ids.into_iter().zip(legacy.values).zip(legacy.witnesses) {
+                    if value.is_some()&&witness.value_digest.as_deref()!=Some(missing[id].digest.as_str()){return Err(invalid("wire list digest mismatch"));}
+                    if let Some(bytes)=value{legacy_values.insert(id,Arc::<[u8]>::from(bytes));}
+                }
             }
+            let mut read_bytes=0usize;
+            for (id,handle) in missing.into_iter().enumerate() {
+                let bytes=if let Some(record)=values[id].take() {
+                    if record.identity()!=handle.digest{return Err(invalid("immutable wire list digest mismatch"));}
+                    record.shared_bytes()
+                }else{legacy_values.remove(&id).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,format!("missing wire list object: digest={} words={} width={}",handle.digest,handle.words,handle.width)))?};
+                validate_bytes(handle,&bytes)?;read_bytes+=bytes.len();
+                next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes);
+            }
+            {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.windows+=1;stats.bytes+=read_bytes;stats.read_seconds+=started.elapsed().as_secs_f64();}
         }
         // Pending objects are not admitted until durable commit. The arena's
         // authority therefore also certifies publication dependency existence.

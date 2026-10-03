@@ -63,23 +63,37 @@ pub(super) fn current_plan(key:&str)->Option<Arc<declaration_operations::Plan>> 
 
 pub(super) fn recorded(key:&str,plan:Arc<declaration_operations::Plan>,bytes:&[u8]) {ACTIVE.with(|active| {if let Some(active)=active.borrow().as_ref() {if active.expected_set.contains(key)&&active.encoded_bytes.get().saturating_add(bytes.len())<=1024*1024 {active.encoded_bytes.set(active.encoded_bytes.get()+bytes.len());active.plans.borrow_mut().insert(key.to_owned(),plan);active.encoded.borrow_mut().insert(key.to_owned(),bytes.to_vec());}}});}
 
-pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:String,base:dm_output::object_directory::AllocationCounts}
+pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:String,base:dm_output::object_directory::AllocationCounts,
+ // Fixed class schema bounds this inventory. These are authenticated incoming
+ // typed sites, never historical numeric IDs admitted without their contents.
+ protected_lists:Vec<(byond_dmb::dmb::ClassReferenceSite,u32,Vec<u8>)>}
+fn header_list_identity(image:&impl dm_output::assembly::AssemblyImage,id:u32)->Result<Vec<u8>,String> {
+ if let Some(identity)=image.list_reference_identity(id).map_err(|error|error.to_string())? {
+  let mut bytes=identity.digest.into_bytes();bytes.extend_from_slice(&(identity.words as u64).to_le_bytes());
+  bytes.extend_from_slice(&(identity.width as u64).to_le_bytes());Ok(bytes)
+ } else {
+  let words=image.list_words(id).map_err(|error|error.to_string())?;
+  Ok(crate::content_hash::named(b"owner-header-list-v1",words.as_slice()).ok_or("class header list identity failed")?.to_vec())
+ }
+}
 pub(super) fn begin_header(item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};
  // Builtin changes propagate to descendants and are deliberately derived.
  if (class as usize)<metadata.first_generated_class||item.children.iter().any(|child|matches!(child.kind,dm_syntax::ItemKind::Var|dm_syntax::ItemKind::Unknown|dm_syntax::ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){return Ok(None);}
  let Some(key)=ACTIVE.with(|active|active.borrow().as_ref().filter(|object|!object.expected.is_empty()).map(|object|object.key.clone()))else{return Ok(None);};
- let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut neutral=row.clone();let mut reads=Vec::new();
+ let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string(id).ok_or("class header string missing")?.to_vec(),
   Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string(parent.path_string_id()).ok_or("class header parent path missing")?.to_vec()},
-  Table::List=>{if let Some(identity)=image.list_reference_identity(id).map_err(|error|error.to_string())?{let mut bytes=identity.digest.into_bytes();bytes.extend_from_slice(&(identity.words as u64).to_le_bytes());bytes.extend_from_slice(&(identity.width as u64).to_le_bytes());bytes}else{let words=image.list_words(id).map_err(|error|error.to_string())?;crate::content_hash::named(b"owner-header-list-v1",words.as_slice()).ok_or("class header list identity failed")?.to_vec()}},
+  Table::List=>header_list_identity(image,id)?,
   Table::Resource|Table::Procedure=>id.to_le_bytes().to_vec(),
- }};reads.push((site,value));}
+ }};
+ if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,value.clone()));}
+ reads.push((site,value));}
  let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string(ancestor.path_string_id()).ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
  let identity=crate::content_hash::text(crate::content_hash::named(b"owner-inherited-header-v2",&(neutral,reads,ancestry)).ok_or("class header identity failed")?);
  let base=dm_output::object_directory::AllocationCounts {strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
- Ok(Some(HeaderInput {key,row,identity,base}))
+ Ok(Some(HeaderInput {key,row,identity,base,protected_lists}))
 }
 pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>)->Result<bool,String> {
  use byond_dmb::dmb::ClassReferenceTable as Table;
@@ -124,7 +138,10 @@ pub(super) fn replay_members(item:&Item,plan:&super::default_plans::OwnerDeclara
 }
 
 pub(super) fn begin_output(input:&HeaderInput,image:&impl dm_output::assembly::AssemblyImage,pending:&[crate::bootstrap::PendingDynamic])->Option<OutputCapture>{
- if input.row.overrides!=0xffff||input.row.lists_and_procs.iter().enumerate().any(|(slot,id)|slot!=4&&*id!=0xffff){OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return None;}
+ // Nonempty inherited proc/verb/initializer/override lists may be carried
+ // through as Incoming class operands. Their exact typed identities are checked
+ // after normal derivation; mutations to these families remain unsupported.
+ if input.protected_lists.len()>byond_dmb::dmb::ClassReferenceSite::ALL.len(){OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return None;}
  let mut prefix_lists=Vec::new();let defining=input.row.lists_and_procs[4];if defining!=0xffff{let path=std::str::from_utf8(image.string(input.row.path_string_id())?).ok()?;prefix_lists.push((defining,format!("owner:{path}")));}let footer=*image.variable_footer();if footer!=0xffff{if prefix_lists.iter().any(|(id,_)|*id==footer){OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return None;}prefix_lists.push((footer,"footer".into()));}
  Some(OutputCapture{cursor:image.physical_range_cursor()?,dynamic_start:pending.len(),prefix_lists})
 }
@@ -195,7 +212,20 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  let Some(resource_reads)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|{let plans=object.plans.borrow();if object.expected.iter().any(|key|!plans.contains_key(key)){return None;}declaration_operations::fragment_resources(&plans,resources)}))else{OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
  let mut resource_names=HashSet::new();if resource_reads.iter().any(|(_,id)|!resource_names.insert(*id)){OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}
  let member_resources:HashMap<String,u32>=resource_reads.iter().cloned().collect();
- let final_row=image.class(class as usize).map_err(|error|error.to_string())?;let mut operands=Vec::new();let mut external_strings=std::collections::BTreeMap::new();
+ let final_row=image.class(class as usize).map_err(|error|error.to_string())?;
+ // Closed declaration replay only owns variable declarations/footer appends.
+ // An inherited typed list must keep both its incoming slot and exact content;
+ // aliasing a mutated declaration/footer list is rejected by this same check.
+ for (site,id,identity) in &input.protected_lists {
+  if site.read(&final_row)!=*id||header_list_identity(image,*id)?!=*identity {
+   OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());
+  }
+ }
+ // An absent protected family becoming nonempty is a mutation too, including
+ // allocations that the generic class recipe might otherwise encode as Owned.
+ for site in Site::ALL {if (site.table()==Table::Procedure||(site.table()==Table::List&&site!=Site::Declarations))
+  &&site.read(&final_row)!=site.read(&input.row) {OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}}
+ let mut operands=Vec::new();let mut external_strings=std::collections::BTreeMap::new();
  let token=match image.capture_physical_range(capture.cursor){Ok(Some(token))=>token,_=>{OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}};
  // Closed variables use null, number, string or resource values only. Every
  // external string used by the typed rows is checked against current interning.

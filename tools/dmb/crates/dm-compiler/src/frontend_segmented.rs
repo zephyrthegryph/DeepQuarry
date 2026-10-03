@@ -328,43 +328,58 @@ impl ResourceLiteralQueries {
     }
     fn query_ranges(&mut self, source: &SegmentedSource, jobs: &[(usize, usize, String)]) -> Result<Vec<String>, String> {
         let missing: Vec<_> = jobs.iter().filter(|job| !self.entries.contains_key(&job.2)).map(|job| dm_store::Key::new(&self.namespace, &job.2)).collect();
-        // One read transaction restores all requested lexical nodes. The store
-        // never scans unrelated namespaces, and bodies remain shared ranges.
-        let restored = self.store.as_ref().and_then(|store| store.read_many(&missing, None).ok());
         let mut disk = BTreeMap::new();
-        if let Some(records) = restored {
-            for (key, bytes) in missing.into_iter().zip(records.values) {
-                if let Some(values) = bytes.and_then(|bytes| serde_json::from_slice::<Vec<String>>(&bytes).ok()) {
-                    disk.insert(key, Arc::<[String]>::from(values));
+        // Bound each hydration window. An optional oversized/missing cache node
+        // derives from its authoritative source chunk through the same query.
+        if let Some(store)=&self.store {
+            for keys in missing.chunks(512) {
+                if let Ok(records)=store.read_many_bounded(keys,8*1024*1024,8*1024*1024,None) {
+                    for (key,bytes) in keys.iter().zip(records.values) {
+                        if let Some(values)=bytes.and_then(|bytes|serde_json::from_slice::<Vec<String>>(&bytes).ok()) {
+                            disk.insert(key.clone(),Arc::<[String]>::from(values));
+                        }
+                    }
                 }
             }
         }
-        let candidates: Vec<_> = jobs.iter().map(|job| {
+        let mut cached: Vec<_> = jobs.iter().map(|job| {
             let cached = self.entries.get(&job.2).cloned().or_else(|| disk.get(&dm_store::Key::new(&self.namespace, &job.2)).cloned());
-            (job, cached)
+            cached
         }).collect();
+        // Cached lexical nodes are already query results. Schedule only misses;
+        // sending every unchanged node through the worker queue adds work in
+        // proportion to the whole project even for a single changed chunk.
+        let candidates:Vec<_>=jobs.iter().enumerate().filter(|(index,_)|cached[*index].is_none()).collect();
         let results = dm_work::map_ordered(&candidates, dm_work::WorkLimits::configured(),
-            |(job, cached)| if cached.is_some() { 1 } else { job.1.saturating_mul(2).saturating_add(1024) },
-            |(job, cached)| {
-                if let Some(values) = cached { return Ok((Arc::clone(values), false)); }
+            |(_, job)| job.1.saturating_mul(2).saturating_add(1024),
+            |(index, job)| {
                 let text = source.try_slice(Span::new(job.0, job.0+job.1))?;
                 let mut values = Vec::new();
                 crate::bootstrap::resource_scan::visit_resources(&text, &mut |value| values.push(value.to_owned()));
-                Ok::<_, String>((Arc::<[String]>::from(values), true))
+                Ok::<_, String>((*index, Arc::<[String]>::from(values)))
             }).map_err(|error| format!("resource query worker failure: {error:?}"))?;
-        let mut output = Vec::new();
-        for (job, result) in jobs.iter().zip(results) {
-            let (values, fresh) = result?;
-            output.extend(values.iter().cloned());
-            if fresh {
-                if let Ok(bytes) = serde_json::to_vec(&*values) {
-                    self.dirty.push(dm_store::Change::Put(dm_store::Key::new(&self.namespace, &job.2), bytes));
+        let mut dirty_bytes=self.dirty.iter().map(|row|match row{dm_store::Change::Put(_,bytes)=>bytes.len()+128,_=>128}).sum::<usize>();
+        for result in results {
+            let (index,values)=result?;
+            if let Ok(bytes)=serde_json::to_vec(&*values) {
+                let charge=bytes.len()+128;
+                if charge<=8*1024*1024 {
+                    if self.dirty.len()>=1024||dirty_bytes.saturating_add(charge)>8*1024*1024 {self.flush();dirty_bytes=0;}
+                    dirty_bytes+=charge;
+                    self.dirty.push(dm_store::Change::Put(dm_store::Key::new(&self.namespace,&jobs[index].2),bytes));
                 }
             }
+            cached[index]=Some(values);
+        }
+        let mut output = Vec::new();
+        for (job, values) in jobs.iter().zip(cached) {
+            let values=values.ok_or("resource query result missing")?;
+            output.extend(values.iter().cloned());
             if self.entries.contains_key(&job.2) { continue; }
             let charge = job.2.len()+128+values.len()*std::mem::size_of::<String>()+values.iter().map(String::capacity).sum::<usize>();
-            if self.bytes+charge > 8*1024*1024 { self.entries.clear(); self.bytes=0; }
-            if charge<=8*1024*1024 { self.entries.insert(job.2.clone(),values); self.bytes+=charge; }
+            // An overflow node remains a durable query hit on the next request.
+            // Preserve existing bounded proofs rather than clearing every node.
+            if self.bytes.saturating_add(charge)<=8*1024*1024 { self.entries.insert(job.2.clone(),values); self.bytes+=charge; }
         }
         Ok(output)
     }

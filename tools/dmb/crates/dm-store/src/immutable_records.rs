@@ -6,7 +6,7 @@ use std::sync::Arc;
 pub struct VerifiedRecord {bytes:Arc<[u8]>,identity:String}
 impl VerifiedRecord {
     pub fn bytes(&self)->&[u8] {&self.bytes}
-    pub(crate) fn shared_bytes(&self)->Arc<[u8]> {Arc::clone(&self.bytes)}
+    pub fn shared_bytes(&self)->Arc<[u8]> {Arc::clone(&self.bytes)}
     pub fn identity(&self)->&str {&self.identity}
 }
 #[derive(Clone,Debug)]
@@ -26,7 +26,7 @@ pub(super) fn decode_head(bytes:&[u8])->io::Result<(String,usize)> {
     if len>MAX_RECORD{return Err(invalid_data("immutable record head size exceeds limit"));}
     Ok((hex(&descriptor[..32]),len))
 }
-fn verify_payload(bytes:&[u8],expected:Option<(&str,usize)>)->io::Result<VerifiedRecord> {
+pub(super) fn verify_payload(bytes:&[u8],expected:Option<(&str,usize)>)->io::Result<VerifiedRecord> {
     if expected.is_some_and(|(_,len)|bytes.len()!=len.saturating_add(32)) {
         return Err(invalid_data("immutable payload wire length does not match head"));
     }
