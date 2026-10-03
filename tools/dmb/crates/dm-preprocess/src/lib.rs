@@ -308,6 +308,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })

@@ -66,6 +66,7 @@ pub(crate) fn source_chunks_from_boundaries(
 ) -> ChunkReport {
     let limit = max_declaration_bytes.max(1);
     let target = target_chunk_bytes.max(1).min(limit);
+    let minimum = (target / 4).max(1);
     let mut report = ChunkReport::default();
     let mut chunk_start = 0usize;
     let mut chunk_end = 0usize;
@@ -100,6 +101,20 @@ pub(crate) fn source_chunks_from_boundaries(
                 chunk_start = declaration_start;
             }
             chunk_end = boundary;
+            // An authored declaration is indivisible. Choose a content anchor
+            // only at its proven top-level boundary, independently of expanded
+            // offsets or preceding chunk ordinals. Insertions can therefore
+            // resynchronize at the next unchanged declaration anchor instead
+            // of shifting every later greedy byte bucket in this piece.
+            // Keep the original target/large-declaration bounds above: a long
+            // no-anchor or repeated run always has deterministic bounded cuts.
+            if boundary - chunk_start >= minimum
+                && declaration_anchor(&source[declaration_start..boundary], target)
+            {
+                parse_chunk(chunk_start, boundary, &mut report);
+                chunk_start = boundary;
+                chunk_end = boundary;
+            }
         }
         declaration_start = boundary;
     };
@@ -109,6 +124,25 @@ pub(crate) fn source_chunks_from_boundaries(
         parse_chunk(chunk_start, chunk_end, &mut report);
     }
     report
+}
+
+/// This fingerprint chooses partition boundaries only; it never authenticates
+/// source or licenses a parse result. Consumers still use exact source SHA and
+/// immutable local-coordinate ASTs. Weight the anchor probability by the
+/// declaration's byte length so short and long declarations have comparable
+/// expected byte grouping without a separate positional rolling state.
+fn declaration_anchor(declaration: &str, target: usize) -> bool {
+    let mut fingerprint = 0xcbf2_9ce4_8422_2325u64;
+    for byte in declaration.bytes() {
+        fingerprint ^= u64::from(byte);
+        fingerprint = fingerprint.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    fingerprint ^= fingerprint >> 33;
+    fingerprint = fingerprint.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    fingerprint ^= fingerprint >> 33;
+    fingerprint = fingerprint.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    fingerprint ^= fingerprint >> 33;
+    fingerprint % (target as u64) < declaration.len().min(target) as u64
 }
 
 /// Reparse exactly one procedure from the original source when lowering it.
