@@ -101,6 +101,6 @@ impl Queries {
             self.bytes+=roots.iter().map(|s|s.len()+64).sum::<usize>();
             input.set_roots(&mut self.db).to(roots.to_vec());
         }
-        identity(&self.db,input).map(crate::content_hash::text)
+        identity(&self.db,input).clone().map(crate::content_hash::text)
     }
 }

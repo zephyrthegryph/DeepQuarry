@@ -77,7 +77,7 @@ struct Fragment {root:[u8;32],types:CompactMap<String,String>}
 pub(crate) struct Builder {previous:OwnerFieldTypes,store:Option<Store>,fragments:BTreeMap<String,Vec<Fragment>>,bytes:usize}
 impl Builder {
  pub fn new(previous:OwnerFieldTypes,store:Option<Store>)->Self{Self{previous,store,fragments:BTreeMap::new(),bytes:0}}
- pub fn append(&mut self,owner:&str,plan:&crate::default_plans::OwnerDeclarationPlan)->Result<(),String>{
+ pub fn append(&mut self,owner:&str,plan:&crate::bootstrap::default_plans::OwnerDeclarationPlan)->Result<(),String>{
   // Empty fragments are true no-ops for the original last-declaration-wins map.
   if plan.field_types.is_empty(){return Ok(());}
   let root=if plan.field_types_root==[0;32]{type_root(&plan.field_types)?}else{plan.field_types_root};
