@@ -12,7 +12,7 @@ use dm_output::object_directory::{AllocationCounts,AllocationMask,ObjectWitness,
 const NAMESPACE:&str="typed-declaration-operations-v6";
 const LIMIT:usize=4*1024*1024;
 #[derive(Serialize,Deserialize)]
-struct Witness {allocation:bool,defining_list:u32,variables:usize,lists:usize,footer:u32,list_lengths:Vec<(u32,usize)>,resource:Option<(String,u32)>}
+struct Witness {allocation:bool,defining_list:u32,variables:usize,lists:usize,footer:u32,list_lengths:Vec<(u32,usize)>,resource:Option<(String,u32)>,#[serde(default)] initial_values:Option<(u32,usize)>}
 pub(super) struct Snapshot {witness:Witness,start:AllocationCounts}
 #[derive(Clone,Serialize,Deserialize)]
 enum ClassProperty {Initial(u8),Text,Maptext,Suffix,Direction,Layer,Geometry(u8),Flags(u64),DefiningList}
@@ -22,7 +22,7 @@ impl ClassProperty {
 #[derive(Serialize,Deserialize)]
 enum Operation {Intern {bytes:Vec<u8>,id:u32},WriteProperty {property:ClassProperty,value:u64},AppendVariable(byond_dmb::dmb::Variable),AppendList(Vec<u32>),ExtendList {id:u32,words:Vec<u32>},SetFooter(u32),StaticId {name:String,id:u32}}
 #[derive(Serialize,Deserialize)]
-pub(super) struct Plan {witness:Witness,object:ObjectWitness,operations:Vec<Operation>,variable:Option<VariableRecipe>,property:Option<PropertyRecipe>}
+pub(super) struct Plan {witness:Witness,object:ObjectWitness,operations:Vec<Operation>,variable:Option<VariableRecipe>,property:Option<PropertyRecipe>,#[serde(default)] override_value:Option<OverrideRecipe>}
 /// Closed property writes preserve interning order but bind string/resource IDs
 /// in the current image. They never inherit historical allocation prefixes.
 #[derive(Serialize,Deserialize)]
@@ -39,6 +39,41 @@ fn property_recipe(property:&ClassProperty,value:u64,operations:&[Operation],sna
   _=>return None,
  };
  Some(PropertyRecipe {property:property.clone(),value,intern})
+}
+/// A closed assignment may target a user declaration shadowing a builtin.
+/// Its variable slot is resolved by the existing declaration index each build.
+#[derive(Serialize,Deserialize)]
+struct OverrideRecipe {owner:Vec<u8>,name:String,flags:u32,declared_kind:u8,kind:u8,value:PropertyValue,intern:Vec<Vec<u8>>}
+fn override_binding(image:&impl AssemblyImage,mut class:u32,name:&str)->Option<(u32,u32,Vec<u8>)>{
+ let mut seen=HashSet::new();while class!=0xffff&&seen.len()<256&&seen.insert(class){
+  if let Some((variable,flags))=wire_declarations::local(image,class,name){return Some((variable,flags,image.string(image.class(class as usize).ok()?.path_string_id())?.to_vec()));}
+  class=image.class(class as usize).ok()?.parent_class_id();
+ }None
+}
+fn override_recipe(source:&str,class:u32,snapshot:&Snapshot,image:&impl AssemblyImage,operations:&[Operation])->Option<OverrideRecipe>{
+ if snapshot.witness.allocation||image.variable_count()!=snapshot.witness.variables{return None;}
+ let name=source.split_once('=')?.0.trim();let (variable,flags,owner)=override_binding(image,class,name)?;if flags&3==1{return None;}
+ let list=image.class(class as usize).ok()?.lists_and_procs[3];if list==0xffff{return None;}
+ let (old,start)=snapshot.witness.initial_values?;if old!=0xffff&&old!=list{return None;}
+ let words=image.list_range(list,start,image.list_len(list).ok()?).ok()?;
+ if words.first().copied()!=Some(variable){return None;}
+ let (value,len)=byond_dmb::operands::Value::decode(&words[1..]).ok()?;if words.len()!=len+1{return None;}
+ let payload=if value.tag()==42{value.number_bits()?}else{value.id()};if encode_tagged_constant(value.tag(),payload)!=words[1..]{return None;}
+ if operations.iter().any(|operation|!matches!(operation,Operation::Intern{..}|Operation::AppendList(_)|Operation::ExtendList{..})){return None;}
+ // Only the observed destination list may change; unknown families stay exact.
+ if operations.iter().any(|operation|match operation{Operation::ExtendList{id,..}=>*id!=list,Operation::AppendList(_)=>old!=0xffff||image.list_count()!=snapshot.witness.lists+1,_=>false}){return None;}
+ let symbolic=match value.tag(){0=>PropertyValue::Scalar(value.id() as u64),42=>PropertyValue::Scalar(value.number_bits()? as u64),6=>PropertyValue::Text(image.string(value.id())?.to_vec()),12=>PropertyValue::Resource(snapshot.witness.resource.as_ref()?.0.clone()),_=>return None};
+ let intern=operations.iter().filter_map(|operation|match operation{Operation::Intern{bytes,..}=>Some(bytes.clone()),_=>None}).collect();
+ Some(OverrideRecipe{owner,name:name.to_owned(),flags,declared_kind:image.variable(variable as usize).ok()?.kind,kind:value.tag(),value:symbolic,intern})
+}
+fn replay_override(recipe:&OverrideRecipe,class:u32,image:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>)->Result<bool,String>{
+ let Some((variable,flags,owner))=override_binding(image,class,&recipe.name)else{return Ok(false);};if owner!=recipe.owner||flags!=recipe.flags||flags&3==1||image.variable(variable as usize).map_err(|error|error.to_string())?.kind!=recipe.declared_kind{return Ok(false);}
+ let resource=match &recipe.value{PropertyValue::Resource(path)=>match resources.get(path){Some(id)=>Some(*id),None=>return Ok(false)},_=>None};
+ let list=image.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];
+ if list!=0xffff&&image.list_mut(list).is_err(){return Ok(false);}image.class_mut(class as usize).map_err(|error|error.to_string())?;
+ for bytes in &recipe.intern{strings.intern_bytes(image,bytes);}
+ let data=match &recipe.value{PropertyValue::Scalar(value)=>*value as u32,PropertyValue::Text(bytes)=>strings.intern_bytes(image,bytes),PropertyValue::Resource(_)=>resource.unwrap()};
+ image.append_initial_value(class,variable,encode_tagged_constant(recipe.kind,data)).map_err(|error|error.to_string())?;Ok(true)
 }
 fn replay_property(recipe:&PropertyRecipe,class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>)->bool {
  // Resolve fallible resource reads before applying any interning writes.
@@ -224,18 +259,54 @@ pub(super) fn closed_prefetch_candidates(items:&[&Item],resources:&HashMap<Strin
 }
 pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool {
  if let Some(variable)=&plan.variable {return variable.resource.as_ref().is_none_or(|name|resources.contains_key(name));}
+ if let Some(recipe)=&plan.override_value {return match &recipe.value{PropertyValue::Resource(name)=>resources.contains_key(name),_=>true};}
  if let Some(property)=&plan.property {return match &property.value {PropertyValue::Resource(name)=>resources.contains_key(name),_=>true};}
  false
 }
-pub(super) fn fragment_safe(plan:&Plan)->bool{plan.variable.is_some()||plan.property.is_some()}
+pub(super) fn closed_owner_plan_at(plan:&Plan,image:&impl AssemblyImage,class:u32,resources:&HashMap<String,u32>)->bool{
+ if !closed_owner_plan(plan,resources){return false;}
+ let Some(recipe)=&plan.override_value else{return true;};
+ let Some((variable,flags,owner))=override_binding(image,class,&recipe.name)else{return false;};
+ flags==recipe.flags&&owner==recipe.owner&&flags&3!=1&&image.variable(variable as usize).is_ok_and(|row|row.kind==recipe.declared_kind)
+}
+#[derive(Clone,Serialize,Deserialize)]
+pub(super) struct OwnerVariableBinding {pub key:String,pub old:u32,owner:Vec<u8>,name:String,flags:u32,kind:u8}
+pub(super) fn resolve_owner_variable(binding:&OwnerVariableBinding,image:&impl AssemblyImage,class:u32)->Option<u32>{
+ let (variable,flags,owner)=override_binding(image,class,&binding.name)?;
+ (flags==binding.flags&&owner==binding.owner&&image.variable(variable as usize).ok()?.kind==binding.kind).then_some(variable)
+}
+pub(super) fn fragment_variable_bindings(plans:&HashMap<String,Arc<Plan>>,image:&impl AssemblyImage,class:u32)->Option<Vec<OwnerVariableBinding>>{
+ let mut bindings=BTreeMap::new();for plan in plans.values(){let Some(recipe)=&plan.override_value else{continue;};
+  let (old,flags,owner)=override_binding(image,class,&recipe.name)?;let kind=image.variable(old as usize).ok()?.kind;
+  if flags!=recipe.flags||owner!=recipe.owner||kind!=recipe.declared_kind{return None;}
+  let key=format!("owner-variable:{}",crate::content_hash::text(crate::content_hash::named(b"owner-variable-binding-v1",&(&owner,&recipe.name,flags,kind))?));
+  bindings.insert(key.clone(),OwnerVariableBinding{key,old,owner,name:recipe.name.clone(),flags,kind});
+ }Some(bindings.into_values().collect())
+}
+/// Certify the authored append program against the exact observed typed suffix.
+/// The incoming prefix is checked independently by the physical range witness.
+pub(super) fn initial_values_delta(expected:&[String],plans:&HashMap<String,Arc<Plan>>,image:&impl AssemblyImage,class:u32,start:usize,resources:&HashMap<String,u32>)->bool{
+ let Ok(row)=image.class(class as usize)else{return false;};let list=row.lists_and_procs[3];
+ let count=expected.iter().filter(|key|plans.get(*key).is_some_and(|plan|plan.override_value.is_some())).count();
+ if count==0{return false;}if list==0xffff{return false;}let Ok(end)=image.list_len(list)else{return false;};if end<start||end-start>65536{return false;}
+ let Ok(words)=image.list_range(list,start,end)else{return false;};let mut at=0;
+ for key in expected {let Some(plan)=plans.get(key)else{return false;};let Some(recipe)=&plan.override_value else{continue;};
+  let Some((variable,flags,owner))=override_binding(image,class,&recipe.name)else{return false;};
+  if flags!=recipe.flags||owner!=recipe.owner||!image.variable(variable as usize).is_ok_and(|row|row.kind==recipe.declared_kind)||words.get(at).copied()!=Some(variable){return false;}
+  let Some(value_words)=words.get(at+1..)else{return false;};let Ok((value,len))=byond_dmb::operands::Value::decode(value_words)else{return false;};if value.tag()!=recipe.kind{return false;}
+  let matches=match &recipe.value{PropertyValue::Scalar(payload)=>if recipe.kind==42{value.number_bits()==Some(*payload as u32)}else{value.id()==*payload as u32},PropertyValue::Text(bytes)=>image.string(value.id())==Some(bytes.as_slice()),PropertyValue::Resource(name)=>resources.get(name).copied()==Some(value.id())};if !matches{return false;}at+=1+len;
+ }at==words.len()
+}
+pub(super) fn fragment_safe(plan:&Plan)->bool{plan.variable.is_some()||plan.property.is_some()||plan.override_value.is_some()}
 /// Select metadata outputs from this authored member program, without walking
 /// unrelated project statics. Physical slots are retained as owned offsets.
 pub(super) fn fragment_statics(plans:&HashMap<String,Arc<Plan>>,metadata:&TypeMetadataState,class:u32,start:usize,end:usize)->Option<Vec<(String,u32,bool)>>{
  let mut outputs=BTreeMap::new();for plan in plans.values(){let Some(variable)=&plan.variable else{continue;};let Some(name)=&variable.static_name else{continue;};let id=*metadata.static_ids.get(name)?;if (id as usize)<start||(id as usize)>=end{return None;}let dynamic=match metadata.dynamic_static_scopes.get(name){Some(owner) if *owner==class=>true,Some(_)=>return None,None=>false};outputs.insert(name.clone(),(id-start as u32,dynamic));}
  Some(outputs.into_iter().map(|(name,(ordinal,dynamic))|(name,ordinal,dynamic)).collect())
 }
-pub(super) fn fragment_resources(plans:&HashMap<String,Arc<Plan>>,resources:&HashMap<String,u32>)->Option<Vec<(String,u32)>>{
- let mut reads=BTreeMap::new();for plan in plans.values(){if !fragment_safe(plan){return None;}let name=plan.variable.as_ref().and_then(|value|value.resource.as_ref()).or_else(||plan.property.as_ref().and_then(|value|match &value.value{PropertyValue::Resource(name)=>Some(name),_=>None}));if let Some(name)=name{reads.insert(name.clone(),*resources.get(name)?);}}Some(reads.into_iter().collect())
+pub(super) enum FragmentResourceFailure {UnsupportedPlan,MissingBinding}
+pub(super) fn fragment_resources(plans:&HashMap<String,Arc<Plan>>,resources:&HashMap<String,u32>)->Result<Vec<(String,u32)>,FragmentResourceFailure>{
+ let mut reads=BTreeMap::new();for plan in plans.values(){if !fragment_safe(plan){return Err(FragmentResourceFailure::UnsupportedPlan);}let name=plan.variable.as_ref().and_then(|value|value.resource.as_ref()).or_else(||plan.property.as_ref().and_then(|value|match &value.value{PropertyValue::Resource(name)=>Some(name),_=>None})).or_else(||plan.override_value.as_ref().and_then(|value|match &value.value{PropertyValue::Resource(name)=>Some(name),_=>None}));if let Some(name)=name{reads.insert(name.clone(),*resources.get(name).ok_or(FragmentResourceFailure::MissingBinding)?);}}Ok(reads.into_iter().collect())
 }
 pub(super) fn owner_key(keys:&[String])->String {let mut hash=Sha256::new();hash.update(b"closed-owner-operations-v1");hash.update(env!("DM_EMISSION_FINGERPRINT"));for key in keys {hash.update((key.len() as u64).to_le_bytes());hash.update(key);}format!("{:x}",hash.finalize())}
 fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,charge:usize) {
@@ -285,13 +356,15 @@ fn scalars(witness:&Witness,dmb:Option<&dyn AssemblyImage>,class:u32,resource:Op
  }
  reads.push(resource.map_or(u64::MAX,|(_,id)|*id as u64));Ok(reads)
 }
-fn recipe_identity(operations:&[Operation],variable:Option<&VariableRecipe>,property:Option<&PropertyRecipe>)->Option<String>{Some(crate::content_hash::text(crate::content_hash::named(b"",&(operations,variable,property))?))}
+fn recipe_identity(operations:&[Operation],variable:Option<&VariableRecipe>,property:Option<&PropertyRecipe>,override_value:Option<&OverrideRecipe>)->Option<String>{Some(crate::content_hash::text(crate::content_hash::named(b"",&(operations,variable,property,override_value))?))}
 pub(super) fn decode_member(key:&str,bytes:&[u8])->Option<Arc<Plan>>{let plan=decode_plan(bytes)?;(plan.object.semantic_identity==key).then(||Arc::new(plan))}
-fn decode_plan(bytes:&[u8])->Option<Plan>{let plan:Plan=rmp_serde::from_slice(bytes).ok()?;if !plan.object.valid()||(plan.variable.is_some()&&plan.property.is_some())||recipe_identity(&plan.operations,plan.variable.as_ref(),plan.property.as_ref())?!=plan.object.recipe_identity {return None;}Some(plan)}
+fn decode_plan(bytes:&[u8])->Option<Plan>{let plan:Plan=rmp_serde::from_slice(bytes).ok()?;if !plan.object.valid()||([plan.variable.is_some(),plan.property.is_some(),plan.override_value.is_some()].into_iter().filter(|present|*present).count()>1)||recipe_identity(&plan.operations,plan.variable.as_ref(),plan.property.as_ref(),plan.override_value.as_ref())?!=plan.object.recipe_identity {return None;}Some(plan)}
 pub(super) fn replay_closed_program(program:&[(String,Arc<Plan>)],class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,metadata:&mut TypeMetadataState,pending:&mut Vec<PendingDynamic>)->Result<(),String> {
  if class as usize>=dmb.class_count()||program.iter().any(|(key,plan)|plan.object.semantic_identity!=*key||!closed_owner_plan(plan,resources)) {return Err("closed owner program witness mismatch".into());}
+ // Resolve every typed declaration witness before the first logical write.
+ for (_,plan) in program {if let Some(recipe)=&plan.override_value {let Some((variable,flags,owner))=override_binding(dmb,class,&recipe.name)else{return Err("closed override declaration missing".into());};if flags!=recipe.flags||owner!=recipe.owner||flags&3==1||dmb.variable(variable as usize).map_err(|error|error.to_string())?.kind!=recipe.declared_kind{return Err("closed override declaration witness mismatch".into());}}}
  for (_,plan) in program {
-  let accepted=if let Some(recipe)=&plan.variable {replay_variable(recipe,class,dmb,strings,resources,Some(&mut *metadata),pending)?}else if let Some(recipe)=&plan.property {replay_property(recipe,class,dmb,strings,resources)}else {false};
+  let accepted=if let Some(recipe)=&plan.variable {replay_variable(recipe,class,dmb,strings,resources,Some(&mut *metadata),pending)?}else if let Some(recipe)=&plan.property {replay_property(recipe,class,dmb,strings,resources)}else if let Some(recipe)=&plan.override_value{replay_override(recipe,class,dmb,strings,resources)?}else {false};
   if !accepted {return Err("closed owner program unexpectedly rejected".into());}
  }
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.hits=cache.hits.saturating_add(program.len());Ok(())
@@ -308,6 +381,7 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
   if !replay_property(recipe,class,dmb,strings,resources){return Ok(false);}
   let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;return Ok(true);
  }
+ if let Some(recipe)=&plan.override_value {if !replay_override(recipe,class,dmb,strings,resources)?{return Ok(false);}let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;return Ok(true);}
  if resource(source,resources)!=plan.witness.resource||plan.witness.list_lengths.iter().any(|(id,_)|dmb.list_len(*id).is_err()){return Ok(false);}
  let scalar_reads=scalars(&plan.witness,Some(dmb),class,resource(source,resources).as_ref())?;
  let observation=WitnessObservation {semantic_identity:&key,recipe_identity:&plan.object.recipe_identity,start:counts(dmb),read_identities:&plan.object.read_identities,scalar_reads:&scalar_reads,unresolved_debug:&[]};
@@ -325,7 +399,7 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
 pub(super) fn begin(source:&str,class:u32,dmb:&impl AssemblyImage,resources:&HashMap<String,u32>)->Result<Snapshot,String> {
  let defining_list=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[4];let mut list_lengths=Vec::new();
  for id in [defining_list,*dmb.variable_footer()] {if id!=0xffff&&!list_lengths.iter().any(|(other,_)|*other==id) {if let Ok(length)=dmb.list_len(id){list_lengths.push((id,length));}}}
- Ok(Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources)}})
+ Ok(Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources),initial_values:Some({let id=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];(id,if id==0xffff{0}else{dmb.list_len(id).map_err(|error|error.to_string())?})})}})
 }
 pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyImage,strings:Vec<procedure_fragments::StringRecipe>,metadata:Option<&TypeMetadataState>){
  let Some(owner)=owner(dmb,class)else{return;};let key=key(owner,source);
@@ -340,6 +414,8 @@ pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyI
    operations.push(Operation::StaticId {name,id:*id});
   }}
  }
+ if let Some((id,length))=snapshot.witness.initial_values {if id!=0xffff&&!snapshot.witness.list_lengths.iter().any(|(other,_)|*other==id){let Ok(end)=dmb.list_len(id)else{return;};if end<length{return;}if end>length{let Ok(words)=dmb.list_range(id,length,end)else{return;};operations.push(Operation::ExtendList{id,words});}}}
+ let override_value=override_recipe(source,class,&snapshot,dmb,&operations);
  let Ok(row)=dmb.class(class as usize)else{return;};
  let name=source.split('=').next().unwrap_or(source).trim();
  let (property,value)=match name {
@@ -356,12 +432,12 @@ pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyI
  if let Some(recipe)=&mut variable {recipe.intern=operations.iter().filter_map(|operation|match operation {Operation::Intern {bytes,..}=>Some(bytes.clone()),_=>None}).collect();}
  if snapshot.witness.allocation&&variable.is_none(){return;}
  // Symbolic plans do not need duplicate physical writes and old string IDs.
- if variable.is_some()||property.is_some(){operations.clear();}
- let Some(recipe)=recipe_identity(&operations,variable.as_ref(),property.as_ref())else{return;};
+ if variable.is_some()||property.is_some()||override_value.is_some(){operations.clear();}
+ let Some(recipe)=recipe_identity(&operations,variable.as_ref(),property.as_ref(),override_value.as_ref())else{return;};
  let Ok(scalar_reads)=scalars(&snapshot.witness,None,class,snapshot.witness.resource.as_ref())else{return;};
  let string_ids=operations.iter().filter_map(|operation|if let Operation::Intern {id,..}=operation{Some(*id)}else{None}).collect();
  let object=ObjectWitness {semantic_identity:key.clone(),recipe_identity:recipe,start:snapshot.start,allocation_mask:if snapshot.witness.allocation {AllocationMask::VARIABLES.union(AllocationMask::LISTS)}else{AllocationMask::NONE},symbol_ids:vec![class],string_ids,debug_ids:Vec::new(),read_identities:Vec::new(),scalar_reads,unresolved_debug:Vec::new()};
- let plan=Arc::new(Plan {witness:snapshot.witness,object,operations,variable,property});let Ok(bytes)=rmp_serde::to_vec_named(plan.as_ref())else{return;};if bytes.len()>64*1024{return;}
+ let plan=Arc::new(Plan {witness:snapshot.witness,object,operations,variable,property,override_value});let Ok(bytes)=rmp_serde::to_vec_named(plan.as_ref())else{return;};if bytes.len()>64*1024{return;}
  super::declaration_objects::recorded(&key,plan.clone(),&bytes);
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());retain(&mut cache,key.clone(),plan,bytes.len()*2+key.len()+128);
  if cache.store.is_some(){let charge=bytes.len()+key.len()+64;if cache.pending_bytes.saturating_add(charge)>4*1024*1024{flush_locked(&mut cache);}if cache.pending_bytes.saturating_add(charge)>4*1024*1024 {cache.pending.clear();cache.pending_bytes=0;}cache.pending_bytes+=charge;cache.pending.push((key,bytes));}

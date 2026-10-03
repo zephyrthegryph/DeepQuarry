@@ -6925,16 +6925,7 @@ fn emit_class_default_uncached(
             } else {
                 encode_tagged_constant(kind, data)
             };
-            let list_id = dmb.class(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[3];
-            let list_id = if list_id == 0xffff {
-                let id = dmb.append_list((Vec::new()).into()).map_err(|error|error.to_string())?;
-                dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[3] = id;
-                id
-            } else {
-                list_id
-            };
-            dmb.list_mut(list_id).map_err(|error|error.to_string())?.push(variable);
-            dmb.list_mut(list_id).map_err(|error|error.to_string())?.extend(encoded);
+            dmb.append_initial_value(class_id,variable,encoded).map_err(|error|error.to_string())?;
             return Ok(());
         }
         let parent = dmb.class(id as usize).map_err(|error|error.to_string())?.parent_class_id();
@@ -7225,16 +7216,7 @@ fn emit_class_default_uncached(
             } else {
                 encode_tagged_constant(kind, data)
             };
-            let list_id = dmb.class(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[3];
-            let list_id = if list_id == 0xffff {
-                let id = dmb.append_list((Vec::new()).into()).map_err(|error|error.to_string())?;
-                dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.lists_and_procs[3] = id;
-                id
-            } else {
-                list_id
-            };
-            dmb.list_mut(list_id).map_err(|error|error.to_string())?.push(variable);
-            dmb.list_mut(list_id).map_err(|error|error.to_string())?.extend(encoded);
+            dmb.append_initial_value(class_id,variable,encoded).map_err(|error|error.to_string())?;
         }
     }
     Ok(())
