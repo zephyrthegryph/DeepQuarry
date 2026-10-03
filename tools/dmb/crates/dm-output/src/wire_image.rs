@@ -705,6 +705,9 @@ pub struct PreparedPhysicalRange {
 pub struct PreparedPhysicalSubtree {children:Vec<Arc<PreparedPhysicalRange>>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,pointers:Vec<(OwnerTarget,u32,u32)>,owners:Vec<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>,entry_identities:HashMap<u32,ListReferenceIdentity>,store:Arc<CodeObjectStore>}
 fn same_raw_handle(a:&VerifiedCodeHandle,b:&VerifiedCodeHandle)->bool{a.byte_digest().is_some()&&a.byte_digest()==b.byte_digest()&&a.words==b.words&&a.width==b.width}
 impl PreparedPhysicalSubtree {
+ pub fn composition_metadata_bytes(&self)->usize{
+  std::mem::size_of::<Self>()+self.children.capacity()*std::mem::size_of::<Arc<PreparedPhysicalRange>>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.owners.capacity()*std::mem::size_of::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)+after.resident_bytes()).sum::<usize>()+self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>()
+ }
  pub fn start(&self)->PhysicalRangeCursor{self.start}
  pub fn end(&self)->PhysicalRangeCursor{self.end}
  pub fn compose(children:&[Arc<PreparedPhysicalRange>])->io::Result<Self>{
@@ -759,9 +762,7 @@ impl PreparedPhysicalRange {
  }
 
 }
-impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn composition_metadata_bytes(&self)->usize{
-  std::mem::size_of::<Self>()+self.children.capacity()*std::mem::size_of::<Arc<PreparedPhysicalRange>>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.owners.capacity()*std::mem::size_of::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)+after.resident_bytes()).sum::<usize>()+self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>()
- }
+impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} 
  pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}pub fn release_publication(&mut self) {self.publication=None;}}
 /// Immediate immutable effect/list snapshot with typed rows still staged.
 /// Finalize one bounded source-order owner window before publishing locators.
