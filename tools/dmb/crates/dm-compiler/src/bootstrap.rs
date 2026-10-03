@@ -5827,16 +5827,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 session.procedure_fragments.stats.encode_seconds, session.procedure_fragments.stats.flush_seconds,
                 session.procedure_fragments.stats.write_batches));
             trace("procedure lowering complete; dynamic initializers start");
-            if reusable {
-                let mut keys=Vec::with_capacity(1024);
-                for recipe in state.initializers.iter().chain(&state.modified_initializers) {
-                    keys.push(recipe.key.clone());
-                    if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
-                        .map_err(|error|format!("current initializer window admission failed: {error}"))?;keys.clear();}
-                }
-                if !keys.is_empty(){session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
-                    .map_err(|error|format!("current initializer window admission failed: {error}"))?;}
-            }
+            let mut admit_initializers=|graph:&mut crate::project_graph::ProjectProcedureGraph,keys:&[crate::ProcKey]| {
+                graph.prepare_current_keys(keys,&skeleton_key,&mut resolve_fact).map(|_|())
+                    .map_err(|error|format!("current initializer window admission failed: {error}"))
+            };
             initializer_pipeline::emit_initializer_composition(
                 &mut dmb,
                 initializer_pipeline::group_assignments(pending_dynamic),
@@ -5853,6 +5847,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 reusable.then_some(&mut *session),
                 &state.initializers,
                 range_link_context.as_deref(),
+                if reusable {Some(&mut admit_initializers)}else{None},
             )?;
             trace("primary dynamic initializers complete; modified initializers start");
             // Keep modified-instance groups distinct even when their base owner
@@ -5869,7 +5864,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let ids=initializer_pipeline::emit_initializer_composition(
                 &mut dmb,groups,&mut strings,&class_paths,&resource_ids,&initializer_globals,
                 &global_proc_ids,&shared_bindings,&prepared_member_globals,lowering_cache,false,
-                Some(pool),reusable.then_some(&mut *session),&state.modified_initializers,range_link_context.as_deref())?;
+                Some(pool),reusable.then_some(&mut *session),&state.modified_initializers,range_link_context.as_deref(),
+                if reusable {Some(&mut admit_initializers)}else{None})?;
             for (declaration,id) in modified.declarations.iter().filter(|declaration|!declaration.children.is_empty()).zip(ids) {
                 let instance=strings.4[declaration.header.trim()] as usize;
                 dmb.instances_mut()[instance].initializer=id;

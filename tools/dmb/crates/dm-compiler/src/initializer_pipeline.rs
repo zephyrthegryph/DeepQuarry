@@ -553,6 +553,7 @@ pub(super) fn emit_initializer_composition(
     prepared_member_globals:&PreparedMemberGlobals,lowering_cache:&mut crate::lower_cache::ProcLoweringCache,
     attach:bool,mut pool:Option<&mut procedure_pipeline::LoweringPool>,
     mut session:Option<&mut canonical::CanonicalSession>,recipes:&[InitializerRecipe],context:Option<&str>,
+    mut admit:Option<&mut dyn FnMut(&mut crate::project_graph::ProjectProcedureGraph,&[crate::ProcKey])->Result<(),String>>,
 )->Result<Vec<u32>,String> {
     use dm_output::assembly::AssemblyImage;
     if groups.len()!=recipes.len(){return Err("initializer recipe inventory mismatch".into());}
@@ -590,6 +591,14 @@ pub(super) fn emit_initializer_composition(
             if anchor&7==0 {break;}
         }
         let end=start+window.len();
+        // Admit the exact consumed source-order chunk before either its
+        // aggregate candidate or any leaf query can observe restored facts.
+        // The resolver is a borrowed current producer lease owned by the caller;
+        // no initializer stage copies a second semantic namespace.
+        if let (Some(session),Some(admit))=(session.as_deref_mut(),admit.as_deref_mut()) {
+            let keys:Vec<_>=recipes[start..end].iter().map(|recipe|recipe.key.clone()).collect();
+            admit(&mut session.graph,&keys)?;
+        }
         generated.extend(emit_initializer_chunk(dmb,window,strings,classes,resources,globals,global_procs,
             project_bindings,prepared_member_globals,lowering_cache,attach,pool.as_deref_mut(),session.as_deref_mut(),
             &recipes[start..end],context,assignments.as_ref())?);

@@ -438,7 +438,7 @@ pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyI
  let Some(recipe)=recipe_identity(&operations,variable.as_ref(),property.as_ref(),override_value.as_ref())else{return;};
  let Ok(scalar_reads)=scalars(&snapshot.witness,None,class,snapshot.witness.resource.as_ref())else{return;};
  let string_ids=operations.iter().filter_map(|operation|if let Operation::Intern {id,..}=operation{Some(*id)}else{None}).collect();
- let object=ObjectWitness {semantic_identity:key.clone(),recipe_identity:recipe,start:snapshot.start,allocation_mask:if snapshot.witness.allocation {AllocationMask::VARIABLES.union(AllocationMask::LISTS)}else{AllocationMask::NONE},symbol_ids:vec![class],string_ids,debug_ids:Vec::new(),read_identities:Vec::new(),scalar_reads,unresolved_debug:Vec::new()};
+ let object=ObjectWitness {semantic_identity:key.clone(),recipe_identity:recipe,start:snapshot.start,allocation_mask:if snapshot.witness.allocation {AllocationMask::VARIABLES.union(AllocationMask::LISTS)}else{AllocationMask::NONE},symbol_ids:vec![class].into(),string_ids,debug_ids:Vec::new().into(),read_identities:Vec::new().into(),scalar_reads:scalar_reads.into(),unresolved_debug:Vec::new().into()};
  let plan=Arc::new(Plan {witness:snapshot.witness,object,operations,variable,property,override_value});let Ok(bytes)=rmp_serde::to_vec_named(plan.as_ref())else{return;};if bytes.len()>64*1024{return;}
  super::declaration_objects::recorded(&key,plan.clone(),&bytes);
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());retain(&mut cache,key.clone(),plan,bytes.len()*2+key.len()+128);

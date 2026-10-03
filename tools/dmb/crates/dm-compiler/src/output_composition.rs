@@ -159,7 +159,7 @@ impl OutputComposition {
 
   ledger.add_owned(self.aggregate_children.capacity()*std::mem::size_of::<([u8;32],String)>()+self.aggregate_children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+self.aggregate_provenance.capacity()*std::mem::size_of::<(usize,String)>()+self.aggregate_provenance.iter().map(|(_,debug)|debug.capacity()).sum::<usize>()+self.aggregate_context.as_ref().map_or(0,|context|context.retained_bytes()));
   ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
-  ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+(self.previous.capacity()+self.current.capacity())*std::mem::size_of::<LinkedObject>()+self.previous.iter().chain(&self.current).map(LinkedObject::heap_bytes).sum::<usize>());
+  for object in self.previous.iter().chain(&self.current){object.charge_retained(ledger);}ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+(self.previous.capacity()+self.current.capacity())*std::mem::size_of::<LinkedObject>());
  }
  pub fn resident_bytes(&self)->usize {let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
  pub fn prepared(&self,proof:&str)->Option<Arc<PreparedPhysicalRange>>{
@@ -190,8 +190,8 @@ impl OutputComposition {
   let Some(object)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied().and_then(|index|self.current.get_mut(index))else{return false;};
   let mut witness=object.witness.clone();
   witness.allocation_mask=AllocationMask::NONE;
-  witness.symbol_ids=observed.symbols.clone();witness.string_ids=observed.strings.clone();witness.debug_ids=observed.debug.clone();
-  witness.read_identities=observed.reads.clone();witness.scalar_reads=observed.scalars.clone();
+  witness.symbol_ids=observed.symbols.clone().into();witness.string_ids=observed.strings.clone().into();witness.debug_ids=observed.debug.clone().into();
+  witness.read_identities=observed.reads.clone().into();witness.scalar_reads=observed.scalars.clone().into();
   if !witness.valid(){return false;}object.witness=witness;true
  }
  pub fn carry_observed_links(&mut self,proof:&str)->bool{
@@ -214,7 +214,7 @@ impl OutputComposition {
   // Only the exact same immutable row can reuse a recipe byte identity. Equal
   // semantic/layout keys alone do not prove equal owner-prefix recipe bytes.
   let recipe=if retained_row{self.previous_proof(&proof).find(|object|object.key==key).map(|object|object.witness.recipe_identity.clone())}else{None}.or_else(||range.relocation_identity().ok())?;
-  let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new(),string_ids:Vec::new(),debug_ids:Vec::new(),read_identities:vec![crate::incremental::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::incremental::digest(context.as_bytes())],scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64],unresolved_debug:Vec::new()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
+  let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new().into(),string_ids:Vec::new().into(),debug_ids:Vec::new().into(),read_identities:vec![crate::incremental::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::incremental::digest(context.as_bytes())].into(),scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64].into(),unresolved_debug:Vec::new().into()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
   if !object.valid_ranges()||self.current.len()==BLOCK_LIMIT{self.rejected+=1;return None;}
   self.current_by_proof.entry(proof.clone()).or_default().push(self.current.len());self.current.push(object);
   // Exact ordinary hits, including coarse replay, retain the same producer

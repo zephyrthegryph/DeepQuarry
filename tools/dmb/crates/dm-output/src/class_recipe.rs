@@ -16,7 +16,7 @@ impl SymbolicClassRecipe {
         for site in ClassReferenceSite::ALL {site.write(&mut row,0);}
         let recipe_identity=identity(&row,&sites)?;
         let witness=ObjectWitness {semantic_identity:semantic_identity.to_owned(),recipe_identity,start:AllocationCounts::default(),allocation_mask:AllocationMask::NONE,
-            symbol_ids:Vec::new(),string_ids:Vec::new(),debug_ids:Vec::new(),read_identities:vec![incoming_identity.to_owned()],scalar_reads:Vec::new(),unresolved_debug:Vec::new()};
+            symbol_ids:Vec::new().into(),string_ids:Vec::new().into(),debug_ids:Vec::new().into(),read_identities:vec![incoming_identity.to_owned()].into(),scalar_reads:Vec::new().into(),unresolved_debug:Vec::new().into()};
         if !witness.valid(){return Err(io::Error::new(io::ErrorKind::InvalidData,"class recipe identity invalid"));}
         Ok(Self {row,sites,witness})
     }

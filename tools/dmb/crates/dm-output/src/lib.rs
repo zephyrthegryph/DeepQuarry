@@ -14,6 +14,7 @@ pub mod composition_directory;
 pub mod typed_pages;
 pub mod wire_image;
 pub mod retained_memory;
+pub mod shared_values;
 pub mod assembly;
 pub mod wire_relocation;
 pub mod range_relocation;

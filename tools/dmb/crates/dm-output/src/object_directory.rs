@@ -2,6 +2,7 @@
 //! reuse: allocation, lookup membership, relocation and debug witnesses must
 //! also match. Records point to immutable typed/physical object pages.
 use serde::{Deserialize, Serialize};
+use crate::shared_values::SharedValues;
 #[derive(Clone, Default, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct AllocationCounts {
     pub strings: u32, pub variables: u32, pub lists: u32, pub procedures: u32,
@@ -62,12 +63,12 @@ pub struct ObjectWitness {
     pub allocation_mask: AllocationMask,
     /// IDs are ordered by the immutable recipe's observation slots. The recipe
     /// retains symbol names and string bytes, avoiding a duplicate payload here.
-    pub symbol_ids: Vec<u32>,
-    pub string_ids: Vec<u32>,
-    pub debug_ids: Vec<(u32,u32)>,
-    pub read_identities: Vec<String>,
-    pub scalar_reads: Vec<u64>,
-    pub unresolved_debug: Vec<usize>,
+    pub symbol_ids: SharedValues<u32>,
+    pub string_ids: SharedValues<u32>,
+    pub debug_ids: SharedValues<(u32,u32)>,
+    pub read_identities: SharedValues<String>,
+    pub scalar_reads: SharedValues<u64>,
+    pub unresolved_debug: SharedValues<usize>,
 }
 pub struct WitnessObservation<'a> {
     pub semantic_identity: &'a str,
@@ -170,20 +171,20 @@ pub struct LinkedObject {
     pub end: AllocationCounts, pub pages: ObjectPages,
 }
 impl LinkedObject {
-    /// Owned heap allocations only; callers charge their containing vector.
-    pub fn heap_bytes(&self)->usize {
+    /// Callers charge the containing vector; shared certificates charge once.
+    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger) {
         let witness=&self.witness;let pages=&self.pages;
-        self.key.capacity()+witness.semantic_identity.capacity()+witness.recipe_identity.capacity()
-            +(witness.symbol_ids.capacity()+witness.string_ids.capacity())*std::mem::size_of::<u32>()
-            +witness.debug_ids.capacity()*std::mem::size_of::<(u32,u32)>()
-            +witness.read_identities.capacity()*std::mem::size_of::<String>()
-            +witness.read_identities.iter().map(String::capacity).sum::<usize>()
-            +witness.scalar_reads.capacity()*std::mem::size_of::<u64>()
-            +witness.unresolved_debug.capacity()*std::mem::size_of::<usize>()
+        ledger.add_owned(self.key.capacity()+witness.semantic_identity.capacity()+witness.recipe_identity.capacity()
             +pages.physical_manifest.capacity()
             +pages.typed_manifests.capacity()*std::mem::size_of::<(String,String)>()
             +pages.typed_manifests.iter().map(|(name,identity)|name.capacity()+identity.capacity()).sum::<usize>()
-            +pages.ranges.capacity()*std::mem::size_of::<ObjectRange>()
+            +pages.ranges.capacity()*std::mem::size_of::<ObjectRange>());
+        witness.symbol_ids.charge_retained(ledger,|_|0);
+        witness.string_ids.charge_retained(ledger,|_|0);
+        witness.debug_ids.charge_retained(ledger,|_|0);
+        witness.read_identities.charge_retained(ledger,String::capacity);
+        witness.scalar_reads.charge_retained(ledger,|_|0);
+        witness.unresolved_debug.charge_retained(ledger,|_|0);
     }
     /// Caller derives the current witness through its single dependency path.
     /// Equality includes exact strings and symbol IDs; no hash-only shortcuts.
