@@ -3,6 +3,7 @@
 use serde::{Serialize, Deserialize, de::DeserializeOwned};
 use sha2::{Digest,Sha256};
 use std::{collections::{BTreeMap,BTreeSet},io,path::Path,sync::Arc};
+use crate::retained_memory::{AccountedMutex,AllocationAccount,AllocationReservation,RetainedSize};
 const MAX_ROWS: usize=256;
 const MAX_ENCODED: usize=1024*1024;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -14,22 +15,41 @@ impl IndexedTable {pub fn manifest(&self)->&TableManifest {&self.manifest}}
 pub struct RowView<T> {page:Arc<[T]>,index:usize}
 impl<T> std::ops::Deref for RowView<T> {type Target=T;fn deref(&self)->&T {&self.page[self.index]}}
 struct Cached<T> {page:Arc<[T]>,charge:usize,encoded_bytes:usize,tick:u64}
+// BTree collections expose no allocation-capacity API. Charge a conservative
+// node/key envelope per entry (including sparsely occupied roots), preserving
+// the existing accepted immutable page charge without traversing rows on hits.
+const TREE_ENTRY_CHARGE:usize=2048;
+struct DecodedPages<T>{cache:BTreeMap<String,Cached<T>>,lru:BTreeSet<(u64,String)>,bytes:usize,clock:u64,budget:usize}
+impl<T> RetainedSize for DecodedPages<T>{
+ fn retained_size(&self)->usize {self.bytes.saturating_add((self.cache.len()+self.lru.len()).saturating_mul(TREE_ENTRY_CHARGE))}
+ fn mutation_bound(&self)->usize {self.retained_size().saturating_add(self.budget).saturating_add(TREE_ENTRY_CHARGE*4)}
+}
+#[derive(Default)]
+struct PendingPages{rows:BTreeMap<String,Vec<u8>>,bytes:usize}
+impl RetainedSize for PendingPages{
+ fn retained_size(&self)->usize {self.rows.len()*TREE_ENTRY_CHARGE+self.rows.iter().map(|(key,bytes)|key.capacity()+bytes.capacity()).sum::<usize>()}
+ fn mutation_bound(&self)->usize {32*1024*1024}
+}
 pub struct TypedPages<T> {
-    store:dm_store::Store,schema:String,budget:usize,bytes:usize,clock:u64,
-    cache:BTreeMap<String,Cached<T>>,lru:BTreeSet<(u64,String)>,
-    row_charge:fn(&T)->usize,pending:BTreeMap<String,Vec<u8>>,pending_bytes:usize,
+    store:dm_store::Store,schema:String,budget:usize,
+    decoded:AccountedMutex<DecodedPages<T>>,pending:AccountedMutex<PendingPages>,
+    row_charge:fn(&T)->usize,account:Arc<AllocationAccount>,_metadata:AllocationReservation,
 }
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
 fn valid_digest(digest:&str)->bool {digest.len()==64 && digest.bytes().all(|byte|byte.is_ascii_hexdigit())}
 impl<T:Serialize+DeserializeOwned> TypedPages<T> {
     pub fn open(root:&Path,schema:&str,budget:usize,row_charge:fn(&T)->usize)->io::Result<Self> {
         if schema.is_empty() || schema.len()>256 {return Err(invalid("invalid typed page schema"));}
-        Ok(Self {store:dm_store::Store::open(root.join("typed-output-pages.redb"))?,schema:schema.to_owned(),
-            budget,bytes:0,clock:0,cache:BTreeMap::new(),lru:BTreeSet::new(),row_charge,pending:BTreeMap::new(),pending_bytes:0})
+        let schema=schema.to_owned();let account=Arc::new(AllocationAccount::default());
+        let metadata=account.reserve(std::mem::size_of::<Self>()+64+schema.capacity());
+        Ok(Self {store:dm_store::Store::open(root.join("typed-output-pages.redb"))?,schema,
+            budget,decoded:AccountedMutex::new(DecodedPages{cache:BTreeMap::new(),lru:BTreeSet::new(),bytes:0,clock:0,budget},&account),pending:AccountedMutex::new(PendingPages::default(),&account),row_charge,account,_metadata:metadata})
     }
     fn namespace(&self)->String {format!("typed-page-v1-{}",format!("{:x}",Sha256::digest(self.schema.as_bytes())))}
-    pub fn resident_bytes(&self)->usize {self.bytes+self.pending_bytes+self.pending.len()*128}
-    pub fn clear_decoded(&mut self) {self.cache.clear();self.lru.clear();self.bytes=0;}
+    pub fn resident_bytes(&self)->usize {self.account.live_bytes()}
+    pub fn allocation_account(&self)->Arc<AllocationAccount>{self.account.clone()}
+    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){self.account.charge(ledger);}
+    pub fn clear_decoded(&mut self) {let mut decoded=self.decoded.lock().unwrap_or_else(|error|error.into_inner());decoded.cache.clear();decoded.lru.clear();decoded.bytes=0;}
     fn encode_page(&self,rows:&[T])->io::Result<(PageHandle,Vec<u8>)> {
         if rows.is_empty() || rows.len()>MAX_ROWS {return Err(invalid("typed page row bound exceeded"));}
         let bytes=rmp_serde::to_vec(rows).map_err(io::Error::other)?;
@@ -44,10 +64,12 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
     /// transaction per row. Encoding and hashing occur before DB ownership.
     pub fn stage_page(&mut self,rows:&[T])->io::Result<PageHandle> {
         let (handle,bytes)=self.encode_page(rows)?;
-        if !self.pending.contains_key(&handle.digest) {
-            if self.pending_bytes.saturating_add(bytes.len())>8*1024*1024||self.pending.len()>=1024 {self.flush()?;}
-            self.pending_bytes+=bytes.len();self.pending.insert(handle.digest.clone(),bytes);
-        }Ok(handle)
+        let flush={let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
+            if pending.rows.contains_key(&handle.digest){return Ok(handle);}
+            pending.bytes.saturating_add(bytes.len())>8*1024*1024||pending.rows.len()>=1024};
+        if flush{self.flush()?;}
+        let mut pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
+        pending.bytes+=bytes.len();pending.rows.insert(handle.digest.clone(),bytes);Ok(handle)
     }
     /// Only a current authenticated snapshot admits a complete unchanged
     /// window. Cached decoded rows alone are never durable publication proof.
@@ -62,9 +84,10 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         match self.store.put_many(records,None)? {dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"))}
     }
     pub fn flush(&mut self)->io::Result<()> {
-        if self.pending.is_empty() {return Ok(());}
-        let namespace=self.namespace();let rows=self.pending.iter().map(|(digest,bytes)|(dm_store::Key::new(&namespace,digest),bytes.clone())).collect();
-        self.publish_window(rows)?;self.pending.clear();self.pending_bytes=0;Ok(())
+        let namespace=self.namespace();let rows={let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
+            if pending.rows.is_empty(){return Ok(());}
+            pending.rows.iter().map(|(digest,bytes)|(dm_store::Key::new(&namespace,digest),bytes.clone())).collect()};
+        self.publish_window(rows)?;let mut pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());pending.rows.clear();pending.bytes=0;Ok(())
     }
     pub fn write_pages(&self,pages:&[&[T]])->io::Result<Vec<PageHandle>> {
         if pages.len()>128 {return Err(invalid("typed write window exceeds page bound"));}
@@ -86,14 +109,16 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             || handle.encoded_bytes>MAX_ENCODED || handle.resident_bytes>self.budget {
             return Err(invalid("invalid typed page handle"));
         }
-        if let Some(entry)=self.cache.get_mut(&handle.digest) {
+        {let mut guard=self.decoded.lock().unwrap_or_else(|error|error.into_inner());let decoded=&mut *guard;
+        if let Some(entry)=decoded.cache.get_mut(&handle.digest) {
             if entry.page.len()!=handle.rows || entry.charge!=handle.resident_bytes.saturating_add(256)
                 || entry.encoded_bytes!=handle.encoded_bytes {return Err(invalid("cached typed page shape mismatch"));}
-            self.lru.remove(&(entry.tick,handle.digest.clone()));self.clock+=1;entry.tick=self.clock;
-            self.lru.insert((entry.tick,handle.digest.clone()));return Ok(Arc::clone(&entry.page));
-        }
+            decoded.lru.remove(&(entry.tick,handle.digest.clone()));decoded.clock+=1;entry.tick=decoded.clock;
+            decoded.lru.insert((entry.tick,handle.digest.clone()));return Ok(Arc::clone(&entry.page));
+        }}
         let key=dm_store::Key::new(self.namespace(),&handle.digest);
-        let bytes=if let Some(bytes)=self.pending.get(&handle.digest) {bytes.clone()}else {
+        let pending_bytes=self.pending.lock().unwrap_or_else(|error|error.into_inner()).rows.get(&handle.digest).cloned();
+        let bytes=if let Some(bytes)=pending_bytes {bytes}else {
             self.store.read_many_bounded(&[key],MAX_ENCODED,MAX_ENCODED,None)?.values.into_iter().next().flatten().ok_or_else(||invalid("missing typed page"))?};
         if bytes.len()!=handle.encoded_bytes || format!("{:x}",Sha256::digest(&bytes))!=handle.digest {
             return Err(invalid("typed page content mismatch"));
@@ -106,14 +131,15 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         }
         let charge=charge+256;
         let page:Arc<[T]>=rows.into();
-        while self.bytes.saturating_add(charge)>self.budget {
-            let Some((tick,key))=self.lru.pop_first() else {break;};
-            if self.cache.get(&key).is_some_and(|entry|entry.tick==tick) {
-                if let Some(old)=self.cache.remove(&key) {self.bytes=self.bytes.saturating_sub(old.charge);}
+        let mut guard=self.decoded.lock().unwrap_or_else(|error|error.into_inner());let decoded=&mut *guard;
+        while decoded.bytes.saturating_add(charge)>self.budget {
+            let Some((tick,key))=decoded.lru.pop_first() else {break;};
+            if decoded.cache.get(&key).is_some_and(|entry|entry.tick==tick) {
+                if let Some(old)=decoded.cache.remove(&key) {decoded.bytes=decoded.bytes.saturating_sub(old.charge);}
             }
         }
-        self.clock+=1;self.bytes+=charge;self.lru.insert((self.clock,handle.digest.clone()));
-        self.cache.insert(handle.digest.clone(),Cached {page:Arc::clone(&page),charge,encoded_bytes:handle.encoded_bytes,tick:self.clock});
+        decoded.clock+=1;decoded.bytes+=charge;decoded.lru.insert((decoded.clock,handle.digest.clone()));
+        decoded.cache.insert(handle.digest.clone(),Cached {page:Arc::clone(&page),charge,encoded_bytes:handle.encoded_bytes,tick:decoded.clock});
         Ok(page)
     }
     pub fn read_row(&mut self,manifest:&TableManifest,index:usize)->io::Result<RowView<T>> {

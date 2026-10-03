@@ -42,7 +42,7 @@ pub(crate) fn charge_retained_segments<T:Serialize+DeserializeOwned>(segments:&V
         }
         TableSegment::Addressed {store,page}|TableSegment::AddressedRange {store,page,..}=>{
             ledger.add_owned(page.digest.capacity());
-            ledger.add_shared(Arc::as_ptr(store),store.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes().saturating_add(std::mem::size_of::<TypedPages<T>>()+32));
+            store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);
         }
     }}
 }
@@ -79,8 +79,22 @@ impl PrefixVersion {
  pub fn license(&self,extent:usize)->PrefixLicense{PrefixLicense{version:self.clone(),extent}}
  pub fn accepts(&self,license:&PrefixLicense,extent:usize)->bool{extent>=license.extent&&Arc::ptr_eq(&self.0,&license.version.0)}
 }
-pub struct TypedTable<T> {row_origin:PrefixVersion,row_versions:im::OrdMap<usize,PrefixVersion>,append_versions:im::OrdMap<usize,PrefixVersion>,prefix:PrefixVersion,segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Mutex<BTreeMap<(usize,usize),String>>}
-impl<T> Default for TypedTable<T> {fn default()->Self {Self {row_origin:Default::default(),row_versions:Default::default(),append_versions:Default::default(),prefix:PrefixVersion::default(),segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Mutex::new(BTreeMap::new())}}}
+/// Shared logical row provenance. Representation changes preserve it; any
+/// mutable existing-row access revokes that row before exposing the borrow.
+#[derive(Clone,Default)]
+pub struct RowVersions {origin:PrefixVersion,rows:im::OrdMap<usize,PrefixVersion>,appends:im::OrdMap<usize,PrefixVersion>}
+impl RowVersions {
+ pub fn license(&self,index:usize,len:usize)->Option<RowLicense>{(index<len).then(||RowLicense{origin:self.origin.clone(),version:self.version(index).clone(),index})}
+ pub fn accepts(&self,license:&RowLicense,len:usize)->bool{license.index<len&&Arc::ptr_eq(&self.origin.0,&license.origin.0)&&Arc::ptr_eq(&self.version(license.index).0,&license.version.0)}
+ fn version(&self,index:usize)->&PrefixVersion{self.rows.get(&index).or_else(||self.appends.range(..=index).next_back().map(|(_,version)|version)).unwrap_or(&self.origin)}
+ fn admit(&mut self){if self.rows.len()+self.appends.len()>=65536{self.revoke();}}
+ pub fn mutate(&mut self,index:usize){self.admit();self.rows.insert(index,PrefixVersion::default());}
+ pub fn append(&mut self,start:usize,end:usize){if start<end{self.admit();self.appends.insert(start,PrefixVersion::default());}}
+ pub fn revoke(&mut self){self.origin.revoke();self.rows.clear();self.appends.clear();}
+ pub fn bytes(&self)->usize{(self.rows.len()+self.appends.len())*128+64}
+}
+pub struct TypedTable<T> {versions:RowVersions,prefix:PrefixVersion,segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Mutex<BTreeMap<(usize,usize),String>>}
+impl<T> Default for TypedTable<T> {fn default()->Self {Self {versions:Default::default(),prefix:PrefixVersion::default(),segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Mutex::new(BTreeMap::new())}}}
 impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn from_rows(rows:Vec<T>)->Self {let mut table=Self::default();if !rows.is_empty() {table.starts.push(0);table.rows=rows.len();table.segments.push(TableSegment::Resident(rows.into()));}table}
     pub fn with_backing(mut self,backing:Option<Arc<Mutex<TypedPages<T>>>>)->Self {self.backing=backing;self}
@@ -92,16 +106,10 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     }
     /// Producer-owned per-row provenance. Append-only growth does not revoke
     /// existing rows; independent mutable clones mint independent row tokens.
-    pub fn row_license(&self,index:usize)->Option<RowLicense>{(index<self.len()).then(||RowLicense{origin:self.row_origin.clone(),version:self.row_version(index).clone(),index})}
-    pub fn accepts_row(&self,license:&RowLicense)->bool{license.index<self.len()&&Arc::ptr_eq(&self.row_origin.0,&license.origin.0)&&Arc::ptr_eq(&self.row_version(license.index).0,&license.version.0)}
-    fn row_version(&self,index:usize)->&PrefixVersion{self.row_versions.get(&index).or_else(||self.append_versions.range(..=index).next_back().map(|(_,version)|version)).unwrap_or(&self.row_origin)}
-    fn admit_row_version(&mut self){
-        if self.row_versions.len()+self.append_versions.len()>=65536{
-            self.row_origin.revoke();self.row_versions.clear();self.append_versions.clear();
-        }
-    }
-    fn mutate_row(&mut self,index:usize){self.admit_row_version();self.row_versions.insert(index,PrefixVersion::default());}
-    fn appended_rows(&mut self,start:usize,end:usize){if start<end{self.admit_row_version();self.append_versions.insert(start,PrefixVersion::default());}}
+    pub fn row_license(&self,index:usize)->Option<RowLicense>{self.versions.license(index,self.len())}
+    pub fn accepts_row(&self,license:&RowLicense)->bool{self.versions.accepts(license,self.len())}
+    fn mutate_row(&mut self,index:usize){self.versions.mutate(index);}
+    fn appended_rows(&mut self,start:usize,end:usize){self.versions.append(start,end);}
     pub fn prefix_license(&self)->PrefixLicense{self.prefix.license(self.len())}
     pub fn accepts_prefix(&self,license:&PrefixLicense)->bool{self.prefix.accepts(license,self.len())}
     pub fn len(&self)->usize {self.rows+self.tail.len()}
@@ -299,7 +307,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         // every logical row is identical, forcing a full binding proof on the
         // first build and a different proof after restoration from disk.
         // Mutable rows and the bounded append tail are independently cloned.
-        Ok(Self {row_origin:self.row_origin.clone(),row_versions:self.row_versions.clone(),append_versions:self.append_versions.clone(),prefix:self.prefix.clone(),segments:self.segments.clone(),starts:self.starts.clone(),rows:self.rows,
+        Ok(Self {versions:self.versions.clone(),prefix:self.prefix.clone(),segments:self.segments.clone(),starts:self.starts.clone(),rows:self.rows,
             tail:self.tail.clone(),overlays:self.overlays.clone(),backing:self.backing.clone(),identities:Mutex::new(BTreeMap::new())})
     }
     pub fn snapshot(&mut self)->io::Result<Self> {let segments=self.segments()?;self.flush_backing()?;let mut result=Self::default().with_backing(self.backing.clone());result.append_segments(segments)?;Ok(result)}
@@ -349,7 +357,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         for segment in &self.segments {if let TableSegment::Resident(rows)|TableSegment::ResidentRange {rows,..}=segment {if residents.insert(rows.as_ptr() as usize) {shared+=rows.len()*std::mem::size_of::<T>();}}}
         let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());
         let identity_bytes=memo.len()*(std::mem::size_of::<((usize,usize),String)>()+48)+memo.values().map(String::capacity).sum::<usize>();
-        shared+identity_bytes+(self.row_versions.len()+self.append_versions.len())*128+96+self.tail.capacity()*std::mem::size_of::<T>()+self.segments.capacity()*std::mem::size_of::<TableSegment<T>>()
+        shared+identity_bytes+self.versions.bytes()+96+self.tail.capacity()*std::mem::size_of::<T>()+self.segments.capacity()*std::mem::size_of::<TableSegment<T>>()
             +self.starts.capacity()*std::mem::size_of::<usize>()+self.overlays.len()*(std::mem::size_of::<T>()+64)
             +self.segments.iter().map(|segment|match segment {TableSegment::Resident(_)|TableSegment::ResidentRange {..}=>0,TableSegment::Addressed {page,..}|TableSegment::AddressedRange {page,..}=>page.digest.capacity()+96}).sum::<usize>()
     }

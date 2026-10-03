@@ -11,7 +11,8 @@ impl ListIdentity{
   Some(Self{kind:identity.kind,digest:snapshot::parse_digest(text)?,words:identity.words,width:identity.width})
  }
 }
-struct ListGuard{id:u32,identity:ListIdentity}
+enum ListWitness{Row(dm_output::typed_table::RowLicense),Exact(ListIdentity)}
+struct ListGuard{id:u32,witness:ListWitness}
 pub(super) struct ProducerInput {pub owner:Arc<str>,pub parent:Arc<[u8]>,pub receipt:Arc<ClassBindingReceipt>}
 struct Entry {row_license:Option<dm_output::typed_table::RowLicense>,parent_license:Option<dm_output::typed_table::RowLicense>,input:Option<Arc<ProducerInput>>,parent_index:usize,legacy_row:Option<Box<byond_dmb::dmb::Class>>,receipt:Arc<ClassBindingReceipt>,guards:Vec<projection::DependencyGuard>,prefix:Option<dm_output::assembly::BindingPrefixLicense>,lists:Vec<ListGuard>,_reservation:dm_output::retained_memory::AllocationReservation}
 #[derive(Default)]
@@ -58,8 +59,10 @@ impl BindingReceiptFrontier {
   let prefix=image.binding_prefix_license();let ids=[row.defining_variable_list_id(),row.lists_and_procs[0],row.lists_and_procs[1]];let mut lists=Vec::with_capacity(ids.iter().filter(|id|**id!=0xffff).count());
   if prefix.is_some(){for id in ids{
    if id==0xffff{continue;}
-   let Some(identity)=image.list_reference_identity(id).map_err(|e|e.to_string())?.and_then(ListIdentity::compact)else{self.rows.remove(&class);return Ok(())};
-   lists.push(ListGuard{id,identity});
+   let witness=if let Some(license)=image.list_row_license(id as usize){ListWitness::Row(license)}else{
+    let Some(identity)=image.list_reference_identity(id).map_err(|e|e.to_string())?.and_then(ListIdentity::compact)else{self.rows.remove(&class);return Ok(())};ListWitness::Exact(identity)
+   };
+   lists.push(ListGuard{id,witness});
   }}
   let row_license=image.class_row_license(class as usize);
   let parent_license=image.class_row_license(row.parent_class_id()as usize);
@@ -81,7 +84,10 @@ impl BindingReceiptFrontier {
   if entry.row_license.is_some()&&!row_valid{return Ok(false);}
   if let Some(prefix)=&entry.prefix{
    if !image.accepts_binding_prefix(prefix){return Ok(false);}
-   for guard in &entry.lists{if image.list_reference_identity(guard.id).map_err(|e|e.to_string())?.and_then(ListIdentity::compact).as_ref()!=Some(&guard.identity){return Ok(false);}}
+   for guard in &entry.lists{let valid=match &guard.witness{
+    ListWitness::Row(license)=>image.accepts_list_row(license),
+    ListWitness::Exact(identity)=>image.list_reference_identity(guard.id).map_err(|e|e.to_string())?.and_then(ListIdentity::compact).as_ref()==Some(identity)
+   };if !valid{return Ok(false);}}
   }else{for guard in &entry.guards{if !guard.valid(image)?{return Ok(false);}}}
   Ok(true)
  }

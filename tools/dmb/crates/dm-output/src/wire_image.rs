@@ -512,14 +512,16 @@ impl ListChunkRows {
 impl FromIterator<ListObject> for ListChunkRows {fn from_iter<T:IntoIterator<Item=ListObject>>(values:T)->Self{let mut rows=Self::default();for row in values{rows.push(row);}rows}}
 impl std::ops::Index<usize> for ListChunkRows {type Output=ListObject;fn index(&self,index:usize)->&ListObject{self.get(index).expect("list index out of bounds")}}
 impl std::ops::IndexMut<usize> for ListChunkRows {fn index_mut(&mut self,index:usize)->&mut ListObject{self.get_mut(index).expect("list index out of bounds")}}
-pub struct ListObjectTable {rows:ListChunkRows,pub(crate) store:Option<Arc<CodeObjectStore>>}
+pub struct ListObjectTable {versions:crate::typed_table::RowVersions,rows:ListChunkRows,pub(crate) store:Option<Arc<CodeObjectStore>>}
 impl ListObjectTable {
-    pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {rows:ListChunkRows::default(),store}}
+    pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {versions:Default::default(),rows:ListChunkRows::default(),store}}
     pub fn len(&self)->usize {self.rows.len()}
-    pub fn append_resident(&mut self,words:impl Into<ListWords>)->usize {let id=self.len();let words=match words.into(){ListWords::Owned(words)=>ListWords::Shared(words.into()),other=>other};self.rows.push(ListObject::Resident(words));id}
+    pub fn row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.versions.license(index,self.len())}
+    pub fn accepts_row(&self,license:&crate::typed_table::RowLicense)->bool{self.versions.accepts(license,self.len())}
+    pub fn append_resident(&mut self,words:impl Into<ListWords>)->usize {let id=self.len();self.versions.append(id,id+1);let words=match words.into(){ListWords::Owned(words)=>ListWords::Shared(words.into()),other=>other};self.rows.push(ListObject::Resident(words));id}
     pub fn append_verified(&mut self,handle:VerifiedCodeHandle)->io::Result<usize> {
         if !handle.valid()||self.store.is_none() {return Err(invalid("wire list handle lacks store"));}
-        let id=self.len();self.rows.push(ListObject::Addressed(handle));Ok(id)
+        let id=self.len();self.versions.append(id,id+1);self.rows.push(ListObject::Addressed(handle));Ok(id)
     }
     pub fn source_segments(&mut self,start:usize,end:usize)->io::Result<Vec<ListSourceSegment>> {
         if start>end||end>self.len() {return Err(invalid("list source range out of bounds"));}
@@ -539,7 +541,7 @@ impl ListObjectTable {
     pub fn append_source_segments(&mut self,segments:Vec<ListSourceSegment>)->io::Result<Range<usize>> {
         let range=self.prepare_append_source_segments(&segments)?;
         if self.store.is_none() {self.store=segments.iter().find_map(|segment|segment.store.clone());}
-        for segment in segments {self.rows.push_segment(segment);}Ok(range)
+        self.versions.append(range.start,range.end);for segment in segments {self.rows.push_segment(segment);}Ok(range)
     }
     /// Replace an ordered slice with already certified immutable source slices.
     /// Logical ID relocation remains the caller's existing range-recipe duty.
@@ -555,7 +557,7 @@ impl ListObjectTable {
         for segment in segments{next.push_segment(segment);}
         for segment in self.rows.segments(range.end..self.len(),self.store.clone()){next.push_segment(segment);}
         if self.store.is_none(){self.store=next.chunks.iter().find_map(|segment|segment.store.clone());}
-        self.rows=next;Ok(range.start..range.start+addition)
+        self.versions.revoke();self.rows=next;Ok(range.start..range.start+addition)
     }
     pub fn prepare_range(&self,range:Range<usize>)->io::Result<()> {
         if range.end>self.len()||range.start>range.end||range.len()>ROW_WINDOW {return Err(invalid("wire list preparation range exceeds bound"));}
@@ -573,6 +575,8 @@ impl ListObjectTable {
         }
     }
     pub fn materialize_mut(&mut self,index:usize)->io::Result<&mut ListWords> {
+        if index>=self.len(){return Err(invalid("wire list index out of bounds"));}
+        self.versions.mutate(index);
         if matches!(self.rows.get(index),Some(ListObject::Addressed(_))) {
             let words=self.read_words(index)?;self.rows[index]=ListObject::Resident(words);
         }
@@ -947,7 +951,7 @@ impl WireImageBuilder {
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0).ok()).map(|pages|Arc::new(Mutex::new(pages))));
-        Self {string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),metadata:image,classes,procs,variables,lists:ListObjectTable {rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
+        Self {string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
     }
     pub(crate) fn record_owner_attachment(&mut self,event:OwnerAttachment) {self.mutation_count=self.mutation_count.saturating_add(1);self.attachments.push_back(event);while self.attachments.len()>4096 {self.attachments.pop_front();}}
     pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {mutations:self.mutation_count,header_flags:self.metadata.header.flags,classes:self.classes.len(),procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.metadata.strings.len(),references:self.metadata.proc_references.len(),instances:self.metadata.instances.len()}}
@@ -1094,7 +1098,7 @@ impl WireImageBuilder {
         let range=&prepared.range;
         self.procs.append_segments(prepared.procs.clone())?;self.variables.append_segments(prepared.variables.clone())?;self.lists.append_source_segments(prepared.lists.clone())?;
         self.metadata.strings.extend_from_slice(&range.strings);self.metadata.proc_references.extend_from_slice(&range.references);self.metadata.instances.extend_from_slice(&range.instances);
-        for (id,_,after) in &prepared.owners{self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
+        for (id,_,after) in &prepared.owners{self.lists.versions.mutate(*id as usize);self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
         for &(target,_,after) in &prepared.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=range.end.mutations;self.attachments.clear();self.metadata.header.flags=range.end.header_flags;
         if self.range_cursor()!=range.end{return Err(invalid("prepared range end mismatch"));}prepared_observation(|stats|stats.hits=stats.hits.saturating_add(1));Ok(true)
@@ -1124,7 +1128,7 @@ impl WireImageBuilder {
         for &(target,_,_)in &subtree.pointers{if let OwnerTarget::Class{class,..}=target{self.classes.row_mut(class as usize)?;}}
         self.procs.append_segments(procs)?;self.variables.append_segments(variables)?;self.lists.append_source_segments(lists)?;
         for child in &subtree.children{self.metadata.strings.extend_from_slice(&child.range.strings);self.metadata.proc_references.extend_from_slice(&child.range.references);self.metadata.instances.extend_from_slice(&child.range.instances);}
-        for(id,_,after)in &subtree.owners{self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
+        for(id,_,after)in &subtree.owners{self.lists.versions.mutate(*id as usize);self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
         for &(target,_,after)in &subtree.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=subtree.end.mutations;self.metadata.header.flags=subtree.end.header_flags;self.attachments.clear();
         if self.range_cursor()!=subtree.end{return Err(invalid("prepared subtree end mismatch"));}prepared_observation(|stats|stats.hits=stats.hits.saturating_add(1));Ok(true)
@@ -1221,15 +1225,16 @@ impl WireImageBuilder {
     /// so their incremental allocation budget never exempts a different store.
     pub fn charge_backing_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
         if let Some(store)=&self.lists.store{store.charge_retained(ledger);}
-        if let Some(store)=self.procs.backing_store(){ledger.add_shared(Arc::as_ptr(&store),store.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes()+std::mem::size_of::<crate::typed_pages::TypedPages<Proc>>()+32);}
-        if let Some(store)=self.variables.backing_store(){ledger.add_shared(Arc::as_ptr(&store),store.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes()+std::mem::size_of::<crate::typed_pages::TypedPages<Variable>>()+32);}
+        if let Some(store)=self.classes.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}
+        if let Some(store)=self.procs.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}
+        if let Some(store)=self.variables.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}
     }
     pub fn encode_prefix_to_sink(&self,sink:Box<dyn FnMut(&[u8])->io::Result<()>>)->io::Result<()> {
         self.metadata.encode_physical_to_sink(&self.lists,self,&mut DmbWireCache::default(),sink).map(|_|())
     }
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
-        std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()
+        std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()
         +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
@@ -1238,7 +1243,7 @@ impl WireImageBuilder {
     pub fn freeze_resident_lists(&mut self) {for index in 0..self.lists.len(){if matches!(self.lists.rows.get(index),Some(ListObject::Resident(ListWords::Owned(_)))){if let ListObject::Resident(words)=&mut self.lists.rows[index]{let old=std::mem::take(words);if let ListWords::Owned(old)=old{*words=ListWords::Shared(old.into());}}}}}
     pub fn snapshot(&self)->io::Result<Self> {
         let rows=self.lists.rows.clone();
-        Ok(Self {string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),lists:ListObjectTable {rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
+        Ok(Self {string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
     pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot> {
         self.freeze_resident_lists();self.classes.address_resident_segments()?;self.procs.address_resident_segments()?;self.variables.address_resident_segments()?;
@@ -1297,7 +1302,7 @@ impl WireImage {
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables));
-        Ok(Self {metadata:image,classes,procs,variables,lists:ListObjectTable {rows:lists.into_iter().map(ListObject::Resident).collect(),store:None}})
+        Ok(Self {metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store:None}})
     }
     pub fn lists(&self)->&ListObjectTable {&self.lists}
     pub fn resources(&self)->&[byond_dmb::dmb::ResourceRef] {&self.metadata.resources}
