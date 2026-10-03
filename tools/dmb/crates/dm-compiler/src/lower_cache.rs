@@ -321,24 +321,16 @@ impl ProcLoweringCache {
         let Some(store) = &self.store else {
             return Ok(());
         };
-        let mut changes = self
-            .pending
-            .iter()
-            .map(|(key, bytes)| {
-                dm_store::Change::Put(dm_store::Key::new(Self::namespace(), key), bytes.clone())
-            })
-            .collect::<Vec<_>>();
+        // Move encoded records into the borrowed transaction batch. They stay
+        // owned here until Applied and can be restored without another payload
+        // copy if publication fails.
+        let mut changes=std::mem::take(&mut self.pending).into_iter().map(|(key,bytes)|dm_store::Change::Put(dm_store::Key::new(Self::namespace(),key),bytes)).collect::<Vec<_>>();
+        let record_count=changes.len();
         changes.push(dm_store::Change::Put(dm_store::Key::new("symbolic-requested-ready",VERSION),vec![1]));
-        match store.commit(&[], &changes, None)? {
-            dm_store::Commit::Applied => {
-                self.pending.clear();
-                self.pending_bytes = 0;
-                Ok(())
-            }
-            dm_store::Commit::Conflict => Err(std::io::Error::other(
-                "unexpected unwitnessed cache conflict",
-            )),
-        }
+        let result=store.commit(&[],&changes,None);
+        if matches!(result,Ok(dm_store::Commit::Applied)){self.pending_bytes=0;return Ok(());}
+        for change in changes.into_iter().take(record_count){if let dm_store::Change::Put(key,bytes)=change{self.pending.insert(key.name,bytes);}}
+        match result {Err(error)=>Err(error),_=>Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"symbolic cache publication conflicted"))}
     }
     fn buffer(&mut self, key: String, record: Vec<u8>) {
         if record.len() > MAX_MEMORY_BYTES {

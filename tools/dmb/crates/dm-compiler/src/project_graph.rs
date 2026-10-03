@@ -899,21 +899,18 @@ impl ProjectProcedureGraph {
         if persistence.pending.is_empty() {
             return Ok(());
         }
-        // Moving the batch avoids retaining a second full pending payload
-        // while dm-store creates its checksum-encoded transaction records.
-        // A failed optional cache write is discarded: resident code remains
-        // usable and missing persisted handles cause ordinary cache misses.
-        let pending = std::mem::take(&mut persistence.pending);
-        persistence.pending_bytes = 0;
-        // Snapshot is a bounded startup view. Successful writes not retained
-        // there must remain discoverable if their resident artifact is evicted.
-        // Only immutable witness rows are remembered after a successful
-        // transaction. Headers remain mutable and payload reads stay addressed.
-        let committed: Vec<_> = pending.keys().filter(|key|
-            key.namespace == persistence.facts_namespace
-                || key.namespace == persistence.values_namespace
-        ).cloned().collect();
-        persistence.store.put_many(pending.into_iter().collect(), None)?;
+        // Retain ownership of the exact encoded batch until Applied. Failure
+        // restores the bounded pending records; no witness can claim a failed
+        // or conflicted publication was durable.
+        let pending=std::mem::take(&mut persistence.pending);
+        let committed:Vec<_>=pending.keys().filter(|key|key.namespace==persistence.facts_namespace||key.namespace==persistence.values_namespace).cloned().collect();
+        let changes=pending.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>();
+        let result=persistence.store.commit(&[],&changes,None);
+        if !matches!(result,Ok(dm_store::Commit::Applied)) {
+            for change in changes {if let dm_store::Change::Put(key,bytes)=change{persistence.pending.insert(key,bytes);}}
+            return match result{Err(error)=>Err(error),_=>Err(io::Error::new(io::ErrorKind::WouldBlock,"procedure graph publication conflicted"))};
+        }
+        persistence.pending_bytes=0;
         if persistence.committed_witnesses.len().saturating_add(committed.len())
             > COMMITTED_WITNESS_ROWS {
             persistence.committed_witnesses.clear();
@@ -1405,11 +1402,8 @@ impl ProjectProcedureGraph {
             || p.pending.len().saturating_add(incoming_records) > MAX_PENDING_RECORDS.saturating_sub(1025)
         {
             if self.flush().is_err() {
-                // Cache writes are optional. Drop the bounded pending batch if
-                // persistence is unavailable, keeping compilation independent.
-                let p = self.persistence.as_mut()?;
-                p.pending.clear();
-                p.pending_bytes = 0;
+                // Keep the bounded uncommitted batch for retry and decline
+                // this new optional cache admission without growing memory.
                 return None;
             }
         }
