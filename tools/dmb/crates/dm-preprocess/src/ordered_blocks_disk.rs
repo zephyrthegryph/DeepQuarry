@@ -3,9 +3,10 @@
 //! input roots and immutable text pages in the same transactional Store.
 use super::*;
 use dm_store::{Change, Commit, Key, QueryResultDescriptor, QueryResultRecord, QueryResults, Store};
-const SELECTORS:&str="preprocess-ordered-selectors-v1";
-const ROOTS:&str="preprocess-ordered-roots-v1";
-const METADATA:&str="preprocess-ordered-metadata-v1";
+const SELECTORS:&str="preprocess-ordered-selectors-v2";
+const ROOTS:&str="preprocess-ordered-roots-v2";
+const METADATA:&str="preprocess-ordered-effects-v2";
+const LICENSES:&str="preprocess-ordered-licenses-v2";
 const PIECES:&str="preprocess-ordered-pieces-v1";
 const PAGE:usize=512*1024;
 const PAYLOAD:usize=8*1024*1024;
@@ -13,7 +14,13 @@ const PAYLOAD:usize=8*1024*1024;
 #[derive(Serialize,Deserialize)]
 struct StoredBlock { entry:DiskEntry, pieces:Vec<QueryResultDescriptor>, conditionals:Vec<[u8;4]>, source_lines:usize, owner:PathBuf,text_bytes:usize }
 #[derive(Serialize,Deserialize)]
-struct Root {version:u8,compiler:String,family:[u8;32],input:[u8;32],metadata_sha:[u8;32],metadata_len:usize,metadata:Vec<QueryResultDescriptor>}
+struct Root {version:u8,compiler:String,family:[u8;32],input:[u8;32],metadata_sha:[u8;32],metadata_len:usize,metadata:Vec<QueryResultDescriptor>,license_sha:[u8;32],license_len:usize,license:Vec<QueryResultDescriptor>}
+#[derive(Serialize,Deserialize)]
+struct License {source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,dependencies:BTreeMap<PathBuf,[u8;32]>}
+impl License{
+    fn take(entry:&mut DiskEntry)->Self{Self{source_digest:std::mem::take(&mut entry.source_digest),source_len:std::mem::take(&mut entry.source_len),input_digest:std::mem::take(&mut entry.input_digest),macro_dependencies:entry.macro_dependencies.take(),dependencies:std::mem::take(&mut entry.dependencies)}}
+    fn restore(self,entry:&mut DiskEntry){entry.source_digest=self.source_digest;entry.source_len=self.source_len;entry.input_digest=self.input_digest;entry.macro_dependencies=self.macro_dependencies;entry.dependencies=self.dependencies;}
+}
 fn selector(family:[u8;32])->Key{
     let mut hash=Sha256::new();hash.update(cache_compiler_fingerprint());hash.update(family);
     Key::new(SELECTORS,format!("{:x}",hash.finalize()))
@@ -33,27 +40,48 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
             for descriptor in pieces.publish(&rows,None).map_err(|e|e.to_string())?{descriptors.insert(descriptor.key().to_owned(),descriptor);}
             pending.clear();Ok(())
         };
-        for piece in &result.pieces{for part in piece.as_bytes().chunks(PAGE){
+        let mut emit=|part:&[u8]|->Result<(),String>{
             let key=format!("{:x}",Sha256::digest(part));ordered.push(key.clone());
-            if descriptors.contains_key(&key)||pending.contains_key(&key){continue;}
+            if descriptors.contains_key(&key)||pending.contains_key(&key){return Ok(());}
             if bytes.saturating_add(part.len())>2*1024*1024{flush(&mut pending,&mut descriptors)?;bytes=0;}
             bytes+=part.len();pending.insert(key,part.to_vec());
-        }}
+            Ok(())
+        };
+        // Canonical pages span writer-piece boundaries. A prior cache hit may
+        // alter Arc segmentation, but must not alter semantic result identity.
+        let mut page=Vec::with_capacity(PAGE);let mut total=0usize;
+        for piece in &result.pieces{let mut remaining=piece.as_bytes();total=total.saturating_add(remaining.len());if total>PAYLOAD{return Err("ordered payload exceeds8MiB".into());}
+            while !remaining.is_empty(){let take=(PAGE-page.len()).min(remaining.len());page.extend_from_slice(&remaining[..take]);remaining=&remaining[take..];if page.len()==PAGE{
+                let split=match std::str::from_utf8(&page){Ok(_)=>page.len(),Err(error) if error.error_len().is_none()=>error.valid_up_to(),Err(error)=>return Err(error.to_string())};
+                emit(&page[..split])?;let trailing=page.len()-split;page.copy_within(split..,0);page.truncate(trailing);
+            }}
+        }
+        if !page.is_empty(){emit(&page)?;}
+        drop(emit);
         if !pending.is_empty(){flush(&mut pending,&mut descriptors)?;}
         if ordered.len()>1022{return Err("ordered block piece fanout exceeds bound".into());}
         let piece_descriptors=ordered.iter().map(|key|descriptors[key].clone()).collect::<Vec<_>>();
-        let entry=DiskEntry::from(&result.receipt);
+        let mut entry=DiskEntry::from(&result.receipt);
         let input=query_results::input_root(store,&result.owner,&entry)?;
+        let license=License::take(&mut entry);
+        let license_bytes=serde_json::to_vec(&license).map_err(|e|e.to_string())?;
+        if license_bytes.len()>PUBLICATION_BYTES{return Err("ordered license exceeds2MiB".into());}
+        let license_sha:[u8;32]=Sha256::digest(&license_bytes).into();
+        let license_rows=license_bytes.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&license_bytes)),payload:payload.to_vec(),dependencies:vec![input.clone()]}).collect::<Vec<_>>();
+        let licensed=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.publish(&license_rows,None).map_err(|e|e.to_string())?;
         let block=StoredBlock{entry,pieces:piece_descriptors.clone(),conditionals:result.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),source_lines:result.source_lines,owner:result.owner.clone(),text_bytes:result.pieces.iter().map(|piece|piece.len()).sum()};
         let metadata=serde_json::to_vec(&block).map_err(|e|e.to_string())?;
         if metadata.len()>PUBLICATION_BYTES{return Err("ordered block metadata exceeds2MiB".into());}
         let digest:[u8;32]=Sha256::digest(&metadata).into();
-        let mut children=piece_descriptors.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();children.push(input);
+        // Effects own only emitted payloads. Current input authority resides in
+        // the independent license envelope, so byte-only input changes do not
+        // change the immutable semantic effect identity.
+        let children=piece_descriptors.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
         // Chunk metadata too; no whole-project expansion is serialized here.
         let metadata_rows=metadata.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&metadata)),payload:payload.to_vec(),dependencies:children.clone()}).collect::<Vec<_>>();
         let addressed=QueryResults::new(store.clone(),METADATA).map_err(|e|e.to_string())?.publish(&metadata_rows,None).map_err(|e|e.to_string())?;
-        let root=Root{version:1,compiler:cache_compiler_fingerprint(),family,input:result.receipt.input_digest,metadata_sha:digest,metadata_len:metadata.len(),metadata:addressed};
-        let dependencies=root.metadata.iter().map(QueryResultDescriptor::locator).collect();
+        let root=Root{version:2,compiler:cache_compiler_fingerprint(),family,input:result.receipt.input_digest,metadata_sha:digest,metadata_len:metadata.len(),metadata:addressed,license_sha,license_len:license_bytes.len(),license:licensed};
+        let dependencies=root.metadata.iter().chain(&root.license).map(QueryResultDescriptor::locator).collect();
         let payload=serde_json::to_vec(&root).map_err(|e|e.to_string())?;
         let record=QueryResultRecord{key:format!("{:x}:{:x}:{:x}",Sha256::digest(family),Sha256::digest(root.input),Sha256::digest(&payload)),payload,dependencies};
         roots.extend(QueryResults::new(store.clone(),ROOTS).map_err(|e|e.to_string())?.publish(&[record],None).map_err(|e|e.to_string())?);
@@ -75,13 +103,20 @@ pub(super) fn read(store:&Store,family:[u8;32])->Result<Vec<ordered_blocks::Bloc
     let mut output=Vec::new();
     for (descriptor,bytes) in descriptors.iter().zip(roots){let bytes=bytes.ok_or("ordered root missing")?;let root:Root=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
         if descriptor.key()!=format!("{:x}:{:x}:{:x}",Sha256::digest(family),Sha256::digest(root.input),Sha256::digest(&bytes)){return Err("ordered addressed root mismatch".into());}
-        if root.version!=1||root.compiler!=cache_compiler_fingerprint()||root.family!=family||root.metadata_len>PUBLICATION_BYTES||root.metadata.len()!=root.metadata_len.div_ceil(PAGE){return Err("ordered root identity or shape mismatch".into());}
+        if root.version!=2||root.compiler!=cache_compiler_fingerprint()||root.family!=family||root.metadata_len>PUBLICATION_BYTES||root.metadata.len()!=root.metadata_len.div_ceil(PAGE)||root.license_len>PUBLICATION_BYTES||root.license.len()!=root.license_len.div_ceil(PAGE){return Err("ordered root identity or shape mismatch".into());}
         if root.metadata.iter().enumerate().any(|(ordinal,descriptor)|descriptor.key()!=format!("{}:{ordinal}",root.metadata_sha.iter().map(|byte|format!("{byte:02x}")).collect::<String>())){return Err("ordered metadata address mismatch".into());}
         let parts=QueryResults::new(store.clone(),METADATA).map_err(|e|e.to_string())?.read_many(&root.metadata,PAGE,PUBLICATION_BYTES,None).map_err(|e|e.to_string())?;
         let mut metadata=Vec::with_capacity(root.metadata_len);
         for(ordinal,part)in parts.into_iter().enumerate(){let part=part.ok_or("ordered metadata missing")?;if part.len()!=(root.metadata_len-ordinal*PAGE).min(PAGE){return Err("ordered metadata extent mismatch".into());}metadata.extend(part);}
         if Sha256::digest(&metadata).as_slice()!=root.metadata_sha{return Err("ordered metadata digest mismatch".into());}
-        let block:StoredBlock=serde_json::from_slice(&metadata).map_err(|e|e.to_string())?;
+        let mut block:StoredBlock=serde_json::from_slice(&metadata).map_err(|e|e.to_string())?;
+        if block.entry.source_digest!=[0;32]||block.entry.source_len!=0||block.entry.input_digest!=[0;32]||block.entry.macro_dependencies.is_some()||!block.entry.dependencies.is_empty(){return Err("ordered effects contain input authority".into());}
+        if root.license.iter().enumerate().any(|(ordinal,descriptor)|descriptor.key()!=format!("{}:{ordinal}",root.license_sha.iter().map(|byte|format!("{byte:02x}")).collect::<String>())){return Err("ordered license address mismatch".into());}
+        let license_parts=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.read_many(&root.license,PAGE,PUBLICATION_BYTES,None).map_err(|e|e.to_string())?;
+        let mut license_bytes=Vec::with_capacity(root.license_len);
+        for(ordinal,part)in license_parts.into_iter().enumerate(){let part=part.ok_or("ordered license missing")?;if part.len()!=(root.license_len-ordinal*PAGE).min(PAGE){return Err("ordered license extent mismatch".into());}license_bytes.extend(part);}
+        if Sha256::digest(&license_bytes).as_slice()!=root.license_sha{return Err("ordered license digest mismatch".into());}
+        let license:License=serde_json::from_slice(&license_bytes).map_err(|e|e.to_string())?;license.restore(&mut block.entry);
         if block.text_bytes>PAYLOAD||block.source_lines>64*1024||block.pieces.len()>block.text_bytes{return Err("ordered payload extent bound".into());}
         if block.entry.input_digest!=root.input||!block.entry.output_text.is_empty()||!block.entry.origins.valid()||block.entry.dependencies.len()>MAX_CACHED_PATHS||block.entry.units.len()>MAX_CACHED_ORIGINS||block.pieces.len()>1022||block.conditionals.len()>1024||block.conditionals.iter().flatten().any(|flag|*flag>1){return Err("ordered block shape mismatch".into());}
         let receipt=CachedUnit::from(block.entry);
