@@ -626,7 +626,7 @@ impl DiscoveryCache {
             proof,
         });
         let persistence_started = std::time::Instant::now();
-        if self.expansions.misses != misses {
+        if self.expansions.misses != misses || self.expansions.has_pending_publication() {
             let _ = self.expansions.save_incremental(&self.path);
         }
         if let Some(store) = &self.store {

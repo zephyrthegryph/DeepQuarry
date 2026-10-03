@@ -10,6 +10,7 @@ pub use include_queries::SourceFrontier;
 mod macro_environment;
 mod dependency_reads;
 mod ordered_blocks;
+mod ordered_blocks_disk;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod query_results;
 pub use emission_identity::{SourceSemanticIdentity, EmissionEdit};
@@ -229,6 +230,7 @@ pub struct PreprocessCache {
     pub misses: usize,
 }
 
+#[derive(Clone)]
 struct CachedUnit {
     query_readset:std::sync::OnceLock<[u8;32]>,
     source_digest: [u8; 32],
@@ -673,12 +675,14 @@ impl PreprocessCache {
     /// Publish only changed file expansion chunks, followed by an atomic small
     /// index. A concurrent worktree can replace the index with its own valid
     /// version; source/environment fingerprints still gate every replay.
+    pub fn has_pending_publication(&self)->bool{!self.dirty.is_empty()||self.ordered_blocks.pending()}
     pub fn save_incremental(&mut self, path: &Path) -> Result<(), String> {
         let started=std::time::Instant::now();
         let encoding_ns=AtomicU64::new(0);
         let publication_ns=AtomicU64::new(0);
         let directory = path.with_extension("parts.redb");
         let store = dm_store::Store::open(&directory).map_err(|error| error.to_string())?;
+        self.ordered_blocks.publish_pending(&store)?;
         let mut index = self
             .disk
             .as_ref()
@@ -1009,7 +1013,7 @@ fn preprocess_project_inner<P: SourceProvider>(
     mut cache: Option<&mut PreprocessCache>,
     segmented: bool,
 ) -> (PreprocessedProject, Vec<Arc<str>>) {
-    if let Some(cache)=cache.as_deref_mut(){cache.include_queries.start();}
+    if let Some(cache)=cache.as_deref_mut(){cache.include_queries.start();cache.ordered_blocks.start();}
     let mut ctx = Context {
         provider,
         cache,
