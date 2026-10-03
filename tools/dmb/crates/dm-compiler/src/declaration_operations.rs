@@ -199,6 +199,7 @@ fn retain(cache:&mut Cache,key:String,plan:Arc<Plan>,size:usize){
  if !queued{cache.order.push_back(key.clone());}cache.bytes+=size;cache.missing.remove(&key);cache.rows.insert(key,(plan,size));
 }
 pub(super) fn prefetch(items:&[&Item]) {
+ let _timing=declaration_objects::timing(9);
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());let Some(store)=cache.store.clone()else{return;};let packed=cache.packed.clone();
  // Absence hints live only for this bounded prefetch/consumption window. They
  // never authorize output and are renewed on the next authoritative read.
@@ -219,13 +220,14 @@ pub(super) fn prefetch(items:&[&Item]) {
 }
 fn read_owner_groups(cache:&mut Cache,store:&dm_store::PackedRecords,keys:&[String]) {
  if keys.is_empty(){return;}
- let rows=match store.read_many(keys,1024*1024,4*1024*1024,None) {
+ let read_timing=declaration_objects::timing(10);let rows=match store.read_many(keys,1024*1024,4*1024*1024,None) {
   Ok(rows)=>rows,
   Err(error) if error.kind()==std::io::ErrorKind::InvalidInput&&keys.len()>1=>{
    let middle=keys.len()/2;read_owner_groups(cache,store,&keys[..middle]);read_owner_groups(cache,store,&keys[middle..]);return;
   }
   Err(_)=>return,
  };
+ drop(read_timing);let _decode_timing=declaration_objects::timing(11);
  for (group,bytes) in keys.iter().zip(rows) {
   let Some(bytes)=bytes else{if cache.group_absent.len()<1024 {cache.group_absent.insert(group.clone());}continue;};
   cache.group_absent.remove(group);
