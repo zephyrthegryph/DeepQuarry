@@ -17,7 +17,7 @@ impl salsa::Database for Database{}
 #[salsa::db]
 impl IncludeDb for Database{}
 #[salsa::tracked]
-fn current(db:&dyn IncludeDb,input:IncludeInput)->bool{input.reads(db).iter().all(|(leaf,expected)|leaf.digest(db)==Some(*expected))}
+fn current(db:&dyn IncludeDb,input:IncludeInput)->bool{input.reads(db).iter().all(|(leaf,expected)|*leaf.digest(db)==Some(*expected))}
 #[derive(Default)]
 pub(super) struct IncludeQueries {
  db:Database,sources:BTreeMap<PathBuf,SourceLeaf>,nodes:BTreeMap<[u8;32],Node>,
@@ -28,7 +28,7 @@ impl IncludeQueries {
  pub fn advance(&mut self,sources:BTreeMap<PathBuf,[u8;32]>){
   let new_bytes:usize=sources.keys().filter(|path|!self.sources.contains_key(*path)).map(|path|path.as_os_str().len()*2+192).sum();
   if self.bytes.saturating_add(new_bytes)>LIMIT{self.armed=false;self.active=false;return;}
-  for(path,input)in &self.sources{let value=sources.get(path).copied();if input.digest(&self.db)!=value{input.set_digest(&mut self.db).to(value);self.invalidated+=1;}}
+  for(path,input)in &self.sources{let value=sources.get(path).copied();if *input.digest(&self.db)!=value{input.set_digest(&mut self.db).to(value);self.invalidated+=1;}}
   for(path,digest)in sources{if !self.sources.contains_key(&path){let leaf=SourceLeaf::new(&self.db,Some(digest));self.sources.insert(path,leaf);}}
   self.bytes+=new_bytes;self.armed=true;
  }
@@ -36,12 +36,12 @@ impl IncludeQueries {
  pub fn bytes(&self)->usize{self.bytes}
  pub fn current(&mut self,key:[u8;32],dependencies:&BTreeMap<PathBuf,[u8;32]>,base:&Path,stack:&[PathBuf])->Option<bool>{
   if !self.active{return None;}
-  if let Some(node)=self.nodes.get(&key){if stack.iter().any(|path|node.dependencies.contains(path)){return Some(false);}self.hits+=1;return Some(current(&self.db,node.input));}
+  if let Some(node)=self.nodes.get(&key){if stack.iter().any(|path|node.dependencies.contains(path)){return Some(false);}self.hits+=1;return Some(*current(&self.db,node.input));}
   self.validations+=1;let absolute:BTreeMap<_,_>=dependencies.iter().map(|(path,digest)|(normalize(base.join(path)),*digest)).collect();
   if absolute.keys().any(|path|self.sources.get(path).is_none_or(|leaf|leaf.digest(&self.db).is_none())){return None;}
   if stack.iter().any(|path|absolute.contains_key(path)){return Some(false);}
   let charge=384+absolute.keys().map(|path|path.as_os_str().len()*2+256).sum::<usize>();if self.bytes.saturating_add(charge)>LIMIT{return None;}
-  let reads=absolute.iter().map(|(path,digest)|(self.sources[path],*digest)).collect();let input=IncludeInput::new(&self.db,reads);let valid=current(&self.db,input);
+  let reads=absolute.iter().map(|(path,digest)|(self.sources[path],*digest)).collect();let input=IncludeInput::new(&self.db,reads);let valid=*current(&self.db,input);
   self.bytes+=charge;self.nodes.insert(key,Node{input,dependencies:absolute.into_keys().collect()});Some(valid)
  }
 }
