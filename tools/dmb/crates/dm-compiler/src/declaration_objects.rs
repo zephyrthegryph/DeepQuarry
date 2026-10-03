@@ -352,7 +352,7 @@ fn capture_relocations(input:&HeaderInput,cursor:dm_output::wire_image::Physical
   else if !matches!(row.kind,0|42|62){return Ok(None);}
  }}
  let defining=final_row.lists_and_procs[4];let initial=final_row.lists_and_procs[3];
- if initial!=0xffff{let words=image.list_words(initial).map_err(|error|error.to_string())?;if words.len()>65536{return Ok(None);}let mut at=0;while at<words.len(){let (value,len)=byond_dmb::operands::Value::decode(words.get(at+1..).ok_or("owner initial value missing")?).map_err(|error|error.to_string())?;if value.tag()==6{reads.insert(value.id(),Arc::from(image.string(value.id()).ok_or("owner initial string missing")?));}at+=1+len;}}
+ if initial!=0xffff{let words=image.list_words(initial).map_err(|error|error.to_string())?;if words.len()>65536{return Ok(None);}let mut at=0;while at<words.len(){let (value,len)=byond_dmb::operands::Value::decode(words.get(at+1..).ok_or("owner initial value missing")?).map_err(|error|format!("{error:?}"))?;if value.tag()==6{reads.insert(value.id(),Arc::from(image.string(value.id()).ok_or("owner initial string missing")?));}at+=1+len;}}
  for id in cursor.lists..end.lists {if id==0xffff{continue;}if id==initial as usize {continue;}if id!=defining as usize&&id!=*image.variable_footer() as usize{return Ok(None);}
   let words=image.list_words(id as u32).map_err(|error|error.to_string())?;if words.len()%2!=0{return Ok(None);}
   for (offset,pair) in words.chunks_exact(2).enumerate(){if sites.len()>=262144{return Ok(None);}let variable=pair[0];if (variable as usize)<cursor.variables||(variable as usize)>=end.variables{return Ok(None);}
