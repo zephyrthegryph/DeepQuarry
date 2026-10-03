@@ -11,6 +11,8 @@ mod packed_records;
 mod immutable_records;
 mod payload_gc;
 mod dependency_gc;
+mod root_ownership;
+pub use root_ownership::{RootPin,RootRetirementStats};
 mod object_records;
 mod prepared_payload;
 use prepared_payload::{AuthenticatedPayload,PreparedChange,PublicationChange,EncodedPayload};

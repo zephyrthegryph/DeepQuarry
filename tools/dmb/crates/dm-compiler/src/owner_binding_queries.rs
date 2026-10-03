@@ -32,10 +32,11 @@ impl OwnerBindingQueries {
  pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()+self.directory_bytes+self.publisher.lock().unwrap_or_else(|e|e.into_inner()).bytes()+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes()}
  pub(super) fn resident_bytes_excluding(&self,shared:&Arc<SharedLowerBindings>)->usize {
   let mut cached=self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner());
-  if let Some((weak,bytes))=&*cached {if weak.upgrade().is_some_and(|old|Arc::ptr_eq(&old,shared)){return *bytes;}}
-  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes+self.publisher.lock().unwrap_or_else(|e|e.into_inner()).bytes()+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes();
+  let live=recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes+self.publisher.lock().unwrap_or_else(|e|e.into_inner()).bytes()+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes();
+  if let Some((weak,bytes))=&*cached {if weak.upgrade().is_some_and(|old|Arc::ptr_eq(&old,shared)){return bytes.saturating_add(live);}}
+  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared));
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding allocation census: standalone_bytes={} unique_after_frozen_bytes={} shared_bytes={}",self.bytes,bytes,self.bytes.saturating_sub(bytes));}
-  *cached=Some((Arc::downgrade(shared),bytes));bytes
+  *cached=Some((Arc::downgrade(shared),bytes));bytes.saturating_add(live)
  }
  pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_bytes=0;*self.publisher.lock().unwrap_or_else(|e|e.into_inner())=Default::default();self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
@@ -58,7 +59,7 @@ impl OwnerBindingQueries {
   // declaration producer row/list/prefix licenses govern every shared handle.
   let producer_inputs=if dmb.class_count()<=100000{receipts.map(|frontier|{
    let mut frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());
-   (0..dmb.class_count()).map(|class|frontier.producer_input(dmb,class as u32)).collect::<Result<Vec<_>,String>>()
+   if let Some(rows)=frontier.sealed_roster(dmb){Ok(rows)}else{(0..dmb.class_count()).map(|class|frontier.producer_input(dmb,class as u32)).collect::<Result<Vec<_>,String>>()}
   }).transpose()?}else{None};
   let roster_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
   let _roster_reservation=producer_inputs.as_ref().map(|rows|roster_account.reserve(rows.capacity()*std::mem::size_of::<Option<Arc<receipts::ProducerInput>>>()+64));

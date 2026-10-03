@@ -4,6 +4,7 @@
 //! Packed locator migration is resumable and collection is disabled until both
 //! the legacy locator/page inventory and explicit-edge compaction are complete.
 use super::*;
+const PIN_COUNTS:TableDefinition<&str,u64>=TableDefinition::new("reader_pin_incoming_v1");
 const EDGES:TableDefinition<&str,&[u8]>=TableDefinition::new("named_edges_v5");
 const COUNTS:TableDefinition<&str,u64>=TableDefinition::new("named_incoming_v5");
 const PAGES:TableDefinition<&str,u64>=TableDefinition::new("packed_pages_gc_v5");
@@ -15,7 +16,7 @@ const PAGE_SUFFIX:&str="-packed-pages-v2";
 struct State{phase:u8,cursor:Option<String>,sweep:Option<String>,#[serde(default)] implicit:bool,#[serde(default)] compact_cursor:Option<String>}
 #[derive(Clone,Copy,Debug,Default)]
 pub struct DependencyGcStats{pub scanned:usize,pub migrated_sources:usize,pub pages_deleted:usize,pub reclaimed_bytes:usize,pub migration_complete:bool}
-pub(super) struct Update<'a>{key:&'a Key,source:String,targets:Vec<String>,physical:Option<String>,locator:bool,delete:bool,page:bool,size:usize}
+pub(super) struct Update<'a>{key:&'a Key,source:String,targets:Vec<String>,physical:Option<String>,locator:bool,delete:bool,page:bool,size:usize,payload:Option<&'a [u8]>}
 fn decode_key(name:&str)->io::Result<Key>{serde_json::from_str(name).map_err(error)}
 fn legacy_pages(namespace:&str)->Option<String>{
     let (base,version)=namespace.rsplit_once("-packed-locators-v")?;
@@ -35,6 +36,12 @@ pub(super) fn prepare<'a>(changes:&'a [PublicationChange<'_>],_inline:Option<&st
         let physical=if locator{value.map(|value|locator_target(key,value).and_then(|target|target.encode())).transpose()?}else{None};
         targets.sort_by(|a,b|(&a.namespace,&a.name).cmp(&(&b.namespace,&b.name)));targets.dedup();
         if value.is_none()&&!targets.is_empty(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"deleted source has dependencies"));}
+        if key.namespace==root_ownership::PIN_NAMESPACE&&key.name.starts_with("pin:"){
+            if let Some(value)=value{
+                let pin:ReadWitness=serde_json::from_slice(value).map_err(error)?;
+                if targets.as_slice()!=std::slice::from_ref(&pin.key)||pin.value_digest.is_none(){return Err(invalid_data("reader pin target/payload mismatch"));}
+            }
+        }
         let source=key.encode()?;let mut targets=targets.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;targets.sort();
         if let Some(physical)=&physical{targets.retain(|target|target!=physical);}
         let complete=visit_dependencies(&targets,physical.as_deref());
@@ -42,7 +49,7 @@ pub(super) fn prepare<'a>(changes:&'a [PublicationChange<'_>],_inline:Option<&st
         if serde_json::to_vec(&complete).map_err(error)?.len()>2*1024*1024-32{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named dependency row exceeds2MiB"));}
         bytes=bytes.saturating_add(std::mem::size_of::<&Key>()+source.len()+targets.iter().map(String::len).sum::<usize>()+physical.as_ref().map_or(0,String::len));
         if bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named edge batch exceeds64MiB"));}
-        updates.insert(source.clone(),Update{key,source,targets,physical,locator,delete:value.is_none(),page:key.namespace.ends_with(PAGE_SUFFIX),size:value.map_or(0,|v|v.len()+32)});
+        updates.insert(source.clone(),Update{key,source,targets,physical,locator,delete:value.is_none(),page:key.namespace.ends_with(PAGE_SUFFIX),size:value.map_or(0,|v|v.len()+32),payload:value});
     }
     let admitted=admissions.iter().map(|proof|&proof.source).collect::<std::collections::BTreeSet<_>>();
     if let Some(dependencies)=dependencies{for key in dependencies.keys(){if !updates.contains_key(&key.encode()?)&&!admitted.contains(key){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency source is not in change batch"));}}}
@@ -220,6 +227,18 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update<'_>],heads:&re
     let mut edges=tx.open_table(EDGES).map_err(error)?;let mut counts=tx.open_table(COUNTS).map_err(error)?;
     let mut pages=tx.open_table(PAGES).map_err(error)?;
     let mut protected=tx.open_table(PROTECTED).map_err(error)?;
+    let mut pinned_edges=BTreeMap::new();let mut pinned_bytes=0usize;
+    {let pins=tx.open_table(PIN_COUNTS).map_err(error)?;
+        let newly_pinned=updates.iter().filter(|u|u.key.namespace==root_ownership::PIN_NAMESPACE&&u.key.name.starts_with("pin:")&&!u.delete).flat_map(|u|u.targets.iter()).collect::<std::collections::BTreeSet<_>>();
+        for update in updates{if pins.get(update.source.as_str()).map_err(error)?.is_some_and(|v|v.value()>0)||newly_pinned.contains(&update.source){
+            let old=edges.get(update.source.as_str()).map_err(error)?.map(|v|decode_edges(v.value())).transpose()?.unwrap_or_default();
+            let physical=if update.locator{current_locator_target(update.key,&update.source,heads,records,payloads)?}else{None};
+            let old=visit_dependencies(&old,physical.as_deref());
+            pinned_bytes=pinned_bytes.saturating_add(update.source.len()+128+old.iter().map(|key|key.len()+std::mem::size_of::<String>()).sum::<usize>());
+            if pinned_bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"pinned dependency guard exceeds64MiB"));}
+            pinned_edges.insert(update.source.clone(),old);
+        }}
+    }
     let mut deltas=BTreeMap::new();let mut delta_bytes=0usize;
     let changed:BTreeMap<_,_>=updates.iter().map(|u|(u.source.as_str(),!u.delete)).collect();
     // Tables are unchanged during this dependency pass. Borrow target strings
@@ -249,7 +268,45 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update<'_>],heads:&re
         let next=delta.initial.checked_sub(delta.removed).and_then(|count|count.checked_add(delta.added)).ok_or_else(||invalid_data("named dependency count overflow/underflow"))?;
         if next!=delta.initial{counts.insert(target.as_str(),next).map_err(error)?;}
     }
-    for update in updates{if update.delete&&counts.get(update.source.as_str()).map_err(error)?.is_some_and(|v|v.value()>0){return Err(invalid_data("cannot delete referenced named record"));}}
+    // Reader pins are graph edges plus a dedicated immutable-head guard. The
+    // counter is bookkeeping only and has no targets. Update protection under
+    // this same transaction before validating any pinned target publication.
+    let mut pins=tx.open_table(PIN_COUNTS).map_err(error)?;
+    for update in updates.iter().filter(|u|u.key.namespace==root_ownership::PIN_NAMESPACE&&u.key.name.starts_with("pin:")){
+        let old=records.get(update.source.as_str()).map_err(error)?.map(|raw|decode_record(raw.value())).transpose()?;
+        let old=if let Some(head)=heads.get(update.source.as_str()).map_err(error)?{
+            let (identity,len)=immutable_records::decode_head(head.value())?;
+            let raw=payloads.get(identity.as_str()).map_err(error)?.ok_or_else(||invalid_data("pin payload missing"))?;
+            Some(immutable_records::verify_payload(raw.value(),Some((&identity,len)))?.bytes().to_vec())
+        }else{old};
+        let old=old.as_deref().map(|bytes|serde_json::from_slice::<ReadWitness>(bytes).map_err(error)).transpose()?;
+        if let Some(old)=old{
+            if !update.delete{
+                let old_digest=if let Some(head)=heads.get(update.source.as_str()).map_err(error)?{immutable_records::decode_head(head.value())?.0}
+                    else{let raw=records.get(update.source.as_str()).map_err(error)?.ok_or_else(||invalid_data("pin head missing"))?;immutable_records::hex(&raw.value()[..32])};
+                if update.payload.map(|value|format!("{:x}",Sha256::digest(value))).as_deref()!=Some(old_digest.as_str())||update.targets.as_slice()!=[old.key.encode()?]{return Err(io::Error::new(io::ErrorKind::WouldBlock,"cannot rewrite reader pin"));}
+            }
+            adjust(&mut pins,&old.key.encode()?,false)?;
+        }
+        if !update.delete{
+            if update.targets.len()!=1||update.physical.is_some(){return Err(invalid_data("reader pin requires exactly one named target"));}
+            adjust(&mut pins,&update.targets[0],true)?;
+        }
+    }
+    for update in updates{
+        if update.delete&&counts.get(update.source.as_str()).map_err(error)?.is_some_and(|v|v.value()>0){return Err(io::Error::new(io::ErrorKind::WouldBlock,"cannot delete referenced named record"));}
+        if pins.get(update.source.as_str()).map_err(error)?.is_some_and(|v|v.value()>0){
+            let old_digest=if let Some(head)=heads.get(update.source.as_str()).map_err(error)?{Some(immutable_records::decode_head(head.value())?.0)}
+                else{records.get(update.source.as_str()).map_err(error)?.map(|raw|decode_record(raw.value()).map(|_|immutable_records::hex(&raw.value()[..32]))).transpose()?};
+            if old_digest!=update.payload.map(|value|format!("{:x}",Sha256::digest(value))){return Err(io::Error::new(io::ErrorKind::WouldBlock,"cannot change pinned named head"));}
+            // replace_batched has already staged edges: compare new logical
+            // targets to the old transaction's authenticated source edges.
+            // Original edges were captured before that mutation.
+            if pinned_edges.get(&update.source).is_some_and(|old|old!=&visit_dependencies(&update.targets,update.physical.as_deref())){
+                return Err(io::Error::new(io::ErrorKind::WouldBlock,"cannot change pinned named dependencies"));
+            }
+        }
+    }
     Ok(())
 }
 impl Store{

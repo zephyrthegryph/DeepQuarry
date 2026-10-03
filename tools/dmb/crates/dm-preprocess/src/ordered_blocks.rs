@@ -107,7 +107,9 @@ impl<P:SourceProvider> Context<'_,P>{
                 receipt.input_digest==dependency_digest(receipt.macro_dependencies.as_deref(),&self.macros,self.macros.digest(),key)
             })
         });
+        let prior_rebindings=self.cache.as_ref().map_or(0,|cache|cache.child_rebindings);
         let candidate=candidate.filter(|result|self.demand_children(&result.receipt.child_recipes));
+        if candidate.is_some(){if let Some(cache)=self.cache.as_deref_mut(){if cache.child_rebindings!=prior_rebindings{cache.ordered_blocks.dirty.insert(key);}}}
         let candidate=candidate.and_then(|result|self.cache.as_deref_mut().and_then(|cache|{
             let receipt=&result.receipt;
             let query_key=include_queries::node_key(path,receipt.source_digest,receipt.input_digest,*receipt.query_readset.get_or_init(||include_queries::dependency_identity(&receipt.dependencies)));

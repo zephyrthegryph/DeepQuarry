@@ -1,0 +1,60 @@
+//! Durable occurrence recipes are input-license payloads, never semantic effects.
+//! Their same-store edges own each addressed descendant source receipt.
+use super::*;
+use dm_store::{QueryResultDescriptor,QueryResultRecord,QueryResults,Store};
+const NAMESPACE:&str="preprocess-child-result-recipes-v1";
+const LIMIT:usize=2*1024*1024;
+#[derive(Serialize,Deserialize)]
+struct Row{path:PathBuf,writes:Vec<(String,Option<Macro>)>,directories:Vec<FileDirChange>,effect:[u8;32],reads:QueryResultDescriptor}
+#[derive(Serialize,Deserialize)]
+struct Root{version:u8,pages:Vec<QueryResultDescriptor>}
+fn addressed(query:&QueryResults,payload:Vec<u8>,dependencies:Vec<dm_store::Key>)->Result<QueryResultDescriptor,String>{
+ let key=format!("{:x}",Sha256::digest(&payload));query.publish(&[QueryResultRecord{key,payload,dependencies}],None).map_err(|e|e.to_string())?.pop().ok_or("recipe publication missing descriptor".into())
+}
+pub(super) fn publish(store:&Store,recipes:&[child_results::Recipe],project:&Path)->Result<Option<QueryResultDescriptor>,String>{
+ if recipes.is_empty(){return Ok(None);}if recipes.len()>1024{return Err("child recipe count bound".into());}
+ let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
+ let mut pages=Vec::new();let mut rows=Vec::new();let mut bytes=0usize;let mut total=0usize;
+ let flush=|rows:&mut Vec<Row>,pages:&mut Vec<QueryResultDescriptor>|->Result<(),String>{
+  let payload=serde_json::to_vec(rows).map_err(|e|e.to_string())?;if payload.len()>1024*1024{return Err("recipe page payload bound".into());}
+  let dependencies=rows.iter().map(|row|row.reads.locator()).collect();pages.push(addressed(&query,payload,dependencies)?);rows.clear();Ok(())
+ };
+ for recipe in recipes{
+  let reads=readset_transport::publish(store,&recipe.result.current(),project)?;
+  let row=Row{path:recipe.path.strip_prefix(project).unwrap_or(&recipe.path).to_path_buf(),writes:recipe.writes.clone(),directories:recipe.directories.iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(path.strip_prefix(project).unwrap_or(path).to_path_buf(),value.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),effect:recipe.result.effect,reads};
+  let size=serde_json::to_vec(&row).map_err(|e|e.to_string())?.len();total=total.saturating_add(size+2);if total>LIMIT{return Err("recipe transport exceeds2MiB".into());}
+  if !rows.is_empty()&&(rows.len()>=64||bytes.saturating_add(size)>512*1024){flush(&mut rows,&mut pages)?;bytes=0;}
+  bytes+=size;rows.push(row);
+ }
+ if !rows.is_empty(){flush(&mut rows,&mut pages)?;}
+ if pages.len()>1023{return Err("recipe root fanout bound".into());}
+ let payload=serde_json::to_vec(&Root{version:1,pages:pages.clone()}).map_err(|e|e.to_string())?;
+ if payload.len()>32*1024{return Err("recipe root metadata bound".into());}
+ Ok(Some(addressed(&query,payload,pages.iter().map(QueryResultDescriptor::locator).collect())?))
+}
+pub(super) fn read(store:&Store,descriptor:&QueryResultDescriptor,project:&Path,expected:&BTreeMap<PathBuf,[u8;32]>)->Result<(Arc<[child_results::Recipe]>,Arc<dependency_reads::ReadNode>),String>{
+ let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
+ let bytes=query.read_many(std::slice::from_ref(descriptor),32*1024,32*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("recipe root missing")?;
+ if descriptor.key()!=format!("{:x}",Sha256::digest(&bytes)){return Err("recipe root addressed identity mismatch".into());}
+ let root:Root=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;if root.version!=1||root.pages.len()>1023{return Err("recipe root schema/fanout bound".into());}
+ let mut recipes=Vec::new();let mut encoded=0usize;let mut retained=0usize;
+ for group in root.pages.chunks(4){let payloads=query.read_many(group,1024*1024,4*1024*1024,None).map_err(|e|e.to_string())?;
+  for(page,bytes)in group.iter().zip(payloads){let bytes=bytes.ok_or("recipe page missing")?;encoded+=bytes.len();if encoded>LIMIT||page.key()!=format!("{:x}",Sha256::digest(&bytes)){return Err("recipe page extent/identity bound".into());}
+   let rows:Vec<Row>=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;if rows.is_empty()||rows.len()>64{return Err("recipe page row count bound".into());}
+   for row in rows{if recipes.len()>=1024{return Err("recipe count bound".into());}
+    let reads=readset_transport::read(store,&row.reads,project)?;
+    let path=normalize(project.join(row.path));
+    let directories=row.directories.into_iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(normalize(project.join(path)),value),FileDirChange::Pop=>FileDirChange::Pop}).collect::<Vec<_>>();
+    let charge=256+path.as_os_str().len()*2+serde_json::to_vec(&row.writes).map_err(|e|e.to_string())?.len()*3+serde_json::to_vec(&directories).map_err(|e|e.to_string())?.len()*3;
+    retained=retained.saturating_add(charge).saturating_add(reads.charge);if retained>8*1024*1024{return Err("recipe retained closure exceeds8MiB".into());}
+    let result=child_results::ChildResult::restore(row.effect,reads).ok_or("recipe result slot capacity exhausted")?;
+    recipes.push(child_results::Recipe{path,writes:row.writes,directories,result,charge});
+   }
+  }
+ }
+ let node=dependency_reads::DependencyReads::compose(recipes.iter().map(|recipe|dependency_reads::ReadRoot::Result(Arc::clone(&recipe.result))).collect());
+ // This is an equality between stored authenticated proofs, not a test against
+ // today's source. Dirty children must remain demandable after a cold restart.
+ if node.flatten(project,MAX_CACHED_PATHS).as_ref()!=Some(expected){return Err("recipe closure differs from authenticated parent input".into());}
+ Ok((Arc::from(recipes),node))
+}

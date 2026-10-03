@@ -11,6 +11,7 @@ mod macro_environment;
 mod dependency_reads;
 mod expansion_effect;
 mod child_results;
+mod child_results_disk;
 mod readset_transport;
 mod ordered_blocks;
 mod ordered_blocks_disk;
@@ -218,6 +219,7 @@ impl SourceProvider for FileSystem {
 /// origins and macro/FILE_DIR side effects rather than copying full macro maps.
 #[derive(Default)]
 pub struct PreprocessCache {
+    child_rebindings:u64,
     include_queries: include_queries::IncludeQueries,
     ordered_blocks: ordered_blocks::OrderedBlocks,
     entries: BTreeMap<PathBuf, Vec<CachedUnit>>,
@@ -235,6 +237,8 @@ pub struct PreprocessCache {
 
 #[derive(Clone)]
 struct CachedUnit {
+    recipe_transport:Option<dm_store::QueryResultDescriptor>,
+    recipe_project:PathBuf,
     child_recipes:Arc<[child_results::Recipe]>,
     dependency_node:Option<Arc<dependency_reads::ReadNode>>,
     query_readset:std::sync::OnceLock<[u8;32]>,
@@ -318,6 +322,8 @@ struct CacheFile {
 
 #[derive(Serialize, Deserialize)]
 struct DiskEntry {
+    #[serde(default)]
+    recipe_transport:Option<dm_store::QueryResultDescriptor>,
     source_digest: [u8; 32],
     source_len: usize,
     input_digest: [u8; 32],
@@ -393,6 +399,7 @@ struct DiskUnit {
 impl From<&CachedUnit> for DiskEntry {
     fn from(entry: &CachedUnit) -> Self {
         Self {
+            recipe_transport:entry.recipe_transport.clone(),
             source_digest: entry.source_digest,
             source_len: entry.source_len,
             input_digest: entry.input_digest,
@@ -425,6 +432,8 @@ impl From<&CachedUnit> for DiskEntry {
 impl From<DiskEntry> for CachedUnit {
     fn from(entry: DiskEntry) -> Self {
         Self {
+            recipe_transport:entry.recipe_transport,
+            recipe_project:PathBuf::new(),
             child_recipes:Arc::from([]),
             query_readset:Default::default(),
             dependency_node:None,
@@ -540,6 +549,7 @@ impl CachedUnit {
             + std::mem::size_of::<Self>()
             +self.dependency_node.as_ref().map_or(0,|node|node.charge)
             +self.child_recipes.iter().map(|recipe|recipe.charge).sum::<usize>()
+            +self.recipe_project.as_os_str().len()*2+self.recipe_transport.as_ref().map_or(0,|row|row.key().len()+row.locator().name.len()+512)
     }
 }
 
@@ -621,7 +631,7 @@ impl PreprocessCache {
         }
     }
 
-    fn load_unit(&mut self, path: &Path) {
+    fn load_unit(&mut self, path: &Path, project:&Path) {
         if self.entries.contains_key(path) {
             return;
         }
@@ -662,7 +672,11 @@ impl PreprocessCache {
             let decoded=if bytes.starts_with(b"DMPPQ01"){let Some((_,store))=&self.disk_store else{continue;};match query_results::read(store,bytes){Ok(bytes)=>bytes,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE include result rejected: {error}");}continue;}}}else{bytes.to_vec()};
             if let Ok(entry) = serde_json::from_slice::<DiskEntry>(&decoded) {
                 if !entry.origins.valid() {continue;}
-                let unit = CachedUnit::from(entry);
+                let mut unit = CachedUnit::from(entry);unit.recipe_project=project.to_path_buf();
+                if let Some(descriptor)=&unit.recipe_transport{
+                    let Some((_,store))=&self.disk_store else{continue;};
+                    match child_results_disk::read(store,descriptor,project,&unit.dependencies){Ok((recipes,node))=>{unit.child_recipes=recipes;unit.dependency_node=Some(node);},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE unit child recipe rejected: {error}");}continue;}}
+                }
                 if unit.output_text.len() <= MAX_CACHED_LEAF_BYTES
                     && unit.origins.len() <= MAX_CACHED_ORIGINS
                     && unit.units.len() <= MAX_CACHED_ORIGINS
@@ -722,7 +736,11 @@ impl PreprocessCache {
                 let mut keys = Vec::new();
                 for entry in units {
                     let encoding_started=std::time::Instant::now();
-                    let disk_entry=DiskEntry::from(entry);
+                    let mut disk_entry=DiskEntry::from(entry);
+                    if !entry.child_recipes.is_empty(){
+                        disk_entry.recipe_transport=child_results_disk::publish(&store,&entry.child_recipes,&entry.recipe_project)?;
+                        if let Some(node)=&entry.dependency_node{disk_entry.dependencies=node.flatten(&entry.recipe_project,MAX_CACHED_PATHS).ok_or("unit current recipe closure exceeds bound")?;}
+                    }
                     let bytes = serde_json::to_vec(&disk_entry)
                         .map_err(|error| error.to_string())?;
                     encoding_ns.fetch_add(encoding_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
@@ -857,6 +875,7 @@ impl PreprocessCache {
             return Self::default();
         }
         let mut cache = Self {
+            child_rebindings:0,
             include_queries:Default::default(),
             ordered_blocks:Default::default(),
             entries: file
@@ -1370,6 +1389,8 @@ impl<P: SourceProvider> Context<'_, P> {
         let unit_end=self.expanded.len();
         let dependencies=self.reads.bounded_since(checkpoint.reads,&self.project_dir,MAX_CACHED_PATHS)?;
         Some(CachedUnit {
+                recipe_transport:None,
+                recipe_project:self.project_dir.clone(),
                 child_recipes:self.recipe_frames.last().filter(|frame|frame.supported).map_or_else(||Arc::from([]),|frame|Arc::from(frame.recipes.clone())),
                 query_readset:Default::default(),
                 dependency_node:Some(self.reads.composed_since(checkpoint.reads)),
@@ -1496,7 +1517,7 @@ impl<P: SourceProvider> Context<'_, P> {
             .unwrap_or(&path)
             .to_path_buf();
         if let Some(cache) = self.cache.as_deref_mut() {
-            cache.load_unit(&cache_key);
+            cache.load_unit(&cache_key,&self.project_dir);
         }
         let nested = has_include_directive(&source);
         // Nested units carry exact transitive source fingerprints and all side effects.
@@ -1523,8 +1544,10 @@ impl<P: SourceProvider> Context<'_, P> {
             [0; 32]
         };
         if cacheable {
+            let prior_rebindings=self.cache.as_ref().map_or(0,|cache|cache.child_rebindings);
             let recipes=self.cache.as_ref().and_then(|cache|cache.entries.get(&cache_key)).and_then(|entries|entries.iter().find(|entry|entry.source_digest==source_digest&&entry.source_len==source.len()&&entry.input_digest==dependency_digest(entry.macro_dependencies.as_deref(),&self.macros,self.macros.digest(),directory_digest))).map(|entry|Arc::clone(&entry.child_recipes));
             let children_current=recipes.as_ref().is_none_or(|recipes|self.demand_children(recipes));
+            if children_current{if let Some(cache)=self.cache.as_deref_mut(){if cache.child_rebindings!=prior_rebindings{cache.dirty.insert(cache_key.clone());}}}
             if let Some(cache) = self.cache.take() {
                 let queries=&mut cache.include_queries;
                 if let Some(entry) = cache.entries.get(&cache_key).and_then(|entries| {

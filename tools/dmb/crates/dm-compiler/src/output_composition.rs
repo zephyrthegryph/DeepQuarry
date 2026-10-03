@@ -196,6 +196,7 @@ impl OutputComposition {
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
   self.charge_preparations(ledger);
+  ledger.add_owned(self.regions.iter().map(|region|region.root.retained_pin_bytes()).sum());
   ledger.add_owned(self.registration_bytes());
   ledger.add_owned(self.coarse_records.capacity()*(std::mem::size_of::<([u8;32],Arc<super::output_coarse::Record>)>()+16));for record in self.coarse_records.values(){ledger.add_shared(Arc::as_ptr(record),record.resident_bytes());}
   if let Some(pending)=&self.coarse_pending{ledger.add_owned(std::mem::size_of::<super::output_coarse::Pending>()+pending.children.capacity()*std::mem::size_of::<super::output_coarse::Child>()+pending.children.iter().map(|child|child.semantic.capacity()+child.debug.capacity()+child.physical.capacity()).sum::<usize>());ledger.add_shared(Arc::as_ptr(&pending.plan),std::mem::size_of::<super::output_coarse::Plan>()+pending.plan.lengths.capacity()*std::mem::size_of::<usize>()+pending.plan.context.retained_bytes().saturating_sub(std::mem::size_of_val(&pending.plan.context))+32);}
@@ -291,7 +292,7 @@ impl OutputComposition {
   }
   let forest=ForestCheckpoint{version:1,regions:regions.iter().map(|region|RegionLocator{start:region.start,end:region.end,identity:region.root.identity()}).collect()};
   let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
-  if let Some((store,key))=&self.checkpoint{if !matches!(store.commit(&[],&[dm_store::Change::Put(key.clone(),bytes)],None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("ordered composition checkpoint conflicted".into());}}
+  if let Some((store,key))=&self.checkpoint{let dependencies=std::collections::BTreeMap::from([(key.clone(),regions.iter().map(|region|directory.root_locator(&region.root)).collect())]);if !matches!(store.commit_with_dependencies(&[],&[dm_store::Change::Put(key.clone(),bytes)],&dependencies,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("ordered composition checkpoint conflicted".into());}}
   self.regions=regions;self.previous=std::mem::take(&mut self.current);self.current_by_proof.clear();self.index_previous();
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
   let retired:Vec<_>=self.prepared.keys().filter(|proof|!self.live_proofs.contains(*proof)).cloned().collect();
@@ -300,6 +301,4 @@ impl OutputComposition {
   for proof in retired{self.remove_component(PreparationKind::Transition,&proof);}
   let retired:Vec<_>=self.sidecars.keys().filter(|proof|!self.live_proofs.contains(*proof)||!self.prepared.contains_key(*proof)).cloned().collect();
   for proof in retired{self.remove_component(PreparationKind::Sidecar,&proof);}
-  self.protected_preparations.retain(|proof|self.prepared.contains_key(proof));self.enforce_retention();Ok(())
- }
-}
+  self.protected_preparati

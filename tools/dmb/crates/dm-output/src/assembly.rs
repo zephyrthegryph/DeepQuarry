@@ -27,6 +27,8 @@ pub trait AssemblyImage {
     fn append_string(&mut self,row:DmString){self.strings_mut().push(row);}
     fn class_row_license(&self,_index:usize)->Option<crate::typed_table::RowLicense>{None}
     fn accepts_class_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
+    fn binding_changes_checkpoint(&self)->Option<(crate::typed_table::RowChangeCheckpoint,crate::typed_table::RowChangeCheckpoint)>{None}
+    fn binding_changes_since(&self,_checkpoint:&(crate::typed_table::RowChangeCheckpoint,crate::typed_table::RowChangeCheckpoint))->Option<(Vec<std::ops::Range<usize>>,Vec<std::ops::Range<usize>>)>{None}
     fn list_row_license(&self,_index:usize)->Option<crate::typed_table::RowLicense>{None}
     fn accepts_list_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
     fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{None}
@@ -218,6 +220,8 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn strings_mut(&mut self)->&mut Vec<DmString>{self.string_prefix.revoke();&mut self.metadata.strings}
     fn append_string(&mut self,row:DmString){self.metadata.strings.push(row);}
     fn class_row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.classes.row_license(index)}
+    fn binding_changes_checkpoint(&self)->Option<(crate::typed_table::RowChangeCheckpoint,crate::typed_table::RowChangeCheckpoint)>{Some((self.classes.changes_checkpoint(),self.lists.changes_checkpoint()))}
+    fn binding_changes_since(&self,checkpoint:&(crate::typed_table::RowChangeCheckpoint,crate::typed_table::RowChangeCheckpoint))->Option<(Vec<std::ops::Range<usize>>,Vec<std::ops::Range<usize>>)>{Some((self.classes.changes_since(&checkpoint.0)?,self.lists.changes_since(&checkpoint.1)?))}
     fn list_row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.lists.row_license(index)}
     fn accepts_list_row(&self,license:&crate::typed_table::RowLicense)->bool{self.lists.accepts_row(license)}
     fn accepts_class_row(&self,license:&crate::typed_table::RowLicense)->bool{self.classes.accepts_row(license)}

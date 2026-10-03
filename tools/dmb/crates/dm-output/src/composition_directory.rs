@@ -12,7 +12,7 @@ const PAGE_BYTES:usize=1024*1024;
 const MAX_OBJECTS:usize=1_000_000;
 const MAX_DEPTH:u8=16;
 const ORDER_BYTES:usize=16*1024*1024;
-const RETAINED_AUTH_BYTES:usize=64*1024*1024;
+const NODE_NAMESPACE:&str="ordered-composition-nodes-v2";
 fn invalid(message:&'static str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,message)}
 #[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
 pub struct PrefixSummary {pub objects:usize,pub start:AllocationCounts,pub end:AllocationCounts}
@@ -45,21 +45,23 @@ fn encode(value:&impl Serialize)->io::Result<Vec<u8>>{let mut sink=PageSink(Vec:
 struct RootRecord {version:u8,node:Option<NodeRef>,order:Digest256}
 /// Constructed only from publication or an authenticated persisted root.
 #[derive(Clone)]
-pub struct CompositionRoot {identity:Digest256,record:RootRecord}
+pub struct CompositionRoot {identity:Digest256,record:RootRecord,pin:dm_store::RootPin}
 impl CompositionRoot {
     pub fn identity(&self)->Digest256{self.identity}
     pub fn len(&self)->usize{self.record.node.as_ref().map_or(0,|node|node.summary.objects)}
     pub fn is_empty(&self)->bool{self.len()==0}
     pub fn summary(&self)->Option<&PrefixSummary>{self.record.node.as_ref().map(|node|&node.summary)}
+    pub fn retained_pin_bytes(&self)->usize{self.pin.retained_bytes()}
 }
 /// The caller already owns these ordered keys from its authoritative graph.
 /// They certify only structural order; no body/lookup proof is duplicated here.
 pub struct OrderSplice<'a> {pub previous:&'a [&'a str],pub current:&'a [&'a str]}
 #[derive(Clone)]
-pub struct CompositionDirectory {store:Store,pending:Arc<Mutex<Publication>>}
+pub struct CompositionDirectory {store:Store,nodes:dm_store::PackedRecords,pending:Arc<Mutex<Publication>>}
 #[derive(Default)]
-struct Publication {objects:BTreeMap<Digest256,Vec<u8>>,retained:BTreeSet<Digest256>,bytes:usize}
+struct Publication {objects:BTreeMap<Digest256,Vec<u8>>,dependencies:BTreeMap<Digest256,Vec<Key>>,bytes:usize}
 fn identity(bytes:&[u8])->Digest256{Digest256::new(Sha256::digest(bytes).into())}
+fn node_name(sha:Digest256)->String{const HEX:&[u8;16]=b"0123456789abcdef";let mut name=String::with_capacity(64);for &byte in sha.as_bytes(){name.push(HEX[(byte>>4)as usize]as char);name.push(HEX[(byte&15)as usize]as char);}name}
 fn order_identity(keys:&[&str])->io::Result<Digest256>{
     if keys.len()>MAX_OBJECTS{return Err(invalid("composition order count exceeds bound"));}
     let mut hash=Sha256::new();hash.update(b"ordered-composition-keys-v1");let mut bytes=0usize;let mut seen=BTreeSet::new();
@@ -72,33 +74,58 @@ fn join(summaries:impl IntoIterator<Item=PrefixSummary>)->io::Result<PrefixSumma
     if result.objects>MAX_OBJECTS{return Err(invalid("composition object count exceeds bound"));}Ok(result)
 }
 impl CompositionDirectory {
-    pub fn new(store:Store)->Self{Self{store,pending:Arc::new(Mutex::new(Publication::default()))}}
+    pub fn new(store:Store)->Self{Self{nodes:dm_store::PackedRecords::new(store.clone(),NODE_NAMESPACE).expect("constant composition namespace"),store,pending:Arc::new(Mutex::new(Publication::default()))}}
+    /// The producer checkpoint owns this named root and its recorded node DAG.
+    pub fn root_locator(&self,root:&CompositionRoot)->Key{root.pin.root().clone()}
+    fn pin_root(&self,sha:Digest256)->io::Result<dm_store::RootPin>{
+        let key=self.nodes.locator_key(&node_name(sha));let batch=self.store.read_many_bounded(&[key],4096,4096,None)?;
+        let witness=batch.witnesses.first().ok_or_else(||invalid("composition root witness missing"))?;
+        let pin=self.store.pin_named_root(witness,None)?;
+        // Pin first, then verify the addressed value again: a concurrent root
+        // retirement or locator replacement cannot release its old children
+        // between authenticated restoration and this reader's lifetime.
+        let _:RootRecord=self.read(sha)?;Ok(pin)
+    }
     pub fn resident_bytes(&self)->usize{self.pending.lock().unwrap_or_else(|error|error.into_inner()).bytes}
     fn flush(&self,pending:&mut Publication)->io::Result<()>{
         if pending.objects.is_empty(){return Ok(());}
-        let mut identities:Vec<_>=pending.objects.keys().chain(pending.retained.iter()).copied().collect();identities.sort_unstable();identities.dedup();
-        let mut hash=Sha256::new();hash.update(b"ordered-composition-batch-v1");for identity in identities{hash.update(identity.as_bytes());}
-        let root=Key::new("content-object-roots-v1",format!("ordered-composition-v1/{:x}",hash.finalize()));
-        let objects:Vec<_>=pending.objects.iter().map(|(sha,bytes)|(*sha,bytes.as_slice())).collect();let retained:Vec<_>=pending.retained.iter().copied().collect();
-        if !matches!(self.store.publish_objects_bounded(&root,&objects,&retained,RETAINED_AUTH_BYTES,None)?,dm_store::Commit::Applied){return Err(invalid("composition publication conflict"));}
+        let objects:Vec<_>=pending.objects.iter().map(|(sha,bytes)|(node_name(*sha),bytes.clone())).collect();
+        let dependencies=pending.dependencies.iter().map(|(sha,children)|(self.nodes.locator_key(&node_name(*sha)),children.clone())).collect();
+        if !matches!(self.nodes.write_many_with_external_dependencies(&objects,&dependencies,None)?,dm_store::Commit::Applied){return Err(invalid("composition publication conflict"));}
         *pending=Publication::default();Ok(())
     }
     fn publish(&self,bytes:&[u8],children:&[Digest256])->io::Result<Digest256>{
         if bytes.len()>PAGE_BYTES||children.len()>FANOUT{return Err(invalid("composition publication exceeds bound"));}
+        let mut migration_bytes=0usize;for child in children{self.ensure_node(*child,0,&mut migration_bytes)?;}
+        self.stage(bytes,children)
+    }
+    /// One-time upgrade of legacy raw nodes. New nodes always record their exact
+    /// child edges. Legacy batch roots remain protected; no ownership is guessed.
+    fn ensure_node(&self,sha:Digest256,depth:u8,migration_bytes:&mut usize)->io::Result<()>{
+        if depth>MAX_DEPTH{return Err(invalid("composition migration depth exceeds bound"));}
+        if self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?.objects.contains_key(&sha){return Ok(());}
+        let key=node_name(sha);
+        if let Some(bytes)=self.nodes.read_many(&[key],PAGE_BYTES,PAGE_BYTES,None)?.pop().flatten(){if identity(&bytes)!=sha{return Err(invalid("composition named node identity mismatch"));}return Ok(());}
+        let value=self.store.read_objects(&[sha],PAGE_BYTES,PAGE_BYTES+32,None)?.pop().flatten().ok_or_else(||invalid("composition legacy child missing"))?;
+        *migration_bytes=migration_bytes.saturating_add(value.bytes().len()+256);if *migration_bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"composition legacy migration exceeds64MiB"));}
+        let node:Node=rmp_serde::from_slice(value.bytes()).map_err(io::Error::other)?;
+        let children=match node{Node::Leaf(_)=>Vec::new(),Node::Branch(children)=>children.into_iter().map(|child|child.identity).collect::<Vec<_>>()};
+        for child in &children{self.ensure_node(*child,depth+1,migration_bytes)?;}
+        self.stage(value.bytes(),&children)?;Ok(())
+    }
+    fn stage(&self,bytes:&[u8],children:&[Digest256])->io::Result<Digest256>{
+        if bytes.len()>PAGE_BYTES||children.len()>FANOUT{return Err(invalid("composition publication exceeds bound"));}
         let sha=identity(bytes);let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;
-        let charge=bytes.len()+128+children.len()*128;
-        // Retained IDs are cheap metadata, but their authentication reads full
-        // pages. Bound the accumulated batch by the worst-case page envelope.
-        let retained_count=pending.retained.len()+children.iter().filter(|child|!pending.retained.contains(*child)).count();
-        if pending.bytes.saturating_add(charge)>8*1024*1024||pending.objects.len()+pending.retained.len()+children.len()+1>8192||retained_count.saturating_mul(PAGE_BYTES+32)>RETAINED_AUTH_BYTES{self.flush(&mut pending)?;}
+        let charge=bytes.len()+256+children.len()*256;
+        if pending.bytes.saturating_add(charge)>8*1024*1024||pending.objects.len()>=256{self.flush(&mut pending)?;}
         if let Some(previous)=pending.objects.get(&sha){if previous!=bytes{return Err(invalid("composition content identity collision"));}}
-        else{pending.objects.insert(sha,bytes.to_vec());pending.bytes+=bytes.len()+128;}
-        for &child in children{if pending.retained.insert(child){pending.bytes+=128;}}Ok(sha)
+        else{pending.objects.insert(sha,bytes.to_vec());pending.dependencies.insert(sha,children.iter().map(|child|self.nodes.locator_key(&node_name(*child))).collect());pending.bytes+=charge;}
+        Ok(sha)
     }
     fn read<T:serde::de::DeserializeOwned>(&self,sha:Digest256)->io::Result<T>{
         {let pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;if let Some(bytes)=pending.objects.get(&sha){return rmp_serde::from_slice(bytes).map_err(io::Error::other);}}
-        let value=self.store.read_objects(&[sha],PAGE_BYTES,PAGE_BYTES+32,None)?.pop().flatten().ok_or_else(||invalid("composition immutable node missing"))?;
-        rmp_serde::from_slice(value.bytes()).map_err(io::Error::other)
+        if let Some(bytes)=self.nodes.read_many(&[node_name(sha)],PAGE_BYTES,PAGE_BYTES,None)?.pop().flatten(){if identity(&bytes)!=sha{return Err(invalid("composition named node identity mismatch"));}return rmp_serde::from_slice(&bytes).map_err(io::Error::other);}
+        let value=self.store.read_objects(&[sha],PAGE_BYTES,PAGE_BYTES+32,None)?.pop().flatten().ok_or_else(||invalid("composition immutable node missing"))?;rmp_serde::from_slice(value.bytes()).map_err(io::Error::other)
     }
     fn leaf(&self,objects:Vec<LinkedObject>)->io::Result<NodeRef>{
         if objects.is_empty()||objects.len()>LEAF||objects.iter().any(|object|!object.valid_ranges()){return Err(invalid("composition leaf invalid"));}
@@ -122,11 +149,12 @@ impl CompositionDirectory {
     }
     fn seal(&self,node:Option<NodeRef>,order:Digest256)->io::Result<CompositionRoot>{
         let record=RootRecord{version:1,node,order};let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();let bytes=encode(&record)?;
-        let identity=self.publish(&bytes,&children)?;let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;
-        Ok(CompositionRoot{identity,record})
+        let identity=self.publish(&bytes,&children)?;let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);
+        Ok(CompositionRoot{pin:self.pin_root(identity)?,identity,record})
     }
     pub fn restore(&self,sha:Digest256)->io::Result<CompositionRoot>{
-        let record:RootRecord=self.read(sha)?;if record.version!=1{return Err(invalid("composition root version unsupported"));}if let Some(node)=&record.node{self.node(node)?;}Ok(CompositionRoot{identity:sha,record})
+        let record:RootRecord=self.read(sha)?;if record.version!=1{return Err(invalid("composition root version unsupported"));}if let Some(node)=&record.node{self.node(node)?;}
+        let bytes=encode(&record)?;let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();if self.publish(&bytes,&children)?!=sha{return Err(invalid("composition restored root identity mismatch"));}let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);Ok(CompositionRoot{pin:self.pin_root(sha)?,identity:sha,record})
     }
     pub fn build(&self,directory:&OrderedDirectory)->io::Result<CompositionRoot>{
         if directory.objects.len()>MAX_OBJECTS||!directory.validate(){return Err(invalid("composition ordered directory invalid"));}

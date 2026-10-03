@@ -6,6 +6,11 @@ use std::sync::RwLock;
 static RESULT_SLOTS:AtomicU64=AtomicU64::new(1);
 pub(super) struct ChildResult {pub key:[u8;32],pub effect:[u8;32],current:RwLock<Arc<dependency_reads::ReadNode>>}
 impl ChildResult {
+    pub fn restore(effect:[u8;32],reads:Arc<dependency_reads::ReadNode>)->Option<Arc<Self>>{
+        let serial=RESULT_SLOTS.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|id|id.checked_add(1)).ok()?;
+        let mut hash=Sha256::new();hash.update(b"ordered-child-runtime-result-slot-v1");hash.update(serial.to_le_bytes());
+        Some(Arc::new(Self{key:hash.finalize().into(),effect,current:RwLock::new(reads)}))
+    }
     pub fn current(&self)->Arc<dependency_reads::ReadNode>{Arc::clone(&self.current.read().unwrap())}
     fn rebind(&self,node:Arc<dependency_reads::ReadNode>)->bool{
         let mut current=self.current.write().unwrap();
@@ -26,7 +31,8 @@ impl<P:SourceProvider> Context<'_,P>{
             let writes=&self.macro_changes[frame.macros..];let directories=&self.file_dir_changes[frame.directories..];
             let charge=256+path.as_os_str().len()*2+writes.iter().map(|(name,value)|name.len()+96+value.as_ref().map_or(0,|value|value.replacement.len()+value.parameters.as_ref().map_or(0,|names|names.iter().map(|name|name.len()+32).sum()))).sum::<usize>()
                 +directories.iter().map(|dir|match dir{FileDirChange::Push(path,value)=>128+path.as_os_str().len()*2+value.replacement.len(),FileDirChange::Pop=>32}).sum::<usize>();
-            (frame.charge.saturating_add(charge)<=2*1024*1024&&frame.recipes.len()<1024).then(||(writes.to_vec(),directories.to_vec(),charge))
+            let live=self.recipe_frames.iter().fold(0usize,|bytes,frame|bytes.saturating_add(frame.charge));
+            (self.recipe_frames.len()<=64&&live.saturating_add(charge)<=8*1024*1024&&frame.charge.saturating_add(charge)<=2*1024*1024&&frame.recipes.len()<1024).then(||(writes.to_vec(),directories.to_vec(),charge))
         });
         self.recipe_frames.push(Frame::new(self.macro_changes.len(),self.file_dir_changes.len()));
         self.last_unit_outcome=None;self.visit_inner(path.clone());
@@ -69,8 +75,9 @@ impl<P:SourceProvider> Context<'_,P>{
             // mutate the caller's recipe inventory or emitted output.
             fork.recipe_frames.push(Frame::new(0,0));fork.visit_inner(recipe.path.clone());let outcome=fork.last_unit_outcome.take();self.cache=fork.cache.take();
             let Some(outcome)=outcome else{return false;};if outcome.effect!=recipe.result.effect{return false;}
+            let changed=recipe.result.current().identity!=outcome.reads.identity;
             if !recipe.result.rebind(outcome.reads){return false;}
-            if let Some(cache)=self.cache.as_deref_mut(){cache.include_queries.refresh_result(&recipe.result);}
+            if let Some(cache)=self.cache.as_deref_mut(){cache.include_queries.refresh_result(&recipe.result);if changed{cache.child_rebindings=cache.child_rebindings.saturating_add(1);}}
         }true
     }
 }

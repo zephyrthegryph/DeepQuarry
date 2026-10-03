@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `03543cddb1`. No Rust tests,
+claim. The last coherent workspace check passed at `c4569fd280`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -53,17 +53,23 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
 * Immutable output witnesses share their operand vectors. Mutable code and typed
   page stores expose live allocation accounts, including mutation reservations.
   The generic retained registry supports incremental ownership registration.
+* Output preparation registers and retires retained ownership at each producer
+  mutation. Ordinary cache-hit budget checks read live accounts and registry
+  totals without traversing prepared payloads. Append provenance uses compressed
+  runs with a shared serial issuer that distinguishes independent clone branches.
+* Warm include and ordered-block parents consume tracked child effect results.
+  Green children avoid execution; dirty children run the existing executor under
+  their recorded entry transitions. Equal effects refresh terminal source proofs
+  without replaying the parent. Result slots cannot alias other occurrences.
 
 ## Migration still in progress
 
-* Child preprocessing results need independent semantic output identities and
-  exact entry-scope dependencies. A raw child-file change still conservatively
-  reexecutes its containing block.
+* Durable child recipes and exact entry-scope dependencies need transport through
+  the current disk envelope. Cold restore currently retains strong source-tree
+  validation; warm recipe parents still use a full entry-macro license.
 * Stable structural block addressing must replace positional chunk boundaries.
-* Output preparation must consume the retained registry on every insertion,
-  retirement and eviction instead of scanning the retained graph on cache hits.
-* Append provenance needs compressed clone-safe runs: a separate token for every
-  appended row exceeds its metadata bound on the real owner-list table.
+* Owner roster sealing needs producer mutation journals and reverse dependencies
+  so untouched entries do not each revalidate their table licenses.
 * Historical query root retirement and collection need complete ownership rules.
 
 Dense canonical table allocation and complete DMB generation publication remain

@@ -516,6 +516,8 @@ pub struct ListObjectTable {versions:crate::typed_table::RowVersions,rows:ListCh
 impl ListObjectTable {
     pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {versions:Default::default(),rows:ListChunkRows::default(),store}}
     pub fn len(&self)->usize {self.rows.len()}
+    pub fn changes_checkpoint(&self)->crate::typed_table::RowChangeCheckpoint{self.versions.checkpoint()}
+    pub fn changes_since(&self,checkpoint:&crate::typed_table::RowChangeCheckpoint)->Option<Vec<std::ops::Range<usize>>>{self.versions.changes_since(checkpoint)}
     pub fn row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.versions.license(index,self.len())}
     pub fn accepts_row(&self,license:&crate::typed_table::RowLicense)->bool{self.versions.accepts(license,self.len())}
     pub fn append_resident(&mut self,words:impl Into<ListWords>)->usize {let id=self.len();self.versions.append(id,id+1);let words=match words.into(){ListWords::Owned(words)=>ListWords::Shared(words.into()),other=>other};self.rows.push(ListObject::Resident(words));id}

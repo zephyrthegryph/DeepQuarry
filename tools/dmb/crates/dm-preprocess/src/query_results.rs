@@ -27,7 +27,8 @@ pub(super) fn publish(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8])->Res
  if bytes.len()>PUBLICATION_BYTES{return Err("expansion result exceeds bound".into());}
  let root=input_root(store,path,entry)?;
  let digest:[u8;32]=Sha256::digest(bytes).into();let result_key=format!("{:x}",Sha256::digest(bytes));let results=QueryResults::new(store.clone(),RESULTS).map_err(|e|e.to_string())?;
- let chunks=bytes.chunks(512*1024).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{result_key}:{ordinal}"),payload:payload.to_vec(),dependencies:vec![root.clone()]}).collect::<Vec<_>>();
+ let mut dependencies=vec![root.clone()];if let Some(recipe)=&entry.recipe_transport{dependencies.push(recipe.locator());}
+ let chunks=bytes.chunks(512*1024).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{result_key}:{ordinal}"),payload:payload.to_vec(),dependencies:dependencies.clone()}).collect::<Vec<_>>();
  let descriptors=results.publish(&chunks,None).map_err(|e|e.to_string())?;let children=descriptors.iter().map(QueryResultDescriptor::locator).collect();let mut header=MAGIC.to_vec();header.extend(serde_json::to_vec(&ResultRoot{version:1,digest,length:bytes.len(),chunks:descriptors}).map_err(|e|e.to_string())?);if header.len()>32*1024{return Err("include result descriptor exceeds bound".into());}Ok((header,children))
 }
 pub(super) fn read(store:&Store,bytes:&[u8])->Result<Vec<u8>,String>{

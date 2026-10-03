@@ -84,6 +84,21 @@ impl PrefixVersion {
 }
 /// Shared logical row provenance. Representation changes preserve it; any
 /// mutable existing-row access revokes that row before exposing the borrow.
+#[derive(Clone)]
+pub struct RowChangeCheckpoint {origin:PrefixVersion,position:usize,token:PrefixVersion}
+#[derive(Clone,Default)]
+struct MutationJournal {base:usize,floor:PrefixVersion,events:im::Vector<(PrefixVersion,Range<usize>)>}
+impl MutationJournal {
+ fn checkpoint(&self,origin:&PrefixVersion)->RowChangeCheckpoint{RowChangeCheckpoint{origin:origin.clone(),position:self.base+self.events.len(),token:self.events.back().map(|(token,_)|token.clone()).unwrap_or_else(||self.floor.clone())}}
+ fn since(&self,origin:&PrefixVersion,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{
+  if !Arc::ptr_eq(&origin.0,&checkpoint.origin.0)||checkpoint.position<self.base||checkpoint.position>self.base+self.events.len(){return None;}
+  let offset=checkpoint.position-self.base;
+  let token=if offset==0{&self.floor}else{&self.events.get(offset-1)?.0};
+  if !Arc::ptr_eq(&token.0,&checkpoint.token.0){return None;}
+  Some((offset..self.events.len()).map(|ordinal|self.events.get(ordinal).expect("bounded journal ordinal").1.clone()).collect())
+ }
+ fn record(&mut self,range:Range<usize>){self.events.push_back((PrefixVersion::default(),range));if self.events.len()>4096{if let Some((token,_))=self.events.pop_front(){self.base+=1;self.floor=token;}}}
+}
 #[derive(Clone,Copy)]
 struct AppendRun {end:usize,serial:u64}
 #[derive(Clone,Default)]
@@ -91,7 +106,7 @@ pub struct RowVersions {
  origin:PrefixVersion,rows:im::OrdMap<usize,PrefixVersion>,appends:im::OrdMap<usize,AppendRun>,
  // Exact clones share the issuer. Independent append branches cannot reuse
  // a row serial even when their dense index ranges happen to be identical.
- issuer:Arc<std::sync::atomic::AtomicU64>,
+ issuer:Arc<std::sync::atomic::AtomicU64>,journal:MutationJournal,
 }
 impl RowVersions {
  pub fn license(&self,index:usize,len:usize)->Option<RowLicense>{(index<len).then(||RowLicense{origin:self.origin.clone(),version:self.version(index),index})}
@@ -102,9 +117,10 @@ impl RowVersions {
   RowVersion::Initial
  }
  fn admit(&mut self){if self.rows.len()+self.appends.len()>=65536{self.revoke();}}
- pub fn mutate(&mut self,index:usize){if !self.rows.contains_key(&index){self.admit();}self.rows.insert(index,PrefixVersion::default());}
+ pub fn mutate(&mut self,index:usize){if !self.rows.contains_key(&index){self.admit();}self.rows.insert(index,PrefixVersion::default());self.journal.record(index..index+1);}
  pub fn append(&mut self,start:usize,end:usize){
   if start>=end{return;}
+  self.journal.record(start..end);
   use std::sync::atomic::Ordering;
   let count=(end-start)as u64;
   let serial=match self.issuer.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|current|current.checked_add(count)){
@@ -119,8 +135,10 @@ impl RowVersions {
   }
   self.admit();self.appends.insert(start,AppendRun{end,serial});
  }
- pub fn revoke(&mut self){self.origin.revoke();self.rows.clear();self.appends.clear();}
- pub fn bytes(&self)->usize{(self.rows.len()+self.appends.len())*128+96}
+ pub fn revoke(&mut self){self.origin.revoke();self.rows.clear();self.appends.clear();self.journal=Default::default();}
+ pub fn checkpoint(&self)->RowChangeCheckpoint{self.journal.checkpoint(&self.origin)}
+ pub fn changes_since(&self,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{self.journal.since(&self.origin,checkpoint)}
+ pub fn bytes(&self)->usize{(self.rows.len()+self.appends.len())*128+self.journal.events.len()*80+128}
 }
 pub struct TypedTable<T> {versions:RowVersions,prefix:PrefixVersion,segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Mutex<BTreeMap<(usize,usize),String>>}
 impl<T> Default for TypedTable<T> {fn default()->Self {Self {versions:Default::default(),prefix:PrefixVersion::default(),segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Mutex::new(BTreeMap::new())}}}
@@ -135,6 +153,8 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     }
     /// Producer-owned per-row provenance. Append-only growth does not revoke
     /// existing rows; independent mutable clones mint independent row tokens.
+    pub fn changes_checkpoint(&self)->RowChangeCheckpoint{self.versions.checkpoint()}
+    pub fn changes_since(&self,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{self.versions.changes_since(checkpoint)}
     pub fn row_license(&self,index:usize)->Option<RowLicense>{self.versions.license(index,self.len())}
     pub fn accepts_row(&self,license:&RowLicense)->bool{self.versions.accepts(license,self.len())}
     fn mutate_row(&mut self,index:usize){self.versions.mutate(index);}

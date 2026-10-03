@@ -71,12 +71,19 @@ impl Window{
  fn evict(&mut self)->bool{let Some((_,owner))=self.recent.pop_first()else{return false};self.rows.remove(&owner);true}
 }
 struct Reader{
- identity:String,store:Store,entries:Vec<(String,[u8;32])>,current:Option<im::OrdMap<String,DirectoryEntry>>,metadata_bytes:usize,
+ identity:String,store:Store,pin:dm_store::RootPin,entries:Vec<(String,[u8;32])>,current:Option<im::OrdMap<String,DirectoryEntry>>,metadata_bytes:usize,
  cache:std::sync::Mutex<Window>,account:Arc<dm_output::retained_memory::AllocationAccount>,transient_account:Arc<dm_output::retained_memory::AllocationAccount>,
  hits:std::sync::atomic::AtomicUsize,misses:std::sync::atomic::AtomicUsize,batches:std::sync::atomic::AtomicUsize,
 }
+fn pin_descriptor(store:&Store,identity:&str)->io::Result<dm_store::RootPin>{
+ let key=locator(store.clone(),identity)?;
+ let row=store.read_many_bounded(std::slice::from_ref(&key),64*1024,64*1024,None)?;
+ let witness=row.witnesses.first().filter(|w|w.value_digest.is_some()).ok_or_else(invalid)?;
+ store.pin_named_root(witness,None)
+}
 pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byond::OwnerBindingResolver>>{
- if !valid(identity){return Err(invalid());}let records=records(store.clone())?;
+ if !valid(identity){return Err(invalid());}
+ let pin=pin_descriptor(&store,identity)?;let records=records(store.clone())?;
  let rows=records.read_many(&[format!("index:{identity}")],512*1024,512*1024,None)?;
  let bytes=rows.first().and_then(Option::as_ref).ok_or_else(invalid)?;
  if format!("{:x}",Sha256::digest(bytes))!=identity{return Err(invalid());}
@@ -95,23 +102,23 @@ pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byo
  }
  entries.sort_by(|a,b|a.0.cmp(&b.0));if entries.len()!=index.count||entries.windows(2).any(|rows|rows[0].0>=rows[1].0){return Err(invalid());}
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy frontier restored: owners={} descriptor_pages={} eager_owner_payloads=0 metadata_bytes={metadata_bytes}",index.count,unique.len());}
- Ok(Arc::new(Reader{identity:identity.to_owned(),store,entries,current:None,metadata_bytes,cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
+ Ok(Arc::new(Reader{identity:identity.to_owned(),store,pin,entries,current:None,metadata_bytes,cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
 }
 
 impl OwnerBindingQueries{
  pub(super) fn current_resolver(&self,identity:&str)->io::Result<Arc<dyn dm_codegen_byond::OwnerBindingResolver>>{
   let publisher=self.publisher.lock().unwrap_or_else(|e|e.into_inner());
   if !publisher.dirty.is_empty()||publisher.identity.as_deref()!=Some(identity)||self.directory.is_empty(){return Err(invalid());}
-  let store=self.store.clone().ok_or_else(invalid)?;
+  let store=self.store.clone().ok_or_else(invalid)?;let pin=pin_descriptor(&store,identity)?;
   // This metadata is the exact CURRENT query roster whose descriptor and
   // dependency closure were successfully published. Share those input handles
   // directly; cold/external descriptors still take the authenticated read path.
-  Ok(Arc::new(Reader{identity:identity.to_owned(),store,entries:Vec::new(),current:Some(self.directory.clone()),metadata_bytes:self.directory_bytes+std::mem::size_of::<Reader>(),cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
+  Ok(Arc::new(Reader{identity:identity.to_owned(),store,pin,entries:Vec::new(),current:Some(self.directory.clone()),metadata_bytes:self.directory_bytes+std::mem::size_of::<Reader>(),cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
  }
 }
 impl dm_codegen_byond::OwnerBindingResolver for Reader{
  fn identity(&self)->&str{&self.identity}
- fn retained_bytes(&self)->usize{self.metadata_bytes+self.account.live_bytes()+self.transient_account.live_bytes()+4096+self.cache.lock().unwrap_or_else(|e|e.into_inner()).rows.keys().map(|name|name.capacity()+128).sum::<usize>()}
+ fn retained_bytes(&self)->usize{self.metadata_bytes+self.pin.retained_bytes()+self.account.live_bytes()+self.transient_account.live_bytes()+4096+self.cache.lock().unwrap_or_else(|e|e.into_inner()).rows.keys().map(|name|name.capacity()+128).sum::<usize>()}
  fn resolve(&self,owner:&str)->Result<Option<dm_codegen_byond::OwnerBindingGuard>,String>{self.resolve_inner(owner).map_err(|error|format!("owner {owner}: {error}"))}
 }
 impl Reader{
