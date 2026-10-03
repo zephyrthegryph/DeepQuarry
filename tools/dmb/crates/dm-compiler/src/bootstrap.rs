@@ -27,6 +27,8 @@ pub(crate) mod resource_scan;
 mod procedure_fragments;
 #[path = "range_recipe.rs"]
 mod range_recipe;
+#[path = "output_composition.rs"]
+mod output_composition;
 #[path = "emission_plans.rs"]
 mod emission_plans;
 #[path = "canonical.rs"]
@@ -1903,6 +1905,7 @@ fn persist_procedure_range(
     graph:&mut crate::ProjectProcedureGraph,fragments:&mut procedure_fragments::ProcedureFragments,
     image:&mut dm_output::wire_image::WireImageBuilder,emitted:&[PhysicalEmittedProc],argument_sources:usize,
     strings:&StringIndex,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,prefix:&mut range_recipe::PrefixProcedures,
+    composition:&mut output_composition::OutputComposition,
 ) {
     if argument_sources!=capture.argument_sources||emitted.len().checked_sub(capture.emitted_start)!=Some(capture.end-capture.start) {return;}
     prefix.observe(emitted,keys);
@@ -1923,9 +1926,13 @@ fn persist_procedure_range(
         }
     };
     let barrier=physical.publication_barrier();
-    let row=procedure_fragments::ProcedureRange {version:2,proof:proof.clone(),physical,
-        emitted:emitted[capture.emitted_start..].iter().map(|row|row.proc_index).collect()};
+    let row=Arc::new(procedure_fragments::ProcedureRange {version:2,proof:proof.clone(),physical:Arc::new(physical),
+        emitted:emitted[capture.emitted_start..].iter().map(|row|row.proc_index).collect()});
     fragments.retain_range_with_barrier(proof.clone(),&row,barrier.clone());
+    let composition_semantic=capture.semantic_override.clone().or_else(||graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors));
+    if let (Some(semantic),Some(key))=(composition_semantic,crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&keys[capture.start..capture.end]).map(crate::content_hash::text)) {
+        composition.record(key,semantic,row.proof.clone(),&capture.debug,capture.incoming_strings,link_context,row.clone(),image);
+    }
     if let Some(portable_proof)=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors)
         .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug)) {
         match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
@@ -4560,6 +4567,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE complete binding context: available={} prepare_seconds={:.3}",binding_context.is_some(),context_started.elapsed().as_secs_f64());}
 
     session.procedure_fragments.stats = Default::default();
+    session.output_composition.begin();
     session.procedure_fragments.set_workers(workers);
     let procedure_keys=invocations.order().map_err(|error|error.to_string())?;
     session.graph.begin_private_scopes();
@@ -4727,7 +4735,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let capture=range_capture.take().unwrap();
                     if progress_ordinal==capture.end&&strings.range_identity().is_some() {
                         if let Some(context)=&range_link_context {persist_procedure_range(capture,context,&procedure_keys,
-                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures);}
+                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition);}
                     }
                 }
                 // A manifest hit composes a complete immutable physical range;
@@ -4764,7 +4772,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 let proof=procedure_range_proof(&mut session.graph,&procedure_keys,&capture,context);
                                 if capture.semantic_override.is_none(){if let Some(key)=capture.projection_key {if let Some(root)=session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors){if let Some(proof)=binding_context.as_ref(){session.graph.retain_range_projection(key,&procedure_keys[start..end],&root,proof);}capture.semantic_override=Some(root);}}}
                                 session.procedure_fragments.stats.range_proof_seconds+=proof_started.elapsed().as_secs_f64();
-                                let mut saved=proof.as_ref().and_then(|proof|session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(proof));
+                                let mut saved=proof.as_ref().and_then(|proof|session.output_composition.row(proof).or_else(||session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(proof).map(Arc::new)));
                                 let shape=saved.as_ref().is_some_and(|saved|saved.version==2&&Some(&saved.proof)==proof.as_ref()
                                     &&saved.physical.start()==capture.cursor&&saved.emitted.len()==end-start
                                     &&saved.emitted.windows(2).all(|pair|pair[0]<pair[1])
@@ -4810,10 +4818,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                 let emitted=portable.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize).ok_or("portable emitted ID overflow"))
                                                     .collect::<Result<Vec<_>,_>>()?;
                                                 if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=projected.range().end().procs){return Err("portable emitted shape mismatch".into());}
-                                                Ok(procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:projected.into_range(),emitted})
+                                                Ok(procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(projected.into_range()),emitted})
                                             })();
                                             match projection {
-                                                Ok(row)=>{saved=Some(row);valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;}
+                                                Ok(row)=>{saved=Some(Arc::new(row));valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;}
                                                 Err(error)=>{session.procedure_fragments.stats.portable_projection_misses+=1;if session.procedure_fragments.stats.portable_projection_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range projection miss: start={start} end={end} error={error}");}}
                                             }
                                         }
@@ -4833,15 +4841,20 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     let saved=saved.unwrap();
                                     // String membership validates before any image mutation.
                                     strings.validate_range_strings(&saved.physical)?;
-                                    dmb.append_range(&saved.physical).map_err(|error|error.to_string())?;
+                                    let prepared=session.output_composition.prepared(&saved.proof);
+                                    let reused_prepared=if let Some(prepared)=prepared.as_ref(){dmb.append_prepared_range(prepared).map_err(|error|error.to_string())?}else{false};
+                                    if !reused_prepared {dmb.append_range(&saved.physical).map_err(|error|error.to_string())?;}
                                     if dmb.range_cursor()!=saved.physical.end() {return Err("physical range actual allocation disagrees with manifest".into());}
                                     if session.procedure_fragments.stats.ranges_reused<3&&std::env::var_os("DM_BUILD_TRACE").is_some() {
                                         let end=saved.physical.end();
                                         eprintln!("DM_BUILD_TRACE physical range hit: start={} end={} strings={} variables={} lists={} procs={} refs={} instances={}",capture.start,capture.end,end.strings,end.variables,end.lists,end.procs,end.references,end.instances);
                                     }
                                     strings.replay_range_strings(&saved.physical)?;
+                                    if let (Some(semantic),Some(key))=(capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors)),crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text)) {
+                                        session.output_composition.record(key,semantic,saved.proof.clone(),&capture.debug,capture.incoming_strings,context,saved.clone(),&mut dmb);
+                                    }
                                     if projected_hit {let barrier=saved.physical.publication_barrier();session.procedure_fragments.retain_range_with_barrier(saved.proof.clone(),&saved,barrier);}
-                                    for (index,proc_index) in (start..end).zip(saved.emitted) {
+                                    for (index,proc_index) in (start..end).zip(saved.emitted.iter().copied()) {
                                         session.active_keys.insert(procedure_keys[index].clone());
                                         emitted.push(PhysicalEmittedProc {path:procedure_keys[index].path.clone(),proc_index});
                                         pending.next();
@@ -5430,7 +5443,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
             if let (Some(capture),Some(context))=(range_capture.take(),range_link_context.as_ref()) {
                 if capture.end==procedure_count&&strings.range_identity().is_some() {persist_procedure_range(capture,context,&procedure_keys,
-                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures);}
+                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition);}
             }
             let ranges=&session.procedure_fragments.stats;
             trace(&format!("procedure physical ranges: ranges={} procedures={} attempts={} semantic_misses={} disk_misses={} shape_misses={} membership_misses={} capture_failures={} proof_seconds={:.3} debug_seconds={:.3} capture_seconds={:.3}",ranges.ranges_reused,ranges.range_procedures_reused,ranges.range_attempts,ranges.range_semantic_misses,ranges.range_disk_misses,ranges.range_shape_misses,ranges.range_membership_misses,ranges.range_capture_failures,ranges.range_proof_seconds,ranges.range_debug_seconds,ranges.range_capture_seconds));
@@ -5440,6 +5453,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 trace("canonical procedure audit complete; no dynamic initializers or output");
                 return Ok(());
             }
+            if let Err(error)=session.output_composition.publish(&mut session.procedure_fragments){
+                if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication fallback: {error}");}
+            }
+            trace(&format!("ordered composition: retained_reused={} admitted={} rejected={} resident_bytes={}",session.output_composition.reused,session.output_composition.admitted,session.output_composition.rejected,session.output_composition.resident_bytes()));
             session.emission_plans.finish(&session.active_keys);
             trace(&format!("procedure parent phases complete: prepare={parent_prepare_seconds:.3}s wait={parent_wait_seconds:.3}s section={parent_section_seconds:.3}s link={parent_link_seconds:.3}s records_helpers={parent_record_seconds:.3}s fragments={parent_fragment_seconds:.3}s"));
             session.procedure_fragments.finish(&session.active_keys);

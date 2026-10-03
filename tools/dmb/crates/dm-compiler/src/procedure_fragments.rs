@@ -254,7 +254,7 @@ impl std::io::Write for RangeWriter {
 pub(super) struct ProcedureRange {
     pub version:u8,
     pub proof:String,
-    pub physical:dm_output::wire_image::PhysicalRange,
+    pub physical:Arc<dm_output::wire_image::PhysicalRange>,
     pub emitted:Vec<usize>,
 }
 #[derive(Default)]
@@ -352,6 +352,7 @@ impl ProcedureFragments {
     }
     pub fn decoded_bytes(&self)->usize {self.resident_bytes}
     pub fn code_store(&self)->Option<Arc<dm_output::wire_image::CodeObjectStore>> {self.code_store.clone()}
+    pub fn composition_store(&self)->Option<(dm_store::Store,String)> {self.store.clone().map(|store|(store,self.ranges.clone()))}
     fn install_handle(&mut self, key: crate::ProcKey, handle: Handle) {
         if let Some(old) = self.handles.remove(&key) {
             self.metadata_bytes = self.metadata_bytes.saturating_sub(handle_charge(&key, &old));

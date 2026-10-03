@@ -1109,6 +1109,7 @@ pub(crate) struct CanonicalSession {
     pub output_projections: Arc<dm_codegen_byond::relocatable::OutputProjectionCache>,
     pub(super) emission_plans: super::emission_plans::EmissionPlans,
     pub(super) procedure_fragments: super::procedure_fragments::ProcedureFragments,
+    pub(super) output_composition:super::output_composition::OutputComposition,
     pub(super) invocation_fragments: InvocationFragments,
     pub(super) invocation_queries: InvocationQueries,
     pub(super) physical_rows:crate::physical_rows::PhysicalRowsDirectory,
@@ -1170,6 +1171,7 @@ impl CanonicalSession {
         self.output_validation = Default::default();
         self.emission_plans = super::emission_plans::EmissionPlans::open(&root, &project_identity);
         self.procedure_fragments = super::procedure_fragments::ProcedureFragments::open(&root, &project_identity);
+        self.output_composition.bind(self.procedure_fragments.composition_store());
         self.output_projections =
             Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open(
                 &root,
@@ -1204,6 +1206,7 @@ impl CanonicalSession {
             .saturating_add(self.output_projections.resident_bytes())
             .saturating_add(self.emission_plans.resident_bytes())
             .saturating_add(self.procedure_fragments.resident_bytes())
+            .saturating_add(self.output_composition.resident_bytes())
             .saturating_add(self.invocation_fragments.resident_bytes())
             .saturating_add(self.invocation_queries.resident_bytes())
             .saturating_add(self.physical_rows.resident_bytes())

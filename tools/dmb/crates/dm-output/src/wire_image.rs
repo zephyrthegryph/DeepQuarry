@@ -685,6 +685,37 @@ pub(crate) fn list_identity(words:&[u32])->[u8;32] {let mut hash=Sha256::new();h
 pub struct PhysicalRangeCursor {pub mutations:usize,pub header_flags:u32,pub classes:usize,pub procs:usize,pub variables:usize,pub lists:usize,pub strings:usize,pub references:usize,pub instances:usize}
 #[derive(Clone,Serialize,Deserialize)]
 pub struct PhysicalRange {pub(crate) attachments:Vec<OwnerAttachment>,pub(crate) patches:Vec<OwnerListPatch>,pub(crate) start:PhysicalRangeCursor,pub(crate) end:PhysicalRangeCursor,pub(crate) procs:Vec<crate::typed_table::PageSliceRef>,pub(crate) variables:Vec<crate::typed_table::PageSliceRef>,pub(crate) lists:Vec<SnapshotList>,pub(crate) strings:Vec<byond_dmb::dmb::DmString>,pub(crate) references:Vec<u32>,pub(crate) instances:Vec<byond_dmb::dmb::Instance>,#[serde(skip)] pub(crate) publication:Option<CodePublicationBarrier>}
+/// Immutable effects admitted only from an image immediately after the normal
+/// range capture/append proof. Semantic authorization remains the caller's
+/// current graph witness; this object only avoids repeating physical replay.
+pub struct PreparedPhysicalRange {
+ range:Arc<PhysicalRange>,
+ procs:Vec<crate::typed_table::TableSegment<Proc>>,
+ variables:Vec<crate::typed_table::TableSegment<Variable>>,
+ lists:Vec<ListSourceSegment>,
+ pointers:Vec<(OwnerTarget,u32,u32)>,
+ owners:Vec<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>,
+ store:Arc<CodeObjectStore>,
+}
+impl PreparedPhysicalRange {
+ pub fn range(&self)->&PhysicalRange {&self.range}
+ pub fn resident_bytes(&self)->usize {
+    let slices=|rows:&Vec<crate::typed_table::PageSliceRef>|rows.capacity()*std::mem::size_of::<crate::typed_table::PageSliceRef>()+rows.iter().map(|row|row.page.digest.capacity()).sum::<usize>();
+    let mut list_allocations=std::collections::HashSet::new();
+    std::mem::size_of::<Self>()+std::mem::size_of::<PhysicalRange>()+64
+    +slices(&self.range.procs)+slices(&self.range.variables)
+    +self.range.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.range.lists.iter().map(|row|match row{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()
+    +self.range.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()
+    +self.range.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()
+    +self.range.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.range.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
+    +self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
+    +self.lists.capacity()*std::mem::size_of::<ListSourceSegment>()+self.lists.iter().filter(|segment|list_allocations.insert(Arc::as_ptr(&segment.rows))).map(ListSourceSegment::resident_bytes).sum::<usize>()
+    +self.owners.capacity()*std::mem::size_of::<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.resident_bytes()+after.resident_bytes()).sum::<usize>()
+    +crate::typed_table::retained_segment_bytes(&self.procs,|_|0)+crate::typed_table::retained_segment_bytes(&self.variables,|_|0)
+    +self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()
+ }
+
+}
 impl PhysicalRange {pub fn end(&self)->PhysicalRangeCursor {self.end} pub fn strings(&self)->&[byond_dmb::dmb::DmString] {&self.strings} pub fn start(&self)->PhysicalRangeCursor {self.start}pub fn publication_barrier(&self)->Option<CodePublicationBarrier> {self.publication.clone()}pub fn release_publication(&mut self) {self.publication=None;}}
 /// Immediate immutable effect/list snapshot with typed rows still staged.
 /// Finalize one bounded source-order owner window before publishing locators.
@@ -809,6 +840,67 @@ impl WireImageBuilder {
         Ok(RangeCaptureToken {range:PhysicalRange {attachments,patches,start,end,procs,variables,lists,strings:self.metadata.strings[start.strings..].to_vec(),references:self.metadata.proc_references[start.references..].to_vec(),instances:self.metadata.instances[start.instances..].to_vec(),publication:self.lists.store.as_ref().map(|store|CodePublicationBarrier {store:store.clone()})},procs:proc_rows,variables:variable_rows})
     }
     pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {self.apply_range(range,true)}
+    pub fn capture_prepared_range(&mut self,range:Arc<PhysicalRange>)->io::Result<PreparedPhysicalRange> {
+        if self.range_cursor()!=range.end{return Err(invalid("prepared range must be captured at its exact end"));}
+        let store=self.lists.store.clone().ok_or_else(||invalid("prepared range requires code store"))?;
+        let width=if range.end.header_flags&0x4000_0000!=0{4}else{2};
+        let mut pointers=std::collections::BTreeMap::new();
+        // OwnerTarget has no ordering contract: preserve first authored event.
+        let mut ordered=Vec::<(OwnerTarget,u32,u32)>::new();
+        for event in &range.attachments {
+            let key=match event.target{OwnerTarget::Class{class,slot}=>(0,class,slot),OwnerTarget::World=>(1,0,0),OwnerTarget::VariableFooter=>(2,0,0)};
+            let index=*pointers.entry(key).or_insert_with(||{ordered.push((event.target,event.before,event.before));ordered.len()-1});
+            if ordered[index].2!=event.before{return Err(invalid("prepared owner pointer sequence mismatch"));}ordered[index].2=event.after;
+        }
+        for &(target,_,after) in &ordered{if self.owner_pointer(target)?!=after{return Err(invalid("prepared owner final pointer mismatch"));}}
+        let mut owners=Vec::new();let mut bytes=0usize;let mut snapshots=Vec::<(u32,Vec<u32>,ListWords)>::new();
+        for patch in &range.patches {
+            let words=self.lists.read_words(patch.id as usize)?;
+            if words.len()!=patch.before_len+patch.words.len(){return Err(invalid("prepared owner final length mismatch"));}
+            let (before,added)=if patch.prepend{(&words[patch.words.len()..],&words[..patch.words.len()])}else{(&words[..patch.before_len],&words[patch.before_len..])};
+            if added!=patch.words.as_slice()||(!patch.variable_pairs&&list_identity(before)!=patch.before_digest){return Err(invalid("prepared owner prefix mismatch"));}
+            bytes=bytes.checked_add((before.len()+words.len())*4+512).ok_or_else(||invalid("prepared owner charge overflow"))?;
+            if bytes>BUDGET{return Err(invalid("prepared owner snapshots exceed bound"));}
+            snapshots.push((patch.id,before.to_vec(),words));
+        }
+        // Publication/arena locks and backing checks are batched using the same
+        // bounded producer protocol as ordinary code leaves.
+        for window in snapshots.chunks(WINDOW/2){let input:Vec<_>=window.iter().flat_map(|(_,before,after)|[(before.as_slice(),width),(after.as_slice(),width)]).collect();let handles=store.stage_batch(&input)?;for((id,_,_),pair)in window.iter().zip(handles.chunks_exact(2)){owners.push((*id,pair[0].clone(),pair[1].clone()));}}
+        let procs=self.procs.slice_segments(range.start.procs,range.end.procs)?;
+        let variables=self.variables.slice_segments(range.start.variables,range.end.variables)?;
+        let lists=self.lists.source_segments(range.start.lists,range.end.lists)?;
+        Ok(PreparedPhysicalRange{range,procs,variables,lists,pointers:ordered,owners,store})
+    }
+    fn owner_pointer(&self,target:OwnerTarget)->io::Result<u32>{Ok(match target{OwnerTarget::Class{class,slot}=>{if slot>1&&slot!=4{return Err(invalid("owner slot invalid"));}self.classes.get(class as usize)?.lists_and_procs[slot as usize]},OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer})}
+    /// Install previously certified physical effects after exact current prefix
+    /// observations. Final consumption still authenticates every code/page SHA.
+    fn preflight_prepared_range(&mut self,prepared:&PreparedPhysicalRange)->io::Result<bool> {
+        let range=&prepared.range;
+        if self.range_cursor()!=range.start||!self.lists.store.as_ref().is_some_and(|store|Arc::ptr_eq(store,&prepared.store)){return Ok(false);}
+        for &(target,before,_) in &prepared.pointers{if self.owner_pointer(target)?!=before{return Ok(false);}}
+        for (id,before,_) in &prepared.owners {
+            // Width changes are an expected representation miss. A failed
+            // authenticated read or malformed current handle must propagate.
+            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle)) if handle.width!=before.width){return Ok(false);}
+            let actual=self.lists.reference_identity(*id as usize,before.width)?.ok_or_else(||invalid("prepared owner identity missing"))?;
+            if actual.kind!=ListReferenceIdentityKind::RawBytesSHA||actual.digest!=before.digest||actual.words!=before.words||actual.width!=before.width{return Ok(false);}
+        }
+        self.procs.prepare_append_segments(&prepared.procs)?;self.variables.prepare_append_segments(&prepared.variables)?;self.lists.prepare_append_source_segments(&prepared.lists)?;
+        for &(target,_,_) in &prepared.pointers{if let OwnerTarget::Class{class,..}=target{self.classes.row_mut(class as usize)?;}}
+        Ok(true)
+    }
+    pub fn append_prepared_range(&mut self,prepared:&PreparedPhysicalRange)->io::Result<bool> {
+        // A mismatched prefix is an ordinary cache miss before logical mutation.
+        // Errors after admission propagate; callers must never replay twice.
+        if !self.preflight_prepared_range(prepared)?{return Ok(false);}
+        let range=&prepared.range;
+        self.procs.append_segments(prepared.procs.clone())?;self.variables.append_segments(prepared.variables.clone())?;self.lists.append_source_segments(prepared.lists.clone())?;
+        self.metadata.strings.extend_from_slice(&range.strings);self.metadata.proc_references.extend_from_slice(&range.references);self.metadata.instances.extend_from_slice(&range.instances);
+        for (id,_,after) in &prepared.owners{self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
+        for &(target,_,after) in &prepared.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
+        self.mutation_count=range.end.mutations;self.attachments.clear();self.metadata.header.flags=range.end.header_flags;
+        if self.range_cursor()!=range.end{return Err(invalid("prepared range end mismatch"));}Ok(true)
+    }
     /// Same complete preparation as append, including exact owner-prefix
     /// observations. This may hydrate/seal representations but changes no
     /// logical row, allocation count, string membership or owner pointer.

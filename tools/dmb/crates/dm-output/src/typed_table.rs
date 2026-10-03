@@ -31,6 +31,24 @@ impl<T> TableSegment<T> {
   Self::AddressedRange {store,page,start:base,..}=>Self::AddressedRange {store:store.clone(),page:page.clone(),start:base+start,end:base+end},
  }}
 }
+/// Charge whole retained allocations, including backing stores, rather than
+/// only the visible slice. Shared allocations are counted once within this set.
+pub(crate) fn retained_segment_bytes<T:Serialize+DeserializeOwned>(segments:&Vec<TableSegment<T>>,row_charge:impl Fn(&T)->usize)->usize {
+    let mut residents=std::collections::BTreeSet::new();let mut stores=std::collections::BTreeSet::new();
+    let mut bytes=segments.capacity().saturating_mul(std::mem::size_of::<TableSegment<T>>());
+    for segment in segments {match segment {
+        TableSegment::Resident(rows)|TableSegment::ResidentRange {rows,..}=>{
+            if residents.insert(rows.as_ptr() as usize) {
+                bytes=bytes.saturating_add(rows.len().saturating_mul(std::mem::size_of::<T>())).saturating_add(32);
+                for row in rows.iter() {bytes=bytes.saturating_add(row_charge(row));}
+            }
+        }
+        TableSegment::Addressed {store,page}|TableSegment::AddressedRange {store,page,..}=>{
+            bytes=bytes.saturating_add(page.digest.capacity());
+            if stores.insert(Arc::as_ptr(store) as usize) {bytes=bytes.saturating_add(store.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes()).saturating_add(std::mem::size_of::<TypedPages<T>>()+32);}
+        }
+    }}bytes
+}
 // Hash logical immutable runs, not incidental append/slice boundaries.
 // Equal addressed handles authenticate identical typed rows; resident runs
 // coalesce only when they share the exact immutable allocation and offsets.

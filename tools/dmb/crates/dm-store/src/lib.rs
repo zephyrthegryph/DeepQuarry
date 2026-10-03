@@ -311,9 +311,9 @@ impl Store {
     }
     // PackedRecords adds at most1024 immutable pages to its public64000 rows.
     // This private allowance keeps the general Store API's64000 change limit.
-    fn commit_packed(&self,changes:&[PreparedChange],locator_namespace:&str,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit> {
+    fn commit_packed(&self,changes:&[PreparedChange],locator_namespace:&str,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,admissions:&[dependency_gc::PackedAdmission],cancel:Option<&AtomicBool>)->io::Result<Commit> {
         let changes=changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)).collect::<Vec<_>>();
-        self.commit_publication(&[],&changes,cancel,65_024,Some(locator_namespace),dependencies,None)
+        self.commit_admitted_publication(&[],&changes,cancel,65_024,Some(locator_namespace),dependencies,None,admissions)
     }
     /// Atomically publish exact named-record dependencies with changes. Named
     /// sources remain roots until explicitly deleted; opaque payloads are never
@@ -338,8 +338,11 @@ impl Store {
         self.commit_publication(witnesses,&changes,cancel,max_changes,inline_namespace,dependencies,objects)
     }
     fn commit_publication(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>)->io::Result<Commit>{
+        self.commit_admitted_publication(witnesses,changes,cancel,max_changes,inline_namespace,dependencies,objects,&[])
+    }
+    fn commit_admitted_publication(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>,admissions:&[dependency_gc::PackedAdmission])->io::Result<Commit>{
         object_records::validate_changes(witnesses,changes,objects)?;
-        if changes.len() > max_changes || witnesses.len() > 64_000 {
+        if changes.len() > max_changes || witnesses.len() > 64_000 || admissions.len()>64_000 {
             return Err(error("batch exceeds record limit"));
         }
         let bytes = changes.iter().try_fold(0usize, |total, change| {
@@ -365,7 +368,7 @@ impl Store {
             }else{None};
             encoded.insert(key.encode()?,(value,inline_namespace==Some(key.namespace.as_str())));
         }
-        let dependency_updates=dependency_gc::prepare(changes,inline_namespace,dependencies)?;
+        let dependency_updates=dependency_gc::prepare(changes,inline_namespace,dependencies,admissions)?;
         let trace = std::env::var_os("DM_BUILD_TRACE").is_some();
         let (object_leaves,object_bytes)=if trace {objects.map_or((0,0),object_records::Prepared::publication_stats)}else{(0,0)};
         let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)} else {0};
@@ -387,6 +390,7 @@ impl Store {
                         return Ok(Commit::Conflict);
                     }
                 }
+                if !dependency_gc::validate_packed_admissions(&tx,admissions,&heads,&table)?{return Ok(Commit::Conflict);}
                 if let Some(objects)=objects{
                     if !object_records::immutable_root_matches(objects,&heads,&table,&payloads)?{return Ok(Commit::Conflict);}
                     object_records::publish_payloads(objects,&mut payloads,cancel)?;

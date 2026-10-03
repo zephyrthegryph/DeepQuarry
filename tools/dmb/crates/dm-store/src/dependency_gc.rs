@@ -26,7 +26,7 @@ fn locator_target(key:&Key,bytes:&[u8])->io::Result<Key>{
     if bytes.len()!=36||u32::from_le_bytes(bytes[32..].try_into().unwrap())>=1024{return Err(invalid_data("invalid packed locator dependency"));}
     Ok(Key::new(format!("{base}{PAGE_SUFFIX}"),immutable_records::hex(&bytes[..32])))
 }
-pub(super) fn prepare(changes:&[PublicationChange<'_>],_inline:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<Vec<Update>>{
+pub(super) fn prepare(changes:&[PublicationChange<'_>],_inline:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,admissions:&[PackedAdmission])->io::Result<Vec<Update>>{
     let mut updates=BTreeMap::new();let mut bytes=0usize;
     for change in changes{
         let key=change.key();let value=change.payload();
@@ -44,15 +44,69 @@ pub(super) fn prepare(changes:&[PublicationChange<'_>],_inline:Option<&str>,depe
         if bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named edge batch exceeds64MiB"));}
         updates.insert(source.clone(),Update{source,targets,physical,locator,delete:value.is_none(),page:key.namespace.ends_with(PAGE_SUFFIX),size:value.map_or(0,|v|v.len()+32)});
     }
-    if let Some(dependencies)=dependencies{for key in dependencies.keys(){if !updates.contains_key(&key.encode()?){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency source is not in change batch"));}}}
+    let admitted=admissions.iter().map(|proof|&proof.source).collect::<std::collections::BTreeSet<_>>();
+    if let Some(dependencies)=dependencies{for key in dependencies.keys(){if !updates.contains_key(&key.encode()?)&&!admitted.contains(key){return Err(io::Error::new(io::ErrorKind::InvalidInput,"dependency source is not in change batch"));}}}
     Ok(updates.into_values().collect())
+}
+pub(super) struct PackedAdmission{pub source:Key,pub source_identity:String,pub page:Key,pub page_identity:String,pub logical_identity:Digest256}
+fn parse_state(bytes:&[u8])->io::Result<State>{
+    if bytes.len()>2*1024*1024{return Err(invalid_data("oversize dependency GC state"));}
+    let state:State=serde_json::from_slice(&decode_record(bytes)?).map_err(error)?;
+    if state.phase>2||state.implicit&&state.phase!=2||state.compact_cursor.is_some()&&state.phase!=2{return Err(invalid_data("invalid dependency migration phase"));}Ok(state)
+}
+fn implicit_source(state:&State,source:&str)->bool{state.implicit||state.phase==2&&state.compact_cursor.as_deref().is_some_and(|cursor|source<=cursor)}
+fn logical_edges(bytes:Option<&[u8]>,physical:&str,implicit:bool)->io::Result<Option<Vec<String>>>{
+    let mut targets=bytes.map(decode_edges).transpose()?.unwrap_or_default();
+    let physical_at=targets.binary_search_by(|target|target.as_str().cmp(physical));
+    if !implicit&&physical_at.is_err(){return Ok(None);}
+    if let Ok(at)=physical_at{targets.remove(at);}Ok(Some(targets))
+}
+pub(super) fn logical_identity(targets:&[String])->io::Result<Digest256>{
+    let bytes=serde_json::to_vec(targets).map_err(error)?;
+    if targets.len()>1023||bytes.len()>2*1024*1024-32{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed logical admission proof exceeds bound"));}
+    Ok(Digest256::new(Sha256::digest(bytes).into()))
+}
+pub(super) fn read_logical_identity(tx:&redb::ReadTransaction,source:&Key,physical:&Key)->io::Result<Option<Digest256>>{
+    let state_table=tx.open_table(STATE).map_err(error)?;let state=state_table.get("state").map_err(error)?.ok_or_else(||invalid_data("missing dependency GC state"))?;let state=parse_state(state.value())?;
+    let source=source.encode()?;let physical=physical.encode()?;let edges=tx.open_table(EDGES).map_err(error)?;let row=edges.get(source.as_str()).map_err(error)?;
+    let Some(targets)=logical_edges(row.as_ref().map(|row|row.value()),&physical,implicit_source(&state,&source))? else{return Ok(None);};
+    let counts=tx.open_table(COUNTS).map_err(error)?;let heads=tx.open_table(HEADS).map_err(error)?;let records=tx.open_table(RECORDS).map_err(error)?;
+    for target in targets.iter().chain(std::iter::once(&physical)){
+        if counts.get(target.as_str()).map_err(error)?.is_none_or(|count|count.value()==0){return Err(invalid_data("admitted dependency has no positive incoming count"));}
+        if heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("admitted dependency target missing"));}
+    }
+    logical_identity(&targets).map(Some)
+}
+pub(super) fn validate_packed_admissions(tx:&redb::WriteTransaction,proofs:&[PackedAdmission],heads:&redb::Table<'_,&str,&[u8]>,records:&redb::Table<'_,&str,&[u8]>)->io::Result<bool>{
+    if proofs.is_empty(){return Ok(true);}
+    let state=load(tx)?;let edges=tx.open_table(EDGES).map_err(error)?;let counts=tx.open_table(COUNTS).map_err(error)?;
+    for proof in proofs{
+        let source=proof.source.encode()?;
+        // Packed readers require inline authority, never a shadowing CAS HEAD.
+        if heads.get(source.as_str()).map_err(error)?.is_some(){return Ok(false);}
+        let Some(locator)=records.get(source.as_str()).map_err(error)? else{return Ok(false);};
+        if locator.value().len()!=68{return Err(invalid_data("invalid admitted locator envelope"));}
+        let body=decode_record(locator.value())?;
+        if immutable_records::hex(&locator.value()[..32])!=proof.source_identity{return Ok(false);}
+        if locator_target(&proof.source,&body)?!=proof.page{return Ok(false);}
+        let page=proof.page.encode()?;
+        let page_identity=if let Some(head)=heads.get(page.as_str()).map_err(error)?{Some(immutable_records::decode_head(head.value())?.0)}
+            else{records.get(page.as_str()).map_err(error)?.map(|raw|decode_record(raw.value()).map(|_|immutable_records::hex(&raw.value()[..32]))).transpose()?};
+        if page_identity.as_deref()!=Some(proof.page_identity.as_str()){return Ok(false);}
+        let row=edges.get(source.as_str()).map_err(error)?;
+        let Some(logical)=logical_edges(row.as_ref().map(|row|row.value()),&page,implicit_source(&state,&source))? else{return Ok(false);};
+        if logical_identity(&logical)?!=proof.logical_identity{return Ok(false);}
+        for target in logical.iter().chain(std::iter::once(&page)){
+            if counts.get(target.as_str()).map_err(error)?.is_none_or(|count|count.value()==0){return Err(invalid_data("admitted dependency has no positive incoming count"));}
+            if heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("admitted dependency target missing"));}
+        }
+    }
+    Ok(true)
 }
 fn load(tx:&redb::WriteTransaction)->io::Result<State>{
     let table=tx.open_table(STATE).map_err(error)?;
     let value=table.get("state").map_err(error)?.ok_or_else(||invalid_data("missing dependency GC state"))?;
-    if value.value().len()>2*1024*1024{return Err(invalid_data("oversize dependency GC state"));}
-    let state:State=serde_json::from_slice(&decode_record(value.value())?).map_err(error)?;
-    if state.phase>2||state.implicit&&state.phase!=2||state.compact_cursor.is_some()&&state.phase!=2{return Err(invalid_data("invalid dependency migration phase"));}Ok(state)
+    parse_state(value.value())
 }
 fn save(tx:&redb::WriteTransaction,state:&State)->io::Result<()>{
     let bytes=encode_record(&serde_json::to_vec(state).map_err(error)?);tx.open_table(STATE).map_err(error)?.insert("state",bytes.as_slice()).map_err(error)?;Ok(())
@@ -160,7 +214,7 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update],heads:&redb::
             if changed.get(target.as_str())!=Some(&true)&&heads.get(target.as_str()).map_err(error)?.is_none()&&records.get(target.as_str()).map_err(error)?.is_none(){return Err(invalid_data("named dependency target missing"));}
         }
         let old_physical=if update.locator{current_locator_target(&decode_key(&update.source)?,heads,records,payloads)?}else{None};
-        let implicit=update.locator&&state.as_ref().is_some_and(|state|state.implicit||state.phase==2&&state.compact_cursor.as_deref().is_some_and(|cursor|update.source.as_str()<=cursor));
+        let implicit=update.locator&&state.as_ref().is_some_and(|state|implicit_source(state,&update.source));
         replace_batched(&mut edges,&counts,&mut deltas,&mut delta_bytes,&update.source,&update.targets,update.delete,old_physical.as_deref(),update.physical.as_deref(),implicit,state.as_ref().is_some_and(|state|state.phase==2))?;
         if update.page{if update.delete{pages.remove(update.source.as_str()).map_err(error)?;}else{pages.insert(update.source.as_str(),update.size as u64).map_err(error)?;}}
     }
