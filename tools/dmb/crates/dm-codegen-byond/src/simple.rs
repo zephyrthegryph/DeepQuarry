@@ -451,12 +451,12 @@ impl LowerBindings {
             for _ in 0..64{let value=match kind{0=>shared.member_types.get(path),1=>shared.member_globals.get(path),2=>shared.member_procs.get(path),_=>shared.member_proc_return_types.get(path)}.and_then(|rows|rows.get(name));if let Some(value)=value{return Some(value.clone());}path=shared.parent_types.get(path)?;}return None;
         }
         let mut path=shared.modified_instances.get(owner).map(String::as_str).unwrap_or(owner).to_owned();
-        if parent_only{let guard=match shared.owner_bindings(&path){Ok(Some(guard))=>guard,Ok(None)=>return None,Err(error)=>{shared.lazy_owners.record_error(error);return None;}};path=guard.data.parent.clone()?;}
+        if parent_only{let guard=match shared.owner_bindings(&path){Ok(Some(guard))=>guard,Ok(None)=>return None,Err(error)=>{shared.lazy_owners.record_error(error);return None;}};path=guard.row().parent.clone()?;}
         for _ in 0..64 {
             let guard=match shared.owner_bindings(&path){Ok(Some(guard))=>guard,Ok(None)=>return None,Err(error)=>{shared.lazy_owners.record_error(error);return None;}};
-            let value=match kind{0=>guard.data.types.get(name),1=>guard.data.globals.get(name),2=>guard.data.procs.get(name),_=>guard.data.returns.get(name)};
+            let value=match kind{0=>guard.row().types.get(name),1=>guard.row().globals.get(name),2=>guard.row().procs.get(name),_=>guard.row().returns.get(name)};
             if let Some(value)=value{return Some(value.clone());}
-            path=guard.data.parent.clone()?;
+            path=guard.row().parent.clone()?;
         }
         None
     }
@@ -496,8 +496,8 @@ impl LowerBindings {
         let Some(shared)=self.shared.as_ref()else{return false};let mut path=shared.modified_instances.get(owner).map(String::as_str).unwrap_or(owner).to_owned();
         for _ in 0..64{
             let guard=match shared.owner_bindings(&path){Ok(Some(guard))=>guard,Ok(None)=>return false,Err(error)=>{shared.lazy_owners.record_error(error);return false;}};
-            if guard.data.known_procs.contains(name){return true;}
-            let Some(parent)=&guard.data.parent else{return false};path=parent.clone();
+            if guard.row().known_procs.contains(name){return true;}
+            let Some(parent)=&guard.row().parent else{return false};path=parent.clone();
         }false
     }
     fn global_proc_return_type_raw(&self, name: &str) -> Option<&str> {

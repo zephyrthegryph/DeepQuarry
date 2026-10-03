@@ -8,7 +8,7 @@ struct Index {version:u32,count:usize,pages:Vec<(u8,String)>}
 fn records(store:Store)->io::Result<PackedRecords>{PackedRecords::new(store,format!("owner-binding-descriptors-v2-{}",env!("DM_EMISSION_FINGERPRINT")))}
 fn valid(key:&str)->bool{key.len()==64&&key.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
 pub(super) fn parse_digest(key:&str)->Option<[u8;32]>{if !valid(key){return None;}let mut digest=[0;32];for (i,byte) in digest.iter_mut().enumerate(){*byte=u8::from_str_radix(&key[i*2..i*2+2],16).ok()?;}Some(digest)}
-fn key_string(digest:&[u8;32])->String{const HEX:&[u8;16]=b"0123456789abcdef";let mut text=String::with_capacity(64);for byte in digest{text.push(HEX[(byte>>4)as usize]as char);text.push(HEX[(byte&15)as usize]as char);}text}
+pub(super) fn key_string(digest:&[u8;32])->String{const HEX:&[u8;16]=b"0123456789abcdef";let mut text=String::with_capacity(64);for byte in digest{text.push(HEX[(byte>>4)as usize]as char);text.push(HEX[(byte&15)as usize]as char);}text}
 fn invalid()->io::Error{io::Error::new(io::ErrorKind::InvalidData,"invalid owner binding descriptor")}
 fn applied(commit:dm_store::Commit)->io::Result<()>{if commit==dm_store::Commit::Applied{Ok(())}else{Err(io::Error::new(io::ErrorKind::WouldBlock,"binding descriptor publication conflict"))}}
 pub(crate) fn locator(store:Store,identity:&str)->io::Result<Key>{if !valid(identity){return Err(invalid());}Ok(records(store)?.locator_key(&format!("index:{identity}")))}
@@ -45,13 +45,19 @@ pub(crate) fn global_overlay(shared:&SharedLowerBindings)->SharedLowerBindings{
  let mut overlay=shared.clone();overlay.member_global_oracle=Some(dm_codegen_byond::PreparedMemberGlobals::new(Arc::new(shared.clone())).oracle());overlay.lazy_owners=Default::default();overlay.member_types.clear();overlay.member_globals.clear();overlay.known_member_fields.clear();
  overlay.member_procs.clear();overlay.known_member_procs.clear();overlay.member_proc_return_types.clear();overlay.parent_types.clear();overlay.member_type_fingerprints.clear();overlay
 }
-struct DescriptorPage{entries:Vec<(String,[u8;32])>,_reservation:dm_output::retained_memory::AllocationReservation}
 struct Lease{_reservation:dm_output::retained_memory::AllocationReservation}
+#[derive(Default)]
+struct Window{rows:BTreeMap<String,(u64,dm_codegen_byond::OwnerBindingGuard)>,recent:BTreeMap<u64,String>,clock:u64}
+impl Window{
+ fn tick(&mut self)->u64{if self.clock==u64::MAX{self.rows.clear();self.recent.clear();self.clock=0;}self.clock+=1;self.clock}
+ fn get(&mut self,owner:&str)->Option<dm_codegen_byond::OwnerBindingGuard>{let clock=self.tick();let(recent,row)=self.rows.get_mut(owner)?;self.recent.remove(recent);*recent=clock;self.recent.insert(clock,owner.to_owned());Some(row.clone())}
+ fn insert(&mut self,owner:String,row:dm_codegen_byond::OwnerBindingGuard){let clock=self.tick();if let Some((old,_))=self.rows.insert(owner.clone(),(clock,row)){self.recent.remove(&old);}self.recent.insert(clock,owner);}
+ fn evict(&mut self)->bool{let Some((_,owner))=self.recent.pop_first()else{return false};self.rows.remove(&owner);true}
+}
 struct Reader{
- identity:String,store:Store,records:PackedRecords,pages:BTreeMap<u8,Vec<String>>,metadata_bytes:usize,
- cache:std::sync::Mutex<BTreeMap<String,Option<dm_codegen_byond::OwnerBindingGuard>>>,
- account:Arc<dm_output::retained_memory::AllocationAccount>,
- directories:std::sync::Mutex<BTreeMap<String,Arc<DescriptorPage>>>,directory_account:Arc<dm_output::retained_memory::AllocationAccount>,transient_account:Arc<dm_output::retained_memory::AllocationAccount>,
+ identity:String,store:Store,entries:Vec<(String,[u8;32])>,metadata_bytes:usize,
+ cache:std::sync::Mutex<Window>,account:Arc<dm_output::retained_memory::AllocationAccount>,transient_account:Arc<dm_output::retained_memory::AllocationAccount>,
+ hits:std::sync::atomic::AtomicUsize,misses:std::sync::atomic::AtomicUsize,batches:std::sync::atomic::AtomicUsize,
 }
 pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byond::OwnerBindingResolver>>{
  if !valid(identity){return Err(invalid());}let records=records(store.clone())?;
@@ -60,62 +66,52 @@ pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byo
  if format!("{:x}",Sha256::digest(bytes))!=identity{return Err(invalid());}
  let index:Index=rmp_serde::from_slice(bytes).map_err(|_|invalid())?;
  if index.version!=2||index.count==0||index.count>100000||index.pages.is_empty()||index.pages.len()>512||index.count>index.pages.len().saturating_mul(512){return Err(invalid());}
- let mut pages:BTreeMap<u8,Vec<String>>=BTreeMap::new();let mut unique=BTreeSet::new();
- for(bucket,name) in index.pages{
-  let Some(digest)=name.strip_prefix("page:")else{return Err(invalid())};
-  if !valid(digest)||!unique.insert(name.clone()){return Err(invalid());}
-  pages.entry(bucket).or_default().push(name);
+ let page_names:Vec<_>=index.pages.iter().map(|(_,name)|name.clone()).collect();let mut unique=BTreeSet::new();let mut entries=Vec::with_capacity(index.count);let mut metadata_bytes=std::mem::size_of::<Reader>();
+ for window in page_names.chunks(64){
+  let rows=records.read_many(window,1024*1024,8*1024*1024,None)?;if rows.len()!=window.len(){return Err(invalid());}
+  for(name,bytes)in window.iter().zip(rows){
+   let Some(digest)=name.strip_prefix("page:")else{return Err(invalid())};if !valid(digest)||!unique.insert(name.clone()){return Err(invalid());}
+   let bytes=bytes.ok_or_else(invalid)?;if format!("{:x}",Sha256::digest(&bytes))!=digest{return Err(invalid());}
+   let rows:Vec<(String,[u8;32])>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;let bucket=index.pages.iter().find(|(_,candidate)|candidate==name).map(|(bucket,_)|*bucket).ok_or_else(invalid)?;
+   if rows.len()>512||rows.windows(2).any(|rows|rows[0].0>=rows[1].0)||rows.iter().any(|(owner,_)|owner.len()>16384||Sha256::digest(owner.as_bytes())[0]!=bucket){return Err(invalid());}
+   metadata_bytes=metadata_bytes.saturating_add(rows.iter().map(|(owner,_)|owner.capacity()+std::mem::size_of::<(String,[u8;32])>()).sum::<usize>());if metadata_bytes>8*1024*1024{return Err(invalid());}entries.extend(rows);
+  }
  }
- let metadata_bytes=bytes.len().saturating_mul(3)+std::mem::size_of::<Reader>();
+ entries.sort_by(|a,b|a.0.cmp(&b.0));if entries.len()!=index.count||entries.windows(2).any(|rows|rows[0].0>=rows[1].0){return Err(invalid());}
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy frontier restored: owners={} descriptor_pages={} eager_owner_payloads=0 metadata_bytes={metadata_bytes}",index.count,unique.len());}
- Ok(Arc::new(Reader{identity:identity.to_owned(),store,records,pages,metadata_bytes,cache:Default::default(),account:Default::default(),directories:Default::default(),directory_account:Default::default(),transient_account:Default::default()}))
+ Ok(Arc::new(Reader{identity:identity.to_owned(),store,entries,metadata_bytes,cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
 }
+
 impl dm_codegen_byond::OwnerBindingResolver for Reader{
  fn identity(&self)->&str{&self.identity}
- fn retained_bytes(&self)->usize{self.metadata_bytes+self.account.live_bytes()+self.directory_account.live_bytes()+self.transient_account.live_bytes()+4096+self.cache.lock().unwrap_or_else(|e|e.into_inner()).keys().map(|name|name.capacity()+128).sum::<usize>()}
+ fn retained_bytes(&self)->usize{self.metadata_bytes+self.account.live_bytes()+self.transient_account.live_bytes()+4096+self.cache.lock().unwrap_or_else(|e|e.into_inner()).rows.keys().map(|name|name.capacity()+128).sum::<usize>()}
  fn resolve(&self,owner:&str)->Result<Option<dm_codegen_byond::OwnerBindingGuard>,String>{self.resolve_inner(owner).map_err(|error|format!("owner {owner}: {error}"))}
 }
 impl Reader{
- fn directory(&self,name:&str,bucket:u8)->io::Result<Arc<DescriptorPage>>{
-  let mut cache=self.directories.lock().unwrap_or_else(|error|error.into_inner());
-  if let Some(page)=cache.get(name){return Ok(page.clone());}
-  let rows=self.records.read_many(&[name.to_owned()],1024*1024,1024*1024,None)?;
-  let bytes=rows.first().and_then(Option::as_ref).ok_or_else(invalid)?;
-  if format!("page:{:x}",Sha256::digest(bytes))!=name{return Err(invalid());}
-  let provisional=bytes.len().saturating_mul(2)+65536;
-  if cache.len()>=16||self.directory_account.live_bytes().saturating_add(provisional)>4*1024*1024{cache.clear();}
-  if self.directory_account.live_bytes().saturating_add(provisional)>4*1024*1024{return Err(io::Error::new(io::ErrorKind::OutOfMemory,"live owner descriptors exceed bounded window"));}
-  let reservation=self.directory_account.reserve(provisional);
-  let entries:Vec<(String,[u8;32])>=rmp_serde::from_slice(bytes).map_err(|_|invalid())?;
-  if entries.len()>512||entries.windows(2).any(|rows|rows[0].0>=rows[1].0)||entries.iter().any(|(owner,_)|owner.len()>16384||Sha256::digest(owner.as_bytes())[0]!=bucket){return Err(invalid());}
-  let page=Arc::new(DescriptorPage{entries,_reservation:reservation});cache.insert(name.to_owned(),page.clone());Ok(page)
- }
- fn resolve_inner(&self,owner:&str)->io::Result<Option<dm_codegen_byond::OwnerBindingGuard>>{
-  if owner.len()>16384{return Err(invalid());}
-  let mut cache=self.cache.lock().unwrap_or_else(|e|e.into_inner());
-  if let Some(row)=cache.get(owner){return Ok(row.clone());}
-  let bucket=Sha256::digest(owner.as_bytes())[0];let mut found=None;
-  if let Some(pages)=self.pages.get(&bucket){for name in pages{
-   let page=self.directory(name,bucket)?;
-   if let Ok(index)=page.entries.binary_search_by(|(path,_)|path.as_str().cmp(owner)){if found.replace(page.entries[index].1).is_some(){return Err(invalid());}}
-  }}
-  if cache.len()>=256{cache.clear();}
-  let Some(digest)=found else{cache.insert(owner.to_owned(),None);return Ok(None)};
-  let key=key_string(&digest);let rows=self.store.read_many_bounded(&[Key::new(OwnerBindingQueries::namespace(),&key)],1024*1024,1024*1024,None)?;
-  let bytes=rows.values.first().and_then(Option::as_ref).ok_or_else(invalid)?;
-  // Reserve before decode under a conservative wire-expansion allowance; the
-  // retained receipt is reconciled to its allocation census before admission.
-  // One serialized demand path holds the root-cache lock. Bound the
-  // transient deserialize allowance separately from retained client guards.
+ fn decode(&self,owner:&str,key:&str,bytes:&[u8],cache:&mut Window)->io::Result<dm_codegen_byond::OwnerBindingGuard>{
   let provisional=bytes.len().saturating_mul(64).saturating_add(16384);
   if self.transient_account.live_bytes().saturating_add(provisional)>66*1024*1024{return Err(io::Error::new(io::ErrorKind::OutOfMemory,"owner binding decode exceeds bounded transient window"));}
-  let reservation=self.transient_account.reserve(provisional);
-  let data:Root=rmp_serde::from_slice(bytes).map_err(|_|invalid())?;
-  let charge=root_charge(owner,&key,&data).saturating_add(256);
-  if self.account.live_bytes().saturating_add(charge)>16*1024*1024{cache.clear();}
+  let reservation=self.transient_account.reserve(provisional);let data:Root=rmp_serde::from_slice(bytes).map_err(|_|invalid())?;let charge=root_charge(owner,key,&data).saturating_add(owner.len()).saturating_add(256);
+  while cache.rows.len()>=2048||self.account.live_bytes().saturating_add(charge)>16*1024*1024{if !cache.evict(){break;}}
   if self.account.live_bytes().saturating_add(charge)>16*1024*1024{return Err(io::Error::new(io::ErrorKind::OutOfMemory,"decoded owner binding exceeds bounded window"));}
-  let lease=Arc::new(Lease{_reservation:self.account.reserve(charge)});
-  drop(reservation);
-  let guard=dm_codegen_byond::OwnerBindingGuard{data:Arc::new(data),lease};cache.insert(owner.to_owned(),Some(guard.clone()));Ok(Some(guard))
+  let lease=Arc::new(Lease{_reservation:self.account.reserve(charge)});let guard=dm_codegen_byond::OwnerBindingGuard::new(data,lease);drop(reservation);Ok(guard)
+ }
+ fn resolve_inner(&self,owner:&str)->io::Result<Option<dm_codegen_byond::OwnerBindingGuard>>{
+  if owner.len()>16384{return Err(invalid());}let mut cache=self.cache.lock().unwrap_or_else(|e|e.into_inner());
+  if let Some(row)=cache.get(owner){self.hits.fetch_add(1,Ordering::Relaxed);return Ok(Some(row));}
+  self.misses.fetch_add(1,Ordering::Relaxed);let Ok(index)=self.entries.binary_search_by(|(path,_)|path.as_str().cmp(owner))else{return Ok(None)};
+  let start=index/64*64;let end=(start+64).min(self.entries.len());let entries:Vec<_>=self.entries[start..end].iter().filter(|(path,_)|!cache.rows.contains_key(path)).collect();
+  let keys:Vec<_>=entries.iter().map(|(_,digest)|Key::new(OwnerBindingQueries::namespace(),key_string(digest))).collect();
+  self.batches.fetch_add(1,Ordering::Relaxed);
+  let rows=match self.store.read_many_bounded(&keys,1024*1024,8*1024*1024,None){Ok(rows)=>rows,Err(_)=>{let key=key_string(&self.entries[index].1);let rows=self.store.read_many_bounded(&[Key::new(OwnerBindingQueries::namespace(),&key)],1024*1024,1024*1024,None)?;let bytes=rows.values.first().and_then(Option::as_ref).ok_or_else(invalid)?;let guard=self.decode(owner,&key,bytes,&mut cache)?;cache.insert(owner.to_owned(),guard.clone());return Ok(Some(guard));}};
+  if rows.values.len()!=entries.len(){return Err(invalid());}let mut wanted=None;
+  // Decode the demanded row first. Neighbors are optional acceleration; failed
+  // speculative reads never become absence and are retried if later demanded.
+  for demanded in [true,false]{for((path,digest),bytes)in entries.iter().zip(&rows.values){if (path.as_str()==owner)!=demanded{continue;}let Some(bytes)=bytes else{if demanded{return Err(invalid());}continue};let key=key_string(digest);
+   let guard=match self.decode(path,&key,bytes,&mut cache){Ok(guard)=>guard,Err(error)=>{if demanded{return Err(error);}continue;}};
+   if demanded{wanted=Some(guard.clone());}cache.insert((*path).clone(),guard);
+  }}
+  let _=cache.get(owner);wanted.map(Some).ok_or_else(invalid)
  }
 }
+impl Drop for Reader{fn drop(&mut self){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy demand: hits={} misses={} batches={} live_bytes={}",self.hits.load(Ordering::Relaxed),self.misses.load(Ordering::Relaxed),self.batches.load(Ordering::Relaxed),self.account.live_bytes());}}}

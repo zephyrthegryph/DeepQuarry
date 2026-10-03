@@ -965,6 +965,19 @@ impl WireImageBuilder {
         if !matches!(self.lists.rows.get(id as usize),Some(ListObject::Addressed(_))){return Ok(None);}
         let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};self.lists.reference_identity(id as usize,width)
     }
+    /// Compare an exact current symbolic owner sequence using immutable bytes
+    /// when available. Projected-plan identities are never byte digests.
+    pub(crate) fn owner_words_match(&self,id:u32,expected:&[u32])->io::Result<(bool,bool)>{
+        if let Some(words)=self.lists.resident_words(id as usize){return Ok((words.as_slice()==expected,true));}
+        let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};
+        if let Some(identity)=self.lists.reference_identity(id as usize,width)?{
+            if identity.words!=expected.len(){return Ok((false,true));}
+            if matches!(identity.kind,ListReferenceIdentityKind::RawBytesSHA){
+                return Ok((identity.digest==format!("{:x}",Sha256::digest(encode(expected,width)?)),true));
+            }
+        }
+        Ok((self.lists.read_words(id as usize)?.as_slice()==expected,false))
+    }
     pub fn capture_prepared_range(&mut self,range:Arc<PhysicalRange>)->io::Result<PreparedPhysicalRange> {
         if self.range_cursor()!=range.end{return Err(invalid("prepared range must be captured at its exact end"));}
         let store=self.lists.store.clone().ok_or_else(||invalid("prepared range requires code store"))?;

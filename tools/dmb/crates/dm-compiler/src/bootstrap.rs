@@ -225,7 +225,7 @@ fn collect_owner_fields(
         if let Some(path) = dmb.string(class.path_string_id()) {
             seed_builtin_fields(&String::from_utf8_lossy(path), bindings);
             let owner_bindings=shared.owner_bindings(String::from_utf8_lossy(path).as_ref())?;
-            if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.data.types) {
+            if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.row().types) {
                 for (name, path) in types {
                     bindings
                         .field_types
@@ -235,7 +235,7 @@ fn collect_owner_fields(
             }
         }
         let owner_bindings=if let Some(path)=dmb.string(class.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok()){shared.owner_bindings(path)?}else{None};
-        if let Some(fields)=owner_bindings.as_ref().map(|guard|&guard.data.fields){
+        if let Some(fields)=owner_bindings.as_ref().map(|guard|&guard.row().fields){
             bindings.fields.extend(fields.iter().cloned());
         } else if let Some(declarations) = dmb.class_variable_declarations(class_id as usize).map_err(|error|error.to_string())? {
             for (id, _) in declarations {
@@ -1585,10 +1585,10 @@ fn declared_proc_return_type(header: &str) -> Result<Option<Option<String>>, Str
 fn inherited_return_annotation_error(shared:&SharedLowerBindings,owner:&str,name:&str)->Result<bool,String>{
     let mut owner=owner.to_owned();let mut visited=HashSet::new();
     while let Some(guard)=shared.owner_bindings(&owner)? {
-        let Some(parent)=&guard.data.parent else{break};
+        let Some(parent)=&guard.row().parent else{break};
         if !visited.insert(parent.clone()){break;}
         let Some(parent_guard)=shared.owner_bindings(parent)? else{break};
-        if parent_guard.data.known_procs.contains(name)||parent_guard.data.procs.contains_key(name){return Ok(true);}
+        if parent_guard.row().known_procs.contains(name)||parent_guard.row().procs.contains_key(name){return Ok(true);}
         owner=parent.clone();
     }Ok(false)
 }
@@ -2798,7 +2798,7 @@ pub(crate) fn restore_owner_bindings(
             let path = String::from_utf8_lossy(bytes);
             seed_builtin_fields(&path, bindings);
             let owner_bindings=bindings.shared.as_ref().map(|shared|shared.owner_bindings(path.as_ref())).transpose()?.flatten();
-            if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.data.types) {
+            if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.row().types) {
                 for (name, ty) in types {
                     bindings
                         .field_types
@@ -5927,7 +5927,7 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
             else if !ambiguous[row.proc_index]{*slot=Some(row.path.as_str());}
         }
     }
-    let mut sidecar_hits=0usize;
+    let mut sidecar_hits=0usize;let mut already_ordered=0usize;let mut duplicate_paths=0usize;let mut duplicate_slots=0usize;
     for class_id in 0..dmb.class_count() {
         let class=dmb.class(class_id).map_err(|error|error.to_string())?;
         let Some(owner)=dmb.string(class.path_string_id()).map(|path|String::from_utf8_lossy(path).into_owned()) else {continue;};
@@ -5976,11 +5976,16 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
             }
             // Reverse only equal-path implementations at their existing source
             // positions; the VM chooses the first matching implementation.
-            let mut grouped=HashMap::<&str,Vec<u32>>::new();
-            for (&id,path) in members.iter().zip(&paths) {grouped.entry(path.as_ref()).or_default().push(id);}
-            let ordered:Vec<_>=paths.iter().map(|path|grouped.get_mut(path.as_ref()).unwrap().pop().unwrap()).collect();
-            drop(grouped);
+            // Unique paths need no per-path payload allocation. Retain only
+            // positions for real overrides, with exact current path authority.
+            let mut first=HashMap::<&str,usize>::with_capacity(paths.len());
+            let mut duplicates=HashMap::<&str,Vec<usize>>::new();
+            for(index,path)in paths.iter().enumerate(){let path=path.as_ref();if let Some(&previous)=first.get(path){duplicates.entry(path).or_insert_with(||vec![previous]).push(index);}else{first.insert(path,index);}}
             let implicit:HashSet<&str>=paths.iter().filter_map(|path|path.as_ref().strip_prefix(&implicit_prefix).filter(|name|!name.contains('/'))).collect();
+            if duplicates.is_empty()&&implicit.is_empty(){already_ordered+=1;continue;}
+            duplicate_paths+=duplicates.len();let mut ordered=members.clone();
+            for positions in duplicates.values(){duplicate_slots+=positions.len();for(&destination,&source)in positions.iter().zip(positions.iter().rev()){ordered[destination]=members[source];}}
+            drop(first);drop(duplicates);
             let final_members=if implicit.is_empty() {ordered} else {
                 let mut active=Vec::new();let mut other=Vec::new();let mut shadowed=Vec::new();
                 for (id,path) in ordered.into_iter().zip(&paths) {
@@ -5994,7 +5999,7 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
             if final_members!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())?=final_members.into();rewritten+=1;}
         }
     }
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} sidecar_hits={sidecar_hits} sidecar_index_bytes={} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",sidecar.capacity()*std::mem::size_of::<Option<&str>>()+ambiguous.capacity(),started.elapsed().as_secs_f64());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: already_ordered_lists={already_ordered} duplicate_paths={duplicate_paths} duplicate_slots={duplicate_slots} path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} sidecar_hits={sidecar_hits} sidecar_index_bytes={} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",sidecar.capacity()*std::mem::size_of::<Option<&str>>()+ambiguous.capacity(),started.elapsed().as_secs_f64());}
     Ok(())
 }
 

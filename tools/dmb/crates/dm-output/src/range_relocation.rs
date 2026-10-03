@@ -142,20 +142,20 @@ impl RangeRelocationRecipe {
   let sites_seconds=sites_started.elapsed().as_secs_f64();
   let prefix_started=std::time::Instant::now();
   if self.owner_prefixes.len()>4096{return Err(invalid("owner prefix recipe count exceeds bound"));}
-  let mut prefix_seen=HashSet::new();let mut prefix_words=0usize;
+  let mut prefix_seen=HashSet::new();let mut prefix_words=0usize;let mut prefix_identity_hits=0usize;let mut prefix_decode_fallbacks=0usize;
   for prefix in &self.owner_prefixes {
    if !prefix_seen.insert(prefix.patch)||prefix.expected.len()!=prefix.members.len(){return Err(invalid("owner prefix recipe duplicate or shape mismatch"));}
    prefix_words=prefix_words.checked_add(prefix.expected.len()).ok_or_else(||invalid("owner prefix recipe size overflow"))?;if prefix_words>MAX_SITES{return Err(invalid("owner prefix recipe payload exceeds bound"));}
    let old=source.patches.get(prefix.patch as usize).ok_or_else(||invalid("owner prefix patch ordinal invalid"))?;if old.variable_pairs{return Err(invalid("procedure prefix recipe targets variable footer"));}
    if prefix.expected.len()!=old.before_len||crate::wire_image::list_identity(&prefix.expected)!=old.before_digest{return Err(invalid("original owner membership witness mismatch"));}
    let patch=projected.patches.get_mut(prefix.patch as usize).ok_or_else(||invalid("owner prefix projection patch missing"))?;
-   let actual=builder.lists.read_words(patch.id as usize)?;
-   if actual.len()!=prefix.members.len(){return Err(invalid("current owner membership length changed"));}
-   for (member,actual) in prefix.members.iter().zip(actual.iter()) {
-    let current=match member {RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||invalid("owner prefix owned operand overflow"))?,RangeOperand::Absent=>0xffff,_=>resolve(member)?};
-    if current!=*actual{return Err(invalid("current symbolic owner membership changed"));}
-   }
-   patch.before_digest=crate::wire_image::list_identity(&actual);
+   let current=prefix.members.iter().map(|member|match member{
+    RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||invalid("owner prefix owned operand overflow")),RangeOperand::Absent=>Ok(0xffff),_=>resolve(member)
+   }).collect::<io::Result<Vec<_>>>()?;
+   let (matches,identity)=builder.owner_words_match(patch.id,&current)?;
+   if identity{prefix_identity_hits+=1;}else{prefix_decode_fallbacks+=1;}
+   if !matches{return Err(invalid("current symbolic owner membership changed"));}
+   patch.before_digest=crate::wire_image::list_identity(&current);
   }
   // Footer appends read no historical membership. Rebase offsets against the
   // actual current footer while preserving its exact existing contents.
@@ -196,7 +196,7 @@ impl RangeRelocationRecipe {
    procs:rebase_end(source.start.procs,source.end.procs,cursor.procs)?,variables:rebase_end(source.start.variables,source.end.variables,cursor.variables)?,lists:rebase_end(source.start.lists,source.end.lists,cursor.lists)?,strings:cursor.strings.checked_add(strings.len()).ok_or_else(||invalid("string range overflow"))?,references:rebase_end(source.start.references,source.end.references,cursor.references)?,instances:rebase_end(source.start.instances,source.end.instances,cursor.instances)?};
   projected.strings=strings;projected.publication=Some(CodePublicationBarrier::from_store(store.clone()));
   let rows_seconds=rows_started.elapsed().as_secs_f64();let preflight_started=std::time::Instant::now();let prepared=if prepare_once{Some(builder.prepare_range_append(&projected)?)}else if virtual_cursor.is_some(){None}else{builder.preflight_range(&projected)?;None};
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){let io_after=store.io_stats();eprintln!("DM_BUILD_TRACE range sparse projection: typed_row_writes={typed_row_writes} typed_field_writes={typed_field_writes} sites={} objects={} code_windows={} identity_seconds={:.3} sites_seconds={:.3} prefix_seconds={:.3} code_seconds={:.3} durable_read_seconds={:.3} durable_windows={} rows_seconds={:.3} preflight_seconds={:.3} total_seconds={:.3}",self.sites.len(),objects,code_windows,identity_seconds,sites_seconds,prefix_seconds,code_seconds,io_after.read_seconds-io_before.read_seconds,io_after.windows-io_before.windows,rows_seconds,preflight_started.elapsed().as_secs_f64(),projection_started.elapsed().as_secs_f64());}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){let io_after=store.io_stats();eprintln!("DM_BUILD_TRACE range sparse projection: prefix_identity_hits={prefix_identity_hits} prefix_decode_fallbacks={prefix_decode_fallbacks} typed_row_writes={typed_row_writes} typed_field_writes={typed_field_writes} sites={} objects={} code_windows={} identity_seconds={:.3} sites_seconds={:.3} prefix_seconds={:.3} code_seconds={:.3} durable_read_seconds={:.3} durable_windows={} rows_seconds={:.3} preflight_seconds={:.3} total_seconds={:.3}",self.sites.len(),objects,code_windows,identity_seconds,sites_seconds,prefix_seconds,code_seconds,io_after.read_seconds-io_before.read_seconds,io_after.windows-io_before.windows,rows_seconds,preflight_started.elapsed().as_secs_f64(),projection_started.elapsed().as_secs_f64());}
   Ok((ProjectedPhysicalRange{range:projected},prepared))
  }
 }

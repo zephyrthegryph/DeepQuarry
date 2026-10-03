@@ -814,7 +814,7 @@ impl OwnerFrameQueries {
         let mut local = LowerBindings::default();
         seed_builtin_fields(&path, &mut local);
         let owner_bindings=shared.owner_bindings(&path)?;
-        if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.data.types) {
+        if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.row().types) {
             for (name, ty) in types {
                 local
                     .field_types
@@ -822,7 +822,7 @@ impl OwnerFrameQueries {
                     .or_insert_with(|| ty.clone());
             }
         }
-        if let Some(fields)=owner_bindings.as_ref().map(|guard|&guard.data.fields) {
+        if let Some(fields)=owner_bindings.as_ref().map(|guard|&guard.row().fields) {
             local.fields.extend(fields.iter().cloned());
         } else if let Some(declarations) = dmb.class_variable_declarations(owner as usize).map_err(|error|error.to_string())? {
             for (id, _) in declarations {

@@ -13,7 +13,12 @@ pub struct OwnerSemanticBindings {
 }
 /// The lease keeps decoded payload residency charged even after cache eviction.
 #[derive(Clone)]
-pub struct OwnerBindingGuard {pub data:Arc<OwnerSemanticBindings>,pub lease:Arc<dyn std::any::Any+Send+Sync>}
+pub struct OwnerBindingGuard {inner:Arc<LeasedOwnerBindings>}
+struct LeasedOwnerBindings{data:OwnerSemanticBindings,_lease:Arc<dyn std::any::Any+Send+Sync>}
+impl OwnerBindingGuard {
+ pub fn new(data:OwnerSemanticBindings,lease:Arc<dyn std::any::Any+Send+Sync>)->Self{Self{inner:Arc::new(LeasedOwnerBindings{data,_lease:lease})}}
+ pub fn row(&self)->&OwnerSemanticBindings{&self.inner.data}
+}
 pub trait OwnerBindingResolver:Send+Sync {
  fn identity(&self)->&str;
  fn resolve(&self,owner:&str)->Result<Option<OwnerBindingGuard>,String>;
@@ -38,8 +43,8 @@ impl SharedLowerBindings {
    return source.resolve(owner);
   }
   if !self.member_types.contains_key(owner)&&!self.member_globals.contains_key(owner)&&!self.known_member_fields.contains_key(owner)&&!self.member_procs.contains_key(owner)&&!self.known_member_procs.contains_key(owner)&&!self.member_proc_return_types.contains_key(owner)&&!self.parent_types.contains_key(owner){return Ok(None);}
-  let data=Arc::new(OwnerSemanticBindings{types:self.member_types.get(owner).cloned().unwrap_or_default(),globals:self.member_globals.get(owner).cloned().unwrap_or_default(),fields:self.known_member_fields.get(owner).cloned().unwrap_or_default(),procs:self.member_procs.get(owner).cloned().unwrap_or_default(),known_procs:self.known_member_procs.get(owner).cloned().unwrap_or_default(),returns:self.member_proc_return_types.get(owner).cloned().unwrap_or_default(),parent:self.parent_types.get(owner).cloned(),..Default::default()});
-  Ok(Some(OwnerBindingGuard{data,lease:Arc::new(())}))
+  let data=OwnerSemanticBindings{types:self.member_types.get(owner).cloned().unwrap_or_default(),globals:self.member_globals.get(owner).cloned().unwrap_or_default(),fields:self.known_member_fields.get(owner).cloned().unwrap_or_default(),procs:self.member_procs.get(owner).cloned().unwrap_or_default(),known_procs:self.known_member_procs.get(owner).cloned().unwrap_or_default(),returns:self.member_proc_return_types.get(owner).cloned().unwrap_or_default(),parent:self.parent_types.get(owner).cloned(),..Default::default()};
+  Ok(Some(OwnerBindingGuard::new(data,Arc::new(()))))
  }
 }
 
