@@ -59,7 +59,7 @@ pub struct OrderSplice<'a> {pub previous:&'a [&'a str],pub current:&'a [&'a str]
 #[derive(Clone)]
 pub struct CompositionDirectory {store:Store,nodes:dm_store::PackedRecords,pending:Arc<Mutex<Publication>>}
 #[derive(Default)]
-struct Publication {objects:BTreeMap<Digest256,Vec<u8>>,dependencies:BTreeMap<Digest256,Vec<Key>>,bytes:usize}
+struct Publication {objects:BTreeMap<Digest256,Vec<u8>>,dependencies:BTreeMap<Digest256,Vec<Key>>,stage:Option<dm_store::ProducerStage>,bytes:usize}
 fn identity(bytes:&[u8])->Digest256{Digest256::new(Sha256::digest(bytes).into())}
 fn node_name(sha:Digest256)->String{const HEX:&[u8;16]=b"0123456789abcdef";let mut name=String::with_capacity(64);for &byte in sha.as_bytes(){name.push(HEX[(byte>>4)as usize]as char);name.push(HEX[(byte&15)as usize]as char);}name}
 fn order_identity(keys:&[&str])->io::Result<Digest256>{
@@ -86,18 +86,41 @@ impl CompositionDirectory {
         // between authenticated restoration and this reader's lifetime.
         let _:RootRecord=self.read(sha)?;Ok(pin)
     }
-    pub fn resident_bytes(&self)->usize{self.pending.lock().unwrap_or_else(|error|error.into_inner()).bytes}
+    pub fn resident_bytes(&self)->usize{let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());pending.bytes+pending.stage.as_ref().map_or(0,dm_store::ProducerStage::retained_bytes)}
     fn flush(&self,pending:&mut Publication)->io::Result<()>{
         if pending.objects.is_empty(){return Ok(());}
         let objects:Vec<_>=pending.objects.iter().map(|(sha,bytes)|(node_name(*sha),bytes.clone())).collect();
         let dependencies=pending.dependencies.iter().map(|(sha,children)|(self.nodes.locator_key(&node_name(*sha)),children.clone())).collect();
-        if !matches!(self.nodes.write_many_with_external_dependencies(&objects,&dependencies,None)?,dm_store::Commit::Applied){return Err(invalid("composition publication conflict"));}
-        *pending=Publication::default();Ok(())
+        if pending.stage.is_none(){pending.stage=Some(self.store.begin_producer_stage(None)?);}
+        if !matches!(self.nodes.write_many_owned(&objects,&dependencies,pending.stage.as_ref().unwrap(),None)?,dm_store::Commit::Applied){return Err(invalid("composition publication conflict"));}
+        pending.objects.clear();pending.dependencies.clear();pending.bytes=0;Ok(())
+    }
+    fn finish_stage(&self)->io::Result<()>{
+        let stage=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?.stage.take();
+        let Some(stage)=stage else{return Ok(());};
+        for group in stage.members().chunks(512){
+            let batch=self.store.read_many_bounded(group,4096,2*1024*1024,None)?;
+            if batch.values.iter().any(Option::is_none){return Err(invalid("composition staged node disappeared"));}
+            if !matches!(self.store.mark_retirable_roots(&batch.witnesses,None)?,dm_store::Commit::Applied){return Err(invalid("composition eligibility publication conflicted"));}
+        }
+        // Complete root pins/checkpoints now own the graph. Releasing this
+        // producer stage makes only unreachable intermediate nodes collectible.
+        drop(stage);Ok(())
     }
     fn publish(&self,bytes:&[u8],children:&[Digest256])->io::Result<Digest256>{
         if bytes.len()>PAGE_BYTES||children.len()>FANOUT{return Err(invalid("composition publication exceeds bound"));}
+        self.retain_children(children)?;
         let mut migration_bytes=0usize;for child in children{self.ensure_node(*child,0,&mut migration_bytes)?;}
         self.stage(bytes,children)
+    }
+    fn retain_children(&self,children:&[Digest256])->io::Result<()>{
+        let (keys,stage)={let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;
+            let keys=children.iter().filter(|sha|!pending.objects.contains_key(*sha)).map(|sha|self.nodes.locator_key(&node_name(*sha))).filter(|key|pending.stage.as_ref().is_none_or(|stage|!stage.owns(key))).collect::<Vec<_>>();
+            if keys.is_empty(){return Ok(());}
+            if pending.stage.is_none(){pending.stage=Some(self.store.begin_producer_stage(None)?);}(keys,pending.stage.as_ref().unwrap().clone())};
+        let batch=self.store.read_many_bounded(&keys,4096,128*1024,None)?;
+        let witnesses=batch.witnesses.into_iter().zip(batch.values).filter_map(|(witness,value)|value.map(|_|witness)).collect::<Vec<_>>();
+        if !witnesses.is_empty()&&!matches!(stage.retain_named(&witnesses,None)?,dm_store::Commit::Applied){return Err(invalid("composition child ownership changed"));}Ok(())
     }
     /// One-time upgrade of legacy raw nodes. New nodes always record their exact
     /// child edges. Legacy batch roots remain protected; no ownership is guessed.
@@ -105,11 +128,12 @@ impl CompositionDirectory {
         if depth>MAX_DEPTH{return Err(invalid("composition migration depth exceeds bound"));}
         if self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?.objects.contains_key(&sha){return Ok(());}
         let key=node_name(sha);
-        if let Some(bytes)=self.nodes.read_many(&[key],PAGE_BYTES,PAGE_BYTES,None)?.pop().flatten(){if identity(&bytes)!=sha{return Err(invalid("composition named node identity mismatch"));}return Ok(());}
+        if let Some(bytes)=self.nodes.read_many(&[key],PAGE_BYTES,PAGE_BYTES,None)?.pop().flatten(){if identity(&bytes)!=sha{return Err(invalid("composition named node identity mismatch"));}self.retain_children(&[sha])?;if self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?.stage.as_ref().is_none_or(|stage|!stage.owns(&self.nodes.locator_key(&node_name(sha)))){return Err(invalid("composition child retired during admission"));}return Ok(());}
         let value=self.store.read_objects(&[sha],PAGE_BYTES,PAGE_BYTES+32,None)?.pop().flatten().ok_or_else(||invalid("composition legacy child missing"))?;
         *migration_bytes=migration_bytes.saturating_add(value.bytes().len()+256);if *migration_bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"composition legacy migration exceeds64MiB"));}
         let node:Node=rmp_serde::from_slice(value.bytes()).map_err(io::Error::other)?;
         let children=match node{Node::Leaf(_)=>Vec::new(),Node::Branch(children)=>children.into_iter().map(|child|child.identity).collect::<Vec<_>>()};
+        self.retain_children(&children)?;
         for child in &children{self.ensure_node(*child,depth+1,migration_bytes)?;}
         self.stage(value.bytes(),&children)?;Ok(())
     }
@@ -150,11 +174,11 @@ impl CompositionDirectory {
     fn seal(&self,node:Option<NodeRef>,order:Digest256)->io::Result<CompositionRoot>{
         let record=RootRecord{version:1,node,order};let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();let bytes=encode(&record)?;
         let identity=self.publish(&bytes,&children)?;let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);
-        Ok(CompositionRoot{pin:self.pin_root(identity)?,identity,record})
+        let root=CompositionRoot{pin:self.pin_root(identity)?,identity,record};self.finish_stage()?;Ok(root)
     }
     pub fn restore(&self,sha:Digest256)->io::Result<CompositionRoot>{
         let record:RootRecord=self.read(sha)?;if record.version!=1{return Err(invalid("composition root version unsupported"));}if let Some(node)=&record.node{self.node(node)?;}
-        let bytes=encode(&record)?;let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();if self.publish(&bytes,&children)?!=sha{return Err(invalid("composition restored root identity mismatch"));}let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);Ok(CompositionRoot{pin:self.pin_root(sha)?,identity:sha,record})
+        let bytes=encode(&record)?;let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();if self.publish(&bytes,&children)?!=sha{return Err(invalid("composition restored root identity mismatch"));}let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);let root=CompositionRoot{pin:self.pin_root(sha)?,identity:sha,record};self.finish_stage()?;Ok(root)
     }
     pub fn build(&self,directory:&OrderedDirectory)->io::Result<CompositionRoot>{
         if directory.objects.len()>MAX_OBJECTS||!directory.validate(){return Err(invalid("composition ordered directory invalid"));}

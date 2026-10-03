@@ -1,0 +1,74 @@
+//! Transactional publication ownership. A stage protects newly published and
+//! reused immutable locators until a complete consumer root owns their DAG.
+//! Process crashes retain the stage conservatively; time never grants validity.
+use super::*;
+use std::sync::{Arc,Mutex,atomic::AtomicU64};
+const NAMESPACE:&str="producer-stage-roots-v1";
+const MEMBERS:usize=8192;
+const METADATA:usize=8*1024*1024;
+static NEXT:AtomicU64=AtomicU64::new(1);
+#[derive(Clone,Debug)]
+pub struct ProducerStage(Arc<Stage>);
+#[derive(Debug)]
+struct Stage{store:Store,state:Mutex<State>}
+#[derive(Debug)]
+struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,bytes:usize}
+impl ProducerStage{
+    pub fn members(&self)->Vec<Key>{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.iter().cloned().collect()}
+    pub fn owns(&self,key:&Key)->bool{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.contains(key)}
+    /// Retain observed existing roots without copying their payloads. The exact
+    /// witnesses and ownership edges are checked in the same write transaction.
+    pub fn retain_named(&self,roots:&[ReadWitness],cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        if roots.len()>1024||roots.iter().any(|root|root.value_digest.is_none()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer root witness window exceeds bounds"));}
+        let keys=roots.iter().map(|root|root.key.clone()).collect::<Vec<_>>();
+        self.commit_owned(&self.0.store,&[],None,&BTreeMap::new(),&[],&keys,roots,cancel)
+    }
+    pub fn retained_bytes(&self)->usize{let state=self.0.state.lock().unwrap_or_else(|e|e.into_inner());state.bytes+std::mem::size_of::<Stage>()+4096+state.buckets.capacity()*std::mem::size_of::<ReadWitness>()+state.buckets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()}
+    pub(super) fn commit_packed(&self,store:&Store,changes:&[PreparedChange],namespace:&str,dependencies:&BTreeMap<Key,Vec<Key>>,admissions:&[dependency_gc::PackedAdmission],members:&[Key],cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        self.commit_owned(store,changes,Some(namespace),dependencies,admissions,members,&[],cancel)
+    }
+    fn commit_owned(&self,store:&Store,changes:&[PreparedChange],namespace:Option<&str>,dependencies:&BTreeMap<Key,Vec<Key>>,admissions:&[dependency_gc::PackedAdmission],members:&[Key],observed:&[ReadWitness],cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        if self.0.store.path!=store.path{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage belongs to another store"));}
+        let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+        let mut next=state.members.clone();let mut bytes=state.bytes;
+        for key in members{if next.insert(key.clone()){bytes=bytes.saturating_add(key.namespace.len()+key.name.len()+256);}}
+        if next.len()>MEMBERS||bytes>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage ownership exceeds bounds"));}
+        // Stage roots obey the same bounded fanout as every other DAG node.
+        // Dense ownership pages are mutable only inside this unique stage.
+        let members=next.iter().cloned().collect::<Vec<_>>();let mut bucket_changes=Vec::new();let mut bucket_witnesses=Vec::new();let mut edges=dependencies.clone();
+        for (ordinal,group) in members.chunks(512).enumerate(){
+            let key=Key::new(NAMESPACE,format!("{}/group:{ordinal:04x}",state.witness.key.name));let bytes=serde_json::to_vec(group).map_err(error)?;
+            bucket_witnesses.push(ReadWitness{key:key.clone(),value_digest:Some(format!("{:x}",Sha256::digest(&bytes)))});
+            edges.insert(key.clone(),group.to_vec());bucket_changes.push(PreparedChange{key,payload:AuthenticatedPayload::owned(bytes)});
+        }
+        let bucket_keys=bucket_witnesses.iter().map(|witness|witness.key.clone()).collect::<Vec<_>>();
+        let payload=serde_json::to_vec(&bucket_keys).map_err(error)?;
+        if payload.len()>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage payload exceeds bounds"));}
+        let owner=PreparedChange{key:state.witness.key.clone(),payload:AuthenticatedPayload::owned(payload.clone())};
+        let mut publication=changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)).collect::<Vec<_>>();
+        publication.extend(bucket_changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)));
+        publication.push(PublicationChange::Prepared(&owner.key,&owner.payload));
+        edges.insert(owner.key.clone(),bucket_keys);
+        let mut witnesses=Vec::with_capacity(bucket_witnesses.len()+1);witnesses.push(state.witness.clone());
+        witnesses.extend_from_slice(observed);
+        for (ordinal,new) in bucket_witnesses.iter().enumerate(){witnesses.push(state.buckets.get(ordinal).cloned().unwrap_or_else(||ReadWitness{key:new.key.clone(),value_digest:None}));}
+        let result=store.commit_admitted_publication(&witnesses,&publication,cancel,65_042,namespace,Some(&edges),None,admissions)?;
+        if matches!(result,Commit::Applied){state.witness.value_digest=Some(format!("{:x}",Sha256::digest(&payload)));state.buckets=bucket_witnesses;state.members=next;state.bytes=bytes;}
+        Ok(result)
+    }
+}
+impl Drop for Stage{fn drop(&mut self){let state=self.state.get_mut().unwrap_or_else(|e|e.into_inner());let mut witnesses=state.buckets.clone();witnesses.push(state.witness.clone());let changes=witnesses.iter().map(|witness|Change::Delete(witness.key.clone())).collect::<Vec<_>>();match self.store.commit(&witnesses,&changes,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE producer stage retained protection: root={:?} result={result:?}",state.witness.key)}}}
+impl Store{
+    pub fn begin_producer_stage(&self,cancel:Option<&AtomicBool>)->io::Result<ProducerStage>{
+        for _ in 0..32{
+            let serial=NEXT.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|value|value.checked_add(1)).map_err(|_|invalid_data("producer stage issuer exhausted"))?;
+            let time=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(error)?.as_nanos();
+            let key=Key::new(NAMESPACE,format!("{}:{time:032x}:{serial:016x}",std::process::id()));let payload=b"[]".to_vec();
+            let witness=ReadWitness{key:key.clone(),value_digest:None};let edges=BTreeMap::from([(key.clone(),Vec::new())]);
+            if matches!(self.commit_with_dependencies(std::slice::from_ref(&witness),&[Change::Put(key.clone(),payload.clone())],&edges,cancel)?,Commit::Applied){
+                let witness=ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(&payload)))};
+                return Ok(ProducerStage(Arc::new(Stage{store:self.clone(),state:Mutex::new(State{witness,buckets:Vec::new(),members:Default::default(),bytes:0})})));
+            }
+        }Err(io::Error::new(io::ErrorKind::WouldBlock,"producer stage creation conflicted"))
+    }
+}

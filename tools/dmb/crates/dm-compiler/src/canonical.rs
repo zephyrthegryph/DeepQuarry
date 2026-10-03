@@ -1213,7 +1213,7 @@ impl CanonicalSession {
         self.physical_rows=crate::physical_rows::PhysicalRowsDirectory::open(&root,&project_identity);
         self.initializer_sources=initializer_pipeline::InitializerSources::open(&root);
         self.constant_closures=super::constant_closures::ConstantClosures::open(&root);
-        self.owner_bindings.bind(&root);
+        self.owner_bindings.bind(&root,&project_identity);
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(&root)));
         const_eval::bind_cache(&root);
         semantic_declarations::bind_cache(&root);
@@ -1372,7 +1372,7 @@ impl CanonicalSession {
             ));
         self.invocation_fragments = InvocationFragments::open(cache_root);
         self.constant_closures=super::constant_closures::ConstantClosures::open(cache_root);
-        self.owner_bindings.bind(cache_root);
+        self.owner_bindings.bind(cache_root,&identity.to_string_lossy());
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(cache_root)));
         const_eval::bind_cache(cache_root);
         semantic_declarations::bind_cache(cache_root);

@@ -14,17 +14,34 @@ impl ListIdentity{
 enum ListWitness{Row(dm_output::typed_table::RowLicense),Exact(ListIdentity)}
 struct ListGuard{id:u32,witness:ListWitness}
 pub(super) struct ProducerInput {pub owner:Arc<str>,pub parent:Arc<[u8]>,pub receipt:Arc<ClassBindingReceipt>}
-struct Entry {dependencies:Vec<(u8,usize)>,row_license:Option<dm_output::typed_table::RowLicense>,parent_license:Option<dm_output::typed_table::RowLicense>,input:Option<Arc<ProducerInput>>,parent_index:usize,legacy_row:Option<Box<byond_dmb::dmb::Class>>,receipt:Arc<ClassBindingReceipt>,guards:Vec<projection::DependencyGuard>,prefix:Option<dm_output::assembly::BindingPrefixLicense>,lists:Vec<ListGuard>,_reservation:dm_output::retained_memory::AllocationReservation}
+enum Authority {Journal{parent:u32,lists:[u32;3]},Exact(Box<ExactAuthority>)}
+struct ExactAuthority {row_license:Option<dm_output::typed_table::RowLicense>,legacy_row:Option<Box<byond_dmb::dmb::Class>>,guards:Vec<projection::DependencyGuard>,prefix:Option<dm_output::assembly::BindingPrefixLicense>,lists:Vec<ListGuard>}
+struct Entry {authority:Authority,input:Option<Arc<ProducerInput>>,receipt:Arc<ClassBindingReceipt>,_reservation:dm_output::retained_memory::AllocationReservation}
+impl Entry {
+ fn dependencies(&self,class:u32)->Vec<(u8,usize)>{match &self.authority{Authority::Journal{parent,lists}=>{
+  let mut keys=vec![(0,class as usize),(0,*parent as usize)];for id in lists{if *id!=0xffff{keys.push((1,*id as usize));}}keys.sort_unstable();keys.dedup();keys
+ },Authority::Exact(_)=>Vec::new()}}
+}
 #[derive(Default)]
 pub(crate) struct BindingReceiptFrontier {
  rows:HashMap<u32,Entry>,projections:projection::Cache,
- dependents:BTreeMap<(u8,usize),BTreeSet<u32>>,checkpoint:Option<(dm_output::typed_table::RowChangeCheckpoint,dm_output::typed_table::RowChangeCheckpoint)>,checkpoint_prefix:Option<dm_output::assembly::BindingPrefixLicense>,
+ dependents:BTreeMap<(u8,usize),Vec<u32>>,reverse_bytes:usize,reverse_reservation:Option<dm_output::retained_memory::AllocationReservation>,parent_names:BTreeMap<u32,Arc<[u8]>>,parent_bytes:usize,parent_reservation:Option<dm_output::retained_memory::AllocationReservation>,checkpoint:Option<(dm_output::typed_table::RowChangeCheckpoint,dm_output::typed_table::RowChangeCheckpoint)>,checkpoint_prefix:Option<dm_output::assembly::BindingPrefixLicense>,
  account:Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,derived:usize,journal_invalidated:usize,journal_resets:usize,
 }
 impl BindingReceiptFrontier {
  const LIMIT:usize=24*1024*1024;
- fn remove(&mut self,class:u32){if let Some(entry)=self.rows.remove(&class){for dependency in entry.dependencies{if let Some(owners)=self.dependents.get_mut(&dependency){owners.remove(&class);if owners.is_empty(){self.dependents.remove(&dependency);}}}}}
- fn invalidate_all(&mut self){self.journal_invalidated+=self.rows.len();self.journal_resets+=1;self.rows.clear();self.dependents.clear();}
+ fn charge_reverse(&mut self){self.reverse_reservation.get_or_insert_with(||self.account.reserve(0)).resize(self.reverse_bytes);}
+ fn charge_parents(&mut self){self.parent_reservation.get_or_insert_with(||self.account.reserve(0)).resize(self.parent_bytes);}
+ fn parent_name(&mut self,image:&impl AssemblyImage,id:u32)->Arc<[u8]>{
+  if let Some(name)=self.parent_names.get(&id){return name.clone();}
+  let name:Arc<[u8]>=Arc::from(image.class(id as usize).ok().and_then(|row|image.string(row.path_string_id())).unwrap_or(&[]));
+  let charge=name.len()+144;
+  if self.parent_bytes.saturating_add(charge)<=4*1024*1024&&self.account.live_bytes().saturating_add(charge)<Self::LIMIT{
+   self.parent_bytes+=charge;self.parent_names.insert(id,name.clone());self.charge_parents();
+  }name
+ }
+ fn remove(&mut self,class:u32){if let Some(entry)=self.rows.remove(&class){for dependency in entry.dependencies(class){if let Some(owners)=self.dependents.get_mut(&dependency){if let Ok(at)=owners.binary_search(&class){owners.remove(at);}if owners.is_empty(){self.reverse_bytes=self.reverse_bytes.saturating_sub(112+owners.capacity()*4);self.dependents.remove(&dependency);}}}self.charge_reverse();}}
+ fn invalidate_all(&mut self){self.journal_invalidated+=self.rows.len();self.journal_resets+=1;self.rows.clear();self.dependents.clear();self.reverse_bytes=0;self.charge_reverse();self.parent_names.clear();self.parent_bytes=0;self.charge_parents();}
  /// Producer-boundary reconciliation, using the same row mutation authority as
  /// individual licenses. Unknown/overflowed history revokes optional receipts.
  fn reconcile(&mut self,image:&impl AssemblyImage)->bool{
@@ -35,6 +52,7 @@ impl BindingReceiptFrontier {
    if let Some((classes,lists))=changes{
     let mut invalid=BTreeSet::new();
     for(kind,ranges)in [(0u8,classes),(1u8,lists)]{for range in ranges{
+     if kind==0{let names:Vec<_>=self.parent_names.range((range.start as u32)..).take_while(|(id,_)|(**id as usize)<range.end).map(|(id,_)|*id).collect();for id in names{if let Some(name)=self.parent_names.remove(&id){self.parent_bytes=self.parent_bytes.saturating_sub(name.len()+144);}}self.charge_parents();}
      for(_,owners)in self.dependents.range((kind,range.start)..(kind,range.end)){invalid.extend(owners.iter().copied());}
     }}
     self.journal_invalidated+=invalid.len();for class in invalid{self.remove(class);}
@@ -46,7 +64,7 @@ impl BindingReceiptFrontier {
   if !self.reconcile(image){return None;}
   let rows=(0..image.class_count()).map(|class|self.rows.get(&(class as u32)).and_then(|entry|entry.input.clone())).collect::<Vec<_>>();
   self.hits+=rows.iter().filter(|row|row.is_some()).count();
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner producer sealed roster: classes={} accepted={} journal_invalidated={} journal_resets={} dependency_keys={}",rows.len(),rows.iter().filter(|row|row.is_some()).count(),self.journal_invalidated,self.journal_resets,self.dependents.len());}Some(rows)
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner producer sealed roster: classes={} accepted={} journal_invalidated={} journal_resets={} dependency_keys={} frontier_bytes={} reverse_bytes={} shared_parent_bytes={} entry_bytes={}",rows.len(),rows.iter().filter(|row|row.is_some()).count(),self.journal_invalidated,self.journal_resets,self.dependents.len(),self.account.live_bytes(),self.reverse_bytes,self.parent_bytes,std::mem::size_of::<Entry>());}Some(rows)
  }
 
  /// Minted by the actual declaration producer after this owner's last write.
@@ -83,32 +101,39 @@ impl BindingReceiptFrontier {
   Ok(())
  }
  fn retain(&mut self,image:&impl AssemblyImage,class:u32,row:byond_dmb::dmb::Class,receipt:Arc<ClassBindingReceipt>,guards:Vec<projection::DependencyGuard>)->Result<(),String>{
-  self.reconcile(image);
-  let prefix=image.binding_prefix_license();let ids=[row.defining_variable_list_id(),row.lists_and_procs[0],row.lists_and_procs[1]];let mut lists=Vec::with_capacity(ids.iter().filter(|id|**id!=0xffff).count());
-  if prefix.is_some(){for id in ids{
-   if id==0xffff{continue;}
-   let witness=if let Some(license)=image.list_row_license(id as usize){ListWitness::Row(license)}else{
+  let journal=self.reconcile(image);let ids=[row.defining_variable_list_id(),row.lists_and_procs[0],row.lists_and_procs[1]];
+  let parent=journal.then(||self.parent_name(image,row.parent_class_id()));
+  let parent_extra=if journal&&!self.parent_names.contains_key(&row.parent_class_id()){parent.as_ref().map_or(0,|name|name.len()+32)}else{0};
+  let input=if journal{image.string(row.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok()).map(|owner|{
+   Arc::new(ProducerInput{owner:Arc::from(owner),parent:parent.expect("current parent producer result"),receipt:Arc::clone(&receipt)})
+  })}else{None};
+  let mut extra=0usize;
+  let authority=if journal{Authority::Journal{parent:row.parent_class_id(),lists:ids}}else{
+   let prefix=image.binding_prefix_license();let mut lists=Vec::new();
+   if prefix.is_some(){for id in ids{if id==0xffff{continue;}let witness=if let Some(license)=image.list_row_license(id as usize){ListWitness::Row(license)}else{
     let Some(identity)=image.list_reference_identity(id).map_err(|e|e.to_string())?.and_then(ListIdentity::compact)else{self.remove(class);return Ok(())};ListWitness::Exact(identity)
-   };
-   lists.push(ListGuard{id,witness});
-  }}
-  let row_license=image.class_row_license(class as usize);
-  let parent_license=image.class_row_license(row.parent_class_id()as usize);
-  let input=if prefix.is_some()&&row_license.is_some(){
-   image.string(row.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok()).map(|owner|{
-    let parent=image.class(row.parent_class_id()as usize).ok().and_then(|parent|image.string(parent.path_string_id())).unwrap_or(&[]);
-    Arc::new(ProducerInput{owner:Arc::from(owner),parent:Arc::from(parent),receipt:Arc::clone(&receipt)})
-   })
-  }else{None};
-  let parent_index=row.parent_class_id()as usize;let legacy_row=row_license.is_none().then(||Box::new(row));
-  let mut dependencies=Vec::new();if input.is_some(){dependencies.push((0,class as usize));dependencies.push((0,parent_index));for id in ids{if id!=0xffff{dependencies.push((1,id as usize));}}dependencies.sort_unstable();dependencies.dedup();}
-  self.remove(class);let charge=std::mem::size_of::<Entry>()+std::mem::size_of::<ClassBindingReceipt>()+64+dependencies.capacity()*std::mem::size_of::<(u8,usize)>()+dependencies.len()*192+legacy_row.as_ref().map_or(0,|_|std::mem::size_of::<byond_dmb::dmb::Class>()+32)+guards.capacity()*std::mem::size_of::<projection::DependencyGuard>()+guards.iter().map(|guard|guard.charge()).sum::<usize>()+lists.capacity()*std::mem::size_of::<ListGuard>()+input.as_ref().map_or(0,|input|input.owner.len()+input.parent.len()+std::mem::size_of::<ProducerInput>()+128);
-  if self.rows.len()>=100000||self.account.live_bytes().saturating_add(charge)>Self::LIMIT{return Ok(());}
-  for dependency in &dependencies{self.dependents.entry(*dependency).or_default().insert(class);}
-  self.rows.insert(class,Entry{dependencies,row_license,parent_license,input,parent_index,legacy_row,receipt,guards,prefix,lists,_reservation:self.account.reserve(charge)});Ok(())
+   };lists.push(ListGuard{id,witness});}}
+   let row_license=image.class_row_license(class as usize);let legacy_row=row_license.is_none().then(||Box::new(row));
+   extra=std::mem::size_of::<ExactAuthority>()+32+legacy_row.as_ref().map_or(0,|_|std::mem::size_of::<byond_dmb::dmb::Class>()+32)+guards.capacity()*std::mem::size_of::<projection::DependencyGuard>()+guards.iter().map(|guard|guard.charge()).sum::<usize>()+lists.capacity()*std::mem::size_of::<ListGuard>();
+   Authority::Exact(Box::new(ExactAuthority{row_license,legacy_row,guards,prefix,lists}))
+  };
+  self.remove(class);
+  let mut entry=Entry{authority,input,receipt,_reservation:self.account.reserve(0)};let dependencies=entry.dependencies(class);
+  // Charge actual shared key nodes and packed incidence capacity once.
+  let reverse_growth=dependencies.iter().map(|dependency|match self.dependents.get(dependency){None=>112+16,Some(owners)if owners.len()==owners.capacity()=>owners.capacity().max(4)*4,Some(_)=>0}).sum::<usize>();
+  let charge=std::mem::size_of::<Entry>()+std::mem::size_of::<ClassBindingReceipt>()+48+extra+parent_extra+entry.input.as_ref().map_or(0,|input|input.owner.len()+std::mem::size_of::<ProducerInput>()+64);
+  if self.rows.len()>=100000||self.account.live_bytes().saturating_add(charge).saturating_add(reverse_growth)>Self::LIMIT{return Ok(());}
+  for dependency in dependencies{
+   if !self.dependents.contains_key(&dependency){self.reverse_bytes+=112;self.dependents.insert(dependency,Vec::new());}
+   let owners=self.dependents.get_mut(&dependency).expect("admitted reverse key");let old=owners.capacity();
+   if owners.len()==old{let wanted=if old==0{4}else{old*2};owners.reserve_exact(wanted-owners.len());}
+   self.reverse_bytes+=(owners.capacity()-old)*4;
+   if let Err(at)=owners.binary_search(&class){owners.insert(at,class);}
+  }self.charge_reverse();
+  entry._reservation=self.account.reserve(charge);self.rows.insert(class,entry);Ok(())
  }
 
- fn valid(image:&impl AssemblyImage,entry:&Entry)->Result<bool,String>{
+ fn valid(image:&impl AssemblyImage,entry:&ExactAuthority)->Result<bool,String>{
   let row_valid=entry.row_license.as_ref().is_none_or(|license|image.accepts_class_row(license));
   // Native/untracked rows use the original exact class read below in get.
   if entry.row_license.is_some()&&!row_valid{return Ok(false);}
@@ -122,17 +147,16 @@ impl BindingReceiptFrontier {
   Ok(true)
  }
  pub(super) fn producer_input(&mut self,image:&impl AssemblyImage,class:u32)->Result<Option<Arc<ProducerInput>>,String>{
-  let Some(entry)=self.rows.get(&class)else{return Ok(None)};
-  if entry.row_license.is_none()||!Self::valid(image,entry)?{return Ok(None);}
-  let parent_valid=if let Some(license)=&entry.parent_license{image.accepts_class_row(license)}else{entry.parent_index>=image.class_count()};
-  if !parent_valid{return Ok(None);}
-  let result=entry.input.clone();if result.is_some(){self.hits+=1;}Ok(result)
+  if !self.reconcile(image){return Ok(None);}
+  let result=self.rows.get(&class).and_then(|entry|entry.input.clone());if result.is_some(){self.hits+=1;}Ok(result)
  }
  pub fn get(&mut self,image:&impl AssemblyImage,class:u32)->Result<Option<Arc<ClassBindingReceipt>>,String>{
-  let Some(entry)=self.rows.get(&class)else{return Ok(None)};
-  if entry.row_license.is_none(){let Some(row)=&entry.legacy_row else{return Ok(None)};if image.class(class as usize).map_err(|e|e.to_string())?!=**row{return Ok(None);}}
-  let result=Self::valid(image,entry)?.then(||Arc::clone(&entry.receipt));
-  if result.is_some(){self.hits+=1;}Ok(result)
+  let journal=self.reconcile(image);let Some(entry)=self.rows.get(&class)else{return Ok(None)};
+  let valid=match &entry.authority{
+   Authority::Journal{..}=>journal,
+   Authority::Exact(exact)=>{if exact.row_license.is_none(){let Some(row)=&exact.legacy_row else{return Ok(None)};if image.class(class as usize).map_err(|e|e.to_string())?!=**row{return Ok(None);}}Self::valid(image,exact)?}
+  };
+  let result=valid.then(||Arc::clone(&entry.receipt));if result.is_some(){self.hits+=1;}Ok(result)
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger){self.account.charge(ledger);ledger.add_owned(self.projections.bytes()+self.rows.capacity()*(std::mem::size_of::<(u32,Entry)>()+16));}
  pub fn stats(&self)->(usize,usize){(self.hits,self.derived)}

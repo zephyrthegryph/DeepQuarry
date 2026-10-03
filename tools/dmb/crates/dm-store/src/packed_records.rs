@@ -158,6 +158,14 @@ impl PackedRecords {
     /// recheck proofs and return Conflict on concurrent changes. Only changed
     /// records need new pages.
     pub fn write_many_with_external_dependencies(&self,records:&[(String,Vec<u8>)],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        self.write_external(records,dependencies,None,cancel)
+    }
+    /// Publication and temporary producer ownership share one transaction. Even
+    /// unchanged snapshot-admitted rows acquire stage ownership before returning.
+    pub fn write_many_owned(&self,records:&[(String,Vec<u8>)],dependencies:&BTreeMap<Key,Vec<Key>>,stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        self.write_external(records,dependencies,Some(stage),cancel)
+    }
+    fn write_external(&self,records:&[(String,Vec<u8>)],dependencies:&BTreeMap<Key,Vec<Key>>,stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if dependencies.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source count exceeds64000"));}
         let mut bytes=0usize;
         for (source,targets) in dependencies{
@@ -186,8 +194,8 @@ impl PackedRecords {
         // exact child set was authenticated in the same snapshot. That snapshot
         // is the successful operation's linearization point; do not create a
         // no-op write transaction. Mixed batches still recheck all proofs.
-        if admissions.len()==last.len(){return Ok(Commit::Applied);}
-        self.write_many_admitted(records,Some(dependencies),&admissions,cancel)
+        if admissions.len()==last.len()&&stage.is_none(){return Ok(Commit::Applied);}
+        self.write_many_admitted(records,Some(dependencies),&admissions,stage,cancel)
     }
     /// Snapshot admission is provisional until the ordinary write transaction
     /// rechecks the exact inline locator, page identity and logical edge proof.
@@ -235,9 +243,9 @@ impl PackedRecords {
         Ok(proofs)
     }
     fn write_many_inner(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
-        self.write_many_admitted(records,dependencies,&[],cancel)
+        self.write_many_admitted(records,dependencies,&[],None,cancel)
     }
-    fn write_many_admitted(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,admissions:&[dependency_gc::PackedAdmission],cancel:Option<&AtomicBool>)->io::Result<Commit>{
+    fn write_many_admitted(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,admissions:&[dependency_gc::PackedAdmission],stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if records.len()>64000 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
         // Query producers supply their consumption order. Sorting content SHA
         // names scatters adjacent source queries across large physical pages,
@@ -270,7 +278,10 @@ impl PackedRecords {
         for (key,locator) in locators {
             changes.push(PreparedChange {key:self.locator_key(&key),payload:AuthenticatedPayload::owned(encode_locator(&locator)?)});
         }
-        self.store.commit_packed(&changes,&self.locators,dependencies,admissions,cancel)
+        if let Some(stage)=stage{
+            let members=last.keys().map(|name|self.locator_key(name)).collect::<Vec<_>>();
+            stage.commit_packed(&self.store,&changes,&self.locators,dependencies.unwrap_or(&BTreeMap::new()),admissions,&members,cancel)
+        }else{self.store.commit_packed(&changes,&self.locators,dependencies,admissions,cancel)}
     }
     /// Missing named locators return None. A located missing/corrupt page is an
     /// error, never proof of absence. Values are hydrated only for requested keys.

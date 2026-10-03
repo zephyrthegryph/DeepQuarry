@@ -3,7 +3,7 @@
 use super::*;
 use std::sync::Arc;
 pub(super) const PIN_NAMESPACE:&str="reader-root-pins-v1";
-const ELIGIBLE:&str="retirable-named-roots-v1";
+pub(super) const ELIGIBLE:&str="retirable-named-roots-v1";
 #[derive(Clone,Debug)]
 pub struct RootPin(Arc<Pin>);
 #[derive(Debug)]
@@ -16,7 +16,7 @@ impl RootPin{
 impl Drop for Pin{fn drop(&mut self){match self.store.retire_named_root(&self.witness,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE root pin release retained protection: root={:?} result={result:?}",self.root)}}}
 #[derive(Default,Debug)]
 pub struct RootRetirementStats{pub deleted:usize,pub protected:usize,pub conflicts:usize,pub absent:usize}
-fn marker(key:&Key)->io::Result<Key>{Ok(Key::new(ELIGIBLE,format!("{:x}",Sha256::digest(key.encode()?.as_bytes()))))}
+pub(super) fn marker(key:&Key)->io::Result<Key>{Ok(Key::new(ELIGIBLE,format!("{:x}",Sha256::digest(key.encode()?.as_bytes()))))}
 fn present(witness:&ReadWitness)->io::Result<()>{if witness.value_digest.as_ref().is_none_or(|digest|digest.len()!=64||!digest.bytes().all(|b|b.is_ascii_hexdigit())){return Err(io::Error::new(io::ErrorKind::InvalidInput,"ownership requires a present authenticated named witness"));}Ok(())}
 impl Store{
     /// Acquire an exact immutable head, not a mutable producer selector. A changed
@@ -38,8 +38,7 @@ impl Store{
                 let witness=ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(&payload)))};
                 return Ok(RootPin(Arc::new(Pin{store:self.clone(),root:root.key.clone(),witness})));
             }
-            let current=self.read_many_bounded(std::slice::from_ref(&root.key),64*1024,64*1024,cancel)?;
-            if current.witnesses.first()!=Some(root){return Err(io::Error::new(io::ErrorKind::WouldBlock,"reader root changed during pin acquisition"));}
+            if matches!(self.commit(std::slice::from_ref(root),&[],cancel)?,Commit::Conflict){return Err(io::Error::new(io::ErrorKind::WouldBlock,"reader root changed during pin acquisition"));}
         }
         Err(io::Error::new(io::ErrorKind::WouldBlock,"reader pin counter publication conflicted"))
     }
@@ -47,9 +46,18 @@ impl Store{
     /// child edges and may retire after all owners/readers release it. Legacy roots
     /// must never be registered without that migration proof.
     pub fn mark_retirable_root(&self,root:&ReadWitness,cancel:Option<&AtomicBool>)->io::Result<Commit>{
-        present(root)?;let bytes=serde_json::to_vec(root).map_err(error)?;
-        if bytes.len()>64*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"retirement metadata exceeds64KiB"));}
-        self.commit(std::slice::from_ref(root),&[Change::Put(marker(&root.key)?,bytes)],cancel)
+        self.mark_retirable_roots(std::slice::from_ref(root),cancel)
+    }
+    /// One bounded transaction records a complete immutable-node window.
+    pub fn mark_retirable_roots(&self,roots:&[ReadWitness],cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        if roots.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"eligibility window exceeds1024"));}
+        let mut changes=Vec::with_capacity(roots.len());let mut bytes=0usize;
+        for root in roots{
+            present(root)?;let payload=serde_json::to_vec(root).map_err(error)?;bytes=bytes.saturating_add(payload.len());
+            if payload.len()>64*1024||bytes>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"eligibility metadata exceeds window"));}
+            changes.push(Change::Put(marker(&root.key)?,payload));
+        }
+        self.commit(roots,&changes,cancel)
     }
     /// Demand-bounded retirement; no namespace guesses. Exact witnessed head and
     /// marker deletes plus zero incoming-edge checks are in one write transaction.

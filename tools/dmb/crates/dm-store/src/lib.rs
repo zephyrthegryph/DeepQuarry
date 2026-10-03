@@ -13,6 +13,8 @@ mod payload_gc;
 mod dependency_gc;
 mod root_ownership;
 pub use root_ownership::{RootPin,RootRetirementStats};
+mod producer_stage;
+pub use producer_stage::ProducerStage;
 mod object_records;
 mod prepared_payload;
 use prepared_payload::{AuthenticatedPayload,PreparedChange,PublicationChange,EncodedPayload};

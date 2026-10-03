@@ -4,6 +4,7 @@
 //! Packed locator migration is resumable and collection is disabled until both
 //! the legacy locator/page inventory and explicit-edge compaction are complete.
 use super::*;
+const IMMUTABLE:TableDefinition<&str,&[u8]>=TableDefinition::new("eligible_immutable_nodes_v1");
 const PIN_COUNTS:TableDefinition<&str,u64>=TableDefinition::new("reader_pin_incoming_v1");
 const EDGES:TableDefinition<&str,&[u8]>=TableDefinition::new("named_edges_v5");
 const COUNTS:TableDefinition<&str,u64>=TableDefinition::new("named_incoming_v5");
@@ -67,6 +68,11 @@ fn logical_edges(bytes:Option<&[u8]>,physical:&str,implicit:bool)->io::Result<Op
     let physical_at=targets.binary_search_by(|target|target.as_str().cmp(physical));
     if !implicit&&physical_at.is_err(){return Ok(None);}
     if let Ok(at)=physical_at{targets.remove(at);}Ok(Some(targets))
+}
+fn immutable_edge_identity(targets:&[String])->io::Result<[u8;32]>{
+ let bytes=serde_json::to_vec(targets).map_err(error)?;
+ if targets.len()>1024||bytes.len()>2*1024*1024-32{return Err(io::Error::new(io::ErrorKind::InvalidInput,"immutable child proof exceeds bound"));}
+ Ok(Sha256::digest(bytes).into())
 }
 pub(super) fn logical_identity(targets:&[String])->io::Result<Digest256>{
     let bytes=serde_json::to_vec(targets).map_err(error)?;
@@ -227,6 +233,47 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update<'_>],heads:&re
     let mut edges=tx.open_table(EDGES).map_err(error)?;let mut counts=tx.open_table(COUNTS).map_err(error)?;
     let mut pages=tx.open_table(PAGES).map_err(error)?;
     let mut protected=tx.open_table(PROTECTED).map_err(error)?;
+    // Explicit migration stores immutable bytes AND canonical child-edge proof.
+    // This applies only to eligible addressed nodes, never mutable input selectors.
+    let mut immutable=tx.open_table(IMMUTABLE).map_err(error)?;
+    for update in updates.iter().filter(|u|u.key.namespace==root_ownership::ELIGIBLE){
+        let payload=if let Some(payload)=update.payload{payload.to_vec()}else{
+            if let Some(head)=heads.get(update.source.as_str()).map_err(error)?{
+                let (identity,len)=immutable_records::decode_head(head.value())?;
+                let raw=payloads.get(identity.as_str()).map_err(error)?.ok_or_else(||invalid_data("eligibility marker payload missing"))?;
+                immutable_records::verify_payload(raw.value(),Some((&identity,len)))?.bytes().to_vec()
+            }else{records.get(update.source.as_str()).map_err(error)?.map(|raw|decode_record(raw.value())).transpose()?.ok_or_else(||invalid_data("eligibility marker missing"))?}
+        };
+        if payload.len()>64*1024{return Err(invalid_data("eligibility marker exceeds64KiB"));}
+        let witness:ReadWitness=serde_json::from_slice(&payload).map_err(error)?;
+        if root_ownership::marker(&witness.key)?!=*update.key{return Err(invalid_data("eligibility marker address mismatch"));}
+        let source=witness.key.encode()?;
+        if update.delete{
+            if !updates.iter().any(|u|u.source==source&&u.delete){return Err(io::Error::new(io::ErrorKind::InvalidInput,"eligibility removal requires retiring its node"));}
+            immutable.remove(source.as_str()).map_err(error)?;continue;
+        }
+        let digest=if let Some(head)=heads.get(source.as_str()).map_err(error)?{Some(immutable_records::decode_head(head.value())?.0)}
+            else{records.get(source.as_str()).map_err(error)?.map(|raw|decode_record(raw.value()).map(|_|immutable_records::hex(&raw.value()[..32]))).transpose()?};
+        if digest.is_none()||digest!=witness.value_digest{return Err(io::Error::new(io::ErrorKind::WouldBlock,"eligible node head changed"));}
+        let old=edges.get(source.as_str()).map_err(error)?.map(|row|decode_edges(row.value())).transpose()?.unwrap_or_default();
+        let physical=if witness.key.namespace.ends_with(LOCATORS){current_locator_target(&witness.key,&source,heads,records,payloads)?}else{None};
+        let proof=(digest.expect("present eligibility head"),immutable_edge_identity(&visit_dependencies(&old,physical.as_deref()))?);
+        let bytes=encode_record(&serde_json::to_vec(&proof).map_err(error)?);
+        if let Some(old)=immutable.get(source.as_str()).map_err(error)?{if old.value()!=bytes.as_slice(){return Err(io::Error::new(io::ErrorKind::WouldBlock,"eligible immutable proof changed"));}}
+        immutable.insert(source.as_str(),bytes.as_slice()).map_err(error)?;
+    }
+    // Representation authority ends at actual zero-reference retirement. A later
+    // valid resurrection may occupy another packed page/slot; it is freshly
+    // authenticated and explicitly marked again by its producer.
+    for update in updates.iter().filter(|u|u.delete){immutable.remove(update.source.as_str()).map_err(error)?;}
+    for update in updates.iter().filter(|u|!u.delete){
+        if let Some(proof)=immutable.get(update.source.as_str()).map_err(error)?{
+            let (digest,edge_digest):(String,[u8;32])=serde_json::from_slice(&decode_record(proof.value())?).map_err(error)?;
+            if update.payload.map(|value|format!("{:x}",Sha256::digest(value))).as_deref()!=Some(digest.as_str())||immutable_edge_identity(&visit_dependencies(&update.targets,update.physical.as_deref()))?!=edge_digest{
+                return Err(io::Error::new(io::ErrorKind::WouldBlock,"cannot change eligible immutable node"));
+            }
+        }
+    }
     let mut pinned_edges=BTreeMap::new();let mut pinned_bytes=0usize;
     {let pins=tx.open_table(PIN_COUNTS).map_err(error)?;
         let newly_pinned=updates.iter().filter(|u|u.key.namespace==root_ownership::PIN_NAMESPACE&&u.key.name.starts_with("pin:")&&!u.delete).flat_map(|u|u.targets.iter()).collect::<std::collections::BTreeSet<_>>();
