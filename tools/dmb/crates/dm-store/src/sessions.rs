@@ -126,6 +126,7 @@ impl Session {
             let db=match store.open_database() {
                 Ok(db)=>db,
                 Err(error)=>{
+                    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE store connection open failed: {} kind={:?} error={}",store.path.display(),error.kind(),error);}
                     *self.open_failure.lock().unwrap_or_else(|error|error.into_inner())=Some((Instant::now(),error.to_string()));
                     return Err(error);
                 }
@@ -143,3 +144,4 @@ impl Session {
         result
     }
 }
+
