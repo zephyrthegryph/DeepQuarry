@@ -101,7 +101,7 @@ fn replay_variable(recipe:&VariableRecipe,class:u32,dmb:&mut impl AssemblyImage,
 }
 pub(super) type OwnerMemberBytes=Arc<HashMap<String,Arc<[u8]>>>;
 #[derive(Default)]
-struct Cache {groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_store:Option<dm_store::PackedRecords>,group_pending:Vec<(String,Vec<u8>)>,group_pending_bytes:usize,group_barriers:HashMap<usize,dm_output::wire_image::CodePublicationBarrier>,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize}
+struct Cache {groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_demand_reads:usize,group_demand_hits:usize,group_store:Option<dm_store::PackedRecords>,group_pending:Vec<(String,Vec<u8>)>,group_pending_bytes:usize,group_barriers:HashMap<usize,dm_output::wire_image::CodePublicationBarrier>,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize}
 #[derive(Serialize,Deserialize)]
 struct OwnerEnvelope {members:Vec<(String,Vec<u8>)>,header:Option<dm_output::class_recipe::SymbolicClassRecipe>,#[serde(default)] output:Option<declaration_objects::OwnerOutput>}
 fn cache()->&'static Mutex<Cache>{static CACHE:OnceLock<Mutex<Cache>>=OnceLock::new();CACHE.get_or_init(||Mutex::new(Cache::default()))}
@@ -240,7 +240,18 @@ fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option
  cache.group_bytes+=charge;cache.group_order.push_back(key.clone());cache.groups.insert(key,(plans,header,output,charge));
 }
 pub(super) fn owner_plans(group:&str,keys:&[String])->(HashMap<String,Arc<Plan>>,OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,bool) {
- let cache=cache().lock().unwrap_or_else(|error|error.into_inner());
+ let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
+ // Prefetch is speculative and larger than the bounded resident envelope cache.
+ // An evicted group is still a durable recipe, not a derivation miss. Restore it
+ // at consumption through the same authenticated/schema-checked packed reader;
+ // the existing retention budget remains authoritative for decoded envelopes.
+ if !cache.groups.contains_key(group)&&!keys.is_empty()&&owner_key(keys)==group {
+  if let Some(store)=cache.group_store.clone() {
+   cache.group_demand_reads=cache.group_demand_reads.saturating_add(1);
+   read_owner_groups(&mut cache,&store,&[group.to_owned()]);
+   if cache.groups.contains_key(group){cache.group_demand_hits=cache.group_demand_hits.saturating_add(1);}
+  }
+ }
  if let Some((members,header,output,_))=cache.groups.get(group) {return(HashMap::new(),Arc::clone(members),header.clone(),output.clone(),true);}
  (keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),Arc::new(HashMap::new()),None,None,false)
 }
@@ -354,3 +365,6 @@ pub(super) fn resident_bytes()->usize{let cache=cache().lock().unwrap_or_else(|e
 pub(super) fn trim(){let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);flush_groups_locked(&mut cache);cache.rows.clear();cache.order.clear();cache.missing.clear();cache.bytes=0;cache.groups.clear();cache.group_order.clear();cache.group_bytes=0;if let Some(store)=&cache.packed{store.clear_index_cache();}if let Some(store)=&cache.group_store {store.clear_index_cache();}}
 
 pub(super) fn stats()->(usize,usize){let cache=cache().lock().unwrap_or_else(|error|error.into_inner());(cache.hits,cache.misses)}
+
+/// Bounded-cache eviction recovery, separate from semantic operation reuse.
+pub(super) fn owner_demand_stats()->(usize,usize){let cache=cache().lock().unwrap_or_else(|error|error.into_inner());(cache.group_demand_reads,cache.group_demand_hits)}
