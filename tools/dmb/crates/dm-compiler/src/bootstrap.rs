@@ -4663,6 +4663,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     session.output_composition.begin();
     session.procedure_fragments.set_workers(workers);
     let procedure_keys=invocations.order().map_err(|error|error.to_string())?;
+    let helper_inventory=invocations.helper_inventory().map_err(|error|error.to_string())?;
     session.graph.begin_private_scopes();
     let context_started=std::time::Instant::now();
     let context_reused = match binding_context.as_ref() {
@@ -4740,22 +4741,24 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         if expected.is_some()&&scope==expected {(None,scope)}
         else {(Some(resolved_frame.as_ref().unwrap().1.binding_fact(fact)),scope)}
     };
-    let context_delta_reused=if reusable&&!context_reused {binding_context.as_ref().is_some_and(|proof|session.graph.admit_context_delta_scoped(proof,&procedure_keys,&mut resolve_scoped).unwrap_or(false))}else{false};
+    let context_delta_reused=if reusable&&!context_reused {
+        match binding_context.as_ref(){Some(proof)=>session.graph.admit_context_delta_scoped(proof,&procedure_keys,&mut resolve_scoped).map_err(|error|format!("current binding dependency admission failed: {error}"))?,None=>false}
+    }else{false};
     let mut resolve_fact=|key:&crate::ProcKey,fact:&dm_codegen_byond::BindingFact|resolve_scoped(key,fact,None).0.unwrap_or(dm_codegen_byond::FactValue::Absent);
     if !context_delta_reused {
     if reusable && !context_reused && (!declarations_current || context_pending) {
         trace("procedure header preparation start");
         let mut graph_keys = procedure_keys.to_vec();
-        for index in 0..invocations.len() {let parameters=invocations.helper_parameters(index).map_err(|error|error.to_string())?;
-            for parameter in &parameters {
+        for (index,parameters) in helper_inventory.iter() {
+            for parameter in parameters {
                 {
-                    graph_keys.push(crate::ProcKey { path: format!("@argument|{}|{parameter}", procedure_keys[index].path),
-                        occurrence: procedure_keys[index].occurrence });
+                    graph_keys.push(crate::ProcKey { path: format!("@argument|{}|{parameter}", procedure_keys[*index].path),
+                        occurrence: procedure_keys[*index].occurrence });
                 }
             }
         }
         graph_keys.extend(state.initializers.iter().chain(&state.modified_initializers).map(|recipe|recipe.key.clone()));
-        let _ = session.graph.prepare_keys(&graph_keys);
+        session.graph.prepare_keys(&graph_keys).map_err(|error|format!("current procedure dependency restoration failed: {error}"))?;
         trace("procedure header preparation complete");
     }
     }
@@ -4784,12 +4787,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // independent of whether a preceding proc replays singly or lowers in a batch.
     let mut coarse_plans=HashMap::<usize,Option<Arc<output_coarse::Plan>>>::new();
     let mut range_boundaries=Vec::new();let mut at=0usize;
-    while at<procedure_count {
-        if invocations.helper(at).map_err(|error|error.to_string())? {at+=1;continue;}
-        let start=at;
-        while at<procedure_count&&at-start<1024&&!invocations.helper(at).map_err(|error|error.to_string())? {at+=1;}
-        if at-start>=8 {range_boundaries.push((start,at));}
+    for stop in helper_inventory.iter().map(|(ordinal,_)|*ordinal).chain(std::iter::once(procedure_count)){
+        if stop<at||stop>procedure_count{return Err("current helper inventory source-order extent mismatch".into());}
+        for start in (at..stop).step_by(1024){let end=(start+1024).min(stop);if end-start>=8{range_boundaries.push((start,end));}}
+        at=stop.saturating_add(1);
     }
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE sparse invocation orchestration: authored={} helper_owners={} range_blocks={} producer_sparse_index={}",procedure_count,helper_inventory.len(),range_boundaries.len(),matches!(&helper_inventory,std::borrow::Cow::Borrowed(_)));}
 
     // Coarse groups follow contiguous authored blocks. Helpers terminate a
     // group rather than disabling all eight globally aligned neighbors.
@@ -5247,19 +5250,19 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 if reusable && lowering_audit.is_none() && outline.is_none() {
                     let (ordinal, next) = pending.peek().unwrap();
                     let ordinal = *ordinal;
-                    let plan=invocations.header(ordinal).map_err(|error|error.to_string())?;
                     let key = &procedure_keys[ordinal];
                     let descriptor = crate::ProcDescriptor {
                         body_digest: invocations.body_digest(ordinal).or_else(||frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(next.span()))).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(next.span().start, next.span().end))).cloned())
                             .map(Ok).unwrap_or_else(|| source_range(next.span()).map(|raw| crate::incremental::digest(raw.as_bytes())))?,
-                        frame_digest: plan.frame_digest.clone(),
+                        frame_digest: invocations.frame(ordinal).map_err(|error|error.to_string())?,
                     };
                     if let Some(candidate) = session.graph.probe_validity(key, &descriptor) {
                         let fragment=metadata_window.get(ordinal.saturating_sub(metadata_start)).and_then(|entry|entry.as_ref())
                             .filter(|(saved,identity,_)|*saved==descriptor&&identity==&candidate).map(|(_,_,fragment)|Arc::clone(fragment))
                             .or_else(||session.procedure_fragments.get(key,&descriptor,&candidate));
                         if let Some(fragment) = fragment {
+                            let plan=invocations.header(ordinal).map_err(|error|error.to_string())?;
                             let started = std::time::Instant::now();
                             if let Some((proc_index, words, relocated, linked_rows)) = replay_procedure_fragment(&fragment, &candidate, &mut session.physical_rows, key, &mut replay_scratch, next, &plan,
                                 &mut dmb, &mut strings, class_paths, &resource_ids, initializer_globals, global_proc_ids,

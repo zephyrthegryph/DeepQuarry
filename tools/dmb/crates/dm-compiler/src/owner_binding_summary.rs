@@ -104,7 +104,7 @@ impl OwnerBindingQueries{
   // model. Actual member consumers demand the original authenticated roots.
   self.roots.clear();self.snapshot=SharedLowerBindings::default();self.snapshot_ready=false;self.recency.clear();self.bytes=0;
   shared.member_types.clear();shared.member_globals.clear();shared.known_member_fields.clear();shared.member_procs.clear();shared.known_member_procs.clear();shared.member_proc_return_types.clear();shared.parent_types.clear();
-  let mut headers=BTreeMap::new();let mut header_bytes=0usize;
+  let mut headers=BTreeMap::new();let mut header_bytes=0usize;let mut alias_owners=Vec::new();
   let working_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut header_reservations=Vec::new();let mut derived=0usize;let mut reused=0usize;let mut memo_reused=0usize;let mut roots_restored=0usize;
   let mut iterator=inputs.into_iter();let mut projections=projection::Build::new(&mut self.projections);
   loop{
@@ -135,6 +135,12 @@ impl OwnerBindingQueries{
     let charge=owner.len()+320+header.parent.as_ref().map_or(0,String::capacity)+map_charge(&header.globals)+map_charge(&header.static_types)+set_charge(&header.fields);
     header_bytes+=charge;header_reservations.push(working_account.reserve(charge));
     if header_bytes>64*1024*1024{return Err("owner binding summary frontier exceeds 64 MiB".into());}
+    if !header.globals.is_empty(){if let Some(class_id)=class_id{
+     let charge=owner.len()+std::mem::size_of::<(usize,String)>()+32;
+     header_bytes+=charge;header_reservations.push(working_account.reserve(charge));
+     if header_bytes>64*1024*1024{return Err("owner binding alias roster bound".into());}
+     alias_owners.push((class_id,owner.to_owned()));
+    }}
     shared.global_types.extend(header.static_types.iter().map(|(name,ty)|(name.clone(),ty.clone())));
     headers.insert(owner.to_owned(),header);
     if write_bytes>=1024*1024{match store.commit(&[],&root_writes,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("owner root publication conflict".into())};root_writes.clear();write_bytes=0;}
@@ -148,10 +154,11 @@ impl OwnerBindingQueries{
   shared.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(snapshot::open(store.clone(),&descriptor).map_err(|e|e.to_string())?);
   shared.member_global_oracle=Some(self.oracle.build(&store,&descriptor,&headers,&self.directory,shared)?);
   let mut aliases=HashMap::new();let mut projections=projection::Build::new(&mut self.projections);
-  for class_id in 0..dmb.class_count(){let class=dmb.class(class_id).map_err(|e|e.to_string())?;let Some(owner)=dmb.string(class.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok())else{continue};
-   if headers.get(owner).is_none_or(|row|row.globals.is_empty()){continue;}
+  // Only owners whose current Summary declares globals need allocation
+  // aliases. Do not scan every class/path again to find this sparse set.
+  for(class_id,owner)in alias_owners{let class=dmb.class(class_id).map_err(|e|e.to_string())?;
    let fields=projections.get(dmb,class.defining_variable_list_id(),false)?;
-   for field in &fields.statics{if field.present&&field.flags&1!=0{if let Ok(name)=std::str::from_utf8(&field.name){let symbol=static_symbol("__dm_class_static_",owner,name);shared.globals.insert(symbol.clone());aliases.insert(symbol,field.id);}}}
+   for field in &fields.statics{if field.present&&field.flags&1!=0{if let Ok(name)=std::str::from_utf8(&field.name){let symbol=static_symbol("__dm_class_static_",&owner,name);shared.globals.insert(symbol.clone());aliases.insert(symbol,field.id);}}}
   }
   drop(projections);*self.overlap_cache.lock().unwrap_or_else(|e|e.into_inner())=None;
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy producer: summaries_reused={reused} summary_handles_reused={memo_reused} summaries_derived={derived} legacy_roots_restored={roots_restored} eager_owner_payloads=0 summary_bytes={header_bytes} input_seconds={input_seconds:.3} total_seconds={:.3}",started.elapsed().as_secs_f64());}

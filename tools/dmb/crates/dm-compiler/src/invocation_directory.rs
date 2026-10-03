@@ -272,6 +272,14 @@ impl InvocationHeader {
 pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>,fresh:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>)>>,calls:std::sync::atomic::AtomicU64,helper_calls:std::sync::atomic::AtomicU64,helper_legacy:std::sync::atomic::AtomicU64,projection_ns:std::sync::atomic::AtomicU64,before:[u64;5],before_packed:dm_store::PackedReadStats}
 impl<'a> InvocationView<'a> {
     pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory,fresh:Mutex::new(None),calls:Default::default(),helper_calls:Default::default(),helper_legacy:Default::default(),projection_ns:Default::default(),before:directory.map_or([0;5],|directory|directory.summary_stats.snapshot()),before_packed:directory.map_or_else(Default::default,|directory|directory.records.read_stats())}}
+    /// Producer-owned sparse helper contract. Current manifests expose their
+    /// authenticated index directly; old inline output derives it once.
+    pub(in crate::bootstrap) fn helper_inventory(&self)->std::io::Result<std::borrow::Cow<'_,[(usize,Vec<usize>)]>>{
+        if let Some(directory)=self.directory{if let Some(slots)=&directory.manifest.helper_slots{return Ok(std::borrow::Cow::Borrowed(slots));}}
+        let mut slots=Vec::new();
+        for ordinal in 0..self.len(){if self.helper(ordinal)?{let parameters=self.helper_parameters(ordinal)?;if !parameters.is_empty(){slots.push((ordinal,parameters));}}}
+        Ok(std::borrow::Cow::Owned(slots))
+    }
     /// Actual current static allocation output, preserved as the authenticated
     /// sparse manifest projection; never reconstructed from source/bindings.
     pub(in crate::bootstrap) fn publish_static_assignments(&self,queries:&mut crate::physical_projection::Queries,snapshot:&str)->Result<crate::physical_projection::DomainReceipt,String>{

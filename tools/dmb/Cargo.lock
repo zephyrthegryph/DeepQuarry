@@ -233,6 +233,7 @@ dependencies = [
  "dm-host",
  "dm-resources",
  "dm-store",
+ "im",
  "rmp-serde",
  "serde",
  "serde_json",

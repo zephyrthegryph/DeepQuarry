@@ -24,6 +24,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 pub(super) struct OutputComposition {
  directory:Option<CompositionDirectory>,regions:Vec<Region>,checkpoint:Option<(dm_store::Store,dm_store::Key)>,
  previous:Vec<LinkedObject>,current:Vec<LinkedObject>,
+ previous_by_key:HashMap<String,Vec<usize>>,previous_by_proof:HashMap<String,Vec<usize>>,current_by_proof:HashMap<String,Vec<usize>>,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  live_proofs:HashSet<String>,
  protected_preparations:HashSet<String>,
@@ -37,6 +38,21 @@ pub(super) struct OutputComposition {
 }
 pub(super) fn counts(cursor:PhysicalRangeCursor)->Option<AllocationCounts>{Some(AllocationCounts{strings:cursor.strings.try_into().ok()?,variables:cursor.variables.try_into().ok()?,lists:cursor.lists.try_into().ok()?,procedures:cursor.procs.try_into().ok()?,references:cursor.references.try_into().ok()?,instances:cursor.instances.try_into().ok()?})}
 impl OutputComposition {
+ fn object_index_bytes(&self)->usize{
+  [&self.previous_by_key,&self.previous_by_proof,&self.current_by_proof].into_iter().map(|index|
+   index.capacity()*(std::mem::size_of::<(String,Vec<usize>)>()+16)
+    +index.iter().map(|(key,indices)|key.capacity()+indices.capacity()*std::mem::size_of::<usize>()).sum::<usize>()).sum()
+ }
+ fn index_previous(&mut self){
+  self.previous_by_key.clear();self.previous_by_proof.clear();
+  for (index,object) in self.previous.iter().enumerate(){
+   // Preserve source order within duplicate address buckets.
+   self.previous_by_key.entry(object.key.clone()).or_default().push(index);
+   self.previous_by_proof.entry(object.pages.physical_manifest.clone()).or_default().push(index);
+  }
+ }
+ fn previous_key<'a>(&'a self,key:&str)->impl Iterator<Item=&'a LinkedObject>{self.previous_by_key.get(key).into_iter().flatten().map(|index|&self.previous[*index])}
+ fn previous_proof<'a>(&'a self,proof:&str)->impl Iterator<Item=&'a LinkedObject>{self.previous_by_proof.get(proof).into_iter().flatten().map(|index|&self.previous[*index])}
  pub fn bind(&mut self,store:Option<(dm_store::Store,String)>){
   *self=Self::default();let Some((store,name))=store else{return;};let key=dm_store::Key::new("ordered-output-checkpoints-v2",name);let directory=CompositionDirectory::new(store.clone());
   let restored=(||->Option<(Vec<Region>,Vec<LinkedObject>)>{
@@ -49,7 +65,7 @@ impl OutputComposition {
     regions.push(Region{start:locator.start,end:locator.end,root});
    }Some((regions,previous))
   })();
-  if let Some((regions,previous))=restored{self.live_proofs=previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();self.regions=regions;self.previous=previous;}
+  if let Some((regions,previous))=restored{self.live_proofs=previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();self.regions=regions;self.previous=previous;self.index_previous();}
   self.directory=Some(directory);self.checkpoint=Some((store,key));
  }
  /// Only this exact arena is owned/accounted by the parent session. A weak
@@ -91,7 +107,7 @@ impl OutputComposition {
   fragments.retain_range_with_barrier(super::output_coarse::Record::locator(plan.probe),record.as_ref(),None);
   self.coarse_records.insert(plan.probe,record);if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}
  }
- pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -143,7 +159,7 @@ impl OutputComposition {
 
   ledger.add_owned(self.aggregate_children.capacity()*std::mem::size_of::<([u8;32],String)>()+self.aggregate_children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+self.aggregate_provenance.capacity()*std::mem::size_of::<(usize,String)>()+self.aggregate_provenance.iter().map(|(_,debug)|debug.capacity()).sum::<usize>()+self.aggregate_context.as_ref().map_or(0,|context|context.retained_bytes()));
   ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
-  ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.iter().chain(&self.current).map(|object|object.key.capacity()+object.witness.semantic_identity.capacity()+object.witness.recipe_identity.capacity()+object.witness.read_identities.iter().map(String::capacity).sum::<usize>()+object.pages.physical_manifest.capacity()+256).sum::<usize>());
+  ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+(self.previous.capacity()+self.current.capacity())*std::mem::size_of::<LinkedObject>()+self.previous.iter().chain(&self.current).map(LinkedObject::heap_bytes).sum::<usize>());
  }
  pub fn resident_bytes(&self)->usize {let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
  pub fn prepared(&self,proof:&str)->Option<Arc<PreparedPhysicalRange>>{
@@ -171,7 +187,7 @@ impl OutputComposition {
  /// Exact observed-ID certificates are minted only by the ordinary symbolic
  /// recipe producer/linker. Empty historical directory vectors never qualify.
  pub fn record_observed_links(&mut self,proof:&str,observed:&super::procedure_linker::ObservedLinks)->bool{
-  let Some(object)=self.current.iter_mut().rev().find(|object|object.pages.physical_manifest==proof)else{return false;};
+  let Some(object)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied().and_then(|index|self.current.get_mut(index))else{return false;};
   let mut witness=object.witness.clone();
   witness.allocation_mask=AllocationMask::NONE;
   witness.symbol_ids=observed.symbols.clone();witness.string_ids=observed.strings.clone();witness.debug_ids=observed.debug.clone();
@@ -179,15 +195,15 @@ impl OutputComposition {
   if !witness.valid(){return false;}object.witness=witness;true
  }
  pub fn carry_observed_links(&mut self,proof:&str)->bool{
-  let Some(old)=self.previous.iter().find(|object|object.pages.physical_manifest==proof&&object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))).map(|object|object.witness.clone())else{return false;};
-  let Some(current)=self.current.iter_mut().rev().find(|object|object.pages.physical_manifest==proof&&object.witness.recipe_identity==old.recipe_identity)else{return false;};current.witness=old;true
+  let Some(old)=self.previous_proof(proof).find(|object|object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))).map(|object|object.witness.clone())else{return false;};
+  let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.recipe_identity==old.recipe_identity)).copied().and_then(|index|self.current.get_mut(index))else{return false;};current.witness=old;true
  }
  pub fn carry_licensed_links(&mut self,proof:&str,old:&ObjectWitness)->bool{
-  let Some(current)=self.current.iter_mut().rev().find(|object|object.pages.physical_manifest==proof&&object.witness.semantic_identity==old.semantic_identity)else{return false;};
+  let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.semantic_identity==old.semantic_identity)).copied().and_then(|index|self.current.get_mut(index))else{return false;};
   let mut witness=old.clone();witness.start=current.witness.start.clone();witness.recipe_identity=current.witness.recipe_identity.clone();
   if !witness.valid(){return false;}current.witness=witness;true
  }
- pub fn prior_observed_object(&self,key:&str,semantic:&str)->Option<&LinkedObject>{self.previous.iter().find(|object|object.key==key&&object.witness.semantic_identity==semantic&&object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))&&object.valid_ranges())}
+ pub fn prior_observed_object(&self,key:&str,semantic:&str)->Option<&LinkedObject>{self.previous_key(key).find(|object|object.witness.semantic_identity==semantic&&object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))&&object.valid_ranges())}
  pub fn observed_links_match(&self,object:&LinkedObject,observed:&super::procedure_linker::ObservedLinks)->bool{
   object.witness.read_identities==observed.reads&&object.witness.scalar_reads==observed.scalars
    &&object.witness.symbol_ids==observed.symbols&&object.witness.string_ids==observed.strings&&object.witness.debug_ids==observed.debug
@@ -197,16 +213,16 @@ impl OutputComposition {
   let retained_row=self.prepared.get(&proof).is_some_and(|(_,previous)|Arc::ptr_eq(previous,&row));
   // Only the exact same immutable row can reuse a recipe byte identity. Equal
   // semantic/layout keys alone do not prove equal owner-prefix recipe bytes.
-  let recipe=if retained_row{self.previous.iter().find(|object|object.pages.physical_manifest==proof&&object.key==key).map(|object|object.witness.recipe_identity.clone())}else{None}.or_else(||range.relocation_identity().ok())?;
+  let recipe=if retained_row{self.previous_proof(&proof).find(|object|object.key==key).map(|object|object.witness.recipe_identity.clone())}else{None}.or_else(||range.relocation_identity().ok())?;
   let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new(),string_ids:Vec::new(),debug_ids:Vec::new(),read_identities:vec![crate::incremental::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::incremental::digest(context.as_bytes())],scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64],unresolved_debug:Vec::new()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
   if !object.valid_ranges()||self.current.len()==BLOCK_LIMIT{self.rejected+=1;return None;}
-  self.current.push(object);
+  self.current_by_proof.entry(proof.clone()).or_default().push(self.current.len());self.current.push(object);
   // Exact ordinary hits, including coarse replay, retain the same producer
   // certificate instead of erasing its observed IDs on each generation.
   self.carry_observed_links(&proof);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
-  if let Some(old)=self.previous.iter().find(|object|object.key==self.current.last().unwrap().key&&object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);self.protected_preparations.remove(&old.pages.physical_manifest);self.string_transitions.remove(&old.pages.physical_manifest);self.sidecars.remove(&old.pages.physical_manifest);}
+  if let Some(old)=self.previous_by_key.get(&self.current.last().unwrap().key).into_iter().flatten().map(|index|&self.previous[*index]).find(|object|object.pages.physical_manifest!=proof){self.prepared.remove(&old.pages.physical_manifest);self.protected_preparations.remove(&old.pages.physical_manifest);self.string_transitions.remove(&old.pages.physical_manifest);self.sidecars.remove(&old.pages.physical_manifest);}
   self.enforce_retention();
   if !self.prepared.contains_key(&proof){if let Ok(prepared)=image.capture_prepared_range(row.physical.clone()){
    self.prepared.insert(proof.clone(),(Arc::new(prepared),row));
@@ -232,7 +248,7 @@ impl OutputComposition {
   let forest=ForestCheckpoint{version:1,regions:regions.iter().map(|region|RegionLocator{start:region.start,end:region.end,identity:region.root.identity()}).collect()};
   let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
   if let Some((store,key))=&self.checkpoint{if !matches!(store.commit(&[],&[dm_store::Change::Put(key.clone(),bytes)],None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("ordered composition checkpoint conflicted".into());}}
-  self.regions=regions;self.previous=std::mem::take(&mut self.current);
+  self.regions=regions;self.previous=std::mem::take(&mut self.current);self.current_by_proof.clear();self.index_previous();
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
   let live:HashSet<_>=self.previous.iter().map(|object|object.pages.physical_manifest.as_str()).collect();self.prepared.retain(|key,_|live.contains(key.as_str()));
   self.string_transitions.retain(|proof,_|live.contains(proof.as_str())&&self.prepared.contains_key(proof));

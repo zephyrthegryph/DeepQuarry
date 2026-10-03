@@ -25,6 +25,8 @@ pub trait AssemblyImage {
     fn strings(&self)->&Vec<DmString>;
     fn strings_mut(&mut self)->&mut Vec<DmString>;
     fn append_string(&mut self,row:DmString){self.strings_mut().push(row);}
+    fn class_row_license(&self,_index:usize)->Option<crate::typed_table::RowLicense>{None}
+    fn accepts_class_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
     fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{None}
     fn accepts_binding_prefix(&self,_license:&BindingPrefixLicense)->bool{false}
 
@@ -213,6 +215,8 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn strings(&self)->&Vec<DmString>{&self.metadata.strings}
     fn strings_mut(&mut self)->&mut Vec<DmString>{self.string_prefix.revoke();&mut self.metadata.strings}
     fn append_string(&mut self,row:DmString){self.metadata.strings.push(row);}
+    fn class_row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.classes.row_license(index)}
+    fn accepts_class_row(&self,license:&crate::typed_table::RowLicense)->bool{self.classes.accepts_row(license)}
     fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{Some(BindingPrefixLicense{variables:self.variables.prefix_license(),procs:self.procs.prefix_license(),strings:self.string_prefix.license(self.metadata.strings.len())})}
     fn accepts_binding_prefix(&self,license:&BindingPrefixLicense)->bool{self.variables.accepts_prefix(&license.variables)&&self.procs.accepts_prefix(&license.procs)&&self.string_prefix.accepts(&license.strings,self.metadata.strings.len())}
 

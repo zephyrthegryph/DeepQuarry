@@ -330,7 +330,16 @@ impl ProjectProcedureGraph {
         self.admit_context_delta_scoped(proof,keys,|key,fact,_|(Some(resolve(key,fact)),None))
     }
     pub fn admit_context_delta_scoped(&mut self,proof:&BindingContextProof,keys:&[ProcKey],mut resolve:impl FnMut(&ProcKey,&BindingFact,Option<[u8;32]>)->(Option<FactValue>,Option<[u8;32]>))->io::Result<bool> {
-        match self.admit_context_delta_inner(proof,keys,&mut resolve){Ok(admitted)=>Ok(admitted),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index fallback: {error}");}Ok(false)}}
+        match self.admit_context_delta_inner(proof,keys,&mut resolve){
+            Ok(admitted)=>Ok(admitted),
+            // Absent, corrupt, old or over-budget optional records are ordinary
+            // misses. Store access failures must reach build coordination.
+            Err(error) if matches!(error.kind(),io::ErrorKind::NotFound|io::ErrorKind::InvalidData|io::ErrorKind::InvalidInput)=>{
+                if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index fallback: {error}");}
+                Ok(false)
+            },
+            Err(error)=>Err(error),
+        }
     }
     fn admit_context_delta_inner(&mut self,_proof:&BindingContextProof,keys:&[ProcKey],resolve:&mut impl FnMut(&ProcKey,&BindingFact,Option<[u8;32]>)->(Option<FactValue>,Option<[u8;32]>))->io::Result<bool> {
         if !self.records.is_empty()||self.certificates.values().any(|c|!c.context_only){return Ok(false);}

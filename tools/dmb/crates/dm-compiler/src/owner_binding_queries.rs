@@ -51,15 +51,29 @@ impl OwnerBindingQueries {
   for procedure in pending.iter().filter(|_|headers.is_none()) {if !procedure.owner_path.is_empty(){authored.entry(&procedure.owner_path).or_default().push(procedure);}}
   let mut projections=projection::Build::new(&mut self.projections);
   let mut inputs=Vec::with_capacity(dmb.class_count());
-  for class_id in 0..dmb.class_count(){let class=dmb.class(class_id).map_err(|error|error.to_string())?;
-   let Some(owner)=dmb.string(class.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok())else{continue;};
+  // Address lookup is a compact roster, not semantic validation. Current
+  // declaration producer row/list/prefix licenses govern every shared handle.
+  let producer_inputs=if dmb.class_count()<=100000{receipts.map(|frontier|{
+   let mut frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());
+   (0..dmb.class_count()).map(|class|frontier.producer_input(dmb,class as u32)).collect::<Result<Vec<_>,String>>()
+  }).transpose()?}else{None};
+  let roster_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
+  let _roster_reservation=producer_inputs.as_ref().map(|rows|roster_account.reserve(rows.capacity()*std::mem::size_of::<Option<Arc<receipts::ProducerInput>>>()+64));
+  let mut producer_hits=0usize;let mut physical_fallbacks=0usize;
+  for class_id in 0..dmb.class_count(){
+   let produced=producer_inputs.as_ref().and_then(|rows|rows.get(class_id)).and_then(Option::as_deref);
+   let class=if produced.is_none(){physical_fallbacks+=1;Some(dmb.class(class_id).map_err(|error|error.to_string())?)}else{producer_hits+=1;None};
+   let owner=if let Some(produced)=produced{produced.owner.as_ref()}else{
+    let Some(owner)=class.as_ref().and_then(|class|dmb.string(class.path_string_id())).and_then(|bytes|std::str::from_utf8(bytes).ok())else{continue};owner
+   };
    use receipts::{OwnerInputReads,OwnerInputFact as Fact};let mut reads=OwnerInputReads::default();
    reads.record(Fact::Owner,owner.as_bytes().to_vec());reads.record(Fact::Physical,vec![1]);
-   reads.record(Fact::Parent,dmb.class(class.parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]).to_vec());
-   let receipt=receipts.map(|frontier|frontier.lock().unwrap_or_else(|e|e.into_inner()).get(dmb,class_id as u32)).transpose()?.flatten();
-   reads.record(Fact::Fields,if let Some(receipt)=&receipt{receipt.fields}else{projections.get(dmb,class.defining_variable_list_id(),false)?.digest}.to_vec());
+   let parent=if let Some(produced)=produced{produced.parent.to_vec()}else{dmb.class(class.as_ref().unwrap().parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]).to_vec()};
+   reads.record(Fact::Parent,parent);
+   let receipt=if let Some(produced)=produced{Some(Arc::clone(&produced.receipt))}else{receipts.map(|frontier|frontier.lock().unwrap_or_else(|e|e.into_inner()).get(dmb,class_id as u32)).transpose()?.flatten()};
+   reads.record(Fact::Fields,if let Some(receipt)=&receipt{receipt.fields}else{projections.get(dmb,class.as_ref().unwrap().defining_variable_list_id(),false)?.digest}.to_vec());
    reads.record(Fact::Types,types.root(owner).to_vec());
-   for slot in 0..2{reads.record(Fact::Native(slot as u8),if let Some(receipt)=&receipt{receipt.native[slot]}else{projections.get(dmb,class.lists_and_procs[slot],true)?.digest}.to_vec());}
+   for slot in 0..2{reads.record(Fact::Native(slot as u8),if let Some(receipt)=&receipt{receipt.native[slot]}else{projections.get(dmb,class.as_ref().unwrap().lists_and_procs[slot],true)?.digest}.to_vec());}
    let authored_root=if let Some(headers)=headers{headers.owners.get(owner).map(|partition|partition.root).unwrap_or([0;32])}else{
     let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");
     if let Some(procedures)=authored.get(owner){for procedure in procedures{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}}
@@ -67,6 +81,7 @@ impl OwnerBindingQueries {
    };reads.record(Fact::Authored,authored_root.to_vec());let key=reads.identity()?;
    inputs.push((Some(class_id),owner,key));
   }
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner input producer roster: immutable_handles={producer_hits} physical_fallbacks={physical_fallbacks} bounded_roster_bytes={}",producer_inputs.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<Option<Arc<receipts::ProducerInput>>>()));}
   // Pseudo owners such as /world have authored member procedures but no
   // physical class row. Their semantic namespace still needs an owner root.
   let physical:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();

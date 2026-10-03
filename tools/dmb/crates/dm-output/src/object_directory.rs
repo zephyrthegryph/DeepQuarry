@@ -170,6 +170,21 @@ pub struct LinkedObject {
     pub end: AllocationCounts, pub pages: ObjectPages,
 }
 impl LinkedObject {
+    /// Owned heap allocations only; callers charge their containing vector.
+    pub fn heap_bytes(&self)->usize {
+        let witness=&self.witness;let pages=&self.pages;
+        self.key.capacity()+witness.semantic_identity.capacity()+witness.recipe_identity.capacity()
+            +(witness.symbol_ids.capacity()+witness.string_ids.capacity())*std::mem::size_of::<u32>()
+            +witness.debug_ids.capacity()*std::mem::size_of::<(u32,u32)>()
+            +witness.read_identities.capacity()*std::mem::size_of::<String>()
+            +witness.read_identities.iter().map(String::capacity).sum::<usize>()
+            +witness.scalar_reads.capacity()*std::mem::size_of::<u64>()
+            +witness.unresolved_debug.capacity()*std::mem::size_of::<usize>()
+            +pages.physical_manifest.capacity()
+            +pages.typed_manifests.capacity()*std::mem::size_of::<(String,String)>()
+            +pages.typed_manifests.iter().map(|(name,identity)|name.capacity()+identity.capacity()).sum::<usize>()
+            +pages.ranges.capacity()*std::mem::size_of::<ObjectRange>()
+    }
     /// Caller derives the current witness through its single dependency path.
     /// Equality includes exact strings and symbol IDs; no hash-only shortcuts.
     pub fn reusable(&self, current: &ObjectWitness) -> bool { self.valid_ranges() && self.witness.matches_witness(current) }
