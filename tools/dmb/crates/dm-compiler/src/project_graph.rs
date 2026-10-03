@@ -223,6 +223,8 @@ pub struct ProjectGraphStats {
     pub identity_probes: usize,
     pub range_page_hits:usize,
     pub range_row_fallbacks:usize,
+    pub range_subset_hits:usize,
+    pub range_subset_procedures:usize,
     pub context_order_hits:usize,
     pub prepared_header_seconds: f64,
     pub fact_refresh_seconds: f64,

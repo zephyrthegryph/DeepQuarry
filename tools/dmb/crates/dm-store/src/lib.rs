@@ -4,6 +4,8 @@
 use fs2::FileExt;
 mod shared_artifacts;
 mod digest;
+mod query_results;
+pub use query_results::{QueryResults,QueryResultRecord,QueryResultDescriptor};
 pub use digest::Digest256;
 mod packed_records;
 mod immutable_records;

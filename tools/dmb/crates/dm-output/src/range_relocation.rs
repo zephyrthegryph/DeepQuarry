@@ -6,7 +6,7 @@ use crate::{object_directory::{AllocationCounts,OwnedReference},typed_table::Typ
  wire_relocation::{RelocationPlan,RelocationSite}};
 use byond_dmb::dmb::{Proc,Variable,DmString};
 use serde::{Serialize,Deserialize};use sha2::{Digest,Sha256};
-use std::{io,collections::{BTreeMap,HashSet}};
+use std::{io,collections::{HashMap,HashSet}};
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
 const MAX_SITES:usize=262144;
 #[derive(Clone,Copy,Debug,Eq,PartialEq,Hash,Serialize,Deserialize)]
@@ -103,7 +103,7 @@ impl RangeRelocationRecipe {
   for (a,b,c) in [(source.start.procs,source.end.procs,cursor.procs),(source.start.lists,source.end.lists,cursor.lists)] {if ((a<=0xffff&&b>0xffff)||(c<=0xffff&&rebase_end(a,b,c)?>0xffff))&&a!=c{return Err(invalid("range projection crosses reserved slot policy"));}}
   let (mut procs,mut vars)=tables(builder,source)?;let mut projected=source.clone();for event in &mut projected.attachments{event.before_identity=None;}let mut changed_procs=false;let mut changed_vars=false;
   let base=AllocationCounts {strings:u32::try_from(cursor.strings).map_err(io::Error::other)?,variables:u32::try_from(cursor.variables).map_err(io::Error::other)?,lists:u32::try_from(cursor.lists).map_err(io::Error::other)?,procedures:u32::try_from(cursor.procs).map_err(io::Error::other)?,references:u32::try_from(cursor.references).map_err(io::Error::other)?,instances:u32::try_from(cursor.instances).map_err(io::Error::other)?};
-  let mut seen=HashSet::new();let mut list_sites=BTreeMap::<usize,Vec<RelocationSite>>::new();
+  let mut seen=HashSet::new();let mut list_sites=HashMap::<usize,Vec<RelocationSite>>::new();
   let mut typed_row_writes=0usize;let mut typed_field_writes=0usize;let mut proc_row:Option<(u32,Proc,bool)>=None;let mut variable_row:Option<(u32,Variable,bool)>=None;
   for site in &self.sites {
    if !seen.insert(&site.target){return Err(invalid("duplicate range relocation target"));}
@@ -171,7 +171,12 @@ impl RangeRelocationRecipe {
   let prefix_seconds=prefix_started.elapsed().as_secs_f64();
   let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
   let io_before=store.io_stats();let code_started=std::time::Instant::now();let code_windows=0usize;let mut objects=0usize;
-  let mut pending=list_sites.into_iter().peekable();
+  // Group each authored site in expected constant time, then sort object
+  // ordinals once. Sites within each object retain their original order;
+  // publication/window traversal remains deterministic and bounded.
+  let mut grouped_sites:Vec<_>=list_sites.into_iter().collect();
+  grouped_sites.sort_unstable_by_key(|(ordinal,_)|*ordinal);
+  let mut pending=grouped_sites.into_iter().peekable();
   while pending.peek().is_some() {
    let mut group=Vec::new();let mut bytes=0usize;
    while group.len()<256 {

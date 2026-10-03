@@ -62,8 +62,11 @@ impl ProjectProcedureGraph {
     /// Source and directory roots are projections of authenticated immutable
     /// inputs. Candidate snapshots additionally prevent historical-root reuse
     /// from leaving a newer same-context graph generation behind on a revert.
-    pub fn range_projection_key(&self,proof:&BindingContextProof,order:[u8;32],source:[u8;32])->Option<[u8;32]>{
-        crate::content_hash::compact(b"validated-range-projection-v1",&(proof,order,source))
+    pub fn range_projection_key(&self,_proof:&BindingContextProof,order:[u8;32],source:[u8;32])->Option<[u8;32]>{
+        // This is an addressed query locator, not an authorization token. An
+        // unrelated namespace change must not hide the unchanged symbolic
+        // result. Current readsets/descriptors are admitted separately below.
+        crate::content_hash::compact(b"semantic-range-locator-v2",&(order,source))
     }
     fn ensure_range_projection(&mut self,key:&[u8;32])->Option<()> {
         if !self.range_projections.contains_key(key){
@@ -99,6 +102,48 @@ impl ProjectProcedureGraph {
         }
         Some(memo.root.clone())
     }
+    /// Admit an existing immutable symbolic result against its CURRENT subset
+    /// of graph inputs. A whole binding namespace identity is deliberately not
+    /// an input to this query. Positive and negative readsets were refreshed by
+    /// the ordinary graph/Salsa path before the caller supplies `revision`.
+    ///
+    /// This never restores a body, prepares an invocation, changes an input or
+    /// treats an unknown fact as absent. Missing/unvalidated rows are misses.
+    /// Exact descriptors and source order protect against stale locator heads.
+    pub fn admit_current_range_projection(
+        &mut self,
+        key: &[u8;32],
+        revision: &str,
+        keys: &[ProcKey],
+        descriptors: &[ProcDescriptor],
+    ) -> Option<String> {
+        if self.revision.as_deref()!=Some(revision)
+            || keys.is_empty() || keys.len()>1024 || keys.len()!=descriptors.len() {
+            return None;
+        }
+        self.ensure_range_projection(key)?;
+        let memo=self.range_projections.get(key)?;
+        if !memo.children.is_empty() || memo.candidates.len()!=keys.len() {return None;}
+        for (((saved_key,saved_identity),current_key),descriptor) in
+            memo.candidates.iter().zip(keys).zip(descriptors) {
+            if saved_key!=current_key {return None;}
+            self.stats.identity_probes+=1;
+            if let Some(certificate)=self.certificates.get(current_key) {
+                if !certificate.active || !certificate.valid
+                    || !certificate.descriptor.matches(descriptor)
+                    || certificate.disk!=*saved_identity {return None;}
+                continue;
+            }
+            let record=self.records.get(current_key)?;
+            if !record.active || record.descriptor!=*descriptor {return None;}
+            let candidate=current_candidate(&self.db,record.input).as_ref()?;
+            let disk=candidate.disk.as_ref()?;
+            if CompactIdentity::new(&disk.key)!=*saved_identity {return None;}
+        }
+        self.stats.range_subset_hits+=1;
+        self.stats.range_subset_procedures+=keys.len();
+        Some(memo.root.clone())
+    }
     pub fn retain_range_projection(&mut self,key:[u8;32],keys:&[ProcKey],root:&str,context:&BindingContextProof){
         if keys.is_empty()||keys.len()>1024||root.len()!=64{return;}
         let Some(candidates)=keys.iter().map(|key| {
@@ -108,10 +153,23 @@ impl ProjectProcedureGraph {
         let cost=candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+root.len()+context.identity.capacity()+std::mem::size_of::<RangeProjectionMemo>()+96;
         if cost>16*1024*1024{return;}
         if self.range_projection_bytes.saturating_add(cost)>16*1024*1024 {self.range_projections.clear();self.range_projection_bytes=0;}
-        if self.range_projections.contains_key(&key){return;}
+        // v2 keys address the source/order query, while its result depends on
+        // the exact recorded facts. Replace the locator after a real result
+        // change; an old namespace receipt must not pin a stale query result.
+        if let Some(old)=self.range_projections.get(&key) {
+            if old.context==*context && old.root==root && old.candidates==candidates {return;}
+        }
+        if let Some(old)=self.range_projections.remove(&key) {
+            self.range_projection_bytes=self.range_projection_bytes.saturating_sub(range_projection_cost(&old));
+        }
         self.range_projection_bytes+=cost;
         let memo=RangeProjectionMemo{children:Vec::new(),context:context.clone(),root:root.to_owned(),candidates,pages:Vec::new()};
-        if let Some(p)=self.persistence.as_mut(){if let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:key.into(),memo:RangeProjectionMemo{children:Vec::new(),context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}}){if bytes.len()<=512*1024&&p.pending_bytes.saturating_add(bytes.len())<=16*1024*1024 {let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(key));if !p.pending.contains_key(&row){p.pending_bytes+=bytes.len();p.pending.insert(row,bytes);}}}}
+        if let Some(p)=self.persistence.as_mut(){if let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:key.into(),memo:RangeProjectionMemo{children:Vec::new(),context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}}){
+            let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(key));
+            let previous=p.pending.get(&row).map_or(0,Vec::len);
+            let next=p.pending_bytes.saturating_sub(previous).saturating_add(bytes.len());
+            if bytes.len()<=512*1024&&next<=16*1024*1024 {p.pending_bytes=next;p.pending.insert(row,bytes);}
+        }}
         self.range_projections.insert(key,memo);
     }
     /// Aggregate query identities compose existing leaf proofs in caller source

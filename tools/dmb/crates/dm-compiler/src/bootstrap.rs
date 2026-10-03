@@ -34,6 +34,7 @@ mod persistent_strings;
 #[path = "ordered_rows.rs"]
 mod ordered_rows;
 #[path="output_coarse.rs"] mod output_coarse;
+#[path="procedure_linker.rs"] mod procedure_linker;
 #[path = "emission_plans.rs"]
 mod emission_plans;
 #[path = "canonical.rs"]
@@ -4826,7 +4827,23 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let coarse_plan=coarse_plans.entry(coarse_group).or_insert_with(||output_coarse::current_plan(&range_boundaries,coarse_group,binding_context.as_ref(),&invocations,frontend.as_deref(),source_debug,&range_headers,&parser_spans)).clone();
                         if let Some(plan)=coarse_plan.as_ref().filter(|plan|plan.start==progress_ordinal){
                             if let Some(record)=session.output_composition.coarse_record(plan,&mut session.procedure_fragments){
-                                if let Some(hit)=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb)?{
+                                // Same-context aggregate admission avoids child discovery.
+                                // A structural context change reauthorizes the exact current
+                                // child queries; old descriptor roots remain locators only.
+                                let mut hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,None)?;
+                                if hit.is_none(){
+                                    let current=output_coarse::admit_current(plan,&record,&mut session.graph,&skeleton_key,&procedure_keys,|start,end|{
+                                        let mut descriptors=Vec::with_capacity(end-start);
+                                        for index in start..end{let span=parser_spans[index];
+                                            let body_digest=frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span)).map(str::to_owned)
+                                                .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
+                                                .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
+                                            descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
+                                        }Ok(descriptors)
+                                    })?;
+                                    if let Some(current)=current{hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,Some(&current))?;}
+                                }
+                                if let Some(hit)=hit{
                                     let child_count=hit.children.len();
                                     for(child,row,sidecars)in hit.children{
                                         if let Some(key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[child.start..child.end]).map(crate::content_hash::text){session.output_composition.record(key,child.semantic_override.clone().unwrap(),row.proof.clone(),&child.debug,child.incoming_strings,context,row,&mut dmb);}
@@ -4927,7 +4944,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let end=range_boundaries.get(range_boundary_index).filter(|(begin,_)|*begin==start).map_or(start,|(_,end)|*end);
                         if end-start>=8 {
                             let projection_key=binding_context.as_ref().and_then(|proof|invocations.range_identity(start,end).and_then(|order|frontend.as_ref().and_then(|frontend|frontend.procedure_range_identity(parser_spans[start],parser_spans[end-1])).and_then(|source|session.graph.range_projection_key(proof,order,source))));
-                            let semantic_override=projection_key.as_ref().and_then(|key|session.graph.projected_range_identity(key));
+                            let mut semantic_override=projection_key.as_ref().and_then(|key|session.graph.projected_range_identity(key));
                             let mut descriptors=Vec::new();
                             if semantic_override.is_none(){
                             descriptors.reserve(end-start);
@@ -4939,6 +4956,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
                             }
                             }
+                            if semantic_override.is_none(){if let Some(key)=projection_key.as_ref(){
+                                semantic_override=session.graph.admit_current_range_projection(key,&skeleton_key,&procedure_keys[start..end],&descriptors);
+                                if semantic_override.is_some()&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE current symbolic leaf admitted: start={start} end={end} dense_linking_separate=true");}
+                            }}
                             let spans:Vec<_>=(start..end).map(|index|(range_headers[index],parser_spans[index])).collect();
                             let debug_started=std::time::Instant::now();
                             let debug=match source_debug {Some(index)=>index.range_identity(&spans),None=>Some("debug-disabled".into())};
@@ -4964,8 +4985,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 if !valid&&proof.is_some() {
                                     let portable_started=std::time::Instant::now();
                                     session.procedure_fragments.stats.portable_attempts+=1;
-                                    let portable_proof=capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors))
-                                        .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug));
+                                    let portable_semantic=capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors));
+                                    let portable_proof=portable_semantic.as_deref().and_then(|semantic|range_recipe::proof(semantic,&capture.debug));
                                     let portable=portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range::<range_recipe::PortableRange>(key))
                                         .filter(|row|row.version==2&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
                                     if let Some(portable)=portable {
@@ -4975,7 +4996,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                             let projection=(||->Result<(procedure_fragments::ProcedureRange,dm_output::wire_image::PreparedRangeAppend),String>{
                                                 prefix_procedures.observe(&emitted,&procedure_keys);
                                                 let mut plan=range_recipe::plan_strings(&portable.strings,&strings,capture.cursor.strings)?;
-                                                let additions=std::mem::take(&mut plan.additions);
                                                 let mut external=HashMap::new();let mut external_bytes=0usize;
                                                 for operand in portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())) {
                                                     if let dm_output::range_relocation::RangeOperand::External{table,key}=operand {
@@ -4988,18 +5008,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                         }
                                                     }
                                                 }
-                                                let (projected,append)=portable.recipe.project_prepared(&source.physical,&mut dmb,additions,|operand|match operand {
+                                                let semantic=portable_semantic.as_deref().ok_or("current symbolic linker semantic license missing")?;
+                                                procedure_linker::link(procedure_linker::CurrentLicense{semantic,debug:&capture.debug,physical_proof:proof.as_ref().unwrap(),procedures:end-start},&portable,&source,&mut dmb,&strings,plan,|operand,plan|match operand{
                                                     dm_output::range_relocation::RangeOperand::External{table,key}=>external.get(&(*table,key.as_str())).copied().ok_or_else(||std::io::Error::other("portable external assignment missing")),
                                                     dm_output::range_relocation::RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|id|plan.assignments.get(&id).copied()).ok_or_else(||std::io::Error::other("portable string assignment missing")),
                                                     _=>Err(std::io::Error::other("unsupported portable resolved operand")),
                                                 })
-                                                    .map_err(|error|error.to_string())?;
-                                                strings.validate_range_strings(projected.range())?;
-                                                let base=dm_output::object_directory::AllocationCounts {strings:capture.cursor.strings.try_into().map_err(|_|"portable string base overflow")?,variables:capture.cursor.variables.try_into().map_err(|_|"portable variable base overflow")?,lists:capture.cursor.lists.try_into().map_err(|_|"portable list base overflow")?,procedures:capture.cursor.procs.try_into().map_err(|_|"portable proc base overflow")?,references:capture.cursor.references.try_into().map_err(|_|"portable reference base overflow")?,instances:capture.cursor.instances.try_into().map_err(|_|"portable instance base overflow")?};
-                                                let emitted=portable.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize).ok_or("portable emitted ID overflow"))
-                                                    .collect::<Result<Vec<_>,_>>()?;
-                                                if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=projected.range().end().procs){return Err("portable emitted shape mismatch".into());}
-                                                Ok((procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(projected.into_range()),emitted},append))
                                             })();
                                             match projection {
                                                 Ok((row,append))=>{saved=Some(Arc::new(row));projected_append=Some(append);valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;}
@@ -5674,7 +5688,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
             let ranges=&session.procedure_fragments.stats;
             trace(&format!("procedure physical ranges: ranges={} procedures={} attempts={} semantic_misses={} disk_misses={} shape_misses={} membership_misses={} capture_failures={} proof_seconds={:.3} debug_seconds={:.3} capture_seconds={:.3}",ranges.ranges_reused,ranges.range_procedures_reused,ranges.range_attempts,ranges.range_semantic_misses,ranges.range_disk_misses,ranges.range_shape_misses,ranges.range_membership_misses,ranges.range_capture_failures,ranges.range_proof_seconds,ranges.range_debug_seconds,ranges.range_capture_seconds));
-            {let stats=session.graph.stats();trace(&format!("authenticated graph ranges: page_hits={} row_fallbacks={} context_order_hits={}",stats.range_page_hits,stats.range_row_fallbacks,stats.context_order_hits));}
+            {let stats=session.graph.stats();trace(&format!("authenticated graph ranges: page_hits={} row_fallbacks={} context_order_hits={} subset_hits={} subset_procedures={}",stats.range_page_hits,stats.range_row_fallbacks,stats.context_order_hits,stats.range_subset_hits,stats.range_subset_procedures));}
             trace(&format!("portable procedure ranges: captured={} capture_misses={} attempts={} hits={} procedures={} projection_misses={} seconds={:.3}",ranges.portable_captured,ranges.portable_capture_misses,ranges.portable_attempts,ranges.portable_hits,ranges.portable_procedures,ranges.portable_projection_misses,ranges.portable_seconds));
             if lowering_audit.is_some() {
                 trace("canonical procedure audit complete; no dynamic initializers or output");

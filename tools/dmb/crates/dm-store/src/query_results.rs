@@ -1,0 +1,46 @@
+//! Immutable query bytes using the existing packed transactional ownership graph.
+//! Input selectors are producer-owned descriptors; this module adds no validity
+//! cache or cross-store transaction. Dependencies participate in result identity.
+use super::*;
+const LIMIT:usize=8*1024*1024;
+const ROW_LIMIT:usize=1024*1024;
+#[derive(Clone,Debug,Serialize,Deserialize)]
+pub struct QueryResultDescriptor { key:String,digest:Digest256,dependencies:Digest256,address:String,locator:Key }
+impl QueryResultDescriptor {
+ pub fn key(&self)->&str{&self.key}
+ pub fn digest(&self)->Digest256{self.digest}
+ pub fn locator(&self)->Key{self.locator.clone()}
+}
+pub struct QueryResultRecord {pub key:String,pub payload:Vec<u8>,pub dependencies:Vec<Key>}
+#[derive(Clone,Debug)]
+pub struct QueryResults {packed:PackedRecords}
+fn address(key:&str,digest:Digest256,dependencies:Digest256)->String{let mut hash=Sha256::new();hash.update(b"dm-query-result-v1");hash.update((key.len()as u64).to_le_bytes());hash.update(key.as_bytes());hash.update(digest.as_bytes());hash.update(dependencies.as_bytes());immutable_records::hex(&hash.finalize())}
+impl QueryResults {
+ pub fn new(store:Store,namespace:impl Into<String>)->io::Result<Self>{Ok(Self{packed:PackedRecords::new(store,namespace)?})}
+ /// Return addressed descriptors only after the existing packed publication
+ /// reports Applied. Roots are retained conservatively until explicitly retired.
+ pub fn publish(&self,records:&[QueryResultRecord],cancel:Option<&AtomicBool>)->io::Result<Vec<QueryResultDescriptor>>{
+  if records.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result window exceeds1024"));}
+  let mut charge=0usize;let mut rows=Vec::with_capacity(records.len());let mut edges=BTreeMap::new();let mut descriptors=Vec::with_capacity(records.len());
+  for record in records{
+   if record.key.len()>16*1024||record.payload.len()>ROW_LIMIT||record.dependencies.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result row exceeds bounds"));}
+   charge=charge.saturating_add(record.key.len()+record.payload.len()+256);for dependency in &record.dependencies{if dependency.namespace.len()>16*1024||dependency.name.len()>16*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query dependency identity exceeds bounds"));}charge=charge.saturating_add(dependency.namespace.len()+dependency.name.len()+104);}
+   if charge>LIMIT{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result publication exceeds8MiB"));}
+   let mut dependencies=record.dependencies.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;dependencies.sort();dependencies.dedup();
+   let digest=Digest256::new(Sha256::digest(&record.payload).into());let mut hash=Sha256::new();hash.update(b"dm-query-dependencies-v1");hash.update((dependencies.len()as u64).to_le_bytes());for dependency in dependencies{hash.update((dependency.len()as u64).to_le_bytes());hash.update(dependency.as_bytes());}let dependency_digest=Digest256::new(hash.finalize().into());
+   let address=address(&record.key,digest,dependency_digest);let locator=self.packed.locator_key(&address);
+   edges.insert(locator.clone(),record.dependencies.clone());rows.push((address.clone(),record.payload.clone()));descriptors.push(QueryResultDescriptor{key:record.key.clone(),digest,dependencies:dependency_digest,address,locator});
+  }
+  match self.packed.write_many_with_external_dependencies(&rows,&edges,cancel)?{Commit::Applied=>Ok(descriptors),Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"query result publication conflict"))}
+ }
+ /// Missing addressed rows stay None; located corrupt pages or a mismatched
+ /// result digest fail. Consumers decide whether absence permits recomputation.
+ pub fn read_many(&self,descriptors:&[QueryResultDescriptor],per_row:usize,total:usize,cancel:Option<&AtomicBool>)->io::Result<Vec<Option<Vec<u8>>>>{
+  if descriptors.len()>1024||per_row>ROW_LIMIT||total>LIMIT{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result read exceeds bounds"));}
+  let mut metadata=0usize;let mut keys=Vec::with_capacity(descriptors.len());
+  for descriptor in descriptors{metadata=metadata.saturating_add(descriptor.key.len()+descriptor.address.len()+descriptor.locator.namespace.len()+descriptor.locator.name.len()+128);if metadata>LIMIT||descriptor.key.len()>16*1024||descriptor.address!=address(&descriptor.key,descriptor.digest,descriptor.dependencies)||descriptor.locator!=self.packed.locator_key(&descriptor.address){return Err(invalid_data("invalid addressed query result descriptor"));}keys.push(descriptor.address.clone());}
+  let values=self.packed.read_many(&keys,per_row,total,cancel)?;
+  for (descriptor,value)in descriptors.iter().zip(&values){if let Some(value)=value{if Sha256::digest(value).as_slice()!=descriptor.digest.as_bytes(){return Err(invalid_data("query result digest mismatch"));}}}
+  Ok(values)
+ }
+}

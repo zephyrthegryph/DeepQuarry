@@ -23,7 +23,7 @@ pub(super) fn current_plan(bounds:&[(usize,usize)],group:usize,binding:Option<&c
  let order=invocations.range_identity(first,last)?;let source=frontend?.procedure_range_identity(*headers.get(first)?,*bodies.get(last-1)?)?;
  let debug=match debug{Some(index)=>index.cover_identity(*headers.get(first)?,*bodies.get(last-1)?)?,None=>"debug-disabled".into()};
  let lengths:Vec<_>=bounds.iter().map(|(start,end)|end-start).collect();let endpoints=(bodies.get(first)?.start.checked_sub(headers.get(first)?.start)?,bodies.get(last-1)?.end.checked_sub(headers.get(first)?.start)?);
- let probe=crate::content_hash::compact(b"dm-current-coarse-inputs-v1",&(binding,order,source,debug,&lengths,endpoints))?;
+ let probe=crate::content_hash::compact(b"dm-current-coarse-inputs-v2",&(order,source,debug,&lengths,endpoints))?;
  Some(Arc::new(Plan{probe,start:first,end:last,lengths,context:binding.clone()}))
 }
 /// Sidecars are presentation metadata, reconstructed from current licensed keys
@@ -39,18 +39,34 @@ pub(super) fn current_sidecars(composition:&output_composition::OutputCompositio
  }
  Some(keys.iter().zip(&row.emitted).map(|(key,id)|PhysicalEmittedProc{path:key.path.clone(),proc_index:*id}).collect::<Vec<_>>().into())
 }
+/// Ephemeral aggregate of ordinary current leaf-query admissions. It carries
+/// no persisted semantic authority and cannot be constructed from old roots.
+pub(super) struct CurrentAdmission{probe:[u8;32],children:Vec<([u8;32],String)>}
+pub(super) fn admit_current<F>(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,revision:&str,keys:&[crate::ProcKey],mut descriptors:F)->Result<Option<CurrentAdmission>,String>
+where F:FnMut(usize,usize)->Result<Vec<crate::ProcDescriptor>,String>{
+ if !record.valid(plan){return Ok(None);}let mut start=plan.start;let mut children=Vec::with_capacity(record.children.len());
+ for child in &record.children{let end=start.checked_add(child.length).filter(|end|*end<=plan.end).ok_or("current symbolic child bounds")?;
+  let descriptors=descriptors(start,end)?;
+  let Some(root)=graph.admit_current_range_projection(&child.query,revision,keys.get(start..end).ok_or("current symbolic key bounds")?,&descriptors)else{return Ok(None);};
+  if root!=child.semantic{return Ok(None);}children.push((child.query,root));start=end;
+ }
+ if start!=plan.end{return Ok(None);}
+ if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE current symbolic coarse admitted: children={} start={} end={} whole_context_required=false",children.len(),plan.start,plan.end);}
+ Ok(Some(CurrentAdmission{probe:plan.probe,children}))
+}
 pub(super) struct Pending {pub plan:Arc<Plan>,pub children:Vec<Child>,pub next:usize,pub end_cursor:Option<dm_output::wire_image::PhysicalRangeCursor>}
 pub(super) struct Hit {pub children:Vec<(ProcedureRangeCapture,Arc<procedure_fragments::ProcedureRange>,Arc<[PhysicalEmittedProc]>)>,pub end:usize}
 /// The caller's probe covers current source/order/header partition/origin map.
 /// The old descriptor contributes locators only; current graph license and exact
 /// image/interner entry witnesses authorize each constituent physical effect.
-pub(super) fn replay(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,composition:&mut output_composition::OutputComposition,context:&str,keys:&[crate::ProcKey],strings:&mut StringIndex,image:&mut dm_output::wire_image::WireImageBuilder)->Result<Option<Hit>,String>{
+pub(super) fn replay(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,composition:&mut output_composition::OutputComposition,context:&str,keys:&[crate::ProcKey],strings:&mut StringIndex,image:&mut dm_output::wire_image::WireImageBuilder,current:Option<&CurrentAdmission>)->Result<Option<Hit>,String>{
  let miss=|reason|{composition.observe_coarse(Some(reason));Ok(None)};
  if !record.valid(plan){return miss(Miss::License);}
  let licenses:Vec<_>=record.children.iter().map(|child|(child.query,child.semantic.clone())).collect();let provenance:Vec<_>=record.children.iter().map(|child|(child.length,child.debug.clone())).collect();
  let Some((key,root))=range_recipe::aggregate_inputs(graph,&plan.context,&licenses,&provenance)else{return miss(Miss::License);};
- if key!=record.aggregate||root!=record.semantic{return miss(Miss::License);}
- if graph.projected_range_identity(&key).as_ref()!=Some(&root){if !graph.retain_aggregate_projection(key,&licenses,&root,&plan.context)||graph.projected_range_identity(&key).as_ref()!=Some(&root){return miss(Miss::License);}}
+ if root!=record.semantic{return miss(Miss::License);}
+ let current_licensed=current.is_some_and(|proof|proof.probe==plan.probe&&proof.children==licenses);
+ if !current_licensed&&graph.projected_range_identity(&key).as_ref()!=Some(&root){if !graph.retain_aggregate_projection(key,&licenses,&root,&plan.context)||graph.projected_range_identity(&key).as_ref()!=Some(&root){return miss(Miss::License);}}
  let Some(incoming)=strings.range_identity()else{return miss(Miss::Strings);};let Some(mut preview)=strings.capture_transition(incoming)else{return miss(Miss::Strings);};let baseline=preview.lookup.allocation_bytes();
  let mut sidecar_bytes=0usize;let mut cursor=image.range_cursor();let mut ordinal=plan.start;let mut children=Vec::with_capacity(record.children.len());let mut physical=Vec::with_capacity(record.children.len());
  for child in &record.children{
