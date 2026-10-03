@@ -84,6 +84,12 @@ impl ProjectProcedureGraph {
         // Releasing decoded payloads must not reset the Salsa database.
         self.trim_decoded_to(0);
         self.private_scopes.clear();self.private_scope_bytes=0;
+        if self.stats.metadata_bytes>self.limits.metadata_bytes {
+            // Pressure may compact live queries to their exact per-reader
+            // edges. It must not replace those edges with a whole-context-only
+            // certificate, or publication would broaden the next invalidation.
+            self.compact_validated_candidates();
+        }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){
             eprintln!("DM_BUILD_TRACE sealed semantic frontier: live_queries={} disk_queries={} facts={} metadata_bytes={} database_reset=false",
                 self.records.len(),self.certificates.len(),self.stats.facts,self.stats.metadata_bytes);
@@ -449,7 +455,9 @@ impl ProjectProcedureGraph {
         }
         let old_count=self.context_candidate_pages.row_ids.len();
         if !self.context_candidate_pages.reconcile(ids,self.procedure_names.len()){return Ok(false);}
-        for record in self.records.values(){self.context_candidate_pages.invalidate(Some(record.id));}
+        // Candidate installs, fact invalidation and removal already revoke their
+        // exact page. Resident unchanged queries survive publication and must
+        // not revoke all pages simply because their inputs remain in memory.
         let roster_count=self.context_candidate_pages.row_ids.len();
         let dirty:Vec<_>=self.context_candidate_pages.dirty_pages().collect();
         let mut pages=self.context_candidate_pages.durable_pages.clone();let mut writes=Vec::new();let mut bytes_written=0usize;
@@ -481,6 +489,9 @@ impl ProjectProcedureGraph {
         // than becoming dependent on one whole-program context certificate.
         self.trim_decoded_to(0);
         self.private_scopes.clear();self.private_scope_bytes=0;
+        if self.stats.metadata_bytes>self.limits.metadata_bytes {
+            self.compact_validated_candidates();
+        }
         let ids=self.context_candidate_pages.row_ids.clone();self.context_candidate_pages=ContextCandidatePages::restore(&head,ids,self.procedure_names.len());
         self.refresh_range_page_proofs();self.flush()?;self.finalize_aggregate_projections();
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph context page composition: rebuilt={} reused={} bytes={}",dirty.len(),head.pages.len().saturating_sub(dirty.len()),bytes_written);eprintln!("DM_BUILD_TRACE graph context roster composition: previous={} current={}",old_count,roster_count);}

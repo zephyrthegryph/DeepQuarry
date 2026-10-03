@@ -15,15 +15,16 @@ pub(in crate::bootstrap) struct InvocationHeader {
     pub frame_digest:String,
     pub static_ids:HashMap<String,u32>,
     pub declaration_identity:String,
+    #[serde(default)] pub authored_header:Option<Arc<invocation_queries::AuthoredInvocationHeader>>,
     pub bindings:Arc<InvocationOverlay>,
 }
 impl From<&InvocationPlan> for InvocationHeader {
-    fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),params:plan.params.clone(),metadata:Arc::clone(&plan.metadata),frame_digest:plan.frame_digest.clone(),static_ids:plan.static_ids.clone(),declaration_identity:plan.declaration_identity.clone(),bindings:Arc::clone(&plan.bindings)}}
+    fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),params:plan.params.clone(),metadata:Arc::clone(&plan.metadata),frame_digest:plan.frame_digest.clone(),static_ids:plan.static_ids.clone(),declaration_identity:plan.declaration_identity.clone(),authored_header:plan.authored_header.clone(),bindings:Arc::clone(&plan.bindings)}}
 }
 #[derive(Clone,Serialize,Deserialize)]
 struct Page {start:usize,len:usize,headers:String,summaries:String}
 #[derive(Clone,Serialize,Deserialize)]
-struct Manifest {version:u32,count:usize,pages:Vec<Page>,order_digest:dm_store::Digest256,order:Arc<[crate::ProcKey]>,frames:Vec<dm_store::Digest256>,helpers:Vec<u8>,static_slots:Vec<(usize,HashMap<String,u32>)>}
+struct Manifest {version:u32,count:usize,pages:Vec<Page>,order_digest:dm_store::Digest256,order:Arc<[crate::ProcKey]>,frames:Vec<dm_store::Digest256>,helpers:Vec<u8>,#[serde(default)] helper_slots:Option<Vec<(usize,Vec<usize>)>>,#[serde(default)] authored_owner_roots:Option<Vec<(String,[u8;32])>>,static_slots:Vec<(usize,HashMap<String,u32>)>}
 #[derive(Serialize,Deserialize)]
 struct ManifestIndex {version:u32,bytes:usize,parts:Vec<String>}
 #[derive(Clone,Serialize,Deserialize)]
@@ -51,8 +52,8 @@ impl InvocationDirectory {
         let mut cursor=0;for (start,end) in &ranges {if *start!=cursor||*end<=*start||*end-*start>ROWS||*end>plans.len(){return Err(invalid("invocation source group extent"));}cursor=*end;}if cursor!=plans.len(){return Err(invalid("invocation source groups incomplete"));}
         for window in ranges.chunks(128) {
             let selectors:Vec<String>=window.iter().map(|(start,end)|{
-                let identities:Vec<_>=plans[*start..*end].iter().map(|row|(&row.path,&row.declaration_identity,&row.inherited_identity,&row.frame_digest)).collect();
-                format!("group:{}",crate::lower_cache::shared_binding_fingerprint(&("immutable-invocation-header-group-v8",identities)))
+                let identities:Vec<_>=plans[*start..*end].iter().map(|row|(&row.path,&row.declaration_identity,&row.inherited_identity,&row.frame_digest,row.authored_header.as_ref().map(|header|header.semantic_identity()))).collect();
+                format!("group:{}",crate::lower_cache::shared_binding_fingerprint(&("immutable-invocation-header-group-v9",identities)))
             }).collect();
             let selector_started=std::time::Instant::now();
             let known=records.read_many(&selectors,4096,128*4096,None)?;
@@ -98,9 +99,13 @@ impl InvocationDirectory {
             let dependencies=rows.iter().map(|(name,_)|(name.clone(),selector_dependencies[name].clone())).collect();
             publish_owned_records(&records,rows,&dependencies)?;
         }
-        let mut occurrences=HashMap::<String,u32>::new();let mut order=Vec::with_capacity(plans.len());let mut frames=Vec::with_capacity(plans.len());let mut helpers=vec![0u8;plans.len().div_ceil(8)];
-        for (index,plan) in plans.iter().enumerate(){let occurrence=occurrences.entry(plan.path.clone()).or_default();order.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;frames.push(frame_bytes(&plan.frame_digest)?);if plan.params.iter().any(|param|param.source_expression.is_some()){helpers[index/8]|=1<<(index%8);}}
-        let manifest=Manifest {version:8,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
+        let mut occurrences=HashMap::<String,u32>::new();let mut order=Vec::with_capacity(plans.len());let mut frames=Vec::with_capacity(plans.len());let mut helpers=vec![0u8;plans.len().div_ceil(8)];let mut helper_slots=Vec::new();
+        for (index,plan) in plans.iter().enumerate(){let occurrence=occurrences.entry(plan.path.clone()).or_default();order.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;frames.push(frame_bytes(&plan.frame_digest)?);let sources:Vec<_>=plan.params.iter().enumerate().filter_map(|(slot,param)|param.source_expression.as_ref().map(|_|slot)).collect();if !sources.is_empty(){helpers[index/8]|=1<<(index%8);helper_slots.push((index,sources));}}
+        let authored_owner_roots=if plans.iter().all(|plan|plan.authored_header.is_some()){
+            let mut owners=BTreeMap::<String,Vec<[u8;32]>>::new();for plan in plans{let header=plan.authored_header.as_ref().ok_or_else(||invalid("authored invocation source projection missing"))?;if header.path!=plan.path{return Err(invalid("authored invocation source path mismatch"));}owners.entry(header.owner.clone()).or_default().push(header.semantic_identity());}
+            Some(owners.into_iter().map(|(owner,rows)|Ok((owner,crate::content_hash::compact(b"authored-owner-header-partition-v1",&rows).ok_or_else(||invalid("authored owner partition encoding"))?))).collect::<std::io::Result<Vec<_>>>()?)
+        }else{None};
+        let manifest=Manifest {version:8,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
         let bytes=encode(&manifest)?;let identity=digest(&bytes);
         if bytes.len()>MANIFEST_BYTES {return Err(invalid("invocation manifest exceeds byte bound"));}
         let mut parts=Vec::new();
@@ -133,6 +138,11 @@ impl InvocationDirectory {
         if manifest.version!=8||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
         if crate::content_hash::compact(b"",&manifest.order).map(dm_store::Digest256::from)!=Some(manifest.order_digest){return Err(invalid("invocation order digest"));}
         if manifest.order.len()!=manifest.count||manifest.frames.len()!=manifest.count||manifest.helpers.len()!=manifest.count.div_ceil(8){return Err(invalid("invocation order projection extent"));}
+        if let Some(slots)=&manifest.helper_slots{let mut observed=vec![0u8;manifest.helpers.len()];let mut previous=None;
+            for(index,parameters)in slots{if *index>=manifest.count||previous.is_some_and(|old|old>=*index)||parameters.is_empty()||parameters.len()>65536||parameters.windows(2).any(|pair|pair[0]>=pair[1]){return Err(invalid("invocation helper query projection"));}previous=Some(*index);observed[*index/8]|=1<<(*index%8);}
+            if observed!=manifest.helpers{return Err(invalid("invocation helper query extent mismatch"));}
+        }
+        if let Some(owners)=&manifest.authored_owner_roots{if owners.len()>manifest.count||owners.iter().any(|(owner,_)|owner.len()>16384)||owners.windows(2).any(|pair|pair[0].0>=pair[1].0){return Err(invalid("authored invocation owner root index"));}}
         let mut occurrences=HashMap::<&str,u32>::new();for key in manifest.order.iter(){if key.path.len()>16384{return Err(invalid("invocation order path bound"));}let next=occurrences.entry(&key.path).or_default();if key.occurrence!=*next{return Err(invalid("invocation order occurrence"));}*next=next.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;}
         let mut cursor=0;for page in &manifest.pages {if page.start!=cursor||page.len==0||page.len>ROWS||!valid_name(&page.headers,"headers:")||!valid_name(&page.summaries,"summaries:"){return Err(invalid("invocation manifest page"));}cursor+=page.len;}
         if cursor!=manifest.count {return Err(invalid("invocation manifest extent"));}
@@ -143,6 +153,14 @@ impl InvocationDirectory {
     pub(super) fn ownership_key(&self,root:&Path)->std::io::Result<Key>{Ok(Self::records(root)?.locator_key(&format!("manifest:{}",self.identity)))}
     pub(in crate::bootstrap) fn order(&self)->Arc<[crate::ProcKey]>{Arc::clone(&self.manifest.order)}
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if index>=self.len(){return Err(invalid("invocation helper index"));}Ok(self.manifest.helpers[index/8]&(1<<(index%8))!=0)}
+    /// Immutable authored helper query output. Legacy manifests discover only
+    /// actual helper rows; current generations never decode a summary for this.
+    pub(in crate::bootstrap) fn helper_parameters(&self,index:usize)->std::io::Result<Vec<usize>>{
+        if !self.helper(index)?{return Ok(Vec::new());}
+        if let Some(rows)=&self.manifest.helper_slots{return rows.binary_search_by_key(&index,|(ordinal,_)|*ordinal).ok().map(|at|rows[at].1.clone()).ok_or_else(||invalid("invocation helper projection missing"));}
+        Ok(self.summary(index)?.argument_sources.clone())
+    }
+    pub(in crate::bootstrap) fn authored_owner_root(&self,owner:&str)->Option<[u8;32]>{let roots=self.manifest.authored_owner_roots.as_ref()?;roots.binary_search_by(|(path,_)|path.as_str().cmp(owner)).ok().map(|index|roots[index].1)}
     pub(in crate::bootstrap) fn frame(&self,index:usize)->std::io::Result<String>{self.manifest.frames.get(index).copied().map(frame_text).ok_or_else(||invalid("invocation frame index"))}
     pub(in crate::bootstrap) fn range_identity(&self,start:usize,end:usize)->Option<[u8;32]>{
         if start>=end||end>self.len()||end-start>WINDOW.checked_mul(64)? {return None;}
@@ -226,7 +244,7 @@ impl InvocationDirectory {
         }
         if result.len()!=end-start {return Err(invalid("invocation restore incomplete"));}Ok(result)
     }
-    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.order.len()*std::mem::size_of::<crate::ProcKey>()+self.manifest.order.iter().map(|key|key.path.capacity()).sum::<usize>()+self.manifest.frames.capacity()*std::mem::size_of::<dm_store::Digest256>()+self.manifest.helpers.capacity()+self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.summaries.capacity()).sum::<usize>()+self.manifest.static_slots.capacity()*std::mem::size_of::<(usize,HashMap<String,u32>)>()+self.manifest.static_slots.iter().map(|(_,slots)|slots.capacity()*(std::mem::size_of::<(String,u32)>()+16)+slots.keys().map(String::capacity).sum::<usize>()).sum::<usize>()+self.window.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)+self.summaries.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)+self.records.retained_index_bytes()+self.headers.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)}
+    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.order.len()*std::mem::size_of::<crate::ProcKey>()+self.manifest.order.iter().map(|key|key.path.capacity()).sum::<usize>()+self.manifest.frames.capacity()*std::mem::size_of::<dm_store::Digest256>()+self.manifest.helpers.capacity()+self.manifest.authored_owner_roots.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<(String,[u8;32])>()+rows.iter().map(|(owner,_)|owner.capacity()).sum::<usize>())+self.manifest.helper_slots.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<(usize,Vec<usize>)>()+rows.iter().map(|(_,slots)|slots.capacity()*std::mem::size_of::<usize>()).sum::<usize>())+self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.summaries.capacity()).sum::<usize>()+self.manifest.static_slots.capacity()*std::mem::size_of::<(usize,HashMap<String,u32>)>()+self.manifest.static_slots.iter().map(|(_,slots)|slots.capacity()*(std::mem::size_of::<(String,u32)>()+16)+slots.keys().map(String::capacity).sum::<usize>()).sum::<usize>()+self.window.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)+self.summaries.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)+self.records.retained_index_bytes()+self.headers.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)}
     pub(in crate::bootstrap) fn trim(&self){if let Ok(mut window)=self.window.lock(){*window=None;}self.records.clear_index_cache();if let Ok(mut headers)=self.headers.lock(){*headers=None;}if let Ok(mut summaries)=self.summaries.lock(){*summaries=None;}}
 }
 fn valid_name(name:&str,prefix:&str)->bool {name.strip_prefix(prefix).is_some_and(|hash|hash.len()==64&&hash.bytes().all(|byte|byte.is_ascii_hexdigit()))}
@@ -249,15 +267,16 @@ impl InvocationHeader {
         LowerBindings {current_proc_path:Some(self.path.clone()),current_type_path:self.bindings.current_type_path.clone(),parameters:self.params.iter().map(|p|p.name.clone()).collect(),parameter_type_flags:self.params.iter().map(|p|p.type_flags).collect(),parameter_value_sources:self.params.iter().map(|p|p.value_source).collect(),parameter_defaults:self.params.iter().map(|p|p.default.clone()).collect(),parameter_types:self.params.iter().filter_map(|p|p.type_path.as_ref().map(|ty|(p.name.clone(),ty.clone()))).collect(),fields:self.bindings.fields.iter().cloned().collect(),globals:self.bindings.globals.iter().cloned().collect(),field_types:self.bindings.field_types.iter().cloned().collect(),global_types:self.bindings.global_types.iter().cloned().collect(),global_procs:self.bindings.global_procs.iter().cloned().collect(),hidden_owner_fields:self.bindings.hidden_owner_fields.iter().cloned().collect(),..Default::default()}
     }
 }
-pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>,fresh:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>)>>,calls:std::sync::atomic::AtomicU64,projection_ns:std::sync::atomic::AtomicU64,before:[u64;5],before_packed:dm_store::PackedReadStats}
+pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>,fresh:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>)>>,calls:std::sync::atomic::AtomicU64,helper_calls:std::sync::atomic::AtomicU64,helper_legacy:std::sync::atomic::AtomicU64,projection_ns:std::sync::atomic::AtomicU64,before:[u64;5],before_packed:dm_store::PackedReadStats}
 impl<'a> InvocationView<'a> {
-    pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory,fresh:Mutex::new(None),calls:Default::default(),projection_ns:Default::default(),before:directory.map_or([0;5],|directory|directory.summary_stats.snapshot()),before_packed:directory.map_or_else(Default::default,|directory|directory.records.read_stats())}}
+    pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory,fresh:Mutex::new(None),calls:Default::default(),helper_calls:Default::default(),helper_legacy:Default::default(),projection_ns:Default::default(),before:directory.map_or([0;5],|directory|directory.summary_stats.snapshot()),before_packed:directory.map_or_else(Default::default,|directory|directory.records.read_stats())}}
     pub(in crate::bootstrap) fn len(&self)->usize {self.directory.map_or(self.plans.len(),InvocationDirectory::len)}
     pub(in crate::bootstrap) fn order_identity(&self)->Option<[u8;32]>{self.directory.map(|directory|directory.manifest.order_digest.into_bytes())}
     pub(in crate::bootstrap) fn order(&self)->std::io::Result<Arc<[crate::ProcKey]>>{if let Some(directory)=self.directory{return Ok(directory.order());}let mut occurrences=HashMap::<String,u32>::new();let mut keys=Vec::with_capacity(self.plans.len());for plan in self.plans{let occurrence=occurrences.entry(plan.path.clone()).or_default();keys.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;}Ok(keys.into())}
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if let Some(directory)=self.directory{return directory.helper(index);}self.plans.get(index).map(|plan|plan.params.iter().any(|param|param.source_expression.is_some())).ok_or_else(||invalid("invocation helper index"))}
     pub(in crate::bootstrap) fn frame(&self,index:usize)->std::io::Result<String>{if let Some(directory)=self.directory{return directory.frame(index);}self.plans.get(index).map(|plan|plan.frame_digest.clone()).ok_or_else(||invalid("invocation frame index"))}
     pub(in crate::bootstrap) fn range_identity(&self,start:usize,end:usize)->Option<[u8;32]>{self.directory.and_then(|directory|directory.range_identity(start,end))}
+    pub(in crate::bootstrap) fn helper_parameters(&self,index:usize)->std::io::Result<Vec<usize>>{use std::sync::atomic::Ordering::Relaxed;self.helper_calls.fetch_add(1,Relaxed);if let Some(directory)=self.directory{if directory.manifest.helper_slots.is_none()&&directory.helper(index)?{self.helper_legacy.fetch_add(1,Relaxed);}return directory.helper_parameters(index);}let plan=self.plans.get(index).ok_or_else(||invalid("invocation helper query index"))?;Ok(plan.params.iter().enumerate().filter_map(|(slot,param)|param.source_expression.as_ref().map(|_|slot)).collect())}
     pub(in crate::bootstrap) fn summary(&self,index:usize)->std::io::Result<Arc<InvocationSummary>> {
         use std::sync::atomic::Ordering::Relaxed;self.calls.fetch_add(1,Relaxed);
         if let Some(directory)=self.directory{return directory.summary(index);}
@@ -284,8 +303,9 @@ impl<'a> InvocationView<'a> {
 fn header_heap(rows:&[InvocationHeader])->usize {
     fn strings(rows:&Vec<String>)->usize {rows.capacity()*std::mem::size_of::<String>()+rows.iter().map(String::capacity).sum::<usize>()}
     fn pairs(rows:&Vec<(String,String)>)->usize {rows.capacity()*std::mem::size_of::<(String,String)>()+rows.iter().map(|(a,b)|a.capacity()+b.capacity()).sum::<usize>()}
-    let mut bytes=rows.len()*(std::mem::size_of::<InvocationHeader>()+4*std::mem::size_of::<usize>());let mut values=HashSet::new();let mut overlays=HashSet::new();
+    let mut bytes=rows.len()*(std::mem::size_of::<InvocationHeader>()+4*std::mem::size_of::<usize>());let mut values=HashSet::new();let mut overlays=HashSet::new();let mut authored=HashSet::new();
     for row in rows {
+        if let Some(header)=&row.authored_header{if authored.insert(Arc::as_ptr(header) as usize){bytes+=header.retained_bytes();}}
         bytes+=row.path.capacity()+row.frame_digest.capacity()+row.declaration_identity.capacity()+row.params.capacity()*std::mem::size_of::<ParsedParameter>()+row.static_ids.capacity()*(std::mem::size_of::<(String,u32)>()+16)+row.static_ids.keys().map(String::capacity).sum::<usize>();
         for param in &row.params {bytes+=param.name.capacity()+param.type_path.as_ref().map_or(0,String::capacity)+param.source_expression.as_ref().map_or(0,String::capacity)+param.default.as_ref().map_or(0,String::capacity);}
         if values.insert(Arc::as_ptr(&row.metadata) as usize) {bytes+=std::mem::size_of::<ProcMetadata>()+16+row.metadata.name.as_ref().map_or(0,Vec::capacity)+row.metadata.description.as_ref().map_or(0,Vec::capacity)+row.metadata.category.as_ref().map_or(0,Vec::capacity);}
@@ -301,7 +321,7 @@ impl Drop for InvocationView<'_> {
         use std::sync::atomic::Ordering::Relaxed;
         let now=self.directory.map_or([0;5],|directory|directory.summary_stats.snapshot());
         let delta:Vec<_>=now.iter().zip(self.before).map(|(now,before)|now.saturating_sub(before)).collect();
-        eprintln!("DM_BUILD_TRACE invocation summary view: calls={} read_batches={} read_bytes={} read_seconds={:.3} hash_seconds={:.3} decode_seconds={:.3} fresh_projection_seconds={:.3}",self.calls.load(Relaxed),delta[0],delta[1],delta[2] as f64/1e9,delta[3] as f64/1e9,delta[4] as f64/1e9,self.projection_ns.load(Relaxed) as f64/1e9);
+        eprintln!("DM_BUILD_TRACE invocation summary view: helper_queries={} helper_legacy_summary_reads={} calls={} read_batches={} read_bytes={} read_seconds={:.3} hash_seconds={:.3} decode_seconds={:.3} fresh_projection_seconds={:.3}",self.helper_calls.load(Relaxed),self.helper_legacy.load(Relaxed),self.calls.load(Relaxed),delta[0],delta[1],delta[2] as f64/1e9,delta[3] as f64/1e9,delta[4] as f64/1e9,self.projection_ns.load(Relaxed) as f64/1e9);
         if let Some(directory)=self.directory {
             let now=directory.records.read_stats();let before=&self.before_packed;
             eprintln!("DM_BUILD_TRACE invocation packed reads: calls={} records={} pages={} cached_pages={} decoded_hits={} decoded_bytes={} physical_bytes={} requested_bytes={} locator_seconds={:.3} read_seconds={:.3} verification_seconds={:.3}",

@@ -7,6 +7,34 @@ pub(super) struct Summary {
  pub parent:Option<String>,pub global_facts:[u8;32],pub ancestor_facts:[u8;32],
  pub has_fields:bool,pub unresolved_fields:bool,
 }
+struct SummaryBacking {row:Summary,_reservation:Option<dm_output::retained_memory::AllocationReservation>}
+#[derive(Clone)]
+pub(super) struct SummaryHandle {backing:Arc<SummaryBacking>}
+impl std::ops::Deref for SummaryHandle{type Target=Summary;fn deref(&self)->&Summary{&self.backing.row}}
+#[derive(Default)]
+pub(super) struct SummaryMemo {
+ rows:HashMap<String,SummaryHandle>,order:std::collections::VecDeque<String>,
+ account:Arc<dm_output::retained_memory::AllocationAccount>,
+}
+impl SummaryMemo {
+ const LIMIT:usize=16*1024*1024;
+ pub fn clear(&mut self){*self=Self::default();}
+ pub fn bytes(&self)->usize{self.account.live_bytes()+self.rows.capacity()*(std::mem::size_of::<(String,SummaryHandle)>()+16)+self.rows.keys().map(String::capacity).sum::<usize>()+self.order.capacity()*std::mem::size_of::<String>()+self.order.iter().map(String::capacity).sum::<usize>()}
+ fn get(&self,key:&str)->Option<SummaryHandle>{self.rows.get(key).cloned()}
+ fn admit(&mut self,key:String,row:Summary)->SummaryHandle {
+  let charge=std::mem::size_of::<SummaryBacking>()+64+row.parent.as_ref().map_or(0,String::capacity)+map_charge(&row.globals)+map_charge(&row.static_types)+set_charge(&row.fields);
+  while !self.rows.is_empty()&&(self.rows.len()>=65536||self.account.live_bytes().saturating_add(charge)>Self::LIMIT){
+   // Current composed headers may borrow this result. Evicting every still-live
+   // handle would reclaim no bytes and destroy next-build locality.
+   let Some(old)=self.order.front()else{break};
+   if self.rows.get(old).is_some_and(|row|Arc::strong_count(&row.backing)>1){break;}
+   let Some(old)=self.order.pop_front()else{break};self.rows.remove(&old);
+  }
+  let reservation=(charge<=Self::LIMIT&&self.account.live_bytes().saturating_add(charge)<=Self::LIMIT).then(||self.account.reserve(charge));
+  let admitted=reservation.is_some();let handle=SummaryHandle{backing:Arc::new(SummaryBacking{row,_reservation:reservation})};
+  if admitted{self.order.push_back(key.clone());self.rows.insert(key,handle.clone());}handle
+ }
+}
 impl Summary {
  pub fn from_root(owner:&str,root:&Root)->Self {
   fn text(hash:&mut Sha256,text:&str){hash.update((text.len()as u64).to_le_bytes());hash.update(text.as_bytes());}
@@ -50,6 +78,7 @@ pub(super) fn publish(records:&PackedRecords,results:&QueryResults,rows:&[(Strin
  flush(records,results,&mut pending)
 }
 fn read_summaries(records:&PackedRecords,results:&QueryResults,keys:&[String])->Result<Vec<Option<Vec<u8>>>,String>{
+ if keys.is_empty(){return Ok(Vec::new());}
  let selectors=records.read_many(keys,1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?;
  if selectors.len()!=keys.len(){return Err("owner summary selector extent".into());}
  let mut descriptors=Vec::new();let mut ordinals=Vec::new();
@@ -66,7 +95,7 @@ fn read_summaries(records:&PackedRecords,results:&QueryResults,keys:&[String])->
 }
 
 impl OwnerBindingQueries{
- pub(super) fn finish_lazy(&mut self,dmb:&impl AssemblyImage,inputs:Vec<(Option<usize>,&str,String)>,mut types:HashMap<String,HashMap<String,String>>,authored:&HashMap<&str,Vec<&PendingProc<'_>>>,shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,started:std::time::Instant,input_seconds:f64)->Result<HashMap<String,u32>,String>{
+ pub(super) fn finish_lazy(&mut self,dmb:&impl AssemblyImage,inputs:Vec<(Option<usize>,&str,String)>,mut types:HashMap<String,HashMap<String,String>>,authored:&HashMap<&str,Vec<&PendingProc<'_>>>,shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,started:std::time::Instant,input_seconds:f64,headers_input:Option<&super::super::invocation_queries::AuthoredHeaders>)->Result<HashMap<String,u32>,String>{
   let store=self.store.clone().ok_or("owner binding store unavailable")?;let packed=records(store.clone())?;
   let results=QueryResults::new(store.clone(),format!("owner-binding-summary-results-v2-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())?;
   // The producer retains compact static/ancestry receipts, not the full owner
@@ -74,21 +103,24 @@ impl OwnerBindingQueries{
   self.roots.clear();self.snapshot=SharedLowerBindings::default();self.snapshot_ready=false;self.recency.clear();self.bytes=0;
   shared.member_types.clear();shared.member_globals.clear();shared.known_member_fields.clear();shared.member_procs.clear();shared.known_member_procs.clear();shared.member_proc_return_types.clear();shared.parent_types.clear();
   let mut headers=BTreeMap::new();let mut header_bytes=0usize;
-  let working_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut header_reservations=Vec::new();let mut derived=0usize;let mut reused=0usize;let mut roots_restored=0usize;
+  let working_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut header_reservations=Vec::new();let mut derived=0usize;let mut reused=0usize;let mut memo_reused=0usize;let mut roots_restored=0usize;
   let mut iterator=inputs.into_iter();let mut projections=projection::Build::new(&mut self.projections);
   loop{
    let window:Vec<_>=iterator.by_ref().take(1024).collect();if window.is_empty(){break;}
    let keys:Vec<_>=window.iter().map(|(_,_,key)|key.clone()).collect();
-   let known=read_summaries(&packed,&results,&keys)?;
+   let mut known:Vec<Option<Vec<u8>>>=keys.iter().map(|_|None).collect();let mut memo=Vec::with_capacity(keys.len());let mut missing=Vec::new();let mut missing_ordinals=Vec::new();
+   for (ordinal,key) in keys.iter().enumerate(){let hit=self.summaries.get(key);if hit.is_none(){missing.push(key.clone());missing_ordinals.push(ordinal);}memo.push(hit);}
+   let loaded=read_summaries(&packed,&results,&missing)?;
+   for (ordinal,bytes) in missing_ordinals.into_iter().zip(loaded){known[ordinal]=bytes;}
    if known.len()!=window.len(){return Err("owner summary extent mismatch".into());}
-   let missing_keys:Vec<_>=window.iter().zip(&known).filter(|(_,bytes)|bytes.is_none()).map(|((_,_,key),_)|Key::new(Self::namespace(),key)).collect();
+   let missing_keys:Vec<_>=window.iter().zip(&known).zip(&memo).filter(|((_,bytes),memo)|bytes.is_none()&&memo.is_none()).map(|((( _,_,key),_),_)|Key::new(Self::namespace(),key)).collect();
    let mut restored=HashMap::new();let mut restored_bytes=0usize;let mut restored_reservations=Vec::new();
    default_plans::read_stage_batch(&store,&missing_keys,1024*1024,8*1024*1024,&mut|key,bytes|{if let Some(bytes)=bytes{if restored_bytes.saturating_add(bytes.len().saturating_mul(4))<=16*1024*1024{if let Ok(root)=rmp_serde::from_slice::<Root>(&bytes){let charge=root_charge("",&key.name,&root)+64;if restored_bytes.saturating_add(charge)<=16*1024*1024{restored_bytes+=charge;restored_reservations.push(working_account.reserve(charge));restored.insert(key.name.clone(),root);}}}}});
    let mut root_writes=Vec::new();let mut summary_writes=Vec::new();let mut write_bytes=0usize;
-   for((class_id,owner,key),known)in window.into_iter().zip(known){
-    let header=if let Some(bytes)=known{reused+=1;rmp_serde::from_slice::<Summary>(&bytes).map_err(|e|format!("owner summary {owner}: {e}"))?}else{
-     let root=if let Some(root)=restored.remove(&key){roots_restored+=1;root}else{derived+=1;let root=derive(dmb,class_id,owner,types.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections)?;let bytes=rmp_serde::to_vec_named(&root).map_err(|e|e.to_string())?;if bytes.len()>1024*1024{return Err("owner binding root payload limit".into());}write_bytes+=bytes.len();root_writes.push(Change::Put(Key::new(Self::namespace(),&key),bytes));root};
-     let header=Summary::from_root(owner,&root);summary_writes.push((key.clone(),header.clone()));header
+   for(((class_id,owner,key),known),memo)in window.into_iter().zip(known).zip(memo){
+    let header=if let Some(header)=memo{memo_reused+=1;header}else if let Some(bytes)=known{reused+=1;let row=rmp_serde::from_slice::<Summary>(&bytes).map_err(|e|format!("owner summary {owner}: {e}"))?;self.summaries.admit(key.clone(),row)}else{
+     let root=if let Some(root)=restored.remove(&key){roots_restored+=1;root}else{derived+=1;let root=derive(dmb,class_id,owner,types.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers_input)?;let bytes=rmp_serde::to_vec_named(&root).map_err(|e|e.to_string())?;if bytes.len()>1024*1024{return Err("owner binding root payload limit".into());}write_bytes+=bytes.len();root_writes.push(Change::Put(Key::new(Self::namespace(),&key),bytes));root};
+     let header=Summary::from_root(owner,&root);summary_writes.push((key.clone(),header.clone()));self.summaries.admit(key.clone(),header)
     };
     let charge=owner.len()+320+header.parent.as_ref().map_or(0,String::capacity)+map_charge(&header.globals)+map_charge(&header.static_types)+set_charge(&header.fields);
     header_bytes+=charge;header_reservations.push(working_account.reserve(charge));
@@ -111,7 +143,7 @@ impl OwnerBindingQueries{
    for field in &fields.statics{if field.present&&field.flags&1!=0{if let Ok(name)=std::str::from_utf8(&field.name){let symbol=static_symbol("__dm_class_static_",owner,name);shared.globals.insert(symbol.clone());aliases.insert(symbol,field.id);}}}
   }
   drop(projections);*self.overlap_cache.lock().unwrap_or_else(|e|e.into_inner())=None;
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy producer: summaries_reused={reused} summaries_derived={derived} legacy_roots_restored={roots_restored} eager_owner_payloads=0 summary_bytes={header_bytes} input_seconds={input_seconds:.3} total_seconds={:.3}",started.elapsed().as_secs_f64());}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy producer: summaries_reused={reused} summary_handles_reused={memo_reused} summaries_derived={derived} legacy_roots_restored={roots_restored} eager_owner_payloads=0 summary_bytes={header_bytes} input_seconds={input_seconds:.3} total_seconds={:.3}",started.elapsed().as_secs_f64());}
   Ok(aliases)
  }
 }

@@ -4,6 +4,8 @@
 #[path="owner_binding_snapshot.rs"] pub(super) mod snapshot;
 #[path="owner_binding_summary.rs"] mod summary;
 #[path="owner_binding_oracle.rs"] mod oracle;
+#[path="owner_binding_receipts.rs"] mod receipts;
+pub(super) use receipts::{ClassBindingReceipt,BindingReceiptFrontier};
 use super::*;
 use serde::{Serialize,Deserialize};
 use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
@@ -14,56 +16,65 @@ pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(String,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,bytes:usize,
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
- directory:Vec<(String,[u8;32])>,directory_bytes:usize,oracle:oracle::Oracle,
+ directory:Vec<(String,[u8;32])>,directory_bytes:usize,oracle:oracle::Oracle,summaries:summary::SummaryMemo,
 }
 impl OwnerBindingQueries {
  const LIMIT:usize=32*1024*1024;
- fn namespace()->String {format!("owner-binding-roots-v4-{}",env!("DM_EMISSION_FINGERPRINT"))}
+ fn namespace()->String {format!("owner-binding-roots-v6-{}",env!("DM_EMISSION_FINGERPRINT"))}
  pub(super) fn bind(&mut self,root:&Path){*self=Self {store:Store::open(root.join("declaration-fragments.redb")).ok(),..Default::default()};}
- pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()}
+ pub(super) fn resident_bytes(&self)->usize{self.bytes+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()+self.summaries.bytes()}
  pub(super) fn resident_bytes_excluding(&self,shared:&Arc<SharedLowerBindings>)->usize {
   let mut cached=self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner());
   if let Some((weak,bytes))=&*cached {if weak.upgrade().is_some_and(|old|Arc::ptr_eq(&old,shared)){return *bytes;}}
-  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes+self.oracle.bytes();
+  let bytes=resident_charge_excluding(&self.roots,&self.snapshot,Some(shared))+recency_charge(&self.recency)+self.projections.bytes()+self.directory_bytes+self.oracle.bytes()+self.summaries.bytes();
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding allocation census: standalone_bytes={} unique_after_frozen_bytes={} shared_bytes={}",self.bytes,bytes,self.bytes.saturating_sub(bytes));}
   *cached=Some((Arc::downgrade(shared),bytes));bytes
  }
- pub(super) fn clear(&mut self){self.oracle.clear();self.directory.clear();self.directory_bytes=0;self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
+ pub(super) fn clear(&mut self){self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_bytes=0;self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
+  self.build_with_receipts(dmb,types,pending,shared,source_debug,None,None)
+ }
+ pub(crate) fn build_with_receipts(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,receipts:Option<&Arc<std::sync::Mutex<BindingReceiptFrontier>>>,headers:Option<&super::invocation_queries::AuthoredHeaders>)->Result<HashMap<String,u32>,String>{
   let started=std::time::Instant::now();let mut restore_seconds=0.0;
   shared.lazy_owners=Default::default();shared.member_global_oracle=None;
   shared.member_types=self.snapshot.member_types.clone();shared.member_globals=self.snapshot.member_globals.clone();
   shared.known_member_fields=self.snapshot.known_member_fields.clone();shared.member_procs=self.snapshot.member_procs.clone();
   shared.known_member_procs=self.snapshot.known_member_procs.clone();shared.member_proc_return_types=self.snapshot.member_proc_return_types.clone();shared.parent_types=self.snapshot.parent_types.clone();
   let mut authored:HashMap<&str,Vec<&PendingProc<'_>>>=HashMap::new();
-  for procedure in pending {if !procedure.owner_path.is_empty(){authored.entry(&procedure.owner_path).or_default().push(procedure);}}
+  for procedure in pending.iter().filter(|_|headers.is_none()) {if !procedure.owner_path.is_empty(){authored.entry(&procedure.owner_path).or_default().push(procedure);}}
   let mut projections=projection::Build::new(&mut self.projections);
   let mut inputs=Vec::with_capacity(dmb.class_count());
   for class_id in 0..dmb.class_count(){let class=dmb.class(class_id).map_err(|error|error.to_string())?;
    let Some(owner)=dmb.string(class.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok())else{continue;};
-   let mut hash=Sha256::new();
-   fn text(hash:&mut Sha256,value:&[u8]){hash.update((value.len() as u64).to_le_bytes());hash.update(value);}
-   text(&mut hash,owner.as_bytes());
-   text(&mut hash,dmb.class(class.parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]));
-   hash.update(b"fields");
-   hash.update(projections.get(dmb,class.defining_variable_list_id(),false)?.digest);
-   hash.update(b"types");
-   if let Some(fields)=types.get(owner){let mut fields:Vec<_>=fields.iter().collect();fields.sort();for(name,ty)in fields{text(&mut hash,name.as_bytes());text(&mut hash,ty.as_bytes());}}
-   hash.update(b"native-procs");
-   for slot in 0..2 {hash.update([slot as u8]);hash.update(projections.get(dmb,class.lists_and_procs[slot],true)?.digest);}
-   hash.update(b"authored-procs");
-   if let Some(procedures)=authored.get(owner){for procedure in procedures {text(&mut hash,procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children) as u8]);}}
-   inputs.push((Some(class_id),owner,format!("{:x}",hash.finalize())));
+   use receipts::{OwnerInputReads,OwnerInputFact as Fact};let mut reads=OwnerInputReads::default();
+   reads.record(Fact::Owner,owner.as_bytes().to_vec());reads.record(Fact::Physical,vec![1]);
+   reads.record(Fact::Parent,dmb.class(class.parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]).to_vec());
+   let receipt=receipts.map(|frontier|frontier.lock().unwrap_or_else(|e|e.into_inner()).get(dmb,class_id as u32)).transpose()?.flatten();
+   reads.record(Fact::Fields,if let Some(receipt)=&receipt{receipt.fields}else{projections.get(dmb,class.defining_variable_list_id(),false)?.digest}.to_vec());
+   let mut field_types:Vec<_>=types.get(owner).map(|fields|fields.iter().collect()).unwrap_or_default();field_types.sort();
+   reads.record(Fact::Types,crate::content_hash::compact(b"owner-binding-field-types-v1",&field_types).ok_or("owner field type receipt failed")?.to_vec());
+   for slot in 0..2{reads.record(Fact::Native(slot as u8),if let Some(receipt)=&receipt{receipt.native[slot]}else{projections.get(dmb,class.lists_and_procs[slot],true)?.digest}.to_vec());}
+   let authored_root=if let Some(headers)=headers{headers.owners.get(owner).map(|partition|partition.root).unwrap_or([0;32])}else{
+    let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");
+    if let Some(procedures)=authored.get(owner){for procedure in procedures{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}}
+    hash.finalize().into()
+   };reads.record(Fact::Authored,authored_root.to_vec());let key=reads.identity()?;
+   inputs.push((Some(class_id),owner,key));
   }
   // Pseudo owners such as /world have authored member procedures but no
   // physical class row. Their semantic namespace still needs an owner root.
   let physical:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();
-  let synthetic:BTreeSet<_>=authored.keys().copied().filter(|owner|!physical.contains(owner)).collect();
+  let synthetic:BTreeSet<_>=if let Some(headers)=headers{headers.owners.keys().map(String::as_str).filter(|owner|!owner.is_empty()&&!physical.contains(owner)).collect()}else{authored.keys().copied().filter(|owner|!physical.contains(owner)).collect()};
   for owner in synthetic {
-   let mut hash=Sha256::new();hash.update(b"synthetic-owner-binding-v1");hash.update((owner.len() as u64).to_le_bytes());hash.update(owner.as_bytes());
-   if let Some(fields)=types.get(owner){let mut fields:Vec<_>=fields.iter().collect();fields.sort();for(name,ty)in fields{hash.update((name.len() as u64).to_le_bytes());hash.update(name.as_bytes());hash.update((ty.len() as u64).to_le_bytes());hash.update(ty.as_bytes());}}
-   for procedure in &authored[owner] {hash.update((procedure.item.header.len() as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children) as u8]);}
-   inputs.push((None,owner,format!("{:x}",hash.finalize())));
+   use receipts::{OwnerInputReads,OwnerInputFact as Fact};let mut reads=OwnerInputReads::default();
+   reads.record(Fact::Owner,owner.as_bytes().to_vec());reads.record(Fact::Physical,vec![0]);reads.record(Fact::Parent,Vec::new());reads.record(Fact::Fields,vec![0;32]);
+   let mut field_types:Vec<_>=types.get(owner).map(|fields|fields.iter().collect()).unwrap_or_default();field_types.sort();
+   reads.record(Fact::Types,crate::content_hash::compact(b"owner-binding-field-types-v1",&field_types).ok_or("synthetic owner field type receipt failed")?.to_vec());
+   for slot in 0..2{reads.record(Fact::Native(slot),vec![0;32]);}
+   let authored_root=if let Some(headers)=headers{headers.owners[owner].root}else{
+    let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");for procedure in &authored[owner]{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}hash.finalize().into()
+   };reads.record(Fact::Authored,authored_root.to_vec());inputs.push((None,owner,reads.identity()?));
+
   }
   // The directory comes from these exact current query inputs, never from the
   // evictable decoded recipe inventory. Bound optional metadata independently.
@@ -72,7 +83,7 @@ impl OwnerBindingQueries {
   self.directory.sort_by(|a,b|a.0.cmp(&b.0));
   self.directory_bytes=if self.directory.is_empty(){0}else{directory_bytes};
   let input_seconds=started.elapsed().as_secs_f64();
-  if self.store.is_some()&&!self.directory.is_empty(){drop(projections);return self.finish_lazy(dmb,inputs,types,&authored,shared,source_debug,started,input_seconds);}
+  if self.store.is_some()&&!self.directory.is_empty(){drop(projections);return self.finish_lazy(dmb,inputs,types,&authored,shared,source_debug,started,input_seconds,headers);}
   let mut next=self.roots.clone();let present:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();
   let removed:BTreeSet<_>=self.snapshot.member_types.keys().chain(next.keys()).filter(|owner|!present.contains(owner.as_str())).cloned().collect();for owner in removed{next.remove(&owner);shared.member_types.remove(&owner);shared.member_globals.remove(&owner);shared.known_member_fields.remove(&owner);shared.member_procs.remove(&owner);shared.known_member_procs.remove(&owner);shared.member_proc_return_types.remove(&owner);shared.parent_types.remove(&owner);}
   let mut aliases=HashMap::new();let mut writes=Vec::new();let mut write_bytes=0;let mut hits=0;let mut misses=0;
@@ -92,7 +103,7 @@ impl OwnerBindingQueries {
    let unchanged=self.snapshot_ready&&self.roots.get(owner).is_some_and(|(old,_)|old==&key);
    let root=if let Some((old,root))=self.roots.get(owner).filter(|(old,_)|old==&key){let _=old;hits+=1;root.clone()}
     else if let Some(root)=restored.remove(&key){hits+=1;next.insert(owner.to_owned(),(key.clone(),root.clone()));root}
-    else {misses+=1;let root=derive(dmb,class_id,owner,types.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections)?;
+    else {misses+=1;let root=derive(dmb,class_id,owner,types.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers)?;
      if let Ok(bytes)=rmp_serde::to_vec_named(&root){write_bytes+=bytes.len();writes.push(Change::Put(Key::new(Self::namespace(),&key),bytes));if write_bytes>=1024*1024 {if let Some(store)=&self.store{let _=store.commit(&[],&writes,None);}writes.clear();write_bytes=0;}}
      next.insert(owner.to_owned(),(key.clone(),root.clone()));root};
    let has_statics=!root.globals.is_empty();
@@ -136,7 +147,7 @@ fn owner_variable_name(dmb:&impl AssemblyImage,id:u32)->Result<Option<&[u8]>,Str
  let row=dmb.variable(id as usize).map_err(|error|error.to_string())?;Ok(dmb.string(row.name))
 }
 
-fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option<HashMap<String,String>>,authored:&[&PendingProc<'_>],source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,projections:&mut projection::Build<'_>)->Result<Root,String>{
+fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option<HashMap<String,String>>,authored:&[&PendingProc<'_>],source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,projections:&mut projection::Build<'_>,headers:Option<&super::invocation_queries::AuthoredHeaders>)->Result<Root,String>{
  let mut root=Root::default();if let Some(types)=types{root.types=types.into_iter().collect();}
  let declared_types=root.types.clone();
  let mut builtin=LowerBindings::default();seed_builtin_fields(owner,&mut builtin);
@@ -145,7 +156,16 @@ fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option
  if let Some(class)=&class{let fields=projections.get(dmb,class.defining_variable_list_id(),false)?;for field in &fields.fields{if !field.present{continue;}if let Ok(name)=std::str::from_utf8(&field.name){root.fields.insert(name.to_owned());if field.flags&1!=0{let symbol=static_symbol("__dm_class_static_",owner,name);root.globals.insert(name.to_owned(),symbol.clone());if let Some(ty)=declared_types.get(name){root.static_types.insert(symbol,ty.clone());}}}}
  for slot in 0..2{let native=projections.get(dmb,class.lists_and_procs[slot],true)?;for procedure in &native.native{if !procedure.path_present{continue;}if let Ok(path)=std::str::from_utf8(&procedure.path){if let Some(name)=path.rsplit('/').next(){root.known_procs.insert(name.to_owned());if !procedure.display_present||procedure.display!=name.replace('_'," ").as_bytes(){root.procs.insert(name.to_owned(),path.to_owned());}}}}}
  }
+ if let Some(headers)=headers{
+  if let Some(partition)=headers.owners.get(owner){for ordinal in &partition.ordinals {
+   let header=headers.rows.get(*ordinal).ok_or("authored binding header ordinal unavailable")?;
+   let name=header.path.rsplit('/').next().unwrap_or("").to_owned();root.known_procs.insert(name.clone());
+   if let Some(Some(ty))=&header.return_annotation{root.returns.insert(name.clone(),ty.clone());}
+   if header.has_name_setting{root.procs.insert(name,header.path.clone());}
+  }}
+ }else{
  for procedure in authored {let path=InvocationFragments::declaration_path(procedure.item,owner,procedure.verb)?;let name=path.rsplit('/').next().unwrap_or("").to_owned();root.known_procs.insert(name.clone());if let Some(Some(ty))=declared_proc_return_type(&procedure.item.header).map_err(|reason|source_error(source_debug,procedure.span().start,&procedure.item.header,&reason))?{root.returns.insert(name.clone(),ty);}if has_proc_name_setting(&procedure.item.children){root.procs.insert(name,path);}}
+ }
  Ok(root)
 }
 

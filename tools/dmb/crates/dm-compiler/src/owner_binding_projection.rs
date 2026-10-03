@@ -9,6 +9,26 @@ struct Witness {id:u32,identity:String,strings:Vec<(u32,Option<Vec<u8>>)>}
 #[derive(Clone,Default)]
 pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>}
 impl Projection {fn charge(&self)->usize {256+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
+/// Guard for a producer-issued semantic result over the existing authenticated
+/// list/typed-row/string source path. No numeric cursor licenses this receipt.
+pub(super) struct DependencyGuard {id:u32,native:bool,identity:String,row:Arc<Projection>}
+impl DependencyGuard {
+ fn list_key(image:&impl AssemblyImage,id:u32)->Result<Option<String>,String>{Ok(image.list_reference_identity(id).map_err(|e|e.to_string())?.map(|identity|format!("{}:{}:{}:{}",identity.kind as u8,identity.digest,identity.words,identity.width)))}
+ pub fn capture(image:&impl AssemblyImage,id:u32,native:bool,row:Arc<Projection>)->Result<Option<Self>,String>{
+  let Some(identity)=Self::list_key(image,id)?else{return Ok(None);};
+  let extent=if native{row.native.len()}else{row.fields.len()};
+  if row.witnesses.len()!=extent{return Ok(None);}
+  Ok(Some(Self{id,native,identity,row}))
+ }
+ pub fn valid(&self,image:&impl AssemblyImage)->Result<bool,String>{
+  if Self::list_key(image,self.id)?.as_deref()!=Some(&self.identity){return Ok(false);}
+  for witness in &self.row.witnesses{
+   let current=if self.native{image.proc_row_identity(witness.id as usize)}else{image.variable_row_identity(witness.id as usize)}.map_err(|e|e.to_string())?;
+   if current.as_deref()!=Some(&witness.identity)||witness.strings.iter().any(|(id,bytes)|image.string(*id)!=bytes.as_deref()){return Ok(false);}
+  }Ok(true)
+ }
+ pub fn charge(&self)->usize{self.identity.capacity()+self.row.charge()+std::mem::size_of::<Self>()+32}
+}
 #[derive(Default)]
 pub(super) struct Cache {rows:HashMap<(bool,String),(Arc<Projection>,usize)>,order:std::collections::VecDeque<(bool,String)>,bytes:usize}
 impl Cache {pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes}

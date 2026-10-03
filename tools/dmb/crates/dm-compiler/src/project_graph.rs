@@ -927,8 +927,8 @@ impl ProjectProcedureGraph {
         // or conflicted publication was durable.
         let pending=std::mem::take(&mut persistence.pending);
         let committed:Vec<_>=pending.keys().filter(|key|key.namespace==persistence.facts_namespace||key.namespace==persistence.values_namespace).cloned().collect();
-        let changes=pending.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>();
-        let result=persistence.store.commit(&[],&changes,None);
+        let mut changes=pending.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>();
+        let result=pages::publish_pending(persistence,&mut changes);
         if !matches!(result,Ok(dm_store::Commit::Applied)) {
             for change in changes {if let dm_store::Change::Put(key,bytes)=change{persistence.pending.insert(key,bytes);}}
             return match result{Err(error)=>Err(error),_=>Err(io::Error::new(io::ErrorKind::WouldBlock,"procedure graph publication conflicted"))};

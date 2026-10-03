@@ -28,12 +28,12 @@ pub(super) struct TimingSnapshot {calls:[usize;14],nanos:[u64;14],bytes:[u64;4]}
 pub(super) fn timing_snapshot()->TimingSnapshot{TimingSnapshot{calls:std::array::from_fn(|index|TIMING_CALLS[index].load(Ordering::Relaxed)),nanos:std::array::from_fn(|index|TIMING_NANOS[index].load(Ordering::Relaxed)),bytes:std::array::from_fn(|index|PROOF_BYTES[index].load(Ordering::Relaxed))}}
 pub(super) fn timing_report(before:&TimingSnapshot)->String{let now=timing_snapshot();let mut parts:Vec<_>=TIMING_NAMES.iter().enumerate().filter_map(|(index,name)|{let count=now.calls[index].saturating_sub(before.calls[index]);(count>0).then(||format!("{name}={:.3}s/{count}",now.nanos[index].saturating_sub(before.nanos[index]) as f64/1e9))}).collect();parts.push(format!("ancestor_list_bytes={} copied_list_bytes={} encoded_proof_bytes={} protected_prefix_bytes={}",now.bytes[0].saturating_sub(before.bytes[0]),now.bytes[1].saturating_sub(before.bytes[1]),now.bytes[2].saturating_sub(before.bytes[2]),now.bytes[3].saturating_sub(before.bytes[3])));parts.join(" ")}
 #[derive(Clone,serde::Serialize,serde::Deserialize)]
-pub(super) struct OwnerOutput {pub physical:dm_output::wire_image::PhysicalRange,pub recipe:dm_output::class_recipe::SymbolicClassRecipe,pub input:String,pub class:u32,pub strings:Vec<(Vec<u8>,u32)>,pub resources:Vec<(String,u32)>,pub dynamic:Vec<crate::bootstrap::PendingDynamic>,#[serde(default)] pub relocation:Option<dm_output::range_relocation::RangeRelocationRecipe>,#[serde(default)] pub string_reads:Vec<super::range_recipe::StringRead>,#[serde(default)] pub statics:Vec<(String,u32,bool)>,#[serde(default)] pub variable_bindings:Vec<declaration_operations::OwnerVariableBinding>}
+pub(super) struct OwnerOutput {pub physical:dm_output::wire_image::PhysicalRange,pub recipe:dm_output::class_recipe::SymbolicClassRecipe,pub input:String,pub class:u32,pub strings:Vec<(Vec<u8>,u32)>,pub resources:Vec<(String,u32)>,pub dynamic:Vec<crate::bootstrap::PendingDynamic>,#[serde(default)] pub relocation:Option<dm_output::range_relocation::RangeRelocationRecipe>,#[serde(default)] pub string_reads:Vec<super::range_recipe::StringRead>,#[serde(default)] pub statics:Vec<(String,u32,bool)>,#[serde(default)] pub variable_bindings:Vec<declaration_operations::OwnerVariableBinding>,#[serde(default)] pub binding_receipt:Option<Arc<crate::bootstrap::canonical::ClassBindingReceipt>>}
 pub(super) struct OutputCapture {cursor:dm_output::wire_image::PhysicalRangeCursor,dynamic_start:usize,prefix_lists:Vec<(u32,String)>,initial_values:Option<(u32,usize,[u8;32])>}
 struct PendingOutput {
  token:dm_output::wire_image::RangeCaptureToken,
  object:Arc<OwnerObject>,recipe:dm_output::class_recipe::SymbolicClassRecipe,
- input:String,class:u32,strings:Vec<(Vec<u8>,u32)>,resources:Vec<(String,u32)>,dynamic:Vec<crate::bootstrap::PendingDynamic>,sites:Vec<dm_output::range_relocation::RangeSite>,string_reads:Vec<super::range_recipe::StringRead>,statics:Vec<(String,u32,bool)>,prefix_lists:Vec<(u32,String)>,variable_bindings:Vec<declaration_operations::OwnerVariableBinding>,
+ input:String,class:u32,strings:Vec<(Vec<u8>,u32)>,resources:Vec<(String,u32)>,dynamic:Vec<crate::bootstrap::PendingDynamic>,sites:Vec<dm_output::range_relocation::RangeSite>,string_reads:Vec<super::range_recipe::StringRead>,statics:Vec<(String,u32,bool)>,prefix_lists:Vec<(u32,String)>,variable_bindings:Vec<declaration_operations::OwnerVariableBinding>,binding_receipt:Option<Arc<crate::bootstrap::canonical::ClassBindingReceipt>>,
 }
 #[derive(Default)]
 struct OutputWindow {pending:Vec<PendingOutput>,bytes:usize}
@@ -46,15 +46,15 @@ pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyI
  let window=OUTPUT_WINDOW.with(|window|std::mem::take(&mut *window.borrow_mut()));
  if window.pending.is_empty(){return Ok(());}
  let mut metadata=Vec::with_capacity(window.pending.len());let mut tokens=Vec::with_capacity(window.pending.len());
- for pending in window.pending {tokens.push(pending.token);metadata.push((pending.object,pending.recipe,pending.input,pending.class,pending.strings,pending.resources,pending.dynamic,pending.sites,pending.string_reads,pending.statics,pending.prefix_lists,pending.variable_bindings));}
+ for pending in window.pending {tokens.push(pending.token);metadata.push((pending.object,pending.recipe,pending.input,pending.class,pending.strings,pending.resources,pending.dynamic,pending.sites,pending.string_reads,pending.statics,pending.prefix_lists,pending.variable_bindings,pending.binding_receipt));}
  let ranges=dm_output::wire_image::RangeCaptureToken::finish_batch(tokens).map_err(|error|error.to_string())?;
  if ranges.len()!=metadata.len(){return Err("owner output capture batch length mismatch".into());}
- for (physical,(object,recipe,input,class,strings,resources,dynamic,mut sites,string_reads,statics,prefix_lists,variable_bindings)) in ranges.into_iter().zip(metadata){
+ for (physical,(object,recipe,input,class,strings,resources,dynamic,mut sites,string_reads,statics,prefix_lists,variable_bindings,binding_receipt)) in ranges.into_iter().zip(metadata){
   let Some(builder)=image.wire_builder()else{return Err("owner output batch lost addressed source".into());};
   let schema=physical.schema_sites(builder,|table,id|{use dm_output::range_relocation::{RangeOperand,TableKind};let key=match table{TableKind::List=>prefix_lists.iter().find(|(old,_)|*old==id).map(|(_,key)|key.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner prefix scope missing"))?,TableKind::Class=>{let row=image.class(id as usize).map_err(std::io::Error::other)?;String::from_utf8(image.string(row.path_string_id()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner class path missing"))?.to_vec()).map_err(std::io::Error::other)?},TableKind::Variable=>variable_bindings.iter().find(|binding|binding.old==id).map(|binding|binding.key.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner variable witness missing"))?,TableKind::Resource=>resources.iter().find(|(_,value)|*value==id).map(|(name,_)|name.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner resource witness missing"))?,_=>return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner external schema unsupported"))};Ok(RangeOperand::External{table,key})}).map_err(|error|error.to_string())?;
   let mut targets:HashSet<_>=sites.iter().map(|site|site.target.clone()).collect();for site in schema{if targets.insert(site.target.clone()){sites.push(site);}}
   let relocation=Some(dm_output::range_relocation::RangeRelocationRecipe::new(&physical,sites).map_err(|error|error.to_string())?);
-  let output=Arc::new(OwnerOutput{physical,recipe,input,class,strings,resources,dynamic,relocation,string_reads,statics,variable_bindings});
+  let output=Arc::new(OwnerOutput{physical,recipe,input,class,strings,resources,dynamic,relocation,string_reads,statics,variable_bindings,binding_receipt});
   *object.output.borrow_mut()=Some(output);object.output_dirty.set(true);object.output_pending.set(false);
   declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone());
   OUTPUT_RECORDED.fetch_add(1,Ordering::Relaxed);
@@ -269,7 +269,10 @@ fn current_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,meta
 fn site_value<I:dm_output::assembly::AssemblyImage>(incoming:&mut IncomingWitness<'_,I>,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>>{
  use byond_dmb::dmb::ClassReferenceTable as Table;if id==0xffff{return Some(Vec::new());}match site.table(){Table::String=>incoming.image.string(id).map(<[u8]>::to_vec),Table::Class=>{let row=incoming.image.class(id as usize).ok()?;incoming.image.string(row.path_string_id()).map(<[u8]>::to_vec)},Table::List=>incoming.list(site,id),Table::Resource=>incoming.resource(id),Table::Procedure=>incoming.procedure(id)}
 }
-pub(super) fn record_final_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{record_receipt(class,image,metadata,false)}
+pub(super) fn record_final_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
+ if let Some(frontier)=&metadata.binding_receipts{let mut frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());if frontier.get(image,class)?.is_none(){frontier.capture(image,class)?;}}
+ record_receipt(class,image,metadata,false)
+}
 fn record_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState,force:bool)->Result<(),String>{
  use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
  let Some(frontier)=&metadata.class_receipts else{return Ok(());};
@@ -434,6 +437,7 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  strings.replay_range_strings(physical)?;replacement.apply(image).map_err(|error|error.to_string())?;drop(append_timing);
  for assignment in &output.dynamic {let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}pending.push(assignment);}
  for (name,id,dynamic) in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
+ if let (Some(frontier),Some(receipt))=(&metadata.binding_receipts,&output.binding_receipt){frontier.lock().unwrap_or_else(|e|e.into_inner()).accepted(image,class,Arc::clone(receipt))?;}
  OUTPUT_MISSED.fetch_sub(1,Ordering::Relaxed);OUTPUT_REUSED.fetch_add(1,Ordering::Relaxed);Ok(true)
 }
 static COMPOSED_ATTEMPTS:AtomicUsize=AtomicUsize::new(0);static COMPOSED_HITS:AtomicUsize=AtomicUsize::new(0);static COMPOSED_OWNERS:AtomicUsize=AtomicUsize::new(0);
@@ -479,7 +483,7 @@ pub(super) fn replay_independent_group(items:&[&Item],image:&mut impl dm_output:
   if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut dynamics=Vec::with_capacity(output.dynamic.len());charge=charge.saturating_add(output.dynamic.len()*std::mem::size_of::<crate::bootstrap::PendingDynamic>());
   for assignment in &output.dynamic{charge=charge.saturating_add(assignment.name.len()+assignment.expression.len());if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}dynamics.push(assignment);}
   if view.advance(&projected).is_err(){composition_reject(10);break 'owners;}
-  static_outputs.extend(child_statics);ranges.push(projected);rows.push((class,row));outputs.push((class,dynamics));
+  static_outputs.extend(child_statics);ranges.push(projected);rows.push((class,row));outputs.push((class,dynamics,output.binding_receipt.clone()));
  }
  let admitted=outputs.len();if admitted<2{composition_reject(17);return Ok(0);}
  let joined=match PhysicalRange::compose_ordered_effects(ranges){Ok(joined)=>joined,Err(_)=>{composition_reject(13);return Ok(0)}};
@@ -489,7 +493,7 @@ pub(super) fn replay_independent_group(items:&[&Item],image:&mut impl dm_output:
  let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();builder.charge_backing_retained(&mut ledger);let baseline=ledger.bytes();prepared.charge_retained(&mut ledger);if ledger.bytes().saturating_sub(baseline).saturating_add(charge)>16*1024*1024{composition_reject(16);return Ok(0);}
  // Every fallible optional gate above precedes the first logical write.
  let joined=prepared.apply(builder).map_err(|error|error.to_string())?;strings.replay_range_strings(&joined)?;
- for(class,dynamics)in outputs{pending.extend(dynamics);metadata.group_preapplied.insert(class);}
+ for(class,dynamics,receipt)in outputs{pending.extend(dynamics);metadata.group_preapplied.insert(class);if let (Some(frontier),Some(receipt))=(&metadata.binding_receipts,receipt){frontier.lock().unwrap_or_else(|e|e.into_inner()).accepted(image,class,receipt)?;}}
  for(name,id,dynamic,class)in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
  COMPOSED_HITS.fetch_add(1,Ordering::Relaxed);COMPOSED_OWNERS.fetch_add(admitted,Ordering::Relaxed);OUTPUT_REUSED.fetch_add(admitted,Ordering::Relaxed);Ok(admitted)
 }
@@ -574,7 +578,8 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  if charge>8*1024*1024 {rejected(23);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}
  let full=OUTPUT_WINDOW.with(|window|{let window=window.borrow();window.pending.len()>=1024||window.bytes.saturating_add(charge)>8*1024*1024});
  if full {flush_output_window(image)?;}
+ let binding_receipt=if let Some(frontier)=&metadata.binding_receipts{frontier.lock().unwrap_or_else(|e|e.into_inner()).capture(image,class)?}else{None};
  let Some(object)=ACTIVE.with(|active|active.borrow().clone())else{return Ok(());};object.output_pending.set(true);
- OUTPUT_WINDOW.with(|window|{let mut window=window.borrow_mut();window.bytes+=charge;window.pending.push(PendingOutput{token,object,recipe,input:input.identity.clone(),class,strings,resources:resource_reads,dynamic,sites,string_reads,statics,prefix_lists:capture.prefix_lists,variable_bindings});});
+ OUTPUT_WINDOW.with(|window|{let mut window=window.borrow_mut();window.bytes+=charge;window.pending.push(PendingOutput{token,object,recipe,input:input.identity.clone(),class,strings,resources:resource_reads,dynamic,sites,string_reads,statics,prefix_lists:capture.prefix_lists,variable_bindings,binding_receipt});});
  Ok(())
 }

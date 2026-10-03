@@ -26,6 +26,38 @@ struct CertificatePage {
     headers: Vec<PackedHeader>,
 }
 
+fn query_results(p:&Persistence)->io::Result<dm_store::QueryResults>{dm_store::QueryResults::new(p.store.clone(),format!("{}-immutable-results-v3",p.certificate_heads_namespace))}
+/// Each phase uses the same Store authority. Raw named arena/payload roots are
+/// conservatively retained, so failed later publication leaves the old selector
+/// valid and a retry can reuse already durable children.
+pub(super) fn publish_pending(p:&Persistence,changes:&mut Vec<dm_store::Change>)->io::Result<dm_store::Commit>{
+ let mut raw=Vec::new();let mut heads=Vec::new();
+ for change in std::mem::take(changes){match &change{
+  dm_store::Change::Put(key,bytes) if key.namespace==p.certificate_heads_namespace&&!bytes.is_empty()=>heads.push(change),
+  _=>raw.push(change),
+ }}
+ let result=(||{
+ if !raw.is_empty()&&!matches!(p.store.commit(&[],&raw,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
+ let results=query_results(p)?;
+ // Compact selectors are published in <=1MiB windows. They retain exact arena
+ // and prepared payload children, not a second witness validity database.
+ for window in heads.chunks(128){
+  let mut records=Vec::with_capacity(window.len());
+  for change in window{let dm_store::Change::Put(key,bytes)=change else{unreachable!()};
+   if bytes.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidData,"certificate locator exceeds1024 bytes"));}
+   let locator:Locator=rmp_serde::from_slice(bytes).map_err(|e|io::Error::new(io::ErrorKind::InvalidData,e.to_string()))?;
+   if locator.page.len()!=64||locator.slot>=1024{return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid certificate publication locator"));}
+   let payload=locator.payload.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"certificate publication payload missing"))?;
+   records.push(dm_store::QueryResultRecord{key:key.name.clone(),payload:bytes.to_vec(),dependencies:vec![dm_store::Key::new(&p.certificate_pages_namespace,&locator.page),dm_store::Key::new(&p.payloads_namespace,payload.text())]});
+  }
+  let descriptors=results.publish(&records,None)?;let mut selectors=Vec::new();let mut edges=BTreeMap::new();
+  for(change,descriptor)in window.iter().zip(descriptors){let dm_store::Change::Put(key,_)=change else{unreachable!()};let bytes=rmp_serde::to_vec_named(&descriptor).map_err(|e|io::Error::other(e.to_string()))?;edges.insert(key.clone(),vec![descriptor.locator()]);selectors.push(dm_store::Change::Put(key.clone(),bytes));}
+  if !matches!(p.store.commit_with_dependencies(&[],&selectors,&edges,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
+ }
+ Ok(dm_store::Commit::Applied)})();
+ raw.extend(heads);*changes=raw;result
+}
+
 pub(super) fn seal(p: &mut Persistence) {
     let certificates = std::mem::take(&mut p.pending_certificates);
     p.pending_certificate_bytes = 0;
@@ -87,7 +119,17 @@ impl ProjectProcedureGraph {
             format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key"))))).collect();
         let heads = p.store.read_grouped_bounded(&names,128,1024, PAGE_RAW_BYTES,PAGE_RAW_BYTES,None)?;
         let mut requests: BTreeMap<String, Vec<(ProcKey,u32)>> = BTreeMap::new();
-        for (key, bytes) in keys.iter().zip(heads.values) {
+        let results=query_results(p)?;
+        let mut values=heads.values;let mut descriptors=Vec::new();let mut ordinals=Vec::new();
+        for (ordinal,(name,bytes)) in names.iter().zip(&values).enumerate(){if let Some(bytes)=bytes{if let Ok(descriptor)=rmp_serde::from_slice::<dm_store::QueryResultDescriptor>(bytes){
+            if descriptor.key()!=name.name{return Err(io::Error::new(io::ErrorKind::InvalidData,"certificate query selector mismatch"));}
+            descriptors.push(descriptor);ordinals.push(ordinal);
+        }}}
+        for (descriptor_window,ordinal_window)in descriptors.chunks(1024).zip(ordinals.chunks(1024)){
+            let addressed=results.read_many(descriptor_window,1024,1024*1024,None)?;
+            for (ordinal,value)in ordinal_window.iter().zip(addressed){values[*ordinal]=value;}
+        }
+        for (key, bytes) in keys.iter().zip(values) {
             let Some(bytes)=bytes else { continue; };
             let Ok(locator)=rmp_serde::from_slice::<Locator>(&bytes) else { continue; };
             if matches!(locator.version,1|2) && locator.page.len()==64 && locator.slot<1024 {

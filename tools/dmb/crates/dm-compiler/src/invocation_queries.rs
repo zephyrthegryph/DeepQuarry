@@ -29,6 +29,7 @@ pub(crate) struct MetadataContext<'a,'debug> {
     parents: HashMap<String, Option<String>>,
     declarations: HashMap<Named, Declaration<'a>>,
     descriptors: HashMap<usize,Arc<(String,String)>>,
+    authored_headers:HashMap<usize,Arc<AuthoredInvocationHeader>>,
     native: NativeNamespace,
     observations: HashMap<MetadataRead, String>,
     current: HashMap<Named, Arc<MetadataRecord>>,
@@ -77,12 +78,12 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE invocation native namespace: owners={} list_roots={} proc_rows={} seconds={:.3}",native.owners.len(),native_lists.len(),native_rows.len(),namespace_started.elapsed().as_secs_f64());}
         let shards=queries.descriptor_shards(fragments);
-        let mut declarations=HashMap::new();let mut descriptors=HashMap::new();
+        let mut declarations=HashMap::new();let mut descriptors=HashMap::new();let mut authored_headers=HashMap::new();
         for proc in pending {
-            let (identity,requires_recipe)=queries.descriptor(proc,shards.get(&proc.source_offset).copied())
+            let (identity,requires_recipe,header)=queries.descriptor(proc,shards.get(&proc.source_offset).copied())
                 .map_err(|reason|source_error(source_debug,proc.span().start,&proc.item.header,&reason))?;
             let path=&identity.0;
-            descriptors.insert(proc.item as *const Item as usize,Arc::clone(&identity));
+            descriptors.insert(proc.item as *const Item as usize,Arc::clone(&identity));authored_headers.insert(proc.item as *const Item as usize,header);
             if proc.owner.is_none(){continue;}
             declarations.insert((proc.owner_path.clone(),path.rsplit('/').next().unwrap_or("").to_owned(),proc.verb),Declaration {item:proc.item,identity:Arc::clone(&identity),source_offset:proc.source_offset,requires_recipe});
         }
@@ -92,7 +93,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         let absent_identity=crate::lower_cache::shared_binding_fingerprint(&Option::<&ProcMetadata>::None);
         static NEXT_MODEL:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
         let generation=NEXT_MODEL.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
-        Ok(Self {source_debug,parents,declarations,descriptors,native,observations:HashMap::new(),current:HashMap::new(),published:HashMap::new(),dependents:HashMap::new(),generation,default_metadata,default_identity,default_semantic_identity,absent_identity,program:None})
+        Ok(Self {source_debug,parents,declarations,descriptors,authored_headers,native,observations:HashMap::new(),current:HashMap::new(),published:HashMap::new(),dependents:HashMap::new(),generation,default_metadata,default_identity,default_semantic_identity,absent_identity,program:None})
     }
     fn observation_epoch(&self,key:&MetadataRead)->(u64,Option<[u8;32]>) {
         // The already authenticated semantic digest versions named outputs.
@@ -103,6 +104,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         (self.generation,version)
     }
     pub(crate) fn descriptor(&self,item:&Item)->&(String,String) { self.descriptors[&(item as *const Item as usize)].as_ref() }
+    pub(crate) fn authored_header(&self,item:&Item)->Arc<AuthoredInvocationHeader>{Arc::clone(&self.authored_headers[&(item as *const Item as usize)])}
     fn read(&mut self,key:&MetadataRead)->String {
         if !matches!(key,MetadataRead::Resolved(_)) {if let Some(value)=self.observations.get(key){if let Some(program)=&mut self.program {program.push(MetadataEvent::Observe(key.clone(),value.clone()));}return value.clone();}}
         let value=match key {
@@ -575,7 +577,27 @@ impl InvocationQueries {
     }
 }
 
-struct DescriptorValue {owner:String,verb:bool,value:Arc<(String,String)>,requires_recipe:bool,charge:usize}
+/// Source-authored binding facts, before inherited metadata or dense linking.
+#[derive(Clone,Serialize,Deserialize)]
+pub(crate) struct AuthoredInvocationHeader{
+ pub path:String,pub owner:String,pub verb:bool,pub return_annotation:Option<Option<String>>,
+ pub has_name_setting:bool,pub declaration_identity:String,
+}
+impl AuthoredInvocationHeader{
+ fn from_source(procedure:&PendingProc<'_>,identity:&(String,String))->Result<Self,String>{
+  Ok(Self{path:identity.0.clone(),owner:procedure.owner_path.clone(),verb:procedure.verb,
+   return_annotation:declared_proc_return_type(&procedure.item.header)?,has_name_setting:has_proc_name_setting(&procedure.item.children),declaration_identity:identity.1.clone()})
+ }
+ pub(crate) fn semantic_identity(&self)->[u8;32]{crate::content_hash::compact(b"authored-invocation-binding-header-v1",&(&self.path,&self.owner,self.verb,&self.return_annotation,self.has_name_setting)).expect("typed header serializes")}
+ pub(crate) fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+32+self.path.capacity()+self.owner.capacity()+self.declaration_identity.capacity()+self.return_annotation.as_ref().and_then(|value|value.as_ref()).map_or(0,String::capacity)}
+}
+pub(crate) struct AuthoredOwnerPartition{pub ordinals:Vec<usize>,pub root:[u8;32]}
+pub(crate) struct AuthoredHeaders{pub rows:Vec<Arc<AuthoredInvocationHeader>>,pub owners:BTreeMap<String,AuthoredOwnerPartition>}
+impl AuthoredHeaders{
+ pub(crate) fn changed_owners(&self,previous:&Self)->BTreeSet<String>{self.owners.iter().filter(|(owner,current)|previous.owners.get(*owner).is_none_or(|old|old.root!=current.root)).map(|(owner,_)|owner.clone()).chain(previous.owners.keys().filter(|owner|!self.owners.contains_key(*owner)).cloned()).collect()}
+ pub(crate) fn retained_bytes(&self)->usize{self.rows.capacity()*std::mem::size_of::<Arc<AuthoredInvocationHeader>>()+self.rows.iter().map(|row|row.retained_bytes()).sum::<usize>()+self.owners.iter().map(|(owner,partition)|owner.capacity()+128+partition.ordinals.capacity()*std::mem::size_of::<usize>()).sum::<usize>()}
+}
+struct DescriptorValue {owner:String,verb:bool,value:Arc<(String,String)>,header:Arc<AuthoredInvocationHeader>,requires_recipe:bool,charge:usize}
 struct DescriptorShard {source:std::sync::Weak<dm_syntax::AstFile>,procedures:HashSet<usize>,rows:HashMap<usize,DescriptorValue>,bytes:usize}
 impl InvocationQueries {
     fn descriptor_shards(&mut self,fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>)->HashMap<usize,usize> {
@@ -597,18 +619,36 @@ impl InvocationQueries {
             offsets.insert(*offset,key);
         }offsets
     }
-    fn descriptor(&mut self,procedure:&PendingProc<'_>,shard:Option<usize>)->Result<(Arc<(String,String)>,bool),String> {
+    fn descriptor(&mut self,procedure:&PendingProc<'_>,shard:Option<usize>)->Result<(Arc<(String,String)>,bool,Arc<AuthoredInvocationHeader>),String> {
         let item=procedure.item as *const Item as usize;
         let eligible=shard.filter(|shard|self.descriptor_cache.get(shard).is_some_and(|source|source.procedures.contains(&item)));
-        if let Some(row)=eligible.and_then(|shard|self.descriptor_cache.get(&shard)).and_then(|shard|shard.rows.get(&item)).filter(|row|row.owner==procedure.owner_path&&row.verb==procedure.verb){return Ok((Arc::clone(&row.value),row.requires_recipe));}
+        if let Some(row)=eligible.and_then(|shard|self.descriptor_cache.get(&shard)).and_then(|shard|shard.rows.get(&item)).filter(|row|row.owner==procedure.owner_path&&row.verb==procedure.verb){return Ok((Arc::clone(&row.value),row.requires_recipe,Arc::clone(&row.header)));}
         let path=InvocationFragments::declaration_path(procedure.item,&procedure.owner_path,procedure.verb)?;
         let identity=InvocationFragments::declaration_key(procedure.item,&path);
-        let value=Arc::new((path,identity));let requires_recipe=contains_invocation_metadata(&procedure.item.children);
-        let charge=std::mem::size_of::<DescriptorValue>()+96+procedure.owner_path.len()+value.0.capacity()+value.1.capacity()+2*std::mem::size_of::<usize>();
+        let value=Arc::new((path,identity));let header=Arc::new(AuthoredInvocationHeader::from_source(procedure,value.as_ref())?);let requires_recipe=contains_invocation_metadata(&procedure.item.children);
+        let charge=header.retained_bytes()+std::mem::size_of::<DescriptorValue>()+96+procedure.owner_path.len()+value.0.capacity()+value.1.capacity()+2*std::mem::size_of::<usize>();
         if self.descriptor_bytes+charge<=16*1024*1024 {if let Some(shard)=eligible.and_then(|shard|self.descriptor_cache.get_mut(&shard)){
             if let Some(old)=shard.rows.remove(&item){shard.bytes=shard.bytes.saturating_sub(old.charge);self.descriptor_bytes=self.descriptor_bytes.saturating_sub(old.charge);}
-            shard.rows.insert(item,DescriptorValue {owner:procedure.owner_path.clone(),verb:procedure.verb,value:Arc::clone(&value),requires_recipe,charge});shard.bytes+=charge;self.descriptor_bytes+=charge;
-        }}Ok((value,requires_recipe))
+            shard.rows.insert(item,DescriptorValue {owner:procedure.owner_path.clone(),verb:procedure.verb,value:Arc::clone(&value),header:Arc::clone(&header),requires_recipe,charge});shard.bytes+=charge;self.descriptor_bytes+=charge;
+        }}Ok((value,requires_recipe,header))
+    }
+    /// Reuse the existing immutable authored-source query result. No semantic
+    /// header fact is reconstructed from inherited metadata or physical IDs.
+    pub(crate) fn authored_headers(&mut self,pending:&[PendingProc<'_>],fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<AuthoredHeaders,String>{
+        let shards=self.descriptor_shards(fragments);let mut rows=Vec::with_capacity(pending.len());let mut owners=BTreeMap::<String,AuthoredOwnerPartition>::new();let mut reused=0usize;let mut derived=0usize;let mut retained=0usize;
+        for procedure in pending{
+            let shard=shards.get(&procedure.source_offset).copied();let item=procedure.item as *const Item as usize;
+            let cached=shard.and_then(|key|self.descriptor_cache.get(&key)).and_then(|source|source.rows.get(&item)).filter(|row|row.owner==procedure.owner_path&&row.verb==procedure.verb).map(|row|Arc::clone(&row.header));
+            let header=if let Some(header)=cached{reused+=1;header}else{
+                derived+=1;let(_,_,header)=self.descriptor(procedure,shard).map_err(|reason|source_error(source_debug,procedure.span().start,&procedure.item.header,&reason))?;header
+            };
+            retained=retained.saturating_add(header.retained_bytes()+std::mem::size_of::<Arc<AuthoredInvocationHeader>>());if retained>32*1024*1024{return Err("authored invocation projection exceeds bounded stage".into());}
+            owners.entry(header.owner.clone()).or_insert_with(||AuthoredOwnerPartition{ordinals:Vec::new(),root:[0;32]}).ordinals.push(rows.len());rows.push(header);
+        }
+        for partition in owners.values_mut(){let inputs:Vec<_>=partition.ordinals.iter().map(|ordinal|rows[*ordinal].semantic_identity()).collect();partition.root=crate::content_hash::compact(b"authored-owner-header-partition-v1",&inputs).ok_or("authored header partition encoding")?;}
+        let output=AuthoredHeaders{rows,owners};if output.retained_bytes()>32*1024*1024{return Err("authored invocation partition exceeds bounded stage".into());}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE authored invocation partitions: reused={reused} derived={derived} owners={} retained_bytes={} repeated_body_policy_reads_avoided={reused}",output.owners.len(),output.retained_bytes());}
+        Ok(output)
     }
     pub(crate) fn prefetch_groups(&mut self,keys:&[String]) {
         self.group_window.clear();self.group_window_bytes=0;let Some(packed)=self.packed_metadata.as_ref()else{return;};

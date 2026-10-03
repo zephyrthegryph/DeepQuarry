@@ -21,7 +21,7 @@ mod owner_binding_queries;
 #[path = "invocation_queries.rs"]
 mod invocation_queries;
 pub(super) use invocation_queries::{InvocationQueries, MetadataContext};
-pub(super) use owner_binding_queries::OwnerBindingQueries;
+pub(super) use owner_binding_queries::{OwnerBindingQueries,ClassBindingReceipt,BindingReceiptFrontier};
 pub(super) use declaration_delta::DeclarationInputs;
 
 
@@ -101,6 +101,7 @@ pub(super) struct InvocationTemplate {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct InvocationPlan {
     pub template: Arc<InvocationTemplate>,
+    #[serde(default)] pub authored_header:Option<Arc<invocation_queries::AuthoredInvocationHeader>>,
     pub static_ids: HashMap<String, u32>,
 }
 impl std::ops::Deref for InvocationPlan {
@@ -1024,9 +1025,9 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     bytes += vec_heap(&metadata.invocations);
     let mut overlay_seen=HashSet::new();
     let mut template_seen=HashSet::new();
-    let mut proc_metadata_seen=HashSet::new();
+    let mut proc_metadata_seen=HashSet::new();let mut authored_header_seen=HashSet::new();
     for plan in &metadata.invocations {
-        bytes += id_map(&plan.static_ids);
+        bytes += id_map(&plan.static_ids);if let Some(header)=&plan.authored_header{if authored_header_seen.insert(Arc::as_ptr(header) as usize){bytes+=header.retained_bytes();}}
         if !template_seen.insert(Arc::as_ptr(&plan.template) as usize) { continue; }
         bytes += std::mem::size_of::<InvocationTemplate>()
             + plan.declaration_identity.capacity() + plan.inherited_identity.capacity()

@@ -29,7 +29,7 @@ fn apply(state:&mut State,row:&Contribution,add:bool)->Result<(),String>{
  Ok(())
 }
 
-fn base_proof(owner:&str,headers:&BTreeMap<String,summary::Summary>,memo:&mut BTreeMap<String,[u8;32]>,visiting:&mut BTreeSet<String>,depth:usize)->Result<[u8;32],String>{
+fn base_proof(owner:&str,headers:&BTreeMap<String,summary::SummaryHandle>,memo:&mut BTreeMap<String,[u8;32]>,visiting:&mut BTreeSet<String>,depth:usize)->Result<[u8;32],String>{
  if let Some(proof)=memo.get(owner){return Ok(*proof);}
  if depth>256||!visiting.insert(owner.to_owned()){return Err(format!("owner-global dependency ancestry invalid: {owner}"));}
  let mut hash=Sha256::new();hash.update(b"owner-global-ancestor-facts-v2");hash.update((owner.len()as u64).to_le_bytes());hash.update(owner.as_bytes());
@@ -37,7 +37,7 @@ fn base_proof(owner:&str,headers:&BTreeMap<String,summary::Summary>,memo:&mut BT
  let proof=hash.finalize().into();visiting.remove(owner);memo.insert(owner.to_owned(),proof);Ok(proof)
 }
 fn load_contribution(records:&PackedRecords,proof:&[u8;32])->Result<Option<Contribution>,String>{let rows=records.read_many(&[format!("contribution:{}",snapshot::key_string(proof))],1024*1024,1024*1024,None).map_err(|e|e.to_string())?;rows.into_iter().next().flatten().map(|bytes|rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())).transpose()}
-fn derive(owner:&str,headers:&BTreeMap<String,summary::Summary>,shared:&SharedLowerBindings,dependencies:&mut BTreeSet<String>)->Result<Contribution,String>{
+fn derive(owner:&str,headers:&BTreeMap<String,summary::SummaryHandle>,shared:&SharedLowerBindings,dependencies:&mut BTreeSet<String>)->Result<Contribution,String>{
  // This consumes authenticated query projections, not hydrated member type/proc
  // payloads. A failed/missing current projection is never a negative binding.
  let header=headers.get(owner).ok_or_else(||format!("missing current owner-global summary: {owner}"))?;
@@ -57,7 +57,7 @@ fn derive(owner:&str,headers:&BTreeMap<String,summary::Summary>,shared:&SharedLo
 
 impl Oracle{
  pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes}
- pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::Summary>,directory:&[(String,[u8;32])],shared:&SharedLowerBindings)->Result<CompactMap<String,Option<String>>,String>{
+ pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&[(String,[u8;32])],shared:&SharedLowerBindings)->Result<CompactMap<String,Option<String>>,String>{
   let started=std::time::Instant::now();let records=records(store.clone())?;
   if self.state.is_none(){match restore(&records){Ok(state)=>self.state=state,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
   let mut bases=BTreeMap::new();let mut visiting=BTreeSet::new();let mut proofs=BTreeMap::new();
