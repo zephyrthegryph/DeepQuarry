@@ -114,7 +114,6 @@ pub struct EmittedProc {
     pub words: OutputWords,
 }
 
-#[derive(Clone)]
 struct PendingProc<'a> {
     item: &'a Item,
     source_offset: usize,
@@ -4729,7 +4728,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             .map(crate::content_hash::text));
     if range_link_context.is_some() {strings.begin_range_tracking();}
 
-    let mut pending = pending.into_iter().enumerate().peekable();
+    // Lookahead clones this borrowed cursor in O(1). Cloning an owned Vec's
+    // IntoIter would clone every remaining owner path once per small window.
+    // Keep one immutable source inventory; both windows borrow its descriptors.
+    let pending_inventory=pending;
+    let mut pending = pending_inventory.iter().enumerate().peekable();
     let mut captured_scope_hasher=PrivateScopeHasher::new(&shared_bindings);
     let mut owner_bindings = OwnerBindingCache::with_queries(4 * 1024 * 1024, 64, Arc::clone(&session.owner_frames));
     let pool_cache = lowering_cache.fork();
