@@ -4758,6 +4758,58 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 // because they also update the deferred helper work queue.
                 if range_capture.is_none()&&reusable&&lowering_audit.is_none()&&outline.is_none() {
                     if let (Some(context),Some(incoming_strings))=(&range_link_context,strings.range_identity()) {
+                        // Batch only children licensed by CURRENT graph, source and debug
+                        // queries. Old directory roots alone never authorize this selector.
+                        let mut subtree_rows=Vec::new();let mut subtree_parts=Vec::new();
+                        let mut subtree_strings=Vec::new();let mut subtree_sidecars=Vec::new();
+                        let mut virtual_cursor=dmb.range_cursor();let mut virtual_strings=incoming_strings;
+                        let mut next_ordinal=progress_ordinal;
+                        for &(child_start,child_end) in range_boundaries.iter().skip(range_boundary_index).take(64){
+                            if child_start!=next_ordinal||child_end-child_start<8{break;}
+                            let Some(binding)=binding_context.as_ref()else{break;};
+                            let Some(order)=invocations.range_identity(child_start,child_end)else{break;};
+                            let Some(source)=frontend.as_ref().and_then(|front|front.procedure_range_identity(parser_spans[child_start],parser_spans[child_end-1]))else{break;};
+                            let Some(query)=session.graph.range_projection_key(binding,order,source)else{break;};
+                            let Some(semantic)=session.graph.projected_range_identity(&query)else{break;};
+                            let spans:Vec<_>=(child_start..child_end).map(|index|(range_headers[index],parser_spans[index])).collect();
+                            let Some(debug)=(match source_debug{Some(index)=>index.range_identity(&spans),None=>Some("debug-disabled".into())})else{break;};
+                            let child_capture=ProcedureRangeCapture{start:child_start,end:child_end,cursor:virtual_cursor,incoming_strings:virtual_strings,debug,descriptors:Vec::new(),emitted_start:emitted.len(),argument_sources:pending_argument_sources.len(),portable:Default::default(),semantic_override:Some(semantic.clone()),projection_key:Some(query),projection_context:binding_context.clone()};
+                            let Some(proof)=procedure_range_proof(&mut session.graph,&procedure_keys,&child_capture,context)else{break;};
+                            let Some(row)=session.output_composition.row(&proof)else{break;};
+                            let Some(transition)=session.output_composition.string_transition(&proof)else{break;};
+                            let Some(prepared)=session.output_composition.prepared(&proof)else{break;};
+                            let Some(sidecars)=session.output_composition.sidecars(&proof)else{break;};
+                            if row.version!=2||row.proof!=proof||row.physical.start()!=virtual_cursor||transition.incoming!=virtual_strings
+                                ||row.emitted.len()!=child_end-child_start||!row.emitted.windows(2).all(|pair|pair[0]<pair[1])
+                                ||row.emitted.iter().any(|&id|id<virtual_cursor.procs||id>=row.physical.end().procs)
+                                ||sidecars.len()!=row.emitted.len()||!sidecars.iter().zip(&procedure_keys[child_start..child_end]).all(|(sidecar,key)|sidecar.path==key.path){break;}
+                            virtual_cursor=row.physical.end();virtual_strings=transition.outgoing;next_ordinal=child_end;
+                            subtree_rows.push((child_capture,semantic,row));subtree_parts.push(prepared);subtree_strings.push(transition);subtree_sidecars.push(sidecars);
+                        }
+                        if subtree_rows.len()>=2{
+                            let transitions:Vec<_>=subtree_strings.iter().collect();
+                            if let Some(transition)=StringTransition::compose(&transitions){
+                                if strings.transition_current(&transition){
+                                    // Unsupported owner chains are normal fallback. Actual
+                                    // backing authentication errors during append propagate.
+                                    if let Ok(subtree)=dm_output::wire_image::PreparedPhysicalSubtree::compose(&subtree_parts){
+                                        if dmb.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{
+                                            if !strings.install_transition(&transition){return Err("subtree string transition changed after preflight".into());}
+                                            let child_count=subtree_rows.len();
+                                            for ((child,semantic,row),sidecars) in subtree_rows.into_iter().zip(subtree_sidecars){
+                                                if let Some(key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[child.start..child.end]).map(crate::content_hash::text){session.output_composition.record(key,semantic,row.proof.clone(),&child.debug,child.incoming_strings,context,row,&mut dmb);}
+                                                emitted.append_shared(sidecars);
+                                            }
+                                            for index in progress_ordinal..next_ordinal{session.active_keys.insert(procedure_keys[index].clone());pending.next();}
+                                            let procedures=next_ordinal-progress_ordinal;
+                                            session.procedure_fragments.stats.ranges_reused+=child_count;session.procedure_fragments.stats.range_procedures_reused+=procedures;session.procedure_fragments.stats.reused+=procedures;session.emission_stats.authored_prepared_reused+=procedures;
+                                            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared subtree hit: children={child_count} procedures={procedures} start={progress_ordinal} end={next_ordinal}");}
+                                            continue;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         let start=progress_ordinal;
                         let end=range_boundaries.get(range_boundary_index).filter(|(begin,_)|*begin==start).map_or(start,|(_,end)|*end);
                         if end-start>=8 {

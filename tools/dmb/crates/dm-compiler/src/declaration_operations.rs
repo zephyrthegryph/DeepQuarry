@@ -99,8 +99,9 @@ fn replay_variable(recipe:&VariableRecipe,class:u32,dmb:&mut impl AssemblyImage,
  dmb.attach_variable_to_owner(class,variable,recipe.flags).map_err(|error|error.to_string())?;
  Ok(true)
 }
+pub(super) type OwnerMemberBytes=Arc<HashMap<String,Arc<[u8]>>>;
 #[derive(Default)]
-struct Cache {groups:HashMap<String,(HashMap<String,Arc<Plan>>,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_store:Option<dm_store::PackedRecords>,group_pending:Vec<(String,Vec<u8>)>,group_pending_bytes:usize,group_barriers:HashMap<usize,dm_output::wire_image::CodePublicationBarrier>,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize}
+struct Cache {groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_store:Option<dm_store::PackedRecords>,group_pending:Vec<(String,Vec<u8>)>,group_pending_bytes:usize,group_barriers:HashMap<usize,dm_output::wire_image::CodePublicationBarrier>,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize}
 #[derive(Serialize,Deserialize)]
 struct OwnerEnvelope {members:Vec<(String,Vec<u8>)>,header:Option<dm_output::class_recipe::SymbolicClassRecipe>,#[serde(default)] output:Option<declaration_objects::OwnerOutput>}
 fn cache()->&'static Mutex<Cache>{static CACHE:OnceLock<Mutex<Cache>>=OnceLock::new();CACHE.get_or_init(||Mutex::new(Cache::default()))}
@@ -191,9 +192,12 @@ fn read_owner_groups(cache:&mut Cache,store:&dm_store::PackedRecords,keys:&[Stri
   let Some(bytes)=bytes else{continue;};
   let (rows,header,output)=match rmp_serde::from_slice::<OwnerEnvelope>(&bytes) {Ok(envelope)=>(envelope.members,envelope.header.filter(|recipe|recipe.valid()).map(Arc::new),envelope.output.filter(|output|output.recipe.valid()).map(Arc::new)),Err(_)=>match rmp_serde::from_slice::<Vec<(String,Vec<u8>)>>(&bytes){Ok(rows)=>(rows,None,None),Err(_)=>continue}};
   let expected:Vec<_>=rows.iter().map(|(key,_)|key.clone()).collect();if owner_key(&expected)!=*group {continue;}
-  let mut plans=HashMap::new();let mut valid=true;
-  for (key,bytes) in rows {let Some(plan)=decode_plan(&bytes)else{valid=false;break;};if plan.object.semantic_identity!=key {valid=false;break;}plans.insert(key,Arc::new(plan));}
-  if valid {retain_group(cache,group.clone(),plans,header,output,bytes.len().saturating_mul(2)+128);}
+  // The envelope and output/header proof are authenticated now; member
+  // operation schemas are decoded only if that member is actually consumed.
+  // Failed optional member proofs take the ordinary derivation path.
+  let members:HashMap<_,_>=rows.into_iter().map(|(key,bytes)|(key,Arc::<[u8]>::from(bytes))).collect();
+  let charge=bytes.len().saturating_mul(2).saturating_add(members.capacity()*(std::mem::size_of::<(String,Arc<[u8]>)>()+16));
+  retain_group(cache,group.clone(),Arc::new(members),header,output,charge);
  }
 }
 /// Speculative default preparation may be omitted only when every authored
@@ -205,7 +209,13 @@ pub(super) fn closed_prefetch_candidates(items:&[&Item],resources:&HashMap<Strin
   let keys:Vec<_>=item.children.iter().filter(|child|eligible(&child.header)).map(|child|key(item.header.trim(),&child.header)).collect();
   if keys.is_empty(){return false;}
   let group=owner_key(&keys);
-  keys.iter().all(|key|cache.groups.get(&group).and_then(|(plans,_,_,_)|plans.get(key)).or_else(||cache.rows.get(key).map(|(plan,_)|plan)).is_some_and(|plan|plan.object.semantic_identity==*key&&closed_owner_plan(plan,resources)))
+  if let Some((members,_,Some(output),_))=cache.groups.get(&group) {
+   // This independently validated closed output proof is checked again by the
+   // consuming projector. Prefetch need not hydrate redundant member plans.
+   return keys.iter().all(|key|members.contains_key(key))&&output.resources.iter().all(|(name,_)|resources.contains_key(name));
+  }
+  keys.iter().all(|key|cache.groups.get(&group).and_then(|(members,_,_,_)|members.get(key)).and_then(|bytes|decode_member(key,bytes))
+   .or_else(||cache.rows.get(key).map(|(plan,_)|Arc::clone(plan))).is_some_and(|plan|plan.object.semantic_identity==*key&&closed_owner_plan(&plan,resources)))
  }).collect()
 }
 pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool {
@@ -224,24 +234,29 @@ pub(super) fn fragment_resources(plans:&HashMap<String,Arc<Plan>>,resources:&Has
  let mut reads=BTreeMap::new();for plan in plans.values(){if !fragment_safe(plan){return None;}let name=plan.variable.as_ref().and_then(|value|value.resource.as_ref()).or_else(||plan.property.as_ref().and_then(|value|match &value.value{PropertyValue::Resource(name)=>Some(name),_=>None}));if let Some(name)=name{reads.insert(name.clone(),*resources.get(name)?);}}Some(reads.into_iter().collect())
 }
 pub(super) fn owner_key(keys:&[String])->String {let mut hash=Sha256::new();hash.update(b"closed-owner-operations-v1");hash.update(env!("DM_EMISSION_FINGERPRINT"));for key in keys {hash.update((key.len() as u64).to_le_bytes());hash.update(key);}format!("{:x}",hash.finalize())}
-fn retain_group(cache:&mut Cache,key:String,plans:HashMap<String,Arc<Plan>>,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,charge:usize) {
+fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,charge:usize) {
  if charge>LIMIT {return;}if let Some((_,_,_,old))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(old);cache.group_order.retain(|old|old!=&key);}
  while cache.group_bytes.saturating_add(charge)>LIMIT {let Some(old)=cache.group_order.pop_front()else{break;};if let Some((_,_,_,charge))=cache.groups.remove(&old){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}}
  cache.group_bytes+=charge;cache.group_order.push_back(key.clone());cache.groups.insert(key,(plans,header,output,charge));
 }
-pub(super) fn owner_plans(group:&str,keys:&[String])->(HashMap<String,Arc<Plan>>,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,bool) {let cache=cache().lock().unwrap_or_else(|error|error.into_inner());if let Some((plans,header,output,_))=cache.groups.get(group) {return(plans.clone(),header.clone(),output.clone(),true);} (keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),None,None,false)}
-pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>) {
- if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)){return;}
+pub(super) fn owner_plans(group:&str,keys:&[String])->(HashMap<String,Arc<Plan>>,OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,bool) {
+ let cache=cache().lock().unwrap_or_else(|error|error.into_inner());
+ if let Some((members,header,output,_))=cache.groups.get(group) {return(HashMap::new(),Arc::clone(members),header.clone(),output.clone(),true);}
+ (keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),Arc::new(HashMap::new()),None,None,false)
+}
+pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>) {
+ if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)&&!inherited.contains_key(key)){return;}
  let mut rows=Vec::new();let mut total=0usize;
- for key in expected {let bytes=match encoded.get(key){Some(bytes)=>bytes.clone(),None=>{let Ok(bytes)=rmp_serde::to_vec_named(plans[key].as_ref())else{return;};bytes}};total=total.saturating_add(bytes.len()+key.len()+32);if total>1024*1024{return;}rows.push((key.clone(),bytes));}
+ for key in expected {let bytes=match encoded.get(key){Some(bytes)=>bytes.clone(),None=>{if let Some(bytes)=inherited.get(key){bytes.to_vec()}else{let Ok(bytes)=rmp_serde::to_vec_named(plans[key].as_ref())else{return;};bytes}}};total=total.saturating_add(bytes.len()+key.len()+32);if total>1024*1024{return;}rows.push((key.clone(),bytes));}
+ let members:OwnerMemberBytes=Arc::new(rows.iter().map(|(key,bytes)|(key.clone(),Arc::<[u8]>::from(bytes.as_slice()))).collect());
  let Ok(bytes)=rmp_serde::to_vec(&OwnerEnvelope {members:rows,header:header.as_deref().cloned(),output:output.as_deref().cloned()})else{return;};if bytes.len()>1024*1024{return;}
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
  if cache.group_pending_bytes.saturating_add(bytes.len())>4*1024*1024 {flush_groups_locked(&mut cache);}
  if cache.group_pending_bytes.saturating_add(bytes.len())>4*1024*1024 {return;}
  let mut output=output;
  if let Some(barrier)=output.as_ref().and_then(|output|output.physical.publication_barrier()){cache.group_barriers.insert(barrier.identity(),barrier);if let Some(output)=output.as_mut(){Arc::make_mut(output).physical.release_publication();}}
- let charge=bytes.len().saturating_mul(2);cache.group_pending_bytes+=bytes.len();cache.group_pending.push((group.to_owned(),bytes));
- retain_group(&mut cache,group.to_owned(),plans.clone(),header,output,charge);
+ let charge=bytes.len().saturating_mul(2).saturating_add(members.capacity()*(std::mem::size_of::<(String,Arc<[u8]>)>()+16));cache.group_pending_bytes+=bytes.len();cache.group_pending.push((group.to_owned(),bytes));
+ retain_group(&mut cache,group.to_owned(),members,header,output,charge);
 }
 
 fn counts(dmb:&impl AssemblyImage)->AllocationCounts {AllocationCounts {strings:dmb.strings().len() as u32,variables:dmb.variable_count() as u32,lists:dmb.list_count() as u32,procedures:dmb.proc_count() as u32,references:dmb.proc_references().len() as u32,instances:dmb.instances().len() as u32}}
@@ -255,6 +270,7 @@ fn scalars(witness:&Witness,dmb:Option<&dyn AssemblyImage>,class:u32,resource:Op
  reads.push(resource.map_or(u64::MAX,|(_,id)|*id as u64));Ok(reads)
 }
 fn recipe_identity(operations:&[Operation],variable:Option<&VariableRecipe>,property:Option<&PropertyRecipe>)->Option<String>{Some(crate::content_hash::text(crate::content_hash::named(b"",&(operations,variable,property))?))}
+pub(super) fn decode_member(key:&str,bytes:&[u8])->Option<Arc<Plan>>{let plan=decode_plan(bytes)?;(plan.object.semantic_identity==key).then(||Arc::new(plan))}
 fn decode_plan(bytes:&[u8])->Option<Plan>{let plan:Plan=rmp_serde::from_slice(bytes).ok()?;if !plan.object.valid()||(plan.variable.is_some()&&plan.property.is_some())||recipe_identity(&plan.operations,plan.variable.as_ref(),plan.property.as_ref())?!=plan.object.recipe_identity {return None;}Some(plan)}
 pub(super) fn replay_closed_program(program:&[(String,Arc<Plan>)],class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,metadata:&mut TypeMetadataState,pending:&mut Vec<PendingDynamic>)->Result<(),String> {
  if class as usize>=dmb.class_count()||program.iter().any(|(key,plan)|plan.object.semantic_identity!=*key||!closed_owner_plan(plan,resources)) {return Err("closed owner program witness mismatch".into());}
