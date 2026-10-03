@@ -59,7 +59,7 @@ impl Oracle{
  pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes}
  pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::Summary>,directory:&[(String,[u8;32])],shared:&SharedLowerBindings)->Result<CompactMap<String,Option<String>>,String>{
   let started=std::time::Instant::now();let records=records(store.clone())?;
-  if self.state.is_none(){match restore(&records){Ok(state)=>self.state=state,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}
+  if self.state.is_none(){match restore(&records){Ok(state)=>self.state=state,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
   let mut bases=BTreeMap::new();let mut visiting=BTreeSet::new();let mut proofs=BTreeMap::new();
   for (owner,header) in headers {
    let mut hash=Sha256::new();hash.update(b"owner-global-contribution-v2");hash.update(header.global_facts);
