@@ -1177,13 +1177,13 @@ impl MapStringIndex {
             }
         }
         while crate::native_reserved_string_id(dmb.strings().len() as u32) {
-            dmb.strings_mut().push(DmString {
+            dmb.append_string(DmString {
                 data: Vec::new(),
                 long_chunks: 0,
             });
         }
         let id = dmb.strings().len() as u32;
-        dmb.strings_mut().push(DmString {
+        dmb.append_string(DmString {
             data: value.to_vec(),
             long_chunks: u16::try_from(value.len() / u16::MAX as usize).unwrap_or(u16::MAX),
         });

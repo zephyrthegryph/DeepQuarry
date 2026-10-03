@@ -66,8 +66,19 @@ impl<'a,T> IdentitySpan<'a,T> {
   Self::Addressed(page,start,end)=>{identity_part(sink,&1u8)?;identity_part(sink,&(page,start,end))},
  }}
 }
-pub struct TypedTable<T> {segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Mutex<BTreeMap<(usize,usize),String>>}
-impl<T> Default for TypedTable<T> {fn default()->Self {Self {segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Mutex::new(BTreeMap::new())}}}
+/// Ephemeral immutable-prefix authority. It is never an output/cache identity.
+/// Independent mutations mint independent tokens, even after an exact clone.
+#[derive(Clone,Default)]
+pub struct PrefixVersion(Arc<()>);
+#[derive(Clone)]
+pub struct PrefixLicense {version:PrefixVersion,extent:usize}
+impl PrefixVersion {
+ pub fn revoke(&mut self){self.0=Arc::new(());}
+ pub fn license(&self,extent:usize)->PrefixLicense{PrefixLicense{version:self.clone(),extent}}
+ pub fn accepts(&self,license:&PrefixLicense,extent:usize)->bool{extent>=license.extent&&Arc::ptr_eq(&self.0,&license.version.0)}
+}
+pub struct TypedTable<T> {prefix:PrefixVersion,segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Mutex<BTreeMap<(usize,usize),String>>}
+impl<T> Default for TypedTable<T> {fn default()->Self {Self {prefix:PrefixVersion::default(),segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Mutex::new(BTreeMap::new())}}}
 impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn from_rows(rows:Vec<T>)->Self {let mut table=Self::default();if !rows.is_empty() {table.starts.push(0);table.rows=rows.len();table.segments.push(TableSegment::Resident(rows.into()));}table}
     pub fn with_backing(mut self,backing:Option<Arc<Mutex<TypedPages<T>>>>)->Self {self.backing=backing;self}
@@ -77,6 +88,8 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
             if seen.insert(Arc::as_ptr(store) as usize) {store.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;}
         }Ok(())
     }
+    pub fn prefix_license(&self)->PrefixLicense{self.prefix.license(self.len())}
+    pub fn accepts_prefix(&self,license:&PrefixLicense)->bool{self.prefix.accepts(license,self.len())}
     pub fn len(&self)->usize {self.rows+self.tail.len()}
     pub fn is_empty(&self)->bool {self.len()==0}
     /// Exact immutable representation proof for a bounded logical range. Pages
@@ -149,6 +162,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     }
     pub fn append(&mut self,row:T)->io::Result<u32> {self.invalidate_identities();let index=u32::try_from(self.len()).map_err(io::Error::other)?;self.tail.push(row);if self.tail.len()>=256 {self.seal_tail()?;}Ok(index)}
     pub fn row_mut(&mut self,index:usize)->io::Result<&mut T> {
+        self.prefix.revoke();
         self.invalidate_identities();
         if index>=self.len() {return Err(invalid("typed mutable row out of range"));}
         if index>=self.rows {return Ok(&mut self.tail[index-self.rows]);}
@@ -156,6 +170,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         self.overlays.get_mut(&index).ok_or_else(||invalid("typed mutable overlay missing"))
     }
     pub fn replace(&mut self,index:usize,row:T)->io::Result<()> {
+        self.prefix.revoke();
         self.invalidate_identities();
         if index>=self.len() {return Err(invalid("typed replacement index out of range"));}
         if index>=self.rows {self.tail[index-self.rows]=row;}else {self.overlays.insert(index,row);}Ok(())
@@ -270,7 +285,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         // every logical row is identical, forcing a full binding proof on the
         // first build and a different proof after restoration from disk.
         // Mutable rows and the bounded append tail are independently cloned.
-        Ok(Self {segments:self.segments.clone(),starts:self.starts.clone(),rows:self.rows,
+        Ok(Self {prefix:self.prefix.clone(),segments:self.segments.clone(),starts:self.starts.clone(),rows:self.rows,
             tail:self.tail.clone(),overlays:self.overlays.clone(),backing:self.backing.clone(),identities:Mutex::new(BTreeMap::new())})
     }
     pub fn snapshot(&mut self)->io::Result<Self> {let segments=self.segments()?;self.flush_backing()?;let mut result=Self::default().with_backing(self.backing.clone());result.append_segments(segments)?;Ok(result)}

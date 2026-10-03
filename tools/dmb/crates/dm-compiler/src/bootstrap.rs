@@ -1961,7 +1961,7 @@ fn persist_procedure_range(
         match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
             Ok(portable)=>{
                 let artifact=fragments.retain_range_addressed(portable_proof,&portable,barrier);
-                match procedure_linker::captured_observations(&portable,&row.physical).and_then(|mut observed|{if let Some(artifact)=artifact.as_ref(){physical_queries.remember_artifact(artifact,observed.recipe_key)?;}observed.license_with_domains(&portable,physical_queries,physical_domains)?;Ok(observed)}){Ok(observed)=>{composition.record_observed_links(&row.proof,&observed);},Err(error)=>{if fragments.stats.portable_captured<3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked producer unavailable: error={error}");}}}
+                match procedure_linker::captured_observations(&portable,&row.physical).and_then(|mut observed|{if let Some(artifact)=artifact.as_ref(){physical_queries.remember_artifact(artifact,observed.recipe_key)?;}observed.license_with_domains(&portable,physical_queries,physical_domains,&output_composition::counts(row.physical.start()).ok_or("captured base overflow")?,&keys[capture.start..capture.end])?;Ok(observed)}){Ok(observed)=>{composition.record_observed_links(&row.proof,&observed);},Err(error)=>{if fragments.stats.portable_captured<3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked producer unavailable: error={error}");}}}
                 fragments.stats.portable_captured+=1;
             }
             Err(error)=>{fragments.stats.portable_capture_misses+=1;if fragments.stats.portable_capture_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range capture miss: {error}");}}
@@ -4608,6 +4608,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
 
     let invocations=canonical::InvocationView::new(&state.invocations,frozen.invocation_directory.as_deref());
+    match invocations.publish_static_assignments(&mut session.physical_projection,&skeleton_key){Ok(receipt)=>physical_domains.push(receipt),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scoped static assignment producer unavailable: error={error}");}}}
+
     // Locations follow current syntax; semantic plans remain shared and immutable.
     fn current_procedures<'a>(items: &'a [Item], offset: usize, output: &mut Vec<(&'a Item, usize)>) {
         for item in items {
@@ -5063,7 +5065,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                     dm_output::range_relocation::RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|id|plan.assignments.get(&id).copied()).ok_or_else(||std::io::Error::other("portable string assignment missing")),
                                                     _=>Err(std::io::Error::other("unsupported portable resolved operand")),
                                                 };
-                                                let observed=procedure_linker::current_observations(&portable,&dmb,&strings,&plan,&mut resolve).and_then(|mut observed|{observed.license_with_domains(&portable,&mut session.physical_projection,&physical_domains)?;Ok(observed)});
+                                                let observed=procedure_linker::current_observations(&portable,&dmb,&strings,&plan,&mut resolve).and_then(|mut observed|{observed.license_with_domains(&portable,&mut session.physical_projection,&physical_domains,&output_composition::counts(capture.cursor).ok_or("current base overflow")?,&procedure_keys[start..end])?;Ok(observed)});
                                                 let observed=match observed{Ok(observed)=>Some(observed),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked certificate unavailable: start={start} end={end} error={error}");}None}};
                                                 drop(resolve);
                                                 if observed.is_none(){
@@ -8242,11 +8244,11 @@ impl StringIndex {
     fn intern_bytes<I:AssemblyImage>(&mut self, dmb: &mut I, value: &[u8]) -> u32 {
         let id = if let Some(&id) = self.0.get(value) { id } else {
             while crate::native_reserved_string_id(dmb.strings().len() as u32) {
-                dmb.strings_mut().push(DmString { data: Vec::new(), long_chunks: 0 });
+                dmb.append_string(DmString { data: Vec::new(), long_chunks: 0 });
             }
             let id = dmb.strings().len() as u32;
             let bytes = value.to_vec();
-            dmb.strings_mut().push(DmString {
+            dmb.append_string(DmString {
                 long_chunks: u16::try_from(bytes.len() / u16::MAX as usize).unwrap_or(u16::MAX),
                 data: bytes.clone(),
             });

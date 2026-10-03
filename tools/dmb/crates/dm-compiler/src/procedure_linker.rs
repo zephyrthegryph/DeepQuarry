@@ -46,7 +46,7 @@ where F:FnMut(&RangeOperand,u32)->Result<u32,String>,P:FnMut(&range_recipe::Stri
  let membership=crate::content_hash::compact(b"observed-before-object-membership-v1",&memberships).map(crate::content_hash::text).ok_or("observed membership encoding")?;
  let scalars=vec![(header_flags&0x4000_0000)as u64];
  let policy=crate::content_hash::compact(b"observed-physical-scalar-policy-v1",&scalars).map(crate::content_hash::text).ok_or("observed policy encoding")?;
- Ok(ObservedLinks{recipe_key,inputs,symbols,strings,debug,reads:vec![crate::incremental::digest(b"observed-physical-links-v1"),portable.proof.clone(),recipe,membership,addition_identity,policy],scalars})
+ Ok(ObservedLinks{recipe_key,inputs,symbols,strings,debug,reads:vec![crate::incremental::digest(b"observed-physical-links-v2"),portable.proof.clone(),recipe,membership,addition_identity,policy],scalars})
 }
 pub(super) fn captured_observations(portable:&range_recipe::PortableRange,source:&dm_output::wire_image::PhysicalRange)->Result<ObservedLinks,String>{
  let start=source.start();let additions=crate::content_hash::compact(b"observed-string-additions-v1",source.strings()).map(crate::content_hash::text).ok_or("observed addition encoding")?;
@@ -67,16 +67,25 @@ pub(super) fn publish_assignments(queries:&mut crate::physical_projection::Queri
  queries.publish_domain(domain,identity,rows.iter().map(|(key,value)|(key.clone(),Some(*value))))
 }
 impl ObservedLinks {
- pub fn license_with_domains(&mut self,portable:&range_recipe::PortableRange,queries:&mut crate::physical_projection::Queries,receipts:&[crate::physical_projection::DomainReceipt])->Result<(),String>{
+ pub fn license_with_domains(&mut self,portable:&range_recipe::PortableRange,queries:&mut crate::physical_projection::Queries,receipts:&[crate::physical_projection::DomainReceipt],base:&AllocationCounts,keys:&[crate::ProcKey])->Result<(),String>{
   use crate::physical_projection::ReadSource;
   let license=if queries.has_named_recipe(self.recipe_key){
-   let sources=queries.read_sources(self.recipe_key).ok_or("missing recorded physical read sources")?;
-   if sources.len()!=self.inputs.len(){return Err("recorded physical observation extent differs".into());}
-   let timeline:Vec<_>=sources.iter().zip(&self.inputs).filter_map(|(source,read)|matches!(source,ReadSource::Timeline(_)).then(||read.clone())).collect();
+   let sources=queries.timeline_sources(self.recipe_key).ok_or("missing recorded timeline sources")?;
+   let inputs:std::collections::HashMap<_,_>=self.inputs.iter().map(|read|(read.locator.as_str(),read.value)).collect();
+   let timeline=sources.iter().map(|source|{
+    let value=if let Some(table)=source.locator.strip_prefix("owned-base:"){Some(base_by_name(base,table).ok_or("unknown owned base role")?)}else{*inputs.get(source.locator.as_str()).ok_or("recorded timeline input missing")?};
+    Ok(crate::physical_projection::PhysicalRead{locator:source.locator.clone(),value})
+   }).collect::<Result<Vec<_>,String>>()?;
    queries.license_current(self.recipe_key,&timeline,&self.reads,receipts)?
   }else{
    let operands:Vec<_>=portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())).collect();
-   let sources:Vec<_>=self.inputs.iter().enumerate().map(|(slot,read)|operands.get(slot).and_then(|operand|range_recipe::named_operand(operand)).map_or_else(||ReadSource::Timeline(read.clone()),|(domain,locator)|ReadSource::Named{domain:domain.into(),locator})).collect();
+   let sources:Vec<_>=self.inputs.iter().enumerate().map(|(slot,read)|{
+    if let Some(operand)=operands.get(slot){
+     if let RangeOperand::Owned(reference)=operand{return crate::physical_projection::ReadSource::Owned{reference:*reference,base:crate::physical_projection::PhysicalRead{locator:format!("owned-base:{}",owned_name(reference.table)),value:base_by_name(base,owned_name(reference.table))}};}
+     if let Some((primary_locator,fallback_locator))=range_recipe::scoped_variable_operand(operand,keys){return ReadSource::Fallback{primary_domain:"scoped-statics".into(),primary_locator,fallback_domain:"globals".into(),fallback_locator};}
+     if let Some((domain,locator))=range_recipe::named_operand(operand){return ReadSource::Named{domain:domain.into(),locator};}
+    }ReadSource::Timeline(read.clone())
+   }).collect();
    queries.license_named(self.recipe_key,&sources,&self.reads,receipts)?
   };
   // A producer certificate must agree with the exact ordinary linked operands,
@@ -96,7 +105,7 @@ pub(super) fn named_values(portable:&range_recipe::PortableRange,queries:&crate:
  if sources.len()!=values.len(){return Err("named assignment result extent mismatch".into());}
  let mut result=std::collections::HashMap::new();
  let operands:Vec<_>=portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())).collect();
- for(slot,(source,value))in sources.iter().zip(values).enumerate(){if matches!(source,crate::physical_projection::ReadSource::Named{..}){
+ for(slot,(source,value))in sources.iter().zip(values).enumerate(){if matches!(source,crate::physical_projection::ReadSource::Named{..}|crate::physical_projection::ReadSource::Fallback{..}){
   let value=value.ok_or("observed physical named assignment now absent")?;
   let Some(RangeOperand::External{table,key})=operands.get(slot).copied()else{return Err("named read is not an external operand".into());};
   result.insert((*table,key.clone()),value);
@@ -116,7 +125,7 @@ where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
  for prefix in &portable.recipe.owner_prefixes{prefix_starts.push(prefix_end);prefix_end=prefix_end.checked_add(prefix.members.len()).ok_or("timeline prefix extent overflow")?;}
  let mut timeline=Vec::with_capacity(sources.len());
  for source in sources {
-  let value=if let Some(slot)=source.locator.rsplit_once(":operand:").and_then(|(_,slot)|slot.parse::<usize>().ok()){
+  let value=if let Some(table)=source.locator.strip_prefix("owned-base:"){Some(base_by_name(&base,table).ok_or("unknown owned base role")?)}else if let Some(slot)=source.locator.rsplit_once(":operand:").and_then(|(_,slot)|slot.parse::<usize>().ok()){
    let operand=if let Some(site)=portable.recipe.sites.get(slot){&site.operand}else{
     let group=prefix_starts.partition_point(|start|*start<=slot).checked_sub(1).ok_or("timeline site ordinal underflow")?;
     portable.recipe.owner_prefixes.get(group).and_then(|prefix|prefix.members.get(slot-prefix_starts[group])).ok_or("timeline site ordinal outside recipe")?
@@ -136,3 +145,6 @@ where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
  roots[5]=crate::content_hash::text(crate::content_hash::compact(b"observed-physical-scalar-policy-v1",&vec![(cursor.header_flags&0x4000_0000)as u64]).ok_or("timeline policy encoding")?);
  queries.license_current(key,&timeline,&roots,receipts)
 }
+
+fn owned_name(table:dm_output::object_directory::OwnedTable)->&'static str{use dm_output::object_directory::OwnedTable;match table{OwnedTable::Variable=>"variables",OwnedTable::List=>"lists",OwnedTable::Procedure=>"procedures",OwnedTable::ProcedureReference=>"references",OwnedTable::Instance=>"instances"}}
+fn base_by_name(base:&AllocationCounts,table:&str)->Option<u32>{Some(match table{"variables"=>base.variables,"lists"=>base.lists,"procedures"=>base.procedures,"references"=>base.references,"instances"=>base.instances,_=>return None})}

@@ -180,6 +180,14 @@ impl Capture {
 }
 #[derive(Serialize,Deserialize)]
 enum SchemaKey {Class(String),OwnerList(Option<(String,u8)>),Resource(String),Variable(String),Procedure(String),AuthoredProcedure(crate::ProcKey),Instance(String)}
+/// Exact authored occurrence/name pair, with length-prefix disambiguation.
+pub(super) fn static_locator(key:&crate::ProcKey,name:&str)->String{format!("{}:{}:{}:{}",key.path.len(),key.path,key.occurrence,name)}
+pub(super) fn scoped_variable_operand(operand:&dm_output::range_relocation::RangeOperand,keys:&[crate::ProcKey])->Option<(String,String)>{
+ let dm_output::range_relocation::RangeOperand::External{key,..}=operand else{return None;};if key.starts_with("schema:"){return None;}
+ let(ordinal,symbol):(u32,Symbol)=serde_json::from_str(key).ok()?;
+ if symbol.table!=Table::Variable||symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL{return None;}
+ Some((static_locator(keys.get(ordinal as usize)?,&symbol.key),symbol.key))
+}
 /// Normalize only finalized, unambiguous assignment producers. Owner-list and
 /// lexical/static variable lookups remain ordered timeline observations.
 pub(super) fn named_operand(operand:&dm_output::range_relocation::RangeOperand)->Option<(&'static str,String)> {

@@ -13,6 +13,7 @@ pub(crate) struct PhysicalRead {
 struct Observation { value:Option<u32> }
 #[salsa::input]
 struct Projection {
+    #[returns(ref)] transforms:Vec<Transform>,
     #[returns(ref)] recipe:[u8;32],
     #[returns(ref)] observations:Vec<Observation>,
     #[returns(ref)] locators:Vec<String>,
@@ -26,9 +27,33 @@ struct Database {storage:salsa::Storage<Self>}
 #[salsa::db] impl salsa::Database for Database {}
 #[salsa::db] impl Db for Database {}
 
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum Transform {
+    Direct,
+    Fallback(Observation),
+    Owned(dm_output::object_directory::OwnedReference),
+}
+fn resolved(db:&dyn Db,input:Projection)->Result<Vec<Option<u32>>,String> {
+    if input.observations(db).len()!=input.transforms(db).len() {return Err("physical projection transform extent mismatch".into());}
+    input.observations(db).iter().zip(input.transforms(db)).map(|(slot,transform)|{
+        let value=*slot.value(db);
+        match transform {
+            Transform::Direct=>Ok(value),
+            Transform::Fallback(fallback)=>Ok(match value {Some(value)=>Some(value),None=>*fallback.value(db)}),
+            Transform::Owned(reference)=>{
+                let start=value.ok_or("missing current owned allocation base")?;
+                let mut base=dm_output::object_directory::AllocationCounts::default();
+                use dm_output::object_directory::OwnedTable;
+                match reference.table {OwnedTable::Variable=>base.variables=start,OwnedTable::List=>base.lists=start,
+                    OwnedTable::Procedure=>base.procedures=start,OwnedTable::ProcedureReference=>base.references=start,OwnedTable::Instance=>base.instances=start}
+                reference.resolve(&base).map(Some).ok_or_else(||"owned allocation reference overflow".into())
+            }
+        }
+    }).collect()
+}
 #[salsa::tracked]
 fn identity(db:&dyn Db,input:Projection)->Result<[u8;32],String> {
-    let values:Vec<_>=input.observations(db).iter().map(|slot|*slot.value(db)).collect();
+    let values=resolved(db,input)?;
     crate::content_hash::compact(b"linked-physical-observations-v1",&(input.recipe(db),input.locators(db),input.roots(db),values))
         .ok_or_else(||"physical observation identity encoding failed".into())
 }
@@ -84,14 +109,16 @@ impl Queries {
             slots.push(slot);
         }
         let locators:Vec<_>=reads.iter().map(|r|r.locator.clone()).collect();
+        let transforms=vec![Transform::Direct;reads.len()];
         let input=if let Some(saved)=self.recipes.get(&recipe) {
             saved.input
         } else {
-            let input=Projection::new(&self.db,recipe,slots.clone(),locators.clone(),roots.to_vec());
+            let input=Projection::new(&self.db,transforms.clone(),recipe,slots.clone(),locators.clone(),roots.to_vec());
             self.bytes+=512+locators.iter().map(|s|s.len()*2+192).sum::<usize>()
                 +roots.iter().map(|s|s.len()+64).sum::<usize>();
             self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new(),timeline:Vec::new()});input
         };
+        if input.transforms(&self.db)!=&transforms {input.set_transforms(&mut self.db).to(transforms);}
         // Dynamic recorder paths are part of the license, not a hidden catalog.
         if input.locators(&self.db)!=&locators {
             self.bytes+=locators.iter().map(|s|s.len()*2+192).sum::<usize>();
@@ -115,6 +142,8 @@ pub(crate) struct DomainReceipt {domain:String,identity:String,epoch:u64}
 pub(crate) enum ReadSource {
     Named {domain:String,locator:String},
     Timeline(PhysicalRead),
+    Fallback {primary_domain:String,primary_locator:String,fallback_domain:String,fallback_locator:String},
+    Owned {reference:dm_output::object_directory::OwnedReference,base:PhysicalRead},
 }
 struct Domain {
     identity:String,epoch:u64,values:BTreeMap<String,Option<u32>>,
@@ -169,55 +198,80 @@ impl Queries {
     /// Register an immutable artifact's read roles once. Subsequent generations
     /// use license_current and never rediscover its named operands.
     pub fn license_named(&mut self,recipe:[u8;32],reads:&[ReadSource],roots:&[String],receipts:&[DomainReceipt])->Result<String,String> {
-        if reads.len()>16384 || roots.len()>64 || roots.iter().any(|r|r.len()>16384) {
-            return Err("named physical projection exceeds bounds".into());
+        if reads.len()>16384 || roots.len()>64 || roots.iter().any(|r|r.len()>16384) {return Err("named physical projection exceeds bounds".into());}
+        let mut names=std::collections::BTreeSet::new();let mut charge=512;
+        let mut timeline=BTreeMap::new();
+        for read in reads {
+            let strings:Vec<&str>=match read {
+                ReadSource::Named{domain,locator}=>{names.insert(domain.clone());vec![domain,locator]},
+                ReadSource::Fallback{primary_domain,primary_locator,fallback_domain,fallback_locator}=>{
+                    names.insert(primary_domain.clone());names.insert(fallback_domain.clone());
+                    vec![primary_domain,primary_locator,fallback_domain,fallback_locator]
+                },
+                ReadSource::Timeline(read)|ReadSource::Owned{base:read,..}=>{
+                    if let Some(previous)=timeline.insert(read.locator.clone(),read.clone()) {
+                        if previous.value!=read.value {return Err("conflicting physical timeline assignments".into());}
+                    }
+                    vec![&read.locator]
+                },
+            };
+            if strings.iter().any(|s|s.len()>16384) {return Err("physical observation role exceeds bounds".into());}
+            charge+=strings.iter().map(|s|s.len()*4+512).sum::<usize>();
         }
-        let names:Vec<_>=reads.iter().filter_map(|r|match r {ReadSource::Named{domain,..}=>Some(domain.clone()),_=>None})
-            .collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-        self.admit_domains(&names,receipts)?;
-        let charge=512+reads.iter().map(|r|match r {
-            ReadSource::Named{domain,locator}=>domain.len()*2+locator.len()*3+384,
-            ReadSource::Timeline(read)=>read.locator.len()*3+384,
-        }).sum::<usize>()+roots.iter().map(|r|r.len()*2+64).sum::<usize>();
+        charge+=roots.iter().map(|r|r.len()*2+64).sum::<usize>();
+        let names:Vec<_>=names.into_iter().collect();self.admit_domains(&names,receipts)?;
         if charge>8*1024*1024 {return Err("named physical projection residency exceeds bounds".into());}
         if self.bytes.saturating_add(charge)>128*1024*1024 {self.reset_memos();}
-        let mut timeline_values=BTreeMap::new();
-        for read in reads {if let ReadSource::Timeline(read)=read {
-            if let Some(previous)=timeline_values.insert(&read.locator,read.value) {
-                if previous!=read.value {return Err("conflicting physical timeline assignments".into());}
-            }
-        }}
-        let mut slots=Vec::with_capacity(reads.len());let mut locators=Vec::with_capacity(reads.len());
+        let mut slots=Vec::with_capacity(reads.len());let mut locators=Vec::with_capacity(reads.len());let mut transforms=Vec::with_capacity(reads.len());
         for read in reads {
             match read {
                 ReadSource::Named{domain,locator}=>{
-                    if locator.len()>16384 {return Err("physical name exceeds bounds".into());}
-                    let current=self.domains.get_mut(domain).ok_or("physical assignment domain disappeared")?;
-                    let slot=if let Some(slot)=current.slots.get(locator).copied(){slot}
-                        else {let value=current.values.get(locator).copied().flatten();let slot=Observation::new(&self.db,value);
-                            current.slots.insert(locator.clone(),slot);self.bytes+=locator.len()+256;slot};
-                    slots.push(slot);locators.push(format!("named:{}:{domain}:{locator}",domain.len()));
-                }
+                    slots.push(self.named_slot(domain,locator)?);transforms.push(Transform::Direct);
+                    locators.push(format!("named:{}:{domain}:{locator}",domain.len()));
+                },
+                ReadSource::Fallback{primary_domain,primary_locator,fallback_domain,fallback_locator}=>{
+                    slots.push(self.named_slot(primary_domain,primary_locator)?);
+                    transforms.push(Transform::Fallback(self.named_slot(fallback_domain,fallback_locator)?));
+                    let role=crate::content_hash::compact(b"physical-fallback-role-v1",&(primary_domain,primary_locator,fallback_domain,fallback_locator))
+                        .map(crate::content_hash::text).ok_or("physical fallback role encoding failed")?;
+                    locators.push(format!("fallback:{role}"));
+                },
                 ReadSource::Timeline(read)=>{
-                    let key=(recipe,read.locator.clone());
-                    let slot=if let Some(slot)=self.observations.get(&key).copied(){slot}
-                        else {let slot=Observation::new(&self.db,read.value);self.observations.insert(key,slot);self.bytes+=read.locator.len()+256;slot};
-                    if *slot.value(&self.db)!=read.value {slot.set_value(&mut self.db).to(read.value);self.bytes+=64;}
-                    slots.push(slot);locators.push(format!("timeline:{}",read.locator));
-                }
+                    slots.push(self.timeline_slot(recipe,read));transforms.push(Transform::Direct);
+                    locators.push(format!("timeline:{}",read.locator));
+                },
+                ReadSource::Owned{reference,base}=>{
+                    slots.push(self.timeline_slot(recipe,base));transforms.push(Transform::Owned(*reference));
+                    locators.push(format!("owned:{:?}:{}",reference.table,reference.ordinal));
+                },
             }
         }
         let input=if let Some(saved)=self.recipes.get(&recipe) {saved.input}
-            else {let input=Projection::new(&self.db,recipe,slots.clone(),locators.clone(),roots.to_vec());
+            else {let input=Projection::new(&self.db,transforms.clone(),recipe,slots.clone(),locators.clone(),roots.to_vec());
                 self.bytes+=charge;self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new(),timeline:Vec::new()});input};
-        if input.locators(&self.db)!=&locators || input.observations(&self.db)!=&slots {
-            input.set_locators(&mut self.db).to(locators.clone());input.set_observations(&mut self.db).to(slots);self.bytes+=charge;
+        if input.locators(&self.db)!=&locators || input.observations(&self.db)!=&slots || input.transforms(&self.db)!=&transforms {
+            input.set_locators(&mut self.db).to(locators.clone());input.set_observations(&mut self.db).to(slots);
+            input.set_transforms(&mut self.db).to(transforms);self.bytes+=charge;
         }
         if input.roots(&self.db)!=roots {input.set_roots(&mut self.db).to(roots.to_vec());self.bytes+=roots.iter().map(|r|r.len()+64).sum::<usize>();}
         let saved=self.recipes.get_mut(&recipe).unwrap();
-        if saved.sources.as_deref()!=Some(reads) {self.bytes+=charge;saved.timeline=reads.iter().filter_map(|r|match r {ReadSource::Timeline(read)=>Some(read.clone()),_=>None}).collect();saved.sources=Some(reads.to_vec());saved.domains=names;}
+        if saved.sources.as_deref()!=Some(reads) {
+            self.bytes+=charge;saved.timeline=timeline.into_values().collect();saved.sources=Some(reads.to_vec());saved.domains=names;
+        }
         saved.locators=locators;
         identity(&self.db,input).clone().map(crate::content_hash::text)
+    }
+    fn named_slot(&mut self,domain:&str,locator:&str)->Result<Observation,String> {
+        let current=self.domains.get_mut(domain).ok_or("unknown physical assignment domain")?;
+        if let Some(slot)=current.slots.get(locator).copied(){return Ok(slot);}
+        let value=current.values.get(locator).copied().flatten();let slot=Observation::new(&self.db,value);
+        current.slots.insert(locator.into(),slot);self.bytes+=locator.len()+256;Ok(slot)
+    }
+    fn timeline_slot(&mut self,recipe:[u8;32],read:&PhysicalRead)->Observation {
+        let key=(recipe,read.locator.clone());
+        let slot=if let Some(slot)=self.observations.get(&key).copied(){slot}
+            else {let slot=Observation::new(&self.db,read.value);self.observations.insert(key,slot);self.bytes+=read.locator.len()+256;slot};
+        if *slot.value(&self.db)!=read.value {slot.set_value(&mut self.db).to(read.value);self.bytes+=64;}slot
     }
     /// Timeline inputs are exact current allocation/membership observations.
     /// Named inputs were already updated by the complete assignment producers.
@@ -264,7 +318,7 @@ impl Queries {
     pub fn resolved_values(&self,recipe:[u8;32],receipts:&[DomainReceipt])->Result<Vec<Option<u32>>,String> {
         let row=self.recipes.get(&recipe).ok_or("physical recipe inventory unavailable")?;
         self.admit_domains(&row.domains,receipts)?;
-        Ok(row.input.observations(&self.db).iter().map(|slot|*slot.value(&self.db)).collect())
+        resolved(&self.db,row.input)
     }
     fn reset_memos(&mut self) {
         // Keep complete producer snapshots and their current capabilities. A

@@ -272,6 +272,22 @@ impl InvocationHeader {
 pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>,fresh:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>)>>,calls:std::sync::atomic::AtomicU64,helper_calls:std::sync::atomic::AtomicU64,helper_legacy:std::sync::atomic::AtomicU64,projection_ns:std::sync::atomic::AtomicU64,before:[u64;5],before_packed:dm_store::PackedReadStats}
 impl<'a> InvocationView<'a> {
     pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory,fresh:Mutex::new(None),calls:Default::default(),helper_calls:Default::default(),helper_legacy:Default::default(),projection_ns:Default::default(),before:directory.map_or([0;5],|directory|directory.summary_stats.snapshot()),before_packed:directory.map_or_else(Default::default,|directory|directory.records.read_stats())}}
+    /// Actual current static allocation output, preserved as the authenticated
+    /// sparse manifest projection; never reconstructed from source/bindings.
+    pub(in crate::bootstrap) fn publish_static_assignments(&self,queries:&mut crate::physical_projection::Queries,snapshot:&str)->Result<crate::physical_projection::DomainReceipt,String>{
+        if let Some(directory)=self.directory{
+            queries.publish_domain("scoped-statics",&directory.identity,directory.manifest.static_slots.iter().flat_map(|(ordinal,rows)|{
+                let key=&directory.manifest.order[*ordinal];rows.iter().map(move |(name,id)|(super::super::range_recipe::static_locator(key,name),Some(*id)))
+            }))
+        }else{
+            let mut occurrences=HashMap::<&str,u32>::new();let mut rows=Vec::new();let mut bytes=0usize;
+            for plan in self.plans{
+                let occurrence=occurrences.entry(plan.path.as_str()).or_default();let key=crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence};*occurrence=occurrence.checked_add(1).ok_or("static allocation occurrence overflow")?;
+                for(name,id)in &plan.static_ids{let locator=super::super::range_recipe::static_locator(&key,name);bytes=bytes.saturating_add(locator.len()+64);if bytes>16*1024*1024||rows.len()>=100256{return Err("static allocation projection exceeds bounds".into());}rows.push((locator,Some(*id)));}
+            }
+            queries.publish_domain("scoped-statics",snapshot,rows)
+        }
+    }
     pub(in crate::bootstrap) fn len(&self)->usize {self.directory.map_or(self.plans.len(),InvocationDirectory::len)}
     pub(in crate::bootstrap) fn order_identity(&self)->Option<[u8;32]>{self.directory.map(|directory|directory.manifest.order_digest.into_bytes())}
     pub(in crate::bootstrap) fn order(&self)->std::io::Result<Arc<[crate::ProcKey]>>{if let Some(directory)=self.directory{return Ok(directory.order());}let mut occurrences=HashMap::<String,u32>::new();let mut keys=Vec::with_capacity(self.plans.len());for plan in self.plans{let occurrence=occurrences.entry(plan.path.clone()).or_default();keys.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;}Ok(keys.into())}

@@ -4,7 +4,7 @@ use std::io;
 macro_rules! sections {
     ($macro:ident) => {$macro! {
         header,header_mut,Header; dimensions,dimensions_mut,[u16;3]; grid,grid_mut,Vec<GridRun>;
-        mobs,mobs_mut,Vec<MobType>; strings,strings_mut,Vec<DmString>;
+        mobs,mobs_mut,Vec<MobType>;
 
         variable_footer,variable_footer_mut,u32; proc_references,proc_references_mut,Vec<u32>;
         instances,instances_mut,Vec<Instance>; map_objects,map_objects_mut,Vec<MapObject>;
@@ -14,10 +14,20 @@ macro_rules! sections {
 macro_rules! declare {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty;fn $set(&mut self)->&mut $ty;)*};}
 macro_rules! native {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty {&self.$get}fn $set(&mut self)->&mut $ty {&mut self.$get})*};}
 macro_rules! physical {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty {&self.metadata.$get}fn $set(&mut self)->&mut $ty {&mut self.metadata.$get})*};}
+/// Current immutable variable/procedure/string prefixes used by semantic
+/// declaration producers. Exact owner/list pointers are checked separately.
+#[derive(Clone)]
+pub struct BindingPrefixLicense {variables:crate::typed_table::PrefixLicense,procs:crate::typed_table::PrefixLicense,strings:crate::typed_table::PrefixLicense}
 pub trait AssemblyImage {
     fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {None}
     fn wire_builder_mut(&mut self)->Option<&mut crate::wire_image::WireImageBuilder> {None}
     sections!(declare);
+    fn strings(&self)->&Vec<DmString>;
+    fn strings_mut(&mut self)->&mut Vec<DmString>;
+    fn append_string(&mut self,row:DmString){self.strings_mut().push(row);}
+    fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{None}
+    fn accepts_binding_prefix(&self,_license:&BindingPrefixLicense)->bool{false}
+
     /// Exact row provenance, including sparse replacements. Native sources
     /// conservatively return None. Referenced string bytes remain separate inputs.
     fn proc_row_identity(&self,_index:usize)->io::Result<Option<String>> {Ok(None)}
@@ -153,6 +163,9 @@ impl AssemblyImage for Dmb {
     fn replace_class(&mut self,index:usize,row:Class)->io::Result<()> {*self.class_mut(index)?=row;Ok(())}
 
     sections!(native);
+    fn strings(&self)->&Vec<DmString>{&self.strings}
+    fn strings_mut(&mut self)->&mut Vec<DmString>{&mut self.strings}
+
     fn proc_count(&self)->usize {self.procs.len()}
     fn proc(&self,index:usize)->io::Result<Proc> {self.procs.get(index).cloned().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"procedure row missing"))}
     fn append_proc(&mut self,row:Proc)->io::Result<u32> {let index=u32::try_from(self.procs.len()).map_err(io::Error::other)?;self.procs.push(row);self.promote_object_ids();Ok(index)}
@@ -197,6 +210,12 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> {if let Some(event)=attach_owner_proc(self,owner,owner_path,verb,proc_index)? {self.record_owner_attachment(event);}Ok(())}
 
     sections!(physical);
+    fn strings(&self)->&Vec<DmString>{&self.metadata.strings}
+    fn strings_mut(&mut self)->&mut Vec<DmString>{self.string_prefix.revoke();&mut self.metadata.strings}
+    fn append_string(&mut self,row:DmString){self.metadata.strings.push(row);}
+    fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{Some(BindingPrefixLicense{variables:self.variables.prefix_license(),procs:self.procs.prefix_license(),strings:self.string_prefix.license(self.metadata.strings.len())})}
+    fn accepts_binding_prefix(&self,license:&BindingPrefixLicense)->bool{self.variables.accepts_prefix(&license.variables)&&self.procs.accepts_prefix(&license.procs)&&self.string_prefix.accepts(&license.strings,self.metadata.strings.len())}
+
     fn supports_typed_segments(&self)->bool {true}
     fn append_proc_source_segments(&mut self,rows:Vec<crate::typed_table::TableSegment<Proc>>)->io::Result<std::ops::Range<usize>> {self.append_proc_segments(rows)}
     fn append_variable_source_segments(&mut self,rows:Vec<crate::typed_table::TableSegment<Variable>>)->io::Result<std::ops::Range<usize>> {self.append_variable_segments(rows)}
