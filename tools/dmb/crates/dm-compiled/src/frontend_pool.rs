@@ -1,7 +1,7 @@
 //! Worktree/configuration-local frontend retention with one aggregate budget.
 //! Immutable disk artifacts survive lexical trimming and whole-session eviction.
 use crate::{project_discovery::DiscoveryCache, SessionKey};
-use dm_compiler::frontend::OutlineSession;
+use dm_compiler::frontend::{OutlineSession,OutputResidency};
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, path::PathBuf};
 
@@ -48,6 +48,7 @@ pub struct FrontendPoolStats {
 #[derive(Default)]
 struct Entry {
     frontend: Option<OutlineSession>,
+    output_residency:Option<OutputResidency>,
     discovery: Option<DiscoveryCache>,
     active_frontend: Option<usize>,
     active_discovery: Option<usize>,
@@ -62,6 +63,7 @@ impl Entry {
         self.frontend
             .as_ref()
             .map_or(0, OutlineSession::retained_bytes)
+            .saturating_add(self.output_residency.as_ref().map_or(0,OutputResidency::resident_bytes))
             .saturating_add(
                 self.discovery
                     .as_ref()
@@ -136,6 +138,10 @@ impl FrontendPool {
             OutlineSession::new(Some(cache_root))
         };
         frontend.set_project_configuration(&key.project, &Self::configuration_identity(key));
+        if let Some(residency)=self.entries.get_mut(key).unwrap().output_residency.take(){
+            let bytes=residency.resident_bytes();let restored=frontend.restore_output_residency(residency);
+            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE output residency restore: project={} restored={restored} bytes={bytes}",key.project.display());}
+        }
         self.entries.get_mut(key).unwrap().active_frontend = Some(frontend.retained_bytes());
         self.trim(0);
         frontend
@@ -218,10 +224,10 @@ impl FrontendPool {
             return;
         }
         if let Some(entry) = self.entries.get(key) {
-            eprintln!("DM_BUILD_TRACE frontend pool {action}: project {}, idle {} active {} limit {} bytes; frontend {:?}; discovery {:?}",
-                key.project.display(), self.bytes(), self.active_bytes(), self.limits.max_bytes,
+            eprintln!("DM_BUILD_TRACE frontend pool {action}: project {}, idle {} active {} limit {} effective {} external {} bytes; frontend {:?}; discovery {:?}; output_arena {}",
+                key.project.display(), self.bytes(), self.active_bytes(), self.limits.max_bytes,self.limits.max_bytes.saturating_sub(self.active_bytes()).saturating_sub(self.external_bytes),self.external_bytes,
                 entry.frontend.as_ref().map(OutlineSession::retention_footprint),
-                entry.discovery.as_ref().map(DiscoveryCache::retention_footprint));
+                entry.discovery.as_ref().map(DiscoveryCache::retention_footprint),entry.output_residency.as_ref().map_or(0,OutputResidency::resident_bytes));
         }
     }
     fn trim(&mut self, active_bytes: usize) {
@@ -421,8 +427,21 @@ impl FrontendPool {
         while self.bytes()>budget {
             let Some(key)=self.oldest(|entry|!entry.active() && entry.frontend.is_some()) else {break;};
             self.trace_entry("idle semantic frontend eviction",&key);
-            self.entries.get_mut(&key).unwrap().frontend=None;
+            let entry=self.entries.get_mut(&key).unwrap();
+            if let Some(mut frontend)=entry.frontend.take(){
+                match frontend.detach_output_residency(){
+                    Ok(residency)=>{let bytes=residency.resident_bytes();entry.output_residency=Some(residency);if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE output residency detach: project={} bytes={bytes}",key.project.display());}},
+                    Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE output residency detach unavailable: project={} error={error}",key.project.display());}},
+                }
+            }
             self.stats.evictions+=1;
+        }
+        // Detached arenas remain ordinary charged idle state. Reclaim oldest
+        // optional output ownership before dropping compact discovery handles.
+        while self.bytes()>budget{
+            let Some(key)=self.oldest(|entry|!entry.active()&&entry.output_residency.is_some())else{break;};
+            self.trace_entry("detached output arena eviction",&key);
+            self.entries.get_mut(&key).unwrap().output_residency=None;
         }
         // The aggregate bound remains hard for retained idle state. If even
         // compact discovery metadata does not fit, its persisted manifest is

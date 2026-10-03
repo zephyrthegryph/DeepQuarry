@@ -45,6 +45,10 @@ impl ContextCandidatePages {
     pub(super) fn revoked(&self,id:u32)->bool{self.positions.get(id as usize).and_then(|position|self.pages.get(*position/1024)).is_some_and(|page|page.is_none())}
     pub(super) fn dirty_pages(&self)->impl Iterator<Item=usize>+'_ {self.pages.iter().enumerate().filter_map(|(i,p)|p.is_none().then_some(i))}
     pub(in crate::project_graph) fn matches(&self,proofs:&[(usize,dm_store::Digest256)])->bool{!proofs.is_empty()&&proofs.len()<=3&&proofs.windows(2).all(|pair|pair[0].0+1==pair[1].0)&&proofs.iter().all(|(page,digest)|self.pages.get(*page)==Some(&Some(*digest)))}
+    pub(super) fn matches_aggregate(&self,proofs:&[(usize,dm_store::Digest256)])->bool{
+        !proofs.is_empty()&&proofs.len()<=192&&proofs.windows(2).all(|pair|pair[0].0<pair[1].0)
+            &&proofs.iter().all(|(page,digest)|self.pages.get(*page)==Some(&Some(*digest)))
+    }
     fn proof(&self,ids:&[u32])->Option<Vec<(usize,dm_store::Digest256)>>{
         let first=*self.positions.get(*ids.first()? as usize)?;if first==usize::MAX{return None;}
         for (relative,id) in ids.iter().enumerate(){if self.positions.get(*id as usize)!=Some(&(first+relative)){return None;}}
@@ -62,11 +66,11 @@ impl ProjectProcedureGraph {
         if !self.context_candidate_pages.complete{return;}
         let Some(context)=self.accepted_context.as_ref()else{return;};let Some(p)=self.persistence.as_mut()else{return;};
         for (key,memo) in &mut self.range_projections {
-            if &memo.context!=context{continue;}
+            if &memo.context!=context||!memo.children.is_empty(){continue;}
             if self.context_candidate_pages.matches(&memo.pages){continue;}
             let Some(ids)=memo.candidates.iter().map(|(key,disk)|self.certificates.get(key).filter(|certificate|certificate.valid&&certificate.disk==*disk).map(|certificate|certificate.id)).collect::<Option<Vec<_>>>()else{memo.pages.clear();continue;};
             let Some(pages)=self.context_candidate_pages.proof(&ids)else{memo.pages.clear();continue;};memo.pages=pages;
-            let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:(*key).into(),memo:RangeProjectionMemo{context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}})else{continue;};
+            let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:(*key).into(),memo:RangeProjectionMemo{children:Vec::new(),context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}})else{continue;};
             if bytes.len()>512*1024||p.pending_bytes.saturating_add(bytes.len())>16*1024*1024{continue;}
             let byte_len=bytes.len();
             let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(*key));

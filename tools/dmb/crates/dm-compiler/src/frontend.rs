@@ -309,6 +309,10 @@ pub struct FrontendRetentionFootprint {
     pub skeleton: usize,
 }
 
+/// Bounded optional output ownership detached from evictable lexical/semantic
+/// state. Restore is gated by exact cache/project/configuration binding.
+pub struct OutputResidency {cache_root:Option<PathBuf>,inner:crate::bootstrap::canonical::OutputResidency}
+impl OutputResidency {pub fn resident_bytes(&self)->usize{self.inner.resident_bytes().saturating_add(self.cache_root.as_ref().map_or(0,|root|root.as_os_str().len()*4+64))+std::mem::size_of::<Self>()}}
 impl Default for OutlineSession {
     fn default() -> Self {
         Self::new(None)
@@ -327,6 +331,10 @@ impl OutlineSession {
 
     /// Full retained state, including the canonical graph and prefix. Syntax's
     /// local cache budget remains independent from the coordinator pool budget.
+    pub fn detach_output_residency(&mut self)->std::io::Result<OutputResidency>{Ok(OutputResidency{cache_root:self.cache_root.clone(),inner:self.canonical.detach_output_residency()?})}
+    pub fn restore_output_residency(&mut self,residency:OutputResidency)->bool{
+        self.cache_root==residency.cache_root&&self.canonical.restore_output_residency(residency.inner)
+    }
     pub fn retained_bytes(&self) -> usize {
         self.resident_bytes()
             .saturating_add(self.canonical.resident_bytes())

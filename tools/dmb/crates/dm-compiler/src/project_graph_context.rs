@@ -27,9 +27,19 @@ fn keys_digest(keys:&[ProcKey])->io::Result<String> {
         .ok_or_else(||io::Error::other("context key serialization failed"))
 }
 #[derive(Serialize,Deserialize)]
-pub(super) struct RangeProjectionMemo {context:BindingContextProof,root:String,#[serde(deserialize_with="range_candidates")] candidates:Vec<(ProcKey,CompactIdentity)>,#[serde(default,deserialize_with="range_page_proofs")] pages:Vec<(usize,dm_store::Digest256)>}
+pub(super) struct RangeProjectionMemo {context:BindingContextProof,root:String,#[serde(deserialize_with="range_candidates")] candidates:Vec<(ProcKey,CompactIdentity)>,#[serde(default,deserialize_with="range_page_proofs")] pages:Vec<(usize,dm_store::Digest256)>,#[serde(default,deserialize_with="aggregate_children")] children:Vec<(dm_store::Digest256,String)>}
 #[derive(Serialize,Deserialize)]
 struct RangeProjectionRecord {version:u8,key:dm_store::Digest256,memo:RangeProjectionMemo}
+fn aggregate_children<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(dm_store::Digest256,String)>,D::Error>{
+    struct Visitor;
+    impl<'de> serde::de::Visitor<'de> for Visitor {type Value=Vec<(dm_store::Digest256,String)>;
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"at most 64 leaf range projections")}
+        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{
+            if seq.size_hint().is_some_and(|n|n>64){return Err(serde::de::Error::custom("aggregate child count"));}
+            let mut rows=Vec::new();while let Some(row)=seq.next_element()?{if rows.len()==64{return Err(serde::de::Error::custom("aggregate child count"));}rows.push(row);}Ok(rows)
+        }
+    }d.deserialize_seq(Visitor)
+}
 fn range_candidates<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(ProcKey,CompactIdentity)>,D::Error>{
     struct Visitor;
     impl<'de> serde::de::Visitor<'de> for Visitor {
@@ -42,10 +52,10 @@ fn range_page_proofs<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(usize,dm_
     struct Visitor;
     impl<'de> serde::de::Visitor<'de> for Visitor {type Value=Vec<(usize,dm_store::Digest256)>;
         fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"at most three immutable candidate pages")}
-        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{if seq.size_hint().is_some_and(|n|n>3){return Err(serde::de::Error::custom("range candidate page count"));}let mut rows=Vec::new();while rows.len()<3{match seq.next_element()?{Some(row)=>rows.push(row),None=>return Ok(rows)}}if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("range candidate page count"));}Ok(rows)}
+        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{if seq.size_hint().is_some_and(|n|n>192){return Err(serde::de::Error::custom("range candidate page count"));}let mut rows=Vec::new();while rows.len()<192{match seq.next_element()?{Some(row)=>rows.push(row),None=>return Ok(rows)}}if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("range candidate page count"));}Ok(rows)}
     }d.deserialize_seq(Visitor)
 }
-fn range_projection_cost(memo:&RangeProjectionMemo)->usize {memo.candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+memo.candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+memo.root.capacity()+memo.context.identity.capacity()+memo.pages.capacity()*std::mem::size_of::<(usize,dm_store::Digest256)>()+std::mem::size_of::<RangeProjectionMemo>()+96}
+fn range_projection_cost(memo:&RangeProjectionMemo)->usize {memo.candidates.capacity()*std::mem::size_of::<(ProcKey,CompactIdentity)>()+memo.candidates.iter().map(|(key,disk)|key.path.capacity()+disk.heap_bytes()).sum::<usize>()+memo.root.capacity()+memo.children.capacity()*std::mem::size_of::<(dm_store::Digest256,String)>()+memo.children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+memo.context.identity.capacity()+memo.pages.capacity()*std::mem::size_of::<(usize,dm_store::Digest256)>()+std::mem::size_of::<RangeProjectionMemo>()+96}
 
 impl ProjectProcedureGraph {
     /// Source and directory roots are projections of authenticated immutable
@@ -54,17 +64,32 @@ impl ProjectProcedureGraph {
     pub fn range_projection_key(&self,proof:&BindingContextProof,order:[u8;32],source:[u8;32])->Option<[u8;32]>{
         crate::content_hash::compact(b"validated-range-projection-v1",&(proof,order,source))
     }
-    pub fn projected_range_identity(&mut self,key:&[u8;32])->Option<String>{
+    fn ensure_range_projection(&mut self,key:&[u8;32])->Option<()> {
         if !self.range_projections.contains_key(key){
             let p=self.persistence.as_ref()?;let namespace=format!("{}-range-projections-v1",p.headers_namespace);
             let row=p.store.read_many_bounded(&[dm_store::Key::new(namespace,crate::content_hash::text(*key))],512*1024,512*1024,None).ok()?.values.into_iter().next().flatten()?;
             let record:RangeProjectionRecord=rmp_serde::from_slice(&row).ok()?;
-            if record.version!=1||record.key.as_bytes()!=key||record.memo.root.len()!=64||!record.memo.root.bytes().all(|b|b.is_ascii_hexdigit())||record.memo.candidates.is_empty()||record.memo.candidates.iter().any(|(key,disk)|key.path.len()>16384||!matches!(disk,CompactIdentity::Sha256(_))){return None;}
+            if !matches!(record.version,1|2)||record.key.as_bytes()!=key||record.memo.root.len()!=64||!record.memo.root.bytes().all(|b|b.is_ascii_hexdigit())||(record.version==1&&(record.memo.candidates.is_empty()||!record.memo.children.is_empty()||record.memo.pages.len()>3))||(record.version==2&&(!record.memo.candidates.is_empty()||record.memo.children.is_empty()||record.memo.pages.is_empty()||record.memo.children.iter().any(|(_,root)|root.len()!=64||!root.bytes().all(|b|b.is_ascii_hexdigit()))))||record.memo.candidates.iter().any(|(key,disk)|key.path.len()>16384||!matches!(disk,CompactIdentity::Sha256(_))){return None;}
             let cost=range_projection_cost(&record.memo);if cost>16*1024*1024{return None;}if self.range_projection_bytes.saturating_add(cost)>16*1024*1024{self.range_projections.clear();self.range_projection_bytes=0;}
             self.range_projection_bytes+=cost;self.range_projections.insert(*key,record.memo);
         }
+        Some(())
+    }
+    pub fn projected_range_identity(&mut self,key:&[u8;32])->Option<String>{
+        self.ensure_range_projection(key)?;
         let memo=self.range_projections.get(key)?;
         if self.accepted_context.as_ref()!=Some(&memo.context){return None;}
+        if !memo.children.is_empty(){
+            if !self.context_candidate_pages.matches_aggregate(&memo.pages){return None;}
+            let children=memo.children.clone();let root=memo.root.clone();
+            for (child,expected) in children {
+                if child.as_bytes()==key{return None;}
+                self.ensure_range_projection(child.as_bytes())?;
+                if self.range_projections.get(child.as_bytes()).is_none_or(|child|!child.children.is_empty()){return None;}
+                if self.projected_range_identity(child.as_bytes()).as_ref()!=Some(&expected){return None;}
+            }
+            self.stats.range_page_hits+=1;return Some(root);
+        }
         if !memo.pages.is_empty()&&self.context_candidate_pages.matches(&memo.pages){self.stats.range_page_hits+=1;return Some(memo.root.clone());}
         self.stats.range_row_fallbacks+=1;
         for (key,disk) in &memo.candidates {
@@ -84,9 +109,41 @@ impl ProjectProcedureGraph {
         if self.range_projection_bytes.saturating_add(cost)>16*1024*1024 {self.range_projections.clear();self.range_projection_bytes=0;}
         if self.range_projections.contains_key(&key){return;}
         self.range_projection_bytes+=cost;
-        let memo=RangeProjectionMemo{context:context.clone(),root:root.to_owned(),candidates,pages:Vec::new()};
-        if let Some(p)=self.persistence.as_mut(){if let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:key.into(),memo:RangeProjectionMemo{context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}}){if bytes.len()<=512*1024&&p.pending_bytes.saturating_add(bytes.len())<=16*1024*1024 {let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(key));if !p.pending.contains_key(&row){p.pending_bytes+=bytes.len();p.pending.insert(row,bytes);}}}}
+        let memo=RangeProjectionMemo{children:Vec::new(),context:context.clone(),root:root.to_owned(),candidates,pages:Vec::new()};
+        if let Some(p)=self.persistence.as_mut(){if let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:key.into(),memo:RangeProjectionMemo{children:Vec::new(),context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}}){if bytes.len()<=512*1024&&p.pending_bytes.saturating_add(bytes.len())<=16*1024*1024 {let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(key));if !p.pending.contains_key(&row){p.pending_bytes+=bytes.len();p.pending.insert(row,bytes);}}}}
         self.range_projections.insert(key,memo);
+    }
+    /// Aggregate query identities compose existing leaf proofs in caller source
+    /// order. Source/debug provenance must already be included in those keys.
+    pub fn aggregate_projection_key(&self,context:&BindingContextProof,children:&[([u8;32],String)],source:[u8;32])->Option<[u8;32]>{
+        if children.is_empty()||children.len()>64{return None;}
+        crate::content_hash::compact(b"validated-range-aggregate-v2",&(context,children,source))
+    }
+    pub fn retain_aggregate_projection(&mut self,key:[u8;32],children:&[([u8;32],String)],root:&str,context:&BindingContextProof)->bool {
+        if children.is_empty()||children.len()>64||root.len()!=64||!root.bytes().all(|b|b.is_ascii_hexdigit())||self.accepted_context.as_ref()!=Some(context){return false;}
+        let mut pages=BTreeMap::new();let mut stored=Vec::with_capacity(children.len());
+        for (child,expected) in children {
+            if child==&key||self.ensure_range_projection(child).is_none(){return false;}
+            if self.range_projections.get(child).is_none_or(|memo|!memo.children.is_empty()){return false;}
+            if self.projected_range_identity(child).as_ref()!=Some(expected){return false;}
+            let Some(memo)=self.range_projections.get(child)else{return false;};
+            if !memo.children.is_empty()||memo.context!=*context||!self.context_candidate_pages.matches(&memo.pages){return false;}
+            for (page,digest) in &memo.pages{if pages.insert(*page,*digest).is_some_and(|old|old!=*digest){return false;}}
+            stored.push(((*child).into(),expected.clone()));
+        }
+        let memo=RangeProjectionMemo{children:stored,context:context.clone(),root:root.into(),candidates:Vec::new(),pages:pages.into_iter().collect()};
+        let cost=range_projection_cost(&memo);if cost>16*1024*1024{return false;}
+        let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:2,key:key.into(),memo:RangeProjectionMemo{children:memo.children.clone(),context:memo.context.clone(),root:memo.root.clone(),candidates:Vec::new(),pages:memo.pages.clone()}})else{return false;};
+        if bytes.len()>512*1024{return false;}
+        if self.flush().is_err(){return false;}
+        if let Some(p)=&self.persistence{
+            let namespace=format!("{}-range-projections-v1",p.headers_namespace);let row=dm_store::Key::new(&namespace,crate::content_hash::text(key));
+            let edges=BTreeMap::from([(row.clone(),children.iter().map(|(child,_)|dm_store::Key::new(&namespace,crate::content_hash::text(*child))).collect())]);
+            if p.store.commit_with_dependencies(&[],&[dm_store::Change::Put(row,bytes)],&edges,None).ok()!=Some(dm_store::Commit::Applied){return false;}
+        }
+        if self.range_projection_bytes.saturating_add(cost)>16*1024*1024{self.range_projections.clear();self.range_projection_bytes=0;}
+        if let Some(old)=self.range_projections.insert(key,memo){self.range_projection_bytes=self.range_projection_bytes.saturating_sub(range_projection_cost(&old));}
+        self.range_projection_bytes+=cost;true
     }
     /// A source-ordered range proof is derived from the same validated positive
     /// and negative readsets as individual output probes. It contains no decoded
@@ -265,7 +322,7 @@ impl ProjectProcedureGraph {
                 if !matches!(row.disk,CompactIdentity::Sha256(_)){return Ok(false);}rows.push(row);
             }
             let bytes=rmp_serde::to_vec(&rows).map_err(io::Error::other)?;
-            bytes_written+=bytes.len();if bytes.len()>4*1024*1024||bytes_written>32*1024*1024{return Ok(false);}
+            bytes_written+=bytes.len();if bytes.len()>4*1024*1024||bytes_written>1922*1024*1024{return Ok(false);}
             let name=format!("{:x}",Sha256::digest(&bytes));pages[*page]=name.clone();writes.push((dm_store::Key::new(&namespace,name),bytes));
         }
         let head=ContextHead{version:1,proof:proof.clone(),keys:order,pages,count:self.context_candidate_pages.row_ids.len()};

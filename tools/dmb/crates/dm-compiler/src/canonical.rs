@@ -1132,7 +1132,36 @@ pub(crate) struct CanonicalSession {
     pub emission_stats: ArtifactReuseStats,
 }
 
+/// Optional output accelerators have an independent lifecycle from semantic
+/// inputs. This owns the original CodeStore arena; it confers no query authority.
+pub(crate) struct OutputResidency {
+ project:Option<std::path::PathBuf>,configuration:Option<String>,namespace:Option<String>,
+ fragments:super::procedure_fragments::ProcedureFragments,
+ composition:super::output_composition::OutputComposition,
+}
+impl OutputResidency {
+ pub(crate) fn resident_bytes(&self)->usize{
+  let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();let store=self.fragments.code_store();
+  if let Some(store)=&store{store.charge_retained(&mut ledger);}self.composition.charge_retained(&mut ledger);
+  ledger.bytes().saturating_add(self.fragments.resident_bytes().saturating_sub(store.as_ref().map_or(0,|store|store.resident_bytes())))
+   .saturating_add(self.project.as_ref().map_or(0,|path|path.as_os_str().len()*4+64))
+   .saturating_add(self.configuration.as_ref().map_or(0,String::capacity)).saturating_add(self.namespace.as_ref().map_or(0,String::capacity))+std::mem::size_of::<Self>()
+ }
+}
 impl CanonicalSession {
+    pub(crate) fn detach_output_residency(&mut self)->std::io::Result<OutputResidency>{
+        self.procedure_fragments.flush_checked()?;
+        self.procedure_fragments.trim_transient();self.procedure_fragments.clear_decoded();
+        let namespace=self.procedure_fragments.composition_store().map(|(_,namespace)|namespace);
+        Ok(OutputResidency{project:self.project.clone(),configuration:self.configuration.clone(),namespace,
+            fragments:std::mem::take(&mut self.procedure_fragments),composition:std::mem::take(&mut self.output_composition)})
+    }
+    pub(crate) fn restore_output_residency(&mut self,residency:OutputResidency)->bool{
+        let namespace=self.procedure_fragments.composition_store().map(|(_,namespace)|namespace);
+        if self.project!=residency.project||self.configuration!=residency.configuration||namespace!=residency.namespace{return false;}
+        self.procedure_fragments=residency.fragments;self.output_composition=residency.composition;
+        self.output_composition.set_parent_code_store(self.procedure_fragments.code_store());true
+    }
     pub(super) fn declaration_base(&mut self,key:&str,root:Option<&Path>)->Option<DeclarationBase> {
         let bytes=if let Some((cached,bytes))=&self.declaration_base { if cached==key {Some(Arc::clone(bytes))} else {None} } else {None};
         let bytes=bytes.or_else(||declaration_base::load(root?,key).map(Arc::new))?;
