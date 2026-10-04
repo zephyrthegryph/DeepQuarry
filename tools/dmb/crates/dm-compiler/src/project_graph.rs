@@ -905,15 +905,20 @@ impl ProjectProcedureGraph {
     }
 
     fn restore_certificate_readers(&mut self, ids: &BTreeSet<FactId>) {
+        self.restore_certificate_readers_selected(ids,&|_,_|true);
+    }
+    fn restore_certificate_readers_selected(&mut self, ids:&BTreeSet<FactId>, selected:&impl Fn(&ProcKey,&BindingFact)->bool) {
         let readers: BTreeSet<_> = ids.iter().flat_map(|id|
             self.compact_reverse.get(id).into_iter().flat_map(|readers|readers.iter()))
             .copied().collect();
         let keys: Vec<_> = readers.into_iter().filter_map(|id| {
-            let key = self.procedure_names[id as usize].clone();
-            let certificate = self.certificates.get_mut(&key)?;
-            if !certificate.facts.iter().any(|fact|ids.contains(fact)) {return None;}
+            let key = &self.procedure_names[id as usize];
+            let certificate = self.certificates.get_mut(key)?;
+            if !certificate.facts.iter().any(|id|ids.contains(id)&&{
+                let fact=&self.fact_names[*id as usize];fact.is_shared()||selected(key,fact)
+            }) {return None;}
             certificate.valid = false;
-            Some(key)
+            Some(key.clone())
         }).collect();
         for key in &keys {self.invalidate_context_candidate(key);}
         if let Some(p) = self.persistence.as_mut() {
@@ -1578,12 +1583,19 @@ impl ProjectProcedureGraph {
 
     /// Declaration deltas identify the exact observed keys, including absent
     /// names that became present. Only readers of these keys enter the closure.
-    pub fn refresh_changed_facts(&mut self, revision: &str, facts: &BTreeSet<BindingFact>, mut resolve: impl FnMut(&ProcKey, &BindingFact)->FactValue) -> BTreeSet<ProcKey> {
-        let ids: BTreeSet<_> = facts.iter().filter_map(|fact| self.fact_ids.get(fact).copied()).collect();
-        self.restore_certificate_readers(&ids);
-        self.refresh_fact_ids(&ids, &mut resolve);
+    pub fn refresh_changed_facts(&mut self, revision: &str, facts: &BTreeSet<BindingFact>, resolve: impl FnMut(&ProcKey, &BindingFact)->FactValue) -> BTreeSet<ProcKey> {
+        self.refresh_changed_facts_scoped(revision,facts,|_,_|true,resolve)
+    }
+
+    /// Narrow private readers only with an authenticated producer comparison.
+    /// Unknown/legacy readers must be selected. Shared inputs and unresolved
+    /// pending observations always retain their complete validation path.
+    pub fn refresh_changed_facts_scoped(&mut self, revision:&str, facts:&BTreeSet<BindingFact>, selected:impl Fn(&ProcKey,&BindingFact)->bool, mut resolve:impl FnMut(&ProcKey,&BindingFact)->FactValue)->BTreeSet<ProcKey> {
+        let ids:BTreeSet<_>=facts.iter().filter_map(|fact|self.fact_ids.get(fact).copied()).collect();
+        self.restore_certificate_readers_selected(&ids,&selected);
+        self.refresh_fact_ids_selected(&ids,&selected,&mut resolve);
         self.refresh_pending(&mut resolve);
-        self.revision = Some(revision.to_owned());
+        self.revision=Some(revision.to_owned());
         self.reconcile_validated_candidates();
         self.dirty.clone()
     }
@@ -1641,11 +1653,14 @@ impl ProjectProcedureGraph {
     }
 
     fn refresh_fact_ids(&mut self, ids: &BTreeSet<FactId>, resolve: &mut impl FnMut(&ProcKey,&BindingFact)->FactValue) -> usize {
+        self.refresh_fact_ids_selected(ids,&|_,_|true,resolve)
+    }
+    fn refresh_fact_ids_selected(&mut self, ids:&BTreeSet<FactId>, selected:&impl Fn(&ProcKey,&BindingFact)->bool, resolve:&mut impl FnMut(&ProcKey,&BindingFact)->FactValue)->usize {
         let started = std::time::Instant::now();
         let mut changed = 0;
         for id in ids {
             let fact = Arc::clone(&self.fact_names[*id as usize]);
-            let readers: Vec<_> = self.reverse.get(id).into_iter().flatten().map(|id| &self.procedure_names[*id as usize]).filter(|key| self.records.get(*key).is_some_and(|record| record.active)).cloned().collect();
+            let readers: Vec<_> = self.reverse.get(id).into_iter().flatten().map(|id| &self.procedure_names[*id as usize]).filter(|key| self.records.get(*key).is_some_and(|record| record.active)&&(fact.is_shared()||selected(key,&fact))).cloned().collect();
             if fact.is_shared() {
                 let Some(key) = readers.first() else { continue; };
                 self.stats.fact_refreshes += 1;

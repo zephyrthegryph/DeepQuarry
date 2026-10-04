@@ -24,7 +24,7 @@ impl From<&InvocationPlan> for InvocationHeader {
 #[derive(Clone,Serialize,Deserialize)]
 struct Page {start:usize,len:usize,headers:String,summaries:String}
 #[derive(Clone,Serialize,Deserialize)]
-struct Manifest {version:u32,count:usize,pages:Vec<Page>,order_digest:dm_store::Digest256,order:Arc<[crate::ProcKey]>,frames:Vec<dm_store::Digest256>,#[serde(default)] private_frames_identity:Option<dm_store::Digest256>,helpers:Vec<u8>,#[serde(default)] helper_slots:Option<Vec<(usize,Vec<usize>)>>,#[serde(default)] authored_owner_roots:Option<Vec<(String,[u8;32])>>,#[serde(default)] body_digests:Option<Vec<String>>,static_slots:Vec<(usize,HashMap<String,u32>)>}
+struct Manifest {version:u32,count:usize,pages:Vec<Page>,order_digest:dm_store::Digest256,order:Arc<[crate::ProcKey]>,frames:Vec<dm_store::Digest256>,#[serde(default)] private_frames_identity:Option<dm_store::Digest256>,#[serde(default)] private_receipts:Option<Arc<[dm_store::Digest256]>>,#[serde(default)] private_order:Option<Arc<[usize]>>,helpers:Vec<u8>,#[serde(default)] helper_slots:Option<Vec<(usize,Vec<usize>)>>,#[serde(default)] authored_owner_roots:Option<Vec<(String,[u8;32])>>,#[serde(default)] body_digests:Option<Vec<String>>,static_slots:Vec<(usize,HashMap<String,u32>)>}
 #[derive(Serialize,Deserialize)]
 struct ManifestIndex {version:u32,bytes:usize,parts:Vec<String>}
 #[derive(Clone,Serialize,Deserialize)]
@@ -33,6 +33,12 @@ impl From<&InvocationPlan> for InvocationSummary {fn from(plan:&InvocationPlan)-
 #[derive(Default)]
 struct SummaryStats {reads:std::sync::atomic::AtomicU64,bytes:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,hash_ns:std::sync::atomic::AtomicU64,decode_ns:std::sync::atomic::AtomicU64}
 impl SummaryStats {fn snapshot(&self)->[u64;5]{use std::sync::atomic::Ordering::Relaxed;[self.reads.load(Relaxed),self.bytes.load(Relaxed),self.read_ns.load(Relaxed),self.hash_ns.load(Relaxed),self.decode_ns.load(Relaxed)]}}
+#[derive(Clone)]
+pub(crate) struct PrivateFrameRoster {order:Arc<[crate::ProcKey]>,receipts:Arc<[dm_store::Digest256]>,sorted:Arc<[usize]>}
+impl PrivateFrameRoster {
+    pub(crate) fn receipt(&self,key:&crate::ProcKey)->Option<dm_store::Digest256>{let at=self.sorted.binary_search_by(|index|self.order[*index].cmp(key)).ok()?;self.receipts.get(self.sorted[at]).copied()}
+    pub(crate) fn resident_bytes(&self)->usize{self.order.iter().map(|key|std::mem::size_of::<crate::ProcKey>()+key.path.capacity()).sum::<usize>()+self.receipts.len()*32+self.sorted.len()*std::mem::size_of::<usize>()}
+}
 pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest,identity:String,summary_stats:SummaryStats,order_leaves:Mutex<HashMap<usize,[u8;32]>>,window:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>,headers:Mutex<Option<(usize,Vec<Arc<InvocationHeader>>,usize)>>,summaries:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>}
 fn invalid(message:&str)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message)}
 fn encode<T:Serialize+?Sized>(value:&T)->std::io::Result<Vec<u8>> {rmp_serde::to_vec_named(value).map_err(std::io::Error::other)}
@@ -113,7 +119,12 @@ impl InvocationDirectory {
         private_statics.sort_unstable_by(|a,b|(a.0,a.1).cmp(&(b.0,b.1)));
         let private_frames_identity=crate::content_hash::compact(b"private-invocation-inputs-v1",&(&order,&frames,&private_statics)).map(Into::into);
         drop(private_statics);
-        let manifest=Manifest {version:8,private_frames_identity,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,body_digests:plans.iter().map(|plan|plan.authored_body_digest().map(str::to_owned)).collect::<Option<Vec<_>>>(),static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
+        let private_receipts:Arc<[dm_store::Digest256]>=plans.iter().enumerate().map(|(ordinal,plan)|{
+            let mut statics:Vec<_>=plan.static_ids.iter().collect();statics.sort_unstable_by(|a,b|a.0.cmp(b.0));
+            crate::content_hash::compact(b"private-invocation-row-v1",&(&order[ordinal],frames[ordinal],statics)).map(dm_store::Digest256::from).ok_or_else(||invalid("private invocation receipt encoding"))
+        }).collect::<std::io::Result<Vec<_>>>()?.into();
+        let mut private_order:Vec<_>=(0..order.len()).collect();private_order.sort_unstable_by(|a,b|order[*a].cmp(&order[*b]));
+        let manifest=Manifest {version:8,private_receipts:Some(private_receipts),private_order:Some(private_order.into()),private_frames_identity,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,body_digests:plans.iter().map(|plan|plan.authored_body_digest().map(str::to_owned)).collect::<Option<Vec<_>>>(),static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
         let bytes=encode(&manifest)?;let identity=digest(&bytes);
         if bytes.len()>MANIFEST_BYTES {return Err(invalid("invocation manifest exceeds byte bound"));}
         let mut parts=Vec::new();
@@ -146,6 +157,10 @@ impl InvocationDirectory {
         if manifest.version!=8||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
         if crate::content_hash::compact(b"",&manifest.order).map(dm_store::Digest256::from)!=Some(manifest.order_digest){return Err(invalid("invocation order digest"));}
         if manifest.order.len()!=manifest.count||manifest.frames.len()!=manifest.count||manifest.helpers.len()!=manifest.count.div_ceil(8){return Err(invalid("invocation order projection extent"));}
+        match (&manifest.private_receipts,&manifest.private_order){
+            (Some(rows),Some(sorted))=>{if rows.len()!=manifest.count||sorted.len()!=manifest.count||sorted.iter().any(|i|*i>=manifest.count)||sorted.windows(2).any(|pair|manifest.order[pair[0]]>=manifest.order[pair[1]]){return Err(invalid("private invocation receipt index"));}},
+            (None,None)=>{},_=>return Err(invalid("private invocation receipt incomplete index")),
+        }
         if let Some(slots)=&manifest.helper_slots{let mut observed=vec![0u8;manifest.helpers.len()];let mut previous=None;
             for(index,parameters)in slots{if *index>=manifest.count||previous.is_some_and(|old|old>=*index)||parameters.is_empty()||parameters.len()>65536||parameters.windows(2).any(|pair|pair[0]>=pair[1]){return Err(invalid("invocation helper query projection"));}previous=Some(*index);observed[*index/8]|=1<<(*index%8);}
             if observed!=manifest.helpers{return Err(invalid("invocation helper query extent mismatch"));}
@@ -158,6 +173,7 @@ impl InvocationDirectory {
         let mut previous=None;for (ordinal,slots) in &manifest.static_slots{if *ordinal>=manifest.count||previous.is_some_and(|old|old>=*ordinal)||slots.is_empty(){return Err(invalid("invocation static overlay"));}previous=Some(*ordinal);}
         Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),order_leaves:Mutex::new(HashMap::new()),window:Mutex::new(None)}))
     }
+    pub(in crate::bootstrap) fn private_frame_roster(&self)->Option<PrivateFrameRoster>{Some(PrivateFrameRoster{order:Arc::clone(&self.manifest.order),receipts:Arc::clone(self.manifest.private_receipts.as_ref()?),sorted:Arc::clone(self.manifest.private_order.as_ref()?)})}
     pub(in crate::bootstrap) fn private_frames_identity(&self)->Option<[u8;32]>{self.manifest.private_frames_identity.map(|digest|digest.into_bytes())}
     pub(in crate::bootstrap) fn identity(&self)->&str {&self.identity}
     pub(super) fn ownership_key(&self,root:&Path)->std::io::Result<Key>{Ok(Self::records(root)?.locator_key(&format!("manifest:{}",self.identity)))}
@@ -255,7 +271,7 @@ impl InvocationDirectory {
         }
         if result.len()!=end-start {return Err(invalid("invocation restore incomplete"));}Ok(result)
     }
-    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.order.len()*std::mem::size_of::<crate::ProcKey>()+self.manifest.order.iter().map(|key|key.path.capacity()).sum::<usize>()+self.manifest.frames.capacity()*std::mem::size_of::<dm_store::Digest256>()+self.manifest.helpers.capacity()+self.manifest.body_digests.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<String>()+rows.iter().map(String::capacity).sum::<usize>())+self.manifest.authored_owner_roots.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<(String,[u8;32])>()+rows.iter().map(|(owner,_)|owner.capacity()).sum::<usize>())+self.manifest.helper_slots.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<(usize,Vec<usize>)>()+rows.iter().map(|(_,slots)|slots.capacity()*std::mem::size_of::<usize>()).sum::<usize>())+self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.summaries.capacity()).sum::<usize>()+self.manifest.static_slots.capacity()*std::mem::size_of::<(usize,HashMap<String,u32>)>()+self.manifest.static_slots.iter().map(|(_,slots)|slots.capacity()*(std::mem::size_of::<(String,u32)>()+16)+slots.keys().map(String::capacity).sum::<usize>()).sum::<usize>()+self.window.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)+self.summaries.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)+self.records.retained_index_bytes()+self.headers.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)}
+    pub(in crate::bootstrap) fn resident_bytes(&self)->usize {self.manifest.private_receipts.as_ref().map_or(0,|rows|rows.len()*32)+self.manifest.private_order.as_ref().map_or(0,|rows|rows.len()*std::mem::size_of::<usize>())+self.manifest.order.len()*std::mem::size_of::<crate::ProcKey>()+self.manifest.order.iter().map(|key|key.path.capacity()).sum::<usize>()+self.manifest.frames.capacity()*std::mem::size_of::<dm_store::Digest256>()+self.manifest.helpers.capacity()+self.manifest.body_digests.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<String>()+rows.iter().map(String::capacity).sum::<usize>())+self.manifest.authored_owner_roots.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<(String,[u8;32])>()+rows.iter().map(|(owner,_)|owner.capacity()).sum::<usize>())+self.manifest.helper_slots.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<(usize,Vec<usize>)>()+rows.iter().map(|(_,slots)|slots.capacity()*std::mem::size_of::<usize>()).sum::<usize>())+self.manifest.pages.capacity()*std::mem::size_of::<Page>()+self.manifest.pages.iter().map(|page|page.headers.capacity()+page.summaries.capacity()).sum::<usize>()+self.manifest.static_slots.capacity()*std::mem::size_of::<(usize,HashMap<String,u32>)>()+self.manifest.static_slots.iter().map(|(_,slots)|slots.capacity()*(std::mem::size_of::<(String,u32)>()+16)+slots.keys().map(String::capacity).sum::<usize>()).sum::<usize>()+self.window.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)+self.summaries.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)+self.records.retained_index_bytes()+self.headers.lock().ok().and_then(|cache|cache.as_ref().map(|(_,_,charge)|*charge)).unwrap_or(0)}
     pub(in crate::bootstrap) fn trim(&self){if let Ok(mut window)=self.window.lock(){*window=None;}self.records.clear_index_cache();if let Ok(mut headers)=self.headers.lock(){*headers=None;}if let Ok(mut summaries)=self.summaries.lock(){*summaries=None;}}
 }
 fn valid_name(name:&str,prefix:&str)->bool {name.strip_prefix(prefix).is_some_and(|hash|hash.len()==64&&hash.bytes().all(|byte|byte.is_ascii_hexdigit()))}
@@ -306,6 +322,7 @@ impl<'a> InvocationView<'a> {
         }
     }
     pub(in crate::bootstrap) fn len(&self)->usize {self.directory.map_or(self.plans.len(),InvocationDirectory::len)}
+    pub(in crate::bootstrap) fn private_frame_roster(&self)->Option<PrivateFrameRoster>{self.directory.and_then(|directory|directory.private_frame_roster())}
     pub(in crate::bootstrap) fn private_frames_identity(&self)->Option<[u8;32]>{self.directory.and_then(|directory|directory.private_frames_identity())}
     pub(in crate::bootstrap) fn order_identity(&self)->Option<[u8;32]>{self.directory.map(|directory|directory.manifest.order_digest.into_bytes())}
     pub(in crate::bootstrap) fn order(&self)->std::io::Result<Arc<[crate::ProcKey]>>{if let Some(directory)=self.directory{return Ok(directory.order());}let mut occurrences=HashMap::<String,u32>::new();let mut keys=Vec::with_capacity(self.plans.len());for plan in self.plans{let occurrence=occurrences.entry(plan.path.clone()).or_default();keys.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;}Ok(keys.into())}

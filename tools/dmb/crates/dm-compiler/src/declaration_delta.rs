@@ -5,6 +5,7 @@ use dm_codegen_byond::BindingFact as F;
 pub(crate) struct DeclarationInputs {
     revision:String,
     private_frames_identity:Option<[u8;32]>,
+    private_frames:Option<super::invocation_directory::PrivateFrameRoster>,
     shared:Arc<SharedLowerBindings>,
     overlays:BTreeMap<crate::ProcKey,Arc<InvocationOverlay>>,
     initializer_names:BTreeSet<String>,
@@ -36,8 +37,8 @@ impl DeclarationInputs {
     /// The production lazy owner resolver selects observed facts directly and
     /// never consumes legacy eager invocation overlays.
     pub(crate) fn requires_overlay_inventory(&self,current:&Arc<SharedLowerBindings>)->bool{self.shared.lazy_owners.resolver.is_none()&&current.lazy_owners.resolver.is_none()}
-    pub(crate) fn snapshot(revision:&str,shared:Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>,private_frames_identity:Option<[u8;32]>)->Self {
-        Self {revision:revision.to_owned(),private_frames_identity,shared,overlays:keys.iter().cloned().zip(overlays.iter().cloned()).collect(),initializer_names:initializers.keys().cloned().collect()}
+    pub(crate) fn snapshot(revision:&str,shared:Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>,private_frames_identity:Option<[u8;32]>,private_frames:Option<super::invocation_directory::PrivateFrameRoster>)->Self {
+        Self {revision:revision.to_owned(),private_frames_identity,private_frames,shared,overlays:keys.iter().cloned().zip(overlays.iter().cloned()).collect(),initializer_names:initializers.keys().cloned().collect()}
     }
     pub(crate) fn changes<'a>(&self,revision:&str,current:&Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>,private_frames_identity:Option<[u8;32]>,observed:impl Iterator<Item=&'a F>)->BTreeSet<F> {
         if self.revision==revision {return BTreeSet::new();}
@@ -125,11 +126,31 @@ impl DeclarationInputs {
             F::ModifiedInstance(name)=>aliases.contains(name),F::SharedPresence=>false,
         }).filter(|fact|!fact.is_shared()||old_frame.binding_fact(fact)!=new_frame.binding_fact(fact)).cloned().collect()
     }
+    /// Private read edges can be omitted only under the same keyed producer
+    /// receipt and unchanged role-wide authority. Unknown helpers/legacy rows
+    /// remain selected; shared observations are forced by the graph API.
+    pub(crate) fn select_private(&self,key:&crate::ProcKey,fact:&F,current:&Arc<SharedLowerBindings>,initializers:&HashMap<String,u32>,frames:Option<&super::invocation_directory::PrivateFrameRoster>)->bool {
+        let same=match (&self.private_frames,frames){(Some(old),Some(new))=>old.receipt(key).is_some_and(|receipt|Some(receipt)==new.receipt(key)),_=>false};
+        if !same{return true;}
+        let old=&self.shared;
+        let owner_changed=match (&old.lazy_owners.resolver,&current.lazy_owners.resolver){
+            (Some(a),Some(b))=>a.identity()!=b.identity()||old.lazy_owners.error().is_some()||current.lazy_owners.error().is_some()||old.modified_instances!=current.modified_instances||old.parent_types!=current.parent_types,
+            _=>true,
+        };
+        match fact {
+            F::Field(name)=>owner_changed||old.fields.contains(name)!=current.fields.contains(name),
+            F::FieldType(name)=>owner_changed||old.field_types.get(name)!=current.field_types.get(name),
+            F::Global(name)=>old.globals.contains(name)!=current.globals.contains(name)||self.initializer_names.contains(name)!=initializers.contains_key(name),
+            F::GlobalProc(name)=>old.global_procs.contains(name)!=current.global_procs.contains(name),
+            F::GlobalType(name)=>old.global_types.get(name)!=current.global_types.get(name),
+            _=>true,
+        }
+    }
     pub(crate) fn has_revision(&self,revision:&str)->bool {self.revision==revision}
     pub(crate) fn resident_bytes(&self)->usize {
         // Shared payloads remain one allocation even when the physical snapshot
         // has been evicted; only this compact pointer/key index is duplicated.
-        self.revision.capacity()+self.overlays.iter().map(|(key,_)|key.path.capacity()+96).sum::<usize>()
+        self.private_frames.as_ref().map_or(0,|roster|roster.resident_bytes())+self.revision.capacity()+self.overlays.iter().map(|(key,_)|key.path.capacity()+96).sum::<usize>()
             +self.initializer_names.iter().map(|name|name.capacity()+48).sum::<usize>()
     }
 }

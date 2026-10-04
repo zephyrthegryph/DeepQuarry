@@ -4694,6 +4694,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let needs_overlay_inventory=shared_bindings.lazy_owners.resolver.is_none()||session.declaration_inputs.as_ref().is_some_and(|previous|previous.requires_overlay_inventory(&shared_bindings));
     let invocation_overlays=if !declarations_current&&!context_reused&&needs_overlay_inventory {invocations.overlays().map_err(|error|error.to_string())?}else{Vec::new()};
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration overlay inventory: eager_compatibility={needs_overlay_inventory} hydrated={}",invocation_overlays.len());}
+    let current_private_frames=invocations.private_frame_roster();
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|
         previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
             initializer_globals, invocations.private_frames_identity(), session.graph.observed_facts()));
@@ -4761,7 +4762,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         session.graph.license_current_revision(&skeleton_key,binding_context.as_ref().ok_or("accepted context lacks producer proof")?)
             .map_err(|error|format!("current dependency revision admission failed: {error}"))?;
     } else if let Some(changed) = &changed_facts {
-        session.graph.refresh_changed_facts(&skeleton_key, changed, &mut resolve_fact);
+        let previous=session.declaration_inputs.as_ref().expect("changed facts require accepted input snapshot");
+        session.graph.refresh_changed_facts_scoped(&skeleton_key, changed,
+            |key,fact|previous.select_private(key,fact,&shared_bindings,initializer_globals,current_private_frames.as_ref()), &mut resolve_fact);
     } else {
         session.graph.refresh_facts(&skeleton_key, &mut resolve_fact);
     }
@@ -4769,7 +4772,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if let Some(error)=fact_resolve_error.borrow().as_ref() {return Err(error.clone());}
     if !context_reused&&!session.declaration_inputs.as_ref().is_some_and(|inputs|inputs.has_revision(&skeleton_key)) {
         session.declaration_inputs = Some(canonical::DeclarationInputs::snapshot(
-            &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, &invocation_overlays, initializer_globals, invocations.private_frames_identity()));
+            &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, &invocation_overlays, initializer_globals, invocations.private_frames_identity(), current_private_frames));
     }
     // Compact coordinates permit source-order parser prefetch without retaining
     // procedure text or duplicating declaration nodes.

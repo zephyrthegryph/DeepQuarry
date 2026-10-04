@@ -1,18 +1,24 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `ec32722cb8`. No Rust tests,
+claim. The last coherent workspace check passed at `3180fc7515`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current in-progress slice
 
-The next slice is not yet checked: member finalization uses the authenticated
-procedure-name facet instead of whole procedure rows, retains immutable list
-handles, and replaces an addressed row without reading its obsolete payload.
-It still scans current class member lists; this is not a claim of complete
-incremental member finalization. Parallel work narrows owner contribution queries
-using recorded reverse consumer edges and private declaration invalidation using
-current producer authority.
+The next slice is not yet checked: a generic graph reader-selection API gates
+private certificate restoration and resolution with authenticated per-procedure
+producer receipts. Shared facts and unresolved pending observations always keep
+complete validation. Parallel work publishes the receipt roster and migrates
+accepted oracle proofs/counts to persistent maps with candidate-only updates.
+
+Checked DW (`3180fc7515`) uses recorded reverse consumer edges, including absent
+ancestor reads, to select owner contributions. Member finalization uses the
+procedure-name facet and replaces addressed rows without old-payload hydration.
+Owner envelopes borrow member bytes/header recipes during bounded encoding.
+Whole frame and owner producer identities narrow private role refresh safely.
+Member-list scans and selected fact-name reader scans still remain; this is not
+a claim of complete incremental finalization or measured speed.
 
 ## Implemented boundaries
 

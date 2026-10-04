@@ -101,8 +101,23 @@ fn mark_leaves(store:&Store,witnesses:&mut Vec<dm_store::ReadWitness>)->io::Resu
  witnesses.clear();Ok(())
 }
 pub(crate) fn global_overlay(shared:&SharedLowerBindings)->SharedLowerBindings{
- let mut overlay=shared.clone();overlay.member_global_oracle=Some(dm_codegen_byond::PreparedMemberGlobals::new(Arc::new(shared.clone())).oracle());overlay.lazy_owners=Default::default();overlay.member_types.clear();overlay.member_globals.clear();overlay.known_member_fields.clear();
- overlay.member_procs.clear();overlay.known_member_procs.clear();overlay.member_proc_return_types.clear();overlay.parent_types.clear();overlay.member_type_fingerprints.clear();overlay
+ // The current producer already owns the counted member-name result. Copy
+ // only global transport fields; owner maps are intentionally absent here.
+ let oracle=shared.member_global_oracle.clone().unwrap_or_else(||
+  dm_codegen_byond::PreparedMemberGlobals::new(Arc::new(shared.clone())).oracle());
+ SharedLowerBindings {
+  member_global_oracle:Some(oracle),
+  modified_instances:shared.modified_instances.clone(),
+  global_proc_return_types:shared.global_proc_return_types.clone(),
+  fields:shared.fields.clone(),globals:shared.globals.clone(),
+  field_types:shared.field_types.clone(),global_types:shared.global_types.clone(),
+  global_procs:shared.global_procs.clone(),
+  numeric_constants:shared.numeric_constants.clone(),
+  string_constants:shared.string_constants.clone(),
+  fingerprint:shared.fingerprint.clone(),
+  ..SharedLowerBindings::default()
+ }
+
 }
 struct Lease{_reservation:dm_output::retained_memory::AllocationReservation}
 #[derive(Default)]
