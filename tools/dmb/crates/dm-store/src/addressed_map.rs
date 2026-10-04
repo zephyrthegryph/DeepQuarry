@@ -60,8 +60,23 @@ impl<V:AddressedValue> AddressedMap<V>{
   let mut cache=self.identity_shards.lock().unwrap_or_else(|e|e.into_inner());
   let mut root=Sha256::new();root.update(b"addressed-map-producer-identity-v2");root.update((self.len as u64).to_le_bytes());
   for id in 0..256u16{
-   let digest=if let Some(digest)=cache[id as usize]{digest}else{
-    let mut encoded_total=0u64;let mut hash=Sha256::new();hash.update(b"addressed-map-producer-shard-v2");hash.update(id.to_le_bytes());
+   let digest=self.producer_shard_identity(id as u8,&mut cache)?;
+   root.update(digest);
+  }
+  Ok(root.finalize().into())
+ }
+ /// Exact proof for the partition containing this key, including negative
+ /// membership. Uses the same immutable descriptors and cached overlay proof
+ /// as the whole producer identity; unrelated partitions are not visited.
+ pub fn producer_partition_identity(&self,key:&str)->io::Result<[u8;32]>{
+  if key.len()>16384{return Err(bad("map key bound"));}
+  if self.address.is_some(){self.reader()?;}
+  let mut cache=self.identity_shards.lock().unwrap_or_else(|e|e.into_inner());
+  self.producer_shard_identity(PartitionedStringMap::<V>::partition_for(key),&mut cache)
+ }
+ fn producer_shard_identity(&self,id:u8,cache:&mut [Option<[u8;32]>;256])->io::Result<[u8;32]>{
+  if let Some(digest)=cache[id as usize]{return Ok(digest);}
+    let mut encoded_total=0u64;let mut hash=Sha256::new();hash.update(b"addressed-map-producer-shard-v2");hash.update((id as u16).to_le_bytes());
     if let Some(reader)=&self.reader{
      if let Some(descriptor)=&reader.root.shards[id as usize]{
       hash.update([1]);let mut part=Sha256::new();let mut sink=IdentityWriter{hash:&mut part,bytes:0};
@@ -75,11 +90,7 @@ impl<V:AddressedValue> AddressedMap<V>{
      if let Some(value)=value{hash.update([1]);let mut part=Sha256::new();let mut sink=IdentityWriter{hash:&mut part,bytes:0};serde_json::to_writer(&mut sink,value).map_err(error)?;let length=sink.bytes;drop(sink);encoded_total=encoded_total.checked_add(length).filter(|bytes|*bytes<=OVERLAY as u64).ok_or_else(||bad("map identity shard extent"))?;hash.update(length.to_le_bytes());hash.update(part.finalize());}
      else{hash.update([0]);}
     }
-    let digest:[u8;32]=hash.finalize().into();cache[id as usize]=Some(digest);digest
-   };
-   root.update(digest);
-  }
-  Ok(root.finalize().into())
+  let digest:[u8;32]=hash.finalize().into();cache[id as usize]=Some(digest);Ok(digest)
  }
  fn invalidate_identity(&mut self,key:&str){self.identity_shards.get_mut().unwrap_or_else(|e|e.into_inner())[PartitionedStringMap::<V>::partition_for(key)as usize]=None;}
  pub fn ownership_key(&self)->Option<Key>{self.address.as_ref().map(|a|a.root.locator())}

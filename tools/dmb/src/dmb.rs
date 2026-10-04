@@ -666,7 +666,17 @@ fn validate_tagged_keys(words:&[u32],bound:usize,message:&'static str)->io::Resu
 /// logical vectors; callers authorize reference validity before composition.
 /// Authoritative fallible typed rows for a physical image. Native images
 /// use their vectors; addressed images supply the same logical rows explicitly.
+/// Scalar metadata roles have different reference domains; identity alone never
+/// substitutes for the first successful grammar and bounds check.
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash)]
+pub enum ScalarReferenceRole {Mob,Instance,Grid,MapObject,ProcedureReference}
+impl ScalarReferenceRole {
+    fn bounds(self,current:[usize;7])->[usize;7]{let mut bounds=[0;7];let slots:&[usize]=match self{Self::Mob=>&[0,1],Self::Instance=>&[1,2,4],Self::Grid=>&[3,5],Self::MapObject=>&[5],Self::ProcedureReference=>&[4]};for &slot in slots{bounds[slot]=current[slot];}bounds}
+}
 pub trait WireRecordSource {
+    /// Runtime producer license over every field in this exact scalar window.
+    /// Return None unless every mutation revokes the issuing producer license.
+    fn scalar_range_identity(&self,_metadata:&Dmb,_role:ScalarReferenceRole,_start:usize,_end:usize)->io::Result<Option<String>>{Ok(None)}
     /// None keeps the native metadata vector as the string authority. An
     /// addressed source supplies its full logical count and fallible rows.
     fn string_count(&self)->Option<usize>{None}
@@ -874,8 +884,11 @@ pub struct ReferenceValidationCache {
     proc_windows: HashMap<(usize,usize),TypedWindowProof>,
     variable_windows: HashMap<(usize,usize),TypedWindowProof>,
     other: HashMap<WireRecord, [usize; 7]>,
+    scalar_windows:HashMap<(ScalarReferenceRole,usize,usize),ScalarWindowProof>,
     bytes: usize,
 }
+struct ScalarWindowProof {identity:String,bounds:[usize;7]}
+impl ScalarWindowProof {fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.capacity()}}
 struct ClassReferenceProof {
     record: Class,
     lists: Vec<(u32, ClassListProof)>,
@@ -897,6 +910,13 @@ struct ProcedureReferenceProof {
     bounds: [usize; 4],
 }
 impl ReferenceValidationCache {
+    fn accepts_scalar_window(&self,role:ScalarReferenceRole,start:usize,end:usize,identity:&str,bounds:[usize;7])->bool{
+        self.scalar_windows.get(&(role,start,end)).is_some_and(|proof|proof.identity==identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current))
+    }
+    fn remember_scalar_window(&mut self,role:ScalarReferenceRole,start:usize,end:usize,identity:String,bounds:[usize;7]){
+        if let Some(old)=self.scalar_windows.remove(&(role,start,end)){self.bytes=self.bytes.saturating_sub(old.charge());}
+        let proof=ScalarWindowProof{identity,bounds};let charge=proof.charge();if self.bytes.saturating_add(charge)>32*1024*1024{return;}self.bytes+=charge;self.scalar_windows.insert((role,start,end),proof);
+    }
     fn accepts_record(&self, record: &WireRecord, bounds: [usize; 7]) -> bool {
         self.other.get(record).is_some_and(|previous|
             previous.iter().zip(bounds).all(|(old, current)| *old <= current))
@@ -909,7 +929,7 @@ impl ReferenceValidationCache {
         self.other.insert(record, bounds);
     }
     pub fn resident_bytes(&self) -> usize { self.bytes }
-    pub fn clear(&mut self) { self.procedures.clear(); self.classes.clear();self.class_windows.clear();self.proc_windows.clear();self.variable_windows.clear(); self.other.clear(); self.bytes = 0; }
+    pub fn clear(&mut self) { self.procedures.clear(); self.classes.clear();self.class_windows.clear();self.proc_windows.clear();self.variable_windows.clear(); self.other.clear();self.scalar_windows.clear(); self.bytes = 0; }
     fn remember_class_window(&mut self,start:usize,end:usize,proof:TypedWindowProof) {
         for index in start..end {if let Some(old)=self.classes.remove(&index){self.bytes=self.bytes.saturating_sub(old.charge());}}
         if let Some(old)=self.class_windows.remove(&(start,end)){self.bytes=self.bytes.saturating_sub(old.charge());}
@@ -1728,7 +1748,7 @@ impl Dmb {
         cache.bytes = cache.procedures.values().map(|proof| std::mem::size_of::<ProcedureReferenceProof>() + 64
             + 4 * (proof.locals.len() + proof.arguments.len())).sum::<usize>()
             + cache.classes.values().map(ClassReferenceProof::charge).sum::<usize>()
-            + cache.class_windows.values().chain(cache.proc_windows.values()).chain(cache.variable_windows.values()).map(TypedWindowProof::charge).sum::<usize>()
+            + cache.class_windows.values().chain(cache.proc_windows.values()).chain(cache.variable_windows.values()).map(TypedWindowProof::charge).sum::<usize>()+cache.scalar_windows.values().map(ScalarWindowProof::charge).sum::<usize>()
             + cache.other.len() * (std::mem::size_of::<WireRecord>() + 128);
         self.validate_references_impl(Some(cache))
     }
@@ -1747,7 +1767,7 @@ impl Dmb {
         cache.classes.retain(|index,_|*index<records.class_count());
         cache.class_windows.retain(|(start,end),_|start<=end&&*end<=records.class_count());
         cache.bytes=cache.procedures.values().map(|proof|std::mem::size_of::<ProcedureReferenceProof>()+64+4*(proof.locals.len()+proof.arguments.len())).sum::<usize>()
-            +cache.classes.values().map(ClassReferenceProof::charge).sum::<usize>()+cache.class_windows.values().chain(cache.proc_windows.values()).chain(cache.variable_windows.values()).map(TypedWindowProof::charge).sum::<usize>()
+            +cache.classes.values().map(ClassReferenceProof::charge).sum::<usize>()+cache.class_windows.values().chain(cache.proc_windows.values()).chain(cache.variable_windows.values()).map(TypedWindowProof::charge).sum::<usize>()+cache.scalar_windows.values().map(ScalarWindowProof::charge).sum::<usize>()
             +cache.other.len()*(std::mem::size_of::<WireRecord>()+128);
         self.validate_references_source(Some(cache),Some(lists),Some(records))
     }
@@ -1848,13 +1868,20 @@ impl Dmb {
         }
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE class reference certificates: windows_reused={} rows_checked={} total_rows={} identity_seconds={:.3} certificate_seconds={:.3} read_seconds={:.3} total_seconds={:.3}",windows_reused,rows_checked,class_count,identity_seconds,certificate_seconds,class_read_seconds,class_validation_started.elapsed().as_secs_f64());}
-        for mob in &self.mobs {
+        let scalar_started=std::time::Instant::now();let mut scalar_hits=0usize;let mut scalar_rows=0usize;
+        for start in (0..self.mobs.len()).step_by(256) {let end=(start+256).min(self.mobs.len());let role=ScalarReferenceRole::Mob;let scalar_bounds=role.bounds(other_bounds);
+            let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            scalar_rows+=end-start;for mob in &self.mobs[start..end] {
             let proof_record = WireRecord::Mob(mob.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             if !in_table(mob.class, class_count) || !in_table(mob.key, string_count) {
                 return Err(invalid("mob cross-table reference out of range"));
             }
-            if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }
+            if identity.is_none(){if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }}
+
+            }
+            if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_scalar_window(role,start,end,identity,scalar_bounds);}
         }
         let proc_started=std::time::Instant::now();let mut proc_window_hits=0usize;let mut proc_rows_checked=0usize;let mut proc_prepare_seconds=0f64;let mut proc_prepare_windows=0usize;
         for start in (0..proc_count).step_by(256) {let end=(start+256).min(proc_count);
@@ -1945,7 +1972,10 @@ impl Dmb {
             if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_typed_window(start,end,TypedWindowProof {identity,lists:Vec::new(),bounds},false);}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE variable reference certificates: windows_reused={} rows_checked={} total_seconds={:.3}",variable_window_hits,variable_rows_checked,variable_started.elapsed().as_secs_f64());}
-        for instance in &self.instances {
+        for start in (0..self.instances.len()).step_by(256) {let end=(start+256).min(self.instances.len());let role=ScalarReferenceRole::Instance;let scalar_bounds=role.bounds(other_bounds);
+            let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            scalar_rows+=end-start;for instance in &self.instances[start..end] {
             let proof_record = WireRecord::Instance(instance.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             let descriptors = if instance.kind == 8 {
@@ -1958,9 +1988,15 @@ impl Dmb {
             {
                 return Err(invalid("instance cross-table reference out of range"));
             }
-            if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }
+            if identity.is_none(){if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }}
+
+            }
+            if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_scalar_window(role,start,end,identity,scalar_bounds);}
         }
-        for run in &self.grid {
+        for start in (0..self.grid.len()).step_by(256) {let end=(start+256).min(self.grid.len());let role=ScalarReferenceRole::Grid;let scalar_bounds=role.bounds(other_bounds);
+            let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            scalar_rows+=end-start;for run in &self.grid[start..end] {
             let proof_record = WireRecord::Grid(run.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             if !in_table(run.turf, self.instances.len())
@@ -1969,24 +2005,40 @@ impl Dmb {
             {
                 return Err(invalid("grid cross-table reference out of range"));
             }
-            if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }
+            if identity.is_none(){if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }}
+
+            }
+            if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_scalar_window(role,start,end,identity,scalar_bounds);}
         }
-        for object in &self.map_objects {
+        for start in (0..self.map_objects.len()).step_by(256) {let end=(start+256).min(self.map_objects.len());let role=ScalarReferenceRole::MapObject;let scalar_bounds=role.bounds(other_bounds);
+            let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            scalar_rows+=end-start;for object in &self.map_objects[start..end] {
             let proof_record = WireRecord::MapObject(object.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             if !in_table(object.instance, self.instances.len()) {
                 return Err(invalid("map object instance out of range"));
             }
-            if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }
+            if identity.is_none(){if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }}
+
+            }
+            if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_scalar_window(role,start,end,identity,scalar_bounds);}
         }
-        for &id in &self.proc_references {
+        for start in (0..self.proc_references.len()).step_by(256) {let end=(start+256).min(self.proc_references.len());let role=ScalarReferenceRole::ProcedureReference;let scalar_bounds=role.bounds(other_bounds);
+            let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            scalar_rows+=end-start;for &id in &self.proc_references[start..end] {
             let proof_record = WireRecord::Reference(id);
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             if !in_table(id, proc_count) {
                 return Err(invalid("procedure reference out of range"));
             }
-            if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }
+            if identity.is_none(){if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }}
+
+            }
+            if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_scalar_window(role,start,end,identity,scalar_bounds);}
         }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scalar reference certificates: windows_reused={scalar_hits} rows_checked={scalar_rows} seconds={:.3}",scalar_started.elapsed().as_secs_f64());}
         if !in_table(self.variable_footer, list_count) {
             return Err(invalid("global declaration list out of range"));
         }

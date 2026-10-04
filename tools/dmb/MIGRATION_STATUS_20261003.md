@@ -1,8 +1,21 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `3dc16052fa`. No Rust tests,
+claim. The last coherent workspace check passed at `c10be82cf4`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
+
+## Current migration boundary
+
+Checked EI (`c10be82cf4`) separates semantic private invocation receipts from
+physical static variable IDs and authored procedure ordinals. Exact changed
+private and generated initializer reader keys now feed the source fact frontier,
+which unions named producer partitions with their recorded private dependencies.
+The coordinated Cargo check passed; its duration is not a compiler benchmark.
+
+In progress: shared immutable inheritance proofs, per-fact namespace partition
+receipts, and scalar output metadata validation windows. These prototypes are
+not yet jointly checked. Conservative legacy fallbacks and full traversals still
+exist; complete migration and measured speed improvements are not claimed.
 
 ## Latest checked slice and next work
 

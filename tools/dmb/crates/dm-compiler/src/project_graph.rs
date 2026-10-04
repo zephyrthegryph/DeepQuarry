@@ -485,7 +485,7 @@ pub struct ProjectProcedureGraph {
     range_projections:BTreeMap<[u8;32],context::RangeProjectionMemo>,
     range_projection_bytes:usize,
     context_candidate_pages:context::ContextCandidatePages,
-    private_scopes:BTreeMap<ProcKey,[Option<[u8;32]>;5]>,
+    private_scopes:BTreeMap<ProcKey,BTreeMap<BindingFact,[u8;32]>>,
     private_scope_bytes:usize,
 }
 impl Default for ProjectProcedureGraph {
@@ -499,9 +499,9 @@ pub(crate) fn private_fact_kind(fact:&BindingFact)->Option<usize> {
 }
 impl ProjectProcedureGraph {
     pub(crate) fn begin_private_scopes(&mut self) {self.private_scopes.clear();self.private_scope_bytes=0;}
-    pub(crate) fn capture_private_scopes(&mut self,key:&ProcKey,scopes:[Option<[u8;32]>;5]) {
-        if let Some(saved)=self.private_scopes.get_mut(key){*saved=scopes;return;}
-        let bytes=key.path.len()+384;
+    pub(crate) fn capture_private_scopes(&mut self,key:&ProcKey,scopes:BTreeMap<BindingFact,[u8;32]>) {
+        let bytes=key.path.capacity()+128+scopes.keys().map(|fact|fact_heap(fact)+128).sum::<usize>();
+        if self.private_scopes.contains_key(key){return;}
         if self.private_scopes.len()<128000&&self.private_scope_bytes.saturating_add(bytes)<=32*1024*1024 {
             self.private_scopes.insert(key.clone(),scopes);self.private_scope_bytes+=bytes;
         }

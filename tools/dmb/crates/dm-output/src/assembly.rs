@@ -13,7 +13,7 @@ macro_rules! sections {
 }
 macro_rules! declare {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty;fn $set(&mut self)->&mut $ty;)*};}
 macro_rules! native {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty {&self.$get}fn $set(&mut self)->&mut $ty {&mut self.$get})*};}
-macro_rules! physical {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty {&self.metadata.$get}fn $set(&mut self)->&mut $ty {&mut self.metadata.$get})*};}
+macro_rules! physical {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty {&self.metadata.$get}fn $set(&mut self)->&mut $ty {self.revoke_scalar_section(stringify!($get));&mut self.metadata.$get})*};}
 /// Current immutable variable/procedure/string prefixes used by semantic
 /// declaration producers. Exact owner/list pointers are checked separately.
 #[derive(Clone)]

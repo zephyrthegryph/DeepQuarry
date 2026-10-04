@@ -1015,7 +1015,22 @@ impl RangeCaptureToken {
         Ok(ranges)
     }
 }
-pub struct WireImage {strings:crate::string_table::StringObjectTable,metadata:Dmb,lists:ListObjectTable,classes:crate::typed_table::TypedTable<Class>,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
+// Runtime producer licenses, excluded from wire identity. Every mutable scalar
+// section borrow revokes its role; exact snapshot clones retain the same license.
+#[derive(Clone)]
+struct ScalarReferenceVersions([Option<u64>;5]);
+impl Default for ScalarReferenceVersions{fn default()->Self{Self(std::array::from_fn(|_|Self::fresh()))}}
+impl ScalarReferenceVersions{
+ fn fresh()->Option<u64>{static NEXT:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);NEXT.fetch_update(std::sync::atomic::Ordering::Relaxed,std::sync::atomic::Ordering::Relaxed,|next|next.checked_add(1)).ok()}
+ fn index(role:byond_dmb::dmb::ScalarReferenceRole)->usize{use byond_dmb::dmb::ScalarReferenceRole::*;match role{Mob=>0,Instance=>1,Grid=>2,MapObject=>3,ProcedureReference=>4}}
+ fn revoke(&mut self,role:byond_dmb::dmb::ScalarReferenceRole){self.0[Self::index(role)]=Self::fresh();}
+ fn identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<String>>{
+  use byond_dmb::dmb::ScalarReferenceRole::*;let count=match role{Mob=>metadata.mobs.len(),Instance=>metadata.instances.len(),Grid=>metadata.grid.len(),MapObject=>metadata.map_objects.len(),ProcedureReference=>metadata.proc_references.len()};
+  if start>end||end>count||end-start>256{return Err(invalid("scalar reference window extent"));}
+  Ok(self.0[Self::index(role)].map(|generation|format!("scalar-reference-v1-{}-{generation}-{start}-{end}",Self::index(role))))
+ }
+}
+pub struct WireImage {scalar_references:ScalarReferenceVersions,strings:crate::string_table::StringObjectTable,metadata:Dmb,lists:ListObjectTable,classes:crate::typed_table::TypedTable<Class>,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
 /// Exact live suffix of an immutable declaration prefix. The guard checks
 /// every other physical input; matching dense lengths alone is insufficient.
 #[derive(Serialize)]
@@ -1027,8 +1042,9 @@ pub struct BindingAppendDelta<'a> {
 }
 /// Mutable physical assembly. Actual list objects occupy every table slot;
 /// code handles never masquerade as empty logical lists.
-pub struct WireImageBuilder {named_procedures:crate::procedure_names::Producer,pub(crate) string_prefix:crate::typed_table::PrefixVersion,mutation_count:usize,attachments:VecDeque<OwnerAttachment>,pub(crate) metadata:Dmb,pub(crate) strings:crate::string_table::StringObjectTable,pub(crate) lists:ListObjectTable,pub(crate) classes:crate::typed_table::TypedTable<Class>,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
+pub struct WireImageBuilder {scalar_references:ScalarReferenceVersions,named_procedures:crate::procedure_names::Producer,pub(crate) string_prefix:crate::typed_table::PrefixVersion,mutation_count:usize,attachments:VecDeque<OwnerAttachment>,pub(crate) metadata:Dmb,pub(crate) strings:crate::string_table::StringObjectTable,pub(crate) lists:ListObjectTable,pub(crate) classes:crate::typed_table::TypedTable<Class>,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
 impl WireImageBuilder {
+    pub(crate) fn revoke_scalar_section(&mut self,section:&str){use byond_dmb::dmb::ScalarReferenceRole::*;let role=match section{"mobs"=>Mob,"instances"=>Instance,"grid"=>Grid,"map_objects"=>MapObject,"proc_references"=>ProcedureReference,_=>return};self.scalar_references.revoke(role);}
     pub fn from_native(mut image:Dmb,store:Option<Arc<CodeObjectStore>>)->Self {
         // Canonical assembly uses one fixed physical operand width, independent
         // of edit history and later table growth. Native import stays exact.
@@ -1038,7 +1054,7 @@ impl WireImageBuilder {
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_NAMES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_VALUES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
-        Self {named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
+        Self {scalar_references:Default::default(),named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
     }
     pub(crate) fn record_owner_attachment(&mut self,event:OwnerAttachment) {self.mutation_count=self.mutation_count.saturating_add(1);self.attachments.push_back(event);while self.attachments.len()>4096 {self.attachments.pop_front();}}
     pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {mutations:self.mutation_count,header_flags:self.metadata.header.flags,classes:self.classes.len(),procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.strings.len(),references:self.metadata.proc_references.len(),instances:self.metadata.instances.len()}}
@@ -1184,7 +1200,7 @@ impl WireImageBuilder {
         match self.preflight_prepared_range(prepared){Ok(true)=>{},Ok(false)=>return Ok(false),Err(error)=>{prepared_observation(|stats|stats.errors=stats.errors.saturating_add(1));return Err(error);}}
         let range=&prepared.range;
         self.procs.append_segments(prepared.procs.clone())?;self.variables.append_segments(prepared.variables.clone())?;self.lists.append_source_segments(prepared.lists.clone())?;
-        self.strings.extend(&range.strings);self.metadata.proc_references.extend_from_slice(&range.references);self.metadata.instances.extend_from_slice(&range.instances);
+        self.strings.extend(&range.strings);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference);self.metadata.proc_references.extend_from_slice(&range.references);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::Instance);self.metadata.instances.extend_from_slice(&range.instances);
         for (id,_,after) in &prepared.owners{self.lists.versions.mutate(*id as usize);self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
         for &(target,_,after) in &prepared.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=range.end.mutations;self.attachments.clear();self.metadata.header.flags=range.end.header_flags;
@@ -1214,7 +1230,7 @@ impl WireImageBuilder {
         self.procs.prepare_append_segments(&procs)?;self.variables.prepare_append_segments(&variables)?;self.lists.prepare_append_source_segments(&lists)?;
         for &(target,_,_)in &subtree.pointers{if let OwnerTarget::Class{class,..}=target{self.classes.row_mut(class as usize)?;}}
         self.procs.append_segments(procs)?;self.variables.append_segments(variables)?;self.lists.append_source_segments(lists)?;
-        for child in &subtree.children{self.strings.extend(&child.range.strings);self.metadata.proc_references.extend_from_slice(&child.range.references);self.metadata.instances.extend_from_slice(&child.range.instances);}
+        for child in &subtree.children{self.strings.extend(&child.range.strings);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference);self.metadata.proc_references.extend_from_slice(&child.range.references);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::Instance);self.metadata.instances.extend_from_slice(&child.range.instances);}
         for(id,_,after)in &subtree.owners{self.lists.versions.mutate(*id as usize);self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
         for &(target,_,after)in &subtree.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=subtree.end.mutations;self.metadata.header.flags=subtree.end.header_flags;self.attachments.clear();
@@ -1297,7 +1313,7 @@ impl WireImageBuilder {
         // All fallible target/source preparation has already completed. The
         // exact cursor/store/prefix guards preserve its original entry state.
         self.procs.append_segments(prepared.procs)?;self.variables.append_segments(prepared.variables)?;self.lists.append_source_segments(prepared.lists)?;
-        self.strings.extend(&range.strings);self.metadata.proc_references.extend_from_slice(&range.references);self.metadata.instances.extend_from_slice(&range.instances);
+        self.strings.extend(&range.strings);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference);self.metadata.proc_references.extend_from_slice(&range.references);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::Instance);self.metadata.instances.extend_from_slice(&range.instances);
         // All fallible source reads completed during preflight. These slots
         // remain resident and all pointer indices were checked above.
         for (id,words) in prepared.replacements {*self.lists.materialize_mut(id as usize)?=words.into();}
@@ -1331,7 +1347,7 @@ impl WireImageBuilder {
     pub fn freeze_resident_lists(&mut self) {for index in 0..self.lists.len(){if matches!(self.lists.rows.get(index),Some(ListObject::Resident(ListWords::Owned(_)))){if let ListObject::Resident(words)=&mut self.lists.rows[index]{let old=std::mem::take(words);if let ListWords::Owned(old)=old{*words=ListWords::Shared(old.into());}}}}}
     pub fn snapshot(&self)->io::Result<Self> {
         let rows=self.lists.rows.clone();
-        Ok(Self {named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
+        Ok(Self {scalar_references:self.scalar_references.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
     pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot>{self.export_snapshot_strings(None)}
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
@@ -1374,7 +1390,7 @@ impl WireImageBuilder {
         let mut variables=crate::typed_table::TypedTable::default().with_backing(Some(variable_store.clone()));variables.append_page_slices(variable_store,snapshot.variables)?;
         let mut lists=ListObjectTable::new(Some(store));for row in snapshot.lists {match row {SnapshotList::Resident(words)=>{lists.append_resident(words);},SnapshotList::Addressed(handle)=>{lists.append_verified(handle)?;}}}
         let strings=crate::string_table::StringObjectTable::from_rows(std::mem::take(&mut snapshot.metadata.strings));
-        Ok(Self {named_procedures:Default::default(),strings,string_prefix:Default::default(),mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists,classes,procs,variables})
+        Ok(Self {scalar_references:Default::default(),named_procedures:Default::default(),strings,string_prefix:Default::default(),mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists,classes,procs,variables})
     }
     pub fn append_verified_code(&mut self,handle:VerifiedCodeHandle)->io::Result<u32> {
         if self.lists.len()==0xffff {self.lists.append_resident(Vec::new());}
@@ -1392,7 +1408,7 @@ impl WireImageBuilder {
         let flush_seconds=flush_started.elapsed().as_secs_f64();let validation_started=std::time::Instant::now();
         self.metadata.validate_physical_sources(&self.lists,&self,cache)?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical finish: flush_seconds={:.3} validation_seconds={:.3}",flush_seconds,validation_started.elapsed().as_secs_f64());}
-        Ok(WireImage {strings:self.strings,metadata:self.metadata,lists:self.lists,classes:self.classes,procs:self.procs,variables:self.variables})
+        Ok(WireImage {scalar_references:self.scalar_references,strings:self.strings,metadata:self.metadata,lists:self.lists,classes:self.classes,procs:self.procs,variables:self.variables})
     }
     pub fn materialize(&self)->io::Result<Dmb> {
         let mut native=self.metadata.clone();native.strings=self.strings.materialize()?;let mut lists=Vec::with_capacity(self.lists.len());let mut until=0;
@@ -1410,7 +1426,7 @@ impl WireImage {
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables));
-        Ok(Self {strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store:None}})
+        Ok(Self {scalar_references:Default::default(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store:None}})
     }
     pub fn lists(&self)->&ListObjectTable {&self.lists}
     pub fn resources(&self)->&[byond_dmb::dmb::ResourceRef] {&self.metadata.resources}
@@ -1500,6 +1516,7 @@ impl WireImage {
 }
 
 impl WireRecordSource for WireImageBuilder {
+ fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<String>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
  fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}
  fn string_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::DmString>>{self.strings.range(start,end)}
@@ -1514,6 +1531,7 @@ impl WireRecordSource for WireImageBuilder {
  fn variable_rows(&self,start:usize,end:usize)->io::Result<Vec<Variable>> {self.variables.range(start,end)}
 }
 impl WireRecordSource for WireImage {
+ fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<String>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
  fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}
  fn string_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::DmString>>{self.strings.range(start,end)}

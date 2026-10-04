@@ -39,6 +39,7 @@ impl LogicalClassInput {
 pub(super) enum SemanticValueGuard{Variable(dm_output::typed_table::RowLicense),Procedure(dm_output::typed_table::RowLicense)}
 #[derive(Clone,Default)]
 pub(super) struct SemanticGuards {
+ pub inherited:Option<std::sync::Arc<InheritanceReceipt>>,
  pub strings:Vec<dm_output::assembly::StringValueLicense>,
  pub values:Vec<SemanticValueGuard>,
  pub classes:Vec<dm_output::typed_table::RowLicense>,
@@ -46,16 +47,32 @@ pub(super) struct SemanticGuards {
  pub resources:Vec<(u32,[u8;32])>,pub complete:bool,
 }
 impl SemanticGuards {
- pub fn valid(&self,image:&impl dm_output::assembly::AssemblyImage,names:&std::collections::HashMap<u32,String>)->bool {
-  self.complete&&self.strings.iter().all(|value|image.accepts_string_value(value))&&self.values.iter().all(|row|match row{SemanticValueGuard::Variable(license)=>image.accepts_variable_row(license),SemanticValueGuard::Procedure(license)=>image.accepts_proc_row(license)})&&self.classes.iter().all(|row|image.accepts_class_row(row))&&self.lists.iter().all(|row|image.accepts_list_row(row))&&self.resources.iter().all(|(id,root)|names.get(id).zip(image.resources().get(*id as usize)).and_then(|value|crate::content_hash::compact(b"incoming-resource-guard-v1",&value))==Some(*root))
+ pub fn valid(&self,image:&impl dm_output::assembly::AssemblyImage,names:&std::collections::HashMap<u32,String>)->bool {self.valid_at(image,names,0)}
+ fn valid_at(&self,image:&impl dm_output::assembly::AssemblyImage,names:&std::collections::HashMap<u32,String>,depth:usize)->bool {
+  depth<256&&self.complete&&self.inherited.as_ref().is_none_or(|parent|parent.guards.valid_at(image,names,depth+1))&&self.strings.iter().all(|value|image.accepts_string_value(value))&&self.values.iter().all(|row|match row{SemanticValueGuard::Variable(license)=>image.accepts_variable_row(license),SemanticValueGuard::Procedure(license)=>image.accepts_proc_row(license)})&&self.classes.iter().all(|row|image.accepts_class_row(row))&&self.lists.iter().all(|row|image.accepts_list_row(row))&&self.resources.iter().all(|(id,root)|names.get(id).zip(image.resources().get(*id as usize)).and_then(|value|crate::content_hash::compact(b"incoming-resource-guard-v1",&value))==Some(*root))
  }
  fn bytes(&self)->usize{std::mem::size_of::<Self>()+self.strings.capacity()*std::mem::size_of::<dm_output::assembly::StringValueLicense>()+self.strings.iter().map(|value|value.retained_bytes()).sum::<usize>()+self.values.capacity()*std::mem::size_of::<SemanticValueGuard>()+self.classes.capacity()*std::mem::size_of::<dm_output::typed_table::RowLicense>()+self.lists.capacity()*std::mem::size_of::<dm_output::typed_table::RowLicense>()+self.resources.capacity()*std::mem::size_of::<(u32,[u8;32])>()}
 }
 pub(super) struct SemanticListReceipt {pub root:[u8;32],pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}
-pub(super) struct InheritanceReceipt {pub row:Class,pub overrides_identity:Vec<u8>,pub override_fact:ClassFact,pub ancestry_root:[u8;32],pub ancestry_proof:Vec<(u32,u32,u32,bool)>,pub input:Option<LogicalClassInput>,pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}
+/// One immutable ancestry step, charged to the shared frontier account.
+/// Parent leases survive LRU eviction; no child duplicates its chain payload.
+pub(super) struct AncestryNode {pub value:(u32,u32,u32,bool),pub parent:Option<std::sync::Arc<AncestryNode>>,pub depth:usize,_reservation:dm_output::retained_memory::AllocationReservation}
+pub(super) struct AncestryIter<'a>(Option<&'a AncestryNode>);
+impl<'a> Iterator for AncestryIter<'a>{type Item=&'a (u32,u32,u32,bool);fn next(&mut self)->Option<Self::Item>{let node=self.0?;self.0=node.parent.as_deref();Some(&node.value)}}
+impl AncestryNode {pub fn iter(&self)->AncestryIter<'_>{AncestryIter(Some(self))}pub fn matches(&self,rows:&[(u32,u32,u32,bool)])->bool{self.iter().eq(rows.iter())}}
+pub(super) struct InheritanceReceipt {pub row:Class,pub overrides_identity:Vec<u8>,pub override_fact:ClassFact,pub ancestry_root:[u8;32],pub ancestry_proof:std::sync::Arc<AncestryNode>,pub input:Option<LogicalClassInput>,pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}
 #[derive(Default)]
 pub(super) struct ClassReceiptFrontier {rows:std::collections::HashMap<u32,std::sync::Arc<InheritanceReceipt>>,order:std::collections::VecDeque<u32>,semantic_lists:std::collections::HashMap<(u32,u8,u32),std::sync::Arc<SemanticListReceipt>>,semantic_order:std::collections::VecDeque<(u32,u8,u32)>,account:std::sync::Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,misses:usize}
 impl ClassReceiptFrontier {
+ pub fn ancestry_node(&mut self,value:(u32,u32,u32,bool),parent:Option<std::sync::Arc<AncestryNode>>)->Option<std::sync::Arc<AncestryNode>>{
+  let depth=parent.as_ref().map_or(1,|node|node.depth+1);if depth>256{return None;}
+  let bytes=std::mem::size_of::<AncestryNode>()+64;
+  while self.account.live_bytes().saturating_add(bytes)>7*1024*1024{if let Some(old)=self.order.pop_front(){self.rows.remove(&old);}else if let Some(old)=self.semantic_order.pop_front(){self.semantic_lists.remove(&old);}else{return None;}}
+  Some(std::sync::Arc::new(AncestryNode{value,parent,depth,_reservation:self.account.reserve(bytes)}))
+ }
+ pub fn ancestry_chain(&mut self,rows:&[(u32,u32,u32,bool)])->Option<std::sync::Arc<AncestryNode>>{
+  let mut parent=None;for value in rows.iter().rev(){parent=Some(self.ancestry_node(*value,parent)?);}parent
+ }
  pub fn semantic_list(&self,key:(u32,u8,u32))->Option<std::sync::Arc<SemanticListReceipt>>{self.semantic_lists.get(&key).cloned()}
  pub fn retain_semantic_list(&mut self,key:(u32,u8,u32),root:[u8;32],guards:SemanticGuards){
   if !guards.complete{return;}let bytes=std::mem::size_of::<SemanticListReceipt>()+128+guards.bytes();if bytes>1024*1024{return;}
@@ -64,8 +81,8 @@ impl ClassReceiptFrontier {
   let row=std::sync::Arc::new(SemanticListReceipt{root,guards,_reservation:self.account.reserve(bytes)});self.semantic_lists.insert(key,row);self.semantic_order.push_back(key);
  }
  pub fn get(&mut self,class:u32)->Option<std::sync::Arc<InheritanceReceipt>>{let row=self.rows.get(&class).cloned();if row.is_some(){self.hits+=1}else{self.misses+=1}row}
- pub fn retain(&mut self,class:u32,row:Class,overrides_identity:Vec<u8>,override_fact:ClassFact,ancestry_root:[u8;32],ancestry_proof:Vec<(u32,u32,u32,bool)>,input:Option<LogicalClassInput>,guards:SemanticGuards){
-  let bytes=std::mem::size_of::<InheritanceReceipt>()+64+guards.bytes()+overrides_identity.capacity()+ancestry_proof.capacity()*std::mem::size_of::<(u32,u32,u32,bool)>()+input.as_ref().map_or(0,|input|input.references.capacity()*std::mem::size_of::<ClassFact>());
+ pub fn retain(&mut self,class:u32,row:Class,overrides_identity:Vec<u8>,override_fact:ClassFact,ancestry_root:[u8;32],ancestry_proof:std::sync::Arc<AncestryNode>,input:Option<LogicalClassInput>,guards:SemanticGuards){
+  let bytes=std::mem::size_of::<InheritanceReceipt>()+64+guards.bytes()+overrides_identity.capacity()+input.as_ref().map_or(0,|input|input.references.capacity()*std::mem::size_of::<ClassFact>());
   if bytes>7*1024*1024{return;}self.rows.remove(&class);self.order.retain(|old|*old!=class);
   while self.rows.len()>=4096||self.account.live_bytes().saturating_add(bytes)>7*1024*1024{if let Some(old)=self.order.pop_front(){self.rows.remove(&old);}else if let Some(old)=self.semantic_order.pop_front(){self.semantic_lists.remove(&old);}else{return;}}
   let receipt=std::sync::Arc::new(InheritanceReceipt{row,overrides_identity,override_fact,ancestry_root,ancestry_proof,input,guards,_reservation:self.account.reserve(bytes)});self.rows.insert(class,receipt);self.order.push_back(class);

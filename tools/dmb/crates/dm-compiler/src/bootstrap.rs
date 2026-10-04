@@ -2214,9 +2214,6 @@ fn replay_procedure_fragment<I:AssemblyImage>(
 
 /// Exact inputs of the five invocation-private binding_fact branches. Shared
 /// namespaces hash once; immutable owner frames hash once while resident.
-fn observed_private_kinds(memo:&crate::ProcedureMemo)->[bool;5] {
-    let mut mask=[false;5];for read in &memo.dependencies{if let Some(kind)=crate::project_graph::private_fact_kind(&read.fact){mask[kind]=true;}}mask
-}
 fn hash_private_scope<T:serde::Serialize+?Sized>(domain:&[u8],value:&T,bytes:&mut usize)->Option<[u8;32]> {
     let (digest,count)=crate::content_hash::compact_with_bytes(domain,value)?;*bytes=bytes.saturating_add(count);Some(digest)
 }
@@ -2239,6 +2236,40 @@ impl PrivateScopeHasher {
             hash_private_scope(b"private-fieldtype-shared-v1",&field_types,&mut bytes),
             hash_private_scope(b"private-globaltype-shared-v2",&(shared.lazy_declarations.identity(),&global_types),&mut bytes),
         ],shared_model:Arc::clone(shared),owner_bytes:0,calls:0,hashed_kinds:0,seconds:0.0,bytes,owners:Vec::new()}
+    }
+    // Exact named producer partitions include stored physical IDs: dense ID
+    // shifts can conservatively miss even when semantic presence is unchanged.
+    fn fact_scope(&mut self,bindings:&LowerBindings,fact:&dm_codegen_byond::BindingFact)->Result<Option<[u8;32]>,String>{
+        use dm_codegen_byond::BindingFact as F;
+        let Some(kind)=crate::project_graph::private_fact_kind(fact)else{return Ok(None);};
+        let shared=bindings.shared.as_ref();
+        if let Some(shared)=shared{
+            if let Some(error)=shared.lazy_owners.error().or_else(||shared.lazy_declarations.error()){return Err(error);}
+            if shared.lazy_declarations.maps().is_some()&&(!shared.globals.is_empty()||!shared.global_types.is_empty()){return Err("lazy declaration domains mixed with eager rows".into());}
+            if shared.lazy_declarations.procedures().is_some()&&!shared.global_procs.is_empty(){return Err("lazy procedure domain mixed with eager rows".into());}
+        }
+        let producer=match fact{
+            F::Global(name)if !bindings.globals.contains(name)=>shared.and_then(|s|s.lazy_declarations.maps()).map(|(globals,_)|globals.producer_partition_identity(name)).transpose().map_err(|error|error.to_string())?,
+            F::GlobalProc(name)if !bindings.global_procs.contains(name)=>shared.and_then(|s|s.lazy_declarations.procedures()).map(|procedures|procedures.producer_partition_identity(&format!("/proc/{name}"))).transpose().map_err(|error|error.to_string())?,
+            F::GlobalType(name)if !bindings.global_types.contains_key(name)=>shared.and_then(|s|s.lazy_declarations.maps()).map(|(_,types)|types.producer_partition_identity(name)).transpose().map_err(|error|error.to_string())?,
+            _=>None,
+        };
+        let digest=match fact{
+            F::Global(name)if bindings.globals.contains(name)=>hash_private_scope(b"private-observed-local-global-v1",&(fact,true),&mut self.bytes),
+            F::GlobalProc(name)if bindings.global_procs.contains(name)=>hash_private_scope(b"private-observed-local-procedure-v1",&(fact,true),&mut self.bytes),
+            F::GlobalType(name)if bindings.global_types.contains_key(name)=>hash_private_scope(b"private-observed-local-globaltype-v1",&(fact,bindings.global_types.get(name)),&mut self.bytes),
+            F::Global(name)if producer.is_some()=>hash_private_scope(b"private-observed-global-source-v1",&(fact,producer,bindings.globals.contains(name)),&mut self.bytes),
+            F::GlobalProc(name)if producer.is_some()=>hash_private_scope(b"private-observed-procedure-source-v1",&(fact,producer,bindings.global_procs.contains(name)),&mut self.bytes),
+            F::GlobalType(name)if producer.is_some()=>hash_private_scope(b"private-observed-globaltype-source-v1",&(fact,producer,bindings.global_types.get(name)),&mut self.bytes),
+            _=>{let mut mask=[false;5];mask[kind]=true;let scope=self.scopes(bindings,mask)[kind];scope.and_then(|scope|hash_private_scope(b"private-observed-legacy-source-v1",&(fact,scope),&mut self.bytes))},
+        };Ok(digest)
+    }
+    fn observed_scopes(&mut self,bindings:&LowerBindings,memo:&crate::ProcedureMemo)->Result<BTreeMap<dm_codegen_byond::BindingFact,[u8;32]>,String>{
+        let mut scopes=BTreeMap::new();let mut charge=0usize;
+        for read in &memo.dependencies{if let Some(scope)=self.fact_scope(bindings,&read.fact)?{
+            charge=charge.saturating_add(crate::semantic_queries::fact_heap(&read.fact)+128);if charge>4*1024*1024{return Ok(BTreeMap::new());}
+            scopes.insert(read.fact.clone(),scope);
+        }}Ok(scopes)
     }
     fn scopes(&mut self,bindings:&LowerBindings,mask:[bool;5])->[Option<[u8;32]>;5] {
         if !mask.iter().any(|needed|*needed){return [None;5];}
@@ -4744,8 +4775,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             initializer_globals, invocations.private_frames_identity(), session.graph.observed_facts_frontier(&frontier))
     });
     let mut private_scope_hasher=PrivateScopeHasher::new(&shared_bindings);
-    let mut resolved_scopes:[Option<[u8;32]>;5]=[None;5];
-    let mut resolved_scope_ready=[false;5];
     let mut resolve_scoped = |key: &crate::ProcKey, fact: &dm_codegen_byond::BindingFact, expected:Option<[u8;32]>| {
         if fact.is_shared() {
             // Shared resolution is pure. The graph owns its bounded digest
@@ -4787,13 +4816,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             if let Some(owner) = owner {if let Err(error)=fact_frames.populate(owner, &frozen.image, &shared_bindings, &mut bindings) {
                 *fact_resolve_error.borrow_mut()=Some(error.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(error)),None);
             }}
-            resolved_scopes=[None;5];resolved_scope_ready=[false;5];
             resolved_frame = Some((key.clone(), bindings));
         }
-        let kind=crate::project_graph::private_fact_kind(fact);
-        if let Some(kind)=kind {if !resolved_scope_ready[kind]{let mut mask=[false;5];mask[kind]=true;
-            resolved_scopes[kind]=private_scope_hasher.scopes(&resolved_frame.as_ref().unwrap().1,mask)[kind];resolved_scope_ready[kind]=true;}}
-        let scope=kind.and_then(|kind|resolved_scopes[kind]);
+        let scope=match private_scope_hasher.fact_scope(&resolved_frame.as_ref().unwrap().1,fact){
+            Ok(scope)=>scope,Err(reason)=>{*fact_resolve_error.borrow_mut()=Some(reason.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(reason)),None);}
+        };
         if expected.is_some()&&scope==expected {(None,scope)}
         else {(Some(resolved_frame.as_ref().unwrap().1.binding_fact(fact)),scope)}
     };
@@ -5573,7 +5600,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     let bindings = result.bindings;
                     if result.compiled.is_ok()&&bindings.shared.is_some(){if let Some(memo)=&result.memo {
-                        session.graph.capture_private_scopes(&key,captured_scope_hasher.scopes(&bindings,observed_private_kinds(memo)));}}
+                        session.graph.capture_private_scopes(&key,captured_scope_hasher.observed_scopes(&bindings,memo)?);}}
                     let simple = result
                         .compiled
                         .map_err(|errors| errors.iter().map(|error| {
@@ -5775,7 +5802,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             if reusable {
                                 if let Some(memo) = result.memo {
                                     let (helper_key, helper_descriptor) = helper_descriptors.remove(&result.ordinal).unwrap();
-                                    session.graph.capture_private_scopes(&helper_key,captured_scope_hasher.scopes(&result.bindings,observed_private_kinds(&memo)));
+                                    session.graph.capture_private_scopes(&helper_key,captured_scope_hasher.observed_scopes(&result.bindings,&memo)?);
                                     session.graph.install_prepared(helper_key, helper_descriptor, Arc::clone(&envelope), memo.dependencies.clone().into(), None);
                                 }
                             }
@@ -8591,7 +8618,7 @@ mod tests {
         let mut report = CanonicalLoweringAudit::default();
         for index in 0..300 {
             let errors = Err(vec![dm_codegen_byond::LowerError {
-                statement: "é".repeat(900), reason: format!("distinct unsupported form {index}"),
+                statement: "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©".repeat(900), reason: format!("distinct unsupported form {index}"),
                 statement_origin: None,
             }]);
             report.record("/proc/probe", dm_syntax::Span::new(0, 1), 0, None, &errors);
@@ -8709,14 +8736,14 @@ mod tests {
         let fixtures = [
             include_str!("../../../fixtures/v516_builtins.dm"),
             include_str!("../../../fixtures/mob_sight.dm"),
-            "/proc/run(α)\n    return α + 1 // static const set global { 'ignored'\n",
+            "/proc/run(ÃƒÆ’Ã…Â½Ãƒâ€šÃ‚Â±)\n    return ÃƒÆ’Ã…Â½Ãƒâ€šÃ‚Â± + 1 // static const set global { 'ignored'\n",
             "/proc/run()\n    return \"static [global.foo] [f('hidden.dmi')] {\"\n",
             "/proc/run()\n    var/static/value = 1\n",
             "/proc/run()\n    var/const/value = 1\n",
             "/proc/run()\n    set name = \"name\"\n",
             "/proc/run()\n    return global.value\n",
             "/proc/run() { return 1 }\n",
-            "/proc/run()\n    return 'icons/α.dmi'\n",
+            "/proc/run()\n    return 'icons/ÃƒÆ’Ã…Â½Ãƒâ€šÃ‚Â±.dmi'\n",
             "/proc/run()\n    return @'not-a-resource'\n",
         ];
         for source in fixtures {

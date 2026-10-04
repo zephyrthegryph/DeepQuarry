@@ -57,7 +57,7 @@ struct IndexHead {version:u8,context:String,pages:Vec<String>,rows:usize,primary
 #[derive(Serialize,Deserialize)]
 struct EdgeRow {fact:BindingFact,value:ValueIdentity,readers:Vec<u32>}
 #[derive(Serialize,Deserialize)]
-struct PrivateRow {reader:u32,#[serde(with="scope_wire")] scopes:[Option<[u8;32]>;5],witnesses:Vec<(BindingFact,ValueIdentity)>}
+struct PrivateRow {reader:u32,#[serde(with="scope_wire")] scopes:[Option<[u8;32]>;5],witnesses:Vec<(BindingFact,ValueIdentity)>,#[serde(default,with="witness_wire")] fact_scopes:Vec<Option<[u8;32]>>}
 fn invalid()->io::Error {io::Error::new(io::ErrorKind::InvalidData,"invalid durable context dependency index")}
 fn invalid_site(site:impl std::fmt::Display)->io::Error {io::Error::new(io::ErrorKind::InvalidData,format!("invalid durable context dependency index: {site}"))}
 fn limited(site:&str)->io::Error {io::Error::new(io::ErrorKind::InvalidInput,format!("context dependency index exceeds bounded budget: {site}"))}
@@ -73,9 +73,9 @@ fn named_index(p:&Persistence,namespace:&str,name:&str)->io::Result<IndexHead> {
 }
 fn decode_index(bytes:&[u8])->io::Result<IndexHead> {
     let head:IndexHead=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
-    if !matches!(head.version,1|2|3|4|5|6)||head.rows>128000||head.primary>head.rows||head.pages.len()>MAX_PAGES||head.private_pages.len()>MAX_PAGES
+    if !matches!(head.version,1|2|3|4|5|6|7)||head.rows>128000||head.primary>head.rows||head.pages.len()>MAX_PAGES||head.private_pages.len()>MAX_PAGES
         ||head.edges>16_000_000||(head.version>=2&&head.witness_roots.len()!=head.rows){return Err(invalid());}
-    if matches!(head.version,5|6)&&(head.private_shapes.len()!=head.private_pages.len()||head.private_shapes.iter().zip(&head.private_pages).any(|(shape,name)|
+    if matches!(head.version,5|6|7)&&(head.private_shapes.len()!=head.private_pages.len()||head.private_shapes.iter().zip(&head.private_pages).any(|(shape,name)|
         shape.name!=*name||shape.edges>head.edges||shape.readers.is_empty()||shape.readers.len()>1024
         ||shape.readers.iter().any(|id|*id as usize>=head.rows)||!shape.readers.windows(2).all(|p|p[0]<p[1]))){return Err(invalid());}Ok(head)
 }
@@ -110,7 +110,7 @@ fn matching_index(p:&Persistence,namespace:&str,blobs:&str,proof:&BindingContext
     // not displace this exact query's authenticated historical index root.
     for name in [name.as_str(),"latest"] {
         let Some(index)=optional_record(if name=="latest"{latest(p,namespace)}else{named_index(p,namespace,name)})? else{continue;};
-        if !matches!(index.version,4|5|6)||index.primary!=primary {continue;}
+        if !matches!(index.version,4|5|6|7)||index.primary!=primary {continue;}
         let Some(bytes)=optional_record(read_blob(&p.store,blobs,&index.context,1024*1024))? else{continue;};
         let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes)else{continue;};
         if saved.version==1&&saved.count==index.rows&&saved.pages.len()<=256&&saved.proof==*proof&&saved.keys==keys{
@@ -244,10 +244,10 @@ fn private_rows(p:&Persistence,blobs:&str,names:&[String],stats:&mut PageReadSta
         stats.read_seconds+=started.elapsed().as_secs_f64();stats.wire+=bytes.len();stats.pages+=1;
         let started=std::time::Instant::now();let page:Vec<PrivateRow>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
         if page.len()>1024{return Err(invalid());}
-        let charge:usize=page.iter().map(|row|256+row.witnesses.iter().map(|(f,v)|fact_heap(f)+32+64).sum::<usize>()).sum();
+        let charge:usize=page.iter().map(|row|256+row.witnesses.iter().map(|(f,v)|fact_heap(f)+32+64+40).sum::<usize>()).sum();
         if charge>16*1024*1024{return Err(limited("single page decoded charge"));}
         stats.decode_seconds+=started.elapsed().as_secs_f64();stats.rows+=page.len();
-        for row in page {if row.witnesses.len()>64000||row.witnesses.iter().any(|(f,_)|f.is_shared())
+        for row in page {if (!row.fact_scopes.is_empty()&&row.fact_scopes.len()!=row.witnesses.len())||row.witnesses.len()>64000||row.witnesses.iter().any(|(f,_)|f.is_shared())
             ||!row.witnesses.windows(2).all(|p|p[0].0<p[1].0){return Err(invalid());}visit(row)?;}
     }Ok(())
 }
@@ -263,7 +263,7 @@ impl ProjectProcedureGraph {
         let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");
         let previous=matching_index(p,&namespace,&blobs,&head.proof,&head.keys,primary)?.or_else(||latest(p,&namespace).ok());
         if let Some(index)=&previous {
-            if matches!(index.version,4|5|6)&&index.primary==primary {if let Ok(bytes)=read_blob(&p.store,&blobs,&index.context,1024*1024) {
+            if matches!(index.version,4|5|6|7)&&index.primary==primary {if let Ok(bytes)=read_blob(&p.store,&blobs,&index.context,1024*1024) {
                 if let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes) {if saved.version==1&&saved.count==index.rows&&saved.proof==head.proof&&saved.keys==head.keys {
                     // Promote compatible legacy latest to an addressed root,
                     // retaining its existing row-ID domain and dependency pages.
@@ -277,10 +277,10 @@ impl ProjectProcedureGraph {
             }}
         }
         let current:BTreeMap<_,_>=rows.iter().enumerate().map(|(id,row)|(&row.key,id as u32)).collect();
-        let previous_rows=previous.as_ref().filter(|index|matches!(index.version,4|5|6))
+        let previous_rows=previous.as_ref().filter(|index|matches!(index.version,4|5|6|7))
             .and_then(|index|context_rows(p,&blobs,index).ok().map(|(_,rows)|rows));
         let mut roots=vec![None;rows.len()];let mut root_seconds=0.0f64;let mut historical_candidate_roots=0usize;
-        if previous.as_ref().is_some_and(|index|matches!(index.version,4|5|6)) {
+        if previous.as_ref().is_some_and(|index|matches!(index.version,4|5|6|7)) {
             // A baseline uses compact current roots to avoid decoding retained
             // arenas. A fully cold seal gets roots directly from its one
             // authoritative witness-page pass, without reading locators twice.
@@ -311,7 +311,7 @@ impl ProjectProcedureGraph {
         let mut witness_seconds=0.0f64;
         // Carry historical witnesses only when their exact current producer root
         // matches. Private rows stream directly; no all-private decoded arena.
-        if let Some(index)=previous.as_ref().filter(|index|matches!(index.version,4|5|6)) {
+        if let Some(index)=previous.as_ref().filter(|index|matches!(index.version,4|5|6|7)) {
             if let Some(old)=&previous_rows {
                 let mapping:Vec<_>=old.iter().enumerate().map(|(id,row)|current.get(&row.key).copied().filter(|new|index.witness_roots[id].is_some()&&index.witness_roots[id]==roots[*new as usize])).collect();
                 let mut covered=BTreeSet::new();let mut old_edges=0usize;
@@ -358,15 +358,15 @@ impl ProjectProcedureGraph {
                 let mut local=Vec::new();let mut bytes=256;
                 for witness in witnesses {if witness.fact.is_shared(){edge_count+=arena_add(&mut arena,&mut charge,(*witness.fact).clone(),ValueIdentity(witness.value.into()),[id])?;
                         if charge>=8*1024*1024{drain_arena(&mut arena,&mut charge,&mut shared)?;}}
-                    else{bytes+=fact_heap(&witness.fact)+96;local.push(((*witness.fact).clone(),ValueIdentity(witness.value.into())));edge_count+=1;}}
-                if !local.is_empty(){private.push(PrivateRow{reader:id,scopes:self.private_scopes.get(key).copied().unwrap_or([None;5]),witnesses:local},bytes)?;}Ok(())
+                    else{bytes+=fact_heap(&witness.fact)+136;local.push(((*witness.fact).clone(),ValueIdentity(witness.value.into())));edge_count+=1;}}
+                if !local.is_empty(){private.push(PrivateRow{reader:id,scopes:[None;5],fact_scopes:local.iter().map(|(fact,_)|self.private_scopes.get(key).and_then(|scopes|scopes.get(fact)).copied()).collect(),witnesses:local},bytes)?;}Ok(())
             })?;witness_seconds+=witness_started.elapsed().as_secs_f64();if count!=keys.len(){return Err(invalid_site(format!("authoritative certificate count actual={count} expected={}",keys.len())));}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph witness page window: hits={} reads={} wire_bytes={}",witness_session.hits,witness_session.reads,witness_session.wire);}
         private.finish()?;
         drain_arena(&mut arena,&mut charge,&mut shared)?;shared.finish()?;
         let bytes=rmp_serde::to_vec(head).map_err(io::Error::other)?;let context=address(&bytes);
-        let index=IndexHead{version:6,reader_pin:None,context:context.clone(),pages:shared.ids,rows:rows.len(),primary,edges:edge_count,witness_roots:roots,private_pages:private.ids,private_shapes:private.shapes};
+        let index=IndexHead{version:7,reader_pin:None,context:context.clone(),pages:shared.ids,rows:rows.len(),primary,edges:edge_count,witness_roots:roots,private_pages:private.ids,private_shapes:private.shapes};
         let head_started=std::time::Instant::now();let index_bytes=rmp_serde::to_vec(&index).map_err(io::Error::other)?;if index_bytes.len()>HEAD_BYTES{return Err(limited("index head wire"));}
         publish_index_heads(p,&namespace,&blobs,head,&index,bytes,index_bytes,true)?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index seal components: current_root_seconds={root_seconds:.3} historical_candidate_roots={historical_candidate_roots} certificate_seconds={witness_seconds:.3} carried_shared_bytes={} carried_shared_read_seconds={:.3} carried_shared_decode_seconds={:.3} carried_private_bytes={} carried_private_read_seconds={:.3} carried_private_decode_seconds={:.3} head_seconds={:.3}",shared_read.wire,shared_read.read_seconds,shared_read.decode_seconds,private_read.wire,private_read.read_seconds,private_read.decode_seconds,head_started.elapsed().as_secs_f64());}
@@ -393,7 +393,7 @@ impl ProjectProcedureGraph {
         let namespace=format!("{}-reverse-v1",p.headers_namespace);let blobs=format!("graph-reverse-pages-v1-{DISK_STAGE}");let index=match matching_index(p,&namespace,&blobs,_proof,&keys_digest(keys)?,keys.len())? {Some(index)=>index,None=>optional_record(latest(p,&namespace))?.ok_or_else(invalid)?};
         // Previous all-private formats remain optional rebuildable caches. The
         // streamed format is the sole scalable production admission route.
-        if !matches!(index.version,4|5|6){return Ok(false);}let context_started=std::time::Instant::now();let (_,rows)=context_rows(p,&blobs,&index)?;let context_seconds=context_started.elapsed().as_secs_f64();
+        if !matches!(index.version,4|5|6|7){return Ok(false);}let context_started=std::time::Instant::now();let (_,rows)=context_rows(p,&blobs,&index)?;let context_seconds=context_started.elapsed().as_secs_f64();
         let mut shared_read=PageReadStats::default();let mut private_read=PageReadStats::default();let mut shared_resolve_seconds=0.0f64;let mut private_resolve_seconds=0.0f64;
         let mut changed=BTreeSet::<u32>::new();let mut covered=vec![false;rows.len()];let mut edge_count=0usize;
         let mut shared=BTreeMap::<[u8;32],ValueIdentity>::new();
@@ -415,13 +415,13 @@ impl ProjectProcedureGraph {
                 if current!=edge.value{changed.insert(id);}
             }Ok(())
         })?;
-        let mut scopes=BTreeMap::<ProcKey,[Option<[u8;32]>;5]>::new();let mut scope_bytes=0usize;let mut skipped=0usize;
+        let mut scopes=BTreeMap::<ProcKey,BTreeMap<BindingFact,[u8;32]>>::new();let mut scope_bytes=0usize;let mut skipped=0usize;
         private_rows(p,&blobs,&index.private_pages,&mut private_read,|row| {
             let owner=rows.get(row.reader as usize).ok_or_else(invalid)?;
             let capture=scopes.contains_key(&owner.key)||scope_bytes.saturating_add(owner.key.path.len()+384)<=32*1024*1024;
-            if capture&&!scopes.contains_key(&owner.key){scope_bytes+=owner.key.path.len()+384;scopes.insert(owner.key.clone(),[None;5]);}
-            for (fact,value) in row.witnesses{edge_count+=1;let kind=private_fact_kind(&fact).ok_or_else(invalid)?;let expected=row.scopes[kind];
-                let resolve_started=std::time::Instant::now();let (current,scope)=resolve(&owner.key,&fact,expected);private_resolve_seconds+=resolve_started.elapsed().as_secs_f64();if let Some(captured)=scopes.get_mut(&owner.key){captured[kind]=scope;}
+            if capture&&!scopes.contains_key(&owner.key){scope_bytes+=owner.key.path.len()+384;scopes.insert(owner.key.clone(),BTreeMap::new());}
+            for (slot,(fact,value)) in row.witnesses.into_iter().enumerate(){edge_count+=1;private_fact_kind(&fact).ok_or_else(invalid)?;let expected=row.fact_scopes.get(slot).copied().flatten();
+                let resolve_started=std::time::Instant::now();let (current,scope)=resolve(&owner.key,&fact,expected);private_resolve_seconds+=resolve_started.elapsed().as_secs_f64();if let Some(scope)=scope{let charge=fact_heap(&fact)+128;if scope_bytes.saturating_add(charge)<=32*1024*1024{if let Some(captured)=scopes.get_mut(&owner.key){captured.insert(fact.clone(),scope);scope_bytes+=charge;}}}
                 if expected.is_some()&&scope==expected&&current.is_none(){skipped+=1;}
                 else if ValueIdentity::of(&current.ok_or_else(invalid)?)?!=value{changed.insert(row.reader);}
             }Ok(())
