@@ -159,7 +159,10 @@ impl OwnerBindingQueries{
   let descriptor=self.publish_descriptor_with_summaries(Some(&ownership.pages)).map_err(|e|e.to_string())?.ok_or("owner binding descriptor unavailable")?;
   shared.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(self.current_resolver(&descriptor).map_err(|e|e.to_string())?);
   ownership.stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;drop(ownership);
-  shared.member_global_oracle=Some(self.oracle.build(&store,&descriptor,&headers,&self.directory,shared)?);
+  shared.member_global_oracle=Some(self.oracle.build(&store,&descriptor,&headers,&self.directory,shared,&self.owner_transitions,&self.owner_removals)?);
+  // These are producer input transitions, not consumer remembered-valid rows.
+  // Failed builds retain the queue so retrying the same directory is complete.
+  self.owner_transitions.clear();self.owner_removals.clear();
   let mut aliases=HashMap::new();let mut projections=projection::Build::new(&mut self.projections);
   // Only owners whose current Summary declares globals need allocation
   // aliases. Do not scan every class/path again to find this sparse set.

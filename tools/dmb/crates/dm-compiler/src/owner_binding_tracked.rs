@@ -92,11 +92,11 @@ struct SourceStamp {globals:[u8;32],fields:[u8;32],ancestor:[u8;32],alias:Option
 struct NameEntry {slot:Name,stamp:Option<[u8;32]>}
 struct OwnerEntry {slot:Owner,source:Option<SourceStamp>,input:Option<SourceInput>,names:BTreeMap<String,NameEntry>}
 #[derive(Default)]
-pub(super) struct Queries {db:Database,owners:BTreeMap<String,OwnerEntry>,bytes:usize,nodes:usize}
+pub(super) struct Queries {db:Database,owners:BTreeMap<String,OwnerEntry>,bytes:usize,nodes:usize,initialized:bool,aliases:BTreeMap<String,String>}
 impl Queries {
  const INPUT_LIMIT:usize=256*1024*1024;
  pub(super) fn begin_sources(&mut self){if self.bytes>Self::INPUT_LIMIT*3/4{*self=Self::default();}}
- pub fn bytes(&self)->usize{self.bytes+self.db.results.live_bytes()}
+ pub fn bytes(&self)->usize{self.bytes+self.db.results.live_bytes()+self.aliases.iter().map(|(key,value)|key.capacity()+value.capacity()+96).sum::<usize>()}
  fn owner(&mut self,path:&str,headers:&BTreeMap<String,summary::SummaryHandle>)->Result<Owner,String>{
   if let Some(entry)=self.owners.get(path){return Ok(entry.slot);}
   let charge=path.len()+512;
@@ -153,13 +153,28 @@ impl Queries {
   }
   Ok(first)
  }
- pub fn update(&mut self,headers:&BTreeMap<String,summary::SummaryHandle>,shared:&SharedLowerBindings)->Result<(),String>{
+ pub fn update(&mut self,headers:&BTreeMap<String,summary::SummaryHandle>,shared:&SharedLowerBindings,transitions:&BTreeSet<String>,removals:&BTreeSet<String>)->Result<(),String>{
+  let result=self.update_inner(headers,shared,transitions,removals);
+  // Partial Salsa input writes cannot establish an accepted producer frontier.
+  // Fail explicitly and force complete input admission on the next retry.
+  if result.is_err(){*self=Self::default();}result
+ }
+ fn update_inner(&mut self,headers:&BTreeMap<String,summary::SummaryHandle>,shared:&SharedLowerBindings,transitions:&BTreeSet<String>,removals:&BTreeSet<String>)->Result<(),String>{
   let started=std::time::Instant::now();
   // Tombstones and old Salsa versions cannot be freed individually. Reset only
   // this optional memo/address arena before admitting the next bounded frontier.
   if self.bytes>Self::INPUT_LIMIT*3/4{*self=Self::default();}
+  // Current authenticated SourceInput roots mint this delta at the directory
+  // producer. Only initial/reset admission visits the complete owner roster.
+  let initial=!self.initialized;
+  let mut demanded: BTreeSet<String>=if initial{headers.keys().cloned().collect()}else{transitions.clone()};
+  // Aliases are a distinct sparse input projection. An alias update can alter
+  // a field's ancestor route without changing the owner's Summary root.
+  for (owner,value) in &shared.modified_instances{if self.aliases.get(owner)!=Some(value){demanded.insert(owner.clone());}}
+  for owner in self.aliases.keys(){if !shared.modified_instances.contains_key(owner){demanded.insert(owner.clone());}}
   let mut changed=Vec::new();let mut refreshed=0usize;let mut unchanged=0usize;
-  for(path,header)in headers {
+  for path in &demanded {
+   let Some(header)=headers.get(path)else{continue};
    let slot=self.owner(path,headers)?;
    let stamp=SourceStamp{globals:header.globals_facts,fields:header.fields_facts,ancestor:header.ancestor_facts,alias:shared.modified_instances.get(path).cloned()};
    let prior=self.owners.get(path).and_then(|e|e.source.clone());
@@ -178,9 +193,9 @@ impl Queries {
    if prior.as_ref().is_none_or(|p|p.ancestor!=stamp.ancestor){changed.push(path.clone());}
    self.owners.get_mut(path).ok_or("missing current owner source stamp")?.source=Some(stamp);refreshed+=1;
   }
-  let removed:Vec<_>=self.owners.iter().filter(|(path,e)|e.source.is_some()&&!headers.contains_key(*path)).map(|(path,_)|path.clone()).collect();
+  let removed:Vec<_>=if initial{self.owners.iter().filter(|(path,e)|e.source.is_some()&&!headers.contains_key(*path)).map(|(path,_)|path.clone()).collect()}else{removals.iter().cloned().collect()};
   for path in removed {
-   let entry=self.owners.get_mut(&path).ok_or("missing removed owner slot")?;let slot=entry.slot;entry.source=None;
+   let Some(entry)=self.owners.get_mut(&path)else{continue};let slot=entry.slot;entry.source=None;
    slot.set_present(&mut self.db).to(false);slot.set_globals(&mut self.db).to(Vec::new());slot.set_fields(&mut self.db).to(Vec::new());changed.push(path);
   }
   // Changes refresh ONLY names already demanded at this owner. New ancestor
@@ -190,7 +205,10 @@ impl Queries {
    for name in names{self.ensure_chain(&path,&name,headers)?;}
   }
   if self.bytes>Self::INPUT_LIMIT{return Err("named input cumulative arena bound".into());}
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner named inputs: unchanged={unchanged} refreshed={refreshed} owners={} demanded_names={} resident_bytes={} seconds={:.3}",self.owners.len(),self.nodes,self.bytes(),started.elapsed().as_secs_f64());}
+  let alias_bytes=shared.modified_instances.iter().map(|(key,value)|key.len()+value.len()+96).sum::<usize>();
+  if alias_bytes>8*1024*1024{return Err("named alias input projection bound".into());}
+  self.aliases=shared.modified_instances.iter().map(|(key,value)|(key.clone(),value.clone())).collect();self.initialized=true;
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner named inputs: unchanged={unchanged} refreshed={refreshed} input_delta={} initial={initial} owners={} demanded_names={} resident_bytes={} seconds={:.3}",demanded.len(),self.owners.len(),self.nodes,self.bytes(),started.elapsed().as_secs_f64());}
   Ok(())
  }
  fn admit_result(&mut self)->Result<(),String>{

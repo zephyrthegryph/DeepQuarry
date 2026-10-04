@@ -132,6 +132,7 @@ pub(super) struct InvocationTemplate {
 pub(super) struct InvocationPlan {
     pub template: Arc<InvocationTemplate>,
     #[serde(default)] pub authored_header:Option<Arc<invocation_queries::AuthoredInvocationHeader>>,
+    #[serde(default)] pub authored_receipt:Option<invocation_queries::AuthoredSourceReceipt>,
     pub static_ids: HashMap<String, u32>,
 }
 impl std::ops::Deref for InvocationPlan {
@@ -176,6 +177,9 @@ impl From<LowerBindings> for InvocationOverlay {
     }
 }
 impl InvocationPlan {
+    pub(super) fn authored_identity(&self)->Option<([u8;32],Option<&str>)>{if let Some(receipt)=&self.authored_receipt{return Some((receipt.semantic,receipt.body_digest.as_deref()));}self.authored_header.as_ref().map(|header|(header.semantic_identity(),header.body_digest.as_deref()))}
+    pub(super) fn authored_owner(&self)->Option<(&str,&str,[u8;32])>{if let Some(receipt)=&self.authored_receipt{return Some((&receipt.path,&receipt.owner,receipt.semantic));}self.authored_header.as_ref().map(|header|(header.path.as_str(),header.owner.as_str(),header.semantic_identity()))}
+    pub(super) fn authored_body_digest(&self)->Option<&str>{self.authored_receipt.as_ref().and_then(|receipt|receipt.body_digest.as_deref()).or_else(||self.authored_header.as_ref().and_then(|header|header.body_digest.as_deref()))}
     pub(super) fn lower_bindings(&self) -> LowerBindings {
         LowerBindings {
             current_proc_path: Some(self.path.clone()),
@@ -1060,7 +1064,7 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     let mut template_seen=HashSet::new();
     let mut proc_metadata_seen=HashSet::new();let mut authored_header_seen=HashSet::new();
     for plan in &metadata.invocations {
-        bytes += id_map(&plan.static_ids);if let Some(header)=&plan.authored_header{if authored_header_seen.insert(Arc::as_ptr(header) as usize){bytes+=header.retained_bytes();}}
+        bytes += id_map(&plan.static_ids);if let Some(receipt)=&plan.authored_receipt{bytes+=receipt.retained_bytes();}if let Some(header)=&plan.authored_header{if authored_header_seen.insert(Arc::as_ptr(header) as usize){bytes+=header.retained_bytes();}}
         if !template_seen.insert(Arc::as_ptr(&plan.template) as usize) { continue; }
         bytes += std::mem::size_of::<InvocationTemplate>()
             + plan.declaration_identity.capacity() + plan.inherited_identity.capacity()

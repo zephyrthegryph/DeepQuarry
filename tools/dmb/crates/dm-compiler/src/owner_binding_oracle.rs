@@ -34,10 +34,10 @@ impl Oracle{
  pub(super) fn begin_sources(&mut self){self.queries.begin_sources();}
  pub(super) fn source_identity(&mut self,owner:&str,facts:tracked::SourceFacts)->Result<Arc<str>,String>{self.queries.source_identity(owner,facts)}
  pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes+self.result_bytes+self.queries.bytes()}
- pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&im::OrdMap<String,DirectoryEntry>,shared:&SharedLowerBindings)->Result<im::OrdMap<String,Option<String>>,String>{
+ pub fn build(&mut self,store:&Store,descriptor:&str,headers:&BTreeMap<String,summary::SummaryHandle>,directory:&im::OrdMap<String,DirectoryEntry>,shared:&SharedLowerBindings,transitions:&BTreeSet<String>,removals:&BTreeSet<String>)->Result<im::OrdMap<String,Option<String>>,String>{
   let started=std::time::Instant::now();let records=records(store.clone())?;
   if self.state.is_none(){self.result=None;self.result_bytes=0;self.durable=false;match restore(&records){Ok(state)=>{self.durable=state.is_some();self.state=state;},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
-  self.queries.update(headers,shared)?;
+  self.queries.update(headers,shared,transitions,removals)?;
   let mut proofs=BTreeMap::new();
   for owner in headers.keys(){proofs.insert(owner.clone(),self.queries.identity(owner)?);}
   let mut state=self.state.take().unwrap_or_default();let previous_proofs=std::mem::take(&mut state.proofs);let mut rebuild=false;let mut removed=0usize;let mut touched=BTreeSet::new();

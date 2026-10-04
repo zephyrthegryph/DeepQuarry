@@ -52,7 +52,7 @@ impl InvocationDirectory {
         let mut cursor=0;for (start,end) in &ranges {if *start!=cursor||*end<=*start||*end-*start>ROWS||*end>plans.len(){return Err(invalid("invocation source group extent"));}cursor=*end;}if cursor!=plans.len(){return Err(invalid("invocation source groups incomplete"));}
         for window in ranges.chunks(128) {
             let selectors:Vec<String>=window.iter().map(|(start,end)|{
-                let identities:Vec<_>=plans[*start..*end].iter().map(|row|(&row.path,&row.declaration_identity,&row.inherited_identity,&row.frame_digest,row.authored_header.as_ref().map(|header|(header.semantic_identity(),header.body_digest.as_deref())))).collect();
+                let identities:Vec<_>=plans[*start..*end].iter().map(|row|(&row.path,&row.declaration_identity,&row.inherited_identity,&row.frame_digest,row.authored_identity())).collect();
                 format!("group:{}",crate::lower_cache::shared_binding_fingerprint(&("immutable-invocation-header-group-v10",identities)))
             }).collect();
             let selector_started=std::time::Instant::now();
@@ -101,11 +101,11 @@ impl InvocationDirectory {
         }
         let mut occurrences=HashMap::<String,u32>::new();let mut order=Vec::with_capacity(plans.len());let mut frames=Vec::with_capacity(plans.len());let mut helpers=vec![0u8;plans.len().div_ceil(8)];let mut helper_slots=Vec::new();
         for (index,plan) in plans.iter().enumerate(){let occurrence=occurrences.entry(plan.path.clone()).or_default();order.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;frames.push(frame_bytes(&plan.frame_digest)?);let sources:Vec<_>=plan.params.iter().enumerate().filter_map(|(slot,param)|param.source_expression.as_ref().map(|_|slot)).collect();if !sources.is_empty(){helpers[index/8]|=1<<(index%8);helper_slots.push((index,sources));}}
-        let authored_owner_roots=if plans.iter().all(|plan|plan.authored_header.is_some()){
-            let mut owners=BTreeMap::<String,Vec<[u8;32]>>::new();for plan in plans{let header=plan.authored_header.as_ref().ok_or_else(||invalid("authored invocation source projection missing"))?;if header.path!=plan.path{return Err(invalid("authored invocation source path mismatch"));}owners.entry(header.owner.clone()).or_default().push(header.semantic_identity());}
+        let authored_owner_roots=if plans.iter().all(|plan|plan.authored_owner().is_some()){
+            let mut owners=BTreeMap::<String,Vec<[u8;32]>>::new();for plan in plans{let(path,owner,semantic)=plan.authored_owner().ok_or_else(||invalid("authored invocation source projection missing"))?;if path!=plan.path{return Err(invalid("authored invocation source path mismatch"));}owners.entry(owner.to_owned()).or_default().push(semantic);}
             Some(owners.into_iter().map(|(owner,rows)|Ok((owner,crate::content_hash::compact(b"authored-owner-header-partition-v1",&rows).ok_or_else(||invalid("authored owner partition encoding"))?))).collect::<std::io::Result<Vec<_>>>()?)
         }else{None};
-        let manifest=Manifest {version:8,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,body_digests:plans.iter().map(|plan|plan.authored_header.as_ref().and_then(|header|header.body_digest.clone())).collect::<Option<Vec<_>>>(),static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
+        let manifest=Manifest {version:8,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,body_digests:plans.iter().map(|plan|plan.authored_body_digest().map(str::to_owned)).collect::<Option<Vec<_>>>(),static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
         let bytes=encode(&manifest)?;let identity=digest(&bytes);
         if bytes.len()>MANIFEST_BYTES {return Err(invalid("invocation manifest exceeds byte bound"));}
         let mut parts=Vec::new();
@@ -320,7 +320,7 @@ impl<'a> InvocationView<'a> {
         *self.fresh.lock().map_err(|_|invalid("invocation fresh summary cache poisoned"))?=Some((start,rows.clone()));Ok(rows)
     }
     pub(in crate::bootstrap) fn body_digest(&self,index:usize)->Option<&str>{
-        if let Some(directory)=self.directory{directory.body_digest(index)}else{self.plans.get(index)?.authored_header.as_ref()?.body_digest.as_deref()}
+        if let Some(directory)=self.directory{directory.body_digest(index)}else{self.plans.get(index)?.authored_body_digest()}
     }
     pub(in crate::bootstrap) fn header(&self,index:usize)->std::io::Result<Arc<InvocationHeader>> {if let Some(directory)=self.directory {directory.header(index)}else{self.plans.get(index).map(|plan|Arc::new(InvocationHeader::from(plan))).ok_or_else(||invalid("invocation view index"))}}
     pub(in crate::bootstrap) fn overlays(&self)->std::io::Result<Vec<Arc<InvocationOverlay>>> {

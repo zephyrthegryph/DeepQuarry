@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `889cc28afe`. No Rust tests,
+claim. The last coherent workspace check passed at `e6395005b7` (main slice `b3e66f4c26`). No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -235,7 +235,7 @@ Checked at `889cc28afe`:
   cross-store bridge roots remain conservatively protected; complete cross-store
   retirement is not implemented. Unknown providers use the existing CAS path.
 
-Pending next coherent check:
+Checked at `e6395005b7` (main slice `b3e66f4c26`):
 
 * New structural syntax shards use bounded binary query results and one
   transactional selector with exact child ownership. Readers pin the selector
@@ -265,5 +265,20 @@ The same pending slice includes:
   Large/unsupported layouts retain the old inline path. Compact page metadata
   still re-encodes per generation; full metadata delta composition is unfinished.
 
-These changes are saved for the next coordinated compile check. No executable,
-iteration benchmark, Rust test, DM test or DreamDaemon run has been performed.
+These changes passed the coordinated compile check. No executable, iteration
+benchmark, Rust test, DM test or DreamDaemon run has been performed.
+
+Pending next coherent check:
+
+* Named binding inputs consume the summary producer's changed-root/removal
+  frontier plus sparse accepted alias changes. Full input admission remains for
+  initial/reset state; failed updates preserve a correct retry frontier.
+* Production lazy declaration readers skip the unused global invocation overlay
+  inventory. Legacy eager transitions still request it when needed.
+* Invocation plans and global procedure ID construction consume the same compact
+  authored-source receipts, avoiding repeated full header hydration and parsing.
+  Existing procedures use the produced name-column facet; source order, sentinel
+  handling and physical ID assignments are preserved.
+
+Remaining audited broad work includes compact owner roster/proof enumeration and
+member override finalization. No new iteration timings are available.

@@ -106,6 +106,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
     pub(crate) fn descriptor(&self,item:&Item)->(String,String) { self.authored.rows.fact(self.authored_ordinals[&(item as *const Item as usize)]).expect("validated authored ordinal").identity() }
     pub(crate) fn descriptor_name(&self,item:&Item)->&str { self.authored.rows.fact(self.authored_ordinals[&(item as *const Item as usize)]).expect("validated authored ordinal").name() }
     pub(crate) fn declaration_identity(&self,item:&Item)->String { self.authored.rows.fact(self.authored_ordinals[&(item as *const Item as usize)]).expect("validated authored ordinal").declaration_text() }
+    pub(crate) fn authored_receipt(&self,item:&Item)->Result<AuthoredSourceReceipt,String>{let ordinal=self.authored_ordinals.get(&(item as *const Item as usize)).ok_or("authored metadata item ordinal missing")?;self.authored.source_receipt(*ordinal)}
     pub(crate) fn authored_header(&self,item:&Item)->Result<Arc<AuthoredInvocationHeader>,String>{let ordinal=self.authored_ordinals.get(&(item as *const Item as usize)).ok_or("authored metadata item ordinal missing")?;self.authored.header(*ordinal)}
     fn read(&mut self,key:&MetadataRead)->String {
         if !matches!(key,MetadataRead::Resolved(_)) {if let Some(value)=self.observations.get(key){if let Some(program)=&mut self.program {program.push(MetadataEvent::Observe(key.clone(),value.clone()));}return value.clone();}}
@@ -168,7 +169,7 @@ impl InvocationQueries {
         let store=Store::open(root.join("declaration-fragments.redb")).ok();
         let packed_metadata=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-metadata-packed-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_results=store.clone().and_then(|store|dm_store::QueryResults::new(store,format!("invocation-source-results-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
-        let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v4-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
+        let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v5-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_publisher=store.clone().and_then(|store|dm_store::ScopedRootPublisher::new(store,format!("invocation-source-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok());
         Self {store,packed_metadata,source_results,source_selectors,source_publisher,..Default::default()}
     }
@@ -604,19 +605,20 @@ pub(crate) struct AuthoredOwnerPartition{pub ordinals:Vec<usize>,pub root:[u8;32
 // Compact authenticated roster: full headers remain addressed and demand-loaded.
 // Path tails share their owner prefix logically; declaration SHA is binary.
 #[derive(Clone,Serialize,Deserialize,PartialEq,Eq)]
-struct AuthoredRowFact{path_tail:String,owner:String,owner_relative:bool,declaration:dm_store::Digest256,verb:bool,requires_recipe:bool,has_return_annotation:bool,semantic:dm_store::Digest256}
+struct AuthoredRowFact{path_tail:String,owner:String,owner_relative:bool,declaration:dm_store::Digest256,verb:bool,requires_recipe:bool,has_return_annotation:bool,semantic:dm_store::Digest256,#[serde(default)]body:Option<dm_store::Digest256>}
 impl AuthoredRowFact{
  fn from_row(row:&SourceQueryRow)->Result<Self,String>{
   let header=&row.header;
   let declaration=InvocationFragments::digest_bytes(&header.declaration_identity).ok_or("authored declaration digest invalid")?;
   if InvocationFragments::digest_text(&declaration)!=header.declaration_identity{return Err("authored declaration digest noncanonical".into());}
   let tail=if header.owner.is_empty(){None}else{header.path.strip_prefix(&header.owner).filter(|tail|tail.starts_with('/'))};
-  Ok(Self{path_tail:tail.unwrap_or(&header.path).to_owned(),owner:header.owner.clone(),owner_relative:tail.is_some(),declaration:dm_store::Digest256::new(declaration),verb:header.verb,requires_recipe:row.requires_recipe,has_return_annotation:header.return_annotation.is_some(),semantic:dm_store::Digest256::new(header.semantic_identity())})
+  Ok(Self{path_tail:tail.unwrap_or(&header.path).to_owned(),owner:header.owner.clone(),owner_relative:tail.is_some(),declaration:dm_store::Digest256::new(declaration),verb:header.verb,requires_recipe:row.requires_recipe,has_return_annotation:header.return_annotation.is_some(),semantic:dm_store::Digest256::new(header.semantic_identity()),body:header.body_digest.as_deref().map(|body|{let bytes=InvocationFragments::digest_bytes(body).ok_or("authored body digest invalid")?;if InvocationFragments::digest_text(&bytes)!=body{return Err("authored body digest noncanonical");}Ok(dm_store::Digest256::new(bytes))}).transpose()?})
  }
  fn valid_shape(&self)->bool{(!self.owner_relative||(!self.owner.is_empty()&&self.path_tail.starts_with('/')))&&self.path_tail.starts_with('/')}
  fn name(&self)->&str{self.path_tail.rsplit('/').next().unwrap_or("")}
  fn declaration_text(&self)->String{InvocationFragments::digest_text(self.declaration.as_bytes())}
- fn identity(&self)->(String,String){(if self.owner_relative{format!("{}{}",self.owner,self.path_tail)}else{self.path_tail.clone()},self.declaration_text())}
+ fn path(&self)->String{if self.owner_relative{format!("{}{}",self.owner,self.path_tail)}else{self.path_tail.clone()}}
+ fn identity(&self)->(String,String){(self.path(),self.declaration_text())}
  fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.owner.capacity()+self.path_tail.capacity()}
 }
 #[derive(Serialize,Deserialize)]
@@ -677,8 +679,14 @@ impl AuthoredRows {
  fn index_bytes(&self)->usize{self.index_charge+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.ownership.as_ref().map_or(0,SourceOwnership::retained_bytes)}
  fn retained_bytes(&self)->usize{self.index_bytes()+self.cache.lock().map(|cache|cache.bytes).unwrap_or(0)}
 }
+/// Compact output of the authenticated source producer; no source/header page
+/// demand is needed merely to compose invocation directory identities.
+#[derive(Clone,Serialize,Deserialize)]
+pub(crate) struct AuthoredSourceReceipt{pub path:String,pub owner:String,pub semantic:[u8;32],pub body_digest:Option<String>}
+impl AuthoredSourceReceipt{pub(crate) fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.path.capacity()+self.owner.capacity()+self.body_digest.as_ref().map_or(0,String::capacity)}}
 pub(crate) struct AuthoredHeaders{rows:AuthoredRows,pub owners:BTreeMap<String,AuthoredOwnerPartition>}
 impl AuthoredHeaders{
+ pub(crate) fn source_receipt(&self,ordinal:usize)->Result<AuthoredSourceReceipt,String>{let fact=self.rows.fact(ordinal)?;Ok(AuthoredSourceReceipt{path:fact.path(),owner:fact.owner.clone(),semantic:fact.semantic.into_bytes(),body_digest:fact.body.map(|digest|crate::content_hash::text(digest.into_bytes()))})}
  pub(crate) fn len(&self)->usize{self.rows.len}
  pub(crate) fn annotated_ordinals(&self)->impl Iterator<Item=usize>+'_ {self.rows.pages.iter().flat_map(|(start,page)|page.facts.iter().enumerate().filter_map(move |(offset,fact)|fact.has_return_annotation.then_some(*start+offset)))}
  pub(crate) fn header(&self,ordinal:usize)->Result<Arc<AuthoredInvocationHeader>,String>{Ok(self.rows.row(ordinal)?.header)}

@@ -130,6 +130,7 @@ fn put_invocations(writes:&mut Writes,rows:&[InvocationPlan])->Option<Vec<Vec<St
             // not necessarily present in the lowering frame digest. Preserve it
             // in this physical result key rather than replaying an old sidecar.
             hash.update(serde_json::to_vec(&row.authored_header).ok()?);
+            hash.update(serde_json::to_vec(&row.authored_receipt).ok()?);
             hash.update(row.declaration_identity.as_bytes());hash.update(row.inherited_identity.as_bytes());
             hash.update((row.static_ids.len() as u64).to_le_bytes());
             let ordered:BTreeMap<_,_>=row.static_ids.iter().collect();

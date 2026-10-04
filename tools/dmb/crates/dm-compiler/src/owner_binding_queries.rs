@@ -22,6 +22,7 @@ pub(crate) struct OwnerBindingQueries {
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
  directory:im::OrdMap<String,DirectoryEntry>,directory_bytes:usize,publisher:std::sync::Mutex<snapshot::Publisher>,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
+ owner_transitions:BTreeSet<String>,owner_removals:BTreeSet<String>,
 }
 impl OwnerBindingQueries {
  pub(crate) fn begin_field_types(&self)->field_types::Builder{field_types::Builder::new(self.field_type_outputs.clone(),self.store.clone())}
@@ -33,7 +34,7 @@ impl OwnerBindingQueries {
   let producer=store.clone().and_then(|store|dm_store::ScopedRootPublisher::new(store,format!("owner-binding-current-v2-{}",env!("DM_EMISSION_FINGERPRINT")),producer).ok()).map(std::sync::Mutex::new);
   *self=Self {store,producer,..Default::default()};
  }
- fn producer_bytes(&self)->usize{self.producer.as_ref().map_or(0,|producer|producer.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes())}
+ fn producer_bytes(&self)->usize{self.producer.as_ref().map_or(0,|producer|producer.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes())+self.owner_transitions.iter().chain(self.owner_removals.iter()).map(|key|key.capacity()+96).sum::<usize>()}
  pub(super) fn resident_bytes(&self)->usize{self.producer_bytes()+self.bytes+self.projections.bytes()+self.directory_bytes+self.publisher.lock().unwrap_or_else(|e|e.into_inner()).bytes()+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes()}
  pub(super) fn resident_bytes_excluding(&self,shared:&Arc<SharedLowerBindings>)->usize {
   let mut cached=self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner());
@@ -111,15 +112,21 @@ impl OwnerBindingQueries {
      if !present.insert(*owner){return Err("duplicate current owner binding roster".into());}
      let root=snapshot::parse_digest(key).ok_or("owner binding input digest malformed")?;
      if self.directory.get(*owner).is_some_and(|entry|entry.root==root){continue;}
+     self.owner_removals.remove(*owner);self.owner_transitions.insert((*owner).to_owned());
      let bucket=self.directory.get(*owner).map_or_else(||Sha256::digest(owner.as_bytes())[0],|entry|entry.bucket);
      self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket,published:None});publisher.changed(bucket);
     }
     let removed:Vec<_>=self.directory.keys().filter(|owner|!present.contains(owner.as_str())).cloned().collect();
-    for owner in removed{if let Some(entry)=self.directory.remove(&owner){publisher.changed(entry.bucket);}}
+    for owner in removed{if let Some(entry)=self.directory.remove(&owner){publisher.changed(entry.bucket);self.owner_transitions.remove(&owner);self.owner_removals.insert(owner);}}
     self.directory_bytes=directory_bytes;
    }else{for entry in self.directory.values(){publisher.changed(entry.bucket);}self.directory.clear();self.directory_bytes=0;}
   }
   let input_seconds=started.elapsed().as_secs_f64();
+  // Repeated failed generations must not accumulate an unbounded delta queue.
+  // Reset optional tracked/reduction accelerators, never semantic absence.
+  if self.owner_transitions.iter().chain(self.owner_removals.iter()).map(|key|key.len()+96).sum::<usize>()>8*1024*1024{
+   self.oracle.clear();self.owner_transitions.clear();self.owner_removals.clear();
+  }
   if self.store.is_some()&&!self.directory.is_empty(){drop(projections);return self.finish_lazy(dmb,inputs,types,&authored,shared,source_debug,started,input_seconds,headers);}
   let mut next=self.roots.clone();let present:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();
   let removed:BTreeSet<_>=self.snapshot.member_types.keys().chain(next.keys()).filter(|owner|!present.contains(owner.as_str())).cloned().collect();for owner in removed{next.remove(&owner);shared.member_types.remove(&owner);shared.member_globals.remove(&owner);shared.known_member_fields.remove(&owner);shared.member_procs.remove(&owner);shared.known_member_procs.remove(&owner);shared.member_proc_return_types.remove(&owner);shared.parent_types.remove(&owner);}

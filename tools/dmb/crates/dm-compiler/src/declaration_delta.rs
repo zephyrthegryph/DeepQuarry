@@ -32,6 +32,9 @@ fn changed_inventories(old:&im::OrdMap<String,dm_codegen_byond::CompactSet<Strin
     }}names
 }
 impl DeclarationInputs {
+    /// The production lazy owner resolver selects observed facts directly and
+    /// never consumes legacy eager invocation overlays.
+    pub(crate) fn requires_overlay_inventory(&self,current:&Arc<SharedLowerBindings>)->bool{self.shared.lazy_owners.resolver.is_none()&&current.lazy_owners.resolver.is_none()}
     pub(crate) fn snapshot(revision:&str,shared:Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>)->Self {
         Self {revision:revision.to_owned(),shared,overlays:keys.iter().cloned().zip(overlays.iter().cloned()).collect(),initializer_names:initializers.keys().cloned().collect()}
     }

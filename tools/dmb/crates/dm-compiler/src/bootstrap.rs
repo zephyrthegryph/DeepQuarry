@@ -4213,22 +4213,22 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // Class declarations are emitted in ancestry order, but their procedures
     // must retain source order: procedure statics run in this same order.
     pending.sort_by_key(|proc| proc.span().start);
+    let authored_binding_headers=session.invocation_queries.authored_headers(&pending,shared_declarations.as_deref(),source_debug,frontend.as_deref())?;
     let mut global_proc_ids: HashMap<String, u32> = HashMap::new();
-    for id in 0..dmb.proc_count() {
-        let proc = dmb.proc(id).map_err(|error| error.to_string())?;
-        if let Some(path) = dmb.string(proc.strings[0]).and_then(|path| std::str::from_utf8(path).ok()) {
-            global_proc_ids.insert(path.to_owned(), id as u32);
-        }
-    }
-    for (ordinal, proc) in pending.iter().enumerate() {
-        let path=canonical::InvocationFragments::declaration_path(proc.item,&proc.owner_path,proc.verb)
-            .map_err(|reason|source_error(source_debug,proc.span().start,&proc.item.header,&reason))?;
+    dmb.visit_procedure_path_strings(&mut |id,string|{
+        if let Some(path)=dmb.string(string).and_then(|path|std::str::from_utf8(path).ok()){
+            global_proc_ids.insert(path.to_owned(),id as u32);
+        }Ok(())
+    }).map_err(|error|error.to_string())?;
+    for ordinal in 0..pending.len() {
+        let path=authored_binding_headers.source_receipt(ordinal)?.path;
         let raw_id = dmb.proc_count() as u32 + ordinal as u32;
         global_proc_ids.insert(
             path,
             raw_id + u32::from(raw_id >= 0xffff && dmb.proc_count() <= 0xffff),
         );
     }
+    trace(&format!("current global procedure roster: existing={} authored={} keys={} compact_headers=true",dmb.proc_count(),pending.len(),global_proc_ids.len()));
     let mut initializer_globals = globals.clone();
     initializer_globals.extend(type_metadata.static_ids.clone());
     let mut shared_bindings = SharedLowerBindings {
@@ -4242,7 +4242,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         ..SharedLowerBindings::default()
     };
     shared_bindings.modified_instances = modified.parents.clone();
-    let authored_binding_headers=session.invocation_queries.authored_headers(&pending,shared_declarations.as_deref(),source_debug,frontend.as_deref())?;
     trace("owner binding roots start");
     initializer_globals.extend(session.owner_bindings.build_with_receipts(&dmb,class_field_types,&pending,&mut shared_bindings,source_debug,type_metadata.binding_receipts.as_ref(),Some(&authored_binding_headers))?);
     if let Some(frontier)=type_metadata.binding_receipts.take(){let frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();frontier.charge_retained(&mut ledger);let(hits,derived)=frontier.stats();trace(&format!("owner binding producer receipts: hits={hits} derived={derived} charged_bytes={}",ledger.bytes()));}
@@ -4339,7 +4338,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     if let Some(template)=grouped_template.clone().or_else(||session.invocation_queries.candidate(&declaration_identity,&inherited_identity)) {
                         if template.statics.is_empty() {
                             metadata_context.publish(&pending.owner_path,name,pending.verb,&template.metadata);
-                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)?),static_ids:HashMap::new()});
+                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids:HashMap::new()});
                             continue;
                         }
                     }
@@ -4369,7 +4368,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings:Arc::clone(frame),frame_digest:digest.clone(),
                                 statics:syntax.statics.clone(),declaration_identity,inherited_identity});
                             session.invocation_queries.remember(Arc::clone(&template));
-                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)?),static_ids:HashMap::new()});
+                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids:HashMap::new()});
                             continue;
                         }
                     }
@@ -4547,7 +4546,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings,frame_digest,
             statics:syntax.statics.clone(),declaration_identity,inherited_identity});
         session.invocation_queries.remember(Arc::clone(&template));
-        invocation_plans.push(canonical::InvocationPlan {template,authored_header:Some(metadata_context.authored_header(item)?),static_ids});
+        invocation_plans.push(canonical::InvocationPlan {template,authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids});
     }
     if semantic_group_end!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end]);invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE parameter queries: hits={} derived={} restored={} errors={} batches={} parse_seconds={:.3}",c.parameter_hits,c.parameter_derived,c.parameter_restored,c.parameter_errors,c.parameter_batches,c.parameter_parse_seconds);}
@@ -4692,7 +4691,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         ..LowerBindings::default()
     };
     let fact_resolve_error=std::cell::RefCell::new(None);
-    let invocation_overlays=if !declarations_current&&!context_reused {invocations.overlays().map_err(|error|error.to_string())?}else{Vec::new()};
+    let needs_overlay_inventory=shared_bindings.lazy_owners.resolver.is_none()||session.declaration_inputs.as_ref().is_some_and(|previous|previous.requires_overlay_inventory(&shared_bindings));
+    let invocation_overlays=if !declarations_current&&!context_reused&&needs_overlay_inventory {invocations.overlays().map_err(|error|error.to_string())?}else{Vec::new()};
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration overlay inventory: eager_compatibility={needs_overlay_inventory} hydrated={}",invocation_overlays.len());}
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|
         previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
             initializer_globals, session.graph.observed_facts()));
