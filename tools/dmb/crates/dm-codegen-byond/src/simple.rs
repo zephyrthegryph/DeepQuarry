@@ -234,7 +234,7 @@ impl LowerBindings {
         let result = self.has_global_proc_raw(name);
         crate::dependencies::observe(
             crate::BindingFact::GlobalProc(name.into()),
-            crate::FactValue::Boolean(result),
+            self.owner_fact_value(crate::FactValue::Boolean(result)),
         );
         result
     }
@@ -419,12 +419,13 @@ impl LowerBindings {
         }else{shared.globals.contains(name)}
     }
 
-    fn has_global_proc_raw(&self, name: &str) -> bool {
-        self.global_procs.contains(name)
-            || self
-                .shared
-                .as_ref()
-                .is_some_and(|shared| shared.global_procs.contains(name))
+    fn has_global_proc_raw(&self,name:&str)->bool{
+        if self.global_procs.contains(name){return true;}
+        let Some(shared)=self.shared.as_ref()else{return false;};
+        if shared.lazy_declarations.procedures().is_some(){
+            if !shared.global_procs.is_empty(){shared.lazy_declarations.record_error("lazy procedure domain mixed with eager rows".into());return false;}
+            match shared.lazy_declarations.has_global_proc(name){Ok(value)=>value,Err(error)=>{shared.lazy_declarations.record_error(error);false}}
+        }else{shared.global_procs.contains(name)}
     }
 
     fn field_type_raw(&self, name: &str) -> Option<&str> {

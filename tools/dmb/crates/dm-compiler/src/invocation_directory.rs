@@ -54,6 +54,18 @@ impl PrivateFrameRoster {
     pub(crate) fn receiver(&self,key:&crate::ProcKey)->Option<&str>{let ordinal=if let Ok(at)=self.sorted.binary_search_by(|index|self.order[*index].cmp(key)){self.sorted[at]}else{let helpers=self.helpers.as_ref()?;helpers[helpers.binary_search_by(|row|row.0.cmp(key)).ok()?].1};self.receivers.as_ref()?.get(ordinal)?.as_deref()}
     pub(crate) fn resident_bytes(&self)->usize{self.helpers.as_ref().map_or(0,|rows|rows.len()*std::mem::size_of::<(crate::ProcKey,usize,usize,dm_store::Digest256)>()+rows.iter().map(|row|row.0.path.capacity()).sum::<usize>())+self.receivers.as_ref().map_or(0,|rows|rows.len()*std::mem::size_of::<Option<String>>()+rows.iter().flatten().map(String::capacity).sum::<usize>())+self.order.iter().map(|key|std::mem::size_of::<crate::ProcKey>()+key.path.capacity()).sum::<usize>()+self.receipts.len()*32+self.sorted.len()*std::mem::size_of::<usize>()}
 }
+/// Address-only lookup over the exact ordered invocation producer. It never
+/// hydrates headers or duplicates keys. Legacy/runtime indices are bounded.
+pub(in crate::bootstrap) struct InvocationOrdinals {
+ order:Arc<[crate::ProcKey]>,sorted:Option<Arc<[usize]>>,
+ _reservation:Option<dm_output::retained_memory::AllocationReservation>,
+}
+impl InvocationOrdinals {
+ pub(in crate::bootstrap) fn get(&self,key:&crate::ProcKey)->Option<usize>{
+  if let Some(sorted)=&self.sorted{sorted.binary_search_by(|ordinal|self.order[*ordinal].cmp(key)).ok().map(|at|sorted[at])}
+  else{self.order.iter().rposition(|candidate|candidate==key)}
+ }
+}
 pub(in crate::bootstrap) struct InvocationDirectory {records:PackedRecords,manifest:Manifest,identity:String,summary_stats:SummaryStats,order_leaves:Mutex<HashMap<usize,[u8;32]>>,window:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>,headers:Mutex<Option<(usize,Vec<Arc<InvocationHeader>>,usize)>>,summaries:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>,usize)>>}
 pub(in crate::bootstrap) fn argument_helper_key(parent:&crate::ProcKey,parameter:usize)->crate::ProcKey{crate::ProcKey{path:format!("@argument|{}|{parameter}",parent.path),occurrence:parent.occurrence}}
 fn argument_receipt(key:&crate::ProcKey,parameter:usize,parent:dm_store::Digest256)->Option<dm_store::Digest256>{crate::content_hash::compact(b"private-argument-frame-v1",&(key,parameter,parent)).map(Into::into)}
@@ -355,6 +367,24 @@ impl<'a> InvocationView<'a> {
     pub(in crate::bootstrap) fn private_frames_identity(&self)->Option<[u8;32]>{self.directory.and_then(|directory|directory.private_frames_identity())}
     pub(in crate::bootstrap) fn order_identity(&self)->Option<[u8;32]>{self.directory.map(|directory|directory.manifest.order_digest.into_bytes())}
     pub(in crate::bootstrap) fn order(&self)->std::io::Result<Arc<[crate::ProcKey]>>{if let Some(directory)=self.directory{return Ok(directory.order());}let mut occurrences=HashMap::<String,u32>::new();let mut keys=Vec::with_capacity(self.plans.len());for plan in self.plans{let occurrence=occurrences.entry(plan.path.clone()).or_default();keys.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;}Ok(keys.into())}
+    pub(in crate::bootstrap) fn ordinal_lookup(&self,order:Arc<[crate::ProcKey]>)->std::io::Result<InvocationOrdinals>{
+        if order.len()!=self.len(){return Err(invalid("invocation ordinal lookup extent"));}
+        if let Some(directory)=self.directory{
+            if !Arc::ptr_eq(&order,&directory.manifest.order){return Err(invalid("invocation ordinal lookup producer mismatch"));}
+            if let Some(sorted)=&directory.manifest.private_order{return Ok(InvocationOrdinals{order,sorted:Some(Arc::clone(sorted)),_reservation:None});}
+        }
+        // Explicit compatibility route: bounded ordinal-only index. Oversized
+        // legacy input stays exact with a demanded reverse scan, never absent.
+        let bound=order.len().checked_mul(2*std::mem::size_of::<usize>()+1);
+        let (sorted,reservation)=if bound.is_some_and(|bytes|bytes<=4*1024*1024){
+            let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
+            let reservation=account.reserve(bound.unwrap());
+            let mut sorted:Vec<_>=(0..order.len()).collect();sorted.sort_unstable_by(|a,b|order[*a].cmp(&order[*b]));
+            if sorted.windows(2).any(|pair|order[pair[0]]==order[pair[1]]){return Err(invalid("duplicate invocation key"));}
+            (Some(sorted.into()),Some(reservation))
+        }else{(None,None)};
+        Ok(InvocationOrdinals{order,sorted,_reservation:reservation})
+    }
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if let Some(directory)=self.directory{return directory.helper(index);}self.plans.get(index).map(|plan|plan.params.iter().any(|param|param.source_expression.is_some())).ok_or_else(||invalid("invocation helper index"))}
     pub(in crate::bootstrap) fn frame(&self,index:usize)->std::io::Result<String>{if let Some(directory)=self.directory{return directory.frame(index);}self.plans.get(index).map(|plan|plan.frame_digest.clone()).ok_or_else(||invalid("invocation frame index"))}
     pub(in crate::bootstrap) fn range_identity(&self,start:usize,end:usize)->Option<[u8;32]>{self.directory.and_then(|directory|directory.range_identity(start,end))}

@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `6cb429127c`. No Rust tests,
+claim. The last coherent workspace check passed at `7f8da11e39`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
@@ -388,3 +388,19 @@ existing demands. Globals, global types and proc-path membership are currently
 being migrated to the same producer. These changes have no new runtime,
 correctness or iteration-speed measurements. Broad metadata traversal and
 remaining eager consumers are still migration work, not completed incrementalism.
+
+EF (`d7934af4ca`, repair `7f8da11e39`) compiles the globals/global-types
+and procedure-path membership migration. Shared lowering consumes fallible
+producer-backed named observations, with generated semantic aliases merged
+before attachment. Cold skeleton transport owns those exact producer roots
+and restores the adapter before demand. Declaration deltas compare actual
+observed values; initializer membership retains a producer handle rather than
+copying its complete name inventory. Physical class/global observations refresh
+only demanded names in changed authenticated shards when available.
+
+EF still has explicit conservative whole traversals for the once-stage
+initializer assignment proof, changed-range reverse-ID naming and legacy
+complete binding/output symbol captures. Global procedure ID production is
+not migrated in EF and still visits the procedure-name projection. The next
+slice implements its producer index and structural deletion support in the
+common addressed map. No new timing or runtime evidence is available.

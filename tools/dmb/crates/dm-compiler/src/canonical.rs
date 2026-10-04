@@ -116,7 +116,7 @@ pub(super) struct SkeletonMetadata {
     pub initializers: Vec<initializer_pipeline::InitializerRecipe>,
     pub modified_initializers: Vec<initializer_pipeline::InitializerRecipe>,
     pub initializer_globals: Globals,
-    pub global_proc_ids: HashMap<String, u32>,
+    pub global_proc_ids: ProcedureIds,
     pub shared: Arc<SharedLowerBindings>,
     pub invocations: Vec<InvocationPlan>,
     #[serde(default)] pub invocation_groups:Vec<(usize,usize,String)>,
@@ -1052,7 +1052,7 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     bytes += metadata.proc_paths.resident_bytes();
     bytes += metadata.class_paths.resident_bytes()
         + metadata.initializer_globals.resident_bytes()
-        + id_map(&metadata.global_proc_ids);
+        + metadata.global_proc_ids.resident_bytes();
     // The ordered pending roster shares producer-owned immutable path handles.
     // Charge each backing once; per-row Arc storage is included in vec_heap.
     let mut pending_paths=HashSet::new();

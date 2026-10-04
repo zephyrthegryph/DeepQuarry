@@ -1,7 +1,7 @@
 //! Exact restart proof for binding evaluation, independent of procedure bodies.
 //! This conservative producer covers every current binding input. Owner query
 //! roots can replace the image digest once their production migration finishes.
-use super::{Globals,ClassPaths, canonical::InvocationPlan, initializer_pipeline::InitializerRecipe};
+use super::{ProcedureIds,Globals,ClassPaths, canonical::InvocationPlan, initializer_pipeline::InitializerRecipe};
 use dm_output::wire_image::WireImageBuilder;
 use dm_codegen_byond::SharedLowerBindings;
 use serde::{Serialize, Serializer, ser::{SerializeSeq, SerializeStruct}};
@@ -48,18 +48,19 @@ fn image_identity(image:&WireImageBuilder)->Option<[u8;32]> {
 }
 pub(crate) fn prepare(
     image:&WireImageBuilder,shared:&SharedLowerBindings,invocations:&[InvocationPlan],
-    initializer_globals:&Globals,global_proc_ids:&HashMap<String,u32>,
+    initializer_globals:&Globals,global_proc_ids:&ProcedureIds,
     class_paths:&ClassPaths,initializers:&[InitializerRecipe],modified:&[InitializerRecipe],
 )->Option<crate::project_graph::BindingContextProof> {
     let image=image_identity(image)?;
     let mut classes=BTreeMap::new();
     class_paths.visit(&mut |key,value|{classes.insert(key.to_owned(),value);Ok(())}).ok()?;
     let mut globals=BTreeMap::new();initializer_globals.visit(&mut|key,id|{globals.insert(key.to_owned(),*id);Ok(())}).ok()?;
+    let mut procedures=BTreeMap::new();global_proc_ids.visit(&mut|key,id|{procedures.insert(key.to_owned(),*id);Ok(())}).ok()?;
     crate::project_graph::BindingContextProof::from_components(&(
         "complete-physical-binding-context-v1",env!("DM_EMISSION_FINGERPRINT"),image,
         OrderedShared(shared),OrderedInvocations(invocations),
         globals,
-        global_proc_ids.iter().collect::<BTreeMap<_,_>>(),classes,
+        procedures,classes,
         initializers,modified,
     )).ok()
 }

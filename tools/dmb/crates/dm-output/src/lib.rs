@@ -16,6 +16,7 @@ pub mod typed_projection;
 pub mod list_projection;
 pub mod string_snapshot;
 pub mod string_table;
+mod procedure_names;
 pub mod wire_image;
 pub mod retained_memory;
 pub mod shared_values;

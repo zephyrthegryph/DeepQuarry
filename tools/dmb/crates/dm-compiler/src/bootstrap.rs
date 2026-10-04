@@ -13,7 +13,7 @@ mod default_plans;
 mod semantic_declarations;
 #[path = "declaration_maps.rs"]
 mod declaration_maps;
-pub(super) use declaration_maps::{Globals,GlobalTypes};
+pub(super) use declaration_maps::{Globals,GlobalTypes,ProcedureIds};
 #[path = "class_paths.rs"]
 mod class_paths;
 pub(super) use class_paths::ClassPaths;
@@ -1870,14 +1870,14 @@ fn bind_prepared_references(
     ledger: &mut Ledger,
     globals: &Globals,
     overrides: Option<&HashMap<String, u32>>,
-    procedures: &HashMap<String, u32>,
+    procedures: &ProcedureIds,
 ) -> Result<(), String> {
     let mut result = Ok(());
     code.for_each_reference(|table, key| {
         if result.is_err() { return; }
         let id = match table {
             Table::Instance => strings.4.get(key).copied(),
-            Table::Proc => procedures.get(key).copied(),
+            Table::Proc => match procedures.get(key){Ok(id)=>id,Err(error)=>{result=Err(error);return;}},
             Table::Variable => match overrides.and_then(|map|map.get(key)).copied(){Some(id)=>Some(id),None=>match globals.get(key){Ok(id)=>id,Err(error)=>{result=Err(error);return;}}},
             _ => None,
         };
@@ -1996,7 +1996,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
     class_paths: &ClassPaths,
     resources: &HashMap<String, u32>,
     globals: &Globals,
-    procedures: &HashMap<String, u32>,
+    procedures: &ProcedureIds,
     source_debug: Option<&crate::source_debug::SourceDebugIndex<'_>>,
     graph: &mut crate::ProjectProcedureGraph,
     active: &mut BTreeSet<crate::ProcKey>,
@@ -2029,7 +2029,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
             Table::Resource => resources.get(key).copied(),
             Table::Variable if key == dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL => strings.5,
             Table::Variable => match plan.static_ids.get(key).copied(){Some(id)=>Some(id),None=>globals.get(key)?},
-            Table::Proc => procedures.get(key).copied(),
+            Table::Proc => procedures.get(key)?,
             Table::Instance => strings.4.get(key).copied(),
             _ => None,
         };
@@ -2235,7 +2235,7 @@ impl PrivateScopeHasher {
         Self {shared:[
             hash_private_scope(b"private-field-shared-v1",&shared.fields,&mut bytes),
             hash_private_scope(b"private-global-shared-v2",&(shared.lazy_declarations.identity(),&shared.globals),&mut bytes),
-            hash_private_scope(b"private-proc-shared-v1",&shared.global_procs,&mut bytes),
+            hash_private_scope(b"private-proc-shared-v2",&(shared.lazy_declarations.identity(),&shared.global_procs),&mut bytes),
             hash_private_scope(b"private-fieldtype-shared-v1",&field_types,&mut bytes),
             hash_private_scope(b"private-globaltype-shared-v2",&(shared.lazy_declarations.identity(),&global_types),&mut bytes),
         ],shared_model:Arc::clone(shared),owner_bytes:0,calls:0,hashed_kinds:0,seconds:0.0,bytes,owners:Vec::new()}
@@ -4226,30 +4226,39 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // must retain source order: procedure statics run in this same order.
     pending.sort_by_key(|proc| proc.span().start);
     let authored_binding_headers=session.invocation_queries.authored_headers(&pending,shared_declarations.as_deref(),source_debug,frontend.as_deref())?;
-    let mut global_proc_ids: HashMap<String, u32> = HashMap::new();
-    dmb.visit_procedure_path_strings(&mut |id,string|{
-        let value=dmb.string_value(string)?;
-        if let Some(path)=value.as_ref().and_then(|path|std::str::from_utf8(path.as_ref()).ok()){
-            global_proc_ids.insert(path.to_owned(),id as u32);
-        }Ok(())
-    }).map_err(|error|error.to_string())?;
+    // The output producer owns the finalized physical prefix index. Current
+    // authored receipts extend it with exact planned dense allocations below.
+    let mut global_proc_ids=match dmb.named_procedure_ids(){
+        Ok(rows)=>ProcedureIds::from_producer(rows),
+        Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>{
+            trace("named procedure producer unsupported; bounded legacy prefix scan");
+            let mut rows=HashMap::new();let mut retained=0usize;
+            dmb.visit_procedure_path_strings(&mut |id,string|{
+                let value=dmb.string_row(string as usize)?;
+                let path=std::str::from_utf8(&value.data).map_err(std::io::Error::other)?;
+                if path.len()>16384{return Err(std::io::Error::other("legacy procedure key bound"));}
+                if !rows.contains_key(path){
+                    retained=retained.checked_add(path.len()+128).ok_or_else(||std::io::Error::other("legacy procedure memory overflow"))?;
+                    if rows.len()>=100000||retained>32*1024*1024{return Err(std::io::Error::other("legacy procedure roster bound"));}
+                }
+                rows.insert(path.to_owned(),id as u32);Ok(())
+            }).map_err(|error|error.to_string())?;
+            ProcedureIds::from(rows)
+        }
+        Err(error)=>return Err(error.to_string()),
+    };
     for ordinal in 0..pending.len() {
         let path=authored_binding_headers.source_receipt(ordinal)?.path;
         let raw_id = dmb.proc_count() as u32 + ordinal as u32;
         global_proc_ids.insert(
             path,
             raw_id + u32::from(raw_id >= 0xffff && dmb.proc_count() <= 0xffff),
-        );
+        )?;
     }
     trace(&format!("current global procedure roster: existing={} authored={} keys={} compact_headers=true",dmb.proc_count(),pending.len(),global_proc_ids.len()));
     let mut initializer_globals = globals.clone();
     initializer_globals.extend(type_metadata.static_ids.clone())?;
     let mut shared_bindings = SharedLowerBindings {
-        global_procs: global_proc_ids
-            .keys()
-            .filter_map(|path| path.strip_prefix("/proc/"))
-            .map(str::to_owned)
-            .collect(),
         ..SharedLowerBindings::default()
     };
     shared_bindings.modified_instances = modified.parents.clone();
@@ -4261,7 +4270,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     for name in std::mem::take(&mut shared_bindings.globals){let id=initializer_globals.get(&name)?.ok_or_else(||format!("generated global allocation unavailable: {name}"))?;semantic_globals.insert(name,id)?;}
     let mut semantic_types=global_types.clone();
     semantic_types.extend(std::mem::take(&mut shared_bindings.global_types))?;
-    shared_bindings.lazy_declarations=dm_codegen_byond::LazyDeclarationBindings::new(skeleton_key.clone(),semantic_globals.producer().clone(),semantic_types.producer().clone());
+    shared_bindings.lazy_declarations=dm_codegen_byond::LazyDeclarationBindings::new(skeleton_key.clone(),semantic_globals.producer().clone(),semantic_types.producer().clone()).with_procedures(global_proc_ids.producer().clone())?;
     if let Some(frontier)=type_metadata.binding_receipts.take(){let frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();frontier.charge_retained(&mut ledger);let(hits,derived)=frontier.stats();trace(&format!("owner binding producer receipts: hits={hits} derived={derived} charged_bytes={}",ledger.bytes()));}
     trace("owner binding roots complete");
     let mut return_annotations=Vec::new();
@@ -4633,7 +4642,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         Ok(receipt)=>physical_domains.push(receipt),
         Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical global assignment producer unavailable: {error}");}}
     }
-    for(domain,rows)in [("resources",&resource_ids),("procedures",global_proc_ids),("instances",&strings.4)]{
+    match session.physical_projection.publish_addressed_domain("procedures",&skeleton_key,global_proc_ids.producer()){
+        Ok(receipt)=>physical_domains.push(receipt),
+        Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical procedure assignment producer unavailable: {error}");}}
+    }
+    for(domain,rows)in [("resources",&resource_ids),("instances",&strings.4)]{
         match procedure_linker::publish_assignments(&mut session.physical_projection,domain,&skeleton_key,rows){
             Ok(receipt)=>physical_domains.push(receipt),
             Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical assignment producer unavailable: domain={domain} error={error}");}}
@@ -4710,8 +4723,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         .is_some_and(|inputs| inputs.has_revision(&skeleton_key));
     // This is an index over authenticated authored keys, not a semantic scan.
     // Even a same-context generation may demand previously nonresident inputs.
-    let invocation_indices: HashMap<_, _> = procedure_keys.iter().cloned().enumerate()
-        .map(|(index, key)| (key, index)).collect();
+    let invocation_indices=invocations.ordinal_lookup(Arc::clone(&procedure_keys)).map_err(|error|error.to_string())?;
     let pending_inventory=pending;
     let mut fact_frames = OwnerBindingCache::with_queries(4 * 1024 * 1024, 64, Arc::clone(&session.owner_frames));
     let mut resolved_frame: Option<(crate::ProcKey, LowerBindings)> = None;
@@ -4751,13 +4763,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         if resolved_frame.as_ref().map(|(cached, _)| cached) != Some(key) {
             let mut bindings;
             let owner;
-            if let Some(&index) = invocation_indices.get(key) {
+            if let Some(index) = invocation_indices.get(key) {
                 bindings = match invocations.header(index) {Ok(header)=>header.lower_bindings(),Err(error)=>{let reason=error.to_string();*fact_resolve_error.borrow_mut()=Some(reason.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(reason)),None);}};
                 owner = pending_inventory[index].owner;
             } else if let Some(raw) = key.path.strip_prefix("@argument|") {
                 let Some(parent) = raw.rsplit_once('|').map(|(parent, _)| parent) else { return (Some(dm_codegen_byond::FactValue::Absent),None); };
                 let parent = crate::ProcKey { path: parent.to_owned(), occurrence: key.occurrence };
-                let Some(&index) = invocation_indices.get(&parent) else { return (Some(dm_codegen_byond::FactValue::Absent),None); };
+                let Some(index) = invocation_indices.get(&parent) else { return (Some(dm_codegen_byond::FactValue::Absent),None); };
                 bindings = match invocations.header(index) {Ok(header)=>header.lower_bindings(),Err(error)=>{let reason=error.to_string();*fact_resolve_error.borrow_mut()=Some(reason.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(reason)),None);}};
                 bindings.parameter_defaults.clear(); bindings.parameter_value_sources.clear();
                 owner = pending_inventory[index].owner;
@@ -5625,7 +5637,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 Table::Class => match class_link_id(&dmb, class_paths, name){Ok(id)=>id,Err(error)=>{binding_error.get_or_insert(error);None}},
                                 Table::Variable if name == dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL => strings.5,
                                 Table::Variable => match static_ids.get(name).copied(){Some(id)=>Some(id),None=>match initializer_globals.get(name){Ok(id)=>id,Err(error)=>{binding_error.get_or_insert(error);None}}},
-                                Table::Proc => global_proc_ids.get(name).copied(),
+                                Table::Proc => match global_proc_ids.get(name){Ok(id)=>id,Err(error)=>{binding_error.get_or_insert(error);None}},
                                 Table::Instance => strings.4.get(name).copied(),
                                 Table::Resource => resource_ids.get(name).copied(),
                                 _ => None,
@@ -6180,9 +6192,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         for (name, id) in &resource_ids {
             symbols.insert(Symbol::new(Table::Resource, name), *id);
         }
-        for (name, id) in global_proc_ids {
-            symbols.insert(Symbol::new(Table::Proc, name), *id);
-        }
+        global_proc_ids.visit(&mut|name,id|{symbols.insert(Symbol::new(Table::Proc,name),*id);Ok(())})?;
         for (name, id) in &strings.4 {
             symbols.insert(Symbol::new(Table::Instance, name), *id);
         }

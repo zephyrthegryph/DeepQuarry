@@ -73,7 +73,7 @@ impl PrivateSelection<'_>{
    F::Field(name)=>old.fields.contains(name)!=current.fields.contains(name)||!self.receiver_equal(key),
    F::FieldType(name)=>old.field_types.get(name)!=current.field_types.get(name)||!self.receiver_equal(key),
    F::Global(name)=>shared_fact_changed(old,current,fact)||initializer_presence_changed(&self.previous.initializer_names,self.initializers,name),
-   F::GlobalProc(name)=>old.global_procs.contains(name)!=current.global_procs.contains(name),
+   F::GlobalProc(_)=>shared_fact_changed(old,current,fact),
    F::GlobalType(_)=>shared_fact_changed(old,current,fact),_=>true,
   }
  }
@@ -108,7 +108,7 @@ impl DeclarationInputs {
                     F::Field(name)=>!frames_unchanged||!owners_unchanged||old.fields.contains(name)!=current.fields.contains(name),
                     F::FieldType(name)=>!frames_unchanged||!owners_unchanged||old.field_types.get(name)!=current.field_types.get(name),
                     F::Global(name)=>!frames_unchanged||shared_fact_changed(old,current,fact)||initializer_presence_changed(&self.initializer_names,initializers,name),
-                    F::GlobalProc(name)=>!frames_unchanged||old.global_procs.contains(name)!=current.global_procs.contains(name),
+                    F::GlobalProc(_)=>!frames_unchanged||shared_fact_changed(old,current,fact),
                     F::GlobalType(_)=>!frames_unchanged||shared_fact_changed(old,current,fact),
                     _=>true,
                 };}

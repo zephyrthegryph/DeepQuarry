@@ -32,7 +32,7 @@ struct Manifest {
 /// Transport facets of the same shared declaration producer, owned by the
 /// complete skeleton manifest. This is not an independent semantic selector.
 #[derive(Serialize,Deserialize)]
-struct SharedDeclarations {identity:String,globals:Globals,types:GlobalTypes}
+struct SharedDeclarations {identity:String,globals:Globals,types:GlobalTypes,#[serde(default)] procedures:Option<ProcedureIds>}
 /// Physical assignment rows refer to a canonical symbolic path directory.
 /// The directory is a representation of the current producer output, not a
 /// lookup cache or a semantic admission proof. Repeated owner paths are never
@@ -362,6 +362,7 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
         Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE string snapshot publication rejected: {error}");}return None;}
     };
     let string_root=image.string_ownership_key();
+    let named_procedure_root=image.named_procedure_ownership_key();
     let metadata=&value.metadata;
     // One bounded borrowed physical-to-symbolic projection. Dense class IDs
     // stay in the payload; only symbolic owner/name keys choose boundaries.
@@ -372,6 +373,7 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let (class_paths,class_root)=metadata.class_paths.capture_owned(&writes.store,&class_stage).ok()?;
     let (initializer_globals,globals_root)=metadata.initializer_globals.capture_owned(&writes.store,&class_stage).ok()?;
     let (proc_paths,proc_root)=metadata.proc_paths.capture_owned(&writes.store,&class_stage).ok()?;
+    let (global_proc_ids,procedures_root)=metadata.global_proc_ids.capture_owned(&writes.store,&class_stage).ok()?;
     let mut declaration_roots=Vec::new();
     let shared_declarations=if let Some(identity)=metadata.shared.lazy_declarations.identity(){
         if !metadata.shared.globals.is_empty()||!metadata.shared.global_types.is_empty(){return None;}
@@ -379,7 +381,12 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
         let (globals,global_root)=globals.capture_owned(&writes.store,&class_stage).ok()?;
         let (types,type_root)=types.capture_owned(&writes.store,&class_stage).ok()?;
         declaration_roots.extend([global_root,type_root]);
-        Some(SharedDeclarations{identity:identity.to_owned(),globals:Globals::from_producer(globals),types:GlobalTypes::from_producer(types)})
+        let procedures=if let Some(procedures)=metadata.shared.lazy_declarations.procedures(){
+            if !metadata.shared.global_procs.is_empty(){return None;}
+            let (procedures,root)=procedures.capture_owned(&writes.store,&class_stage).ok()?;
+            declaration_roots.push(root);Some(ProcedureIds::from_producer(procedures))
+        }else{None};
+        Some(SharedDeclarations{identity:identity.to_owned(),globals:Globals::from_producer(globals),types:GlobalTypes::from_producer(types),procedures})
     }else{None};
     let owner_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
     let _owner_reservation=owner_account.reserve(owners.capacity()*(std::mem::size_of::<(u32,String)>()+16)+owners.values().map(String::capacity).sum::<usize>()+64);
@@ -395,7 +402,7 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
         proc_paths:put(&mut writes,&proc_paths)?, class_paths:put(&mut writes,&class_paths)?,
         pending:Vec::new(),pending_roster:if physical_roster.is_some(){None}else{Some(put(&mut writes,&PendingRoster::capture(&metadata.pending)?)?)},physical_roster:physical_roster.clone(), dynamic:put_rows(&mut writes,&metadata.dynamic,|row|crate::content_hash::compact(b"snapshot-dynamic-anchor-v1",&(row.owner.and_then(|id|owners.get(&id).map(String::as_str)),&row.name)))?,
         initializers:put_rows(&mut writes,&metadata.initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,modified_initializers:put_rows(&mut writes,&metadata.modified_initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,
-        initializer_globals:put(&mut writes,&initializer_globals)?,global_proc_ids:put(&mut writes,&metadata.global_proc_ids)?,
+        initializer_globals:put(&mut writes,&initializer_globals)?,global_proc_ids:put(&mut writes,&global_proc_ids)?,
         shared:if let Some(overlay)=&shared_overlay{put(&mut writes,overlay)?}else{put(&mut writes,&metadata.shared)?},owner_bindings:binding_descriptor.clone(),shared_declarations:if let Some(rows)=&shared_declarations{Some(put(&mut writes,rows)?)}else{None},invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
     };
     let mut bytes=dm_store::BoundedBytes::new(2*1024*1024);serde_json::to_writer(&mut bytes,&manifest).ok()?;let bytes=bytes.into_inner();
@@ -407,7 +414,8 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let packed=dm_store::PackedRecords::new(writes.store.clone(),CURRENT_MANIFESTS).ok()?;
     let mut children:Vec<Key>=[&manifest.image,&manifest.strings,&manifest.proc_paths,&manifest.class_paths,&manifest.initializer_globals,&manifest.global_proc_ids,&manifest.shared].into_iter().flatten().map(|name|Key::new(NAMESPACE,name)).collect();
     if let Some(root)=string_root{children.push(root);}
-    children.push(class_root);children.push(globals_root);children.push(proc_root);children.extend(declaration_roots);
+    if let Some(root)=named_procedure_root{children.push(root);}
+    children.push(class_root);children.push(globals_root);children.push(proc_root);children.push(procedures_root);children.extend(declaration_roots);
     if let Some(keys)=&manifest.shared_declarations{children.extend(keys.iter().map(|name|Key::new(NAMESPACE,name)));}
     if metadata.source_backed_initializers{
         children.extend(metadata.initializers.iter().chain(&metadata.modified_initializers)
@@ -452,9 +460,10 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     // failed snapshot store, these temporary source leases stay with the eager
     // frozen value instead, so its later source demand remains protected.
     value.source_pins.clear();
-    value.metadata.class_paths=class_paths;value.metadata.initializer_globals=initializer_globals;value.metadata.proc_paths=proc_paths;
+    value.metadata.class_paths=class_paths;value.metadata.initializer_globals=initializer_globals;value.metadata.proc_paths=proc_paths;value.metadata.global_proc_ids=global_proc_ids;
     if let Some(declarations)=shared_declarations{
-        let adapter=dm_codegen_byond::LazyDeclarationBindings::new(declarations.identity,declarations.globals.producer().clone(),declarations.types.producer().clone());
+        let mut adapter=dm_codegen_byond::LazyDeclarationBindings::new(declarations.identity,declarations.globals.producer().clone(),declarations.types.producer().clone());
+        if let Some(procedures)=declarations.procedures{adapter=adapter.with_procedures(procedures.producer().clone()).ok()?;}
         Arc::make_mut(&mut value.metadata.shared).lazy_declarations=adapter.clone();
         if let Some(overlay)=&mut shared_overlay{overlay.lazy_declarations=adapter;}
     }
@@ -546,12 +555,15 @@ pub(super) fn load(root:&Path,scope:Option<&str>,key:&str,code_store:Arc<dm_outp
     let mut initializer_globals:Globals=get(&store,namespace,&manifest.initializer_globals)?;initializer_globals.bind(&store).ok()?;
     let mut proc_paths:ProcPaths=get(&store,namespace,&manifest.proc_paths)?;
     proc_paths.bind(&store).ok()?;
+    let mut global_proc_ids:ProcedureIds=get(&store,namespace,&manifest.global_proc_ids)?;global_proc_ids.bind(&store).ok()?;
     let mut shared:Arc<SharedLowerBindings>=if let Some(identity)=&manifest.owner_bindings{{let mut overlay:SharedLowerBindings=get(&store,namespace,&manifest.shared)?;if overlay.member_global_oracle.is_none(){return None;}overlay.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(owner_binding_queries::snapshot::open(store.clone(),identity).ok()?);Arc::new(overlay)}}else{get(&store,namespace,&manifest.shared)?};
     if let Some(keys)=&manifest.shared_declarations{
         let mut declarations:SharedDeclarations=get(&store,namespace,keys)?;
         if declarations.identity.len()>16384||!shared.globals.is_empty()||!shared.global_types.is_empty(){return None;}
         declarations.globals.bind(&store).ok()?;declarations.types.bind(&store).ok()?;
-        Arc::make_mut(&mut shared).lazy_declarations=dm_codegen_byond::LazyDeclarationBindings::new(declarations.identity,declarations.globals.producer().clone(),declarations.types.producer().clone());
+        let mut adapter=dm_codegen_byond::LazyDeclarationBindings::new(declarations.identity,declarations.globals.producer().clone(),declarations.types.producer().clone());
+        if let Some(procedures)=&mut declarations.procedures{if !shared.global_procs.is_empty(){return None;}procedures.bind(&store).ok()?;adapter=adapter.with_procedures(procedures.producer().clone()).ok()?;}
+        Arc::make_mut(&mut shared).lazy_declarations=adapter;
     }
     let metadata=SkeletonMetadata {
         source_backed_initializers:manifest.source_backed_initializers,
@@ -565,7 +577,7 @@ pub(super) fn load(root:&Path,scope:Option<&str>,key:&str,code_store:Arc<dm_outp
             rows
         },dynamic:get_rows(&store,namespace,&manifest.dynamic)?,
         initializers:get_rows(&store,namespace,&manifest.initializers)?,modified_initializers:get_rows(&store,namespace,&manifest.modified_initializers)?,
-        initializer_globals,global_proc_ids:get(&store,namespace,&manifest.global_proc_ids)?,
+        initializer_globals,global_proc_ids,
         shared,invocations:get_rows(&store,namespace,&manifest.invocations)?,invocation_groups:Vec::new(),
     };
     if std::env::var_os("DM_BUILD_TRACE").is_some() {

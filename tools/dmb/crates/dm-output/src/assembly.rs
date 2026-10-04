@@ -94,6 +94,9 @@ pub trait AssemblyImage {
     fn visit_procedure_path_strings(&self,consume:&mut dyn FnMut(usize,u32)->io::Result<()>)->io::Result<()> {
         for start in (0..self.proc_count()).step_by(1024){for(offset,row)in self.proc_range(start,(start+1024).min(self.proc_count()))?.into_iter().enumerate(){if row.strings[0]!=0xffff{consume(start+offset,row.strings[0])?;}}}Ok(())
     }
+    /// Complete actual physical prefix. Future authored allocation IDs are
+    /// composed by compiler consumers and never installed into this producer.
+    fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{crate::procedure_names::derive_native(self)}
     fn visit_procedure_constant_variables(&self,consume:&mut dyn FnMut(usize,u32)->io::Result<()>)->io::Result<()> {
         for start in (0..self.variable_count()).step_by(1024){for(offset,row)in self.variable_range(start,(start+1024).min(self.variable_count()))?.into_iter().enumerate(){if row.kind==38{consume(start+offset,row.value)?;}}}Ok(())
     }
@@ -280,6 +283,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn append_proc(&mut self,row:Proc)->io::Result<u32> {let index=self.procs.append(row)?;self.promote_object_ids();Ok(index)}
     fn replace_proc(&mut self,index:usize,row:Proc)->io::Result<()> {self.procs.replace(index,row)}
     fn visit_procedure_path_strings(&self,consume:&mut dyn FnMut(usize,u32)->io::Result<()>)->io::Result<()>{self.procs.visit_projection(crate::typed_projection::PROCEDURE_NAMES,&mut |at,value|consume(at,value[0]))}
+    fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{crate::wire_image::WireImageBuilder::named_procedure_ids(self)}
     fn visit_procedure_constant_variables(&self,consume:&mut dyn FnMut(usize,u32)->io::Result<()>)->io::Result<()>{self.variables.visit_projection(crate::typed_projection::PROCEDURE_VALUES,&mut |at,value|consume(at,value[0]))}
     fn visit_class_value_lists(&self,consume:&mut dyn FnMut(u32)->io::Result<()>)->io::Result<()>{self.classes.visit_projection(crate::typed_projection::CLASS_VALUE_LISTS,&mut |_,values|{for id in values{if id!=0xffff{consume(id)?;}}Ok(())})}
     fn variable_count(&self)->usize {self.variables.len()}

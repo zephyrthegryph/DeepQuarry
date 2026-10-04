@@ -6,12 +6,14 @@ use dm_store::{AddressedMap,AddressedValue,Store,Key,ProducerStage};
 pub(crate) struct DeclarationMap<V:AddressedValue>(AddressedMap<V>);
 pub(crate) type Globals=DeclarationMap<u32>;
 pub(crate) type GlobalTypes=DeclarationMap<String>;
+pub(crate) type ProcedureIds=DeclarationMap<u32>;
 impl<V:AddressedValue> From<HashMap<String,V>> for DeclarationMap<V>{fn from(rows:HashMap<String,V>)->Self{Self(rows.into())}}
 impl<V:AddressedValue> FromIterator<(String,V)> for DeclarationMap<V>{fn from_iter<I:IntoIterator<Item=(String,V)>>(rows:I)->Self{Self(rows.into_iter().collect::<HashMap<_,_>>().into())}}
 impl<V:AddressedValue> DeclarationMap<V>{
  pub(super) fn len(&self)->usize{self.0.len()}
  pub(super) fn is_empty(&self)->bool{self.0.is_empty()}
  pub(super) fn get(&self,key:&str)->Result<Option<V>,String>{self.0.get(key).map_err(|e|e.to_string())}
+ pub(super) fn remove(&mut self,key:&str)->Result<Option<V>,String>{self.0.remove(key).map_err(|e|e.to_string())}
  pub(super) fn insert(&mut self,key:String,value:V)->Result<Option<V>,String>{self.0.insert(key,value).map_err(|e|e.to_string())}
  pub(super) fn extend<I:IntoIterator<Item=(String,V)>>(&mut self,rows:I)->Result<(),String>{for(k,v)in rows{self.insert(k,v)?;}Ok(())}
  pub(super) fn visit(&self,visitor:&mut dyn FnMut(&str,&V)->Result<(),String>)->Result<(),String>{self.0.visit(&mut|k,v|visitor(k,v).map_err(std::io::Error::other)).map_err(|e|e.to_string())}

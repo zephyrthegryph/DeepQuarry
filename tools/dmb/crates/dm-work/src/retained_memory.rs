@@ -14,6 +14,17 @@ impl RetainedMemoryLedger {
   let prior=self.shared.entry(key).or_insert(0);if bytes>*prior {self.bytes=self.bytes.saturating_add(bytes-*prior);*prior=bytes;}
  }
  pub fn add_account(&mut self,account:Arc<AllocationAccount>){self.accounts.entry(Arc::as_ptr(&account) as usize).or_insert(account);}
+ /// Compose a producer's frozen ownership frontier without traversing payloads.
+ /// Its owner must retain registered allocations; live accounts remain live and
+ /// shared allocations deduplicate by their original typed allocation keys.
+ pub fn add_registration(&mut self,registration:&RetainedRegistration){
+  self.add_owned(registration.owned);
+  for &(key,charge) in &registration.shared{
+   let prior=self.shared.entry(key).or_insert(0);
+   if charge>*prior{self.bytes=self.bytes.saturating_add(charge-*prior);*prior=charge;}
+  }
+  for account in &registration.accounts{self.add_account(Arc::clone(account));}
+ }
  pub fn bytes(&self)->usize {self.bytes.saturating_add(self.accounts.values().map(account_bytes).sum::<usize>())}
  /// Freeze immutable ownership registrations, retaining mutable arenas as live
  /// accounts. Allocation addresses are runtime ownership only, not identities.

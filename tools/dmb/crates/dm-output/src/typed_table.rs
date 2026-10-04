@@ -390,6 +390,16 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         Ok(Self {versions:self.versions.clone(),prefix:self.prefix.clone(),segments:self.segments.clone(),starts:self.starts.clone(),rows:self.rows,
             tail:self.tail.clone(),overlays:self.overlays.clone(),backing:self.backing.clone(),identities:Mutex::new(BTreeMap::new())})
     }
+    /// Immutable snapshot allocations remain owned by this table; mutable
+    /// backing arenas contribute their existing live accounts to the registry.
+    pub(crate) fn retained_snapshot_registration(&self,row_charge:impl Fn(&[T])->usize)->crate::retained_memory::RetainedRegistration {
+        let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();
+        charge_retained_segments(&self.segments,&row_charge,&mut ledger);
+        if let Some(store)=&self.backing{store.lock().unwrap_or_else(|e|e.into_inner()).charge_retained(&mut ledger);}
+        ledger.add_owned(self.versions.bytes()+96+self.tail.capacity()*std::mem::size_of::<T>()+row_charge(&self.tail)+self.starts.capacity()*std::mem::size_of::<usize>()+self.overlays.len()*(std::mem::size_of::<T>()+64)+self.overlays.values().map(|row|row_charge(std::slice::from_ref(row))).sum::<usize>());
+        let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());ledger.add_owned(memo.len()*(std::mem::size_of::<((usize,usize),String)>()+48)+memo.values().map(String::capacity).sum::<usize>());
+        ledger.into_registration()
+    }
     pub fn snapshot(&mut self)->io::Result<Self> {let segments=self.segments()?;self.flush_backing()?;let mut result=Self::default().with_backing(self.backing.clone());result.append_segments(segments)?;Ok(result)}
     pub fn address_resident_segments(&mut self)->io::Result<()> {
         if self.tail.is_empty()&&self.overlays.is_empty()&&self.segments.iter().all(|segment|matches!(segment,TableSegment::Addressed{..}|TableSegment::AddressedRange{..})){
