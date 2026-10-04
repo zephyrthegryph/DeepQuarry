@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `9a4a1a2ec8`. No Rust tests,
+claim. The last coherent workspace check passed at `c61eda3e3a`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -25,9 +25,16 @@ role-specific list grammar/reference proofs on the existing validator cache,
 and carries unchanged pinned composition trees by complete compact-roster proof.
 Current roster hashing and nonempty static map merging still traverse inventories.
 
-In progress: request-local shared-proof validation, sparse composition source
-receipts, and bounded batched ownership handoff for unchanged map shards.
-These next prototypes are not yet jointly checked. Conservative legacy fallbacks and full traversals still
+Checked EL (`c61eda3e3a`) adds causal finalized-locator source receipts: complete
+compatible regions carry their owned tree without whole-roster hashing, while
+exact changed paths use the existing tree replacement operation. Scalar reference
+windows now retain branch-specific row range licenses, so internal append preserves
+unchanged prefixes. Request-local inheritance memo and batched unchanged map shard
+ownership transfer are also checked. One Arc roster type repair preceded success.
+
+In progress: source-owned structural composition splices, shared immutable owner
+admission, and overlay-aware named producer frontiers/no-op insertion. These next
+prototypes are not yet jointly checked. Conservative legacy fallbacks and full traversals still
 exist; complete migration and measured speed improvements are not claimed.
 
 ## Latest checked slice and next work

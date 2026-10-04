@@ -11,7 +11,7 @@ fn unsupported(message:&str)->io::Error{io::Error::new(io::ErrorKind::Unsupporte
 fn trace(mode:&str,rows:usize,names:usize){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE named physical procedures: mode={mode} observed_rows={rows} names={names}");}}
 #[derive(Clone,serde::Serialize,serde::Deserialize)]
 pub(crate) struct Snapshot {pub map:dm_store::AddressedMap<u32>,pub procs:usize,pub strings:usize,#[serde(default)]pub occurrences:Option<dm_store::AddressedMap<Occurrences>>}
-#[derive(Clone,serde::Serialize)]
+#[derive(Clone,PartialEq,Eq,serde::Serialize)]
 pub(crate) struct Occurrences(im::OrdSet<u32>);
 impl<'de> serde::Deserialize<'de> for Occurrences{
  fn deserialize<D:serde::Deserializer<'de>>(d:D)->Result<Self,D::Error>{struct Ids;impl<'de>serde::de::Visitor<'de> for Ids{type Value=Occurrences;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded ordered procedure occurrences")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut ids=im::OrdSet::new();let mut previous=None;while let Some(id)=seq.next_element::<u32>()?{if ids.len()>=MAX_ROWS||previous.is_some_and(|old|old>=id){return Err(serde::de::Error::custom("procedure occurrence order/extent"));}ids.insert(id);previous=Some(id);}if ids.is_empty(){return Err(serde::de::Error::custom("empty procedure occurrences"));}Ok(Occurrences(ids))}}d.deserialize_seq(Ids)}

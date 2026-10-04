@@ -28,8 +28,9 @@ struct Root {version:u8,count:usize,#[serde(deserialize_with="shards")]shards:Ve
 #[derive(Clone,Serialize,Deserialize)]
 struct Address {version:u8,count:usize,root:QueryResultDescriptor}
 /// Immutable value producers report their full retained allocation, including
-/// capacities. Interior mutation that changes this charge is unsupported.
-pub trait AddressedValue:Clone+Serialize+DeserializeOwned {fn retained_bytes(&self)->usize;}
+/// capacities. Equality must cover every published value field. Interior
+/// mutation that changes this charge is unsupported.
+pub trait AddressedValue:Clone+PartialEq+Serialize+DeserializeOwned {fn retained_bytes(&self)->usize;}
 impl AddressedValue for u32 {fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()}}
 impl AddressedValue for String {fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.capacity()}}
 fn shard_charge(shard:&Shard)->usize{std::mem::size_of::<Shard>()+shard.pages.capacity()*std::mem::size_of::<PageRef>()+shard.pages.iter().map(|p|p.first.capacity()+p.last.capacity()+p.result.key().len()+p.result.locator().namespace.capacity()+p.result.locator().name.capacity()+512).sum::<usize>()+128}
@@ -116,6 +117,23 @@ impl<V:AddressedValue> AddressedMap<V>{
   Some(changed)
  }
 
+ /// Exact cached producer partition comparison, including resident overlays.
+ /// Unlike captured-directory comparison this does not require a capture just
+ /// to discover which named dependencies may have changed. Representation
+ /// differences can conservatively select extra partitions. Read/extent errors
+ /// are required failures; callers may choose an explicitly broad fallback.
+ pub fn changed_producer_partitions(&self,previous:&Self)->io::Result<[u64;4]>{
+  if let Some(changed)=self.changed_partitions(previous){return Ok(changed);}
+  if self.address.is_some(){self.reader()?;}if previous.address.is_some(){previous.reader()?;}
+  let mut changed=[0u64;4];
+  // Acquire locks separately: comparing a map with itself must not deadlock.
+  for id in 0..256u16{
+   let current={let mut cache=self.identity_shards.lock().unwrap_or_else(|error|error.into_inner());self.producer_shard_identity(id as u8,&mut cache)?};
+   let old={let mut cache=previous.identity_shards.lock().unwrap_or_else(|error|error.into_inner());previous.producer_shard_identity(id as u8,&mut cache)?};
+   if current!=old{changed[id as usize/64]|=1u64<<(id as usize%64);}
+  }Ok(changed)
+ }
+
  pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.overlay_bytes+1024+self.reader.as_ref().map_or(0,|reader|reader.metadata_bytes+reader.pin.retained_bytes()+reader.directory_account.live_bytes()+reader.leaf_account.live_bytes())}
  /// Snapshot registration: overlay/frontier is immutable for this ledger
  /// lifetime; decoded reader caches are shared live accounts, including leases.
@@ -142,6 +160,9 @@ impl<V:AddressedValue> AddressedMap<V>{
  pub fn insert(&mut self,key:String,value:V)->io::Result<Option<V>>{
   if key==TAG||key.len()>16384{return Err(bad("map reserved/oversized key"));}
   let old=self.get(&key)?;
+  // Reasserting an exact value preserves its immutable producer partition.
+  // Do not create an overlay or revoke proofs for a semantic no-op.
+  if old.as_ref()==Some(&value){return Ok(old);}
   let charge=self.overlay_bytes.saturating_sub(self.overlay_charge(&key)).saturating_add(key.capacity()+value.retained_bytes()+256);
   if charge>OVERLAY{return Err(bad("map overlay allocation bound"));}
   if old.is_none()&&self.len>=ROWS{return Err(bad("map row bound"));}

@@ -299,8 +299,12 @@ fn ancestry_receipt(proof:&[(u32,u32,u32,bool)],image:&impl dm_output::assembly:
  let mut root=crate::content_hash::compact(b"declaration-ancestry-empty-v2",&())?;for(_,_,path,authored)in proof.iter().rev(){root=crate::declaration_queries::LogicalClassInput::ancestry_step(&image.string_value(*path).ok()??,*authored,root)?;}Some(root)
 }
 fn current_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<Arc<crate::declaration_queries::InheritanceReceipt>>,String>{
+ current_receipt_with_validation(class,image,metadata,None)
+}
+fn current_receipt_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u32,image:&'a I,metadata:&'a crate::bootstrap::TypeMetadataState,validation:Option<&mut crate::declaration_queries::RequestValidation<'a,I>>)->Result<Option<Arc<crate::declaration_queries::InheritanceReceipt>>,String>{
  let Some(frontier)=&metadata.class_receipts else{return Ok(None);};let Some(receipt)=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class)else{return Ok(None);};
- let mut validation={let frontier=frontier.lock().unwrap_or_else(|error|error.into_inner());crate::declaration_queries::RequestValidation::new(image,&metadata.resource_names,&metadata.authored_texts,&frontier)};
+ let mut local={let frontier=frontier.lock().unwrap_or_else(|error|error.into_inner());crate::declaration_queries::RequestValidation::new(image,&metadata.resource_names,&metadata.authored_texts,&frontier)};
+ let validation=validation.unwrap_or(&mut local);
  if !validation.guards(&receipt)||image.class(class as usize).map_err(|error|error.to_string())?!=receipt.row{return Ok(None);}
  let id=receipt.row.overrides;let identity=if id==0xffff{Vec::new()}else{header_list_identity(image,id)?};if identity!=receipt.overrides_identity{return Ok(None);}
  if !validation.ancestry(&receipt.ancestry_proof)?{return Ok(None);}Ok(Some(receipt))
@@ -353,13 +357,16 @@ pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_outp
  frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,parent_receipt.override_fact.clone(),ancestry_root,ancestry_proof,Some(input),incoming.guards);Ok(())
 }
 pub(super) fn begin_header(_item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
+ begin_header_with_validation(class,image,metadata,None)
+}
+fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u32,image:&'a I,metadata:&'a crate::bootstrap::TypeMetadataState,validation:Option<&mut crate::declaration_queries::RequestValidation<'a,I>>)->Result<Option<HeaderInput>,String>{
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};
  let _timing=timing(0);
  // Builtin changes propagate to descendants and are deliberately derived.
  if (class as usize)<metadata.first_generated_class||ACTIVE.with(|active|active.borrow().as_ref().is_none_or(|object|!object.closed_member_program)){return Ok(None);}
  let Some(key)=ACTIVE.with(|active|active.borrow().as_ref().filter(|object|!object.expected.is_empty()).map(|object|object.key.clone()))else{return Ok(None);};
  let row=image.class(class as usize).map_err(|error|error.to_string())?;
- if let Some(receipt)=current_receipt(class,image,metadata)?{if let Some(query)=&receipt.input{
+ if let Some(receipt)=current_receipt_with_validation(class,image,metadata,validation)?{if let Some(query)=&receipt.input{
   let mut protected_lists=Vec::new();for site in Site::ALL{let id=site.read(&row);if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff{protected_lists.push((site,id,header_list_identity(image,id)?));}}
   let base=dm_output::object_directory::AllocationCounts{strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
   return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),base,protected_lists}));
@@ -517,14 +524,32 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
  use byond_dmb::dmb::ClassReferenceTable as Table;
  use dm_output::{range_relocation::{RangeOperand,TableKind},wire_image::{PhysicalRange,VirtualRangeView}};
  if items.len()<2||items.len()>64||items.len()!=plans.len(){return Ok(0);}COMPOSED_ATTEMPTS.fetch_add(1,Ordering::Relaxed);
+ // Mint current header facts during one immutable admission borrow. Inherited
+ // parent DAGs share validation here; the memo is dropped before mutable output
+ // preparation. Keep only compact headers, never a group of source templates.
+ let mut headers=Vec::with_capacity(items.len());let mut header_charge=0usize;
+ {
+  let mut validation=metadata.class_receipts.as_ref().map(|frontier|{let frontier=frontier.lock().unwrap_or_else(|error|error.into_inner());crate::declaration_queries::RequestValidation::new(&*image,&metadata.resource_names,&metadata.authored_texts,&frontier)});
+  for(item,plan)in items.iter().zip(plans){
+   let Ok(Some(class))=classes.get(item.header.trim())else{composition_reject(0);break;};
+   let _scope=activate(item,plan);
+   // Optional lookahead failures return to the normal source-ordered path,
+   // which performs required reads and propagates their errors at that owner.
+   let Ok(Some(input))=begin_header_with_validation(class,&*image,metadata,validation.as_mut())else{composition_reject(1);break;};
+   let Ok((output,_))=authorize_output(&input,class,&*image)else{composition_reject(2);break;};
+   if !output.physical.supports_virtual_declarations(){composition_reject(3);break;}if output.relocation.is_none(){composition_reject(4);break;}
+   let bytes=std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity()+input.query.references.capacity()*std::mem::size_of::<crate::declaration_queries::ClassFact>()+input.protected_lists.capacity()*std::mem::size_of::<(byond_dmb::dmb::ClassReferenceSite,u32,Vec<u8>)>()+input.protected_lists.iter().map(|(_,_,identity)|identity.capacity()).sum::<usize>();
+   if header_charge.saturating_add(bytes)>8*1024*1024{composition_reject(8);break;}header_charge+=bytes;headers.push((class,input));
+  }
+ }
+ if headers.len()<2{composition_reject(17);return Ok(0);}
  let Some(builder)=image.wire_builder_mut()else{composition_reject(9);return Ok(0);};
  let mut view=match VirtualRangeView::new(builder){Ok(view)=>view,Err(_)=>{composition_reject(15);return Ok(0)}};
  let mut ranges=Vec::with_capacity(items.len());let mut rows=Vec::with_capacity(items.len());let mut outputs=Vec::with_capacity(items.len());
- let mut overlay=HashMap::<Arc<[u8]>,u32>::new();let mut static_outputs=Vec::new();let mut charge=0usize;
- 'owners: for (item,plan) in items.iter().zip(plans) {
+ let mut overlay=HashMap::<Arc<[u8]>,u32>::new();let mut static_outputs=Vec::new();let mut charge=header_charge;
+ 'owners: for ((item,plan),(class,mut input)) in items.iter().zip(plans).zip(headers) {
   let cursor=view.cursor();
-  let Some(class)=classes.get(item.header.trim())?else{composition_reject(0);break 'owners;};
-  let _scope=activate(item,plan);let Some(mut input)=begin_header(item,class,image,metadata)?else{composition_reject(1);break 'owners;};
+  let _scope=activate(item,plan);
   let Ok((output,variables))=authorize_output(&input,class,image)else{composition_reject(2);break 'owners;};
   if !output.physical.supports_virtual_declarations(){composition_reject(3);break 'owners;}let Some(relocation)=&output.relocation else{composition_reject(4);break 'owners;};
   // Virtual allocations are dense and ordered; semantic input facts still
@@ -539,7 +564,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
   let projected=match relocation.project_with_view(&output.physical,builder,&view,plan.additions,|operand|{
    match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Variable,key}=>variables.get(key).copied(),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).map_err(std::io::Error::other)?,RangeOperand::External{table:TableKind::List,key} if key=="footer"=>Some(view.footer_id()),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"virtual owner operand unavailable"))
   }){Ok(projected)=>projected.into_range(),Err(_)=>{composition_reject(10);break 'owners}};
-  charge=charge.saturating_add(projected.own_resident_bytes()+std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity());
+  charge=charge.saturating_add(projected.own_resident_bytes());
   if charge>8*1024*1024{composition_reject(8);break 'owners;}
   let mut named_strings=HashMap::new();for(table,name)in output.recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.0.get(name)?.or_else(||overlay.get(name).copied()));}}
   let named_classes=named_class_bindings(&output.recipe,classes)?;

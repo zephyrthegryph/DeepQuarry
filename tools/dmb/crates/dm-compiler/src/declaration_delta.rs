@@ -114,12 +114,12 @@ impl DeclarationInputs {
         if changed_readers.is_none()||old.lazy_declarations.error().is_some()||current.lazy_declarations.error().is_some(){frontier.other=true;return frontier;}
         frontier.private_readers=changed_readers;
         if let(Some((old_globals,old_types)),Some((new_globals,new_types)))=(old.lazy_declarations.maps(),current.lazy_declarations.maps()){
-            frontier.globals=match(new_globals.changed_partitions(old_globals),initializers.producer().changed_partitions(self.initializer_names.producer())){
+            frontier.globals=match(new_globals.changed_producer_partitions(old_globals).ok(),initializers.producer().changed_producer_partitions(self.initializer_names.producer()).ok()){
                 (Some(left),Some(right))=>Some(std::array::from_fn(|index|left[index]|right[index])),_=>None
             };
-            frontier.global_types=new_types.changed_partitions(old_types);
+            frontier.global_types=new_types.changed_producer_partitions(old_types).ok();
         }
-        if let(Some(old_procs),Some(new_procs))=(old.lazy_declarations.procedures(),current.lazy_declarations.procedures()){frontier.global_procs=new_procs.changed_partitions(old_procs);}
+        if let(Some(old_procs),Some(new_procs))=(old.lazy_declarations.procedures(),current.lazy_declarations.procedures()){frontier.global_procs=new_procs.changed_producer_partitions(old_procs).ok();}
         frontier
     }
 
