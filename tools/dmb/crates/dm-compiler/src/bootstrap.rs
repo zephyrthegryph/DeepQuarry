@@ -2852,8 +2852,8 @@ pub(crate) fn incremental_class_link_id(dmb: &Dmb, path: &str) -> Result<Option<
                 id as u32,
             ))
         })
-        .collect();
-    class_link_id(dmb, &classes, path)
+        .collect::<HashMap<String,u32>>();
+    class_link_id(dmb, &ClassPaths::from(classes), path)
 }
 
 fn normalize_variable_header(header: &str) -> String {
@@ -4745,7 +4745,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 owner = pending_inventory[index].owner;
             } else if let Some(raw) = key.path.strip_prefix("@initializer|") {
                 let owner_path = raw.split('|').next().unwrap_or("");
-                owner = class_paths.get(owner_path)?;
+                owner = match class_paths.get(owner_path){Ok(owner)=>owner,Err(reason)=>{*fact_resolve_error.borrow_mut()=Some(reason.clone());return (Some(dm_codegen_byond::FactValue::Unavailable(reason)),None);}};
                 bindings = LowerBindings::default();
             } else { return (Some(dm_codegen_byond::FactValue::Absent),None); }
             bindings.shared = Some(Arc::clone(&shared_bindings));
@@ -6954,8 +6954,8 @@ fn emit_type<'a>(
     };
     let explicit_parent = owner_plan.explicit_parent.as_deref();
     let parent_path = explicit_parent.unwrap_or(lexical_parent);
-    let parent = *classes
-        .get(parent_path)
+    let parent = classes
+        .get(parent_path)?
         .ok_or_else(|| format!("unresolved parent type {parent_path} for {path}"))?;
     let class_id = if let Some(id) = classes.get(path)? {
         id

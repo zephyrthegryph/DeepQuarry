@@ -1,7 +1,7 @@
 //! Physical class assignments owned by the declaration producer.
 use super::*;
 use dm_store::{Store,Key};
-#[derive(Clone,Default,Serialize,Deserialize)]
+#[derive(Clone,Default,serde::Serialize,serde::Deserialize)]
 pub(crate) struct ClassPaths(dm_store::AddressedMap<u32>);
 impl From<HashMap<String,u32>> for ClassPaths {fn from(rows:HashMap<String,u32>)->Self{Self(rows.into())}}
 impl ClassPaths {
