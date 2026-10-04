@@ -77,7 +77,7 @@ impl CompositionRoot {
 /// Immutable rows minted only by an authenticated tree read or its writer.
 /// Root ownership and source-store identity travel with the physical roster.
 #[derive(Clone)]
-pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>,capabilities:RosterCapabilities,manifests:Arc<Mutex<Option<Arc<ManifestSummary>>>>,manifest_account:Arc<crate::retained_memory::AllocationAccount>,key_index:Arc<Mutex<Option<Arc<RosterKeyIndex>>>>}
+pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>,capabilities:RosterCapabilities,immutable_bytes:usize,manifests:Arc<Mutex<Option<Arc<ManifestSummary>>>>,manifest_account:Arc<crate::retained_memory::AllocationAccount>,key_index:Arc<Mutex<Option<Arc<RosterKeyIndex>>>>}
 #[derive(Clone,Copy)]
 struct RosterCapabilities {has_legacy:bool,valid_ranges:bool}
 struct RosterKeyIndex {keys:BTreeMap<String,Vec<usize>>,proofs:BTreeMap<String,Vec<usize>>,legacy:bool,bytes:usize,_reservation:crate::retained_memory::AllocationReservation}
@@ -104,7 +104,14 @@ impl CompositionRoster {
     // They never authorize semantic reuse or override individual link proofs.
     fn new(root:CompositionRoot,rows:Vec<Arc<ObjectLocator>>)->Self {
         let capabilities=rows.iter().fold(RosterCapabilities{has_legacy:false,valid_ranges:true},|mut facts,row|{facts.has_legacy|=row.is_legacy_inline();facts.valid_ranges&=row.valid_ranges();facts});
-        Self{root,rows:rows.into(),capabilities,manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))}
+        // All locators and legacy witness payloads are immutable and retained
+        // by these rows. Sum per-row ownership conservatively: aliases across
+        // distinct source rosters may overcharge, never lose live ownership.
+        let immutable_bytes=rows.iter().fold(rows.len()*std::mem::size_of::<Arc<ObjectLocator>>()+32,|bytes,row|{
+            let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();row.charge_retained(&mut ledger);
+            bytes.saturating_add(std::mem::size_of::<ObjectLocator>()+32).saturating_add(ledger.bytes())
+        });
+        Self{root,rows:rows.into(),capabilities,immutable_bytes,manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))}
     }
     pub fn root(&self)->&CompositionRoot{&self.root}
     pub fn rows(&self)->&[Arc<ObjectLocator>]{&self.rows}
@@ -165,8 +172,7 @@ impl CompositionRoster {
         self.manifest_account.charge(ledger);
         ledger.add_shared(Arc::as_ptr(&self.key_index),std::mem::size_of::<Mutex<Option<Arc<RosterKeyIndex>>>>()+32);
 
-        ledger.add_shared(Arc::as_ptr(&self.rows),self.rows.len()*std::mem::size_of::<Arc<ObjectLocator>>()+32);
-        for row in self.rows.iter(){ledger.add_shared(Arc::as_ptr(row),std::mem::size_of::<ObjectLocator>()+32);row.charge_retained(ledger);}
+        ledger.add_shared(Arc::as_ptr(&self.rows),self.immutable_bytes);
     }
 }
 /// Actual finalized producer rows are the only input. No caller-supplied
