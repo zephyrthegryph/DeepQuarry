@@ -76,17 +76,17 @@ pub(super) struct StringPlan {pub assignments:HashMap<u32,u32>,pub additions:Vec
 /// The live StringIndex and output image remain unchanged until all relocation
 /// operands and owner mutations have passed physical preflight.
 pub(super) fn plan_strings(reads:&[StringRead],index:&StringIndex,start:usize)->Result<StringPlan,String> {
-    plan_strings_with_lookup(reads,start,|bytes|index.0.get(bytes).copied())
+    plan_strings_with_lookup(reads,start,|bytes|index.0.get(bytes))
 }
 /// The same interning program against a bounded virtual overlay. Callers may
 /// supply earlier licensed additions without cloning the global string index.
-pub(super) fn plan_strings_with_lookup(reads:&[StringRead],start:usize,mut lookup:impl FnMut(&[u8])->Option<u32>)->Result<StringPlan,String> {
+pub(super) fn plan_strings_with_lookup(reads:&[StringRead],start:usize,mut lookup:impl FnMut(&[u8])->Result<Option<u32>,String>)->Result<StringPlan,String> {
     if reads.len()>65536{return Err("portable range string read budget".into());}
     let mut by_bytes=HashMap::<Arc<[u8]>,u32>::new();let mut assignments=HashMap::new();let mut additions=Vec::new();let mut bytes=0usize;
     for read in reads {
         bytes=bytes.saturating_add(read.bytes.len()+96);
         if bytes>MAX_BYTES{return Err("portable range string byte budget".into());}
-        let current=if let Some(id)=lookup(read.bytes.as_ref()){id}else if let Some(id)=by_bytes.get(&read.bytes){*id}else {
+        let current=if let Some(id)=lookup(read.bytes.as_ref())?{id}else if let Some(id)=by_bytes.get(&read.bytes){*id}else {
             loop {
                 let id=u32::try_from(start.checked_add(additions.len()).ok_or("portable range string overflow")?).map_err(|_|"portable range string overflow")?;
                 if crate::native_reserved_string_id(id){additions.push(DmString{data:(Vec::new()).into(),long_chunks:0});continue;}

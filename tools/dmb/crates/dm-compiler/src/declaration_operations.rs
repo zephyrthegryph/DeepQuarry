@@ -71,19 +71,19 @@ fn replay_override(recipe:&OverrideRecipe,class:u32,image:&mut impl AssemblyImag
  let resource=match &recipe.value{PropertyValue::Resource(path)=>match resources.get(path){Some(id)=>Some(*id),None=>return Ok(false)},_=>None};
  let list=image.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];
  if list!=0xffff&&image.list_mut(list).is_err(){return Ok(false);}image.class_mut(class as usize).map_err(|error|error.to_string())?;
- for bytes in &recipe.intern{strings.intern_bytes(image,bytes);}
- let data=match &recipe.value{PropertyValue::Scalar(value)=>*value as u32,PropertyValue::Text(bytes)=>strings.intern_bytes(image,bytes),PropertyValue::Resource(_)=>resource.unwrap()};
+ for bytes in &recipe.intern{strings.intern_bytes(image,bytes)?;}
+ let data=match &recipe.value{PropertyValue::Scalar(value)=>*value as u32,PropertyValue::Text(bytes)=>strings.intern_bytes(image,bytes)?,PropertyValue::Resource(_)=>resource.unwrap()};
  image.append_initial_value(class,variable,encode_tagged_constant(recipe.kind,data)).map_err(|error|error.to_string())?;Ok(true)
 }
-fn replay_property(recipe:&PropertyRecipe,class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>)->bool {
+fn replay_property(recipe:&PropertyRecipe,class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>)->Result<bool,String> {
  // Resolve fallible resource reads before applying any interning writes.
- let resource=match &recipe.value {PropertyValue::Resource(path)=>match resources.get(path){Some(id)=>Some(*id),None=>return false},_=>None};
+ let resource=match &recipe.value {PropertyValue::Resource(path)=>match resources.get(path){Some(id)=>Some(*id),None=>return Ok(false)},_=>None};
  // Materialize the sparse row before any logical writes. A corrupt addressed
  // class page must not leave interned strings behind when replay falls back.
- if dmb.class_mut(class as usize).is_err(){return false;}
- for bytes in &recipe.intern {strings.intern_bytes(dmb,bytes);}
- let value=match &recipe.value {PropertyValue::Scalar(value)=>*value,PropertyValue::Text(bytes)=>strings.intern_bytes(dmb,bytes) as u64,PropertyValue::Resource(_)=>resource.unwrap() as u64};
- let Ok(row)=dmb.class_mut(class as usize)else{return false;};recipe.property.assign(row,value);true
+ if dmb.class_mut(class as usize).is_err(){return Ok(false);}
+ for bytes in &recipe.intern {strings.intern_bytes(dmb,bytes)?;}
+ let value=match &recipe.value {PropertyValue::Scalar(value)=>*value,PropertyValue::Text(bytes)=>strings.intern_bytes(dmb,bytes)? as u64,PropertyValue::Resource(_)=>resource.unwrap() as u64};
+ let Ok(row)=dmb.class_mut(class as usize)else{return Ok(false);};recipe.property.assign(row,value);Ok(true)
 }
 /// Allocation-independent writes for closed literal declarations. Destinations
 /// are current owner/footer lists, never historical absolute row addresses.
@@ -118,14 +118,14 @@ fn replay_variable(recipe:&VariableRecipe,class:u32,dmb:&mut impl AssemblyImage,
  if recipe.dynamic.is_some()&&recipe.static_name.is_none()&&std::str::from_utf8(&recipe.name).is_err(){return Ok(false);}
  // Preserve every original intern, including intermediates produced before a
  // dynamic initializer was selected. Physical writes are otherwise redundant.
- for bytes in &recipe.intern {strings.intern_bytes(dmb,bytes);}
- let value=match recipe.kind {6=>strings.intern_bytes(dmb,recipe.text.as_ref().unwrap()),12=>resource.unwrap(),_=>recipe.value};
+ for bytes in &recipe.intern {strings.intern_bytes(dmb,bytes)?;}
+ let value=match recipe.kind {6=>strings.intern_bytes(dmb,recipe.text.as_ref().unwrap())?,12=>resource.unwrap(),_=>recipe.value};
  if let Some(expression)=&recipe.dynamic {
   let name=if let Some(name)=&recipe.static_name {name.clone()}else{let Some(name)=std::str::from_utf8(&recipe.name).ok()else{return Ok(false);};name.to_owned()};
   pending.push(PendingDynamic {owner:if recipe.static_name.is_some(){None}else{Some(class)},name:name.clone(),expression:expression.clone(),sized_array:false});
   if recipe.static_name.is_some(){metadata.as_deref_mut().unwrap().dynamic_static_scopes.insert(name,class);}
  }
- let name=strings.intern_bytes(dmb,&recipe.name);
+ let name=strings.intern_bytes(dmb,&recipe.name)?;
  dmb.append_variable(Variable {kind:recipe.kind,value,name}).map_err(|error|error.to_string())?;
  if let Some(name)=&recipe.static_name {
   metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),variable);
@@ -391,7 +391,7 @@ pub(super) fn replay_closed_program(program:&[(String,Arc<Plan>)],class:u32,dmb:
  // Resolve every typed declaration witness before the first logical write.
  for (_,plan) in program {if let Some(recipe)=&plan.override_value {let Some((variable,flags,owner))=override_binding(dmb,class,&recipe.name)else{return Err("closed override declaration missing".into());};if flags!=recipe.flags||owner!=recipe.owner||flags&3==1||dmb.variable(variable as usize).map_err(|error|error.to_string())?.kind!=recipe.declared_kind{return Err("closed override declaration witness mismatch".into());}}}
  for (_,plan) in program {
-  let accepted=if let Some(recipe)=&plan.variable {replay_variable(recipe,class,dmb,strings,resources,Some(&mut *metadata),pending)?}else if let Some(recipe)=&plan.property {replay_property(recipe,class,dmb,strings,resources)}else if let Some(recipe)=&plan.override_value{replay_override(recipe,class,dmb,strings,resources)?}else {false};
+  let accepted=if let Some(recipe)=&plan.variable {replay_variable(recipe,class,dmb,strings,resources,Some(&mut *metadata),pending)?}else if let Some(recipe)=&plan.property {replay_property(recipe,class,dmb,strings,resources)?}else if let Some(recipe)=&plan.override_value{replay_override(recipe,class,dmb,strings,resources)?}else {false};
   if !accepted {return Err("closed owner program unexpectedly rejected".into());}
  }
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.hits=cache.hits.saturating_add(program.len());Ok(())
@@ -405,7 +405,7 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
   let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;return Ok(true);
  }
  if let Some(recipe)=&plan.property {
-  if !replay_property(recipe,class,dmb,strings,resources){return Ok(false);}
+  if !replay_property(recipe,class,dmb,strings,resources)?{return Ok(false);}
   let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;return Ok(true);
  }
  if let Some(recipe)=&plan.override_value {if !replay_override(recipe,class,dmb,strings,resources)?{return Ok(false);}let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;return Ok(true);}
@@ -415,11 +415,11 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
  if metadata.is_none()&&plan.operations.iter().any(|operation|matches!(operation,Operation::StaticId {..})){return Ok(false);}
  let mut next=dmb.string_count() as u32;let mut new=HashMap::<&[u8],u32>::new();let mut observed_strings=Vec::new();
  for operation in &plan.operations {if let Operation::Intern {bytes,id}=operation {
-  let observed=strings.0.get(bytes.as_slice()).copied().or_else(||new.get(bytes.as_slice()).copied()).unwrap_or_else(||{while crate::native_reserved_string_id(next){next+=1;}let assigned=next;next+=1;new.insert(bytes,assigned);assigned});
+  let observed=strings.0.get(bytes.as_slice())?.or_else(||new.get(bytes.as_slice()).copied()).unwrap_or_else(||{while crate::native_reserved_string_id(next){next+=1;}let assigned=next;next+=1;new.insert(bytes,assigned);assigned});
   let _=id;observed_strings.push(observed);
  }}
  if !plan.object.matches(&observation,std::iter::once(class),observed_strings,std::iter::empty()){return Ok(false);}
- for operation in &plan.operations {match operation {Operation::Intern {bytes,..}=>{strings.intern_bytes(dmb,bytes);},Operation::WriteProperty {property,value}=>property.assign(dmb.class_mut(class as usize).map_err(|error|error.to_string())?,*value),Operation::AppendVariable(row)=>{dmb.append_variable(row.clone()).map_err(|error|error.to_string())?;},Operation::AppendList(words)=>{dmb.append_list(words.clone().into()).map_err(|error|error.to_string())?;},Operation::ExtendList {id,words}=>{let list=dmb.list_mut(*id).map_err(|error|error.to_string())?;list.extend(words.iter().copied());},Operation::SetFooter(id)=>*dmb.variable_footer_mut()=*id,Operation::StaticId {name,id}=>{metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),*id);}}}
+ for operation in &plan.operations {match operation {Operation::Intern {bytes,..}=>{strings.intern_bytes(dmb,bytes)?;},Operation::WriteProperty {property,value}=>property.assign(dmb.class_mut(class as usize).map_err(|error|error.to_string())?,*value),Operation::AppendVariable(row)=>{dmb.append_variable(row.clone()).map_err(|error|error.to_string())?;},Operation::AppendList(words)=>{dmb.append_list(words.clone().into()).map_err(|error|error.to_string())?;},Operation::ExtendList {id,words}=>{let list=dmb.list_mut(*id).map_err(|error|error.to_string())?;list.extend(words.iter().copied());},Operation::SetFooter(id)=>*dmb.variable_footer_mut()=*id,Operation::StaticId {name,id}=>{metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),*id);}}}
  {let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;}
  Ok(true)
 }

@@ -29,6 +29,8 @@ pub trait AssemblyImage {
     sections!(declare);
     /// Fallible owned value for demand-backed native assembly. The returned
     /// lease prevents eviction while borrowed bytes are being consumed.
+    fn find_first_string(&self,bytes:&[u8],eligible:fn(u32)->bool)->io::Result<Option<u32>>{self.string_lookup_view()?.find_first(bytes,eligible)}
+    fn string_lookup_view(&self)->io::Result<crate::string_lookup::LookupView>{crate::string_lookup::LookupView::from_rows(self.strings())}
     fn string_count(&self)->usize{self.strings().len()}
     fn string_value(&self,id:u32)->io::Result<Option<crate::string_snapshot::StringValue>>{Ok(self.strings().get(id as usize).cloned().map(|row|crate::string_snapshot::StringRow::resident(row,&Default::default()).value()))}
     fn string_row(&self,index:usize)->io::Result<DmString>{self.strings().get(index).cloned().ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"string row out of bounds"))}
@@ -247,6 +249,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> {if let Some(event)=attach_owner_proc(self,owner,owner_path,verb,proc_index)? {self.record_owner_attachment(event);}Ok(())}
 
     sections!(physical);
+    fn string_lookup_view(&self)->io::Result<crate::string_lookup::LookupView>{self.strings.lookup_view()}
     fn string_count(&self)->usize{self.strings.len()}
     fn string_value(&self,id:u32)->io::Result<Option<crate::string_snapshot::StringValue>>{self.strings.value(id)}
     fn string_row(&self,index:usize)->io::Result<DmString>{self.strings.row(index).map(|row|row.row().clone())}

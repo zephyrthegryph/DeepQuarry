@@ -382,7 +382,8 @@ pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  let current=image.class(class as usize).map_err(|error|error.to_string())?;
  let resolve=|table:Table,name:&[u8]|match table {Table::String=>Some(0),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
  if recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,resolve).is_none(){HEADER_MISSED.fetch_add(1,Ordering::Relaxed);return Ok(false);}
- let Some(row)=recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,|table,name|match table {Table::String=>Some(strings.intern_bytes(image,name)),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None})else{return Err("preflighted class recipe rejected".into());};
+ let mut named_strings=HashMap::new();for(table,name)in recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.intern_bytes(image,name)?);}}
+ let Some(row)=recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,|table,name|match table {Table::String=>named_strings.get(name).copied(),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None})else{return Err("preflighted class recipe rejected".into());};
  image.replace_class(class as usize,row).map_err(|error|error.to_string())?;HEADER_REUSED.fetch_add(1,Ordering::Relaxed);Ok(true)
 }
 pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::dmb::Class,image:&impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>)->Result<(),String> {
@@ -445,12 +446,14 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  let Some(cursor)=image.physical_range_cursor()else{return reject(4);};
  let current_resources=|table:Table,name:&[u8]|match table{Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
  let projected;let mut prepared_append=None;
- let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.variable_bindings.iter().all(|binding|variable_resolutions.get(&binding.key)==Some(&binding.old))&&output.strings.iter().all(|(bytes,id)|strings.0.get(bytes)==Some(id))&&strings.validate_range_strings(&output.physical).is_ok(){
+ let mut strings_current=true;for(bytes,id)in &output.strings{strings_current &= strings.0.get(bytes)?==Some(*id);}
+ let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.variable_bindings.iter().all(|binding|variable_resolutions.get(&binding.key)==Some(&binding.old))&&strings_current&&strings.range_strings_match(&output.physical)?{
   if let Some(builder)=image.wire_builder_mut(){prepared_append=match builder.prepare_range_append(&output.physical){Ok(prepared)=>Some(prepared),Err(_)=>return reject(12)};}
   &output.physical
  }else{
   let Some(relocation)=output.relocation.as_ref()else{return reject(5);};
-  let string_timing=timing(3);let plan=match super::range_recipe::plan_strings(&output.string_reads,strings,cursor.strings){Ok(plan)=>plan,Err(_)=>return reject(6)};
+  let string_timing=timing(3);let mut current_literals=HashMap::new();for read in &output.string_reads{current_literals.insert(read.bytes.as_ref(),strings.0.get(read.bytes.as_ref())?);}
+  let plan=match super::range_recipe::plan_strings_with_lookup(&output.string_reads,cursor.strings,|bytes|Ok(current_literals.get(bytes).copied().flatten())){Ok(plan)=>plan,Err(_)=>return reject(6)};
   // External strings can disappear after an earlier structural edit. Admit
   // them only through the same complete read/assignment witness that supplies
   // new strings to the generic range projector, before mutating either image.
@@ -467,10 +470,11 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  };
  // Replay membership itself is a preflight: a duplicate or conflicting
  // addition must reject the optional recipe before any declaration writes.
- let preflight_timing=timing(5);if strings.validate_range_strings(physical).is_err(){return reject(11);}
+ let preflight_timing=timing(5);if !strings.range_strings_match(physical)?{return reject(11);}
  if prepared_append.is_none(){if let Some(builder)=image.wire_builder_mut(){if builder.preflight_range(physical).is_err(){return reject(12);}}}
  drop(preflight_timing);let class_timing=timing(6);
- let resolve=|table:Table,name:&[u8]|match table{Table::String=>strings.0.get(name).copied().or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)),_=>current_resources(table,name)};
+ let mut named_strings=HashMap::new();for(table,name)in output.recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.0.get(name)?.or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)));}}
+ let resolve=|table:Table,name:&[u8]|match table{Table::String=>named_strings.get(name).copied().flatten(),_=>current_resources(table,name)};
  let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{return reject(13);};drop(class_timing);
  let mut static_outputs=Vec::new();for (name,ordinal,dynamic) in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=physical.start().variables&&(*id as usize)<physical.end().variables)else{return reject(14);};static_outputs.push((name.clone(),id,*dynamic));}
  let replacement=match dm_output::class_effects::PreparedClassReplacement::prepare(image,physical,class,row){Ok(replacement)=>replacement,Err(_)=>return reject(13)};
@@ -513,9 +517,10 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
   // Virtual allocations are dense and ordered; semantic input facts still
   // come exclusively from the current preprepared inheritance frontier.
   input.base=dm_output::object_directory::AllocationCounts{strings:match u32::try_from(cursor.strings){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},variables:match u32::try_from(cursor.variables){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},lists:match u32::try_from(cursor.lists){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},procedures:match u32::try_from(cursor.procs){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},references:match u32::try_from(cursor.references){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}},instances:match u32::try_from(cursor.instances){Ok(id)=>id,Err(_)=>{composition_reject(5);break 'owners}}};
-  let plan=match super::range_recipe::plan_strings_with_lookup(&output.string_reads,cursor.strings,|bytes|strings.0.get(bytes).copied().or_else(||overlay.get(bytes).copied())){Ok(plan)=>plan,Err(_)=>{composition_reject(6);break 'owners}};
+  let mut current_literals=HashMap::new();for read in &output.string_reads{current_literals.insert(read.bytes.as_ref(),strings.0.get(read.bytes.as_ref())?.or_else(||overlay.get(read.bytes.as_ref()).copied()));}
+  let plan=match super::range_recipe::plan_strings_with_lookup(&output.string_reads,cursor.strings,|bytes|Ok(current_literals.get(bytes).copied().flatten())){Ok(plan)=>plan,Err(_)=>{composition_reject(6);break 'owners}};
   if output.strings.iter().any(|(bytes,old)|plan.assignments.get(old).is_none_or(|current|plan.by_bytes.get(bytes.as_slice())!=Some(current))){composition_reject(7);break 'owners;}
-  for(bytes,id)in &plan.by_bytes{if !strings.0.contains_key(bytes.as_ref())&&!overlay.contains_key(bytes.as_ref()){charge=charge.saturating_add(bytes.len()+96);overlay.insert(Arc::clone(bytes),*id);}}
+  for(bytes,id)in &plan.by_bytes{if !strings.0.contains_key(bytes.as_ref())?&&!overlay.contains_key(bytes.as_ref()){charge=charge.saturating_add(bytes.len()+96);overlay.insert(Arc::clone(bytes),*id);}}
   if charge>8*1024*1024{composition_reject(8);break 'owners;}
   let assignments=plan.assignments;let Some(builder)=image.wire_builder_mut()else{composition_reject(9);break 'owners;};
   let projected=match relocation.project_with_view(&output.physical,builder,&view,plan.additions,|operand|{
@@ -523,7 +528,8 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
   }){Ok(projected)=>projected.into_range(),Err(_)=>{composition_reject(10);break 'owners}};
   charge=charge.saturating_add(projected.own_resident_bytes()+std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity());
   if charge>8*1024*1024{composition_reject(8);break 'owners;}
-  let resolve=|table:Table,name:&[u8]|match table{Table::String=>strings.0.get(name).copied().or_else(||overlay.get(name).copied()),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
+  let mut named_strings=HashMap::new();for(table,name)in output.recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.0.get(name)?.or_else(||overlay.get(name).copied()));}}
+  let resolve=|table:Table,name:&[u8]|match table{Table::String=>named_strings.get(name).copied().flatten(),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
   let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{composition_reject(11);break 'owners;};
   let mut child_statics=Vec::new();for(name,ordinal,dynamic)in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=projected.start().variables&&(*id as usize)<projected.end().variables)else{composition_reject(12);break 'owners;};charge=charge.saturating_add(name.len()+64);child_statics.push((name.clone(),id,*dynamic,class));}
   if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut dynamics=Vec::with_capacity(output.dynamic.len());charge=charge.saturating_add(output.dynamic.len()*std::mem::size_of::<crate::bootstrap::PendingDynamic>());
@@ -533,7 +539,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
  }
  let admitted=outputs.len();if admitted<2{composition_reject(17);return Ok(0);}
  let joined=match PhysicalRange::compose_ordered_effects(ranges){Ok(joined)=>joined,Err(_)=>{composition_reject(13);return Ok(0)}};
- if strings.validate_range_strings(&joined).is_err(){composition_reject(14);return Ok(0);}
+ if !strings.range_strings_match(&joined)?{composition_reject(14);return Ok(0);}
  let Some(builder)=image.wire_builder_mut()else{return Ok(0);};
  let prepared=match dm_output::class_effects::PreparedClassGroup::prepare(builder,joined,rows){Ok(prepared)=>prepared,Err(_)=>{composition_reject(15);return Ok(0)}};
  let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();builder.charge_backing_retained(&mut ledger);let baseline=ledger.bytes();prepared.charge_retained(&mut ledger);if ledger.bytes().saturating_sub(baseline).saturating_add(charge)>16*1024*1024{composition_reject(16);return Ok(0);}

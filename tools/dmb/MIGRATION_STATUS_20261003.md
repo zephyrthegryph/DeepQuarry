@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `700e369bf4`. No Rust tests,
+claim. The last coherent workspace check passed at `133d9b93c2`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
@@ -15,15 +15,23 @@ The next migration boundary is cold contribution admission: exact positive and
 negative named read receipts must license reuse and restore dependency incidence.
 Cold string hydration and compact snapshot composition remain under migration.
 
-The current unchecked work adds complete tracked contribution readset receipts
-(including negative lookup routes), staged snapshot fragment ownership, and a
-pinned string table with fallible leased demand and streaming binary encoding.
-The compiler's borrowed string consumers are being migrated together; the old
-resident vector must not act as authority for an addressed prefix. The complete
-literal lookup still needs a durable demand-backed representation. Resource
-literal cache admission now uses common bounded encoding/decoding and preserves
-failed publication windows within its existing budget. These edits have not yet
-passed a coordinated workspace check and have no new timing results.
+Checked EB (`99da722994`, repair `133d9b93c2`) adds complete tracked
+contribution readset receipts (including negative lookup routes), staged snapshot
+fragment ownership, and a pinned string table with fallible leased demand and
+streaming binary encoding. Required compiler binding consumers propagate storage
+errors; borrowed compatibility rejects addressed prefixes explicitly. Resource
+literal cache admission uses common bounded encoding/decoding and preserves
+failed publication windows within its existing budget. New optional syntax
+selector families retire only exact successful writer-owned closures; legacy
+families stay protected. Historical distinct snapshot scope aliases remain
+protected; this is not complete history retirement.
+
+The next slice replaces the remaining eager literal-index reconstruction and map
+interner inventory with one complete producer-owned string lookup. Its pinned
+lookup directory must prove exact negative membership, verify digest candidates
+against actual string bytes, preserve duplicate/reserved-ID policy, and compose
+unchanged prefixes with appended rows. This slice is not yet implemented or
+checked. No new iteration timings or runtime correctness results are available.
 
 
 Checked DZ (`0eef63027d`) adds explicit terminal-class proof, authenticated

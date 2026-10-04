@@ -44,6 +44,7 @@ pub(super) enum StringIndexRecipe {
 #[derive(Clone,Serialize,Deserialize)]
 pub(super) struct StringIndexDirectory{
     version:u8,#[serde(deserialize_with="bounded_literal_ids")] literals:Vec<u32>,
+    #[serde(default)]source_count:Option<usize>,#[serde(default)]source_identity:Option<[u8;32]>,
     maps:[BTreeMap<String,u32>;4],special:Option<u32>,
 }
 fn bounded_literal_ids<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<u32>,D::Error>{
@@ -63,19 +64,25 @@ impl From<StringIndex> for StringIndexRecipe {
 }
 impl StringIndexRecipe {
     pub(super) fn capture(index:StringIndex,image:&impl AssemblyImage)->Result<Self,String>{
-        if index.0.len()>2_000_000{return Err("literal index row bound".into());}
-        let mut literals=Vec::with_capacity(index.0.len());
-        for(bytes,id)in index.0.iter(){if image.string_row(*id as usize).map_err(|error|error.to_string())?.data!=*bytes{return Err("literal index physical value mismatch".into());}literals.push(*id);}
-        Ok(Self::Indexed(Arc::new(StringIndexDirectory{version:1,literals,maps:[index.1.into_iter().collect(),index.2.into_iter().collect(),index.3.into_iter().collect(),index.4.into_iter().collect()],special:index.5})))
+        if image.string_count()>2_000_000{return Err("literal source row bound".into());}
+        let source=persistent_strings::LiteralLookup::from_image(image)?;
+        if source.identity()!=index.0.identity(){return Err("literal lookup producer/image identity mismatch".into());}
+        Ok(Self::Indexed(Arc::new(StringIndexDirectory{version:2,literals:Vec::new(),source_count:Some(image.string_count()),source_identity:Some(source.identity()),maps:[index.1.into_iter().collect(),index.2.into_iter().collect(),index.3.into_iter().collect(),index.4.into_iter().collect()],special:index.5})))
     }
     pub(super) fn decode_for(&self,image:&impl AssemblyImage)->Result<StringIndex,String>{
         let Self::Indexed(directory)=self else{return self.decode();};
-        if directory.version!=1||directory.literals.len()>2_000_000{return Err("literal index directory shape".into());}
-        let mut literals=Vec::with_capacity(directory.literals.len());let mut previous:Option<Vec<u8>>=None;
-        for id in &directory.literals{let row=image.string_row(*id as usize).map_err(|error|error.to_string())?;
-            if previous.as_ref().is_some_and(|bytes|bytes.as_slice()>=row.data.as_slice()){return Err("literal index source order/uniqueness".into());}previous=Some(row.data.to_vec());literals.push((row.data.clone(),*id));
+        if !matches!(directory.version,1|2)||directory.literals.len()>2_000_000{return Err("literal index directory shape".into());}
+        let lookup=persistent_strings::LiteralLookup::from_image(image)?;
+        if directory.version==2{
+            if !directory.literals.is_empty()||directory.source_count!=Some(image.string_count())||directory.source_identity!=Some(lookup.identity()){return Err("literal source producer identity mismatch".into());}
+        }else{
+            // Legacy transport validates its old byte-order directory explicitly;
+            // current membership still comes from the actual pinned image.
+            let mut previous:Option<Vec<u8>>=None;
+            for id in &directory.literals{let row=image.string_row(*id as usize).map_err(|error|error.to_string())?;
+                if previous.as_ref().is_some_and(|bytes|bytes.as_slice()>=row.data.as_slice())||lookup.get(row.data.as_slice())?!=Some(*id){return Err("legacy literal index order/first-ID mismatch".into());}previous=Some(row.data.to_vec());
+            }
         }
-        let lookup=persistent_strings::LiteralLookup::from_ordered_shared(literals)?;
         Ok(StringIndex(lookup,directory.maps[0].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[1].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[2].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[3].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.special,None,None))
     }
     pub(super) fn decode(&self)->Result<StringIndex,String> {

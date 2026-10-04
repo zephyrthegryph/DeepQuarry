@@ -1830,7 +1830,7 @@ fn bind_builtin_global_vars<I:AssemblyImage>(
     let id = if let Some(id) = strings.5 {
         id
     } else {
-        let name = strings.intern(dmb, "vars");
+        let name = strings.intern(dmb, "vars")?;
         let id = dmb.append_variable(Variable {
             kind: 82,
             value: 0,
@@ -2029,11 +2029,11 @@ fn replay_procedure_fragment<I:AssemblyImage>(
     for recipe in &fragment.strings {
         match recipe {
             procedure_fragments::StringRecipe::Bytes { old_id, bytes } => {
-                scratch.strings.push((*old_id, strings.intern_bytes(dmb, bytes)));
+                scratch.strings.push((*old_id, strings.intern_bytes(dmb, bytes)?));
             }
             procedure_fragments::StringRecipe::Debug { index } => {
                 let Some((file, line)) = scratch.debug.get(*index) else { return Ok(None); };
-                scratch.debug_ids[*index] = (strings.intern(dmb, file), *line);
+                scratch.debug_ids[*index] = (strings.intern(dmb, file)?, *line);
             }
         }
     }
@@ -3757,7 +3757,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         (base.strings.decode()?,base.proc_paths,base.class_paths,metadata,pending,base.dynamic,base.globals,base.global_types,base.field_types)
     } else {
     let mut strings = StringIndex::new(&dmb)?;
-    dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name);
+    dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name)?;
     let mut proc_paths=HashSet::<Vec<u8>>::new();dmb.visit_procedure_path_strings(&mut |_,id|{if let Some(path)=dmb.string_value(id)?{proc_paths.insert(path.to_vec());}Ok(())}).map_err(|e|e.to_string())?;
     let mut class_paths=HashMap::<String,u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string_value(class.path_string_id()).map_err(|e|e.to_string())?{class_paths.insert(String::from_utf8_lossy(path.as_ref()).into_owned(),id as u32);}}
     let mut type_items:Vec<_>=declaration_types.iter().map(|item|item.item).collect();
@@ -4493,7 +4493,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         };
                         let variable_id = dmb.variable_count() as u32;
                         let initializer_name = static_symbol("__dm_static_", &path, name);
-                        let name_id = strings.intern(&mut dmb, name);
+                        let name_id = strings.intern(&mut dmb, name)?;
                         dmb.append_variable(Variable {
                             kind,
                             value,
@@ -5074,7 +5074,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     &&saved.emitted.windows(2).all(|pair|pair[0]<pair[1])
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
                                     &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs));
-                                let membership=shape&&(transition_current||saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok()));
+                                let membership=shape&&(transition_current||saved.as_ref().map(|saved|strings.range_strings_match(&saved.physical)).transpose()?.unwrap_or(false));
                                 let mut valid=shape&&membership;let mut projected_hit=false;let mut projected_append=None;let mut projected_observation=None;let mut observed_payload_reused=false;let mut projected_carried=None;let mut projected_descriptor=None;let mut projected_portable=None;
                                 if !valid&&proof.is_some() {
                                     let portable_started=std::time::Instant::now();
@@ -5576,7 +5576,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let mut output_helper_proofs = HashMap::new();
                     if reusable { strings.begin_trace(); }
                     let literal_ids: Vec<_> = simple.strings.iter()
-                        .map(|value| strings.intern_bytes(&mut dmb, simple.string_bytes(value))).collect();
+                        .map(|value| strings.intern_bytes(&mut dmb, simple.string_bytes(value))).collect::<Result<Vec<_>,_>>()?;
                     let cached_ledger = if reusable {
                         session.emission_plans.get(&key, &descriptor, &skeleton_key,
                             &resource_assignment_identity, &literal_ids)
@@ -5649,29 +5649,25 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             &resource_assignment_identity, literal_ids, Arc::clone(&ledger));
                     }
                     envelope.section.attach_projection_cache(Arc::clone(&session.output_projections));
+                    let mut debug_lookup_error=None;
                     let linked_words = envelope.section.materialize_with_debug_shared(&ledger, &simple.statement_origins, |relative| {
                         let (file, line) = source_debug?.resolve(body_base.checked_add(relative)?)?;
-                        Some((strings.intern_debug(&mut dmb, &file, relative), line))
+                        match strings.intern_debug(&mut dmb,&file,relative){Ok(id)=>Some((id,line)),Err(error)=>{debug_lookup_error.get_or_insert(error);None}}
                     }).map_err(|error| format!("{path}: {error}"))?;
+                    if let Some(error)=debug_lookup_error{return Err(error);}
                     if linked_words.len() > u16::MAX as usize {
                         return Err(format!("{path}: code exceeds DMB list limit"));
                     }
                     parent_link_seconds += link_started.elapsed().as_secs_f64();
                     let records_started = std::time::Instant::now();
-                    let path_id = strings.intern(&mut dmb, &path);
+                    let path_id = strings.intern(&mut dmb, &path)?;
                     let name = path.rsplit('/').next().unwrap_or(&path).replace('_', " ");
                     let display_id = strings.intern_bytes(
                         &mut dmb,
                         metadata.name.as_deref().unwrap_or(name.as_bytes()),
-                    );
-                    let description_id =
-                        metadata.description.as_ref().map_or(0xffff, |description| {
-                            strings.intern_bytes(&mut dmb, description)
-                        });
-                    let category_id = metadata
-                        .category
-                        .as_ref()
-                        .map_or(0xffff, |category| strings.intern_bytes(&mut dmb, category));
+                    )?;
+                    let description_id=metadata.description.as_ref().map(|description|strings.intern_bytes(&mut dmb,description)).transpose()?.unwrap_or(0xffff);
+                    let category_id=metadata.category.as_ref().map(|category|strings.intern_bytes(&mut dmb,category)).transpose()?.unwrap_or(0xffff);
                     // Fresh physical objects enter the same addressed store as
                     // retained objects; only this active lowering window owns words.
                     let fresh_wire_code=session.procedure_fragments.code_store()
@@ -6031,7 +6027,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         let mut ledger = Ledger::default();
         bind_builtin_global_vars(&mut dmb, &mut strings, &mut ledger)?;
         for value in &simple.strings {
-            let id = strings.intern_bytes(&mut dmb, simple.string_bytes(value));
+            let id = strings.intern_bytes(&mut dmb, simple.string_bytes(value))?;
             ledger
                 .bind(Symbol::new(Table::String, value), id)
                 .map_err(|error| error.to_string())?;
@@ -6434,7 +6430,7 @@ fn emit_world<'a>(
 
         match name {
             "name" if value.starts_with('"') && value.ends_with('"') && value.len() >= 2 => {
-                dmb.world_mut().ids[6] = strings.intern(dmb, &value[1..value.len() - 1]);
+                dmb.world_mut().ids[6] = strings.intern(dmb, &value[1..value.len() - 1])?;
             }
             "mob" | "turf" | "area" if value.starts_with('/') || value == "null" => {}
             "maxx" | "maxy" | "maxz" => {
@@ -6460,7 +6456,7 @@ fn emit_world<'a>(
                         .strip_prefix('"')
                         .and_then(|v| v.strip_suffix('"'))
                         .ok_or_else(|| format!("invalid world.hub_password: {value}"))?;
-                    strings.intern(dmb, &byond_dmb::hash::hub_password_hash(text.as_bytes()))
+                    strings.intern(dmb, &byond_dmb::hash::hub_password_hash(text.as_bytes()))?
                 };
             }
             "status" | "hub" => {
@@ -6471,7 +6467,7 @@ fn emit_world<'a>(
                     strings.intern(
                         dmb,
                         text.ok_or_else(|| format!("invalid world.{name}: {value}"))?,
-                    )
+                    )?
                 };
                 if name == "status" {
                     dmb.world_mut().server_name = id;
@@ -6625,12 +6621,12 @@ fn ensure_class(
     };
     let parent = ensure_class(parent_path, dmb, strings, classes)?;
     let mut class = dmb.class(parent as usize).map_err(|error|error.to_string())?.clone();
-    class.initial_ids[0] = strings.intern(dmb, path);
+    class.initial_ids[0] = strings.intern(dmb, path)?;
     class.initial_ids[1] = parent;
     let leaf = path.rsplit('/').next().unwrap();
     let display = leaf.replace('_', " ");
-    class.initial_ids[2] = strings.intern(dmb, &display);
-    class.text = strings.intern(dmb, &display.chars().take(1).collect::<String>());
+    class.initial_ids[2] = strings.intern(dmb, &display)?;
+    class.text = strings.intern(dmb, &display.chars().take(1).collect::<String>())?;
     class.lists_and_procs = [0xffff; 6];
     class.overrides = 0xffff;
     reserve_assembly_class_sentinel(dmb)?;
@@ -6668,7 +6664,7 @@ fn ensure_class(
             ("drift", None),
         ] {
             let variable = dmb.variable_count() as u32;
-            let name = strings.intern(dmb, name);
+            let name = strings.intern(dmb, name)?;
             dmb.append_variable(Variable {
                 kind: if number.is_some() { 42 } else { 0 },
                 value: number.map_or(0, f32::to_bits),
@@ -6985,12 +6981,12 @@ fn emit_type<'a>(
         id
     } else {
         let mut class = dmb.class(parent as usize).map_err(|error|error.to_string())?.clone();
-        class.initial_ids[0] = strings.intern(dmb, path);
+        class.initial_ids[0] = strings.intern(dmb, path)?;
         class.initial_ids[1] = parent;
         let leaf = path.rsplit('/').next().unwrap();
         let display = leaf.replace('_', " ");
-        class.initial_ids[2] = strings.intern(dmb, &display);
-        class.text = strings.intern(dmb, &display.chars().take(1).collect::<String>());
+        class.initial_ids[2] = strings.intern(dmb, &display)?;
+        class.text = strings.intern(dmb, &display.chars().take(1).collect::<String>())?;
         class.lists_and_procs = [0xffff; 6];
         class.overrides = 0xffff;
         reserve_assembly_class_sentinel(dmb)?;
@@ -7180,7 +7176,7 @@ fn emit_type<'a>(
                 .next()
                 .map(|c| c.to_string())
                 .unwrap_or_default();
-            let text = strings.intern(dmb, &first);
+            let text = strings.intern(dmb, &first)?;
             dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.text = text;
         }
     }
@@ -7430,9 +7426,9 @@ fn emit_class_default_uncached(
                 0xffff
             } else {
                 match fold_constant(raw_value, dmb, Some(class_id), strings)? {
-                    Some(const_eval::Constant::Text(text)) => strings.intern(dmb, &text),
+                    Some(const_eval::Constant::Text(text)) => strings.intern(dmb, &text)?,
                     Some(const_eval::Constant::EncodedText(text)) => {
-                        strings.intern_bytes(dmb, &text)
+                        strings.intern_bytes(dmb, &text)?
                     }
                     _ => return Err(format!("unsupported class default: {}", item.header)),
                 }
@@ -7540,7 +7536,7 @@ fn emit_class_default_uncached(
         "alpha" | "plane" | "pixel_x" | "pixel_y" | "glide_size" | "blend_mode" | "color"
         | "vis_flags" => {
             let encoded = if key == "color" && string_value().is_some() {
-                encode_tagged_constant(6, strings.intern(dmb, string_value().unwrap()))
+                encode_tagged_constant(6, strings.intern(dmb, string_value().unwrap())?)
             } else if key == "color" && value == "null" {
                 vec![0, 0]
             } else if key == "color" {
@@ -7552,7 +7548,7 @@ fn emit_class_default_uncached(
                 let bits = number.to_bits();
                 vec![42, bits >> 16, bits & 0xffff]
             };
-            let name_id = strings.intern(dmb, key);
+            let name_id = strings.intern(dmb, key)?;
             let list_id = dmb.class(class_id as usize).map_err(|error|error.to_string())?.overrides;
             let list_id = if list_id == 0xffff {
                 let id = dmb.append_list((Vec::new()).into()).map_err(|error|error.to_string())?;
@@ -7605,7 +7601,7 @@ fn append_builtin_override(
     kind: u8,
     data: u32,
 ) -> Result<(),String> {
-    let name = strings.intern(dmb, key);
+    let name = strings.intern(dmb, key)?;
     let mut encoded = vec![name];
     encoded.extend(encode_tagged_constant(kind, data));
     let list = dmb.class(class as usize).map_err(|error|error.to_string())?.overrides;
@@ -7674,7 +7670,7 @@ fn emit_class_var_uncached(
         }
         Err(error) => return Err(error),
     };
-    let name_id = strings.intern(dmb, name);
+    let name_id = strings.intern(dmb, name)?;
     let variable_id = dmb.variable_count() as u32;
     dmb.append_variable(Variable {
         kind,
@@ -7738,7 +7734,7 @@ fn emit_global_var(
         }
         Err(error) => return Err(error),
     };
-    let name_id = strings.intern(dmb, name);
+    let name_id = strings.intern(dmb, name)?;
     let variable_id = dmb.variable_count() as u32;
     dmb.append_variable(Variable {
         kind,
@@ -7797,8 +7793,8 @@ fn encode_constant(
     Ok(match value {
         const_eval::Constant::Null => (0, 0),
         const_eval::Constant::Number(n) => (42, n.to_bits()),
-        const_eval::Constant::Text(text) => (6, strings.intern(dmb, &text)),
-        const_eval::Constant::EncodedText(text) => (6, strings.intern_bytes(dmb, &text)),
+        const_eval::Constant::Text(text) => (6, strings.intern(dmb, &text)?),
+        const_eval::Constant::EncodedText(text) => (6, strings.intern_bytes(dmb, &text)?),
         const_eval::Constant::TypePath(path) => {
             let path = if path == "/" {
                 path
@@ -7806,7 +7802,7 @@ fn encode_constant(
                 path.trim_end_matches('/').to_owned()
             };
             if path.ends_with("/proc") || path.ends_with("/verb") {
-                (6, strings.intern(dmb, &path))
+                (6, strings.intern(dmb, &path)?)
             } else if path.contains("/proc/") || path.contains("/verb/") {
                 let next = 0x8000_0000 | strings.2.len() as u32;
                 if !strings.2.contains_key(&path) {strings.invalidate_range_tracking();}
@@ -8167,7 +8163,7 @@ fn append_list(dmb: &mut Dmb, values: Vec<u32>) -> u32 {
 }
 
 fn append_null_variable<I:AssemblyImage>(dmb: &mut I, strings: &mut StringIndex, name: &str) -> Result<u32,String> {
-    let name_id = strings.intern(dmb, name);
+    let name_id = strings.intern(dmb, name)?;
     dmb.append_variable(Variable {
         kind: 0,
         value: 0,
@@ -8213,7 +8209,7 @@ mod byte_string_index {
     use super::*;
     use serde::{Deserialize, Deserializer, Serializer};
     pub(super) fn serialize<S: Serializer>(values: &persistent_strings::LiteralLookup, serializer: S) -> Result<S::Ok, S::Error> {
-        let ordered: Vec<_> = values.iter().collect();
+        let ordered=values.legacy_rows().map_err(<S::Error as serde::ser::Error>::custom)?;
         serde::Serialize::serialize(&ordered, serializer)
     }
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<persistent_strings::LiteralLookup, D::Error> {
@@ -8231,22 +8227,26 @@ mod byte_string_index {
 fn range_string_append_identity(previous:[u8;32],bytes:&[u8],id:u32)->[u8;32]{
     use sha2::{Digest,Sha256};let mut hash=Sha256::new();hash.update(b"canonical-string-append-v1");hash.update(previous);hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);hash.update(id.to_le_bytes());hash.finalize().into()
 }
-fn validate_range_string_lookup(lookup:&persistent_strings::LiteralLookup,range:&dm_output::wire_image::PhysicalRange)->Result<(),String>{
+fn range_string_mismatch(lookup:&persistent_strings::LiteralLookup,range:&dm_output::wire_image::PhysicalRange)->Result<Option<&'static str>,String>{
     let mut additions=HashMap::<&[u8],u32>::new();
     for(offset,value)in range.strings().iter().enumerate(){
         let id=u32::try_from(range.start().strings.checked_add(offset).ok_or("range string ID overflow")?).map_err(|_|"range string ID overflow")?;
-        if crate::native_reserved_string_id(id){if !value.data.is_empty(){return Err("range reserved string is nonempty".into());}continue;}
-        if lookup.contains_key(value.data.as_slice())||additions.insert(&value.data,id).is_some(){return Err("range appended string already interned".into());}
-    }Ok(())
+        if crate::native_reserved_string_id(id){if !value.data.is_empty(){return Ok(Some("range reserved string is nonempty"));}continue;}
+        if lookup.contains_key(value.data.as_slice())?||additions.insert(&value.data,id).is_some(){return Ok(Some("range appended string already interned"));}
+    }Ok(None)
 }
+fn validate_range_string_lookup(lookup:&persistent_strings::LiteralLookup,range:&dm_output::wire_image::PhysicalRange)->Result<(),String>{
+    match range_string_mismatch(lookup,range)?{None=>Ok(()),Some(reason)=>Err(reason.into())}
+}
+
 impl StringTransition{
     fn preview_range_strings(&self,range:&dm_output::wire_image::PhysicalRange,baseline:usize,budget:usize)->Result<Self,String>{
         if self.lookup.allocation_bytes().saturating_sub(baseline).saturating_add(range.strings().len().saturating_mul(128))>budget{return Err("subtree literal validation metadata bound".into());}
         validate_range_string_lookup(&self.lookup,range)?;let mut next=self.clone();next.incoming=self.outgoing;
         for(offset,value)in range.strings().iter().enumerate(){let id=u32::try_from(range.start().strings.checked_add(offset).ok_or("range string ID overflow")?).map_err(|_|"range string ID overflow")?;
-            if crate::native_reserved_string_id(id){continue;}
             if next.lookup.allocation_bytes().saturating_sub(baseline).saturating_add(next.lookup.insertion_reservation_bound(value.data.capacity()))>budget{return Err("subtree literal preview allocation bound".into());}
-            next.outgoing=range_string_append_identity(next.outgoing,&value.data,id);next.lookup.insert_shared(value.data.clone(),id);
+            if !crate::native_reserved_string_id(id){next.outgoing=range_string_append_identity(next.outgoing,&value.data,id);}
+            next.lookup.insert_shared(value.data.clone(),id)?;
         }Ok(next)
     }
 }
@@ -8262,30 +8262,24 @@ impl StringIndex {
     fn invalidate_range_tracking(&mut self) {self.7=None;}
     pub(super) fn begin_range_tracking(&mut self)->[u8;32] {
         use sha2::{Digest,Sha256};
-        let mut hash=Sha256::new();hash.update(b"canonical-string-index-v1");
-        for (bytes,id) in self.0.iter() {hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);hash.update(id.to_le_bytes());}
+        let mut hash=Sha256::new();hash.update(b"canonical-string-index-v2");
+        hash.update(self.0.identity());
         for map in [&self.1,&self.2,&self.3,&self.4] {hash.update((map.len() as u64).to_le_bytes());let mut entries:Vec<_>=map.iter().collect();entries.sort_by(|a,b|a.0.cmp(b.0));for (name,id) in entries {hash.update((name.len() as u64).to_le_bytes());hash.update(name.as_bytes());hash.update(id.to_le_bytes());}}
         hash.update(self.5.unwrap_or(u32::MAX).to_le_bytes());let root=hash.finalize().into();self.7=Some(root);root
     }
     pub(super) fn range_identity(&self)->Option<[u8;32]> {self.7}
     fn record_range_intern(&mut self,bytes:&[u8],id:u32){if let Some(previous)=self.7{self.7=Some(range_string_append_identity(previous,bytes,id));}}
+    pub(super) fn range_strings_match(&self,range:&dm_output::wire_image::PhysicalRange)->Result<bool,String>{Ok(range_string_mismatch(&self.0,range)?.is_none())}
     pub(super) fn validate_range_strings(&self,range:&dm_output::wire_image::PhysicalRange)->Result<(),String>{validate_range_string_lookup(&self.0,range)}
     pub(super) fn replay_range_strings(&mut self,range:&dm_output::wire_image::PhysicalRange)->Result<(),String> {
         self.validate_range_strings(range)?;
         for (offset,value) in range.strings().iter().enumerate() {let id=u32::try_from(range.start().strings+offset).map_err(|_|"range string ID overflow")?;
-            if crate::native_reserved_string_id(id) {continue;}
-            if !self.0.contains_key(value.data.as_slice()) {self.record_range_intern(&value.data,id);self.0.insert_shared(value.data.clone(),id);}
+            if crate::native_reserved_string_id(id) {self.0.insert_shared(value.data.clone(),id)?;continue;}
+            if !self.0.contains_key(value.data.as_slice())? {self.record_range_intern(&value.data,id);self.0.insert_shared(value.data.clone(),id)?;}
         }Ok(())
     }
     fn new(dmb: &impl AssemblyImage) -> Result<Self,String> {
-        let mut index = HashMap::with_capacity(dmb.string_count());
-        for id in 0..dmb.string_count() {
-            let value=dmb.string_row(id).map_err(|error|format!("initial literal row {id}: {error}"))?;
-            if crate::native_reserved_string_id(id as u32) {
-                continue;
-            }
-            index.entry(value.data.clone()).or_insert(id as u32);
-        }
+        let index=persistent_strings::LiteralLookup::from_image(dmb)?;
         let mut classes = HashMap::with_capacity(dmb.class_count());
         for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;
             if let Some(path) = dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())? {
@@ -8302,7 +8296,7 @@ impl StringIndex {
             }
         }
         Ok(Self(
-            index.into(),
+            index,
             HashMap::new(),
             HashMap::new(),
             classes,
@@ -8313,7 +8307,7 @@ impl StringIndex {
         ))
     }
 
-    fn intern<I:AssemblyImage>(&mut self, dmb: &mut I, value: &str) -> u32 {
+    fn intern<I:AssemblyImage>(&mut self, dmb: &mut I, value: &str) -> Result<u32,String> {
         self.intern_bytes(dmb, value.as_bytes())
     }
 
@@ -8321,18 +8315,19 @@ impl StringIndex {
     fn end_trace(&mut self) -> Vec<procedure_fragments::StringRecipe> {
         self.6.take().map_or_else(Vec::new, |trace| trace.recipes)
     }
-    fn intern_debug<I:AssemblyImage>(&mut self, dmb: &mut I, file: &str, _relative: usize) -> u32 {
+    fn intern_debug<I:AssemblyImage>(&mut self, dmb: &mut I, file: &str, _relative: usize) -> Result<u32,String> {
         let trace = self.6.take();
         let id = self.intern_bytes(dmb, file.as_bytes());
         self.6 = trace;
+        let id=id?;
         if let Some(trace) = &mut self.6 {
             trace.recipes.push(procedure_fragments::StringRecipe::Debug { index: trace.debug });
             trace.debug += 1;
         }
-        id
+        Ok(id)
     }
-    fn intern_bytes<I:AssemblyImage>(&mut self, dmb: &mut I, value: &[u8]) -> u32 {
-        let id = if let Some(&id) = self.0.get(value) { id } else {
+    fn intern_bytes<I:AssemblyImage>(&mut self, dmb: &mut I, value: &[u8]) -> Result<u32,String> {
+        let id = if let Some(id) = self.0.get(value)? { id } else {
             while crate::native_reserved_string_id(dmb.string_count() as u32) {
                 dmb.append_string(DmString { data: (Vec::new()).into(), long_chunks: 0 });
             }
@@ -8343,7 +8338,7 @@ impl StringIndex {
                 data: bytes.clone().into(),
             });
             self.record_range_intern(&bytes,id);
-            self.0.insert_shared(bytes, id);
+            self.0=persistent_strings::LiteralLookup::from_image(dmb)?;
             id
         };
         if let Some(trace) = &mut self.6 {
@@ -8351,7 +8346,7 @@ impl StringIndex {
                 trace.recipes.push(procedure_fragments::StringRecipe::Bytes { old_id: id, bytes: Arc::from(value) });
             }
         }
-        id
+        Ok(id)
     }
 
 }

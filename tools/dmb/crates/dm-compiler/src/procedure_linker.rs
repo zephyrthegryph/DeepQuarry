@@ -29,7 +29,7 @@ where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
 /// this certificate; semantic licenses continue to come from current queries.
 pub(super) struct ObservedLinks {pub recipe_key:[u8;32],pub inputs:Vec<crate::physical_projection::PhysicalRead>,pub symbols:Vec<u32>,pub strings:Vec<u32>,pub debug:Vec<(u32,u32)>,pub reads:Vec<String>,pub scalars:Vec<u64>}
 fn observations<F,P>(portable:&range_recipe::PortableRange,header_flags:u32,addition_identity:String,mut previous:P,mut value:F)->Result<ObservedLinks,String>
-where F:FnMut(&RangeOperand,u32)->Result<u32,String>,P:FnMut(&range_recipe::StringRead)->Option<u32>{
+where F:FnMut(&RangeOperand,u32)->Result<u32,String>,P:FnMut(&range_recipe::StringRead)->Result<Option<u32>,String>{
  let count=portable.recipe.sites.len().saturating_add(portable.recipe.owner_prefixes.iter().map(|prefix|prefix.members.len()).sum::<usize>()).saturating_add(portable.strings.len().saturating_mul(2));
  if count>16384{return Err("observed physical read inventory exceeds bounded query window".into());}
  let recipe_key=crate::content_hash::compact(b"observed-physical-recipe-v1",&(&portable.recipe,&portable.strings,&portable.emitted)).ok_or("observed recipe encoding")?;
@@ -40,7 +40,7 @@ where F:FnMut(&RangeOperand,u32)->Result<u32,String>,P:FnMut(&range_recipe::Stri
   let current=value(operand,expected)?;inputs.push(crate::physical_projection::PhysicalRead{locator:format!("{recipe}:operand:{slot}"),value:Some(current)});match operand{RangeOperand::String{..}=>strings.push(current),RangeOperand::Debug{..}=>debug.push((slot,current)),_=>symbols.push(current)};slot=slot.checked_add(1).ok_or("observed physical slot overflow")?;
  }
  let mut memberships=Vec::with_capacity(portable.strings.len());
- for read in &portable.strings{let before=previous(read);memberships.push((read.old,before));inputs.push(crate::physical_projection::PhysicalRead{locator:format!("{recipe}:literal-before:{}",read.old),value:before});
+ for read in &portable.strings{let before=previous(read)?;memberships.push((read.old,before));inputs.push(crate::physical_projection::PhysicalRead{locator:format!("{recipe}:literal-before:{}",read.old),value:before});
   let current=value(&RangeOperand::String{key:read.old.to_string()},read.old)?;strings.push(current);inputs.push(crate::physical_projection::PhysicalRead{locator:format!("{recipe}:literal-assigned:{}",read.old),value:Some(current)});
  }
  let membership=crate::content_hash::compact(b"observed-before-object-membership-v1",&memberships).map(crate::content_hash::text).ok_or("observed membership encoding")?;
@@ -50,13 +50,13 @@ where F:FnMut(&RangeOperand,u32)->Result<u32,String>,P:FnMut(&range_recipe::Stri
 }
 pub(super) fn captured_observations(portable:&range_recipe::PortableRange,source:&dm_output::wire_image::PhysicalRange)->Result<ObservedLinks,String>{
  let start=source.start();let additions=crate::content_hash::compact(b"observed-string-additions-v1",source.strings()).map(crate::content_hash::text).ok_or("observed addition encoding")?;
- observations(portable,start.header_flags,additions,|read|((read.old as usize)<start.strings).then_some(read.old),|_,expected|Ok(expected))
+ observations(portable,start.header_flags,additions,|read|Ok(((read.old as usize)<start.strings).then_some(read.old)),|_,expected|Ok(expected))
 }
 pub(super) fn current_observations<F>(portable:&range_recipe::PortableRange,image:&WireImageBuilder,index:&StringIndex,plan:&range_recipe::StringPlan,mut resolve:F)->Result<ObservedLinks,String>
 where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
  let cursor=image.range_cursor();let base=AllocationCounts{strings:cursor.strings.try_into().map_err(|_|"observed string overflow")?,variables:cursor.variables.try_into().map_err(|_|"observed variable overflow")?,lists:cursor.lists.try_into().map_err(|_|"observed list overflow")?,procedures:cursor.procs.try_into().map_err(|_|"observed proc overflow")?,references:cursor.references.try_into().map_err(|_|"observed reference overflow")?,instances:cursor.instances.try_into().map_err(|_|"observed instance overflow")?};
  let additions=crate::content_hash::compact(b"observed-string-additions-v1",&plan.additions).map(crate::content_hash::text).ok_or("observed addition encoding")?;
- observations(portable,cursor.header_flags,additions,|read|index.0.get(read.bytes.as_ref()).copied(),|operand,_|match operand{RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||"observed owned assignment overflow".into()),RangeOperand::Absent=>Ok(0xffff),_=>resolve(operand,plan).map_err(|error|error.to_string())})
+ observations(portable,cursor.header_flags,additions,|read|index.0.get(read.bytes.as_ref()),|operand,_|match operand{RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||"observed owned assignment overflow".into()),RangeOperand::Absent=>Ok(0xffff),_=>resolve(operand,plan).map_err(|error|error.to_string())})
 }
 
 impl ObservedLinks {pub fn license(&mut self,queries:&mut crate::physical_projection::Queries)->Result<(),String>{let license=queries.license(self.recipe_key,&self.inputs,&self.reads)?;self.reads.push(license);Ok(())}}
@@ -132,14 +132,14 @@ where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
    };
    Some(match operand{RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or("timeline owned assignment overflow")?,RangeOperand::Absent=>0xffff,_=>resolve(operand,plan).map_err(|error|error.to_string())?})
   }else if let Some(old)=source.locator.rsplit_once(":literal-before:").and_then(|(_,old)|old.parse::<u32>().ok()){
-   let bytes=by_old.get(&old).ok_or("timeline literal identity missing")?;index.0.get(*bytes).copied()
+   let bytes=by_old.get(&old).ok_or("timeline literal identity missing")?;index.0.get(*bytes)?
   }else if let Some(old)=source.locator.rsplit_once(":literal-assigned:").and_then(|(_,old)|old.parse::<u32>().ok()){
    Some(*plan.assignments.get(&old).ok_or("timeline assigned literal missing")?)
   }else{return Err("unknown recorded timeline role".into());};
   timeline.push(crate::physical_projection::PhysicalRead{locator:source.locator.clone(),value});
  }
  let mut roots=previous.read_identities[..6].to_vec();
- let memberships:Vec<_>=portable.strings.iter().map(|read|(read.old,index.0.get(read.bytes.as_ref()).copied())).collect();
+ let memberships:Vec<_>=portable.strings.iter().map(|read|index.0.get(read.bytes.as_ref()).map(|id|(read.old,id))).collect::<Result<_,String>>()?;
  roots[3]=crate::content_hash::text(crate::content_hash::compact(b"observed-before-object-membership-v1",&memberships).ok_or("timeline membership encoding")?);
  roots[4]=crate::content_hash::text(crate::content_hash::compact(b"observed-string-additions-v1",&plan.additions).ok_or("timeline additions encoding")?);
  roots[5]=crate::content_hash::text(crate::content_hash::compact(b"observed-physical-scalar-policy-v1",&vec![(cursor.header_flags&0x4000_0000)as u64]).ok_or("timeline policy encoding")?);

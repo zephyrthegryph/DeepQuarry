@@ -1150,30 +1150,17 @@ fn materialize_map_initializer(
         .map_err(|error| error.to_string())
 }
 
-struct MapStringIndex {
-    buckets: HashMap<[u8; 32], Vec<u32>>,
-}
+struct MapStringIndex;
 impl MapStringIndex {
     fn new(dmb: &impl dm_output::assembly::AssemblyImage) -> Result<Self,String> {
-        let mut buckets = HashMap::<[u8; 32], Vec<u32>>::new();
-        for id in 0..dmb.string_count() {
-            let string=dmb.string_row(id).map_err(|error|error.to_string())?;
-            if !crate::native_reserved_string_id(id as u32) {
-                buckets
-                    .entry(Sha256::digest(&string.data).into())
-                    .or_default()
-                    .push(id as u32);
-            }
-        }
-        Ok(Self { buckets })
+        // The output producer owns complete lookup coverage; this caller does
+        // not copy, scan or independently validate the physical prefix.
+        let _=dmb.string_lookup_view().map_err(|error|error.to_string())?;
+        Ok(Self)
     }
     fn intern(&mut self, dmb: &mut impl dm_output::assembly::AssemblyImage, value: &[u8]) -> Result<u32,String> {
-        let digest: [u8; 32] = Sha256::digest(value).into();
-        if let Some(ids) = self.buckets.get(&digest) {
-            for id in ids {
-                if dmb.string_row(*id as usize).map_err(|error|error.to_string())?.data == value {return Ok(*id);}
-            }
-        }
+        let view=dmb.string_lookup_view().map_err(|error|error.to_string())?;
+        if let Some(id)=view.find_first(value,|id|!crate::native_reserved_string_id(id)).map_err(|error|error.to_string())?{return Ok(id);}
         while crate::native_reserved_string_id(dmb.string_count() as u32) {
             dmb.append_string(DmString {
                 data: (Vec::new()).into(),
@@ -1185,7 +1172,6 @@ impl MapStringIndex {
             data: (value.to_vec()).into(),
             long_chunks: u16::try_from(value.len() / u16::MAX as usize).unwrap_or(u16::MAX),
         });
-        self.buckets.entry(digest).or_default().push(id);
         Ok(id)
     }
 }

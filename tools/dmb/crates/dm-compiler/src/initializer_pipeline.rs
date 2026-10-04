@@ -471,7 +471,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                 ledger
                     .bind(
                         Symbol::new(Table::String, key),
-                        strings.intern_bytes(dmb, simple.string_bytes(key)),
+                        strings.intern_bytes(dmb, simple.string_bytes(key))?,
                     )
                     .map_err(|error| error.to_string())?;
             }
@@ -524,7 +524,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                     },
                     Err(_)=>capture.failed=true,
                 }
-                for key in &simple.strings {if let Some(id)=strings.0.get(simple.string_bytes(key)) {capture.string(*id,dmb);}}
+                for key in &simple.strings {if let Some(id)=strings.0.get(simple.string_bytes(key))? {capture.string(id,dmb);}}
             }
             let code_id = dmb.append_list(words.into()).map_err(|error|error.to_string())?;
             let local_ids = simple
@@ -533,7 +533,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                 .map(|name| append_null_variable(dmb, strings, name))
                 .collect::<Result<Vec<_>,_>>()?;
             if let Some(capture)=range_capture.as_deref_mut() {for name in &simple.local_names {
-                if let Some(id)=strings.0.get(name.as_bytes()) {capture.string(*id,dmb);}
+                if let Some(id)=strings.0.get(name.as_bytes())? {capture.string(id,dmb);}
             }}
             let local_id = dmb.append_list(local_ids.into()).map_err(|error|error.to_string())?;
             let empty_args = dmb.append_list(vec![].into()).map_err(|error|error.to_string())?;
@@ -742,8 +742,9 @@ fn emit_initializer_chunk(
     let candidate=candidate.filter(|row|row.version==1&&Some(&row.proof)==proof.as_ref()
         &&row.physical.start()==cursor&&row.generated.len()==owners.len()
         &&row.generated.windows(2).all(|p|p[0]<p[1])
-        &&row.generated.iter().all(|id|(*id as usize)>=cursor.procs&&(*id as usize)<row.physical.end().procs)
-        &&strings.validate_range_strings(&row.physical).is_ok());
+        &&row.generated.iter().all(|id|(*id as usize)>=cursor.procs&&(*id as usize)<row.physical.end().procs));
+    let membership=candidate.as_ref().map(|row|strings.range_strings_match(&row.physical)).transpose()?.unwrap_or(false);
+    let candidate=candidate.filter(|_|membership);
     let exact_hit=candidate.is_some();
     let candidate=candidate.or_else(|| {
         let key=portable_proof.as_ref()?;let session=session.as_deref_mut()?;
