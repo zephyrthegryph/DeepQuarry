@@ -665,3 +665,19 @@ walks, oversized or legacy conservative paths, and sequential new DMB emission
 remain explicit boundaries.
 
 FK coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example, existing shared target and sccache, 17.55 seconds (18.607 seconds elapsed), exit 0. Log: tools/dmb/target/fk-check.log. Source list page carry, streamed AST owner derivation and exact actual-writer eligibility frontier compile together. Eligibility now visits only actual Applied member writes and checks their exact current HEAD digest; retained old members preserve their lifecycle policy. Fixed stage ownership and metadata bounds remain unchanged. No tests, benchmarks or native executable rebuild ran.
+
+## FL in progress (not yet checked)
+
+List restoration is being migrated to authenticated source page ranges: compact
+head summaries establish ordered extents, and only a demanded or edited page
+loads its chunk metadata. Warm owner-route composition is being changed to use
+exact source-occurrence deltas, preserving duplicate include order and retaining
+full traversal for cold, legacy and reordered inputs. Addressed-map publication
+is adopting the common actual-writer frontier after its exact parent handoff,
+removing a cloned stage membership inventory and repeated locator payload reads.
+
+These are implementation targets pending compilation. No speed or correctness
+claim follows from them. Cold owner-route reconstruction remains a separate
+known migration boundary until its source-owned route facet is persisted.
+
+FL coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example, existing shared target and sccache, 21.78 seconds (21.957 seconds elapsed), exit 0. Log: tools/dmb/target/fl-check.log. Head-only lazy list page sources, warm exact owner-occurrence routing and common AddressedMap writer-frontier eligibility compile together. Unchanged complete list pages remain pinned through producer handoff; required demand still verifies current immutable metadata. No tests, benchmarks or native executable rebuild ran.

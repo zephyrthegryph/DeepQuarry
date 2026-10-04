@@ -166,7 +166,7 @@ struct SourceShard {
 #[derive(Clone,Serialize,Deserialize)]
 struct SourcePlanRow {path:String,identity:String,semantic:String,result:dm_store::QueryResultDescriptor}
 #[derive(Clone)]
-struct OwnerPlanRoute {shard:Arc<SourceShard>,slot:usize}
+struct OwnerPlanRoute {shard:Arc<SourceShard>,slot:usize,occurrence:Option<usize>}
 impl OwnerPlanRoute {fn plan(&self)->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{self.shard.plan(self.slot)}}
 #[derive(Default)]
 struct SourcePlanWindow {rows:BTreeMap<String,Arc<default_plans::OwnerDeclarationPlan>>,account:Arc<dm_output::retained_memory::AllocationAccount>}
@@ -563,7 +563,7 @@ fn produced_owner_route(item:&Item)->Option<OwnerPlanRoute>{
  let ast=entry.source.upgrade()?;if Arc::as_ptr(&ast)as usize!=source{return None;}
  let index=entry.occurrences.binary_search_by_key(&pointer,|(item,_)|*item).ok()?;
  let shard=entry.shard.upgrade()?;let slot=entry.occurrences[index].1;
- (shard.descriptor(slot)?.0==item.header.trim()).then_some(OwnerPlanRoute{shard,slot})
+ (shard.descriptor(slot)?.0==item.header.trim()).then_some(OwnerPlanRoute{shard,slot,occurrence:None})
 }
 
 fn decode_source_roster(bytes:&[u8],identity:&str,store:&Store)->Result<SourceShard,String>{
@@ -909,7 +909,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
     }
     let owners=builtins.owners.iter().filter(|(path,_)|!recipes.contains_key(*path)).map(|(path,owner)|(path.clone(),Arc::clone(owner))).collect();
     let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),frontier_pin,frontier_directory:directory.map(Arc::new),owners,globals,recipes,
-        builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {shards,owners:im::HashMap::new(),authored_globals:authored})),
+        builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {shards,owners:im::HashMap::new(),authored_globals:authored,occurrence_routes:false})),
         source_error:Mutex::new(None),previous_generation:None,changes:DeclarationChanges::default()});
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier restored: owners={} metadata_bytes={total} resident_bytes={} seconds={:.3}",model.recipes.len(),model.resident_bytes(),started.elapsed().as_secs_f64());}
     Some(model)
@@ -933,6 +933,9 @@ pub(super) struct SourceDeclarationIndex {
     shards:Vec<Arc<SourceShard>>,
     owners:im::HashMap<String,Arc<Vec<OwnerPlanRoute>>>,
     authored_globals:im::HashMap<String,Field>,
+    // Capability minted only while composing complete current source occurrences.
+    // Cold/legacy indexes must reconstruct exact routes before delta selection.
+    occurrence_routes:bool,
 }
 impl SourceDeclarationIndex {
     pub(super) fn plans(&self,path:&str)->Result<Option<Vec<Arc<default_plans::OwnerDeclarationPlan>>>,String>{
@@ -976,6 +979,12 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
         let mut counts=BTreeMap::<&str,usize>::new();
         shards.iter().map(|shard| {let count=counts.entry(&shard.identity).or_default();let key=(shard.identity.clone(),*count);*count+=1;key}).collect()
     }
+    // Charge the compact temporary occurrence copies, key-set tree nodes and
+    // common-order vectors before allocating them. Source model payloads remain
+    // separately reported by SourceDeclarationIndex::resident_bytes.
+    let order_bytes=current.iter().chain(old_index.into_iter().flat_map(|index|index.shards.iter()))
+        .map(|shard|shard.identity.len().saturating_mul(2).saturating_add(512)).fold(0usize,usize::saturating_add);
+    let _order_lease=reserve_source(order_bytes).ok_or("source occurrence ordering exceeds working admission")?;
     let new_order=occurrences(&current);
     let old_order=old_index.map(|index|occurrences(&index.shards)).unwrap_or_default();
     if old_order==new_order&&old_index.is_some_and(|index|index.shards.iter().all(|shard|!shard.frontier_only)) {if let Some(previous)=previous {return Ok(Arc::clone(previous));}}
@@ -994,16 +1003,51 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut authored=old_index.map(|index|index.authored_globals.clone()).unwrap_or_default();
     let mut requested=BTreeMap::<String,Vec<OwnerPlanRoute>>::new();
     let mut selected_globals=BTreeMap::new();
-    // Address the existing authenticated per-shard owner index for a narrow
-    // declaration delta. Broad/cold changes keep one linear ordered traversal.
-    let indexed_work=affected.len().saturating_mul(current.len());
-    let linear_work=current.iter().map(|shard|shard.len()).sum::<usize>();
-    if indexed_work<linear_work {
-        for path in &affected {for shard in &current {if let Some(slots)=shard.owner_slots.get(path){
-            for slot in slots {if let Some((actual,_,_))=shard.descriptor(*slot).filter(|row|row.0==path){requested.entry(actual.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot});}}
-        }}}
+    // Reuse the accepted producer's routes only when occurrence provenance is
+    // complete. Source identities plus duplicate ranks distinguish repeated
+    // includes; relative surviving order must remain unchanged.
+    let warm_delta=!reordered&&old_index.is_some_and(|index|index.occurrence_routes);
+    let route_scratch=if warm_delta{
+        let surviving=affected.iter().filter_map(|path|groups.get(path)).map(|rows|rows.len()).sum::<usize>();
+        let added=current.iter().zip(&new_order).filter(|(_,key)|!old_keys.contains(*key)).map(|(shard,_)|shard.len()).sum::<usize>();
+        let key_bytes=affected.iter().map(|path|path.len().saturating_mul(3).saturating_add(192)).fold(0usize,usize::saturating_add);
+        reserve_source(current.len().saturating_mul(192).saturating_add(key_bytes).saturating_add(surviving.saturating_add(added).saturating_mul(3*std::mem::size_of::<OwnerPlanRoute>()+64)))
+    }else{None};
+    if warm_delta&&route_scratch.is_some() {
+        let added_sources=current.iter().zip(&new_order).enumerate().filter(|(_,(_,key))|!old_keys.contains(*key)).collect::<Vec<_>>();
+        let current_positions:BTreeMap<_,_>=new_order.iter().enumerate().map(|(ordinal,key)|((key.0.as_str(),key.1),ordinal)).collect();
+        for path in &affected {
+            let mut selected=Vec::<(usize,OwnerPlanRoute)>::new();
+            if let Some(routes)=groups.get(path){for route in routes.iter(){
+                let rank=route.occurrence.ok_or("accepted source route occurrence absent")?;
+                if let Some(&ordinal)=current_positions.get(&(route.shard.identity.as_str(),rank)){
+                    // The current source roster is the same exact content result;
+                    // keep its live handle rather than retaining a detached old row.
+                    selected.push((ordinal,OwnerPlanRoute{shard:Arc::clone(&current[ordinal]),slot:route.slot,occurrence:Some(rank)}));
+                }
+            }}
+            for &(ordinal,(shard,key)) in &added_sources{
+                if let Some(slots)=shard.owner_slots.get(path){for slot in slots{
+                    let(actual,_,_)=shard.descriptor(*slot).ok_or("new source roster slot absent")?;
+                    if actual!=path{return Err("new source roster owner mismatch".into());}
+                    selected.push((ordinal,OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot,occurrence:Some(key.1)}));
+                }}
+            }
+            selected.sort_by_key(|(ordinal,route)|(*ordinal,route.slot));
+            if !selected.is_empty(){requested.insert(path.clone(),selected.into_iter().map(|(_,route)|route).collect());}
+        }
     } else {
-        for shard in &current {for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;if affected.contains(path){requested.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot});}}}
+        // Unknown provenance, cold admission or reordered sources retain the
+        // existing exact full/indexed traversal, and mint current route ranks.
+        let indexed_work=affected.len().saturating_mul(current.len());
+        let linear_work=current.iter().map(|shard|shard.len()).sum::<usize>();
+        if indexed_work<linear_work {
+            for path in &affected {for (ordinal,shard) in current.iter().enumerate() {if let Some(slots)=shard.owner_slots.get(path){
+                for slot in slots {if let Some((actual,_,_))=shard.descriptor(*slot).filter(|row|row.0==path){requested.entry(actual.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot,occurrence:Some(new_order[ordinal].1)});}}
+            }}}
+        } else {
+            for (ordinal,shard) in current.iter().enumerate() {for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;if affected.contains(path){requested.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot,occurrence:Some(new_order[ordinal].1)});}}}
+        }
     }
     if !affected_globals.is_empty(){for shard in shards {for (name,field) in &shard.globals {if affected_globals.contains(name) {selected_globals.insert(name.clone(),field.clone());}}}}
     let mut next=BTreeMap::new();
@@ -1018,12 +1062,14 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     }
     // A restored frontier carries source occurrence/slot metadata, not decoded
     // owner programs. Current parsed shards supply the authoritative plan index.
-    if old_index.is_some_and(|index|index.owners.is_empty()) {
+    if old_index.is_some_and(|index|!index.occurrence_routes) {
         let mut complete=BTreeMap::<String,Vec<OwnerPlanRoute>>::new();
-        for shard in &current{for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;complete.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot});}}
+        for (ordinal,shard) in current.iter().enumerate(){for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;complete.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot,occurrence:Some(new_order[ordinal].1)});}}
         groups=complete.into_iter().map(|(path,plans)|(path,Arc::new(plans))).collect();
     }
-    let source_index=Arc::new(SourceDeclarationIndex {shards:current,owners:groups.clone(),authored_globals:authored.clone()});
+    let source_index=Arc::new(SourceDeclarationIndex {shards:current,owners:groups.clone(),authored_globals:authored.clone(),occurrence_routes:true});
+    drop(route_scratch); // Transient routing work ended; the model owns resulting vectors.
+    drop(common_old);drop(common_new);drop(old_keys);drop(new_keys);drop(old_order);drop(new_order);drop(_order_lease);
     let changed:Vec<_>=next.iter().filter(|(path,identity)|recipes.get(*path)!=Some(*identity)).map(|(_,identity)|identity.clone()).collect();hydrate(&changed);
     let removed:Vec<_>=affected.iter().filter(|path|!groups.contains_key(*path)&&recipes.contains_key(*path)).cloned().collect();
     let changed_paths:BTreeSet<_>=next.iter().filter(|(path,identity)|recipes.get(*path)!=Some(*identity)).map(|(path,_)|path.clone()).chain(removed.iter().cloned()).collect();

@@ -431,8 +431,9 @@ impl<V:AddressedValue> AddressedMap<V>{
   for group in keys.chunks(64){let witnesses=store.witness_many(group,64*1024,None)?;if witnesses.len()!=group.len()||witnesses.iter().any(|w|w.value_digest.is_none())||local.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map leaf carry conflict"));}}
  }else{self.visit_shard(id as u8,&mut|key,value|{emit!(key,value);Ok(())})?;}
  flush(&mut rows,&mut pages,&mut row_dependencies,&mut dependency_bytes)?;if pages.is_empty(){shards.push(None);continue;}let dependencies=pages.iter().map(|p|p.result.locator()).collect();let shard=Shard{count:total,pages};let mut encoded=BoundedBytes::new(1024*1024);serde_json::to_writer(&mut encoded,&shard).map_err(error)?;let payload=encoded.into_inner();metadata=metadata.saturating_add(payload.len());if metadata>META{return Err(bad("map directory metadata bound"));}let key=format!("shard:{:x}",Sha256::digest(&payload));pending.push(QueryResultRecord{key,payload,dependencies});let d=results.publish_owned(&pending,&local,None)?.pop().ok_or_else(||bad("map shard publish"))?;let witnesses=store.witness_many(&[d.locator()],4096,None)?;if witnesses.iter().any(|w|w.value_digest.is_none())||outer.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map shard handoff"));}// Carried legacy leaves remain protected; only actual new writer members retire.
- let authored:Vec<_>=local.members().into_iter().filter(|key|!carried.contains(key)&&!external.contains(key)).collect();
- for group in authored.chunks(512){let observed=store.read_many_bounded(group,4096,2*1024*1024,None)?;if observed.values.iter().any(Option::is_none)||store.mark_retirable_roots(&observed.witnesses,None)?!=Commit::Applied{return Err(bad("map authored eligibility conflict"));}}
+ // The completed shard is retained by outer before exact writer eligibility.
+ // Stage receipts exclude carried, external and snapshot-admitted old roots.
+ local.mark_complete_packed_members(None)?;
  shards.push(Some(d));}
  Self::publish_root_directory(store,outer,Root{version:1,count:self.len,shards})}
 }
