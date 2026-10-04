@@ -4,7 +4,7 @@ use super::*;
 use std::cell::RefCell;
 #[derive(Default)]
 struct Index { classes:HashMap<u32,ClassFields>, producer:Option<std::sync::Weak<std::sync::Mutex<canonical::BindingReceiptFrontier>>>, bytes:usize, dynamic_pointer:usize, dynamic_len:usize, constructors:u32, authored_constructors:u32 }
-struct ClassFields { list:u32, words:usize, list_source:Option<dm_output::typed_table::RowLicense>, names:Vec<(dm_output::typed_table::RowLicense,dm_output::assembly::StringValueLicense)>, fields:HashMap<String,(u32,u32)>, charge:usize }
+struct ClassFields { list:u32, words:usize, list_source:Option<dm_output::typed_table::RowLicense>, names:Vec<(dm_output::typed_table::RowLicense,dm_output::assembly::StringValueLicense)>, fields:HashMap<String,(u32,u32,u8)>, charge:usize }
 impl ClassFields {
     // This complete name directory includes ignored duplicates and absent
     // names. Every producer row/name that could change lookup is guarded.
@@ -20,14 +20,22 @@ pub(super) fn begin()->Generation {INDEX.with(|index|*index.borrow_mut()=Index::
 /// Address lookup only; the current producer's reconciliation is the authority.
 pub(super) fn attach_producer(producer:&Arc<std::sync::Mutex<canonical::BindingReceiptFrontier>>){INDEX.with(|index|index.borrow_mut().producer=Some(Arc::downgrade(producer)));}
 pub(super) fn local(dmb:&impl AssemblyImage,class:u32,name:&str)->Result<Option<(u32,u32)>,String> {
+    Ok(local_fields(dmb,class,name)?.map(|(id,flags,_)|(id,flags)))
+}
+/// Kind is a consumed producer observation, not a second lookup cache. Old
+/// complete directories without that facet demand the exact current row.
+pub(super) fn local_kind(dmb:&impl AssemblyImage,class:u32,name:&str)->Result<Option<(u32,u32,u8)>,String>{
+    match local_fields(dmb,class,name)?{Some((id,flags,kind))=>Ok(Some((id,flags,match kind{Some(kind)=>kind,None=>dmb.variable(id as usize).map_err(|error|error.to_string())?.kind}))),None=>Ok(None)}
+}
+fn local_fields(dmb:&impl AssemblyImage,class:u32,name:&str)->Result<Option<(u32,u32,Option<u8>)>,String> {
     let producer=INDEX.with(|index|index.borrow().producer.as_ref().and_then(std::sync::Weak::upgrade));
-    if let Some(producer)=producer{if let Some(found)=producer.lock().unwrap_or_else(|error|error.into_inner()).local(dmb,class,name)?{return Ok(found);}}
+    if let Some(producer)=producer{if let Some(found)=producer.lock().unwrap_or_else(|error|error.into_inner()).local_kind(dmb,class,name)?{return Ok(found);}}
     let owner=dmb.class(class as usize).map_err(|error|error.to_string())?;
     let list=owner.lists_and_procs[4];let words=if list==0xffff{0}else{dmb.list_len(list).map_err(|error|error.to_string())?};
     INDEX.with(|index| {
         let mut index=index.borrow_mut();
         if let Some(fields)=index.classes.get(&class) {
-            if fields.list==list&&fields.words==words&&fields.accepts(dmb) {return Ok(fields.fields.get(name).copied());}
+            if fields.list==list&&fields.words==words&&fields.accepts(dmb) {return Ok(fields.fields.get(name).map(|&(id,flags,kind)|(id,flags,Some(kind))));}
         }
         if let Some(old)=index.classes.remove(&class) {index.bytes=index.bytes.saturating_sub(old.charge);}
         let mut fields=HashMap::new();let mut names=Vec::new();let list_source=if list==0xffff{None}else{dmb.list_row_license(list as usize)};let mut complete=list==0xffff||list_source.is_some();let mut charge=128usize;
@@ -35,13 +43,13 @@ pub(super) fn local(dmb:&impl AssemblyImage,class:u32,name:&str)->Result<Option<
             let row=dmb.variable(variable as usize).map_err(|error|error.to_string())?;
             let bytes=dmb.string_value(row.name).map_err(|error|error.to_string())?.ok_or("variable name missing")?;
             let name=std::str::from_utf8(&bytes).map_err(|error|error.to_string())?;
-            charge=charge.saturating_add(name.len()+80);fields.entry(name.to_owned()).or_insert((variable,flags));
+            charge=charge.saturating_add(name.len()+80);fields.entry(name.to_owned()).or_insert((variable,flags,row.kind));
             if complete{match (dmb.variable_row_license(variable as usize),dmb.string_value_license(row.name)){
                 (Some(row),Some(value))=>{let extra=value.retained_bytes()+128+2*std::mem::size_of::<(dm_output::typed_table::RowLicense,dm_output::assembly::StringValueLicense)>();if charge.saturating_add(extra)>16*1024*1024{complete=false;names.clear();}else{charge=charge.saturating_add(extra);names.push((row,value));}},
                 _=>{complete=false;names.clear();},
             }}
         }
-        let result=fields.get(name).copied();
+        let result=fields.get(name).map(|&(id,flags,kind)|(id,flags,Some(kind)));
         // Include vector capacity and marker allocations in the same existing
         // bounded generation index; unknown/native producers rebuild exactly.
         charge=charge.saturating_add(names.capacity()*std::mem::size_of::<(dm_output::typed_table::RowLicense,dm_output::assembly::StringValueLicense)>());

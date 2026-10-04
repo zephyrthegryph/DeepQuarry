@@ -13,6 +13,7 @@ pub mod object_directory;
 pub mod composition_directory;
 pub mod typed_pages;
 mod native_windows;
+mod projected_outputs;
 pub mod typed_projection;
 pub mod list_projection;
 pub mod string_snapshot;

@@ -38,17 +38,20 @@ impl ReadScope {
 impl DeclarationReadSet {
  pub fn validate(&self,image:&impl AssemblyImage,class:u32)->Result<bool,String>{
   if !matches!(self.version,1|2|3|4)||self.writes.as_ref().is_some_and(|writes|writes.len()>15)||self.locals.len()>4096||self.sites.iter().any(|site|!matches!(site,byond_dmb::dmb::ClassReferenceSite::Declarations|byond_dmb::dmb::ClassReferenceSite::InitialValues|byond_dmb::dmb::ClassReferenceSite::Overrides)){return Ok(false);}
-  let mut bytes=256usize;for read in &self.locals{bytes=bytes.saturating_add(read.owner.len()+read.name.len()+192);if bytes>1024*1024||read.depth>=256{return Ok(false);}let mut current=class;for _ in 0..read.depth{if current==0xffff{return Ok(false);}current=image.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();}if current==0xffff{return Ok(false);}let row=image.class(current as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("declaration read owner path missing")?;if path.as_ref()!=read.owner.as_slice(){return Ok(false);}let found=wire_declarations::local(image,current,&read.name)?;let result=match found{Some((id,flags))=>Some((flags,image.variable(id as usize).map_err(|error|error.to_string())?.kind)),None=>None};if result!=read.result{return Ok(false);}}
+  let mut bytes=256usize;for read in &self.locals{bytes=bytes.saturating_add(read.owner.len()+read.name.len()+192);if bytes>1024*1024||read.depth>=256{return Ok(false);}let mut current=class;for _ in 0..read.depth{if current==0xffff{return Ok(false);}current=image.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();}if current==0xffff{return Ok(false);}let row=image.class(current as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("declaration read owner path missing")?;if path.as_ref()!=read.owner.as_slice(){return Ok(false);}let found=wire_declarations::local_kind(image,current,&read.name)?;let result=found.map(|(_,flags,kind)|(flags,kind));if result!=read.result{return Ok(false);}}
   Ok(true)
  }
 }
 /// Same authoritative local query; observation records both presence and absence.
 pub(super) fn observed_local(image:&impl AssemblyImage,class:u32,name:&str)->Result<Option<(u32,u32)>,String>{
+ Ok(observed_local_kind(image,class,name)?.map(|(id,flags,_)|(id,flags)))
+}
+fn observed_local_kind(image:&impl AssemblyImage,class:u32,name:&str)->Result<Option<(u32,u32,u8)>,String>{
  // The actual name query below records each positive/negative owner probe.
  // It consumes that name's flags/kind, not every unrelated declaration row.
- let found=wire_declarations::local(image,class,name)?;
+ let found=wire_declarations::local_kind(image,class,name)?;
  let recording=READ_RECORDING.with(|active|active.borrow().as_ref().and_then(std::rc::Weak::upgrade));
- if let Some(recording)=recording{let mut recording=recording.borrow_mut();let observation=(||->Result<Option<LocalRead>,String>{let mut current=recording.class;let mut depth=0usize;while current!=class&&current!=0xffff&&depth<256{current=image.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();depth+=1;}if current!=class||depth>=256{return Ok(None);}let row=image.class(class as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("declaration read owner path missing")?;let bytes=path.len().saturating_add(name.len()).saturating_add(192);if recording.reads.locals.len()>=4096||recording.bytes.saturating_add(bytes)>1024*1024{return Ok(None);}let result=match found{Some((id,flags))=>Some((flags,image.variable(id as usize).map_err(|error|error.to_string())?.kind)),None=>None};Ok(Some(LocalRead{depth:depth as u16,owner:path.to_vec(),name:name.to_owned(),result,source_variable:found.map(|(id,_)|id)}))})();match observation{Ok(Some(read))=>{recording.bytes+=read.owner.len()+read.name.len()+192;recording.reads.locals.push(read);},_=>recording.complete=false}}
+ if let Some(recording)=recording{let mut recording=recording.borrow_mut();let observation=(||->Result<Option<LocalRead>,String>{let mut current=recording.class;let mut depth=0usize;while current!=class&&current!=0xffff&&depth<256{current=image.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();depth+=1;}if current!=class||depth>=256{return Ok(None);}let row=image.class(class as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("declaration read owner path missing")?;let bytes=path.len().saturating_add(name.len()).saturating_add(192);if recording.reads.locals.len()>=4096||recording.bytes.saturating_add(bytes)>1024*1024{return Ok(None);}let result=found.map(|(_,flags,kind)|(flags,kind));Ok(Some(LocalRead{depth:depth as u16,owner:path.to_vec(),name:name.to_owned(),result,source_variable:found.map(|(id,_,_)|id)}))})();match observation{Ok(Some(read))=>{recording.bytes+=read.owner.len()+read.name.len()+192;recording.reads.locals.push(read);},_=>recording.complete=false}}
  Ok(found)
 }
 pub(super) fn observed_site(site:byond_dmb::dmb::ClassReferenceSite){READ_RECORDING.with(|active|{if let Some(recording)=active.borrow().as_ref().and_then(std::rc::Weak::upgrade){let mut recording=recording.borrow_mut();if !recording.reads.sites.contains(&site){recording.reads.sites.push(site);}}});}
@@ -89,15 +92,15 @@ fn property_recipe(property:&ClassProperty,value:u64,operations:&[Operation],sna
 /// Its variable slot is resolved by the existing declaration index each build.
 #[derive(Serialize,Deserialize)]
 struct OverrideRecipe {owner:Vec<u8>,name:String,flags:u32,declared_kind:u8,kind:u8,value:PropertyValue,intern:Vec<Vec<u8>>}
-fn override_binding(image:&impl AssemblyImage,mut class:u32,name:&str)->Option<(u32,u32,Vec<u8>)>{
+fn override_binding(image:&impl AssemblyImage,mut class:u32,name:&str)->Result<Option<(u32,u32,u8,Vec<u8>)>,String>{
  let mut seen=HashSet::new();while class!=0xffff&&seen.len()<256&&seen.insert(class){
-  if let Some((variable,flags))=observed_local(image,class,name).ok().flatten(){return Some((variable,flags,image.string_value(image.class(class as usize).ok()?.path_string_id()).ok()??.to_vec()));}
-  class=image.class(class as usize).ok()?.parent_class_id();
- }None
+  if let Some((variable,flags,kind))=observed_local_kind(image,class,name)?{let row=image.class(class as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("override owner path missing")?;return Ok(Some((variable,flags,kind,path.to_vec())));}
+  class=image.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
+ }Ok(None)
 }
 fn override_recipe(source:&str,class:u32,snapshot:&Snapshot,image:&impl AssemblyImage,operations:&[Operation])->Option<OverrideRecipe>{
  if snapshot.witness.allocation||image.variable_count()!=snapshot.witness.variables{return None;}
- let name=source.split_once('=')?.0.trim();let (variable,flags,owner)=override_binding(image,class,name)?;if flags&3==1{return None;}
+ let name=source.split_once('=')?.0.trim();let (variable,flags,declared_kind,owner)=override_binding(image,class,name).ok()??;if flags&3==1{return None;}
  let list=image.class(class as usize).ok()?.lists_and_procs[3];if list==0xffff{return None;}
  let (old,start)=snapshot.witness.initial_values?;if old!=0xffff&&old!=list{return None;}
  let words=image.list_range(list,start,image.list_len(list).ok()?).ok()?;
@@ -109,10 +112,10 @@ fn override_recipe(source:&str,class:u32,snapshot:&Snapshot,image:&impl Assembly
  if operations.iter().any(|operation|match operation{Operation::ExtendList{id,..}=>*id!=list,Operation::AppendList(_)=>old!=0xffff||image.list_count()!=snapshot.witness.lists+1,_=>false}){return None;}
  let symbolic=match value.tag(){0=>PropertyValue::Scalar(value.id() as u64),42=>PropertyValue::Scalar(value.number_bits()? as u64),6=>PropertyValue::Text(image.string_value(value.id()).ok()??.to_vec()),12=>PropertyValue::Resource(snapshot.witness.resource.as_ref()?.0.clone()),_=>return None};
  let intern=operations.iter().filter_map(|operation|match operation{Operation::Intern{bytes,..}=>Some(bytes.clone()),_=>None}).collect();
- Some(OverrideRecipe{owner,name:name.to_owned(),flags,declared_kind:image.variable(variable as usize).ok()?.kind,kind:value.tag(),value:symbolic,intern})
+ Some(OverrideRecipe{owner,name:name.to_owned(),flags,declared_kind,kind:value.tag(),value:symbolic,intern})
 }
 fn replay_override(recipe:&OverrideRecipe,class:u32,image:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>)->Result<bool,String>{
- let Some((variable,flags,owner))=override_binding(image,class,&recipe.name)else{return Ok(false);};if owner!=recipe.owner||flags!=recipe.flags||flags&3==1||image.variable(variable as usize).map_err(|error|error.to_string())?.kind!=recipe.declared_kind{return Ok(false);}
+ let Some((variable,flags,kind,owner))=override_binding(image,class,&recipe.name)?else{return Ok(false);};if owner!=recipe.owner||flags!=recipe.flags||flags&3==1||kind!=recipe.declared_kind{return Ok(false);}
  let resource=match &recipe.value{PropertyValue::Resource(path)=>match resources.get(path){Some(id)=>Some(*id),None=>return Ok(false)},_=>None};
  let list=image.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];
  if list!=0xffff&&image.list_mut(list).is_err(){return Ok(false);}image.class_mut(class as usize).map_err(|error|error.to_string())?;
@@ -328,18 +331,18 @@ pub(super) fn closed_owner_plan_at(plan:&Plan,image:&impl AssemblyImage,class:u3
  if !closed_owner_plan(plan,resources){return false;}
  if plan.reads.as_ref().is_some_and(|reads|!reads.validate(image,class).unwrap_or(false)){return false;}
  let Some(recipe)=&plan.override_value else{return true;};
- let Some((variable,flags,owner))=override_binding(image,class,&recipe.name)else{return false;};
- flags==recipe.flags&&owner==recipe.owner&&flags&3!=1&&image.variable(variable as usize).is_ok_and(|row|row.kind==recipe.declared_kind)
+ let Ok(Some((_,flags,kind,owner)))=override_binding(image,class,&recipe.name)else{return false;};
+ flags==recipe.flags&&owner==recipe.owner&&flags&3!=1&&kind==recipe.declared_kind
 }
 #[derive(Clone,Serialize,Deserialize)]
 pub(super) struct OwnerVariableBinding {pub key:String,pub old:u32,owner:Vec<u8>,name:String,flags:u32,kind:u8}
 pub(super) fn resolve_owner_variable(binding:&OwnerVariableBinding,image:&impl AssemblyImage,class:u32)->Option<u32>{
- let (variable,flags,owner)=override_binding(image,class,&binding.name)?;
- (flags==binding.flags&&owner==binding.owner&&image.variable(variable as usize).ok()?.kind==binding.kind).then_some(variable)
+ let (variable,flags,kind,owner)=override_binding(image,class,&binding.name).ok()??;
+ (flags==binding.flags&&owner==binding.owner&&kind==binding.kind).then_some(variable)
 }
 pub(super) fn fragment_variable_bindings(plans:&HashMap<String,Arc<Plan>>,image:&impl AssemblyImage,class:u32)->Option<Vec<OwnerVariableBinding>>{
  let mut bindings=BTreeMap::new();for plan in plans.values(){let Some(recipe)=&plan.override_value else{continue;};
-  let (old,flags,owner)=override_binding(image,class,&recipe.name)?;let kind=image.variable(old as usize).ok()?.kind;
+  let (old,flags,kind,owner)=override_binding(image,class,&recipe.name).ok()??;
   if flags!=recipe.flags||owner!=recipe.owner||kind!=recipe.declared_kind{return None;}
   let key=format!("owner-variable:{}",crate::content_hash::text(crate::content_hash::named(b"owner-variable-binding-v1",&(&owner,&recipe.name,flags,kind))?));
   bindings.insert(key.clone(),OwnerVariableBinding{key,old,owner,name:recipe.name.clone(),flags,kind});
@@ -353,8 +356,8 @@ pub(super) fn initial_values_delta(expected:&[String],plans:&HashMap<String,Arc<
  if count==0{return false;}if list==0xffff{return false;}let Ok(end)=image.list_len(list)else{return false;};if end<start||end-start>65536{return false;}
  let Ok(words)=image.list_range(list,start,end)else{return false;};let mut at=0;
  for key in expected {let Some(plan)=plans.get(key)else{return false;};let Some(recipe)=&plan.override_value else{continue;};
-  let Some((variable,flags,owner))=override_binding(image,class,&recipe.name)else{return false;};
-  if flags!=recipe.flags||owner!=recipe.owner||!image.variable(variable as usize).is_ok_and(|row|row.kind==recipe.declared_kind)||words.get(at).copied()!=Some(variable){return false;}
+  let Ok(Some((variable,flags,kind,owner)))=override_binding(image,class,&recipe.name)else{return false;};
+  if flags!=recipe.flags||owner!=recipe.owner||kind!=recipe.declared_kind||words.get(at).copied()!=Some(variable){return false;}
   let Some(value_words)=words.get(at+1..)else{return false;};let Ok((value,len))=byond_dmb::operands::Value::decode(value_words)else{return false;};if value.tag()!=recipe.kind{return false;}
   let matches=match &recipe.value{PropertyValue::Scalar(payload)=>if recipe.kind==42{value.number_bits()==Some(*payload as u32)}else{value.id()==*payload as u32},PropertyValue::Text(bytes)=>image.string_value(value.id()).ok().flatten().is_some_and(|value|value.as_ref()==bytes.as_slice()),PropertyValue::Resource(name)=>resources.get(name).copied()==Some(value.id())};if !matches{return false;}at+=1+len;
  }at==words.len()
@@ -436,7 +439,7 @@ fn decode_plan(bytes:&[u8])->Option<Plan>{let plan:Plan=rmp_serde::from_slice(by
 pub(super) fn replay_closed_program(program:&[(String,Arc<Plan>)],class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,metadata:&mut TypeMetadataState,pending:&mut Vec<PendingDynamic>)->Result<(),String> {
  if class as usize>=dmb.class_count()||program.iter().any(|(key,plan)|plan.object.semantic_identity!=*key||!closed_owner_plan(plan,resources)) {return Err("closed owner program witness mismatch".into());}
  // Resolve every typed declaration witness before the first logical write.
- for (_,plan) in program {if let Some(recipe)=&plan.override_value {let Some((variable,flags,owner))=override_binding(dmb,class,&recipe.name)else{return Err("closed override declaration missing".into());};if flags!=recipe.flags||owner!=recipe.owner||flags&3==1||dmb.variable(variable as usize).map_err(|error|error.to_string())?.kind!=recipe.declared_kind{return Err("closed override declaration witness mismatch".into());}}}
+ for (_,plan) in program {if let Some(recipe)=&plan.override_value {let Some((_,flags,kind,owner))=override_binding(dmb,class,&recipe.name)?else{return Err("closed override declaration missing".into());};if flags!=recipe.flags||owner!=recipe.owner||flags&3==1||kind!=recipe.declared_kind{return Err("closed override declaration witness mismatch".into());}}}
  for (_,plan) in program {
   let accepted=if let Some(recipe)=&plan.variable {replay_variable(recipe,class,dmb,strings,resources,Some(&mut *metadata),pending)?}else if let Some(recipe)=&plan.property {replay_property(recipe,class,dmb,strings,resources)?}else if let Some(recipe)=&plan.override_value{replay_override(recipe,class,dmb,strings,resources)?}else {false};
   if !accepted {return Err("closed owner program unexpectedly rejected".into());}

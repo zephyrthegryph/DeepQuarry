@@ -58,7 +58,7 @@ fn identity(db:&dyn Db,input:Projection)->Result<[u8;32],String> {
     crate::content_hash::compact(b"linked-physical-observations-v1",&(input.recipe(db),input.locators(db),input.roots(db),values))
         .ok_or_else(||"physical observation identity encoding failed".into())
 }
-struct Recipe {input:Projection,locators:Vec<String>,sources:Option<Vec<ReadSource>>,domains:Vec<String>,timeline:Vec<PhysicalRead>}
+struct Recipe {input:Projection,locators:Vec<String>,sources:Option<Vec<ReadSource>>,domains:Vec<String>,timeline:Vec<PhysicalRead>,timeline_slots:Vec<Observation>}
 /// The mutable maps locate stable inputs only. Salsa records every observed
 /// value; no separate validity bits or manual reverse invalidation exist.
 #[derive(Default)]
@@ -117,7 +117,7 @@ impl Queries {
             let input=Projection::new(&self.db,transforms.clone(),recipe,slots.clone(),locators.clone(),roots.to_vec());
             self.bytes+=512+locators.iter().map(|s|s.len()*2+192).sum::<usize>()
                 +roots.iter().map(|s|s.len()+64).sum::<usize>();
-            self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new(),timeline:Vec::new()});input
+            self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new(),timeline:Vec::new(),timeline_slots:Vec::new()});input
         };
         if input.transforms(&self.db)!=&transforms {input.set_transforms(&mut self.db).to(transforms);}
         // Dynamic recorder paths are part of the license, not a hidden catalog.
@@ -241,7 +241,7 @@ impl Queries {
         Ok(())
     }
     /// Register an immutable artifact's read roles once. Subsequent generations
-    /// use license_current and never rediscover its named operands.
+    /// use license_recorded_current and never rediscover its named operands.
     pub fn license_named(&mut self,recipe:[u8;32],reads:&[ReadSource],roots:&[String],receipts:&[DomainReceipt])->Result<String,String> {
         if reads.len()>16384 || roots.len()>64 || roots.iter().any(|r|r.len()>16384) {return Err("named physical projection exceeds bounds".into());}
         let mut names=std::collections::BTreeSet::new();let mut charge=512;
@@ -293,15 +293,20 @@ impl Queries {
         }
         let input=if let Some(saved)=self.recipes.get(&recipe) {saved.input}
             else {let input=Projection::new(&self.db,transforms.clone(),recipe,slots.clone(),locators.clone(),roots.to_vec());
-                self.bytes+=charge;self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new(),timeline:Vec::new()});input};
+                self.bytes+=charge;self.recipes.insert(recipe,Recipe{input,locators:locators.clone(),sources:None,domains:Vec::new(),timeline:Vec::new(),timeline_slots:Vec::new()});input};
         if input.locators(&self.db)!=&locators || input.observations(&self.db)!=&slots || input.transforms(&self.db)!=&transforms {
             input.set_locators(&mut self.db).to(locators.clone());input.set_observations(&mut self.db).to(slots);
             input.set_transforms(&mut self.db).to(transforms);self.bytes+=charge;
         }
         if input.roots(&self.db)!=roots {input.set_roots(&mut self.db).to(roots.to_vec());self.bytes+=roots.iter().map(|r|r.len()+64).sum::<usize>();}
+        // The producer already deduplicated and ordered these exact timeline observations.
+        // Keep their Salsa handles with the inventory instead of rebuilding locator maps on replay.
+        let timeline:Vec<_>=timeline.into_values().collect();
+        let timeline_slots=timeline.iter().map(|read|self.observations.get(&(recipe,read.locator.clone())).copied()
+            .ok_or_else(||"missing physical timeline producer input".to_owned())).collect::<Result<Vec<_>,_>>()?;
         let saved=self.recipes.get_mut(&recipe).unwrap();
         if saved.sources.as_deref()!=Some(reads) {
-            self.bytes+=charge;saved.timeline=timeline.into_values().collect();saved.sources=Some(reads.to_vec());saved.domains=names;
+            self.bytes+=charge;saved.timeline=timeline;saved.timeline_slots=timeline_slots;saved.sources=Some(reads.to_vec());saved.domains=names;
         }
         saved.locators=locators;
         identity(&self.db,input).clone().map(crate::content_hash::text)
@@ -326,33 +331,24 @@ impl Queries {
     }
     /// Timeline inputs are exact current allocation/membership observations.
     /// Named inputs were already updated by the complete assignment producers.
-    pub fn license_current(&mut self,recipe:[u8;32],timeline:&[PhysicalRead],roots:&[String],receipts:&[DomainReceipt])->Result<String,String> {
+    /// Values follow the producer-owned sorted, unique timeline exposed by timeline_sources.
+    /// No caller-supplied locators or independent inventory can authorize this path.
+    pub fn license_recorded_current(&mut self,recipe:[u8;32],values:&[Option<u32>],roots:&[String],receipts:&[DomainReceipt])->Result<String,String> {
         let saved=self.recipes.get(&recipe).ok_or("physical recipe inventory unavailable")?;
         if saved.sources.is_none(){return Err("physical recipe has no named observation inventory".into());}
         self.admit_domains(&saved.domains,receipts)?;
-        let expected=&saved.timeline;
-        if expected.len()!=timeline.len() || expected.iter().zip(timeline).any(|(old,read)|old.locator!=read.locator) {
-            return Err("physical timeline observation inventory mismatch".into());
-        }
-        if roots.len()>64 || timeline.len()>16384 || roots.iter().any(|r|r.len()>16384) {
-            return Err("physical current projection window exceeds bounds".into());
-        }
-        let charge=roots.iter().map(|r|r.len()+64).sum::<usize>()+timeline.len()*64;
-        if self.bytes.saturating_add(charge)>128*1024*1024 {return Err("physical current projection residency exceeds bounds".into());}
-        let mut timeline_values=BTreeMap::new();
-        for read in timeline {
-            if let Some(previous)=timeline_values.insert(&read.locator,read.value) {
-                if previous!=read.value {return Err("conflicting physical timeline assignments".into());}
-            }
-        }
+        if saved.timeline.len()!=values.len()||saved.timeline_slots.len()!=values.len(){return Err("physical recorded timeline extent mismatch".into());}
+        if roots.len()>64||values.len()>16384||roots.iter().any(|r|r.len()>16384){return Err("physical current projection window exceeds bounds".into());}
+        let charge=roots.iter().map(|r|r.len()+64).sum::<usize>()+values.len()*64;
+        if self.bytes.saturating_add(charge)>128*1024*1024{return Err("physical current projection residency exceeds bounds".into());}
         let input=saved.input;
-        for read in timeline {
-            let slot=self.observations.get(&(recipe,read.locator.clone())).copied().ok_or("missing physical timeline input")?;
-            if *slot.value(&self.db)!=read.value {slot.set_value(&mut self.db).to(read.value);self.bytes+=64;}
+        for (slot,value) in saved.timeline_slots.iter().zip(values){
+            if slot.value(&self.db)!=value{slot.set_value(&mut self.db).to(*value);self.bytes+=64;}
         }
-        if input.roots(&self.db)!=roots {input.set_roots(&mut self.db).to(roots.to_vec());self.bytes+=roots.iter().map(|r|r.len()+64).sum::<usize>();}
+        if input.roots(&self.db)!=roots{input.set_roots(&mut self.db).to(roots.to_vec());self.bytes+=roots.iter().map(|r|r.len()+64).sum::<usize>();}
         identity(&self.db,input).clone().map(crate::content_hash::text)
     }
+
 }
 impl Queries {
     pub fn has_named_recipe(&self,recipe:[u8;32])->bool {
@@ -365,7 +361,7 @@ impl Queries {
         self.recipes.get(&recipe)?.sources.as_deref()
     }
     /// Used only when linking is required. Current named cells are producer
-    /// assignments, timeline cells were refreshed by license_current/named.
+    /// assignments, timeline cells were refreshed by license_recorded_current/named.
     pub fn resolved_values(&self,recipe:[u8;32],receipts:&[DomainReceipt])->Result<Vec<Option<u32>>,String> {
         let row=self.recipes.get(&recipe).ok_or("physical recipe inventory unavailable")?;
         self.admit_domains(&row.domains,receipts)?;

@@ -34,11 +34,19 @@ impl QueryResults {
  /// its locator in pending edges; publication succeeds only after Applied.
  pub fn planned_descriptor(&self,record:&QueryResultRecord)->io::Result<QueryResultDescriptor>{
   Self::record_charge(record)?;
-  let mut dependencies=record.dependencies.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;dependencies.sort();dependencies.dedup();
-  let digest=Digest256::new(Sha256::digest(&record.payload).into());let mut hash=Sha256::new();hash.update(b"dm-query-dependencies-v1");hash.update((dependencies.len()as u64).to_le_bytes());
-  for dependency in dependencies{hash.update((dependency.len()as u64).to_le_bytes());hash.update(dependency.as_bytes());}
-  let dependency_digest=Digest256::new(hash.finalize().into());let address=address(&record.key,digest,dependency_digest);let locator=self.packed.locator_key(&address);
-  Ok(QueryResultDescriptor{key:record.key.clone(),digest,dependencies:dependency_digest,address,locator})
+  self.descriptor_from_identity(record.key.clone(),Digest256::new(Sha256::digest(&record.payload).into()),&record.dependencies)
+
+ }
+ /// Reconstruct canonical transport metadata from an authenticated producer
+ /// directory. This does not authenticate payloads, license reuse, or own roots.
+ pub fn descriptor_from_identity(&self,key:String,digest:Digest256,dependencies:&[Key])->io::Result<QueryResultDescriptor>{
+  if key.len()>16*1024||dependencies.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query identity metadata bound"));}
+  let mut metadata=key.len();for dependency in dependencies{metadata=metadata.saturating_add(dependency.namespace.len()+dependency.name.len()+104);if metadata>LIMIT||dependency.namespace.len()>16*1024||dependency.name.len()>16*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query identity dependencies bound"));}}
+  let mut encoded_dependencies=dependencies.iter().map(Key::encode).collect::<io::Result<Vec<_>>>()?;encoded_dependencies.sort();encoded_dependencies.dedup();
+  let mut hash=Sha256::new();hash.update(b"dm-query-dependencies-v1");hash.update((encoded_dependencies.len()as u64).to_le_bytes());
+  for dependency in encoded_dependencies{hash.update((dependency.len()as u64).to_le_bytes());hash.update(dependency.as_bytes());}
+  let dependency_digest=Digest256::new(hash.finalize().into());let address=address(&key,digest,dependency_digest);let locator=self.packed.locator_key(&address);
+  Ok(QueryResultDescriptor{key,digest,dependencies:dependency_digest,address,locator})
  }
  /// Return addressed descriptors only after the existing packed publication
  /// reports Applied. Roots are retained conservatively until explicitly retired.

@@ -22,6 +22,8 @@ pub(crate) struct NativeWindows{store:Store,scope:String,active:Mutex<Option<Ses
 impl NativeWindows{
  pub fn new(store:Store,scope:String)->Arc<Self>{Arc::new(Self{store,scope,active:Mutex::new(None),account:Arc::new(Default::default())})}
  pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){ledger.add_shared(self as *const Self,self.scope.capacity()+std::mem::size_of::<Self>()+128);self.account.charge(ledger);}
+ pub fn scope(&self)->&str{&self.scope}
+ pub fn account(&self)->Arc<crate::retained_memory::AllocationAccount>{self.account.clone()}
  pub fn bytes(&self)->usize{self.scope.capacity()+std::mem::size_of::<Self>()+self.account.live_bytes()}
  pub fn active(&self)->io::Result<bool>{Ok(self.active.lock().map_err(|_|invalid("native window source poisoned"))?.is_some())}
  pub fn begin(&self)->io::Result<()>{let mut active=self.active.lock().map_err(|_|invalid("native window source poisoned"))?;if active.is_some(){return Err(io::Error::new(io::ErrorKind::WouldBlock,"native window encoder already active"));}*active=Some(Session::new(self.store.clone(),&self.scope,self.account.reserve(8*1024*1024))?);Ok(())}

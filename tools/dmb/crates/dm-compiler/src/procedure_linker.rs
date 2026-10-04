@@ -74,9 +74,9 @@ impl ObservedLinks {
    let inputs:std::collections::HashMap<_,_>=self.inputs.iter().map(|read|(read.locator.as_str(),read.value)).collect();
    let timeline=sources.iter().map(|source|{
     let value=if let Some(table)=source.locator.strip_prefix("owned-base:"){Some(base_by_name(base,table).ok_or("unknown owned base role")?)}else{*inputs.get(source.locator.as_str()).ok_or("recorded timeline input missing")?};
-    Ok(crate::physical_projection::PhysicalRead{locator:source.locator.clone(),value})
+    Ok(value)
    }).collect::<Result<Vec<_>,String>>()?;
-   queries.license_current(self.recipe_key,&timeline,&self.reads,receipts)?
+   queries.license_recorded_current(self.recipe_key,&timeline,&self.reads,receipts)?
   }else{
    let operands:Vec<_>=portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())).collect();
    let sources:Vec<_>=self.inputs.iter().enumerate().map(|(slot,read)|{
@@ -136,14 +136,14 @@ where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
   }else if let Some(old)=source.locator.rsplit_once(":literal-assigned:").and_then(|(_,old)|old.parse::<u32>().ok()){
    Some(*plan.assignments.get(&old).ok_or("timeline assigned literal missing")?)
   }else{return Err("unknown recorded timeline role".into());};
-  timeline.push(crate::physical_projection::PhysicalRead{locator:source.locator.clone(),value});
+  timeline.push(value);
  }
  let mut roots=previous.read_identities[..6].to_vec();
  let memberships:Vec<_>=portable.strings.iter().map(|read|index.0.get(read.bytes.as_ref()).map(|id|(read.old,id))).collect::<Result<_,String>>()?;
  roots[3]=crate::content_hash::text(crate::content_hash::compact(b"observed-before-object-membership-v1",&memberships).ok_or("timeline membership encoding")?);
  roots[4]=crate::content_hash::text(crate::content_hash::compact(b"observed-string-additions-v1",&plan.additions).ok_or("timeline additions encoding")?);
  roots[5]=crate::content_hash::text(crate::content_hash::compact(b"observed-physical-scalar-policy-v1",&vec![(cursor.header_flags&0x4000_0000)as u64]).ok_or("timeline policy encoding")?);
- queries.license_current(key,&timeline,&roots,receipts)
+ queries.license_recorded_current(key,&timeline,&roots,receipts)
 }
 
 fn owned_name(table:dm_output::object_directory::OwnedTable)->&'static str{use dm_output::object_directory::OwnedTable;match table{OwnedTable::Variable=>"variables",OwnedTable::List=>"lists",OwnedTable::Procedure=>"procedures",OwnedTable::ProcedureReference=>"references",OwnedTable::Instance=>"instances"}}

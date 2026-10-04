@@ -176,9 +176,11 @@ impl BindingReceiptFrontier {
  }
  /// Outer None means no current complete producer projection. Inner None is
  /// authenticated absence in that complete directory, never budget absence.
- pub(crate) fn local(&mut self,image:&impl AssemblyImage,class:u32,name:&str)->Result<Option<Option<(u32,u32)>>,String>{
+ /// The optional kind is part of the same complete current variable projection.
+ /// Legacy payloads retain authoritative membership but demand the row kind.
+ pub(crate) fn local_kind(&mut self,image:&impl AssemblyImage,class:u32,name:&str)->Result<Option<Option<(u32,u32,Option<u8>)>>,String>{
   if !self.reconcile(image){return Ok(None);}
-  if let Some(entry)=self.rows.get(&class){if matches!(&entry.authority,Authority::Journal{..}){if let Some(names)=&entry.names{return Ok(Some(names.names.local(name)));}}}
+  if let Some(entry)=self.rows.get(&class){if matches!(&entry.authority,Authority::Journal{..}){if let Some(names)=&entry.names{return Ok(Some(names.names.local_kind(name)));}}}
   let Some(base)=&self.base_directory else{return Ok(None)};
   // Each generic demand may acquire one bounded directory and leaf. Reserve
   // that worst case inside the existing component envelope before reading.
@@ -190,7 +192,7 @@ impl BindingReceiptFrontier {
   let Some(directory)=base.map.payloads.get(&payload).map_err(|error|error.to_string())?else{return Err("named directory payload missing".into())};
   let temporary=dm_store::AddressedValue::retained_bytes(&directory)+base.lists.capacity()*std::mem::size_of::<std::ops::Range<usize>>();
   if base.map.retained_bytes().saturating_add(temporary)>14*1024*1024{self.base_directory=None;return Ok(None);}
-  Ok(Some(directory.local(name)))
+  Ok(Some(directory.local_kind(name)))
  }
  /// Only the declaration-base decoder may attach this component, immediately
  /// after restoring the image owned by the same authenticated snapshot head.

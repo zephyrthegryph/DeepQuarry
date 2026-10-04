@@ -947,8 +947,8 @@ impl ListValidationIdentity {
  fn accepts(&self,source:&dyn WireListSource,index:usize,width:usize)->io::Result<bool>{Ok(Self::capture(source,index,width)?.is_some_and(|current|self.same(&current)))}
  fn charge(&self)->usize{match self{Self::Source(source)=>source.resident_bytes(),Self::Legacy(identity)=>identity.digest.capacity()}}
 }
-struct ReferenceListProof {identity:ListValidationIdentity,bounds:[usize;2]}
-impl ReferenceListProof{fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.charge()}}
+struct ReferenceListProof {identity:ListValidationIdentity,bounds:[usize;2],content:Option<ListReferenceIdentity>}
+impl ReferenceListProof{fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.charge()+self.content.as_ref().map_or(0,|identity|identity.digest.capacity())}}
 /// A list identity authenticates words, while its role authenticates how those
 /// words are interpreted. A successful grammar check cannot cross roles.
 fn validate_role_list(role:ReferenceListRole,id:u32,bounds:[usize;2],source:Option<&dyn WireListSource>,width:usize,get_words:&impl Fn(usize)->io::Result<Option<ListWords>>,cache:&mut Option<&mut ReferenceValidationCache>)->io::Result<[usize;2]> {
@@ -966,10 +966,26 @@ fn validate_role_list(role:ReferenceListRole,id:u32,bounds:[usize;2],source:Opti
   ReferenceListRole::Locals=>{minimum[0]=words.iter().map(|id|required_count(*id)).max().unwrap_or(0);if words.iter().any(|&id|!valid(id,bounds[0])){return Err(invalid("proc locals list contains invalid VarID"));}}
   ReferenceListRole::Arguments=>{if words.len()%4!=0{return Err(invalid("malformed proc argument list"));}for row in words.chunks_exact(4){let arg=ProcArgument{type_flags:row[0],value_source:row[1],variable_id:row[2],reserved:row[3]};minimum[0]=minimum[0].max(required_count(arg.variable_id));if let Some(index)=arg.source_expression_index(){minimum[1]=minimum[1].max(usize::from(index)+1);}if !valid(arg.variable_id,bounds[0]){return Err(invalid("proc argument contains invalid VarID"));}if arg.source_expression_index().is_some_and(|index|usize::from(index)>=bounds[1]){return Err(invalid("proc argument expression reference out of range"));}}}
  }
- if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){let key=(role,id);if let Some(old)=cache.role_lists.remove(&key){cache.bytes=cache.bytes.saturating_sub(old.charge());}let proof=ReferenceListProof{identity,bounds:minimum};let charge=proof.charge();if cache.bytes.saturating_add(charge)<=32*1024*1024{cache.bytes+=charge;cache.role_lists.insert(key,proof);}}
+ if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){let key=(role,id);if let Some(old)=cache.role_lists.remove(&key){cache.bytes=cache.bytes.saturating_sub(old.charge());}let proof=ReferenceListProof{identity,bounds:minimum,content:None};let charge=proof.charge();if cache.bytes.saturating_add(charge)<=32*1024*1024{cache.bytes+=charge;cache.role_lists.insert(key,proof);}}
  Ok(minimum)
 }
-fn accepts_reference_window(records:Option<&dyn WireRecordSource>,source:Option<&dyn WireListSource>,role:RecordReferenceRole,start:usize,end:usize,identity:Option<&str>,width:usize,bounds:[usize;6])->io::Result<bool>{
+fn reference_content_identity(source:&dyn WireListSource,id:u32,width:usize,cache:&mut Option<&mut ReferenceValidationCache>)->io::Result<Option<ListReferenceIdentity>>{
+ let current=source.reference_license(id as usize,width)?;
+ let roles=[ReferenceListRole::ProcedureIDs,ReferenceListRole::VariablePairs,ReferenceListRole::TaggedVariables,ReferenceListRole::TaggedStrings,ReferenceListRole::Locals,ReferenceListRole::Arguments];
+ if let (Some(current),Some(cache))=(current.as_ref(),cache.as_deref()){
+  for role in roles{if let Some(proof)=cache.role_lists.get(&(role,id)){if let (ListValidationIdentity::Source(old),Some(content))=(&proof.identity,&proof.content){if content.width==width&&old.matches(current.as_ref()){return Ok(Some(content.clone()));}}}}
+ }
+ let content=source.reference_identity(id as usize,width)?;
+ if let (Some(current),Some(content),Some(cache))=(current.as_ref(),content.as_ref(),cache.as_deref_mut()){
+  for role in roles{if let Some(proof)=cache.role_lists.get_mut(&(role,id)){if let ListValidationIdentity::Source(old)=&proof.identity{if old.matches(current.as_ref()){
+   let previous=proof.content.as_ref().map_or(0,|content|content.digest.capacity());let additional=content.digest.capacity();
+   if cache.bytes.saturating_sub(previous).saturating_add(additional)<=32*1024*1024{cache.bytes=cache.bytes.saturating_sub(previous).saturating_add(additional);proof.content=Some(content.clone());}break;
+  }}}}
+ }
+ Ok(content)
+}
+
+fn accepts_reference_window(records:Option<&dyn WireRecordSource>,source:Option<&dyn WireListSource>,role:RecordReferenceRole,start:usize,end:usize,identity:Option<&str>,width:usize,bounds:[usize;6],cache:&mut Option<&mut ReferenceValidationCache>)->io::Result<bool>{
  let (Some(records),Some(identity))=(records,identity)else{return Ok(false)};
  if identity.len()!=64||!identity.bytes().all(|b|b.is_ascii_hexdigit()){return Err(invalid("reference window source digest"));}
  let Some(certificate)=records.reference_window_certificate(role,start,end,identity,width)?else{return Ok(false)};
@@ -980,16 +996,23 @@ fn accepts_reference_window(records:Option<&dyn WireRecordSource>,source:Option<
   let bound=match role{RecordReferenceRole::Class=>bounds[3],RecordReferenceRole::Procedure=>bounds[1],RecordReferenceRole::Variable=>0};
   if *id==NONE||*id as usize>=bound||expected.words>65535||expected.width!=width{return Err(invalid("reference certificate list shape"));}
   let Some(source)=source else{return Ok(false)};
-  if source.reference_identity(*id as usize,width)?.as_ref()!=Some(expected){return Ok(false)}
+  if reference_content_identity(source,*id,width,cache)?.as_ref()!=Some(expected){return Ok(false)}
  }
- records.remember_reference_window_certificate(&certificate)?;Ok(true)
+ records.remember_reference_window_certificate(&certificate)?;
+ // Seed the existing RAM proof only after complete current-source admission.
+ let mut lists=Vec::with_capacity(certificate.lists.len());let mut complete=true;
+ for(id,_)in &certificate.lists{match source.map(|source|ListValidationIdentity::capture(source,*id as usize,width)).transpose()?.flatten(){Some(identity)=>lists.push((*id,identity)),None=>{complete=false;break;}}}
+ if complete{let opaque=records.record_range_license(role,start,end)?;let proof=TypedWindowProof{identity:identity.to_owned(),source:opaque,lists,bounds:certificate.bounds,persisted:Some(certificate)};
+  if let Some(cache)=cache.as_deref_mut(){match role{RecordReferenceRole::Class=>cache.remember_class_window(start,end,proof),RecordReferenceRole::Procedure=>cache.remember_typed_window(start,end,proof,true),RecordReferenceRole::Variable=>cache.remember_typed_window(start,end,proof,false)}}
+ }
+ Ok(true)
 }
-fn remember_reference_window(records:Option<&dyn WireRecordSource>,source:Option<&dyn WireListSource>,role:RecordReferenceRole,start:usize,end:usize,identity:Option<&str>,width:usize,bounds:[usize;6],mut ids:Vec<u32>)->io::Result<()> {
- let (Some(records),Some(identity))=(records,identity)else{return Ok(())};
- ids.retain(|id|*id!=NONE);ids.sort_unstable();ids.dedup();if ids.len()>1280{return Ok(())}
+fn remember_reference_window(records:Option<&dyn WireRecordSource>,source:Option<&dyn WireListSource>,role:RecordReferenceRole,start:usize,end:usize,identity:Option<&str>,width:usize,bounds:[usize;6],mut ids:Vec<u32>,cache:&mut Option<&mut ReferenceValidationCache>)->io::Result<Option<ReferenceWindowCertificate>> {
+ let (Some(records),Some(identity))=(records,identity)else{return Ok(None)};
+ ids.retain(|id|*id!=NONE);ids.sort_unstable();ids.dedup();if ids.len()>1280{return Ok(None)}
  let mut lists=Vec::with_capacity(ids.len());
- for id in ids{let Some(source)=source else{return Ok(())};let Some(identity)=source.reference_identity(id as usize,width)?else{return Ok(())};if identity.words>65535||identity.width!=width||identity.digest.len()!=64||!identity.digest.bytes().all(|b|b.is_ascii_hexdigit()){return Err(invalid("validated list source identity"));}lists.push((id,identity));}
- records.remember_reference_window_certificate(&ReferenceWindowCertificate{schema:1,role,start,end,identity:identity.to_owned(),width,bounds,lists})
+ for id in ids{let Some(source)=source else{return Ok(None)};let Some(identity)=reference_content_identity(source,id,width,cache)?else{return Ok(None)};if identity.words>65535||identity.width!=width||identity.digest.len()!=64||!identity.digest.bytes().all(|b|b.is_ascii_hexdigit()){return Err(invalid("validated list source identity"));}lists.push((id,identity));}
+ let certificate=ReferenceWindowCertificate{schema:1,role,start,end,identity:identity.to_owned(),width,bounds,lists};records.remember_reference_window_certificate(&certificate)?;Ok(Some(certificate))
 }
 
 struct ScalarWindowProof {identity:Arc<dyn ScalarWindowIdentity>,bounds:[usize;7]}
@@ -999,12 +1022,12 @@ struct ClassReferenceProof {
     lists: Vec<(u32, ClassListProof)>,
     bounds: [usize; 6],
 }
-struct TypedWindowProof {identity:String,source:Option<Arc<dyn ScalarWindowIdentity>>,lists:Vec<(u32,ListValidationIdentity)>,bounds:[usize;6]}
+struct TypedWindowProof {identity:String,source:Option<Arc<dyn ScalarWindowIdentity>>,lists:Vec<(u32,ListValidationIdentity)>,bounds:[usize;6],persisted:Option<ReferenceWindowCertificate>}
 impl TypedWindowProof {
  fn matches(&self,identity:Option<&String>,source:Option<&Arc<dyn ScalarWindowIdentity>>)->bool{
   match (&self.source,source){(Some(old),Some(current))=>old.matches(current.as_ref()),(None,None)=>identity.is_some_and(|identity|self.identity==*identity),_=>false}
  }
- fn charge(&self)->usize {std::mem::size_of::<Self>()+96+self.source.as_ref().map_or(0,|source|source.resident_bytes())+self.identity.capacity()+self.lists.capacity()*std::mem::size_of::<(u32,ListValidationIdentity)>()+self.lists.iter().map(|(_,identity)|identity.charge()).sum::<usize>()}}
+ fn charge(&self)->usize {std::mem::size_of::<Self>()+96+self.source.as_ref().map_or(0,|source|source.resident_bytes())+self.identity.capacity()+self.lists.capacity()*std::mem::size_of::<(u32,ListValidationIdentity)>()+self.lists.iter().map(|(_,identity)|identity.charge()).sum::<usize>()+self.persisted.as_ref().map_or(0,|certificate|certificate.identity.capacity()+certificate.lists.capacity()*std::mem::size_of::<(u32,ListReferenceIdentity)>()+certificate.lists.iter().map(|(_,identity)|identity.digest.capacity()).sum::<usize>())}}
 enum ClassListProof {Words(Vec<u32>),Identity(ListValidationIdentity)}
 impl ClassReferenceProof {
     fn charge(&self) -> usize {
@@ -1901,17 +1924,20 @@ impl Dmb {
         for class_start in (0..class_count).step_by(256) {
         let class_end=(class_start+256).min(class_count);
         let bounds=[string_count,class_count,self.resources.len(),list_count,proc_count,variable_count];
-        let persisted_identity=records.map(|records|records.reference_range_identity(RecordReferenceRole::Class,class_start,class_end)).transpose()?.flatten();
-        if accepts_reference_window(records,source,RecordReferenceRole::Class,class_start,class_end,persisted_identity.as_deref(),width,bounds)?{windows_reused+=1;persisted_class_hits+=1;continue;}
+
+
         let mut minimum=[0usize;6];let mut certificate_complete=true;
         let identity_started=std::time::Instant::now();
         let record_certificate=records.map(|records|records.record_range_license(RecordReferenceRole::Class,class_start,class_end)).transpose()?.flatten();
         let window_identity=if record_certificate.is_none(){records.map(|source|source.class_range_identity(class_start,class_end)).transpose()?.flatten()}else{None};identity_seconds+=identity_started.elapsed().as_secs_f64();
         let certificate_started=std::time::Instant::now();if let (Some(source),Some(cache))=(source,cache.as_ref()) {
             if cache.class_windows.get(&(class_start,class_end)).is_some_and(|proof|proof.matches(window_identity.as_ref(),record_certificate.as_ref())
+                &&proof.persisted.as_ref().is_none_or(|certificate|certificate.width==width)
                 &&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)
-                &&proof.lists.iter().all(|(id,identity)|identity.accepts(source,*id as usize,width).unwrap_or(false))) {certificate_seconds+=certificate_started.elapsed().as_secs_f64();windows_reused+=1;continue;}
+                &&proof.lists.iter().all(|(id,identity)|identity.accepts(source,*id as usize,width).unwrap_or(false))) {if let (Some(records),Some(certificate))=(records,cache.class_windows.get(&(class_start,class_end)).and_then(|proof|proof.persisted.as_ref())){records.remember_reference_window_certificate(certificate)?;}certificate_seconds+=certificate_started.elapsed().as_secs_f64();windows_reused+=1;continue;}
         }
+        let persisted_identity=records.map(|records|records.reference_range_identity(RecordReferenceRole::Class,class_start,class_end)).transpose()?.flatten();
+        if accepts_reference_window(records,source,RecordReferenceRole::Class,class_start,class_end,persisted_identity.as_deref(),width,bounds,&mut cache)?{windows_reused+=1;persisted_class_hits+=1;continue;}
         certificate_seconds+=certificate_started.elapsed().as_secs_f64();let class_read_started=std::time::Instant::now();let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};class_read_seconds+=class_read_started.elapsed().as_secs_f64();if rows.len()!=class_end-class_start{return Err(invalid("class validation window count mismatch"));}
         // The same bounded reference preparation used for procedure metadata
         // batches class lists before individual exact reference checks consume
@@ -1954,12 +1980,12 @@ impl Dmb {
                 cache.remember_class_rows(class_index,class,rows,bounds);
             }
         }
-        if certificate_complete{let ids=rows.iter().flat_map(|class|[class.verb_list_id(),class.proc_list_id(),class.initialized_variable_list_id(),class.defining_variable_list_id(),class.overriding_variable_list_id()]).collect();remember_reference_window(records,source,RecordReferenceRole::Class,class_start,class_end,persisted_identity.as_deref(),width,minimum,ids)?;}
+        let minted_certificate=if certificate_complete{let ids=rows.iter().flat_map(|class|[class.verb_list_id(),class.proc_list_id(),class.initialized_variable_list_id(),class.defining_variable_list_id(),class.overriding_variable_list_id()]).collect();remember_reference_window(records,source,RecordReferenceRole::Class,class_start,class_end,persisted_identity.as_deref(),width,minimum,ids,&mut cache)?}else{None};
         if let (Some(source),Some(cache))=(source,cache.as_deref_mut()){if window_identity.is_some()||record_certificate.is_some(){
             let mut ids=Vec::new();for class in &rows {ids.extend([class.lists_and_procs[0],class.lists_and_procs[1],class.lists_and_procs[3],class.lists_and_procs[4],class.overrides].into_iter().filter(|id|*id!=NONE));}ids.sort_unstable();ids.dedup();
             let mut lists=Vec::with_capacity(ids.len());let mut complete=true;
             for id in ids {match ListValidationIdentity::capture(source,id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
-            if complete {cache.remember_class_window(class_start,class_end,TypedWindowProof {identity:window_identity.unwrap_or_default(),source:record_certificate,lists,bounds});}
+            if complete {cache.remember_class_window(class_start,class_end,TypedWindowProof {identity:window_identity.unwrap_or_default(),source:record_certificate,lists,bounds:minted_certificate.as_ref().map_or(bounds,|certificate|certificate.bounds),persisted:minted_certificate});}
         }}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE class reference certificates: windows_reused={} persisted_windows_reused={} rows_checked={} total_rows={} identity_seconds={:.3} certificate_seconds={:.3} read_seconds={:.3} total_seconds={:.3}",windows_reused,persisted_class_hits,rows_checked,class_count,identity_seconds,certificate_seconds,class_read_seconds,class_validation_started.elapsed().as_secs_f64());}
@@ -1981,12 +2007,14 @@ impl Dmb {
         let proc_started=std::time::Instant::now();let mut proc_window_hits=0usize;let mut persisted_proc_hits=0usize;let mut proc_rows_checked=0usize;let mut proc_prepare_seconds=0f64;let mut proc_prepare_windows=0usize;
         for start in (0..proc_count).step_by(256) {let end=(start+256).min(proc_count);
             let bounds=[string_count,list_count,variable_count,self.proc_references.len(),0,0];
-            let persisted_identity=records.map(|records|records.reference_range_identity(RecordReferenceRole::Procedure,start,end)).transpose()?.flatten();
-            if accepts_reference_window(records,source,RecordReferenceRole::Procedure,start,end,persisted_identity.as_deref(),width,bounds)?{proc_window_hits+=1;persisted_proc_hits+=1;continue;}
+
+
             let mut minimum=[0usize;6];
             let record_certificate=records.map(|records|records.record_range_license(RecordReferenceRole::Procedure,start,end)).transpose()?.flatten();
             let identity=if record_certificate.is_none(){records.map(|records|records.proc_range_identity(start,end)).transpose()?.flatten()}else{None};
-            if let (Some(source),Some(cache))=(source,cache.as_ref()) {if cache.proc_windows.get(&(start,end)).is_some_and(|proof|proof.matches(identity.as_ref(),record_certificate.as_ref())&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)&&proof.lists.iter().all(|(id,identity)|identity.accepts(source,*id as usize,width).unwrap_or(false))){proc_window_hits+=1;continue;}}
+            if let (Some(source),Some(cache))=(source,cache.as_ref()) {if cache.proc_windows.get(&(start,end)).is_some_and(|proof|proof.matches(identity.as_ref(),record_certificate.as_ref())&&proof.persisted.as_ref().is_none_or(|certificate|certificate.width==width)&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)&&proof.lists.iter().all(|(id,identity)|identity.accepts(source,*id as usize,width).unwrap_or(false))){if let (Some(records),Some(certificate))=(records,cache.proc_windows.get(&(start,end)).and_then(|proof|proof.persisted.as_ref())){records.remember_reference_window_certificate(certificate)?;}proc_window_hits+=1;continue;}}
+            let persisted_identity=records.map(|records|records.reference_range_identity(RecordReferenceRole::Procedure,start,end)).transpose()?.flatten();
+            if accepts_reference_window(records,source,RecordReferenceRole::Procedure,start,end,persisted_identity.as_deref(),width,bounds,&mut cache)?{proc_window_hits+=1;persisted_proc_hits+=1;continue;}
             let rows=match records {Some(records)=>records.proc_rows(start,end)?,None=>self.procs[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("proc validation window count mismatch"));}proc_rows_checked+=rows.len();
             if let Some(source)=source {
                 let ids:Vec<_>=rows.iter().enumerate().filter(|(relative,proc)|!reserved_proc_record(start+*relative,proc))
@@ -2058,22 +2086,24 @@ impl Dmb {
                 cache.remember(proc_index, proc, locals, argument_words, bounds);
             }
         }
-            if source.is_some(){let ids=rows.iter().enumerate().filter(|(relative,proc)|!reserved_proc_record(start+*relative,proc)).flat_map(|(_,proc)|[proc.code_locals_args[1],proc.code_locals_args[2]]).collect();remember_reference_window(records,source,RecordReferenceRole::Procedure,start,end,persisted_identity.as_deref(),width,minimum,ids)?;}
+            let minted_certificate=if source.is_some(){let ids=rows.iter().enumerate().filter(|(relative,proc)|!reserved_proc_record(start+*relative,proc)).flat_map(|(_,proc)|[proc.code_locals_args[1],proc.code_locals_args[2]]).collect();remember_reference_window(records,source,RecordReferenceRole::Procedure,start,end,persisted_identity.as_deref(),width,minimum,ids,&mut cache)?}else{None};
             if let (Some(source),Some(cache))=(source,cache.as_deref_mut()){if identity.is_some()||record_certificate.is_some(){
                 let mut ids=Vec::new();for (relative,proc) in rows.iter().enumerate(){if !reserved_proc_record(start+relative,proc){ids.extend([proc.code_locals_args[1],proc.code_locals_args[2]]);}}ids.sort_unstable();ids.dedup();
                 let mut lists=Vec::with_capacity(ids.len());let mut complete=true;for id in ids {match ListValidationIdentity::capture(source,id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
-                if complete {cache.remember_typed_window(start,end,TypedWindowProof {identity:identity.unwrap_or_default(),source:record_certificate,lists,bounds},true);}
+                if complete {cache.remember_typed_window(start,end,TypedWindowProof {identity:identity.unwrap_or_default(),source:record_certificate,lists,bounds:minted_certificate.as_ref().map_or(bounds,|certificate|certificate.bounds),persisted:minted_certificate},true);}
             }}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE proc reference certificates: windows_reused={} persisted_windows_reused={} rows_checked={} prepare_windows={} prepare_seconds={:.3} total_seconds={:.3}",proc_window_hits,persisted_proc_hits,proc_rows_checked,proc_prepare_windows,proc_prepare_seconds,proc_started.elapsed().as_secs_f64());}
         let variable_started=std::time::Instant::now();let mut variable_window_hits=0usize;let mut persisted_variable_hits=0usize;let mut variable_rows_checked=0usize;
         for start in (0..variable_count).step_by(256) {let end=(start+256).min(variable_count);let bounds=[string_count,0,0,0,0,0];
-            let persisted_identity=records.map(|records|records.reference_range_identity(RecordReferenceRole::Variable,start,end)).transpose()?.flatten();
-            if accepts_reference_window(records,source,RecordReferenceRole::Variable,start,end,persisted_identity.as_deref(),width,bounds)?{variable_window_hits+=1;persisted_variable_hits+=1;continue;}
+
+
             let mut minimum=[0usize;6];
             let record_certificate=records.map(|records|records.record_range_license(RecordReferenceRole::Variable,start,end)).transpose()?.flatten();
             let identity=if record_certificate.is_none(){records.map(|records|records.variable_range_identity(start,end)).transpose()?.flatten()}else{None};
-            if let Some(cache)=cache.as_ref(){if cache.variable_windows.get(&(start,end)).is_some_and(|proof|proof.matches(identity.as_ref(),record_certificate.as_ref())&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)){variable_window_hits+=1;continue;}}
+            if let Some(cache)=cache.as_ref(){if cache.variable_windows.get(&(start,end)).is_some_and(|proof|proof.matches(identity.as_ref(),record_certificate.as_ref())&&proof.persisted.as_ref().is_none_or(|certificate|certificate.width==width)&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)){if let (Some(records),Some(certificate))=(records,cache.variable_windows.get(&(start,end)).and_then(|proof|proof.persisted.as_ref())){records.remember_reference_window_certificate(certificate)?;}variable_window_hits+=1;continue;}}
+            let persisted_identity=records.map(|records|records.reference_range_identity(RecordReferenceRole::Variable,start,end)).transpose()?.flatten();
+            if accepts_reference_window(records,source,RecordReferenceRole::Variable,start,end,persisted_identity.as_deref(),width,bounds,&mut cache)?{variable_window_hits+=1;persisted_variable_hits+=1;continue;}
             let rows=match records {Some(records)=>records.variable_rows(start,end)?,None=>self.variables[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("variable validation window count mismatch"));}variable_rows_checked+=rows.len();
             for variable in rows {
                 minimum[0]=minimum[0].max(required_count(variable.name));
@@ -2083,8 +2113,8 @@ impl Dmb {
                 if identity.is_none()&&record_certificate.is_none(){if let Some(cache)=cache.as_deref_mut(){cache.remember_record(proof_record,other_bounds);}}
                 else if let Some(cache)=cache.as_deref_mut(){if cache.other.remove(&proof_record).is_some(){cache.bytes=cache.bytes.saturating_sub(std::mem::size_of::<WireRecord>()+128);}}
             }
-            remember_reference_window(records,source,RecordReferenceRole::Variable,start,end,persisted_identity.as_deref(),width,minimum,Vec::new())?;
-            if let Some(cache)=cache.as_deref_mut(){if identity.is_some()||record_certificate.is_some(){cache.remember_typed_window(start,end,TypedWindowProof {identity:identity.unwrap_or_default(),source:record_certificate,lists:Vec::new(),bounds},false);}}
+            let minted_certificate=remember_reference_window(records,source,RecordReferenceRole::Variable,start,end,persisted_identity.as_deref(),width,minimum,Vec::new(),&mut cache)?;
+            if let Some(cache)=cache.as_deref_mut(){if identity.is_some()||record_certificate.is_some(){cache.remember_typed_window(start,end,TypedWindowProof {identity:identity.unwrap_or_default(),source:record_certificate,lists:Vec::new(),bounds:minted_certificate.as_ref().map_or(bounds,|certificate|certificate.bounds),persisted:minted_certificate},false);}}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE variable reference certificates: windows_reused={} persisted_windows_reused={} rows_checked={} total_seconds={:.3}",variable_window_hits,persisted_variable_hits,variable_rows_checked,variable_started.elapsed().as_secs_f64());}
         for start in (0..self.instances.len()).step_by(256) {let end=(start+256).min(self.instances.len());let role=ScalarReferenceRole::Instance;let scalar_bounds=role.bounds(other_bounds);

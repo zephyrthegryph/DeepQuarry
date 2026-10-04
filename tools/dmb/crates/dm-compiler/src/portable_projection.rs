@@ -84,10 +84,12 @@ impl Descriptor {
      Ok(Some(*plan.assignments.get(&old).ok_or("projection assigned literal missing")?))
     }else{Err("projection unknown timeline role".into())}
   };
-  let registered=queries.has_named_recipe(key);let mut timeline=BTreeMap::<String,Option<u32>>::new();let mut sources=None;
+  let registered=queries.has_named_recipe(key);let mut sources=None;let mut recorded_values=None;
   if registered{
-   for read in queries.timeline_sources(key).ok_or("projection recorded timeline missing")?{timeline.insert(read.locator.clone(),value(read)?);}
+   recorded_values=Some(queries.timeline_sources(key).ok_or("projection recorded timeline missing")?.iter()
+    .map(&mut value).collect::<Result<Vec<_>,String>>()?);
   }else{
+   let mut timeline=BTreeMap::<String,Option<u32>>::new();
    let mut initial=self.sources.clone();for source in &mut initial{match source{
     ReadSource::Owned{base:read,..}=>{read.value=Some(base_value(&read.locator)?);timeline.insert(read.locator.clone(),read.value);},
     ReadSource::Timeline(read)=>{read.value=value(read)?;if timeline.insert(read.locator.clone(),read.value).is_some_and(|old|old!=read.value){return Err("projection conflicting timeline role".into());}},_=>{}
@@ -98,7 +100,7 @@ impl Descriptor {
   roots[3]=crate::content_hash::text(crate::content_hash::compact(b"observed-before-object-membership-v1",&membership).ok_or("projection membership encoding")?);
   roots[4]=crate::content_hash::text(crate::content_hash::compact(b"observed-string-additions-v1",&plan.additions).ok_or("projection addition encoding")?);
   roots[5]=crate::content_hash::text(crate::content_hash::compact(b"observed-physical-scalar-policy-v1",&vec![(cursor.header_flags&0x4000_0000)as u64]).ok_or("projection policy encoding")?);
-  if registered{let timeline=timeline.into_iter().map(|(locator,value)|PhysicalRead{locator,value}).collect::<Vec<_>>();queries.license_current(key,&timeline,&roots,receipts)}else{queries.license_named(key,sources.as_deref().ok_or("projection initial inventory missing")?,&roots,receipts)}
+  if registered{queries.license_recorded_current(key,recorded_values.as_deref().ok_or("projection recorded values missing")?,&roots,receipts)}else{queries.license_named(key,sources.as_deref().ok_or("projection initial inventory missing")?,&roots,receipts)}
  }
 }
 

@@ -484,13 +484,16 @@ impl CodeObjectStore {
         if next.bytes>BUDGET+WINDOW*256 {return Err(invalid("wire list resident window exceeds bound"));}
         Ok(next)
     }
-    fn read_projected_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {
+    fn read_projected_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {self.read_projected_owned_with(handles,None)}
+    fn projection_output_key(handle:&VerifiedCodeHandle)->Option<String>{if !handle.valid()||!handle.projection.as_ref().is_some_and(|recipe|recipe.version==2){return None;}let mut hash=Sha256::new();hash.update(b"projected-native-list-output-v1");hash.update(handle.digest.as_bytes());hash.update((handle.words as u64).to_le_bytes());hash.update((handle.width as u64).to_le_bytes());Some(format!("{:x}",hash.finalize()))}
+    fn read_projected_owned_with(&self,handles:&[VerifiedCodeHandle],mut outputs:Option<&mut crate::projected_outputs::ProjectedOutputs>)->io::Result<ReadWindow> {
         if handles.len()>ROW_WINDOW||handles.iter().any(|handle|!handle.valid()){return Err(invalid("invalid projected read window"));}
-        let mut unique=HashMap::<&str,VerifiedCodeHandle>::new();let mut bases=HashMap::new();let mut bytes=0usize;let mut recipes=0usize;let started=std::time::Instant::now();let mut rendered=0usize;
+        let mut unique=HashMap::<&str,VerifiedCodeHandle>::new();let mut bases=HashMap::new();let mut bytes=0usize;let mut recipes=0usize;let started=std::time::Instant::now();let mut rendered=0usize;let mut completed=HashMap::<String,Arc<[u8]>>::new();
         for handle in handles {
             recipes=recipes.checked_add(handle.resident_bytes()).ok_or_else(||invalid("projection recipe charge overflow"))?;if recipes>BUDGET{return Err(invalid("projection recipe window exceeds bound"));}
             if let Some(previous)=unique.get(handle.digest()) {let previous:&VerifiedCodeHandle=previous;if previous.words!=handle.words||previous.width!=handle.width{return Err(invalid("projected shape conflict"));}}
             else {if unique.len()>=WINDOW{return Err(invalid("projected object count exceeds bound"));}bytes=bytes.checked_add(2+handle.words*handle.width).ok_or_else(||invalid("projected read overflow"))?;if bytes>BUDGET{return Err(invalid("projected read exceeds byte budget"));}unique.insert(handle.digest(),handle.clone());}
+            if let (Some(source),Some(key))=(outputs.as_deref_mut(),Self::projection_output_key(handle)){if !completed.contains_key(handle.digest()){if let Some(output)=source.read(&key)?{validate_bytes(handle,&output)?;completed.insert(handle.digest.clone(),output);}}if completed.contains_key(handle.digest()){continue;}}
             let base=handle.base_handle();
             if let Some(previous)=bases.get(&base.digest) {
                 let previous:&VerifiedCodeHandle=previous;
@@ -501,8 +504,12 @@ impl CodeObjectStore {
         for handle in handles {
             if let Some(recipe)=&handle.projection {if next.projections.get(handle.digest()).is_some_and(|recipes|recipes.iter().any(|previous|previous==recipe)){continue;}}
             else if next.rows.contains_key(handle.digest()){continue;}
+            let output=if let Some(output)=completed.get(handle.digest()).cloned(){output}else{
             let base=handle.base_handle();let input=base_window.rows.get(base.digest()).ok_or_else(||invalid("projected base missing"))?;
             let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;rendered+=1;if recipe.version==1&&format!("{:x}",Sha256::digest(&output))!=handle.digest{return Err(invalid("projected output digest mismatch"));}Arc::<[u8]>::from(output)}else{input.clone()};
+            validate_bytes(handle,&output)?;
+            if let (Some(source),Some(key))=(outputs.as_deref_mut(),Self::projection_output_key(handle)){source.record(key,&output)?;}
+            output};
             validate_bytes(handle,&output)?;
             if !next.rows.contains_key(handle.digest()) {next.bytes+=output.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),output);}
             if let Some(recipe)=&handle.projection {next.projections.entry(handle.digest.clone()).or_default().push(recipe.clone());next.bytes+=32+handle.resident_bytes();}
@@ -1518,14 +1525,16 @@ impl WireImage {
         let builder=std::sync::Arc::new(std::sync::Mutex::new(crate::chunks::PageBuilder::new(root)));
         let sink=std::sync::Arc::clone(&builder);
         let encode_sink=Box::new(move |bytes:&[u8]|sink.lock().map_err(|_|invalid("page sink lock poisoned"))?.append(bytes));
-        let (len,spans)=std::thread::scope(|scope| {
+        let projected=match (&self.native_windows,&self.lists.store){(Some(source),Some(code))=>Some(Arc::new(Mutex::new(Some(crate::projected_outputs::ProjectedOutputs::open(code.store.clone(),source.scope(),&source.account())?)))),_=>None};
+        let encoded=std::thread::scope(|scope| {
+            let projected_source=projected.clone();
             let (sender,receiver)=std::sync::mpsc::sync_channel(0);
             let producer=scope.spawn(move || {
                 let mut start=0;
                 while start<self.lists.len() {
                     let end=self.lists.window_end(start,ROW_WINDOW)?;
                     let handles:Vec<_>=self.lists.rows.range(start..end).filter_map(|row|match row {ListObject::Addressed(handle)=>Some(handle.clone()),_=>None}).collect();
-                    let window=if handles.is_empty() {Ok(ReadWindow::default())}else {self.lists.store.as_ref().ok_or_else(||invalid("pipelined code store missing"))?.read_owned(&handles)};
+                    let window=if handles.is_empty() {Ok(ReadWindow::default())}else {{let store=self.lists.store.as_ref().ok_or_else(||invalid("pipelined code store missing"))?;if handles.iter().any(|handle|handle.projection.is_some()){if let Some(source)=&projected_source{let mut source=source.lock().map_err(|_|invalid("projected producer poisoned"))?;store.read_projected_owned_with(&handles,source.as_mut())}else{store.read_owned(&handles)}}else{store.read_owned(&handles)}}};
                     let failed=window.is_err();
                     if sender.send(window.map(|window|(start,end,window))).is_err()||failed {return Ok(());}
                     start=end;
@@ -1536,7 +1545,9 @@ impl WireImage {
             drop(source); // unblock a send before joining on encoder failure
             let joined=producer.join().map_err(|_|invalid("code source producer panicked"))?;
             let encoded=encoded?;joined?;Ok::<_,io::Error>(encoded)
-        })?;
+        });
+        if let Some(source)=projected{if let Some(source)=source.lock().map_err(|_|invalid("projected producer poisoned"))?.take(){source.finish(encoded.is_ok())?;}}
+        let (len,spans)=encoded?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             let after=self.lists.store.as_ref().map(|store|store.io_stats()).unwrap_or_default();
             let arena=payload_arena_stats();eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={} authenticated_hits={} authenticated_bytes={} authenticated_resident_bytes={} durable_stage_skips={} durable_stage_skipped_bytes={} committed_objects={} committed_bytes={} committed_batches={} arena_objects={} arena_payload_bytes={} arena_evictions={} arena_rejected_small={} projected_staged={} projected_staged_bytes={} projected_rendered={} projection_render_seconds={:.3}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes,after.authenticated_hits-before.authenticated_hits,after.authenticated_bytes-before.authenticated_bytes,authenticated_payload_resident_bytes(),after.durable_stage_skips-before.durable_stage_skips,after.durable_stage_skipped_bytes-before.durable_stage_skipped_bytes,after.committed_objects-before.committed_objects,after.committed_bytes-before.committed_bytes,after.committed_batches-before.committed_batches,arena.objects,arena.payload_bytes,arena.evictions,arena.rejected_small,after.projected_staged-before.projected_staged,after.projected_staged_bytes-before.projected_staged_bytes,after.projected_rendered-before.projected_rendered,after.projection_render_seconds-before.projection_render_seconds);
