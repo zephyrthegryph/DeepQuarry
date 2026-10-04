@@ -608,3 +608,19 @@ trait and JSON-lines snapshot construction now return source errors explicitly.
 These additions are pending the same bounded workspace compilation check.
 
 FH coherent compilation check passed on 2026-10-04: dm-compile binary and iteration_bench example, Cargo check -j1 with the existing shared target and sccache. The first check rejected three staging API names; the exact begin_producer_stage repairs passed on retry in 18.42 seconds (18.573 seconds elapsed), exit 0. Log: tools/dmb/target/fh-check-retry.log. This checks compilation only; no tests, benchmark, or native executable rebuild ran. The FH source changes described above are now compiled; cold owner-plan demand remains bounded and required source errors propagate.
+
+## FI in progress (not yet checked)
+
+Changed-shard publication is being migrated to carry exact prior source-owned
+plan descriptors without serializing their unchanged payloads. Certificate column
+transport now reads four demanded chunks per snapshot through verified shared
+records, avoiding the shared-to-owned payload copy; the temporary verification
+conversion and live batch stay within the existing limits. Repeated default
+validation uses exact model-generation and input-arena receipts, still invoking
+Salsa validation and invalidating on any arena input change or reset. Snapshot
+publication refreshes its retained-memory inventory once after all addressed
+handoffs, rather than scanning eager invocation metadata three times.
+
+These are source migrations pending compilation, not performance measurements.
+
+FI coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example using the existing shared target and sccache, 16.23 seconds (16.429 seconds elapsed), exit 0. Log: tools/dmb/target/fi-check.log. Grouped certificate column reads use shared verified Store payloads; the live batch and one maximum-column conversion scratch stay within existing admission budgets. Source owner-plan carry, candidate epoch receipts and final snapshot accounting consolidation compile together. No tests, benchmarks or native executable rebuild ran.

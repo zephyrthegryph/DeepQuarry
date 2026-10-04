@@ -459,22 +459,28 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     // The complete pinned manifest now owns every raw initializer body. On a
     // failed snapshot store, these temporary source leases stay with the eager
     // frozen value instead, so its later source demand remains protected.
-    value.source_pins.clear();
-    value.metadata.class_paths=class_paths;value.metadata.initializer_globals=initializer_globals;value.metadata.proc_paths=proc_paths;value.metadata.global_proc_ids=global_proc_ids;
-    if let Some(declarations)=shared_declarations{
+    // Construct fallible adapters before changing the live frozen value. Its
+    // charge is refreshed once after all addressed handoffs, so eager procedure
+    // metadata is not inventoried repeatedly just before being released.
+    let declaration_adapter=if let Some(declarations)=shared_declarations{
         let mut adapter=dm_codegen_byond::LazyDeclarationBindings::new(declarations.identity,declarations.globals.producer().clone(),declarations.types.producer().clone());
         if let Some(procedures)=declarations.procedures{adapter=adapter.with_procedures(procedures.producer().clone()).ok()?;}
+        Some(adapter)
+    }else{None};
+    value.source_pins.clear();
+    value.metadata.class_paths=class_paths;value.metadata.initializer_globals=initializer_globals;value.metadata.proc_paths=proc_paths;value.metadata.global_proc_ids=global_proc_ids;
+    if let Some(adapter)=declaration_adapter{
         Arc::make_mut(&mut value.metadata.shared).lazy_declarations=adapter.clone();
         if let Some(overlay)=&mut shared_overlay{overlay.lazy_declarations=adapter;}
     }
-    value.refresh_resident_charge();
     // Current-generation consumers use the same durable guards as cold-start
     // consumers. Publication failure leaves the original eager model intact.
     if let (Some(mut overlay),Some(identity))=(shared_overlay.take(),binding_descriptor.as_ref()){
-        if let Ok(resolver)=owner_binding_queries::snapshot::open(writes.store.clone(),identity){overlay.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(resolver);value.metadata.shared=Arc::new(overlay);value.refresh_resident_charge();}
+        if let Ok(resolver)=owner_binding_queries::snapshot::open(writes.store.clone(),identity){overlay.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(resolver);value.metadata.shared=Arc::new(overlay);}
     }
     let _=value.binding_artifact_identity.set(binding_identity);
-    if let Some(directory)=directory {value.invocation_directory=Some(directory);value.metadata.invocations=Vec::new();value.metadata.invocation_groups=Vec::new();value.refresh_resident_charge();}
+    if let Some(directory)=directory {value.invocation_directory=Some(directory);value.metadata.invocations=Vec::new();value.metadata.invocation_groups=Vec::new();}
+    value.refresh_resident_charge();
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE declaration snapshot persisted {} bytes in {:.3}s",writes.written,started.elapsed().as_secs_f64());}
     Some(())
 }

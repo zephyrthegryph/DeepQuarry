@@ -74,10 +74,27 @@ pub(super) fn edges(p:&Persistence,key:&dm_store::Key,bytes:&[u8])->io::Result<O
  if format!("{:x}",Sha256::digest(bytes))!=key.name{return Err(invalid());}
  Ok(Some(manifest(bytes)?.columns.into_iter().map(|(_,column)|dm_store::Key::new(&p.certificate_pages_namespace,crate::content_hash::text(column.digest.into_bytes()))).collect()))
 }
-fn load_column(p:&Persistence,kind:u8,column:&Column)->io::Result<Vec<u8>>{
- let key=dm_store::Key::new(&p.certificate_pages_namespace,crate::content_hash::text(column.digest.into_bytes()));
- let bytes=p.store.read_many_bounded(&[key],COLUMN_BYTES,COLUMN_BYTES+32,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
- if bytes.len()<9||!bytes.starts_with(COLUMN_MAGIC)||bytes[8]!=kind||Sha256::digest(&bytes).as_slice()!=column.digest.as_bytes(){return Err(invalid());}Ok(bytes)
+// Each snapshot holds at most four source chunks; decoded output and the entire
+// live shared raw batch shares the caller's existing admission budget.
+fn visit_columns<F>(p:&Persistence,columns:&[(u8,&Column)],budget:usize,charge:&mut usize,mut visit:F)->io::Result<()>
+where F:FnMut(u8,&Column,&[u8],usize,&mut usize)->io::Result<()> {
+ for batch in columns.chunks(4){
+  let remaining=budget.saturating_sub(*charge).saturating_sub(4096+COLUMN_BYTES).min(PAGE_RAW_BYTES);
+  if remaining==0{return Err(pressure());}
+  let keys:Vec<_>=batch.iter().map(|(_,column)|dm_store::Key::new(&p.certificate_pages_namespace,crate::content_hash::text(column.digest.into_bytes()))).collect();
+  // Verification may convert one decoded Vec into an Arc allocation; reserve
+  // one maximum column only during acquisition, not through later decoding.
+  let loaded=p.store.read_cached(&keys,&BTreeMap::new(),COLUMN_BYTES,remaining,None)?;
+  if loaded.values.len()!=batch.len(){return Err(invalid());}
+  let raw=loaded.values.iter().try_fold(4096usize,|total,row|total.checked_add(row.as_ref().ok_or_else(invalid)?.bytes().len()).ok_or_else(pressure))?;
+  if charge.saturating_add(raw)>budget{return Err(pressure());}
+  for ((kind,column),bytes) in batch.iter().zip(&loaded.values){
+   let bytes=bytes.as_ref().ok_or_else(invalid)?.bytes();
+   if bytes.len()<9||!bytes.starts_with(COLUMN_MAGIC)||bytes[8]!=*kind||Sha256::digest(bytes).as_slice()!=column.digest.as_bytes(){return Err(invalid());}
+  }
+  for ((kind,column),bytes) in batch.iter().zip(&loaded.values){visit(*kind,column,bytes.as_ref().ok_or_else(invalid)?.bytes(),raw,charge)?;}
+ }
+ Ok(())
 }
 pub(super) fn decode_header(encoded:&[u8],max_pairs:usize)->io::Result<PackedHeader>{
  let mut fields=msgpack_budget::Array::new(encoded,2)?;if fields.len()!=2{return Err(invalid());}
@@ -93,33 +110,37 @@ pub(super) fn decode_header(encoded:&[u8],max_pairs:usize)->io::Result<PackedHea
 pub(super) struct Selected{pub headers:BTreeMap<u32,PackedHeader>,pub facts:BTreeMap<u32,Vec<u8>>,pub values:BTreeMap<u32,Vec<u8>>}
 pub(super) fn selected(p:&Persistence,bytes:&[u8],slots:&BTreeSet<u32>,budget:usize,max_pairs:usize)->io::Result<Selected>{
  let manifest=manifest(bytes)?;if slots.iter().any(|slot|*slot>=manifest.headers){return Err(invalid());}
- let mut output=Selected{headers:BTreeMap::new(),facts:BTreeMap::new(),values:BTreeMap::new()};let mut charge=bytes.len();let mut pairs=0usize;
- for(kind,column)in &manifest.columns{if *kind!=3||!slots.range(column.start..column.start+column.count).next().is_some(){continue;}
-  let bytes=load_column(p,*kind,column)?;let mut rows=msgpack_budget::Array::new(&bytes[9..],32)?;if rows.len()!=column.count as usize{return Err(invalid());}
+ let mut output=Selected{headers:BTreeMap::new(),facts:BTreeMap::new(),values:BTreeMap::new()};let mut charge=bytes.len().saturating_add(64*1024);let mut pairs=0usize;
+ let headers:Vec<_>=manifest.columns.iter().filter(|(kind,column)|*kind==3&&slots.range(column.start..column.start+column.count).next().is_some()).map(|(kind,column)|(*kind,column)).collect();
+ visit_columns(p,&headers,budget,&mut charge,|_,column,bytes,raw,charge|{let mut rows=msgpack_budget::Array::new(&bytes[9..],32)?;if rows.len()!=column.count as usize{return Err(invalid());}
   for ordinal in column.start..column.start+column.count{let row=rows.next()?.ok_or_else(invalid)?;if !slots.contains(&ordinal){continue;}
-   let predicted=row.len().saturating_mul(4).saturating_add(1024);if charge.saturating_add(predicted)>budget{return Err(pressure());}
-   let header=decode_header(row,max_pairs.saturating_sub(pairs).min(64000))?;pairs+=header.witnesses.len();charge+=predicted;output.headers.insert(ordinal,header);
-  }rows.finish()?;
- }
+   let predicted=row.len().saturating_mul(4).saturating_add(1024);if charge.saturating_add(raw).saturating_add(predicted)>budget{return Err(pressure());}
+   let header=decode_header(row,max_pairs.saturating_sub(pairs).min(64000))?;pairs+=header.witnesses.len();*charge+=predicted;output.headers.insert(ordinal,header);
+  }rows.finish()?;Ok(())
+ })?;
+ charge=charge.saturating_add(pairs.saturating_mul(128));if charge>budget{return Err(pressure());}
  let wanted_facts:BTreeSet<_>=output.headers.values().flat_map(|header|header.witnesses.iter().map(|(fact,_)|*fact)).collect();
  let wanted_values:BTreeSet<_>=output.headers.values().flat_map(|header|header.witnesses.iter().map(|(_,value)|*value)).collect();
  if wanted_facts.iter().any(|id|*id>=manifest.facts)||wanted_values.iter().any(|id|*id>=manifest.values){return Err(invalid());}
- for(kind,column)in &manifest.columns{let wanted=match kind{1=>&wanted_facts,2=>&wanted_values,_=>continue};
-  if wanted.range(column.start..column.start+column.count).next().is_none(){continue;}
-  let bytes=load_column(p,*kind,column)?;let mut rows=msgpack_budget::Array::new(&bytes[9..],512)?;if rows.len()!=column.count as usize{return Err(invalid());}
+ let requested:Vec<_>=manifest.columns.iter().filter(|(kind,column)|match kind{1=>wanted_facts.range(column.start..column.start+column.count).next().is_some(),2=>wanted_values.range(column.start..column.start+column.count).next().is_some(),_=>false}).map(|(kind,column)|(*kind,column)).collect();
+ visit_columns(p,&requested,budget,&mut charge,|kind,column,bytes,raw,charge|{
+  let wanted=if kind==1{&wanted_facts}else{&wanted_values};
+  let mut rows=msgpack_budget::Array::new(&bytes[9..],512)?;if rows.len()!=column.count as usize{return Err(invalid());}
   for ordinal in column.start..column.start+column.count{let row=rows.next()?.ok_or_else(invalid)?;if !wanted.contains(&ordinal){continue;}
-   let remaining=budget.saturating_sub(charge)/4;let payload=msgpack_budget::bytes(row,remaining)?;let predicted=payload.len().saturating_mul(4).saturating_add(256);
-   if charge.saturating_add(predicted)>budget{return Err(pressure());}charge+=predicted;
-   if *kind==1{output.facts.insert(ordinal,payload);}else{output.values.insert(ordinal,payload);}
-  }rows.finish()?;
- }
+   let remaining=budget.saturating_sub(charge.saturating_add(raw))/4;let payload=msgpack_budget::bytes(row,remaining)?;let predicted=payload.len().saturating_mul(4).saturating_add(256);
+   if charge.saturating_add(raw).saturating_add(predicted)>budget{return Err(pressure());}*charge+=predicted;
+   if kind==1{output.facts.insert(ordinal,payload);}else{output.values.insert(ordinal,payload);}
+  }rows.finish()?;Ok(())
+ })?;
  if output.headers.len()!=slots.len()||output.facts.len()!=wanted_facts.len()||output.values.len()!=wanted_values.len(){return Err(invalid());}Ok(output)
 }
 pub(super) fn full(p:&Persistence,bytes:&[u8])->io::Result<CertificatePage>{
- let manifest=manifest(bytes)?;let mut page=CertificatePage{version:1,facts:Vec::new(),values:Vec::new(),headers:Vec::new()};let mut charge=0usize;
- for(kind,column)in &manifest.columns{let bytes=load_column(p,*kind,column)?;let mut rows=msgpack_budget::Array::new(&bytes[9..],if *kind==3{32}else{512})?;if rows.len()!=column.count as usize{return Err(invalid());}
-  while let Some(row)=rows.next()?{charge=charge.saturating_add(row.len()*4+96);if charge>PAGE_DECODED_BYTES{return Err(pressure());}
+ let manifest=manifest(bytes)?;let mut page=CertificatePage{version:1,facts:Vec::new(),values:Vec::new(),headers:Vec::new()};let mut charge=bytes.len().saturating_add(64*1024);
+ let columns:Vec<_>=manifest.columns.iter().map(|(kind,column)|(*kind,column)).collect();
+ visit_columns(p,&columns,PAGE_DECODED_BYTES,&mut charge,|kind,column,bytes,raw,charge|{
+  let mut rows=msgpack_budget::Array::new(&bytes[9..],if kind==3{32}else{512})?;if rows.len()!=column.count as usize{return Err(invalid());}
+  while let Some(row)=rows.next()?{*charge=charge.saturating_add(row.len().saturating_mul(4).saturating_add(96));if charge.saturating_add(raw)>PAGE_DECODED_BYTES{return Err(pressure());}
    match kind{1=>page.facts.push(msgpack_budget::bytes(row,PAGE_RAW_BYTES)?),2=>page.values.push(msgpack_budget::bytes(row,PAGE_RAW_BYTES)?),3=>page.headers.push(decode_header(row,64000)?),_=>return Err(invalid())}
-  }rows.finish()?;
- }Ok(page)
+  }rows.finish()?;Ok(())
+ })?;Ok(page)
 }
