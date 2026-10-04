@@ -574,6 +574,20 @@ impl ListObjectTable {
     pub fn row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.versions.license(index,self.len())}
     pub fn accepts_row(&self,license:&crate::typed_table::RowLicense)->bool{self.versions.accepts(license,self.len())}
     pub fn append_resident(&mut self,words:impl Into<ListWords>)->usize {let id=self.len();self.versions.append(id,id+1);let words=match words.into(){ListWords::Owned(words)=>ListWords::Shared(words.into()),other=>other};self.rows.push(ListObject::Resident(words));id}
+    /// Positive same-source proof from currently borrowed immutable backing.
+    /// Distinct allocations/representations are unknown, not unequal values.
+    /// COW mutation revokes sharing; no allocation address escapes this call.
+    pub fn rows_share_source(&self,left:usize,right:usize)->io::Result<Option<bool>>{
+        let left_row=self.rows.get(left).ok_or_else(||invalid("list source comparison left out of bounds"))?;
+        let right_row=self.rows.get(right).ok_or_else(||invalid("list source comparison right out of bounds"))?;
+        if left==right{return Ok(Some(true));}
+        let same=match(left_row,right_row){
+            (ListObject::Resident(ListWords::Shared(a)),ListObject::Resident(ListWords::Shared(b)))=>Arc::ptr_eq(a,b),
+            (ListObject::Addressed(a),ListObject::Addressed(b))=>a.digest==b.digest&&a.words==b.words&&a.width==b.width&&a.projection==b.projection,
+            _=>false,
+        };
+        Ok(same.then_some(true))
+    }
     /// Copy exact immutable same-table backing without materializing payloads.
     /// The new physical ID receives fresh append provenance; later mutation is COW.
     pub fn append_copy(&mut self,index:usize)->io::Result<usize>{

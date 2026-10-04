@@ -365,18 +365,26 @@ pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_outp
  let Some(parent_receipt)=parent_receipt else{return Ok(());};let row=image.class(class as usize).map_err(|error|error.to_string())?;
  if row.parent_class_id()!=parent||row.lists_and_procs.iter().any(|id|*id!=0xffff){return Ok(());}
  if (row.overrides==0xffff)!=(parent_receipt.row.overrides==0xffff){return Ok(());}
- if row.overrides!=0xffff {
-  let child_identity=header_list_identity(image,row.overrides)?;let parent_identity=header_list_identity(image,parent_receipt.row.overrides)?;
+ let parent_source_current=parent_receipt.overrides_license.as_ref().is_some_and(|license|image.accepts_list_row(license));
+ let shared_source=row.overrides!=0xffff&&parent_source_current&&image.list_rows_share_source(row.overrides,parent_receipt.row.overrides).map_err(|error|error.to_string())?==Some(true);
+ let overrides_identity=if row.overrides==0xffff{Vec::new()}else if shared_source{
+  // The actual borrowed producer certifies identical immutable list source.
+  // No sharing flag escapes this observation; the child gets its own current
+  // row license below, and the parent's semantic guards were checked above.
+  parent_receipt.overrides_identity.clone()
+ }else{
+  let child_identity=header_list_identity(image,row.overrides)?;let parent_identity=&parent_receipt.overrides_identity;
   // Equal current immutable artifacts certify the producer copy. Different
   // representations retain the previous exact decoded-word compatibility path.
-  if child_identity!=parent_identity&&image.list_words(row.overrides).map_err(|error|error.to_string())?.as_slice()!=image.list_words(parent_receipt.row.overrides).map_err(|error|error.to_string())?.as_slice(){return Ok(());}
- }
+  if child_identity!=*parent_identity&&image.list_words(row.overrides).map_err(|error|error.to_string())?.as_slice()!=image.list_words(parent_receipt.row.overrides).map_err(|error|error.to_string())?.as_slice(){return Ok(());}
+  child_identity
+ };
  let Some(path)=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?else{return Ok(());};let Some(ancestry_root)=LogicalClassInput::ancestry_step(&path,metadata.authored_texts.contains(&class),parent_receipt.ancestry_root)else{return Ok(());};
  let mut neutral=row.clone();let mut references=Vec::new();let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  incoming.guards.inherited=Some(Arc::clone(&parent_receipt));let _=incoming.string(row.path_string_id());
  for site in Site::ALL{site.write(&mut neutral,0);let fact=if site==Site::Overrides{parent_receipt.override_fact.clone()}else{let Some(value)=site_value(&mut incoming,site,site.read(&row))else{return Ok(());};let Some(fact)=LogicalClassInput::fact(site,&value)else{return Ok(());};fact};references.push(fact);}
  let Some(ancestry_proof)=frontier.lock().unwrap_or_else(|error|error.into_inner()).ancestry_node((class,parent,row.path_string_id(),metadata.authored_texts.contains(&class)),Some(Arc::clone(&parent_receipt.ancestry_proof)))else{return Ok(());};
- let Some(input)=LogicalClassInput::compose(&neutral,references,ancestry_root)else{return Ok(());};let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
+ let Some(input)=LogicalClassInput::compose(&neutral,references,ancestry_root)else{return Ok(());};
  let overrides_license=if row.overrides==0xffff{None}else{image.list_row_license(row.overrides as usize)};
  frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,overrides_license,parent_receipt.override_fact.clone(),ancestry_root,ancestry_proof,Some(input),incoming.guards);Ok(())
 }

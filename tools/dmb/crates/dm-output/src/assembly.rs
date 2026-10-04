@@ -59,6 +59,9 @@ pub trait AssemblyImage {
     fn proc_row_identity(&self,_index:usize)->io::Result<Option<String>> {Ok(None)}
     fn variable_row_identity(&self,_index:usize)->io::Result<Option<String>> {Ok(None)}
     /// Exact encoded words, word count and encoding width; not referenced rows.
+    /// Immediate positive immutable backing proof. Unknown images retain the
+    /// exact value path; callers separately guard future row-version validity.
+    fn list_rows_share_source(&self,_left:u32,_right:u32)->io::Result<Option<bool>>{Ok(None)}
     fn list_reference_identity(&self,_id:u32)->io::Result<Option<ListReferenceIdentity>> {Ok(None)}
     /// Cheap immutable entry witness; resident rows use authenticated raw fallback.
     fn owner_entry_identity(&self,_id:u32)->io::Result<Option<ListReferenceIdentity>> {Ok(None)}
@@ -240,6 +243,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn proc_row_identity(&self,index:usize)->io::Result<Option<String>> {let end=index.checked_add(1).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"proc identity overflow"))?;WireRecordSource::proc_range_identity(self,index,end)}
     fn variable_row_identity(&self,index:usize)->io::Result<Option<String>> {let end=index.checked_add(1).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"variable identity overflow"))?;WireRecordSource::variable_range_identity(self,index,end)}
     fn owner_entry_identity(&self,id:u32)->io::Result<Option<ListReferenceIdentity>> {self.addressed_owner_entry_identity(id)}
+    fn list_rows_share_source(&self,left:u32,right:u32)->io::Result<Option<bool>>{self.lists.rows_share_source(left as usize,right as usize)}
     fn list_reference_identity(&self,id:u32)->io::Result<Option<ListReferenceIdentity>> {let width=if self.header().flags&0x4000_0000!=0 {4}else{2};WireListSource::reference_identity(&self.lists,id as usize,width)}
 
     fn class_count(&self)->usize {self.classes.len()}

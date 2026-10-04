@@ -77,7 +77,9 @@ impl CompositionRoot {
 /// Immutable rows minted only by an authenticated tree read or its writer.
 /// Root ownership and source-store identity travel with the physical roster.
 #[derive(Clone)]
-pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>,manifests:Arc<Mutex<Option<Arc<ManifestSummary>>>>,manifest_account:Arc<crate::retained_memory::AllocationAccount>,key_index:Arc<Mutex<Option<Arc<RosterKeyIndex>>>>}
+pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>,capabilities:RosterCapabilities,manifests:Arc<Mutex<Option<Arc<ManifestSummary>>>>,manifest_account:Arc<crate::retained_memory::AllocationAccount>,key_index:Arc<Mutex<Option<Arc<RosterKeyIndex>>>>}
+#[derive(Clone,Copy)]
+struct RosterCapabilities {has_legacy:bool,valid_ranges:bool}
 struct RosterKeyIndex {keys:BTreeMap<String,Vec<usize>>,proofs:BTreeMap<String,Vec<usize>>,legacy:bool,bytes:usize,_reservation:crate::retained_memory::AllocationReservation}
 /// Opaque source-owned query handle; an unavailable optional index scans
 /// the authenticated compact rows rather than manufacturing an empty bucket.
@@ -98,6 +100,12 @@ impl RosterLookup {
 pub struct ManifestSummary {rows:Arc<[(String,String)]>,_reservation:crate::retained_memory::AllocationReservation}
 impl ManifestSummary {pub fn iter(&self)->std::slice::Iter<'_ ,(String,String)>{self.rows.iter()}}
 impl CompositionRoster {
+    // Only actual writer/read rows derive these structural capabilities.
+    // They never authorize semantic reuse or override individual link proofs.
+    fn new(root:CompositionRoot,rows:Vec<Arc<ObjectLocator>>)->Self {
+        let capabilities=rows.iter().fold(RosterCapabilities{has_legacy:false,valid_ranges:true},|mut facts,row|{facts.has_legacy|=row.is_legacy_inline();facts.valid_ranges&=row.valid_ranges();facts});
+        Self{root,rows:rows.into(),capabilities,manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))}
+    }
     pub fn root(&self)->&CompositionRoot{&self.root}
     pub fn rows(&self)->&[Arc<ObjectLocator>]{&self.rows}
     /// Exact compact ownership names from this authenticated immutable roster.
@@ -127,9 +135,8 @@ impl CompositionRoster {
         if let Some(index)=cached.as_ref(){return Ok((index.bytes<=max_bytes).then(||index.clone()));}
         if self.rows.len()>MAX_OBJECTS{return Ok(None);}
         let mut reservation=self.manifest_account.reserve(2*ORDER_BYTES+2*PAGE_BYTES);
-        let mut keys=BTreeMap::<String,Vec<usize>>::new();let mut proofs=BTreeMap::<String,Vec<usize>>::new();let mut legacy=false;let mut bytes=std::mem::size_of::<RosterKeyIndex>()+32;
+        let mut keys=BTreeMap::<String,Vec<usize>>::new();let mut proofs=BTreeMap::<String,Vec<usize>>::new();let legacy=self.capabilities.has_legacy;let mut bytes=std::mem::size_of::<RosterKeyIndex>()+32;
         for(slot,row)in self.rows.iter().enumerate(){
-            legacy|=row.is_legacy_inline();
             // Entry borrows existing keys; only first occurrences clone a name.
             if let Some(ordinals)=keys.get_mut(row.key.as_str()) {
                 bytes=bytes.saturating_add(64);if bytes>max_bytes.min(ORDER_BYTES){return Ok(None);}ordinals.push(slot);
@@ -149,7 +156,7 @@ impl CompositionRoster {
     }
     pub fn lookup(&self,max_index_bytes:usize)->io::Result<RosterLookup>{Ok(RosterLookup{source:self.clone(),index:self.source_key_index(max_index_bytes.min(ORDER_BYTES))?})}
     pub fn edits(&self)->Option<RosterEdits>{
-        if self.rows.iter().any(|row|row.is_legacy_inline())||self.rows.len()>ORDER_BYTES/128{return None;}
+        if self.capabilities.has_legacy||!self.capabilities.valid_ranges||self.rows.len()>ORDER_BYTES/128{return None;}
         Some(RosterEdits{source:self.clone(),seen:vec![false;self.rows.len()],completed:0,updates:BTreeMap::new(),bytes:0,compatible:true})
     }
     pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
@@ -379,7 +386,7 @@ impl CompositionDirectory {
             }
         }
         let mut node=None;for part in parts{node=Some(match node{None=>part,Some(left)=>{let mut joined=self.concat_nodes(left,part)?;if joined.len()==1{joined.pop().unwrap()}else{self.branch(joined)?}}});}
-        let root=self.seal(node,order)?;Ok(Some(CompositionRoster{root,rows:rows.into(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))}))
+        let root=self.seal(node,order)?;Ok(Some(CompositionRoster::new(root,rows)))
     }
     /// Only changed boundaries load: untouched source rows were checked at
     /// their actual finalization producer, and the complete source remains pinned.
@@ -390,12 +397,12 @@ impl CompositionDirectory {
         let updates:Vec<_>=edits.updates.iter().map(|(ordinal,row)|(*ordinal,row.as_ref())).collect();
         let root=self.replace_many(&edits.source.root,&updates)?;
         let mut rows=edits.source.rows.to_vec();for(ordinal,row)in &edits.updates{rows[*ordinal]=Arc::clone(row);}
-        Ok(Some(CompositionRoster{root,rows:rows.into(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))}))
+        Ok(Some(CompositionRoster::new(root,rows)))
     }
     /// Writer handoff for its exact composed rows; no independently supplied
     /// source inventory is admitted through this interface.
     pub fn compose_roster(&self,previous:Option<&CompositionRoot>,inputs:&[CompositionInput<'_>])->io::Result<CompositionRoster>{
-        let(root,rows)=self.compose(previous,inputs)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))})
+        let(root,rows)=self.compose(previous,inputs)?;Ok(CompositionRoster::new(root,rows.into_iter().map(Arc::new).collect()))
     }
     pub fn begin_publication(&self)->io::Result<CompositionPublication>{let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;pending.holds=pending.holds.checked_add(1).ok_or_else(||invalid("composition publication hold overflow"))?;Ok(CompositionPublication{directory:self.clone(),released:false})}
     pub fn new(store:Store)->Self{Self{nodes:dm_store::PackedRecords::new(store.clone(),NODE_NAMESPACE).expect("constant composition namespace"),store,pending:Arc::new(Mutex::new(Publication::default()))}}
@@ -564,7 +571,7 @@ impl CompositionDirectory {
         let mut rooted=root.clone();rooted.roster=roster_identity(&rows)?;Ok((rooted,rows))
     }
     pub fn read_source_roster(&self,root:&CompositionRoot)->io::Result<CompositionRoster>{
-        let(root,rows)=self.read_roster(root)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))})
+        let(root,rows)=self.read_roster(root)?;Ok(CompositionRoster::new(root,rows.into_iter().map(Arc::new).collect()))
     }
     pub fn reusable_at(&self,root:&CompositionRoot,ordinal:usize,current:&ObjectWitness)->io::Result<Option<LinkedObject>>{let object=self.object_at(root,ordinal)?;Ok(object.reusable(current).then_some(object))}
     /// Stream bounded leaf slices. The callback must not retain an unbounded

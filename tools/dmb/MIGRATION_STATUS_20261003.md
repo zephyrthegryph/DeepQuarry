@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `3051391be7`. No Rust tests,
+claim. The last coherent workspace check passed at `e19965dd8e`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -42,11 +42,17 @@ validator. Unchanged source pairs avoid the collision merge executor. The compil
 check passed; changed collision shards, cold inventory reads and native/untracked
 list digest fallback remain.
 
-The next slice is saved for coordinated checking: source semantic-output facets
-in descriptor v6, one bounded Merkle chain walker with shared suffix receipts,
-Member read admission, runtime override digest row licenses, and removal of the
-duplicate persistent flattened roster/live-proof set. No timing or runtime evidence
-exists for this pending slice.
+Checked ER (`e19965dd8e`) adds actual semantic-output facets in descriptor v6,
+one bounded Merkle chain walker with charged shared suffix receipts, exact Member
+read admission and runtime override digest row licenses. Region rosters now own
+previous output data directly, replacing the duplicate flattened roster/proof set.
+The compile check passed. Legacy semantic descriptors remain conservative; member
+fact selection still visited the broad source inventory at this checkpoint.
+
+The next slice is saved for coordinated checking: graph-owned Member fact groups
+selected by actual owner source receipts before replay, source-roster capability
+summaries, and a common immediate immutable list-source comparator for fresh-ID
+copy proofs. No timing or runtime evidence exists for this pending slice.
 
 Checked EI (`c10be82cf4`) separates semantic private invocation receipts from
 physical static variable IDs and authored procedure ordinals. Exact changed

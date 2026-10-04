@@ -595,16 +595,29 @@ impl ProjectProcedureGraph {
         self.fact_names.iter().enumerate().filter(|(id,_)|self.fact_has_active_readers(*id as FactId)).map(|(_,fact)|fact.as_ref())
     }
     pub fn observed_facts_frontier<'a>(&'a self,frontier:&'a BindingChangeFrontier)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
+        self.observed_facts_frontier_with_members(frontier,|_|true)
+    }
+    pub(crate) fn observed_facts_frontier_with_members<'a>(&'a self,frontier:&'a BindingChangeFrontier,mut changed:impl FnMut(&str)->bool)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
         const LIMIT:usize=8*1024*1024/std::mem::size_of::<FactId>();
         // Both caller-owned sets remain alive through collection; charge their combined metadata.
         let key_bytes=[frontier.private_readers.as_ref(),frontier.field_readers.as_ref()].into_iter().flatten().fold(0usize,|total,keys|total.saturating_add(keys.iter().fold(std::mem::size_of_val(keys),|bytes,key|bytes.saturating_add(key.path.capacity()+128))));
-        let key_reservation=self.frontier_account.reserve(key_bytes);
-        if key_bytes>8*1024*1024{return Box::new(self.observed_facts().map(move|fact|{let _lease=&key_reservation;fact}));}
+        let key_reservation=self.frontier_account.reserve(key_bytes.saturating_add(40*1024));
+        if key_bytes>8*1024*1024-40*1024{return Box::new(self.observed_facts().map(move|fact|{let _lease=&key_reservation;fact}));}
         let mut reservation=self.frontier_account.reserve(8*1024*1024);
         // One fixed bounded allocation avoids transient old+new Vec growth.
         let mut ids=Vec::with_capacity(LIMIT);let mut complete=true;
         for id in self.fact_sources.selected(frontier){
             if ids.len()>=LIMIT{complete=false;break;}ids.push(id);
+        }
+        // Owner-qualified shared facts have a separate complete graph index.
+        // Source receipts are compared once per active owner before selecting
+        // IDs; unique/global facts retain the independent broad other gate.
+        if frontier.other&&complete {
+            for(owner,members)in self.fact_sources.member_groups(){
+                if !members.iter().any(|id|self.fact_has_active_readers(*id))||!changed(owner){continue;}
+                for id in members{if ids.len()>=LIMIT{complete=false;break;}ids.push(*id);}
+                if !complete{break;}
+            }
         }
         let mut all_private=frontier.private_readers.is_none();
         if let Some(keys)=&frontier.private_readers{

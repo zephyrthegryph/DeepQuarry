@@ -91,7 +91,40 @@ impl PrivateSelection<'_>{
   }
  }
 }
+fn member_source_controls_equal(old:&SharedLowerBindings,current:&SharedLowerBindings)->bool{
+ old.modified_instances==current.modified_instances
+                &&old.parent_types.is_empty()&&current.parent_types.is_empty()
+                &&old.lazy_declarations.identity()==current.lazy_declarations.identity()
+                &&old.lazy_declarations.error().is_none()&&current.lazy_declarations.error().is_none()
+                &&old.globals==current.globals&&old.global_types==current.global_types&&old.global_procs==current.global_procs
+                &&old.fields==current.fields&&old.field_types==current.field_types
+                &&old.numeric_constants==current.numeric_constants&&old.string_constants==current.string_constants
+                &&old.global_proc_return_types==current.global_proc_return_types&&old.member_global_oracle==current.member_global_oracle
+                &&old.member_types.is_empty()&&current.member_types.is_empty()
+                &&old.member_globals.is_empty()&&current.member_globals.is_empty()
+                &&old.member_procs.is_empty()&&current.member_procs.is_empty()
+                &&old.known_member_fields.is_empty()&&current.known_member_fields.is_empty()
+                &&old.known_member_procs.is_empty()&&current.known_member_procs.is_empty()
+                &&old.member_proc_return_types.is_empty()&&current.member_proc_return_types.is_empty()
+}
+fn member_source_chain_changed(old:&SharedLowerBindings,current:&SharedLowerBindings,owner:&str)->bool{
+ if old.lazy_owners.error().is_some()||current.lazy_owners.error().is_some(){return true;}
+ let path=old.modified_instances.get(owner).map(String::as_str).unwrap_or(owner);
+ match (&old.lazy_owners.resolver,&current.lazy_owners.resolver){
+  (Some(a),Some(b))=>match(a.semantic_chain_identity(path),b.semantic_chain_identity(path)){
+   (Ok(Some(a)),Ok(Some(b)))=>a!=b,
+   (left,right)=>{if let Err(error)=left{old.lazy_owners.record_error(error);}if let Err(error)=right{current.lazy_owners.record_error(error);}true},
+  },_=>true,
+ }
+}
 impl DeclarationInputs {
+    /// Graph-owned owner buckets call this once per active explicit owner. The
+    /// callback borrows the same accepted inputs used by actual fact replay.
+    pub(crate) fn member_source_selector<'a>(&'a self,current:&'a Arc<SharedLowerBindings>)->impl FnMut(&str)->bool+'a{
+        let controls_equal=member_source_controls_equal(&self.shared,current);
+        move|owner|!controls_equal||member_source_chain_changed(&self.shared,current,owner)
+    }
+
     /// Candidate frontier comes only from complete authenticated producers.
     /// Private-frame changes add their actual recorded readers to the candidate
     /// frontier. Unknown receipts retain all roles, preserving lexical shadowing.
@@ -168,20 +201,7 @@ impl DeclarationInputs {
             // Only complete source-owned semantic chains license omission of
             // actual Member* replay. Inclusive owner chains also cover the
             // starting owner's parent selection for ParentProcReturnType.
-            let member_controls_equal=old.modified_instances==current.modified_instances
-                &&old.parent_types.is_empty()&&current.parent_types.is_empty()
-                &&old.lazy_declarations.identity()==current.lazy_declarations.identity()
-                &&old.lazy_declarations.error().is_none()&&current.lazy_declarations.error().is_none()
-                &&old.globals==current.globals&&old.global_types==current.global_types&&old.global_procs==current.global_procs
-                &&old.fields==current.fields&&old.field_types==current.field_types
-                &&old.numeric_constants==current.numeric_constants&&old.string_constants==current.string_constants
-                &&old.global_proc_return_types==current.global_proc_return_types&&old.member_global_oracle==current.member_global_oracle
-                &&old.member_types.is_empty()&&current.member_types.is_empty()
-                &&old.member_globals.is_empty()&&current.member_globals.is_empty()
-                &&old.member_procs.is_empty()&&current.member_procs.is_empty()
-                &&old.known_member_fields.is_empty()&&current.known_member_fields.is_empty()
-                &&old.known_member_procs.is_empty()&&current.known_member_procs.is_empty()
-                &&old.member_proc_return_types.is_empty()&&current.member_proc_return_types.is_empty();
+            let member_controls_equal=member_source_controls_equal(old,current);
             let mut member_chains=HashMap::<String,bool>::new();let mut member_chain_bytes=0usize;
             let _member_chain_scratch=Arc::new(dm_output::retained_memory::AllocationAccount::default()).reserve(8*1024*1024);
             return observed.filter(|fact|{
