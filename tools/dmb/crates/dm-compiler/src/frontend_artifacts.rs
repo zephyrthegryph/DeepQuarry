@@ -8,8 +8,10 @@ const PIECE:usize=512*1024;
 const MAX_BYTES:usize=8*1024*1024;
 const MAX_PIECES:usize=16;
 const HEAD_BYTES:usize=32*1024;
-const RESULTS:&str="frontend-structural-results-v1";
-const SELECTORS:&str="frontend-structural-selectors-v1";
+const RESULTS:&str="frontend-structural-results-v2";
+const SELECTORS:&str="frontend-structural-selectors-v2";
+const LEGACY_RESULTS:&str="frontend-structural-results-v1";
+const LEGACY_SELECTORS:&str="frontend-structural-selectors-v1";
 #[derive(Serialize,Deserialize)]
 struct Header {
  version:u32,compiler:String,source:String,source_len:usize,payload_len:usize,
@@ -28,22 +30,28 @@ fn pieces<'de,D:serde::Deserializer<'de>>(decoder:D)->Result<Vec<QueryResultDesc
  }decoder.deserialize_seq(Rows)
 }
 fn invalid(message:&str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,message)}
-fn selector(digest:&str)->io::Result<Key>{
+fn selector_in(namespace:&str,digest:&str)->io::Result<Key>{
  if digest.len()!=64||!digest.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err(invalid("invalid structural source identity"));}
- Ok(Key::new(SELECTORS,format!("{}:{digest}",env!("DM_EMISSION_FINGERPRINT"))))
+ Ok(Key::new(namespace,format!("{}:{digest}",env!("DM_EMISSION_FINGERPRINT"))))
 }
+fn selector(digest:&str)->io::Result<Key>{selector_in(SELECTORS,digest)}
 pub(super) fn open(root:&Path)->io::Result<Store>{Store::open(root.join("frontend-artifacts.redb"))}
 pub(super) fn read(root:&Path,digest:&str,len:usize)->io::Result<Option<StoredChunk>>{
  let store=open(root)?;let key=selector(digest)?;
- let selected=store.read_many_bounded(std::slice::from_ref(&key),HEAD_BYTES,HEAD_BYTES,None)?;
+ let mut selected=store.read_many_bounded(std::slice::from_ref(&key),HEAD_BYTES,HEAD_BYTES,None)?;
+ let current=selected.values[0].is_some();
+ if !current {
+  let legacy=selector_in(LEGACY_SELECTORS,digest)?;
+  selected=store.read_many_bounded(std::slice::from_ref(&legacy),HEAD_BYTES,HEAD_BYTES,None)?;
+ }
  let Some(bytes)=selected.values[0].as_ref()else{return Ok(None)};
  // An exact selector pin protects all immutable children until eager AST restore
  // finishes. No deferred reader escapes this adapter or bypasses the pin.
  let _pin=store.pin_named_root(&selected.witnesses[0],None)?;
  let header:Header=rmp_serde::from_slice(bytes).map_err(io::Error::other)?;
- if header.version!=1||header.compiler!=env!("DM_EMISSION_FINGERPRINT")||header.source!=digest||header.source_len!=len
+ if header.version!=(if current{2}else{1})||header.compiler!=env!("DM_EMISSION_FINGERPRINT")||header.source!=digest||header.source_len!=len
   ||header.payload_len>MAX_BYTES||header.pieces.is_empty()||header.pieces.len()!=header.payload_len.div_ceil(PIECE){return Err(invalid("invalid structural result header"));}
- let results=QueryResults::new(store,RESULTS)?;
+ let results=QueryResults::new(store,if current{RESULTS}else{LEGACY_RESULTS})?;
  let mut payload=Vec::with_capacity(header.payload_len);
  for (ordinal,descriptor) in header.pieces.iter().enumerate(){
   if descriptor.key()!=format!("{digest}:{ordinal}"){return Err(invalid("structural result piece order changed"));}
@@ -94,14 +102,17 @@ impl Publication {
   self.check_budget(0)?;let stage=self.stage()?;let mut changes=Vec::new();let mut edges=BTreeMap::new();
   for(digest,len,payload_len,count)in &self.headers{
    let pieces=(0..*count).map(|ordinal|self.descriptors.get(&format!("{digest}:{ordinal}")).cloned().ok_or_else(||invalid("structural coordinator piece missing"))).collect::<io::Result<Vec<_>>>()?;
-   let header=Header{version:1,compiler:env!("DM_EMISSION_FINGERPRINT").into(),source:digest.clone(),source_len:*len,payload_len:*payload_len,pieces};
+   let header=Header{version:2,compiler:env!("DM_EMISSION_FINGERPRINT").into(),source:digest.clone(),source_len:*len,payload_len:*payload_len,pieces};
    let bytes=rmp_serde::to_vec_named(&header).map_err(io::Error::other)?;if bytes.len()>HEAD_BYTES{return Err(invalid("structural selector metadata exceeds bound"));}
    let key=selector(digest)?;edges.insert(key.clone(),header.pieces.iter().map(QueryResultDescriptor::locator).collect());changes.push(Change::Put(key,bytes));
   }
   if !changes.is_empty()&&stage.write_named_owned(&changes,&edges,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"structural selector window conflicted"));}
-  // Only actual immutable QueryResults writer leaves are eligible. Selectors
-  // remain conservative roots, and failed partial records have no owner alias.
-  let children=self.descriptors.values().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
+  // This versioned family has only eager pinned readers. Retire only exact
+  // selector/result witnesses authored by this successful producer window;
+  // legacy roots remain protected and no namespace-wide sweep is performed.
+  // The producer stage protects the complete DAG through eligibility handoff.
+  let mut children=self.descriptors.values().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
+  children.extend(changes.iter().filter_map(|change|match change{Change::Put(key,_)=>Some(key.clone()),_=>None}));
   for group in children.chunks(512){let witnesses=self.store.witness_many(group,8*1024*1024,None)?;if self.store.mark_retirable_roots(&witnesses,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"structural result eligibility window conflicted"));}}
   self.records.clear();self.record_bytes=0;self.descriptors.clear();self.headers.clear();self.chunks=0;self.stage=None;Ok(())
  }

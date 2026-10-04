@@ -33,7 +33,7 @@ fn property_recipe(property:&ClassProperty,value:u64,operations:&[Operation],sna
  if snapshot.witness.allocation||operations.iter().any(|operation|!matches!(operation,Operation::Intern {..}|Operation::WriteProperty {..})){return None;}
  let intern=operations.iter().filter_map(|operation|match operation {Operation::Intern {bytes,..}=>Some(bytes.clone()),_=>None}).collect();
  let value=match property {
-  ClassProperty::Initial(2|3|5)|ClassProperty::Text|ClassProperty::Maptext|ClassProperty::Suffix if value!=0xffff=>PropertyValue::Text(dmb.string(u32::try_from(value).ok()?)?.to_vec()),
+  ClassProperty::Initial(2|3|5)|ClassProperty::Text|ClassProperty::Maptext|ClassProperty::Suffix if value!=0xffff=>PropertyValue::Text(dmb.string_value(u32::try_from(value).ok()?).ok()??.to_vec()),
   ClassProperty::Initial(4) if value!=0xffff=>PropertyValue::Resource(snapshot.witness.resource.as_ref()?.0.clone()),
   ClassProperty::Initial(2|3|4|5)|ClassProperty::Text|ClassProperty::Maptext|ClassProperty::Suffix|ClassProperty::Direction|ClassProperty::Layer|ClassProperty::Geometry(_)|ClassProperty::Flags(_)=>PropertyValue::Scalar(value),
   _=>return None,
@@ -46,7 +46,7 @@ fn property_recipe(property:&ClassProperty,value:u64,operations:&[Operation],sna
 struct OverrideRecipe {owner:Vec<u8>,name:String,flags:u32,declared_kind:u8,kind:u8,value:PropertyValue,intern:Vec<Vec<u8>>}
 fn override_binding(image:&impl AssemblyImage,mut class:u32,name:&str)->Option<(u32,u32,Vec<u8>)>{
  let mut seen=HashSet::new();while class!=0xffff&&seen.len()<256&&seen.insert(class){
-  if let Some((variable,flags))=wire_declarations::local(image,class,name){return Some((variable,flags,image.string(image.class(class as usize).ok()?.path_string_id())?.to_vec()));}
+  if let Some((variable,flags))=wire_declarations::local(image,class,name).ok().flatten(){return Some((variable,flags,image.string_value(image.class(class as usize).ok()?.path_string_id()).ok()??.to_vec()));}
   class=image.class(class as usize).ok()?.parent_class_id();
  }None
 }
@@ -62,7 +62,7 @@ fn override_recipe(source:&str,class:u32,snapshot:&Snapshot,image:&impl Assembly
  if operations.iter().any(|operation|!matches!(operation,Operation::Intern{..}|Operation::AppendList(_)|Operation::ExtendList{..})){return None;}
  // Only the observed destination list may change; unknown families stay exact.
  if operations.iter().any(|operation|match operation{Operation::ExtendList{id,..}=>*id!=list,Operation::AppendList(_)=>old!=0xffff||image.list_count()!=snapshot.witness.lists+1,_=>false}){return None;}
- let symbolic=match value.tag(){0=>PropertyValue::Scalar(value.id() as u64),42=>PropertyValue::Scalar(value.number_bits()? as u64),6=>PropertyValue::Text(image.string(value.id())?.to_vec()),12=>PropertyValue::Resource(snapshot.witness.resource.as_ref()?.0.clone()),_=>return None};
+ let symbolic=match value.tag(){0=>PropertyValue::Scalar(value.id() as u64),42=>PropertyValue::Scalar(value.number_bits()? as u64),6=>PropertyValue::Text(image.string_value(value.id()).ok()??.to_vec()),12=>PropertyValue::Resource(snapshot.witness.resource.as_ref()?.0.clone()),_=>return None};
  let intern=operations.iter().filter_map(|operation|match operation{Operation::Intern{bytes,..}=>Some(bytes.clone()),_=>None}).collect();
  Some(OverrideRecipe{owner,name:name.to_owned(),flags,declared_kind:image.variable(variable as usize).ok()?.kind,kind:value.tag(),value:symbolic,intern})
 }
@@ -102,8 +102,8 @@ fn variable_recipe(source:&str,class:u32,snapshot:&Snapshot,dmb:&impl AssemblyIm
  let static_name=if declaration.is_static||declaration.is_const {
   let name=class_static_symbol(dmb,class,&declaration.name).ok()?;if *metadata?.static_ids.get(&name)?!=snapshot.witness.variables as u32{return None;}Some(name)
  }else{None};
- Some(VariableRecipe {name:dmb.string(row.name)?.to_vec(),kind:row.kind,value:row.value,
- text:if row.kind==6 {Some(dmb.string(row.value)?.to_vec())}else{None},
+ Some(VariableRecipe {name:dmb.string_value(row.name).ok()??.to_vec(),kind:row.kind,value:row.value,
+ text:if row.kind==6 {Some(dmb.string_value(row.value).ok()??.to_vec())}else{None},
  resource:if row.kind==12 {Some(snapshot.witness.resource.as_ref()?.0.clone())}else{None},
  flags:(if declaration.is_const {3}else if declaration.is_static {1}else{0})|if declaration.is_tmp {4}else{0},static_name,dynamic,intern:Vec::new()})
 }
@@ -154,7 +154,7 @@ fn encode_owner<T:Serialize>(value:&T,named:bool)->Result<Vec<u8>,rmp_serde::enc
 }
 fn cache()->&'static Mutex<Cache>{static CACHE:OnceLock<Mutex<Cache>>=OnceLock::new();CACHE.get_or_init(||Mutex::new(Cache::default()))}
 pub(super) fn key(owner:&str,source:&str)->String {let mut hash=Sha256::new();hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update((owner.len() as u64).to_le_bytes());hash.update(owner);hash.update(source);format!("{:x}",hash.finalize())}
-fn owner(dmb:&impl AssemblyImage,id:u32)->Option<&str>{std::str::from_utf8(dmb.string(dmb.class(id as usize).ok()?.path_string_id())?).ok()}
+fn owner(dmb:&impl AssemblyImage,id:u32)->Option<String>{String::from_utf8(dmb.string_value(dmb.class(id as usize).ok()?.path_string_id()).ok()??.to_vec()).ok()}
 fn resource(source:&str,resources:&HashMap<String,u32>)->Option<(String,u32)>{let(name,value)=source.split_once('=')?;if name.trim()!="icon"&&!name.trim().starts_with("var/"){return None;}let path=value.trim().strip_prefix('\'')?.strip_suffix('\'')?.replace('\\',"/");Some((path.clone(),*resources.get(&path)?))}
 fn numeric(value:&str)->bool {value.bytes().any(|byte|byte.is_ascii_digit())&&value.bytes().all(|byte|byte.is_ascii_digit()||matches!(byte,b'.'|b'+'|b'-'|b'e'|b'E'))&&value.parse::<f32>().is_ok()}
 /// Purity is syntactic: no symbol lookup, calls, mutation, or type binding.
@@ -309,7 +309,7 @@ pub(super) fn initial_values_delta(expected:&[String],plans:&HashMap<String,Arc<
   let Some((variable,flags,owner))=override_binding(image,class,&recipe.name)else{return false;};
   if flags!=recipe.flags||owner!=recipe.owner||!image.variable(variable as usize).is_ok_and(|row|row.kind==recipe.declared_kind)||words.get(at).copied()!=Some(variable){return false;}
   let Some(value_words)=words.get(at+1..)else{return false;};let Ok((value,len))=byond_dmb::operands::Value::decode(value_words)else{return false;};if value.tag()!=recipe.kind{return false;}
-  let matches=match &recipe.value{PropertyValue::Scalar(payload)=>if recipe.kind==42{value.number_bits()==Some(*payload as u32)}else{value.id()==*payload as u32},PropertyValue::Text(bytes)=>image.string(value.id())==Some(bytes.as_slice()),PropertyValue::Resource(name)=>resources.get(name).copied()==Some(value.id())};if !matches{return false;}at+=1+len;
+  let matches=match &recipe.value{PropertyValue::Scalar(payload)=>if recipe.kind==42{value.number_bits()==Some(*payload as u32)}else{value.id()==*payload as u32},PropertyValue::Text(bytes)=>image.string_value(value.id()).ok().flatten().is_some_and(|value|value.as_ref()==bytes.as_slice()),PropertyValue::Resource(name)=>resources.get(name).copied()==Some(value.id())};if !matches{return false;}at+=1+len;
  }at==words.len()
 }
 pub(super) fn fragment_safe(plan:&Plan)->bool{plan.variable.is_some()||plan.property.is_some()||plan.override_value.is_some()}
@@ -373,7 +373,7 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
  retain_group(&mut cache,group.to_owned(),members,header,output,charge);
 }
 
-fn counts(dmb:&impl AssemblyImage)->AllocationCounts {AllocationCounts {strings:dmb.strings().len() as u32,variables:dmb.variable_count() as u32,lists:dmb.list_count() as u32,procedures:dmb.proc_count() as u32,references:dmb.proc_references().len() as u32,instances:dmb.instances().len() as u32}}
+fn counts(dmb:&impl AssemblyImage)->AllocationCounts {AllocationCounts {strings:dmb.string_count() as u32,variables:dmb.variable_count() as u32,lists:dmb.list_count() as u32,procedures:dmb.proc_count() as u32,references:dmb.proc_references().len() as u32,instances:dmb.instances().len() as u32}}
 fn scalars(witness:&Witness,dmb:Option<&dyn AssemblyImage>,class:u32,resource:Option<&(String,u32)>)->Result<Vec<u64>,String> {
  let mut reads=Vec::new();
  if witness.allocation {
@@ -397,7 +397,7 @@ pub(super) fn replay_closed_program(program:&[(String,Arc<Plan>)],class:u32,dmb:
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.hits=cache.hits.saturating_add(program.len());Ok(())
 }
 pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,mut metadata:Option<&mut TypeMetadataState>,pending:&mut Vec<PendingDynamic>)->Result<bool,String> {
- let Some(owner)=owner(dmb,class)else{return Ok(false);};let key=key(owner,source);
+ let Some(owner)=owner(dmb,class)else{return Ok(false);};let key=key(&owner,source);
  let plan=super::declaration_objects::current_plan(&key).or_else(||{let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses+=1;cache.rows.get(&key).map(|(plan,_)|Arc::clone(plan))});let Some(plan)=plan else{return Ok(false);};
  if plan.object.semantic_identity!=key{return Ok(false);}
  if let Some(recipe)=&plan.variable {
@@ -413,7 +413,7 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
  let scalar_reads=scalars(&plan.witness,Some(dmb),class,resource(source,resources).as_ref())?;
  let observation=WitnessObservation {semantic_identity:&key,recipe_identity:&plan.object.recipe_identity,start:counts(dmb),read_identities:&plan.object.read_identities,scalar_reads:&scalar_reads,unresolved_debug:&[]};
  if metadata.is_none()&&plan.operations.iter().any(|operation|matches!(operation,Operation::StaticId {..})){return Ok(false);}
- let mut next=dmb.strings().len() as u32;let mut new=HashMap::<&[u8],u32>::new();let mut observed_strings=Vec::new();
+ let mut next=dmb.string_count() as u32;let mut new=HashMap::<&[u8],u32>::new();let mut observed_strings=Vec::new();
  for operation in &plan.operations {if let Operation::Intern {bytes,id}=operation {
   let observed=strings.0.get(bytes.as_slice()).copied().or_else(||new.get(bytes.as_slice()).copied()).unwrap_or_else(||{while crate::native_reserved_string_id(next){next+=1;}let assigned=next;next+=1;new.insert(bytes,assigned);assigned});
   let _=id;observed_strings.push(observed);
@@ -429,7 +429,7 @@ pub(super) fn begin(source:&str,class:u32,dmb:&impl AssemblyImage,resources:&Has
  Ok(Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources),initial_values:Some({let id=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];(id,if id==0xffff{0}else{dmb.list_len(id).map_err(|error|error.to_string())?})})}})
 }
 pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyImage,strings:Vec<procedure_fragments::StringRecipe>,metadata:Option<&TypeMetadataState>){
- let Some(owner)=owner(dmb,class)else{return;};let key=key(owner,source);
+ let Some(owner)=owner(dmb,class)else{return;};let key=key(&owner,source);
  let mut operations=Vec::new();for operation in strings {match operation {procedure_fragments::StringRecipe::Bytes {old_id,bytes}=>operations.push(Operation::Intern {bytes:bytes.to_vec(),id:old_id}),procedure_fragments::StringRecipe::Debug {..}=>return,}}
  for (id,length) in &snapshot.witness.list_lengths {let Ok(end)=dmb.list_len(*id)else{return;};if end<*length{return;}if end>*length {let Ok(words)=dmb.list_range(*id,*length,end)else{return;};operations.push(Operation::ExtendList {id:*id,words});}}
  for id in snapshot.witness.variables..dmb.variable_count() {let Ok(row)=dmb.variable(id)else{return;};operations.push(Operation::AppendVariable(row));}

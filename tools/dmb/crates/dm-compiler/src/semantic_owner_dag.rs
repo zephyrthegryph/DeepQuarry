@@ -122,16 +122,16 @@ fn builtin_model(image:&Dmb,identity:&str)->Arc<BuiltinModel> {
         for (id,flags) in image.class_variable_declarations(class_id).unwrap_or_default() {
             let variable=&image.variables[id as usize];
             let Some(name)=image.string(variable.name).and_then(|name|std::str::from_utf8(name).ok()) else {continue;};
-            owner.fields.insert(name.to_owned(),Field {expression:None,constant:flags&2!=0,override_only:false,imported:constant_from_variable(image,id,&strings)});
+            owner.fields.insert(name.to_owned(),Field {expression:None,constant:flags&2!=0,override_only:false,imported:constant_from_variable(image,id,&strings).expect("validated native constant rows")});
         }
         for value in image.class_initial_values(class_id).unwrap_or_default() {
             let Some(name)=image.string(image.variables[value.variable_id as usize].name).and_then(|name|std::str::from_utf8(name).ok()) else {continue;};
-            let imported=constant_from_value(image,&Variable {name:0,kind:value.value.tag(),value:value.value.number_bits().unwrap_or_else(||value.value.id())},&strings);
+            let imported=constant_from_value(image,&Variable {name:0,kind:value.value.tag(),value:value.value.number_bits().unwrap_or_else(||value.value.id())},&strings).expect("validated native constant rows");
             owner.fields.entry(name.to_owned()).or_insert(Field {expression:None,constant:false,override_only:false,imported:None}).imported=imported;
         }
         model.owners.insert(path.to_owned(),Arc::new(owner));
     }
-    for (name,id) in &strings.1 {model.globals.insert(name.clone(),Field {expression:None,constant:true,override_only:false,imported:constant_from_variable(image,*id,&strings)});}
+    for (name,id) in &strings.1 {model.globals.insert(name.clone(),Field {expression:None,constant:true,override_only:false,imported:constant_from_variable(image,*id,&strings).expect("validated native constant rows")});}
     let size=model.owners.values().map(|owner|charge(owner)).sum::<usize>()+model.globals.len()*128;
     let model=Arc::new(model);let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
     if let Ok(bytes)=rmp_serde::to_vec_named(model.as_ref()) {if bytes.len()<=16*1024*1024 {queue(&mut cache,Key::new(seeds_namespace(),identity),bytes);}}

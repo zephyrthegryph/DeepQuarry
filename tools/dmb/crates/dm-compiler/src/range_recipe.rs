@@ -30,10 +30,10 @@ impl Capture {
             };
             let Some(id)=id else{self.failed=true;return;};
             if crate::native_reserved_string_id(id){continue;}
-            let Some(bytes)=image.string(id) else{self.failed=true;return;};
+            let Ok(Some(bytes))=image.string_value(id) else{self.failed=true;return;};
             self.bytes=self.bytes.saturating_add(bytes.len()+64);
             if self.bytes>MAX_BYTES||self.strings.len()>=65536{self.failed=true;return;}
-            self.strings.push(StringRead{old:id,bytes:Arc::from(bytes)});
+            self.strings.push(StringRead{old:id,bytes:Arc::from(bytes.as_ref())});
         }
         for (slot,relocation) in fragment.relocations.iter().enumerate() {
             let expected=if relocation.symbol.table==Table::String {
@@ -209,7 +209,7 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
     use dm_output::{range_relocation::{RangeOperand,TableKind,RangeRelocationRecipe},object_directory::OwnedTable};
     if capture.failed||capture.procedures!=emitted.len(){return Err("portable range capture coverage incomplete".into());}
     let mut owners=HashMap::new();
-    let class_path=|id:u32|->std::io::Result<String> {let class=image.class(id as usize)?;let bytes=image.string(class.path_string_id()).ok_or_else(||invalid("portable class path missing"))?;Ok(std::str::from_utf8(bytes).map_err(invalid)?.to_owned())};
+    let class_path=|id:u32|->std::io::Result<String> {let class=image.class(id as usize)?;let bytes=image.string_value(class.path_string_id())?.ok_or_else(||invalid("portable class path missing"))?;Ok(std::str::from_utf8(&bytes).map_err(invalid)?.to_owned())};
     for (owner,id) in source.owner_list_observations(){let owner=owner.map(|(class,slot)|class_path(class).map(|path|(path,slot))).transpose().map_err(|error|error.to_string())?;
         let key=schema_key(&SchemaKey::OwnerList(owner)).map_err(|error|error.to_string())?;
         if owners.insert(id,key.clone()).is_some_and(|previous|previous!=key){return Err("portable owner list has ambiguous ownership".into());}}
@@ -273,7 +273,7 @@ pub(super) fn resolve_with_authored(operand:&dm_output::range_relocation::RangeO
                 let (ordinal,symbol): (u32,Symbol)=serde_json::from_str(key).map_err(invalid)?;
                 let at=start.checked_add(ordinal as usize).filter(|at|*at<end).ok_or_else(||invalid("portable invocation outside range"))?;
                 match symbol.table {
-                    Table::Class=>class_link_id(image,classes,&symbol.key),Table::Resource=>resources.get(&symbol.key).copied(),
+                    Table::Class=>class_link_id(image,classes,&symbol.key).map_err(invalid)?,Table::Resource=>resources.get(&symbol.key).copied(),
                     Table::Variable if symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL=>index.5,
                     Table::Variable=>invocations.summary(at)?.static_ids.get(&symbol.key).or_else(||globals.get(&symbol.key)).copied(),
                     Table::Proc=>procedures.get(&symbol.key).copied(),Table::Instance=>index.4.get(&symbol.key).copied(),_=>None,

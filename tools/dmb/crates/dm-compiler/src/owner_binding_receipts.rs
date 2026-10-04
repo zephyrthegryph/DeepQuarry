@@ -32,13 +32,14 @@ impl BindingReceiptFrontier {
  const LIMIT:usize=24*1024*1024;
  fn charge_reverse(&mut self){self.reverse_reservation.get_or_insert_with(||self.account.reserve(0)).resize(self.reverse_bytes);}
  fn charge_parents(&mut self){self.parent_reservation.get_or_insert_with(||self.account.reserve(0)).resize(self.parent_bytes);}
- fn parent_name(&mut self,image:&impl AssemblyImage,id:u32)->Arc<[u8]>{
-  if let Some(name)=self.parent_names.get(&id){return name.clone();}
-  let name:Arc<[u8]>=Arc::from(image.class(id as usize).ok().and_then(|row|image.string(row.path_string_id())).unwrap_or(&[]));
+ fn parent_name(&mut self,image:&impl AssemblyImage,id:u32)->Result<Arc<[u8]>,String>{
+  if let Some(name)=self.parent_names.get(&id){return Ok(name.clone());}
+  let value=if (id as usize)<image.class_count(){let row=image.class(id as usize).map_err(|e|e.to_string())?;image.string_value(row.path_string_id()).map_err(|e|e.to_string())?}else{None};
+  let name:Arc<[u8]>=Arc::from(value.as_deref().unwrap_or_default());
   let charge=name.len()+144;
   if self.parent_bytes.saturating_add(charge)<=4*1024*1024&&self.account.live_bytes().saturating_add(charge)<Self::LIMIT{
    self.parent_bytes+=charge;self.parent_names.insert(id,name.clone());self.charge_parents();
-  }name
+  }Ok(name)
  }
  fn remove(&mut self,class:u32){if let Some(entry)=self.rows.remove(&class){for dependency in entry.dependencies(class){if let Some(owners)=self.dependents.get_mut(&dependency){if let Ok(at)=owners.binary_search(&class){owners.remove(at);}if owners.is_empty(){self.reverse_bytes=self.reverse_bytes.saturating_sub(112+owners.capacity()*4);self.dependents.remove(&dependency);}}}self.charge_reverse();}}
  fn invalidate_all(&mut self){self.journal_invalidated+=self.rows.len();self.journal_resets+=1;self.rows.clear();self.dependents.clear();self.reverse_bytes=0;self.charge_reverse();self.parent_names.clear();self.parent_bytes=0;self.charge_parents();}
@@ -102,9 +103,10 @@ impl BindingReceiptFrontier {
  }
  fn retain(&mut self,image:&impl AssemblyImage,class:u32,row:byond_dmb::dmb::Class,receipt:Arc<ClassBindingReceipt>,guards:Vec<projection::DependencyGuard>)->Result<(),String>{
   let journal=self.reconcile(image);let ids=[row.defining_variable_list_id(),row.lists_and_procs[0],row.lists_and_procs[1]];
-  let parent=journal.then(||self.parent_name(image,row.parent_class_id()));
+  let parent=if journal{Some(self.parent_name(image,row.parent_class_id())?)}else{None};
   let parent_extra=if journal&&!self.parent_names.contains_key(&row.parent_class_id()){parent.as_ref().map_or(0,|name|name.len()+32)}else{0};
-  let input=if journal{image.string(row.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok()).map(|owner|{
+  let owner_value=if journal{image.string_value(row.path_string_id()).map_err(|e|e.to_string())?}else{None};
+  let input=if journal{owner_value.as_ref().and_then(|bytes|std::str::from_utf8(bytes.as_ref()).ok()).map(|owner|{
    Arc::new(ProducerInput{owner:Arc::from(owner),parent_terminal:row.parent_class_id()==0xffff,parent:parent.expect("current parent producer result"),receipt:Arc::clone(&receipt)})
   })}else{None};
   let mut extra=0usize;

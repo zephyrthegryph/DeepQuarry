@@ -364,7 +364,12 @@ impl ResourceLiteralQueries {
             for keys in missing.chunks(512) {
                 if let Ok(records)=store.read_many_bounded(keys,8*1024*1024,8*1024*1024,None) {
                     for (key,bytes) in keys.iter().zip(records.values) {
-                        if let Some(values)=bytes.and_then(|bytes|serde_json::from_slice::<Vec<String>>(&bytes).ok()) {
+                        if let Some(values)=bytes.and_then(|bytes|{
+                            use serde::de::DeserializeSeed;
+                            let mut decoder=serde_json::Deserializer::from_slice(&bytes);
+                            let values=dm_store::BoundedTextListSeed{max_items:16*1024,max_item_bytes:16*1024,max_total_bytes:8*1024*1024}.deserialize(&mut decoder).ok()?;
+                            decoder.end().ok()?;Some(values)
+                        }) {
                             disk.insert(key.clone(),Arc::<[String]>::from(values));
                         }
                     }
@@ -390,12 +395,19 @@ impl ResourceLiteralQueries {
         let mut dirty_bytes=self.dirty.iter().map(|row|match row{dm_store::Change::Put(_,bytes)=>bytes.len()+128,_=>128}).sum::<usize>();
         for result in results {
             let (index,values)=result?;
-            if let Ok(bytes)=serde_json::to_vec(&*values) {
-                let charge=bytes.len()+128;
-                if charge<=8*1024*1024 {
-                    if self.dirty.len()>=1024||dirty_bytes.saturating_add(charge)>8*1024*1024 {self.flush();dirty_bytes=0;}
+            // Cache admission is optional, but an unpublished window remains
+            // bounded and retryable. Failed publication must not pretend that
+            // its byte budget became available for more results.
+            let mut encoded=dm_store::BoundedBytes::new(8*1024*1024-128);
+            if values.len()<=16*1024&&values.iter().all(|value|value.len()<=16*1024)
+                &&serde_json::to_writer(&mut encoded,&*values).is_ok() {
+                let charge=encoded.len()+128;
+                if self.dirty.len()>=1024||dirty_bytes.saturating_add(charge)>8*1024*1024 {
+                    if self.flush(){dirty_bytes=0;}
+                }
+                if self.dirty.len()<1024&&dirty_bytes.saturating_add(charge)<=8*1024*1024 {
                     dirty_bytes+=charge;
-                    self.dirty.push(dm_store::Change::Put(dm_store::Key::new(&self.namespace,&jobs[index].2),bytes));
+                    self.dirty.push(dm_store::Change::Put(dm_store::Key::new(&self.namespace,&jobs[index].2),encoded.into_inner()));
                 }
             }
             cached[index]=Some(values);
@@ -412,10 +424,14 @@ impl ResourceLiteralQueries {
         }
         Ok(output)
     }
-    fn flush(&mut self) {
+    fn flush(&mut self)->bool {
+        if self.dirty.is_empty(){return true;}
         if let Some(store) = &self.store {
-            let _ = store.commit(&[], &self.dirty, None);
+            if !matches!(store.commit(&[], &self.dirty, None),Ok(dm_store::Commit::Applied)) {
+                return false;
+            }
         }
         self.dirty.clear();
+        true
     }
 }

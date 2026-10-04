@@ -74,11 +74,12 @@ impl OwnerBindingQueries {
   for class_id in 0..dmb.class_count(){
    let produced=producer_inputs.as_ref().and_then(|rows|rows.get(class_id)).and_then(Option::as_deref);
    let class=if produced.is_none(){physical_fallbacks+=1;Some(dmb.class(class_id).map_err(|error|error.to_string())?)}else{producer_hits+=1;None};
+   let owner_value=if let Some(class)=&class{dmb.string_value(class.path_string_id()).map_err(|e|e.to_string())?}else{None};
    let owner=if let Some(produced)=produced{produced.owner.as_ref()}else{
-    let Some(owner)=class.as_ref().and_then(|class|dmb.string(class.path_string_id())).and_then(|bytes|std::str::from_utf8(bytes).ok())else{continue};owner
+    let Some(owner)=owner_value.as_ref().and_then(|bytes|std::str::from_utf8(bytes.as_ref()).ok())else{continue};owner
    };
 
-   let parent=if let Some(produced)=produced{Arc::clone(&produced.parent)}else{dmb.class(class.as_ref().unwrap().parent_class_id() as usize).ok().and_then(|parent|dmb.string(parent.path_string_id())).unwrap_or(&[]).into()};
+   let parent=if let Some(produced)=produced{Arc::clone(&produced.parent)}else{let id=class.as_ref().unwrap().parent_class_id() as usize;let value=if id<dmb.class_count(){let row=dmb.class(id).map_err(|e|e.to_string())?;dmb.string_value(row.path_string_id()).map_err(|e|e.to_string())?}else{None};Arc::from(value.as_deref().unwrap_or_default())};
 
    let receipt=if let Some(produced)=produced{Some(Arc::clone(&produced.receipt))}else{receipts.map(|frontier|frontier.lock().unwrap_or_else(|e|e.into_inner()).get(dmb,class_id as u32)).transpose()?.flatten()};
    let fields=if let Some(receipt)=&receipt{receipt.fields}else{projections.get(dmb,class.as_ref().unwrap().defining_variable_list_id(),false)?.digest};
@@ -203,8 +204,8 @@ impl OwnerBindingQueries {
   Ok(aliases)
  }
 }
-fn owner_variable_name(dmb:&impl AssemblyImage,id:u32)->Result<Option<&[u8]>,String> {
- let row=dmb.variable(id as usize).map_err(|error|error.to_string())?;Ok(dmb.string(row.name))
+fn owner_variable_name(dmb:&impl AssemblyImage,id:u32)->Result<Option<dm_output::string_snapshot::StringValue>,String> {
+ let row=dmb.variable(id as usize).map_err(|error|error.to_string())?;dmb.string_value(row.name).map_err(|e|e.to_string())
 }
 
 fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option<CompactMap<String,String>>,authored:&[&PendingProc<'_>],source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,projections:&mut projection::Build<'_>,headers:Option<&super::invocation_queries::AuthoredHeaders>)->Result<Root,String>{
@@ -212,7 +213,9 @@ fn derive(dmb:&impl AssemblyImage,class_id:Option<usize>,owner:&str,types:Option
  let declared_types=root.types.clone();
  let mut builtin=LowerBindings::default();seed_builtin_fields(owner,&mut builtin);
  root.fields.extend(builtin.fields);for(name,ty)in builtin.field_types{root.types.entry(name).or_insert(ty);}
- let class=class_id.map(|id|dmb.class(id)).transpose().map_err(|error|error.to_string())?;root.parent=class.as_ref().and_then(|class|dmb.class(class.parent_class_id() as usize).ok()).and_then(|parent|dmb.string(parent.path_string_id())).and_then(|bytes|std::str::from_utf8(bytes).ok()).filter(|parent|*parent!=owner).map(str::to_owned);
+ let class=class_id.map(|id|dmb.class(id)).transpose().map_err(|error|error.to_string())?;
+ let parent=class.as_ref().map(|class|class.parent_class_id()as usize).filter(|id|*id<dmb.class_count()).map(|id|dmb.class(id).map_err(|e|e.to_string()).and_then(|row|dmb.string_value(row.path_string_id()).map_err(|e|e.to_string()))).transpose()?.flatten();
+ root.parent=parent.as_ref().and_then(|bytes|std::str::from_utf8(bytes.as_ref()).ok()).filter(|parent|*parent!=owner).map(str::to_owned);
  if let Some(class)=&class{let fields=projections.get(dmb,class.defining_variable_list_id(),false)?;for field in &fields.fields{if !field.present{continue;}if let Ok(name)=std::str::from_utf8(&field.name){root.fields.insert(name.to_owned());if field.flags&1!=0{let symbol=static_symbol("__dm_class_static_",owner,name);root.globals.insert(name.to_owned(),symbol.clone());if let Some(ty)=declared_types.get(name){root.static_types.insert(symbol,ty.clone());}}}}
  for slot in 0..2{let native=projections.get(dmb,class.lists_and_procs[slot],true)?;for procedure in &native.native{if !procedure.path_present{continue;}if let Ok(path)=std::str::from_utf8(&procedure.path){if let Some(name)=path.rsplit('/').next(){root.known_procs.insert(name.to_owned());if !procedure.display_present||procedure.display!=name.replace('_'," ").as_bytes(){root.procs.insert(name.to_owned(),path.to_owned());}}}}}
  }

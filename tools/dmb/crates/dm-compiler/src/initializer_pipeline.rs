@@ -146,23 +146,24 @@ impl InitializerSources {
         Ok(restored)
     }
 }
-fn initializer_source(assignments:&[PendingDynamic],global:bool,dmb:&impl dm_output::assembly::AssemblyImage,strings:&StringIndex)->String {
-    let mut assignments:Vec<_>=assignments.iter().collect();
-    if global {assignments.sort_by_key(|assignment|!assignment.sized_array&&!literal_initializer(&assignment.expression,dmb,strings));}
+fn initializer_source(assignments:&[PendingDynamic],global:bool,dmb:&impl dm_output::assembly::AssemblyImage,strings:&StringIndex)->Result<String,String> {
+    let mut assignments=assignments.iter().map(|assignment|Ok((if global&&!assignment.sized_array{!literal_initializer(&assignment.expression,dmb,strings)?}else{false},assignment))).collect::<Result<Vec<_>,String>>()?;
+    if global {assignments.sort_by_key(|(rank,_)|*rank);}
     let mut source=String::from("/proc/__initializer()\n");
-    for assignment in assignments {source.push_str(&format!("    {} = {}\n",assignment.name,assignment.expression));}
-    source
+    for(_,assignment)in assignments {source.push_str(&format!("    {} = {}\n",assignment.name,assignment.expression));}
+    Ok(source)
 }
-pub(super) fn recipes(groups:&[(Option<u32>,Vec<PendingDynamic>)],dmb:&impl dm_output::assembly::AssemblyImage,strings:&StringIndex,attach:bool)->Vec<InitializerRecipe> {
+pub(super) fn recipes(groups:&[(Option<u32>,Vec<PendingDynamic>)],dmb:&impl dm_output::assembly::AssemblyImage,strings:&StringIndex,attach:bool)->Result<Vec<InitializerRecipe>,String> {
     groups.iter().map(|(owner,assignments)| {
-        let source=initializer_source(assignments,owner.is_none(),dmb,strings);
-        let owner_path=owner.and_then(|id|dmb.class(id as usize).ok()).and_then(|row|dmb.string(row.path_string_id())).map(|path|String::from_utf8_lossy(path)).unwrap_or_default();
+        let source=initializer_source(assignments,owner.is_none(),dmb,strings)?;
+        let path=owner.map(|id|dmb.class(id as usize).map_err(|e|e.to_string()).and_then(|row|dmb.string_value(row.path_string_id()).map_err(|e|e.to_string()))).transpose()?.flatten();
+        let owner_path=path.as_ref().map(|path|String::from_utf8_lossy(path.as_ref())).unwrap_or_default();
         let digest=crate::incremental::digest(source.as_bytes());
-        let receiver=match owner{None=>Some(None),Some(id)=>dmb.class(*id as usize).ok().and_then(|row|dmb.string(row.path_string_id())).and_then(|path|std::str::from_utf8(path).ok()).map(|path|Some(path.to_owned()))};
+        let receiver=match owner{None=>Some(None),Some(_)=>path.as_ref().and_then(|path|std::str::from_utf8(path.as_ref()).ok()).map(|path|Some(path.to_owned()))};
         let descriptor=crate::ProcDescriptor{body_digest:digest.clone(),frame_digest:"initializer-invocation-v2".into()};
         let source=InitializerSourceHandle{digest:digest.clone(),bytes:source.len(),transport_version:2,resident:Some(Arc::from(source))};
         let reader=receiver.and_then(|receiver|reader_identity(&source,&descriptor,receiver.as_deref(),attach).map(|identity|InitializerReader{receiver,identity,attach}));
-        InitializerRecipe {key:crate::ProcKey {path:format!("@initializer|{owner_path}|{attach}|{digest}"),occurrence:0},owner:*owner,descriptor,source,reader}
+        Ok(InitializerRecipe {key:crate::ProcKey {path:format!("@initializer|{owner_path}|{attach}|{digest}"),occurrence:0},owner:*owner,descriptor,source,reader})
     }).collect()
 }
 pub(super) fn group_assignments(pending:Vec<PendingDynamic>)->Vec<(Option<u32>,Vec<PendingDynamic>)> {
@@ -224,7 +225,7 @@ pub(super) fn emit_initializer_groups_with_pool(
     let shared = Arc::clone(project_bindings);
     let derived;
     let plans=if let Some(plans)=cached_recipes {plans} else {
-        derived=recipes(&groups,dmb,strings,attach);&derived
+        derived=recipes(&groups,dmb,strings,attach)?;&derived
     };
     if plans.len()!=groups.len() {return Err("initializer recipe inventory mismatch".into());}
     let mut groups = groups.into_iter().enumerate().peekable();
@@ -288,7 +289,7 @@ pub(super) fn emit_initializer_groups_with_pool(
             lowered_groups += 1;
             let source=if let Some(source)=plan.source.resident.clone().or_else(||hydrated_sources.remove(&ordinal)){source}
                 else if assignments.is_empty(){return Err(format!("initializer source unavailable: {}",plan.source.digest));}
-                else{Arc::from(initializer_source(&assignments,owner.is_none(),dmb,strings))};
+                else{Arc::from(initializer_source(&assignments,owner.is_none(),dmb,strings)?)};
             if source.len()!=plan.source.bytes||crate::incremental::digest(source.as_bytes())!=plan.source.digest {return Err("initializer source identity mismatch".into());}
             let parse_started = std::time::Instant::now();
             let mut ast = parse(&source);
@@ -475,7 +476,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                     .map_err(|error| error.to_string())?;
             }
             for path in &simple.class_paths {
-                let id = class_link_id(dmb, classes, path)
+                let id = class_link_id(dmb, classes, path)?
                     .ok_or_else(|| format!("unresolved initializer type: {path}"))?;
                 bind_class_link(&mut ledger, path, id)?;
             }
@@ -618,16 +619,16 @@ fn initializer_strings<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<range_re
 fn initializer_generated<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<dm_output::object_directory::OwnedReference>,D::Error>{initializer_bounded(d)}
 fn initializer_external(symbol:&Symbol,image:&dm_output::wire_image::WireImageBuilder,
     classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
-    global_procs:&HashMap<String,u32>,strings:&StringIndex)->Option<u32> {
-    match symbol.table {
-        Table::Class=>class_link_id(image,classes,&symbol.key),
+    global_procs:&HashMap<String,u32>,strings:&StringIndex)->Result<Option<u32>,String> {
+    Ok(match symbol.table {
+        Table::Class=>class_link_id(image,classes,&symbol.key)?,
         Table::Resource=>resources.get(&symbol.key).copied(),
         Table::Variable if symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL=>strings.5,
         Table::Variable=>globals.get(&symbol.key).copied(),
         Table::Proc=>global_procs.get(&symbol.key).copied(),
         Table::Instance=>strings.4.get(&symbol.key).copied(),
         _=>None,
-    }
+    })
 }
 
 #[derive(serde::Serialize,serde::Deserialize)]
@@ -759,7 +760,7 @@ fn emit_initializer_chunk(
             for site in &portable.recipe.sites {if let RangeOperand::External{key,..}=&site.operand {
                 if !external.contains_key(key) {
                     let symbol=serde_json::from_str::<Symbol>(key).map_err(|error|error.to_string())?;
-                    let id=initializer_external(&symbol,dmb,classes,resources,globals,global_procs,strings)
+                    let id=initializer_external(&symbol,dmb,classes,resources,globals,global_procs,strings)?
                         .ok_or("initializer external assignment missing")?;
                     external.insert(key.clone(),id);
                 }

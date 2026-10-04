@@ -27,6 +27,11 @@ pub trait AssemblyImage {
     fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {None}
     fn wire_builder_mut(&mut self)->Option<&mut crate::wire_image::WireImageBuilder> {None}
     sections!(declare);
+    /// Fallible owned value for demand-backed native assembly. The returned
+    /// lease prevents eviction while borrowed bytes are being consumed.
+    fn string_count(&self)->usize{self.strings().len()}
+    fn string_value(&self,id:u32)->io::Result<Option<crate::string_snapshot::StringValue>>{Ok(self.strings().get(id as usize).cloned().map(|row|crate::string_snapshot::StringRow::resident(row,&Default::default()).value()))}
+    fn string_row(&self,index:usize)->io::Result<DmString>{self.strings().get(index).cloned().ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"string row out of bounds"))}
     fn strings(&self)->&Vec<DmString>;
     fn strings_mut(&mut self)->&mut Vec<DmString>;
     fn append_string(&mut self,row:DmString){self.strings_mut().push(row);}
@@ -40,8 +45,8 @@ pub trait AssemblyImage {
     fn accepts_variable_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
     fn proc_row_license(&self,_index:usize)->Option<crate::typed_table::RowLicense>{None}
     fn accepts_proc_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
-    fn string_value_license(&self,id:u32)->Option<StringValueLicense>{Some(StringValueLicense{id,value:self.strings().get(id as usize)?.data.clone()})}
-    fn accepts_string_value(&self,license:&StringValueLicense)->bool{self.strings().get(license.id as usize).is_some_and(|row|row.data==license.value)}
+    fn string_value_license(&self,id:u32)->Option<StringValueLicense>{Some(StringValueLicense{id,value:self.string_row(id as usize).ok()?.data})}
+    fn accepts_string_value(&self,license:&StringValueLicense)->bool{self.string_row(license.id as usize).is_ok_and(|row|row.data==license.value)}
     fn string_prefix_license(&self)->Option<crate::typed_table::PrefixLicense>{None}
     fn accepts_string_prefix(&self,_license:&crate::typed_table::PrefixLicense)->bool{false}
     fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{None}
@@ -121,7 +126,7 @@ pub trait AssemblyImage {
         Err(io::Error::new(io::ErrorKind::Unsupported,"native assembly requires materialized code"))
     }
     fn allocation_counts(&self)->Option<crate::object_directory::AllocationCounts> {Some(crate::object_directory::AllocationCounts {
-        strings:self.strings().len().try_into().ok()?,variables:self.variable_count().try_into().ok()?,lists:self.list_count().try_into().ok()?,
+        strings:self.string_count().try_into().ok()?,variables:self.variable_count().try_into().ok()?,lists:self.list_count().try_into().ok()?,
         procedures:self.proc_count().try_into().ok()?,references:self.proc_references().len().try_into().ok()?,instances:self.instances().len().try_into().ok()?,
     })}
     fn validate_references_cached(&self,cache:&mut ReferenceValidationCache)->io::Result<()>;
@@ -130,7 +135,7 @@ pub trait AssemblyImage {
         if self.proc_count()==0xffff {self.append_proc(Proc {strings:[0xffff;4],source_parameter:255,source_kind:0,flags:4,extended_flags:None,code_locals_args:[0xffff;3]})?;}Ok(())
     }
     fn promote_object_ids(&mut self) {
-        if [self.class_count(),self.mobs().len(),self.strings().len(),self.list_count(),self.proc_count(),self.variable_count(),
+        if [self.class_count(),self.mobs().len(),self.string_count(),self.list_count(),self.proc_count(),self.variable_count(),
             self.proc_references().len(),self.instances().len(),self.map_objects().len(),self.resources().len()].into_iter().any(|count|count>u16::MAX as usize) {
             self.header_mut().flags|=0x4000_0000;
         }
@@ -242,9 +247,12 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> {if let Some(event)=attach_owner_proc(self,owner,owner_path,verb,proc_index)? {self.record_owner_attachment(event);}Ok(())}
 
     sections!(physical);
-    fn strings(&self)->&Vec<DmString>{&self.metadata.strings}
-    fn strings_mut(&mut self)->&mut Vec<DmString>{self.string_prefix.revoke();&mut self.metadata.strings}
-    fn append_string(&mut self,row:DmString){self.metadata.strings.push(row);}
+    fn string_count(&self)->usize{self.strings.len()}
+    fn string_value(&self,id:u32)->io::Result<Option<crate::string_snapshot::StringValue>>{self.strings.value(id)}
+    fn string_row(&self,index:usize)->io::Result<DmString>{self.strings.row(index).map(|row|row.row().clone())}
+    fn strings(&self)->&Vec<DmString>{self.strings.resident_rows()}
+    fn strings_mut(&mut self)->&mut Vec<DmString>{self.string_prefix.revoke();self.strings.materialize_mut().expect("explicit eager string compatibility failed")}
+    fn append_string(&mut self,row:DmString){self.strings.push(row);}
     fn class_row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.classes.row_license(index)}
     fn binding_changes_checkpoint(&self)->Option<(crate::typed_table::RowChangeCheckpoint,crate::typed_table::RowChangeCheckpoint)>{Some((self.classes.changes_checkpoint(),self.lists.changes_checkpoint()))}
     fn binding_changes_since(&self,checkpoint:&(crate::typed_table::RowChangeCheckpoint,crate::typed_table::RowChangeCheckpoint))->Option<(Vec<std::ops::Range<usize>>,Vec<std::ops::Range<usize>>)>{Some((self.classes.changes_since(&checkpoint.0)?,self.lists.changes_since(&checkpoint.1)?))}
@@ -255,10 +263,10 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn accepts_variable_row(&self,license:&crate::typed_table::RowLicense)->bool{self.variables.accepts_row(license)}
     fn proc_row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.procs.row_license(index)}
     fn accepts_proc_row(&self,license:&crate::typed_table::RowLicense)->bool{self.procs.accepts_row(license)}
-    fn string_prefix_license(&self)->Option<crate::typed_table::PrefixLicense>{Some(self.string_prefix.license(self.metadata.strings.len()))}
-    fn accepts_string_prefix(&self,license:&crate::typed_table::PrefixLicense)->bool{self.string_prefix.accepts(license,self.metadata.strings.len())}
-    fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{Some(BindingPrefixLicense{variables:self.variables.prefix_license(),procs:self.procs.prefix_license(),strings:self.string_prefix.license(self.metadata.strings.len())})}
-    fn accepts_binding_prefix(&self,license:&BindingPrefixLicense)->bool{self.variables.accepts_prefix(&license.variables)&&self.procs.accepts_prefix(&license.procs)&&self.string_prefix.accepts(&license.strings,self.metadata.strings.len())}
+    fn string_prefix_license(&self)->Option<crate::typed_table::PrefixLicense>{Some(self.string_prefix.license(self.strings.len()))}
+    fn accepts_string_prefix(&self,license:&crate::typed_table::PrefixLicense)->bool{self.string_prefix.accepts(license,self.strings.len())}
+    fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{Some(BindingPrefixLicense{variables:self.variables.prefix_license(),procs:self.procs.prefix_license(),strings:self.string_prefix.license(self.strings.len())})}
+    fn accepts_binding_prefix(&self,license:&BindingPrefixLicense)->bool{self.variables.accepts_prefix(&license.variables)&&self.procs.accepts_prefix(&license.procs)&&self.string_prefix.accepts(&license.strings,self.strings.len())}
 
     fn supports_typed_segments(&self)->bool {true}
     fn append_proc_source_segments(&mut self,rows:Vec<crate::typed_table::TableSegment<Proc>>)->io::Result<std::ops::Range<usize>> {self.append_proc_segments(rows)}

@@ -1,5 +1,5 @@
 //! Addressed immutable string blocks. Input keys consume exact current values;
-//! origin/table IDs live only in the ordered directory. Cold hydration is eager.
+//! origin/table IDs live only in the ordered directory. Owned reads are bounded.
 use byond_dmb::dmb::DmString;
 use dm_store::{Store,Key,QueryResults,QueryResultRecord,QueryResultDescriptor,ProducerStage,Commit};
 use serde::{Serialize,Deserialize};
@@ -14,9 +14,9 @@ const SELECTORS:&str="physical-string-selectors-v1";
 #[derive(Clone,Serialize,Deserialize)]
 pub struct AddressedStrings{version:u8,count:usize,directory:QueryResultDescriptor}
 impl AddressedStrings{pub fn ownership_key(&self)->Key{self.directory.locator()}}
-#[derive(Serialize,Deserialize)]
+#[derive(Clone,Serialize,Deserialize)]
 struct Block{key:String,count:usize,selector:Key,result:QueryResultDescriptor}
-#[derive(Serialize,Deserialize)]
+#[derive(Clone,Serialize,Deserialize)]
 struct Part{key:String,count:usize,result:QueryResultDescriptor}
 #[derive(Serialize,Deserialize)]
 struct Directory{version:u8,count:usize,#[serde(deserialize_with="bounded_parts")] parts:Vec<Part>}
@@ -33,7 +33,7 @@ fn bounded_parts<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<Part>,D::Error
 fn applied(value:Commit)->io::Result<()>{if value==Commit::Applied{Ok(())}else{Err(io::Error::new(io::ErrorKind::WouldBlock,"string snapshot publication conflict"))}}
 fn invalid(message:&str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,message)}
 fn key(rows:&[DmString])->String{let mut hash=Sha256::new();hash.update(b"physical-string-block-input-v1");hash.update((rows.len()as u64).to_le_bytes());for row in rows{hash.update(row.data.content_digest());hash.update(row.long_chunks.to_le_bytes());}format!("block:{:x}",hash.finalize())}
-fn retain(store:&Store,stage:&ProducerStage,keys:&[Key])->io::Result<()>{let witnessed=store.witness_many(keys,4096,None)?;if witnessed.iter().any(|row|row.value_digest.is_none()){return Err(invalid("string result disappeared"));}applied(stage.retain_named(&witnessed,None)?)}
+fn retain(store:&Store,stage:&ProducerStage,keys:&[Key])->io::Result<()>{let witnessed=store.witness_many(keys,8*1024*1024,None)?;if witnessed.iter().any(|row|row.value_digest.is_none()){return Err(invalid("string result disappeared"));}applied(stage.retain_named(&witnessed,None)?)}
 pub fn publish(store:&Store,strings:&[DmString])->io::Result<(AddressedStrings,ProducerStage)>{
  if strings.len()>2_000_000{return Err(invalid("string snapshot row bound"));}
  let results=QueryResults::new(store.clone(),RESULTS)?;let stage=store.begin_producer_stage(None)?;
@@ -121,3 +121,79 @@ impl<'de>Deserialize<'de> for DecodedRows{fn deserialize<D:serde::Deserializer<'
  struct Rows;impl<'de>serde::de::Visitor<'de> for Rows{type Value=DecodedRows;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded string rows")}
  fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();let mut bytes=0usize;while let Some(row)=seq.next_element::<DecodedString>()?{bytes=bytes.saturating_add(row.data.capacity());if rows.len()>=BLOCK_ROWS||bytes>ROW_BYTES{return Err(serde::de::Error::custom("string row byte/count bound"));}rows.push(DmString{data:row.data.into(),long_chunks:row.long_chunks});}Ok(DecodedRows(rows))}}d.deserialize_seq(Rows)
 }}
+
+struct LeasedRows{rows:Vec<DmString>,_reservation:crate::retained_memory::AllocationReservation}
+#[derive(Clone)]
+pub struct StringRow {rows:std::sync::Arc<LeasedRows>,index:usize}
+impl StringRow{pub(crate) fn resident(row:DmString,account:&std::sync::Arc<crate::retained_memory::AllocationAccount>)->Self{Self{rows:std::sync::Arc::new(LeasedRows{rows:vec![row],_reservation:account.reserve(std::mem::size_of::<DmString>()+128)}),index:0}}pub fn row(&self)->&DmString{&self.rows.rows[self.index]}pub fn value(&self)->StringValue{StringValue(self.clone())}}
+#[derive(Clone)]
+pub struct StringValue(StringRow);
+impl std::ops::Deref for StringValue{type Target=[u8];fn deref(&self)->&[u8]{self.0.row().data.as_slice()}}
+impl AsRef<[u8]> for StringValue{fn as_ref(&self)->&[u8]{self}}
+struct PageWindow{start:usize,blocks:Vec<Block>}
+struct RowWindow{start:usize,rows:std::sync::Arc<LeasedRows>}
+/// One immutable rooted directory; pages and decoded rows are demand windows.
+/// Returned values retain their block lease even after the optional cache evicts.
+pub struct StringReader{store:Store,results:QueryResults,selectors:dm_store::PackedRecords,handle:AddressedStrings,parts:Vec<(usize,Part)>,_pin:dm_store::RootPin,page:std::sync::Mutex<Option<PageWindow>>,rows:std::sync::Mutex<Option<RowWindow>>,account:std::sync::Arc<crate::retained_memory::AllocationAccount>}
+impl StringReader{
+ pub fn open(store:Store,handle:AddressedStrings)->io::Result<Self>{
+  if handle.version!=1||handle.count>2_000_000{return Err(invalid("string snapshot shape"));}
+  let results=QueryResults::new(store.clone(),RESULTS)?;results.validate_descriptor(&handle.directory)?;
+  let witness=store.witness_many(&[handle.directory.locator()],4096,None)?.into_iter().next().ok_or_else(||invalid("string directory witness"))?;
+  let pin=store.pin_named_root(&witness,None)?;
+  let bytes=results.read_many(&[handle.directory.clone()],ROW_BYTES,ROW_BYTES,None)?.into_iter().next().flatten().ok_or_else(||invalid("string directory missing"))?;
+  if handle.directory.key()!=format!("directory:{:x}",Sha256::digest(&bytes)){return Err(invalid("string directory identity"));}
+  let directory:Directory=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;
+  if directory.version!=1||directory.count!=handle.count{return Err(invalid("string directory shape"));}
+  let mut parts=Vec::new();let mut count=0usize;
+  for part in directory.parts{if part.count==0||part.count>BLOCK_ROWS*WINDOW||part.result.key()!=part.key{return Err(invalid("string part shape"));}parts.push((count,part));count=count.checked_add(parts.last().expect("just inserted").1.count).ok_or_else(||invalid("string part overflow"))?;}
+  if count!=handle.count{return Err(invalid("string directory coverage"));}
+  Ok(Self{selectors:dm_store::PackedRecords::new(store.clone(),SELECTORS)?,store,results,handle,parts,_pin:pin,page:Default::default(),rows:Default::default(),account:Default::default()})
+ }
+ pub fn publish_append_in(&self,store:&Store,suffix:&[DmString])->io::Result<(AddressedStrings,ProducerStage)>{
+  if !self.store.same_store(store){return Err(invalid("string prefix belongs to another store"));}
+  if suffix.is_empty(){let stage=self.store.begin_producer_stage(None)?;retain(&self.store,&stage,&[self.handle.ownership_key()])?;return Ok((self.handle.clone(),stage));}
+  let (added,added_stage)=publish(&self.store,suffix)?;let reader=Self::open(self.store.clone(),added)?;
+  if self.parts.len().saturating_add(reader.parts.len())>BLOCKS/WINDOW{return Err(io::Error::new(io::ErrorKind::Unsupported,"composed string directory requires legacy snapshot"));}
+  let stage=self.store.begin_producer_stage(None)?;let parts:Vec<_>=self.parts.iter().chain(reader.parts.iter()).map(|(_,part)|part.clone()).collect();
+  let children:Vec<_>=parts.iter().map(|part|part.result.locator()).collect();for window in children.chunks(WINDOW){retain(&self.store,&stage,window)?;}
+  let count=self.len().checked_add(suffix.len()).filter(|count|*count<=2_000_000).ok_or_else(||invalid("composed string count"))?;
+  let payload=rmp_serde::to_vec_named(&Directory{version:1,count,parts}).map_err(io::Error::other)?;if payload.len()>ROW_BYTES{return Err(invalid("composed string directory bytes"));}
+  let input=format!("directory:{:x}",Sha256::digest(&payload));let descriptor=self.results.publish_owned(&[QueryResultRecord{key:input,payload,dependencies:children}],&stage,None)?.pop().ok_or_else(||invalid("composed string publication extent"))?;
+  // Newly published suffix closure is now owned by the composed directory;
+  // keeping its outer stage until that transaction prevents orphan reuse races.
+  added_stage.mark_complete_packed_members(None)?;drop(added_stage);
+  Ok((AddressedStrings{version:1,count,directory:descriptor},stage))
+ }
+ pub fn len(&self)->usize{self.handle.count}
+ pub fn handle(&self)->&AddressedStrings{&self.handle}
+ pub fn row(&self,index:usize)->io::Result<StringRow>{
+  if index>=self.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"string row out of range"));}
+  let mut rows=self.rows.lock().map_err(|_|invalid("string row window poisoned"))?;
+  if let Some(window)=&*rows{if index>=window.start&&index-window.start<window.rows.rows.len(){return Ok(StringRow{rows:window.rows.clone(),index:index-window.start});}}
+  let at=self.parts.partition_point(|(start,_)|*start<=index).checked_sub(1).ok_or_else(||invalid("string part missing"))?;let(start,part)=&self.parts[at];
+  let mut page=self.page.lock().map_err(|_|invalid("string page window poisoned"))?;
+  if page.as_ref().is_none_or(|window|window.start!=*start){
+   let bytes=self.results.read_many(&[part.result.clone()],ROW_BYTES,ROW_BYTES,None)?.into_iter().next().flatten().ok_or_else(||invalid("string page missing"))?;
+   if part.key!=format!("page:{:x}",Sha256::digest(&bytes)){return Err(invalid("string page identity"));}
+   let decoded:BlockPage=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;let count=decoded.blocks.iter().try_fold(0usize,|count,block|count.checked_add(block.count).ok_or_else(||invalid("string page overflow")))?;
+   if decoded.version!=1||decoded.count!=part.count||count!=part.count||decoded.blocks.iter().any(|block|block.count==0||block.count>BLOCK_ROWS||block.result.key()!=block.key||block.selector!=self.selectors.locator_key(&block.key)){return Err(invalid("string page shape"));}
+   *page=Some(PageWindow{start:*start,blocks:decoded.blocks});
+  }
+  let mut offset=*start;let mut selected=None;
+  for block in &page.as_ref().expect("loaded page").blocks{if index-offset<block.count{selected=Some(block.clone());break;}offset+=block.count;}
+  let block=selected.ok_or_else(||invalid("string block missing"))?;drop(page);
+  let bytes=self.results.read_many(&[block.result.clone()],ROW_BYTES,ROW_BYTES,None)?.into_iter().next().flatten().ok_or_else(||invalid("string block missing"))?;
+  let decoded:DecodedRows=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;
+  if decoded.0.len()!=block.count||key(&decoded.0)!=block.key{return Err(invalid("string block identity/extent"));}
+  let charge=decoded.0.capacity()*std::mem::size_of::<DmString>()+decoded.0.iter().map(|row|row.data.allocation().1).sum::<usize>()+128;
+  // Outstanding callers own charged leases; a demand cannot silently exceed
+  // the existing bounded transient output window through escaped references.
+  *rows=None;if self.account.live_bytes().saturating_add(charge)>8*1024*1024{return Err(io::Error::new(io::ErrorKind::OutOfMemory,"string demand leases exceed8MiB"));}
+  let value=std::sync::Arc::new(LeasedRows{rows:decoded.0,_reservation:self.account.reserve(charge)});
+  *rows=Some(RowWindow{start:offset,rows:value.clone()});Ok(StringRow{rows:value,index:index-offset})
+ }
+ pub fn prepare_window(&self,start:usize,max_rows:usize)->io::Result<usize>{if max_rows==0||start>=self.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"string window shape"));}let row=self.row(start)?;let window=self.rows.lock().map_err(|_|invalid("string row window poisoned"))?;let value=window.as_ref().ok_or_else(||invalid("string row window unavailable"))?;let end=(value.start+value.rows.rows.len()).min(start.saturating_add(max_rows)).min(self.len());drop(row);Ok(end)}
+ pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){self.account.charge(ledger);ledger.add_shared(self as *const Self,self.parts.capacity()*std::mem::size_of::<(usize,Part)>()+self.parts.iter().map(|(_,part)|part.key.capacity()+512).sum::<usize>()+self._pin.retained_bytes()+ROW_BYTES+4096);}
+ pub fn hydrate(&self)->io::Result<Vec<DmString>>{(0..self.len()).map(|index|self.row(index).map(|row|row.row().clone())).collect()}
+}

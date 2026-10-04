@@ -6,6 +6,9 @@ pub(super) struct Field {pub id:u32,pub flags:u32,pub name:Vec<u8>,pub present:b
 pub(super) struct Native {pub path:Vec<u8>,pub display:Vec<u8>,pub path_present:bool,pub display_present:bool}
 #[derive(Clone)]
 struct Witness {id:u32,identity:String,strings:Vec<(u32,Option<Vec<u8>>)>}
+fn current_strings(image:&impl AssemblyImage,strings:&[(u32,Option<Vec<u8>>)]) -> Result<bool,String>{
+ for(id,expected)in strings{let value=image.string_value(*id).map_err(|e|e.to_string())?;if value.as_deref()!=expected.as_deref(){return Ok(false);}}Ok(true)
+}
 #[derive(Clone,Default)]
 pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>}
 impl Projection {fn charge(&self)->usize {256+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
@@ -24,7 +27,7 @@ impl DependencyGuard {
   if Self::list_key(image,self.id)?.as_deref()!=Some(&self.identity){return Ok(false);}
   for witness in &self.row.witnesses{
    let current=if self.native{image.proc_row_identity(witness.id as usize)}else{image.variable_row_identity(witness.id as usize)}.map_err(|e|e.to_string())?;
-   if current.as_deref()!=Some(&witness.identity)||witness.strings.iter().any(|(id,bytes)|image.string(*id)!=bytes.as_deref()){return Ok(false);}
+   if current.as_deref()!=Some(&witness.identity)||!current_strings(image,&witness.strings)?{return Ok(false);}
   }Ok(true)
  }
  pub fn charge(&self)->usize{self.identity.capacity()+self.row.charge()+std::mem::size_of::<Self>()+32}
@@ -45,14 +48,20 @@ impl<'a> Build<'a> {
   if let Some(row)=key.as_ref().and_then(|key|self.cache.rows.get(key)).map(|(row,_)|Arc::clone(row)){
    let mut valid=true;for witness in &row.witnesses{
     let current=if let Some(identity)=self.validated.get(&(native,witness.id)){identity.clone()}else{let identity=if native{dmb.proc_row_identity(witness.id as usize)}else{dmb.variable_row_identity(witness.id as usize)}.map_err(|error|error.to_string())?;if self.validated.len()<32768{self.validated.insert((native,witness.id),identity.clone());}identity};
-    if current.as_deref()!=Some(&witness.identity)||witness.strings.iter().any(|(id,bytes)|dmb.string(*id)!=bytes.as_deref()){valid=false;break;}
+    if current.as_deref()!=Some(&witness.identity)||!current_strings(dmb,&witness.strings)?{valid=false;break;}
    }
    if valid{self.hits+=1;if self.current_bytes+row.charge()<=8*1024*1024{self.current_bytes+=row.charge();self.current.insert((native,id),Arc::clone(&row));}return Ok(row);}
    if let Some(key)=&key{if let Some((_,charge))=self.cache.rows.remove(key){self.cache.bytes=self.cache.bytes.saturating_sub(charge);self.cache.order.retain(|old|old!=key);}}
   }
   self.derived+=1;let words=dmb.list_words(id).map_err(|error|error.to_string())?;let mut row=Projection::default();let mut cacheable=key.is_some();
-  if native {for id in &words {let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;let path=dmb.string(proc.strings[0]).unwrap_or(&[]).to_vec();let display=dmb.string(proc.strings[1]).unwrap_or(&[]).to_vec();row.native.push(Native{path:path.clone(),display:display.clone(),path_present:dmb.string(proc.strings[0]).is_some(),display_present:dmb.string(proc.strings[1]).is_some()});let identity=dmb.proc_row_identity(*id as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:*id,identity,strings:vec![(proc.strings[0],dmb.string(proc.strings[0]).map(|_|path)),(proc.strings[1],dmb.string(proc.strings[1]).map(|_|display))]});}else{cacheable=false;}}}
-  else {if words.len()%2!=0{return Err("malformed class declaration list".into());}for pair in words.chunks_exact(2){let variable=dmb.variable(pair[0] as usize).map_err(|error|error.to_string())?;let name=dmb.string(variable.name).unwrap_or(&[]).to_vec();let field=Field{id:pair[0],flags:pair[1],name:name.clone(),present:dmb.string(variable.name).is_some()};if field.flags&1!=0{row.statics.push(field.clone());}row.fields.push(field);let identity=dmb.variable_row_identity(pair[0] as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:pair[0],identity,strings:vec![(variable.name,dmb.string(variable.name).map(|_|name))]});}else{cacheable=false;}}}
+  if native {for id in &words {let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
+   let path_value=dmb.string_value(proc.strings[0]).map_err(|e|e.to_string())?;let display_value=dmb.string_value(proc.strings[1]).map_err(|e|e.to_string())?;
+   let path=path_value.as_deref().unwrap_or_default().to_vec();let display=display_value.as_deref().unwrap_or_default().to_vec();
+   row.native.push(Native{path:path.clone(),display:display.clone(),path_present:path_value.is_some(),display_present:display_value.is_some()});
+   let identity=dmb.proc_row_identity(*id as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:*id,identity,strings:vec![(proc.strings[0],path_value.map(|_|path)),(proc.strings[1],display_value.map(|_|display))]});}else{cacheable=false;}}}
+  else {if words.len()%2!=0{return Err("malformed class declaration list".into());}for pair in words.chunks_exact(2){let variable=dmb.variable(pair[0] as usize).map_err(|error|error.to_string())?;
+   let value=dmb.string_value(variable.name).map_err(|e|e.to_string())?;let name=value.as_deref().unwrap_or_default().to_vec();
+   let field=Field{id:pair[0],flags:pair[1],name:name.clone(),present:value.is_some()};if field.flags&1!=0{row.statics.push(field.clone());}row.fields.push(field);let identity=dmb.variable_row_identity(pair[0] as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:pair[0],identity,strings:vec![(variable.name,value.map(|_|name))]});}else{cacheable=false;}}}
   let mut hash=Sha256::new();for field in &row.fields{hash.update([field.present as u8]);hash.update((field.name.len() as u64).to_le_bytes());hash.update(&field.name);hash.update(field.flags.to_le_bytes());}for native in &row.native{hash.update([native.path_present as u8,native.display_present as u8]);for bytes in [&native.path,&native.display]{hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);}}row.digest=hash.finalize().into();
   let row=Arc::new(row);if cacheable{if let Some(key)=key{self.cache.admit(key,Arc::clone(&row));}}if self.current_bytes+row.charge()<=8*1024*1024{self.current_bytes+=row.charge();self.current.insert((native,id),Arc::clone(&row));}Ok(row)
  }

@@ -569,7 +569,7 @@ fn emit_maps_inner(
     let mut class_ids=HashMap::<String,u32>::new();
     for start in (0..dmb.class_count()).step_by(1024) {let end=(start+1024).min(dmb.class_count());let rows=dmb.class_range(start,end).map_err(|error|error.to_string())?;
         if rows.len()!=end-start{return Err("map class inventory window count mismatch".into());}
-        for (offset,class) in rows.into_iter().enumerate(){if let Some(path)=dmb.string(class.path_string_id()).and_then(|path|std::str::from_utf8(path).ok()){class_ids.insert(path.to_owned(),(start+offset) as u32);}}
+        for (offset,class) in rows.into_iter().enumerate(){if let Some(bytes)=dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())?{let path=std::str::from_utf8(&bytes).map_err(|error|error.to_string())?;class_ids.insert(path.to_owned(),(start+offset) as u32);}}
     }
     let mut resource_ids = HashMap::new();
     let mut resource_table = HashMap::new();
@@ -682,7 +682,7 @@ fn emit_maps_inner(
         })
         .collect();
     let envelopes = session.prepare(&assignments)?;
-    let mut string_index = MapStringIndex::new(dmb);
+    let mut string_index = MapStringIndex::new(dmb)?;
     for ((path, _source), parsed) in maps.files.iter().zip(parsed) {
         let (templates, blocks) = parsed;
         let z_offset = cells.keys().map(|cell| cell.2).max().unwrap_or(0);
@@ -705,7 +705,7 @@ fn emit_maps_inner(
                 let class = *class_ids
                     .get(atom)
                     .ok_or_else(|| format!("{}: unresolved map type {atom}", path.display()))?;
-                let kind = map_instance_kind(dmb, class)
+                let kind = map_instance_kind(dmb, class)?
                     .ok_or_else(|| format!("{}: unsupported map type: {atom}", path.display()))?;
                 let instance_class = if kind == 8 {
                     dmb.mobs()
@@ -1074,7 +1074,7 @@ fn lower_complex_map_initializer(
         .map_err(|errors| format!("unsupported map initializer: {errors:?}"))?;
     let envelope =
         PreparedProcedureEnvelope::prepare(&compiled).map_err(|error| error.to_string())?;
-    let mut strings = MapStringIndex::new(dmb);
+    let mut strings = MapStringIndex::new(dmb)?;
     materialize_map_initializer(dmb, &envelope, class_ids, resource_ids, &mut strings)
 }
 
@@ -1106,7 +1106,7 @@ fn materialize_map_initializer(
     let compiled = &envelope.metadata;
     let mut ledger = Ledger::default();
     for key in &compiled.strings {
-        let id = strings.intern(dmb, compiled.string_bytes(key));
+        let id = strings.intern(dmb, compiled.string_bytes(key))?;
         ledger
             .bind(Symbol::new(Table::String, key), id)
             .map_err(|error| error.to_string())?;
@@ -1121,7 +1121,7 @@ fn materialize_map_initializer(
             let class = *class_ids
                 .get(path)
                 .ok_or_else(|| format!("unresolved map initializer type: {path}"))?;
-            if map_instance_kind(dmb, class) == Some(8) {
+            if map_instance_kind(dmb, class)? == Some(8) {
                 dmb.mobs()
                     .iter()
                     .position(|mob| mob.class == class)
@@ -1154,9 +1154,10 @@ struct MapStringIndex {
     buckets: HashMap<[u8; 32], Vec<u32>>,
 }
 impl MapStringIndex {
-    fn new(dmb: &impl dm_output::assembly::AssemblyImage) -> Self {
+    fn new(dmb: &impl dm_output::assembly::AssemblyImage) -> Result<Self,String> {
         let mut buckets = HashMap::<[u8; 32], Vec<u32>>::new();
-        for (id, string) in dmb.strings().iter().enumerate() {
+        for id in 0..dmb.string_count() {
+            let string=dmb.string_row(id).map_err(|error|error.to_string())?;
             if !crate::native_reserved_string_id(id as u32) {
                 buckets
                     .entry(Sha256::digest(&string.data).into())
@@ -1164,31 +1165,28 @@ impl MapStringIndex {
                     .push(id as u32);
             }
         }
-        Self { buckets }
+        Ok(Self { buckets })
     }
-    fn intern(&mut self, dmb: &mut impl dm_output::assembly::AssemblyImage, value: &[u8]) -> u32 {
+    fn intern(&mut self, dmb: &mut impl dm_output::assembly::AssemblyImage, value: &[u8]) -> Result<u32,String> {
         let digest: [u8; 32] = Sha256::digest(value).into();
         if let Some(ids) = self.buckets.get(&digest) {
-            if let Some(id) = ids
-                .iter()
-                .find(|id| dmb.strings()[**id as usize].data == value)
-            {
-                return *id;
+            for id in ids {
+                if dmb.string_row(*id as usize).map_err(|error|error.to_string())?.data == value {return Ok(*id);}
             }
         }
-        while crate::native_reserved_string_id(dmb.strings().len() as u32) {
+        while crate::native_reserved_string_id(dmb.string_count() as u32) {
             dmb.append_string(DmString {
                 data: (Vec::new()).into(),
                 long_chunks: 0,
             });
         }
-        let id = dmb.strings().len() as u32;
+        let id = dmb.string_count() as u32;
         dmb.append_string(DmString {
             data: (value.to_vec()).into(),
             long_chunks: u16::try_from(value.len() / u16::MAX as usize).unwrap_or(u16::MAX),
         });
         self.buckets.entry(digest).or_default().push(id);
-        id
+        Ok(id)
     }
 }
 
@@ -1219,19 +1217,20 @@ pub(crate) fn default_map_instance(dmb: &mut impl dm_output::assembly::AssemblyI
     Ok(id)
 }
 
-fn map_instance_kind(dmb: &impl dm_output::assembly::AssemblyImage, mut class: u32) -> Option<u8> {
+fn map_instance_kind(dmb: &impl dm_output::assembly::AssemblyImage, mut class: u32) -> Result<Option<u8>,String> {
     loop {
-        let record = dmb.class(class as usize).ok()?;
-        match dmb.string(record.path_string_id())? {
-            b"/turf" => return Some(10),
-            b"/area" => return Some(11),
-            b"/obj" => return Some(9),
-            b"/mob" => return Some(8),
+        let record = dmb.class(class as usize).map_err(|error|error.to_string())?;
+        let bytes=dmb.string_value(record.path_string_id()).map_err(|error|error.to_string())?.ok_or("map instance class path missing")?;
+        match bytes.as_ref() {
+            b"/turf" => return Ok(Some(10)),
+            b"/area" => return Ok(Some(11)),
+            b"/obj" => return Ok(Some(9)),
+            b"/mob" => return Ok(Some(8)),
             _ => {}
         }
         class = record.parent_class_id();
         if class == 0xffff {
-            return None;
+            return Ok(None);
         }
     }
 }

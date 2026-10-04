@@ -1,20 +1,33 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `0eef63027d`. No Rust tests,
+claim. The last coherent workspace check passed at `700e369bf4`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
 
+Checked EA (`700e369bf4`) completes generated initializer reader receipts and
+source-window/manifest lease handoff. Versioned new source windows own their
+bodies before eligibility; eager frozen values retain leases if publication
+fails, and current/cold manifest readers pin the parent before fragment demand.
+Cold Count v3 restores resolved facets and demands only touched Count partitions.
+The next migration boundary is cold contribution admission: exact positive and
+negative named read receipts must license reuse and restore dependency incidence.
+Cold string hydration and compact snapshot composition remain under migration.
+
+The current unchecked work adds complete tracked contribution readset receipts
+(including negative lookup routes), staged snapshot fragment ownership, and a
+pinned string table with fallible leased demand and streaming binary encoding.
+The compiler's borrowed string consumers are being migrated together; the old
+resident vector must not act as authority for an addressed prefix. The complete
+literal lookup still needs a durable demand-backed representation. Resource
+literal cache admission now uses common bounded encoding/decoding and preserves
+failed publication windows within its existing budget. These edits have not yet
+passed a coordinated workspace check and have no new timing results.
+
+
 Checked DZ (`0eef63027d`) adds explicit terminal-class proof, authenticated
 argument-helper parent relations, and borrowed staged initializer publication.
-The next unchecked slice adds generated initializer reader receipts and complete
-source-window/manifest lease handoff. New source transport is versioned so legacy
-raw bodies remain protected; window roots own new bodies before eligibility,
-eager frozen values retain their leases on publication failure, and current/cold
-manifest readers pin the complete parent before fragment demand. Cold count
-facets/lazy partitions are being implemented separately.
-
 
 Checked DY (`9ebad116f8`) uses the common partitioned persistent map for oracle
 proofs/counts. Only changed partitions encode payload pages; unchanged descriptors
@@ -24,11 +37,9 @@ historical broad source-root retention is conservative. Common bounded encoding
 is used by oracle pages, owner envelopes and procedure projection metadata.
 
 Field-reader selection has pinned owner/ancestor topology receipts. Unknown,
-legacy or ambiguous terminal metadata forces full validation. The next unchecked
-slice adds explicit terminal proof from the actual class row and argument-helper
-parent receipts, plus borrowed staged initializer-source publication. Initializer
-helpers still take conservative validation. Cold count hydration is the next
-identified disk-backed composition boundary.
+legacy or ambiguous terminal metadata forces full validation. Explicit terminal
+proof comes from the actual class row. Argument and initializer helpers now have
+authenticated producer relations; legacy/unknown relations remain conservative.
 
 Checked DX (`dfc2cd64c6`) filters private readers through authenticated keyed
 frame/static receipts and updates persistent oracle working state from recorded

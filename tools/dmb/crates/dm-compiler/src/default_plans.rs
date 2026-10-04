@@ -487,7 +487,7 @@ pub(super) fn resolve_value(
         Some(source) if source.starts_with('\'')&&source.ends_with('\'')&&source.len()>=2=>return Ok(SymbolicDefaultValue::Resource(source[1..source.len()-1].replace('\\',"/"))),
         _=>{}
     }
-    if let Some(value) = initial.and_then(|source|fold_constant_scoped(source,dmb,owner,blocked,strings)) {
+    if let Some(value) = initial.map(|source|fold_constant_scoped(source,dmb,owner,blocked,strings)).transpose()?.flatten() {
         return Ok(SymbolicDefaultValue::Constant(value));
     }
     let shape = if declaration.starts_with("var/") || declaration.starts_with("/var/") {

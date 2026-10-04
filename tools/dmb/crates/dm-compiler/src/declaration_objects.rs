@@ -51,7 +51,7 @@ pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyI
  if ranges.len()!=metadata.len(){return Err("owner output capture batch length mismatch".into());}
  for (physical,(object,recipe,input,class,strings,resources,dynamic,mut sites,string_reads,statics,prefix_lists,variable_bindings,binding_receipt)) in ranges.into_iter().zip(metadata){
   let Some(builder)=image.wire_builder()else{return Err("owner output batch lost addressed source".into());};
-  let schema=physical.schema_sites(builder,|table,id|{use dm_output::range_relocation::{RangeOperand,TableKind};let key=match table{TableKind::List=>prefix_lists.iter().find(|(old,_)|*old==id).map(|(_,key)|key.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner prefix scope missing"))?,TableKind::Class=>{let row=image.class(id as usize).map_err(std::io::Error::other)?;String::from_utf8(image.string(row.path_string_id()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner class path missing"))?.to_vec()).map_err(std::io::Error::other)?},TableKind::Variable=>variable_bindings.iter().find(|binding|binding.old==id).map(|binding|binding.key.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner variable witness missing"))?,TableKind::Resource=>resources.iter().find(|(_,value)|*value==id).map(|(name,_)|name.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner resource witness missing"))?,_=>return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner external schema unsupported"))};Ok(RangeOperand::External{table,key})}).map_err(|error|error.to_string())?;
+  let schema=physical.schema_sites(builder,|table,id|{use dm_output::range_relocation::{RangeOperand,TableKind};let key=match table{TableKind::List=>prefix_lists.iter().find(|(old,_)|*old==id).map(|(_,key)|key.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner prefix scope missing"))?,TableKind::Class=>{let row=image.class(id as usize).map_err(std::io::Error::other)?;String::from_utf8(image.string_value(row.path_string_id())?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner class path missing"))?.to_vec()).map_err(std::io::Error::other)?},TableKind::Variable=>variable_bindings.iter().find(|binding|binding.old==id).map(|binding|binding.key.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner variable witness missing"))?,TableKind::Resource=>resources.iter().find(|(_,value)|*value==id).map(|(name,_)|name.clone()).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner resource witness missing"))?,_=>return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner external schema unsupported"))};Ok(RangeOperand::External{table,key})}).map_err(|error|error.to_string())?;
   let mut targets:HashSet<_>=sites.iter().map(|site|site.target.clone()).collect();for site in schema{if targets.insert(site.target.clone()){sites.push(site);}}
   let relocation=Some(dm_output::range_relocation::RangeRelocationRecipe::new(&physical,sites).map_err(|error|error.to_string())?);
   let output=Arc::new(OwnerOutput{physical,recipe,input,class,strings,resources,dynamic,relocation,string_reads,statics,variable_bindings,binding_receipt});
@@ -150,7 +150,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
  fn guard_list(&mut self,id:u32){if let Some(license)=self.image.list_row_license(id as usize){if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.lists.push(license);}else{self.guards.complete=false;}}else{self.guards.complete=false;}}
  fn string(&mut self,id:u32)->Option<Vec<u8>>{
   if let Some(license)=self.image.string_value_license(id){let bytes=license.retained_bytes();if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096&&self.bytes.saturating_add(bytes)<=1024*1024{self.bytes+=bytes;self.guards.strings.push(license);}else{self.guards.complete=false;}}else{self.guards.complete=false;}
-  self.image.string(id).map(<[u8]>::to_vec)
+  self.image.string_value(id).ok().flatten().map(|bytes|bytes.to_vec())
  }
  fn guard_value(&mut self,id:u32,procedure:bool){
   let license=if procedure{self.image.proc_row_license(id as usize)}else{self.image.variable_row_license(id as usize)};
@@ -296,7 +296,7 @@ fn ancestry_proof(class:u32,image:&impl dm_output::assembly::AssemblyImage,metad
  let mut proof=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff{if !seen.insert(next)||seen.len()>256{return None;}let row=image.class(next as usize).ok()?;proof.push((next,row.parent_class_id(),row.path_string_id(),metadata.authored_texts.contains(&next)));next=row.parent_class_id();}Some(proof)
 }
 fn ancestry_receipt(proof:&[(u32,u32,u32,bool)],image:&impl dm_output::assembly::AssemblyImage)->Option<[u8;32]>{
- let mut root=crate::content_hash::compact(b"declaration-ancestry-empty-v2",&())?;for(_,_,path,authored)in proof.iter().rev(){root=crate::declaration_queries::LogicalClassInput::ancestry_step(image.string(*path)?,*authored,root)?;}Some(root)
+ let mut root=crate::content_hash::compact(b"declaration-ancestry-empty-v2",&())?;for(_,_,path,authored)in proof.iter().rev(){root=crate::declaration_queries::LogicalClassInput::ancestry_step(&image.string_value(*path).ok()??,*authored,root)?;}Some(root)
 }
 fn current_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<Arc<crate::declaration_queries::InheritanceReceipt>>,String>{
  let Some(frontier)=&metadata.class_receipts else{return Ok(None);};let Some(receipt)=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class)else{return Ok(None);};
@@ -339,7 +339,7 @@ pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_outp
   // representations retain the previous exact decoded-word compatibility path.
   if child_identity!=parent_identity&&image.list_words(row.overrides).map_err(|error|error.to_string())?.as_slice()!=image.list_words(parent_receipt.row.overrides).map_err(|error|error.to_string())?.as_slice(){return Ok(());}
  }
- let Some(path)=image.string(row.path_string_id())else{return Ok(());};let Some(ancestry_root)=LogicalClassInput::ancestry_step(path,metadata.authored_texts.contains(&class),parent_receipt.ancestry_root)else{return Ok(());};
+ let Some(path)=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?else{return Ok(());};let Some(ancestry_root)=LogicalClassInput::ancestry_step(&path,metadata.authored_texts.contains(&class),parent_receipt.ancestry_root)else{return Ok(());};
  let mut neutral=row.clone();let mut references=Vec::new();let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  incoming.guards=parent_receipt.guards.clone();let _=incoming.string(row.path_string_id());
  for site in Site::ALL{site.write(&mut neutral,0);let fact=if site==Site::Overrides{parent_receipt.override_fact.clone()}else{let Some(value)=site_value(&mut incoming,site,site.read(&row))else{return Ok(());};let Some(fact)=LogicalClassInput::fact(site,&value)else{return Ok(());};fact};references.push(fact);}
@@ -356,24 +356,24 @@ pub(super) fn begin_header(_item:&Item,class:u32,image:&impl dm_output::assembly
  let row=image.class(class as usize).map_err(|error|error.to_string())?;
  if let Some(receipt)=current_receipt(class,image,metadata)?{if let Some(query)=&receipt.input{
   let mut protected_lists=Vec::new();for site in Site::ALL{let id=site.read(&row);if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff{protected_lists.push((site,id,header_list_identity(image,id)?));}}
-  let base=dm_output::object_directory::AllocationCounts{strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
+  let base=dm_output::object_directory::AllocationCounts{strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
   return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),base,protected_lists}));
  }}
  let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
  let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
-  Table::String=>image.string(id).ok_or("class header string missing")?.to_vec(),
-  Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string(parent.path_string_id()).ok_or("class header parent path missing")?.to_vec()},
+  Table::String=>image.string_value(id).map_err(|error|error.to_string())?.ok_or("class header string missing")?.to_vec(),
+  Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string_value(parent.path_string_id()).map_err(|error|error.to_string())?.ok_or("class header parent path missing")?.to_vec()},
   Table::List=>{let Some(value)=incoming.list(site,id)else{return Ok(None);};value},
   Table::Resource=>{let Some(value)=incoming.resource(id)else{return Ok(None);};value},
   Table::Procedure=>{let Some(value)=incoming.procedure(id)else{return Ok(None);};value},
  }};
  if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,header_list_identity(image,id)?));}
  reads.push((site,value));}
- let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string(ancestor.path_string_id()).ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
+ let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string_value(ancestor.path_string_id()).map_err(|error|error.to_string())?.ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
  let Some(query)=crate::declaration_queries::LogicalClassInput::observe(&neutral,&reads,&ancestry)else{return Ok(None);};
  let identity=crate::content_hash::text(query.root);
- let base=dm_output::object_directory::AllocationCounts {strings:image.strings().len() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
+ let base=dm_output::object_directory::AllocationCounts {strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
  Ok(Some(HeaderInput {key,row,identity,query,base,protected_lists}))
 }
 pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>)->Result<bool,String> {
@@ -390,8 +390,8 @@ pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::
  let closed=ACTIVE.with(|active|active.borrow().as_ref().is_some_and(|object|object.expected.iter().all(|key|object.plan(key).is_some_and(|plan|declaration_operations::closed_owner_plan(&plan,resources)))));if !closed{return Ok(());}
  let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut operands=Vec::new();
  for site in Site::ALL {let id=site.read(&row);let operand=if id==site.read(member_row){ClassOperand::Current(site)}else if id==0xffff {ClassOperand::Absent}else if id==site.read(&input.row){ClassOperand::Incoming(site)}else {match site.table() {
-  Table::String=>ClassOperand::Named {table:Table::String,name:image.string(id).ok_or("class recipe string missing")?.to_vec()},
-  Table::Class=>{let target=image.class(id as usize).map_err(|error|error.to_string())?;ClassOperand::Named {table:Table::Class,name:image.string(target.path_string_id()).ok_or("class recipe path missing")?.to_vec()}},
+  Table::String=>ClassOperand::Named {table:Table::String,name:image.string_value(id).map_err(|error|error.to_string())?.ok_or("class recipe string missing")?.to_vec()},
+  Table::Class=>{let target=image.class(id as usize).map_err(|error|error.to_string())?;ClassOperand::Named {table:Table::Class,name:image.string_value(target.path_string_id()).map_err(|error|error.to_string())?.ok_or("class recipe path missing")?.to_vec()}},
   Table::Resource=>{let Some(name)=resources.iter().filter(|(_,value)|**value==id).map(|(name,_)|name).min()else{return Ok(());};ClassOperand::Named {table:Table::Resource,name:name.as_bytes().to_vec()}},
   Table::List if id>=input.base.lists&&(id as usize)<image.list_count()=>{let Some(mut ordinal)=id.checked_sub(input.base.lists)else{return Ok(());};if input.base.lists<=0xffff&&id>0xffff {let Some(value)=ordinal.checked_sub(1)else{return Ok(());};ordinal=value;}ClassOperand::Owned(OwnedReference {table:OwnedTable::List,ordinal})},
   _=>return Ok(()),
@@ -424,8 +424,8 @@ pub(super) fn begin_output(input:&HeaderInput,image:&impl dm_output::assembly::A
  // through as Incoming class operands. Their exact typed identities are checked
  // after normal derivation; mutations to these families remain unsupported.
  if input.protected_lists.len()>byond_dmb::dmb::ClassReferenceSite::ALL.len(){OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return None;}
- let mut prefix_lists=Vec::new();let defining=input.row.lists_and_procs[4];if defining!=0xffff{let path=std::str::from_utf8(image.string(input.row.path_string_id())?).ok()?;prefix_lists.push((defining,format!("owner:{path}")));}let footer=*image.variable_footer();if footer!=0xffff{if prefix_lists.iter().any(|(id,_)|*id==footer){OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return None;}prefix_lists.push((footer,"footer".into()));}
- let initial_id=input.row.lists_and_procs[3];let initial_values=if initial_id==0xffff {Some((initial_id,0,crate::content_hash::named(b"owner-initial-prefix-v1",&[] as &[u32])?))}else{let words=image.list_words(initial_id).ok()?;if words.len()>65536{return None;}let digest=crate::content_hash::named(b"owner-initial-prefix-v1",words.as_slice())?;let length=words.len();proof_bytes(3,length.saturating_mul(4));drop(words);let path=std::str::from_utf8(image.string(input.row.path_string_id())?).ok()?;if prefix_lists.iter().any(|(id,_)|*id==initial_id){return None;}prefix_lists.push((initial_id,format!("initial-values:{path}")));Some((initial_id,length,digest))};
+ let mut prefix_lists=Vec::new();let defining=input.row.lists_and_procs[4];if defining!=0xffff{let path=String::from_utf8(image.string_value(input.row.path_string_id()).ok()??.to_vec()).ok()?;prefix_lists.push((defining,format!("owner:{path}")));}let footer=*image.variable_footer();if footer!=0xffff{if prefix_lists.iter().any(|(id,_)|*id==footer){OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return None;}prefix_lists.push((footer,"footer".into()));}
+ let initial_id=input.row.lists_and_procs[3];let initial_values=if initial_id==0xffff {Some((initial_id,0,crate::content_hash::named(b"owner-initial-prefix-v1",&[] as &[u32])?))}else{let words=image.list_words(initial_id).ok()?;if words.len()>65536{return None;}let digest=crate::content_hash::named(b"owner-initial-prefix-v1",words.as_slice())?;let length=words.len();proof_bytes(3,length.saturating_mul(4));drop(words);let path=String::from_utf8(image.string_value(input.row.path_string_id()).ok()??.to_vec()).ok()?;if prefix_lists.iter().any(|(id,_)|*id==initial_id){return None;}prefix_lists.push((initial_id,format!("initial-values:{path}")));Some((initial_id,length,digest))};
  Some(OutputCapture{cursor:image.physical_range_cursor()?,dynamic_start:pending.len(),prefix_lists,initial_values})
 }
 fn authorize_output(input:&HeaderInput,class:u32,image:&impl dm_output::assembly::AssemblyImage)->Result<(Arc<OwnerOutput>,HashMap<String,u32>),usize>{
@@ -551,18 +551,18 @@ fn capture_relocations(input:&HeaderInput,cursor:dm_output::wire_image::Physical
  let Some(end)=image.physical_range_cursor()else{return Ok(None);};
  if end.procs!=cursor.procs||end.references!=cursor.references||end.instances!=cursor.instances||end.variables.saturating_sub(cursor.variables)>65536||end.strings.saturating_sub(cursor.strings)>65536{return Ok(None);}
  let mut sites=Vec::new();let mut reads=std::collections::BTreeMap::<u32,Arc<[u8]>>::new();
- for id in cursor.strings..end.strings {let id=u32::try_from(id).map_err(|_|"owner string overflow")?;if !crate::native_reserved_string_id(id){reads.insert(id,Arc::from(image.string(id).ok_or("owner string missing")?));}}
+ for id in cursor.strings..end.strings {let id=u32::try_from(id).map_err(|_|"owner string overflow")?;if !crate::native_reserved_string_id(id){reads.insert(id,Arc::from(image.string_value(id).map_err(|error|error.to_string())?.ok_or("owner string missing")?.as_ref()));}}
  for start in (cursor.variables..end.variables).step_by(1024){for (offset,row) in image.variable_range(start,(start+1024).min(end.variables)).map_err(|error|error.to_string())?.into_iter().enumerate(){
   if sites.len()>262140||reads.len()>65536{return Ok(None);}
   let ordinal=u32::try_from(start+offset-cursor.variables).map_err(|_|"owner variable overflow")?;
-  let mut string_site=|field,id:u32|->Result<(),String>{let bytes=image.string(id).ok_or("owner variable string missing")?;reads.insert(id,Arc::from(bytes));sites.push(RangeSite{target:RangeTarget::Variable{ordinal,field},expected:id,operand:RangeOperand::String{key:id.to_string()}});Ok(())};
+  let mut string_site=|field,id:u32|->Result<(),String>{let bytes=image.string_value(id).map_err(|error|error.to_string())?.ok_or("owner variable string missing")?;reads.insert(id,Arc::from(bytes.as_ref()));sites.push(RangeSite{target:RangeTarget::Variable{ordinal,field},expected:id,operand:RangeOperand::String{key:id.to_string()}});Ok(())};
   string_site(VariableReferenceSite::Name,row.name)?;
   if row.kind==6 {string_site(VariableReferenceSite::Value{tag:6},row.value)?;}
   else if row.kind==12 {let Some(path)=resources.iter().filter(|(_,id)|**id==row.value).map(|(path,_)|path).min()else{return Ok(None);};sites.push(RangeSite{target:RangeTarget::Variable{ordinal,field:VariableReferenceSite::Value{tag:12}},expected:row.value,operand:RangeOperand::External{table:TableKind::Resource,key:path.clone()}});}
   else if !matches!(row.kind,0|42|62){return Ok(None);}
  }}
  let defining=final_row.lists_and_procs[4];let initial=final_row.lists_and_procs[3];
- if initial!=0xffff{let words=image.list_words(initial).map_err(|error|error.to_string())?;if words.len()>65536{return Ok(None);}let mut at=0;while at<words.len(){let (value,len)=byond_dmb::operands::Value::decode(words.get(at+1..).ok_or("owner initial value missing")?).map_err(|error|format!("{error:?}"))?;if value.tag()==6{reads.insert(value.id(),Arc::from(image.string(value.id()).ok_or("owner initial string missing")?));}at+=1+len;}}
+ if initial!=0xffff{let words=image.list_words(initial).map_err(|error|error.to_string())?;if words.len()>65536{return Ok(None);}let mut at=0;while at<words.len(){let (value,len)=byond_dmb::operands::Value::decode(words.get(at+1..).ok_or("owner initial value missing")?).map_err(|error|format!("{error:?}"))?;if value.tag()==6{reads.insert(value.id(),Arc::from(image.string_value(value.id()).map_err(|error|error.to_string())?.ok_or("owner initial string missing")?.as_ref()));}at+=1+len;}}
  for id in cursor.lists..end.lists {if id==0xffff{continue;}if id==initial as usize {continue;}if id!=defining as usize&&id!=*image.variable_footer() as usize{return Ok(None);}
   let words=image.list_words(id as u32).map_err(|error|error.to_string())?;if words.len()%2!=0{return Ok(None);}
   for (offset,pair) in words.chunks_exact(2).enumerate(){if sites.len()>=262144{return Ok(None);}let variable=pair[0];if (variable as usize)<cursor.variables||(variable as usize)>=end.variables{return Ok(None);}
@@ -607,10 +607,10 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  let token=match image.capture_physical_range(capture.cursor){Ok(Some(token))=>token,_=>{rejected(20);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}};
  // Closed variables use null, number, string or resource values only. Every
  // external string used by the typed rows is checked against current interning.
- for start in (capture.cursor.variables..image.variable_count()).step_by(1024){for row in image.variable_range(start,(start+1024).min(image.variable_count())).map_err(|error|error.to_string())?{for id in std::iter::once(row.name).chain((row.kind==6).then_some(row.value)){if (id as usize)<capture.cursor.strings{let Some(bytes)=image.string(id)else{return Ok(());};external_strings.insert(bytes.to_vec(),id);}}}}
+ for start in (capture.cursor.variables..image.variable_count()).step_by(1024){for row in image.variable_range(start,(start+1024).min(image.variable_count())).map_err(|error|error.to_string())?{for id in std::iter::once(row.name).chain((row.kind==6).then_some(row.value)){if (id as usize)<capture.cursor.strings{let Some(bytes)=image.string_value(id).map_err(|error|error.to_string())?else{return Ok(());};external_strings.insert(bytes.to_vec(),id);}}}}
  for site in Site::ALL{let id=site.read(&final_row);let operand=if id==site.read(&input.row){ClassOperand::Incoming(site)}else if id==0xffff{ClassOperand::Absent}else{match site.table(){
-  Table::String=>{let Some(name)=image.string(id)else{return Ok(());};ClassOperand::Named{table:Table::String,name:name.to_vec()}},
-  Table::Class=>{let row=image.class(id as usize).map_err(|error|error.to_string())?;let Some(name)=image.string(row.path_string_id())else{return Ok(());};ClassOperand::Named{table:Table::Class,name:name.to_vec()}},
+  Table::String=>{let Some(name)=image.string_value(id).map_err(|error|error.to_string())?else{return Ok(());};ClassOperand::Named{table:Table::String,name:name.to_vec()}},
+  Table::Class=>{let row=image.class(id as usize).map_err(|error|error.to_string())?;let Some(name)=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?else{return Ok(());};ClassOperand::Named{table:Table::Class,name:name.to_vec()}},
   Table::Resource=>{let Some(name)=member_resources.iter().filter(|(_,value)|**value==id).map(|(name,_)|name).min()else{return Ok(());};ClassOperand::Named{table:Table::Resource,name:name.as_bytes().to_vec()}},
   Table::List if (id as usize)>=capture.cursor.lists&&(id as usize)<image.list_count()=>{let Some(mut ordinal)=id.checked_sub(input.base.lists)else{return Ok(());};if input.base.lists<=0xffff&&id>0xffff{ordinal=match ordinal.checked_sub(1){Some(value)=>value,None=>return Ok(())};}ClassOperand::Owned(OwnedReference{table:OwnedTable::List,ordinal})},_=>return Ok(()),}};operands.push(operand);}
  let Some((sites,string_reads))=capture_relocations(input,capture.cursor,&final_row,image,&member_resources)?else{rejected(21);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};

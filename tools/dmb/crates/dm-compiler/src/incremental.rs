@@ -333,7 +333,7 @@ pub fn try_emit_outline(
                 for class in &compiled.class_paths {
                     let symbol = Symbol::new(Table::Class, class);
                     if ledger.id(&symbol).is_none() {
-                        let id = crate::bootstrap::incremental_class_link_id(&dmb, class)
+                        let id = crate::bootstrap::incremental_class_link_id(&dmb, class)?
                             .ok_or_else(|| format!("incremental type unavailable: {class}"))?;
                         ledger
                             .bind_alias(symbol, id)

@@ -9,18 +9,20 @@ thread_local! {static INDEX:RefCell<Index>=RefCell::new(Index::default());}
 pub(super) struct Generation;
 impl Drop for Generation {fn drop(&mut self) {INDEX.with(|index|*index.borrow_mut()=Index::default());}}
 pub(super) fn begin()->Generation {INDEX.with(|index|*index.borrow_mut()=Index::default());Generation}
-pub(super) fn local(dmb:&impl AssemblyImage,class:u32,name:&str)->Option<(u32,u32)> {
-    let owner=dmb.class(class as usize).ok()?;
-    let list=owner.lists_and_procs[4];let words=dmb.resident_list(list).map(|words|words.len()).or_else(||dmb.list_words(list).ok().map(|words|words.len())).unwrap_or(0);
+pub(super) fn local(dmb:&impl AssemblyImage,class:u32,name:&str)->Result<Option<(u32,u32)>,String> {
+    let owner=dmb.class(class as usize).map_err(|error|error.to_string())?;
+    let list=owner.lists_and_procs[4];let words=if list==0xffff{0}else{dmb.list_len(list).map_err(|error|error.to_string())?};
     INDEX.with(|index| {
         let mut index=index.borrow_mut();
         if let Some(fields)=index.classes.get(&class) {
-            if fields.list==list&&fields.words==words {return fields.fields.get(name).copied();}
+            if fields.list==list&&fields.words==words {return Ok(fields.fields.get(name).copied());}
         }
         if let Some(old)=index.classes.remove(&class) {index.bytes=index.bytes.saturating_sub(old.charge);}
         let mut fields=HashMap::new();let mut charge=128;
-        for (variable,flags) in dmb.class_variable_declarations(class as usize).ok()?? {
-            let Some(name)=dmb.string(dmb.variable(variable as usize).ok()?.name).and_then(|name|std::str::from_utf8(name).ok()) else {continue;};
+        for (variable,flags) in dmb.class_variable_declarations(class as usize).map_err(|error|error.to_string())?.unwrap_or_default() {
+            let row=dmb.variable(variable as usize).map_err(|error|error.to_string())?;
+            let bytes=dmb.string_value(row.name).map_err(|error|error.to_string())?.ok_or("variable name missing")?;
+            let name=std::str::from_utf8(&bytes).map_err(|error|error.to_string())?;
             charge+=name.len()+80;fields.entry(name.to_owned()).or_insert((variable,flags));
         }
         let result=fields.get(name).copied();
@@ -28,27 +30,27 @@ pub(super) fn local(dmb:&impl AssemblyImage,class:u32,name:&str)->Option<(u32,u3
             if index.bytes.saturating_add(charge)>16*1024*1024 {index.classes.clear();index.bytes=0;}
             index.bytes+=charge;index.classes.insert(class,ClassFields {list,words,fields,charge});
         }
-        result
+        Ok(result)
     })
 }
-pub(super) fn inherited(dmb:&impl AssemblyImage,mut class:u32,name:&str)->Option<(u32,u32)> {
+pub(super) fn inherited(dmb:&impl AssemblyImage,mut class:u32,name:&str)->Result<Option<(u32,u32)>,String> {
     let mut visited=HashSet::new();
     while class!=0xffff&&visited.insert(class) {
-        if let Some(variable)=local(dmb,class,name) {return Some(variable);}
-        class=dmb.class(class as usize).ok()?.parent_class_id();
+        if let Some(variable)=local(dmb,class,name)? {return Ok(Some(variable));}
+        class=dmb.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
     }
-    None
+    Ok(None)
 }
-pub(super) fn builtin_field(dmb:&impl AssemblyImage,mut class:u32,name:&str)->bool {
+pub(super) fn builtin_field(dmb:&impl AssemblyImage,mut class:u32,name:&str)->Result<bool,String> {
     let mut visited=HashSet::new();
     while class!=0xffff&&visited.insert(class) {
-        let Ok(owner)=dmb.class(class as usize) else {return false;};
-        if let Some(path)=dmb.string(owner.path_string_id()).and_then(|path|std::str::from_utf8(path).ok()) {
-            if builtin_field_names(path).contains(&name) {return true;}
-        }
+        let owner=dmb.class(class as usize).map_err(|error|error.to_string())?;
+        let bytes=dmb.string_value(owner.path_string_id()).map_err(|error|error.to_string())?.ok_or("builtin owner path missing")?;
+        let path=std::str::from_utf8(&bytes).map_err(|error|error.to_string())?;
+        if builtin_field_names(path).contains(&name) {return Ok(true);}
         class=owner.parent_class_id();
     }
-    false
+    Ok(false)
 }
 
 /// Constructor ordinals are a prefix fold, not a repeated scan of all previous

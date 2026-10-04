@@ -667,6 +667,24 @@ fn validate_tagged_keys(words:&[u32],bound:usize,message:&'static str)->io::Resu
 /// Authoritative fallible typed rows for a physical image. Native images
 /// use their vectors; addressed images supply the same logical rows explicitly.
 pub trait WireRecordSource {
+    /// None keeps the native metadata vector as the string authority. An
+    /// addressed source supplies its full logical count and fallible rows.
+    fn string_count(&self)->Option<usize>{None}
+    fn string_row(&self,_index:usize)->io::Result<DmString>{Err(io::Error::new(ErrorKind::Unsupported,"addressed string rows unavailable"))}
+    fn string_rows(&self,start:usize,end:usize)->io::Result<Vec<DmString>>{
+        let count=self.string_count().ok_or_else(||invalid("addressed string count unavailable"))?;
+        if start>end||end>count||end-start>1024{return Err(invalid("string row window exceeds bound"));}
+        (start..end).map(|index|self.string_row(index)).collect()
+    }
+    /// A source may shorten a row window to bound retained payload bytes.
+    fn prepare_string_window(&self,start:usize,max_rows:usize)->io::Result<usize>{
+        Ok(start.saturating_add(max_rows).min(self.string_count().ok_or_else(||invalid("addressed string count unavailable"))?))
+    }
+    /// Sum of decoded byte lengths plus one terminator per string. A producer
+    /// summary avoids a preliminary payload pass; absence derives from rows.
+    fn string_total_bytes(&self)->io::Result<Option<usize>>{Ok(None)}
+    fn string_range_identity(&self,_start:usize,_end:usize)->io::Result<Option<String>>{Ok(None)}
+
     fn class_count(&self)->usize;
     fn class_row(&self,index:usize)->io::Result<Class>;
     fn class_rows(&self,start:usize,end:usize)->io::Result<Vec<Class>> {if start>end||end>self.class_count()||end-start>1024 {return Err(invalid("class row window exceeds bound"));}(start..end).map(|index|self.class_row(index)).collect()}
@@ -1734,6 +1752,7 @@ impl Dmb {
         self.validate_references_source(Some(cache),Some(lists),Some(records))
     }
     fn validate_references_source(&self, mut cache: Option<&mut ReferenceValidationCache>,source:Option<&dyn WireListSource>,records:Option<&dyn WireRecordSource>) -> io::Result<()> {
+        let string_count=records.and_then(|source|source.string_count()).unwrap_or(self.strings.len());
         let class_count=records.map_or(self.classes.len(),|source|source.class_count());
         let proc_count=records.map_or(self.procs.len(),|source|source.proc_count());
         let variable_count=records.map_or(self.variables.len(),|source|source.variable_count());
@@ -1746,12 +1765,12 @@ impl Dmb {
         fn in_table(id: u32, len: usize) -> bool {
             id == NONE || (id as usize) < len
         }
-        let other_bounds = [self.strings.len(), class_count, self.mobs.len(), list_count,
+        let other_bounds = [string_count, class_count, self.mobs.len(), list_count,
             proc_count, self.instances.len(), self.resources.len()];
         let mut windows_reused=0usize;let mut rows_checked=0usize;let class_validation_started=std::time::Instant::now();let mut identity_seconds=0.0f64;let mut certificate_seconds=0.0f64;let mut class_read_seconds=0.0f64;
         for class_start in (0..class_count).step_by(256) {
         let class_end=(class_start+256).min(class_count);
-        let bounds=[self.strings.len(),class_count,self.resources.len(),list_count,proc_count,variable_count];
+        let bounds=[string_count,class_count,self.resources.len(),list_count,proc_count,variable_count];
         let identity_started=std::time::Instant::now();let window_identity=records.map(|source|source.class_range_identity(class_start,class_end)).transpose()?.flatten();identity_seconds+=identity_started.elapsed().as_secs_f64();
         let certificate_started=std::time::Instant::now();if let (Some(identity),Some(source),Some(cache))=(window_identity.as_ref(),source,cache.as_ref()) {
             if cache.class_windows.get(&(class_start,class_end)).is_some_and(|proof|proof.identity==*identity
@@ -1769,7 +1788,7 @@ impl Dmb {
         }
         rows_checked+=rows.len();
         for (relative,class) in rows.iter().enumerate() {let class_index=class_start+relative;
-            let bounds = [self.strings.len(), class_count, self.resources.len(), list_count,
+            let bounds = [string_count, class_count, self.resources.len(), list_count,
                 proc_count, variable_count];
             if cache.as_ref().and_then(|cache| cache.classes.get(&class_index)).is_some_and(|proof|
                 proof.record == *class
@@ -1781,7 +1800,7 @@ impl Dmb {
                 continue;
             }
             if ClassReferenceSite::ALL.iter().any(|site|!in_table(site.read(class),match site.table() {
-                ClassReferenceTable::String=>self.strings.len(),ClassReferenceTable::Class=>class_count,
+                ClassReferenceTable::String=>string_count,ClassReferenceTable::Class=>class_count,
                 ClassReferenceTable::Resource=>self.resources.len(),ClassReferenceTable::List=>list_count,ClassReferenceTable::Procedure=>proc_count,
             })) {
                 return Err(invalid("class cross-table reference out of range"));
@@ -1808,7 +1827,7 @@ impl Dmb {
             }
             if class.overriding_variable_list_id() != NONE {
                 let words=get_words(class.overriding_variable_list_id() as usize)?.ok_or_else(||invalid("class builtin override list missing"))?;
-                validate_tagged_keys(&words,self.strings.len(),"class builtin override has invalid StringID")?;
+                validate_tagged_keys(&words,string_count,"class builtin override has invalid StringID")?;
             }
             if let Some(cache) = cache.as_deref_mut() {
                 let mut ids=vec![class.lists_and_procs[0],class.lists_and_procs[1],class.lists_and_procs[3],class.lists_and_procs[4],class.overrides];
@@ -1832,14 +1851,14 @@ impl Dmb {
         for mob in &self.mobs {
             let proof_record = WireRecord::Mob(mob.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
-            if !in_table(mob.class, class_count) || !in_table(mob.key, self.strings.len()) {
+            if !in_table(mob.class, class_count) || !in_table(mob.key, string_count) {
                 return Err(invalid("mob cross-table reference out of range"));
             }
             if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }
         }
         let proc_started=std::time::Instant::now();let mut proc_window_hits=0usize;let mut proc_rows_checked=0usize;let mut proc_prepare_seconds=0f64;let mut proc_prepare_windows=0usize;
         for start in (0..proc_count).step_by(256) {let end=(start+256).min(proc_count);
-            let bounds=[self.strings.len(),list_count,variable_count,self.proc_references.len(),0,0];
+            let bounds=[string_count,list_count,variable_count,self.proc_references.len(),0,0];
             let identity=records.map(|records|records.proc_range_identity(start,end)).transpose()?.flatten();
             if let (Some(identity),Some(source),Some(cache))=(identity.as_ref(),source,cache.as_ref()) {if cache.proc_windows.get(&(start,end)).is_some_and(|proof|proof.identity==*identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)&&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))){proc_window_hits+=1;continue;}}
             let rows=match records {Some(records)=>records.proc_rows(start,end)?,None=>self.procs[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("proc validation window count mismatch"));}proc_rows_checked+=rows.len();
@@ -1854,7 +1873,7 @@ impl Dmb {
             if reserved_proc_record(proc_index,proc) {
                 continue;
             }
-            let bounds = [self.strings.len(), list_count, variable_count, self.proc_references.len()];
+            let bounds = [string_count, list_count, variable_count, self.proc_references.len()];
             let locals_words = get_words(proc.code_locals_args[1] as usize)?;
             let argument_words = get_words(proc.code_locals_args[2] as usize)?;
             if cache.as_ref().and_then(|cache| cache.procedures.get(&proc_index)).is_some_and(|proof|
@@ -1872,7 +1891,7 @@ impl Dmb {
             if proc
                 .strings
                 .iter()
-                .any(|&id| !in_table(id, self.strings.len()))
+                .any(|&id| !in_table(id, string_count))
                 || proc
                     .code_locals_args
                     .iter()
@@ -1912,14 +1931,14 @@ impl Dmb {
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE proc reference certificates: windows_reused={} rows_checked={} prepare_windows={} prepare_seconds={:.3} total_seconds={:.3}",proc_window_hits,proc_rows_checked,proc_prepare_windows,proc_prepare_seconds,proc_started.elapsed().as_secs_f64());}
         let variable_started=std::time::Instant::now();let mut variable_window_hits=0usize;let mut variable_rows_checked=0usize;
-        for start in (0..variable_count).step_by(256) {let end=(start+256).min(variable_count);let bounds=[self.strings.len(),0,0,0,0,0];
+        for start in (0..variable_count).step_by(256) {let end=(start+256).min(variable_count);let bounds=[string_count,0,0,0,0,0];
             let identity=records.map(|records|records.variable_range_identity(start,end)).transpose()?.flatten();
             if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.variable_windows.get(&(start,end)).is_some_and(|proof|proof.identity==*identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)){variable_window_hits+=1;continue;}}
             let rows=match records {Some(records)=>records.variable_rows(start,end)?,None=>self.variables[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("variable validation window count mismatch"));}variable_rows_checked+=rows.len();
             for variable in rows {
                 let proof_record=WireRecord::Variable(variable.clone());
                 if cache.as_ref().is_some_and(|cache|cache.accepts_record(&proof_record,other_bounds)){continue;}
-                if !in_table(variable.name,self.strings.len()){return Err(invalid("variable name out of range"));}
+                if !in_table(variable.name,string_count){return Err(invalid("variable name out of range"));}
                 if identity.is_none(){if let Some(cache)=cache.as_deref_mut(){cache.remember_record(proof_record,other_bounds);}}
                 else if let Some(cache)=cache.as_deref_mut(){if cache.other.remove(&proof_record).is_some(){cache.bytes=cache.bytes.saturating_sub(std::mem::size_of::<WireRecord>()+128);}}
             }
@@ -1977,21 +1996,21 @@ impl Dmb {
             || !in_table(w.ids[2], class_count)
             || !in_table(w.ids[3], list_count)
             || !in_table(w.ids[4], proc_count)
-            || !in_table(w.ids[5], self.strings.len())
-            || !in_table(w.ids[6], self.strings.len())
+            || !in_table(w.ids[5], string_count)
+            || !in_table(w.ids[6], string_count)
             || !in_table(w.client, class_count)
             || !in_table(w.image, class_count)
-            || !in_table(w.client_script, self.strings.len())
+            || !in_table(w.client_script, string_count)
             || w.client_script_files
                 .iter()
                 .any(|&id| id as usize >= self.resources.len())
-            || !in_table(w.hub_password, self.strings.len())
-            || !in_table(w.server_name, self.strings.len())
+            || !in_table(w.hub_password, string_count)
+            || !in_table(w.server_name, string_count)
             || w.command_ids
                 .iter()
-                .any(|&id| !in_table(id, self.strings.len()))
-            || !in_table(w.hub_channel_skin[0], self.strings.len())
-            || !in_table(w.hub_channel_skin[1], self.strings.len())
+                .any(|&id| !in_table(id, string_count))
+            || !in_table(w.hub_channel_skin[0], string_count)
+            || !in_table(w.hub_channel_skin[1], string_count)
             || !in_table(w.hub_channel_skin[2], self.resources.len())
         {
             return Err(invalid("world cross-table reference out of range"));
@@ -2403,6 +2422,17 @@ impl Dmb {
         self.serialize_chunks_source(true,Some(cache),Some(lists),None,Some(records))
     }
     fn serialize_chunks_source(&self, references_proven: bool, mut wire_cache: Option<&mut DmbWireCache>, lists:Option<&dyn WireListSource>,sink:Option<Box<dyn FnMut(&[u8])->io::Result<()>>>,records:Option<&dyn WireRecordSource>) -> io::Result<ChunkedDmb> {
+        let addressed_strings=records.filter(|source|source.string_count().is_some());
+        let string_count=addressed_strings.and_then(|source|source.string_count()).unwrap_or(self.strings.len());
+        let string_rows=|start:usize,end:usize|->io::Result<Vec<DmString>>{
+            let rows=match addressed_strings{Some(source)=>source.string_rows(start,end)?,None=>self.strings[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("string row window count mismatch"));}Ok(rows)
+        };
+        let string_window_end=|start:usize|->io::Result<usize>{
+            let limit=start.saturating_add(256).min(string_count);
+            let end=match addressed_strings{Some(source)=>source.prepare_string_window(start,256)?,None=>limit};
+            if end<=start||end>limit{return Err(invalid("string source window extent invalid"));}Ok(end)
+        };
         let proc_count=records.map_or(self.procs.len(),|source|source.proc_count());
         let variable_count=records.map_or(self.variables.len(),|source|source.variable_count());
         let class_count=records.map_or(self.classes.len(),|source|source.class_count());
@@ -2496,8 +2526,10 @@ impl Dmb {
         reserve(self.map_objects.len(), 2 + width)?;
         reserve(self.resources.len(), 5)?;
         reserve(self.world.client_script_files.len(), width)?;
-        for string in &self.strings { reserve(1, string.data.len().checked_add(2 * (usize::from(string.long_chunks) + 1))
-            .ok_or_else(|| invalid("wire string size overflow"))?)?; }
+        // Addressed strings are streamed later. Reserving the bounded output
+        // page must not demand their payloads merely to estimate its capacity.
+        if addressed_strings.is_none(){for string in &self.strings { reserve(1, string.data.len().checked_add(2 * (usize::from(string.long_chunks) + 1))
+            .ok_or_else(|| invalid("wire string size overflow"))?)?; }}
         for id in 0..list_count { reserve(1, list_len(id)?.checked_mul(width).and_then(|n| n.checked_add(2))
             .ok_or_else(|| invalid("wire list size overflow"))?)?; }
         w.bytes.try_reserve_exact(estimate.min(256 * 1024)).map_err(io::Error::other)?;
@@ -2529,10 +2561,13 @@ impl Dmb {
             if let Some(cache) = wire_cache.as_deref_mut() { cache.append(&mut w, 11, WireRecord::Grid(run.clone()), encode); } else { encode(&mut w); }
             w.bounded_page();
         }
-        let total_string_bytes = self.strings.iter().try_fold(0usize, |sum, string| {
-            sum.checked_add(string.data.len() + 1)
-                .ok_or_else(|| invalid("string total overflow"))
-        })?;
+        let total_string_bytes=if let Some(total)=addressed_strings.map(|source|source.string_total_bytes()).transpose()?.flatten(){total}else{
+            let mut total=0usize;
+            let mut start=0;
+            while start<string_count{let end=string_window_end(start)?;for string in string_rows(start,end)?{
+                total=total.checked_add(string.data.len()).and_then(|n|n.checked_add(1)).ok_or_else(||invalid("string total overflow"))?;
+            }start=end;}total
+        };
         w.u32(u32::try_from(total_string_bytes).map_err(|_| invalid("string total exceeds u32"))?);
         w.object(u32::try_from(class_count).map_err(|_|invalid("class table count exceeds u32"))?);
         for start in (0..class_count).step_by(256) {let end=(start+256).min(class_count);
@@ -2550,12 +2585,14 @@ impl Dmb {
             if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 2, WireRecord::Mob(item.clone()), |w| item.write(w)); } else { item.write(w); }
         })?;
         w.object(
-            u32::try_from(self.strings.len()).map_err(|_| invalid("string count exceeds u32"))?,
+            u32::try_from(string_count).map_err(|_| invalid("string count exceeds u32"))?,
         );
         let mut string_hash = u32::MAX;
         let string_origin = self.header.executor_line.as_ref().map_or(0, Vec::len);
         let mut encrypted_string=Vec::with_capacity(64*1024);
-        for string in &self.strings {
+        let mut string_start=0;
+        while string_start<string_count{let string_end=string_window_end(string_start)?;
+        for string in string_rows(string_start,string_end)? {
             let mut remaining = string.data.len();
             for _ in 0..string.long_chunks {
                 let offset = w.at() - string_origin;
@@ -2582,6 +2619,8 @@ impl Dmb {
             string_hash = nqcrc(string_hash, &string.data);
             string_hash = nqcrc(string_hash, &[0]);
             w.bounded_page();
+        }
+        string_start=string_end;
         }
         w.u32(string_hash);
         let mut list_spans = Vec::with_capacity(list_count);

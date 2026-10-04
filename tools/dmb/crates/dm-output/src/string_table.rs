@@ -1,0 +1,30 @@
+//! Immutable addressed prefix plus current resident append rows.
+//! Logical IDs remain dense; returned values own their bounded read leases.
+use byond_dmb::dmb::DmString;
+use std::{io,sync::Arc};
+use crate::string_snapshot::{StringReader,StringRow,StringValue,AddressedStrings};
+#[derive(Clone,Default)]
+pub struct StringObjectTable{prefix:Option<Arc<StringReader>>,rows:Vec<DmString>,account:Arc<crate::retained_memory::AllocationAccount>}
+impl StringObjectTable{
+ pub fn from_rows(rows:Vec<DmString>)->Self{Self{rows,..Default::default()}}
+ pub fn addressed(store:dm_store::Store,handle:AddressedStrings)->io::Result<Self>{Ok(Self{prefix:Some(Arc::new(StringReader::open(store,handle)?)),..Default::default()})}
+ pub fn len(&self)->usize{self.prefix.as_ref().map_or(0,|prefix|prefix.len())+self.rows.len()}
+ pub fn is_empty(&self)->bool{self.len()==0}
+ pub fn addressed_prefix(&self)->Option<&Arc<StringReader>>{self.prefix.as_ref()}
+ pub fn row(&self,index:usize)->io::Result<StringRow>{let base=self.prefix.as_ref().map_or(0,|prefix|prefix.len());if index<base{return self.prefix.as_ref().expect("prefix extent").row(index);}let row=self.rows.get(index-base).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"string row out of bounds"))?;Ok(StringRow::resident(row.clone(),&self.account))}
+ pub fn value(&self,id:u32)->io::Result<Option<StringValue>>{if id as usize>=self.len(){return Ok(None);}self.row(id as usize).map(|row|Some(row.value()))}
+ pub fn publish(&self,store:&dm_store::Store)->io::Result<(AddressedStrings,dm_store::ProducerStage)>{if let Some(prefix)=&self.prefix{prefix.publish_append_in(store,&self.rows)}else{crate::string_snapshot::publish(store,&self.rows)}}
+ pub fn appended_rows(&self,start:usize)->Option<&[DmString]>{let base=self.prefix.as_ref().map_or(0,|prefix|prefix.len());if start<base||start>self.len(){return None;}Some(&self.rows[start-base..])}
+ pub fn same_prefix_as(&self,other:&Self)->bool{let base=self.prefix.as_ref().map_or(0,|prefix|prefix.len());if base!=other.prefix.as_ref().map_or(0,|prefix|prefix.len()){return false;}let same=match (&self.prefix,&other.prefix){(None,None)=>true,(Some(a),Some(b))=>Arc::ptr_eq(a,b)||a.handle().ownership_key()==b.handle().ownership_key(),_=>false};same&&self.rows.len()>=other.rows.len()&&self.rows[..other.rows.len()]==other.rows}
+ pub fn resident_bytes(&self)->usize{let mut ledger=crate::retained_memory::RetainedMemoryLedger::default();self.charge_retained(&mut ledger);ledger.bytes()}
+ pub fn push(&mut self,row:DmString){self.rows.push(row);}
+ pub fn extend(&mut self,rows:&[DmString]){self.rows.extend_from_slice(rows);}
+ pub fn range(&self,start:usize,end:usize)->io::Result<Vec<DmString>>{if start>end||end>self.len()||end-start>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"string range shape"));}(start..end).map(|index|self.row(index).map(|row|row.row().clone())).collect()}
+ pub fn prepare_window(&self,start:usize,max_rows:usize)->io::Result<usize>{if max_rows==0||start>=self.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"string window shape"));}let base=self.prefix.as_ref().map_or(0,|prefix|prefix.len());if start<base{return self.prefix.as_ref().expect("prefix extent").prepare_window(start,max_rows);}let mut end=start;let mut bytes=0usize;while end<self.len()&&end-start<max_rows{let size=self.rows[end-base].data.len();if end>start&&bytes.saturating_add(size)>1024*1024{break;}bytes=bytes.saturating_add(size);end+=1;}Ok(end)}
+ pub fn materialize(&self)->io::Result<Vec<DmString>>{let mut rows=self.prefix.as_ref().map(|prefix|prefix.hydrate()).transpose()?.unwrap_or_default();rows.extend_from_slice(&self.rows);Ok(rows)}
+ pub fn materialize_mut(&mut self)->io::Result<&mut Vec<DmString>>{if self.prefix.is_some(){self.rows=self.materialize()?;self.prefix=None;}Ok(&mut self.rows)}
+ /// Explicit native/legacy adapter. Demand consumers must use fallible owned
+ /// reads instead; a lazy table cannot lend an evictable payload indefinitely.
+ pub fn resident_rows(&self)->&Vec<DmString>{assert!(self.prefix.is_none(),"borrowed string compatibility requires explicit materialization");&self.rows}
+ pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){if let Some(prefix)=&self.prefix{prefix.charge_retained(ledger);}self.account.charge(ledger);ledger.add_shared(self.rows.as_ptr(),self.rows.capacity()*std::mem::size_of::<DmString>());for row in &self.rows{let(ptr,bytes)=row.data.allocation();ledger.add_shared(ptr,bytes);}}
+}

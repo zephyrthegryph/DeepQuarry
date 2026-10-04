@@ -53,8 +53,8 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         for start in (0..dmb.class_count()).step_by(1024) {class_paths.extend(dmb.class_range(start,(start+1024).min(dmb.class_count())).map_err(|error|error.to_string())?.iter().map(|class|class.path_string_id()));}
         for start in (0..dmb.class_count()).step_by(1024) {
         for class in dmb.class_range(start,(start+1024).min(dmb.class_count())).map_err(|error|error.to_string())? {
-            let Some(owner)=dmb.string(class.path_string_id()).and_then(|s|std::str::from_utf8(s).ok())else{continue;};
-            let parent=class_paths.get(class.parent_class_id() as usize).and_then(|path|dmb.string(*path)).and_then(|s|std::str::from_utf8(s).ok()).map(str::to_owned);
+            let Some(owner_bytes)=dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())?else{continue;};let owner=std::str::from_utf8(&owner_bytes).map_err(|error|error.to_string())?;
+            let parent=match class_paths.get(class.parent_class_id() as usize){Some(path)=>dmb.string_value(*path).map_err(|error|error.to_string())?.map(|bytes|String::from_utf8(bytes.to_vec())).transpose().map_err(|error|error.to_string())?,None=>None};
             parents.insert(owner.to_owned(),parent);
             let mut roots=[Arc::clone(&empty_native),Arc::clone(&empty_native)];
             for slot in 0..2 {
@@ -63,7 +63,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
                     let ids=dmb.list_words(list).map_err(|error|error.to_string())?;let mut members=NativeMembers::new();
                     for id in &ids {
                         if !native_rows.contains_key(id){let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
-                            if let Some(path)=dmb.string(proc.strings[0]).and_then(|s|std::str::from_utf8(s).ok()){
+                            if let Some(path_bytes)=dmb.string_value(proc.strings[0]).map_err(|error|error.to_string())?{let path=std::str::from_utf8(&path_bytes).map_err(|error|error.to_string())?;
                                 native_rows.insert(*id,(path.rsplit('/').next().unwrap_or("").to_owned(),Arc::new(proc_metadata(&[],Some((dmb,&proc)))?.0)));
                             }
                         }

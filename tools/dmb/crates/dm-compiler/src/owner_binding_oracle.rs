@@ -9,7 +9,7 @@ struct Count{blocked:usize,#[serde(deserialize_with="read_symbols")]symbols:BTre
 struct State{proofs:PartitionedStringMap<[u8;32]>,counts:PartitionedStringMap<Count>,count_sources:[Option<Arc<[String]>>;256],count_bytes:usize,bytes:usize}
 impl Default for State{fn default()->Self{let proofs=PartitionedStringMap::default();let counts=PartitionedStringMap::default();let bytes=proofs.fixed_metadata_bytes()+counts.fixed_metadata_bytes()+std::mem::size_of::<[Option<Arc<[String]>>;256]>();Self{proofs,counts,count_sources:std::array::from_fn(|_|None),count_bytes:0,bytes}}}
 #[derive(Clone)]
-struct Publication{owners:[Arc<[String]>;256],counts:[Arc<[String]>;256],resolved:[Arc<[String]>;256],projected:bool,pin:RootPin}
+struct Publication{owners:[Arc<[String]>;256],counts:[Arc<[String]>;256],resolved:[Arc<[String]>;256],projected:bool,readsets:bool,pin:RootPin}
 impl Publication{fn bytes(&self)->usize{std::mem::size_of::<Self>()+self.pin.retained_bytes()+self.owners.iter().chain(self.counts.iter()).chain(self.resolved.iter()).map(|pages|pages.len()*std::mem::size_of::<String>()+pages.iter().map(String::capacity).sum::<usize>()+32).sum::<usize>()}}
 #[derive(Clone,Default,PartialEq,Eq,Serialize,Deserialize)]
 pub(super) struct Contribution{pub globals:Vec<(String,String)>,pub blocked:Vec<String>,pub reads:Vec<String>}
@@ -121,7 +121,21 @@ impl Oracle{
   let full=candidates.len()==headers.len();
   let mut proofs=if full{PartitionedStringMap::default()}else{self.state.as_ref().map(|state|state.proofs.clone()).unwrap_or_default()};
   for owner in removals{proofs.remove(owner);}
-  for owner in &candidates{proofs.insert(owner.clone(),self.queries.identity(owner)?);}
+  let mut receipt_hits=0usize;let mut receipt_needed=Vec::new();
+  for (batch,window)in candidates.chunks(128).enumerate(){
+   let names:Vec<_>=window.iter().map(|owner|self.state.as_ref().and_then(|state|state.proofs.get(owner)).map(|proof|format!("receipt:{}",snapshot::key_string(proof))).unwrap_or_else(||"receipt:absent".into())).collect();
+   let known=if self.publication.as_ref().is_some_and(|p|p.readsets){records.read_many(&names,64*1024,8*1024*1024,None).map_err(|e|e.to_string())?}else{vec![None;window.len()]};
+   if known.len()!=window.len(){return Err("contribution receipt batch extent".into());}
+   for(offset,(owner,bytes))in window.iter().zip(known).enumerate(){
+    let old=self.state.as_ref().and_then(|state|state.proofs.get(owner)).copied();
+    let receipt=bytes.as_deref().and_then(|bytes|rmp_serde::from_slice::<tracked::ContributionReceipt>(bytes).ok());
+    let admitted=if let(Some(proof),Some(receipt))=(old,receipt.as_ref()){self.queries.admit_receipt(owner,proof,receipt)?}else{false};
+    let proof=if admitted{receipt_hits+=1;old.ok_or("missing admitted proof")?}else{self.queries.identity(owner)?};
+    if old!=Some(proof)||bytes.is_none(){receipt_needed.push((batch*128+offset,proof));}
+    proofs.insert(owner.clone(),proof);
+   }
+  }
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner contribution readset admission: candidates={} hits={receipt_hits}",candidates.len());}
   // Persistent nodes keep the accepted aggregate intact until publication.
   // Only candidate proof/count entries copy; errors preserve the old frontier.
   let mut state=self.state.clone().unwrap_or_default();let mut rebuild=false;let mut removed=0usize;let mut touched=BTreeSet::new();
@@ -170,6 +184,28 @@ impl Oracle{
   }
   }
   if !pending.is_empty(){publish_owned(&records,&pending,&edges,contribution_stage.as_ref().ok_or("missing contribution stage")?)?;}
+  // Contributions are durably authored before receipt edges point at them.
+  // A first immutable receipt retains its historical recorded source closure;
+  // same-result changes may decline admission, but never rebind owned edges.
+  let receipt_stage=if receipt_needed.is_empty(){None}else{Some(store.begin_producer_stage(None).map_err(|e|e.to_string())?)};
+  for window in receipt_needed.chunks(128){
+   let names:Vec<_>=window.iter().map(|(_,proof)|format!("receipt:{}",snapshot::key_string(proof))).collect();
+   let locators:Vec<_>=names.iter().map(|name|records.locator_key(name)).collect();
+   let read=store.read_many_bounded(&locators,64*1024,8*1024*1024,None).map_err(|e|e.to_string())?;
+   let witnesses:Vec<_>=read.witnesses.into_iter().filter(|w|w.value_digest.is_some()).collect();
+   let stage=receipt_stage.as_ref().ok_or("missing receipt stage")?;
+   if !witnesses.is_empty()&&stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("receipt retention conflict".into());}
+   let existing=records.read_many(&names,64*1024,8*1024*1024,None).map_err(|e|e.to_string())?;
+   if existing.len()!=window.len(){return Err("receipt publication extent".into());}
+   let mut rows=Vec::new();let mut edges=BTreeMap::new();let mut bytes=0usize;
+   for(((ordinal,proof),name),old)in window.iter().zip(names).zip(existing){if old.is_none(){
+    let owner=candidates.get(*ordinal).ok_or("missing receipt owner")?;let proof=*proof;
+    let mut receipt=self.queries.receipt(owner,proof)?;let payload=match encode_limited(&receipt,64*1024){Ok(bytes)=>bytes,Err(_)=>{receipt.inputs.clear();encode_limited(&receipt,64*1024)?}};
+    if !rows.is_empty()&&bytes+payload.len()>4*1024*1024{publish_owned(&records,&rows,&edges,stage)?;rows.clear();edges.clear();bytes=0;}
+    bytes+=payload.len();edges.insert(records.locator_key(&name),vec![records.locator_key(&format!("contribution:{}",snapshot::key_string(&proof)))]);rows.push((name,payload));
+   }}
+   if !rows.is_empty(){publish_owned(&records,&rows,&edges,stage)?;}
+  }
   // This is a projection of the authenticated counted state, not another
   // semantic authority. Unchanged proof rosters share the existing result;
   // accepted contribution deltas replace only the names they actually touch.
@@ -193,10 +229,11 @@ impl Oracle{
    }
   }
   if result_bytes>24*1024*1024{return Err("owner oracle result projection bound".into());}
-  let publication=if !self.durable||rebuild||removed!=0||!changed.is_empty()||self.publication.as_ref().is_some_and(|publication|!publication.projected){Some(persist(&store,&records,descriptor,&state,if rebuild{None}else{self.state.as_ref()},if rebuild{None}else{self.publication.as_ref()})?)}else{self.publication.clone()};
+  let publication=if !self.durable||rebuild||removed!=0||!changed.is_empty()||self.publication.as_ref().is_some_and(|publication|!publication.projected||!publication.readsets){Some(persist(&store,&records,descriptor,&state,if rebuild{None}else{self.state.as_ref()},if rebuild{None}else{self.publication.as_ref()})?)}else{self.publication.clone()};
   // Complete parent index ownership and its reader pin precede eligibility of
   // these newly authored contribution rows. Existing legacy roots stay safe.
   if let Some(stage)=contribution_stage{stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;}
+  if let Some(stage)=receipt_stage{stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;}
   if let Some(publication)=&publication{state.address_counts(publication);}
   state.proofs.clear_touched();state.counts.clear_touched();
   self.durable=true;self.result=Some(result.clone());self.result_bytes=result_bytes;self.bytes=state.bytes;self.state=Some(state);self.publication=publication;
@@ -227,13 +264,14 @@ fn persist(store:&Store,records:&PackedRecords,_descriptor:&str,state:&State,pri
   Ok(name)
  }
  let full=prior.is_none()||accepted.is_none();let mut changed_owners=0usize;let mut changed_counts=0usize;let mut encoded_bytes=0usize;
- let owner_shards:Vec<_>=if full{(0..=255).collect()}else{state.proofs.touched_partitions().collect()};
+ let full_owners=full||accepted.is_some_and(|p|!p.readsets);
+ let owner_shards:Vec<_>=if full_owners{(0..=255).collect()}else{state.proofs.touched_partitions().collect()};
  for id in owner_shards{
-  if !full&&prior.is_some_and(|old|state.proofs.unchanged_partition(&old.proofs,id)){continue;}
+  if !full_owners&&prior.is_some_and(|old|state.proofs.unchanged_partition(&old.proofs,id)){continue;}
   changed_owners+=1;let mut pages=Vec::new();let mut iterator=state.proofs.partition(id).iter();
   loop{let rows:Vec<_>=iterator.by_ref().take(512).collect();if rows.is_empty(){break;}
-  let children:BTreeSet<_>=rows.iter().map(|(_,proof)|records.locator_key(&format!("contribution:{}",snapshot::key_string(proof)))).collect();
-  let bytes=encode(&rows)?;encoded_bytes+=bytes.len();pages.push(enqueue(records,"owners",bytes,children.into_iter().collect(),&mut pending,&mut edges,&mut pending_bytes,&stage)?);
+  let children:BTreeSet<_>=rows.iter().map(|(_,proof)|records.locator_key(&format!("receipt:{}",snapshot::key_string(proof)))).collect();
+  let bytes=encode(&rows)?;encoded_bytes+=bytes.len();pages.push(enqueue(records,"owners-readsets",bytes,children.into_iter().collect(),&mut pending,&mut edges,&mut pending_bytes,&stage)?);
   }owners[id as usize]=pages.into();
  }
  let full_counts=full||accepted.is_some_and(|publication|!publication.projected);
@@ -253,7 +291,7 @@ fn persist(store:&Store,records:&PackedRecords,_descriptor:&str,state:&State,pri
   counts[id as usize]=pages.into();resolved[id as usize]=facets.into();
  }
  if !pending.is_empty(){publish_owned(records,&pending,&edges,&stage)?;}
- let index=Index{version:3,owner_count:state.proofs.len(),owners:owners.iter().flat_map(|pages|pages.iter().cloned()).collect(),counts:counts.iter().flat_map(|pages|pages.iter().cloned()).collect(),resolved:resolved.iter().flat_map(|pages|pages.iter().cloned()).collect()};
+ let index=Index{version:4,owner_count:state.proofs.len(),owners:owners.iter().flat_map(|pages|pages.iter().cloned()).collect(),counts:counts.iter().flat_map(|pages|pages.iter().cloned()).collect(),resolved:resolved.iter().flat_map(|pages|pages.iter().cloned()).collect()};
  if index.owners.len()+index.counts.len()>512{return Err("owner oracle index bounds".into());}
  if index.counts.len()!=index.resolved.len(){return Err("oracle resolved page coverage".into());}
  let children=index.owners.iter().chain(&index.resolved).map(|name|records.locator_key(name)).collect();
@@ -265,7 +303,7 @@ fn persist(store:&Store,records:&PackedRecords,_descriptor:&str,state:&State,pri
  publish(records,&[("head".into(),encode(&name)?)],&BTreeMap::from([(records.locator_key("head"),vec![records.locator_key(&name)])]))?;
  stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle shard publication: owner_shards={changed_owners} count_shards={changed_counts} encoded_bytes={encoded_bytes} full={full}");}
- Ok(Publication{owners,counts,resolved,projected:true,pin})
+ Ok(Publication{owners,counts,resolved,projected:true,readsets:true,pin})
 }
 fn authenticate_part(name:&str,prefix:&str,bytes:Option<Vec<u8>>)->Result<Option<Vec<u8>>,String>{let Some(digest)=name.strip_prefix(&format!("{prefix}:"))else{return Err("owner oracle part name".into())};if snapshot::parse_digest(digest).is_none(){return Err("owner oracle part digest".into());}let Some(bytes)=bytes else{return Ok(None)};if format!("{:x}",Sha256::digest(&bytes))!=digest{return Err("owner oracle part identity".into());}Ok(Some(bytes))}
 fn read_part(records:&PackedRecords,name:&str,prefix:&str)->Result<Option<Vec<u8>>,String>{let rows=records.read_many(&[name.to_owned()],2*1024*1024,2*1024*1024,None).map_err(|e|e.to_string())?;authenticate_part(name,prefix,rows.into_iter().next().flatten())}
@@ -281,15 +319,15 @@ type Restored=(State,Publication,Option<(ResolvedMap,usize)>);
 fn restore(store:&Store,records:&PackedRecords)->Result<Option<Restored>,String>{
  let rows=records.read_many(&["head".into()],1024,1024,None).map_err(|e|e.to_string())?;let Some(bytes)=rows.into_iter().next().flatten()else{return Ok(None)};let name:String=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;
  let pin=pin_part(store,records,&name)?;
- let Some(bytes)=read_part(records,&name,"state")?else{return Ok(None)};let index:Index=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;if !matches!(index.version,2|3)||index.owner_count>100000||index.owners.len()+index.counts.len()>512||index.resolved.len()>512{return Err("owner oracle index bounds".into());}
- if (index.version==3&&index.counts.len()!=index.resolved.len())||(index.version==2&&!index.resolved.is_empty()){return Err("oracle projection version/coverage".into());}
+ let Some(bytes)=read_part(records,&name,"state")?else{return Ok(None)};let index:Index=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;if !matches!(index.version,2|3|4)||index.owner_count>100000||index.owners.len()+index.counts.len()>512||index.resolved.len()>512{return Err("owner oracle index bounds".into());}
+ if (index.version>=3&&index.counts.len()!=index.resolved.len())||(index.version==2&&!index.resolved.is_empty()){return Err("oracle projection version/coverage".into());}
  if index.counts.iter().any(|name|name.strip_prefix("counts:").and_then(snapshot::parse_digest).is_none()){return Err("oracle count source identity".into());}
  let mut state=State::default();
  let mut owners:[Vec<String>;256]=std::array::from_fn(|_|Vec::new());let mut counts:[Vec<String>;256]=std::array::from_fn(|_|Vec::new());
  let mut resolved:[Vec<String>;256]=std::array::from_fn(|_|Vec::new());let mut result=im::OrdMap::new();let mut result_bytes=0usize;
  let mut owner_extents=[0usize;256];let mut count_extents=[0usize;256];let mut owner_bucket=None;let mut count_bucket=None;
  for page in index.owners{
-  let Some(bytes)=read_part(records,&page,"owners")?else{return Ok(None)};let decoded:PageRows<(BoundedText,[u8;32])>=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;
+  let Some(bytes)=read_part(records,&page,if index.version>=4{"owners-readsets"}else{"owners"})?else{return Ok(None)};let decoded:PageRows<(BoundedText,[u8;32])>=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;
   let rows:Vec<_>=decoded.0.into_iter().map(|(name,proof)|(name.0,proof)).collect();
   if rows.is_empty()||rows.len()>512{return Err("owner oracle owner extent".into());}
   let bucket=PartitionedStringMap::<[u8;32]>::partition_for(&rows[0].0);
@@ -334,8 +372,8 @@ fn restore(store:&Store,records:&PackedRecords)->Result<Option<Restored>,String>
  }
  if state.proofs.len()!=index.owner_count{return Err("owner oracle count mismatch".into());}
  state.proofs.clear_touched();state.counts.clear_touched();
- let publication=Publication{owners:owners.map(Arc::from),counts:counts.map(Arc::from),resolved:resolved.map(Arc::from),projected:index.version==3,pin};
+ let publication=Publication{owners:owners.map(Arc::from),counts:counts.map(Arc::from),resolved:resolved.map(Arc::from),projected:index.version>=3,readsets:index.version>=4,pin};
  if publication.projected{state.address_counts(&publication);}
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle cold restore: lazy_counts={} count_pages={} eager_count_rows={} resolved_names={}",publication.projected,publication.counts.iter().map(|pages|pages.len()).sum::<usize>(),state.counts.len(),result.len());}
- Ok(Some((state,publication,(index.version==3).then_some((result,result_bytes)))))
+ Ok(Some((state,publication,(index.version>=3).then_some((result,result_bytes)))))
 }

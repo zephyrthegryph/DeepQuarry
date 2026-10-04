@@ -224,9 +224,9 @@ fn collect_owner_fields(
     loop {
         if !visited.insert(class_id){return Err(format!("cycle in owner inheritance at {class_id}"));}
         let class=dmb.class(class_id as usize).map_err(|error|error.to_string())?;
-        if let Some(path) = dmb.string(class.path_string_id()) {
-            seed_builtin_fields(&String::from_utf8_lossy(path), bindings);
-            let owner_bindings=shared.owner_bindings(String::from_utf8_lossy(path).as_ref())?;
+        if let Some(path) = dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())? {
+            seed_builtin_fields(&String::from_utf8_lossy(&path), bindings);
+            let owner_bindings=shared.owner_bindings(String::from_utf8_lossy(&path).as_ref())?;
             if let Some(types) = owner_bindings.as_ref().map(|guard|&guard.row().types) {
                 for (name, path) in types {
                     bindings
@@ -236,15 +236,16 @@ fn collect_owner_fields(
                 }
             }
         }
-        let owner_bindings=if let Some(path)=dmb.string(class.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok()){shared.owner_bindings(path)?}else{None};
+        let owner_path=dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())?;
+        let owner_bindings=if let Some(path)=owner_path.as_ref().and_then(|bytes|std::str::from_utf8(bytes.as_ref()).ok()){shared.owner_bindings(path)?}else{None};
         if let Some(fields)=owner_bindings.as_ref().map(|guard|&guard.row().fields){
             bindings.fields.extend(fields.iter().cloned());
         } else if let Some(declarations) = dmb.class_variable_declarations(class_id as usize).map_err(|error|error.to_string())? {
             for (id, _) in declarations {
-                if let Some(name) = dmb.string(dmb.variable(id as usize).map_err(|error|format!("owner variable {id}: {error}"))?.name) {
+                if let Some(name) = dmb.string_value(dmb.variable(id as usize).map_err(|error|format!("owner variable {id}: {error}"))?.name).map_err(|error|error.to_string())? {
                     bindings
                         .fields
-                        .insert(String::from_utf8_lossy(name).into_owned());
+                        .insert(String::from_utf8_lossy(&name).into_owned());
                 }
             }
         }
@@ -356,7 +357,7 @@ fn apply_mouse_proc_flags(
             "MouseWheel" => 0x100000,
             _ => 0,
         };
-        if bit != 0 && class_inherits(dmb, owner, b"/atom") {
+        if bit != 0 && class_inherits(dmb, owner, b"/atom")? {
             *own_bits.entry(owner).or_default() |= bit;
         }
     }
@@ -2013,7 +2014,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
         let key = &relocation.symbol.key;
         let id = match relocation.symbol.table {
             Table::String => None, // The ordered string recipe supplies exact current IDs below.
-            Table::Class => class_link_id(dmb, class_paths, key),
+            Table::Class => class_link_id(dmb, class_paths, key)?,
             Table::Resource => resources.get(key).copied(),
             Table::Variable if key == dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL => strings.5,
             Table::Variable => plan.static_ids.get(key).or_else(|| globals.get(key)).copied(),
@@ -2268,8 +2269,8 @@ fn static_symbol(prefix: &str, owner: &str, name: &str) -> String {
 }
 
 fn class_static_symbol(dmb: &impl AssemblyImage, class: u32, name: &str) -> Result<String,String> {
-    let owner = dmb.string(dmb.class(class as usize).map_err(|error|error.to_string())?.path_string_id()).unwrap_or_default();
-    Ok(static_symbol("__dm_class_static_", &String::from_utf8_lossy(owner), name))
+    let owner = dmb.string_value(dmb.class(class as usize).map_err(|error|error.to_string())?.path_string_id()).map_err(|error|error.to_string())?;
+    Ok(static_symbol("__dm_class_static_", &String::from_utf8_lossy(owner.as_ref().map_or(&[][..],|value|value.as_ref())), name))
 }
 
 /// Typed global/static members belong to global storage, even for a null receiver.
@@ -2819,7 +2820,7 @@ pub(crate) fn restore_owner_bindings(
                     .variables
                     .get(id as usize)
                     .ok_or_else(|| format!("invalid incremental field variable: {id}"))?;
-                if let Some(name) = dmb.string(variable.name) {
+                if let Some(name) = dmb.string_value(variable.name).map_err(|error|error.to_string())? {
                     bindings
                         .fields
                         .insert(String::from_utf8_lossy(name).into_owned());
@@ -2835,7 +2836,7 @@ pub(crate) fn restore_owner_bindings(
     Ok(())
 }
 
-pub(crate) fn incremental_class_link_id(dmb: &Dmb, path: &str) -> Option<u32> {
+pub(crate) fn incremental_class_link_id(dmb: &Dmb, path: &str) -> Result<Option<u32>,String> {
     let classes = dmb
         .classes
         .iter()
@@ -3757,8 +3758,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     } else {
     let mut strings = StringIndex::new(&dmb)?;
     dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name);
-    let proc_paths:HashSet<Vec<u8>>=(0..dmb.proc_count()).map(|index|dmb.proc(index)).collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())?.iter().filter_map(|proc|dmb.string(proc.strings[0]).map(|bytes|bytes.to_vec())).collect();
-    let mut class_paths=HashMap::<String,u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string(class.path_string_id()){class_paths.insert(String::from_utf8_lossy(path).into_owned(),id as u32);}}
+    let mut proc_paths=HashSet::<Vec<u8>>::new();dmb.visit_procedure_path_strings(&mut |_,id|{if let Some(path)=dmb.string_value(id)?{proc_paths.insert(path.to_vec());}Ok(())}).map_err(|e|e.to_string())?;
+    let mut class_paths=HashMap::<String,u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string_value(class.path_string_id()).map_err(|e|e.to_string())?{class_paths.insert(String::from_utf8_lossy(path.as_ref()).into_owned(),id as u32);}}
     let mut type_items:Vec<_>=declaration_types.iter().map(|item|item.item).collect();
     let source_types=type_items.clone();
     let mut type_metadata = TypeMetadataState {
@@ -4149,7 +4150,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         return Ok((dmb, Vec::new(), Vec::new()));
     }
     for class_id in 0..dmb.class_count() as u32 {
-        if class_inherits(&dmb, class_id, b"/mob") {
+        if class_inherits(&dmb, class_id, b"/mob")? {
             ensure_mob_record(&mut dmb, class_id)?;
         }
     }
@@ -4179,7 +4180,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 1 => b"/turf",
                 _ => b"/area",
             };
-            if !class_inherits(&dmb, class, base) {
+            if !class_inherits(&dmb, class, base)? {
                 return Err(format!("invalid world.{} type: {value}", name.trim()));
             }
             dmb.world_mut().ids[slot] = if slot == 0 {
@@ -4216,7 +4217,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let authored_binding_headers=session.invocation_queries.authored_headers(&pending,shared_declarations.as_deref(),source_debug,frontend.as_deref())?;
     let mut global_proc_ids: HashMap<String, u32> = HashMap::new();
     dmb.visit_procedure_path_strings(&mut |id,string|{
-        if let Some(path)=dmb.string(string).and_then(|path|std::str::from_utf8(path).ok()){
+        let value=dmb.string_value(string)?;
+        if let Some(path)=value.as_ref().and_then(|path|std::str::from_utf8(path.as_ref()).ok()){
             global_proc_ids.insert(path.to_owned(),id as u32);
         }Ok(())
     }).map_err(|error|error.to_string())?;
@@ -4433,17 +4435,19 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             return Err(format!("{path}: duplicate or unsupported static local: {declaration}"));
                         }
                         let is_const=default_plan.is_const;
+                        let mut constant_error=None;
                         let folded = initial.and_then(|expression| {
                             const_eval::evaluate(expression, |name| {
-                                if let Some(id) = local_const_ids.get(name) {
+                                let value=if let Some(id) = local_const_ids.get(name) {
                                     constant_from_variable(&dmb, *id, &strings)
                                 } else if local_names.contains(name) {
-                                    None
+                                    Ok(None)
                                 } else {
                                     fold_constant(name, &dmb, pending.owner, &strings)
-                                }
+                                };match value{Ok(value)=>value,Err(error)=>{constant_error.get_or_insert(error);None}}
                             })
                         });
+                        if let Some(error)=constant_error{return Err(error);}
                         let initial_value = if let Some(value) = folded {
                             encode_constant(value, &mut dmb, &mut strings)
                         } else {
@@ -4561,7 +4565,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             eprintln!("DM_BUILD_TRACE declaration allocation {:.3}s, symbolic expressions {}, scoped default hits {}, misses {}",declaration_preparation_started.elapsed().as_secs_f64(),now.0-semantic_stats_before.0,now.1-semantic_stats_before.1,now.2-semantic_stats_before.2);
         }
         trace("initializer recipe planning start");
-        let mut initializer_recipes=initializer_pipeline::recipes(&initializer_pipeline::group_assignments(pending_dynamic.clone()),&dmb,&strings,true);
+        let mut initializer_recipes=initializer_pipeline::recipes(&initializer_pipeline::group_assignments(pending_dynamic.clone()),&dmb,&strings,true)?;
         let modified_groups:Vec<_>=modified.declarations.iter().filter(|declaration|!declaration.children.is_empty()).map(|declaration| {
             let owner=class_paths[&modified.parents[declaration.header.trim()]];
             let assignments=declaration.children.iter().map(|child| {
@@ -4569,7 +4573,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 PendingDynamic {owner:Some(owner),name:name.trim().into(),expression:expression.trim().into(),sized_array:false}
             }).collect();(Some(owner),assignments)
         }).collect();
-        let mut modified_initializer_recipes=initializer_pipeline::recipes(&modified_groups,&dmb,&strings,false);
+        let mut modified_initializer_recipes=initializer_pipeline::recipes(&modified_groups,&dmb,&strings,false)?;
         trace(&format!("initializer source handles: primary={} modified={} addressed_bytes={}",initializer_recipes.len(),modified_initializer_recipes.len(),initializer_recipes.iter().chain(&modified_initializer_recipes).map(|recipe|recipe.source.bytes).sum::<usize>()));
         let source_backed_initializers=reusable&&session.initializer_sources.available();
         let mut source_pins=Vec::new();
@@ -5581,6 +5585,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     // Structural changes reconsider only this section's actual
                     // assignment dependencies. Unrelated declarations retain
                     // their concrete immutable ledger without rebinding.
+                    let mut binding_error=None;
                     let cached_ledger = cached_ledger.or_else(|| {
                         if !reusable { return None; }
                         let prior = session.emission_plans.candidate(&key, &descriptor, &literal_ids)?;
@@ -5590,7 +5595,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             let current = match table {
                                 Table::String => simple.strings.iter().zip(&literal_ids)
                                     .find(|(value, _)| value.as_str() == name).map(|(_, id)| *id),
-                                Table::Class => class_link_id(&dmb, class_paths, name),
+                                Table::Class => match class_link_id(&dmb, class_paths, name){Ok(id)=>id,Err(error)=>{binding_error.get_or_insert(error);None}},
                                 Table::Variable if name == dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL => strings.5,
                                 Table::Variable => static_ids.get(name).or_else(|| initializer_globals.get(name)).copied(),
                                 Table::Proc => global_proc_ids.get(name).copied(),
@@ -5602,10 +5607,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         });
                         matches.then_some(prior)
                     });
+                    if let Some(error)=binding_error{return Err(error);}
                     let ledger = if let Some(ledger) = cached_ledger { ledger } else {
                         let mut ledger = Ledger::default();
                         for class_path in &simple.class_paths {
-                            let id = class_link_id(&dmb, &class_paths, class_path).ok_or_else(|| {
+                            let id = class_link_id(&dmb, &class_paths, class_path)?.ok_or_else(|| {
                                 let offset = envelope.reference_origin(Table::Class, class_path)
                                     .and_then(|span| body_base.checked_add(span.start))
                                     .unwrap_or(pending.header_span().start);
@@ -6031,7 +6037,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 .map_err(|error| error.to_string())?;
         }
         for path in &simple.class_paths {
-            let id = class_link_id(&dmb, &class_paths, path)
+            let id = class_link_id(&dmb, &class_paths, path)?
                 .ok_or_else(|| format!("unresolved argument source type: {path}"))?;
             bind_class_link(&mut ledger, path, id)?;
         }
@@ -6063,7 +6069,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         dmb.proc_references_mut()[reference_index] = proc_id;
     }
     trace("argument helper linking complete; procedure constants start");
-    let mut procedure_ids = HashMap::<&[u8],u32>::new();
+    let mut procedure_ids = HashMap::<Vec<u8>,u32>::new();
     if !strings.2.is_empty() {
         // The emitted directory already names user procedures. Read only rows
         // named by constant expressions, and authenticate their wire spelling;
@@ -6071,9 +6077,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         for procedure in emitted.iter() {
             if strings.2.contains_key(&procedure.path) {
                 let row=dmb.proc(procedure.proc_index).map_err(|error|error.to_string())?;
-                if let Some(path)=dmb.string(row.strings[0]) {
-                    if path==procedure.path.as_bytes() {
-                        procedure_ids.entry(path).and_modify(|id|*id=(*id).max(procedure.proc_index as u32)).or_insert(procedure.proc_index as u32);
+                if let Some(path)=dmb.string_value(row.strings[0]).map_err(|error|error.to_string())? {
+                    if path.as_ref()==procedure.path.as_bytes() {
+                        procedure_ids.entry(path.to_vec()).and_modify(|id|*id=(*id).max(procedure.proc_index as u32)).or_insert(procedure.proc_index as u32);
                     }
                 }
             }
@@ -6083,9 +6089,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             // as authored procedures. Current string bytes remain authority,
             // and ordered replacement preserves the highest matching ProcID.
             dmb.visit_procedure_path_strings(&mut |index,string|{
-                if let Some(path)=dmb.string(string){
-                    if std::str::from_utf8(path).ok().is_some_and(|name|strings.2.contains_key(name)){
-                        procedure_ids.insert(path,index as u32);
+                if let Some(path)=dmb.string_value(string)?{
+                    if std::str::from_utf8(&path).ok().is_some_and(|name|strings.2.contains_key(name)){
+                        procedure_ids.insert(path.to_vec(),index as u32);
                     }
                 }Ok(())
             }).map_err(|error|error.to_string())?;
@@ -6214,7 +6220,7 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
     for class_id in 0..dmb.class_count() {
         let class=dmb.class(class_id).map_err(|error|error.to_string())?;
         if class.lists_and_procs[..2].iter().all(|id|*id==0xffff){continue;}
-        let Some(owner)=dmb.string(class.path_string_id()).map(|path|String::from_utf8_lossy(path).into_owned()) else {continue;};
+        let Some(owner)=dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())?.map(|path|String::from_utf8_lossy(&path).into_owned()) else {continue;};
         let implicit_prefix=format!("{owner}/");
         let proc_prefix=format!("{owner}/proc/");
         let verb_prefix=format!("{owner}/verb/");
@@ -6226,8 +6232,8 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
                 let index=*id as usize;if index>=dmb.proc_count(){return Err("member procedure ID out of bounds".into());}
                 if let Some(path)=sidecar.get(index).copied().flatten(){paths.push(MemberPath::Borrowed(path));sidecar_hits+=1;continue;}
                 if let Some(&id)=name_ids.get(index).filter(|id|**id!=u32::MAX){
-                    let bytes=dmb.string(id).unwrap_or_default();
-                    paths.push(match std::str::from_utf8(bytes){Ok(path)=>MemberPath::Borrowed(path),Err(_)=>MemberPath::Decoded(Arc::from(String::from_utf8_lossy(bytes).into_owned()))});
+                    let bytes=dmb.string_value(id).map_err(|error|error.to_string())?;
+                    paths.push(MemberPath::Decoded(Arc::from(String::from_utf8_lossy(bytes.as_ref().map_or(&[][..],|value|value.as_ref())).into_owned())));
                     projection_hits+=1;continue;
                 }
                 let page=index/1024;
@@ -6242,7 +6248,7 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
                 row_batches+=1;unique_paths+=rows.len();
                 let mut values=Vec::with_capacity(rows.len());let mut charge=values.capacity()*std::mem::size_of::<Arc<str>>()+128;
                 for row in rows {
-                    let path:Arc<str>=Arc::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default());
+                    let path:Arc<str>=Arc::from(dmb.string_value(row.strings[0]).map_err(|error|error.to_string())?.map(|path|String::from_utf8_lossy(&path).into_owned()).unwrap_or_default());
                     charge=charge.saturating_add(path.len()+32);values.push(path);
                     if charge>WINDOW_BYTES{break;}
                 }
@@ -6251,7 +6257,7 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
                     // Consume the requested row through the ordinary authority.
                     drop(values);
                     let row=dmb.proc(index).map_err(|error|error.to_string())?;
-                    paths.push(MemberPath::Decoded(Arc::from(dmb.string(row.strings[0]).map(|path|String::from_utf8_lossy(path).into_owned()).unwrap_or_default())));
+                    paths.push(MemberPath::Decoded(Arc::from(dmb.string_value(row.strings[0]).map_err(|error|error.to_string())?.map(|path|String::from_utf8_lossy(&path).into_owned()).unwrap_or_default())));
                     continue;
                 }
                 paths.push(MemberPath::Decoded(Arc::clone(&values[index%1024])));
@@ -6337,8 +6343,8 @@ fn is_sized_array_declaration(header: &str) -> bool {
 /// Native materializes literal lists before running dynamic initializer calls.
 /// Allocating a datum, alist, matrix or regex can execute runtime work and belongs
 /// to the later phase, even when its arguments are constants.
-fn literal_initializer<I:AssemblyImage>(expression: &str, dmb: &I, strings: &StringIndex) -> bool {
-    fn literal<I:AssemblyImage>(expr: &dm_syntax::Expr, dmb: &I, strings: &StringIndex) -> bool {
+fn literal_initializer<I:AssemblyImage>(expression: &str, dmb: &I, strings: &StringIndex) -> Result<bool,String> {
+    fn literal<I:AssemblyImage>(expr: &dm_syntax::Expr, dmb: &I, strings: &StringIndex,error:&mut Option<String>) -> bool {
         use dm_syntax::ExprKind;
         match &expr.kind {
             ExprKind::Literal(raw) => {
@@ -6346,33 +6352,33 @@ fn literal_initializer<I:AssemblyImage>(expression: &str, dmb: &I, strings: &Str
                     || (raw.starts_with('\'') && raw.ends_with('\''))
             }
             ExprKind::TypePath(_) => true,
-            ExprKind::Ident(name) => fold_constant(name, dmb, None, strings).is_some(),
-            ExprKind::Group(inner) => literal(inner, dmb, strings),
+            ExprKind::Ident(name) => match fold_constant(name,dmb,None,strings){Ok(value)=>value.is_some(),Err(reason)=>{error.get_or_insert(reason);false}},
+            ExprKind::Group(inner) => literal(inner,dmb,strings,error),
             ExprKind::Unary { op, value } if matches!(op.as_str(), "!" | "+" | "-" | "~") => {
-                literal(value, dmb, strings)
+                literal(value,dmb,strings,error)
             }
             ExprKind::Binary { op, lhs, rhs } if op != "=" => {
-                literal(lhs, dmb, strings) && literal(rhs, dmb, strings)
+                literal(lhs,dmb,strings,error) && literal(rhs,dmb,strings,error)
             }
             ExprKind::Conditional {
                 condition,
                 then_value,
                 else_value,
             } => {
-                literal(condition, dmb, strings)
-                    && literal(then_value, dmb, strings)
-                    && literal(else_value, dmb, strings)
+                literal(condition,dmb,strings,error)
+                    && literal(then_value,dmb,strings,error)
+                    && literal(else_value,dmb,strings,error)
             }
             ExprKind::Call { callee, args } if matches!(&callee.kind, ExprKind::Ident(name) if name == "list") => {
                 args.iter().all(|arg| {
                     if let ExprKind::Binary { op, lhs, rhs } = &arg.kind {
                         if op == "=" {
                             return (matches!(lhs.kind, ExprKind::Ident(_))
-                                || literal(lhs, dmb, strings))
-                                && literal(rhs, dmb, strings);
+                                || literal(lhs,dmb,strings,error))
+                                && literal(rhs,dmb,strings,error);
                         }
                     }
-                    literal(arg, dmb, strings)
+                    literal(arg,dmb,strings,error)
                 })
             }
             ExprKind::Call { callee, args }
@@ -6387,7 +6393,8 @@ fn literal_initializer<I:AssemblyImage>(expression: &str, dmb: &I, strings: &Str
             _ => false,
         }
     }
-    const_eval::parsed_expression(expression).as_ref().is_some_and(|expr|literal(expr,dmb,strings))
+    let mut error=None;let value=const_eval::parsed_expression(expression).as_ref().is_some_and(|expr|literal(expr,dmb,strings,&mut error));
+    match error{Some(error)=>Err(error),None=>Ok(value)}
 }
 
 
@@ -6418,7 +6425,7 @@ fn emit_world<'a>(
             .ok_or_else(|| format!("unsupported world setting: {}", member.header))?;
         let name = name.trim();
         let raw_value = value.trim();
-        let folded = match fold_constant(raw_value, dmb, None, strings) {
+        let folded = match fold_constant(raw_value, dmb, None, strings)? {
             Some(const_eval::Constant::Number(n)) => Some(n.to_string()),
             Some(const_eval::Constant::Text(text)) => Some(format!("\"{text}\"")),
             _ => None,
@@ -6566,17 +6573,14 @@ fn encode_world_view(value: &str) -> Result<u16, String> {
     })
 }
 
-fn class_inherits<I:AssemblyImage>(dmb: &I, mut class: u32, path: &[u8]) -> bool {
+fn class_inherits<I:AssemblyImage>(dmb: &I, mut class: u32, path: &[u8]) -> Result<bool,String> {
     for _ in 0..dmb.class_count() {
-        let Ok(record) = dmb.class(class as usize) else {
-            return false;
-        };
-        if dmb.string(record.path_string_id()) == Some(path) {
-            return true;
-        }
-        class = record.parent_class_id();
+        if class as usize>=dmb.class_count(){return Ok(false);}
+        let record=dmb.class(class as usize).map_err(|error|error.to_string())?;
+        if dmb.string_value(record.path_string_id()).map_err(|error|error.to_string())?.as_ref().is_some_and(|value|value.as_ref()==path){return Ok(true);}
+        class=record.parent_class_id();
     }
-    false
+    Ok(false)
 }
 
 fn ensure_mob_record(dmb: &mut impl AssemblyImage, class: u32) -> Result<usize, String> {
@@ -6584,7 +6588,7 @@ fn ensure_mob_record(dmb: &mut impl AssemblyImage, class: u32) -> Result<usize, 
         return Ok(index);
     }
     let parent = dmb.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
-    let mut record = if class_inherits(dmb, parent, b"/mob") {
+    let mut record = if class_inherits(dmb, parent, b"/mob")? {
         let index = ensure_mob_record(dmb, parent)?;
         dmb.mobs()[index].clone()
     } else {
@@ -6700,8 +6704,8 @@ fn order_type_initializers<'a>(
         let mut deps = Vec::new();
         let parent = dmb.class(classes[path] as usize).map_err(|error|error.to_string())?.parent_class_id();
         if parent != 0xffff {
-            if let Some(parent) = dmb.string(dmb.class(parent as usize).map_err(|error|error.to_string())?.path_string_id()) {
-                let parent = String::from_utf8_lossy(parent).into_owned();
+            if let Some(parent) = dmb.string_value(dmb.class(parent as usize).map_err(|error|error.to_string())?.path_string_id()).map_err(|e|e.to_string())? {
+                let parent = String::from_utf8_lossy(parent.as_ref()).into_owned();
                 if parent != path && groups.contains_key(parent.as_str()) {
                     deps.push(parent);
                 }
@@ -6767,11 +6771,8 @@ fn refresh_remaining_implicit_class_headers(
         }
         for class in chain.into_iter().rev() {
             let parent = dmb.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
-            let path = String::from_utf8_lossy(
-                dmb.string(dmb.class(class as usize).map_err(|error|error.to_string())?.path_string_id())
-                    .ok_or("implicit class has no path")?,
-            )
-            .into_owned();
+            let value=dmb.string_value(dmb.class(class as usize).map_err(|error|error.to_string())?.path_string_id()).map_err(|e|e.to_string())?.ok_or("implicit class has no path")?;
+            let path=String::from_utf8_lossy(value.as_ref()).into_owned();
             refresh_inherited_class_header(class, parent, &path, dmb, metadata)?;
         }
     }
@@ -6808,7 +6809,7 @@ fn refresh_inherited_class_header(
         inherited.text = original.text;
     }
     *dmb.class_mut(class_id as usize).map_err(|error|error.to_string())? = inherited;
-    if class_inherits(dmb, class_id, b"/mob") {
+    if class_inherits(dmb, class_id, b"/mob")? {
         let parent_index = ensure_mob_record(dmb, parent)?;
         let mut record = dmb.mobs()[parent_index].clone();
         record.class = class_id;
@@ -6930,7 +6931,7 @@ fn prepare_independent_owner_group(
     let mut members=HashSet::new();let mut prepared=Vec::with_capacity(items.len());
     for(item,plan)in items.iter().zip(plans){
         let path=item.header.trim();let Some(&class)=classes.get(path)else{break;};
-        if (class as usize)<metadata.first_generated_class||metadata.emitted.contains(&class)||members.contains(&class)||class_inherits(image,class,b"/mob"){break;}
+        if (class as usize)<metadata.first_generated_class||metadata.emitted.contains(&class)||members.contains(&class)||class_inherits(image,class,b"/mob")?{break;}
         if !item.children.iter().any(|child|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")){break;}
         if item.children.iter().any(|child|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){break;}
         let lexical=path.rsplit_once('/').map(|(parent,_)|parent).filter(|parent|!parent.is_empty()).unwrap_or("/datum");
@@ -7018,11 +7019,8 @@ fn emit_type<'a>(
     }
     for ancestor in implicit_ancestors.into_iter().rev() {
         let parent = dmb.class(ancestor as usize).map_err(|error|error.to_string())?.parent_class_id();
-        let path = String::from_utf8_lossy(
-            dmb.string(dmb.class(ancestor as usize).map_err(|error|error.to_string())?.path_string_id())
-                .unwrap(),
-        )
-        .into_owned();
+        let value=dmb.string_value(dmb.class(ancestor as usize).map_err(|error|error.to_string())?.path_string_id()).map_err(|e|e.to_string())?.ok_or("implicit ancestor has no path")?;
+        let path=String::from_utf8_lossy(value.as_ref()).into_owned();
         refresh_inherited_class_header(ancestor, parent, &path, dmb, metadata)?;
     }
     refresh_inherited_class_header(class_id, parent, path, dmb, metadata)?;
@@ -7118,8 +7116,8 @@ fn emit_type<'a>(
                         let (name, expression) = child.header.split_once('=').unwrap();
                         let name = name.trim();
                         let expression = expression.trim();
-                        let declared = wire_declarations::builtin_field(dmb, class_id, name)
-                            || wire_declarations::inherited(dmb, class_id, name).is_some();
+                        let declared = wire_declarations::builtin_field(dmb, class_id, name)?
+                            || wire_declarations::inherited(dmb, class_id, name)?.is_some();
                         let parsed = const_eval::parsed_expression(expression);
                         let allocated_list = parsed.as_ref().is_some_and(|expr| {
                         match &expr.kind {
@@ -7162,7 +7160,7 @@ fn emit_type<'a>(
     }
     let member_row=if header_input.is_some(){Some(dmb.class(class_id as usize).map_err(|error|error.to_string())?)}else{None};
     let header_replayed=if output_replayed{true}else if owner_replayed {match header_input.as_ref(){Some(input)=>declaration_objects::replay_header(input,class_id,dmb,strings,resources,classes)?,None=>false}}else{false};
-    if !header_replayed&&class_inherits(dmb, class_id, b"/atom") {
+    if !header_replayed&&class_inherits(dmb, class_id, b"/atom")? {
         let mut ancestor = class_id;
         let mut explicit_text = false;
         let mut visited = HashSet::new();
@@ -7171,9 +7169,8 @@ fn emit_type<'a>(
             ancestor = dmb.class(ancestor as usize).map_err(|error|error.to_string())?.parent_class_id();
         }
         if !explicit_text {
-            let name = dmb
-                .string(dmb.class(class_id as usize).map_err(|error|error.to_string())?.initial_ids[2])
-                .unwrap_or_default();
+            let name_value=dmb.string_value(dmb.class(class_id as usize).map_err(|error|error.to_string())?.initial_ids[2]).map_err(|e|e.to_string())?;
+            let name=name_value.as_deref().unwrap_or_default();
             let mut start = 0;
             while name.get(start) == Some(&0xff) && start + 1 < name.len() {
                 start += 2;
@@ -7235,15 +7232,14 @@ fn emit_class_default_uncached(
         .ok_or_else(|| format!("unsupported class default: {}", item.header))?;
     let key = key.trim();
     let raw_value = value.trim();
-    let folded = match fold_constant(raw_value, dmb, Some(class_id), strings) {
+    let folded = match fold_constant(raw_value, dmb, Some(class_id), strings)? {
         Some(const_eval::Constant::Number(n)) => Some(n.to_string()),
         Some(const_eval::Constant::Text(text)) => Some(format!("\"{text}\"")),
         _ => None,
     };
     let value = folded.as_deref().unwrap_or(raw_value);
     if key == "byond_version"
-        && dmb.string(dmb.class(class_id as usize).map_err(|error|error.to_string())?.path_string_id())
-            == Some(b"/savefile".as_slice())
+        && dmb.string_value(dmb.class(class_id as usize).map_err(|error|error.to_string())?.path_string_id()).map_err(|e|e.to_string())?.as_ref().is_some_and(|value|value.as_ref()==b"/savefile")
     {
         let number = value
             .parse::<f32>()
@@ -7263,7 +7259,7 @@ fn emit_class_default_uncached(
         }
         return Ok(());
     }
-    if key == "luminosity" && class_inherits(dmb, class_id, b"/area") {
+    if key == "luminosity" && class_inherits(dmb, class_id, b"/area")? {
         let number = value
             .parse::<f32>()
             .map_err(|_| format!("invalid area luminosity: {raw_value}"))?;
@@ -7275,7 +7271,7 @@ fn emit_class_default_uncached(
     }
     let mut ancestor = Some(class_id);
     while let Some(id) = ancestor {
-        let variable = wire_declarations::local(dmb, id, key);
+        let variable = wire_declarations::local(dmb, id, key)?;
         if let Some((variable, flags)) = variable {
             if flags & 3 == 1 {
                 return Err(format!("re-initialization of global var: {key}"));
@@ -7300,7 +7296,7 @@ fn emit_class_default_uncached(
         let parent = dmb.class(id as usize).map_err(|error|error.to_string())?.parent_class_id();
         ancestor = (parent != 0xffff).then_some(parent);
     }
-    if class_inherits(dmb, class_id, b"/client")
+    if class_inherits(dmb, class_id, b"/client")?
         && matches!(
             key,
             "authenticate"
@@ -7403,7 +7399,7 @@ fn emit_class_default_uncached(
         return Ok(());
     }
     if matches!(key, "sight" | "see_in_dark" | "see_invisible")
-        && class_inherits(dmb, class_id, b"/mob")
+        && class_inherits(dmb, class_id, b"/mob")?
     {
         let number = value
             .parse::<u32>()
@@ -7433,7 +7429,7 @@ fn emit_class_default_uncached(
             let id = if value == "null" {
                 0xffff
             } else {
-                match fold_constant(raw_value, dmb, Some(class_id), strings) {
+                match fold_constant(raw_value, dmb, Some(class_id), strings)? {
                     Some(const_eval::Constant::Text(text)) => strings.intern(dmb, &text),
                     Some(const_eval::Constant::EncodedText(text)) => {
                         strings.intern_bytes(dmb, &text)
@@ -7569,13 +7565,13 @@ fn emit_class_default_uncached(
             dmb.list_mut(list_id).map_err(|error|error.to_string())?.extend(encoded);
         }
         _ => {
-            if wire_declarations::builtin_field(dmb, class_id, key) {
+            if wire_declarations::builtin_field(dmb, class_id, key)? {
                 let (kind, data) =
                     constant_variable_value(Some(value), &item.header, dmb, strings, resources)?;
                 append_builtin_override(dmb, strings, class_id, key, kind, data)?;
                 return Ok(());
             }
-            let variable = wire_declarations::inherited(dmb, class_id, key)
+            let variable = wire_declarations::inherited(dmb, class_id, key)?
                 .map(|(variable, _)| variable)
                 .ok_or_else(|| format!("unsupported class default: {}", item.header))?;
             let (kind, data) =
@@ -7822,157 +7818,84 @@ fn encode_constant(
     })
 }
 
-fn fold_constant<I:AssemblyImage>(
-    source: &str,
-    dmb: &I,
-    owner: Option<u32>,
-    strings: &StringIndex,
-) -> Option<const_eval::Constant> {
-    fold_constant_scoped(source, dmb, owner, &HashSet::new(), strings)
+fn fold_constant<I:AssemblyImage>(source:&str,dmb:&I,owner:Option<u32>,strings:&StringIndex)->Result<Option<const_eval::Constant>,String>{
+    fold_constant_scoped(source,dmb,owner,&HashSet::new(),strings)
 }
-fn fold_constant_scoped<I:AssemblyImage>(
-    source: &str,
-    dmb: &I,
-    owner: Option<u32>,
-    blocked: &HashSet<String>,
-    strings: &StringIndex,
-) -> Option<const_eval::Constant> {
-    let owner_path = owner.and_then(|id|dmb.class(id as usize).ok())
-        .and_then(|class|dmb.string(class.path_string_id()))
-        .and_then(|path|std::str::from_utf8(path).ok());
-    if let Some(value) = semantic_declarations::evaluate(source, owner_path, blocked) { return value; }
-    // Legacy isolated helpers import their own DMB. Production declaration
-    // resolution always uses the active symbolic owner model above.
-    const_eval::evaluate(source, |name| {
-        if let Some((path, field)) = name.split_once("::") {
-            let mut class = *strings.3.get(path)?;
-            let mut visited = HashSet::new();
-            while class != 0xffff && visited.insert(class) {
-                if let Some(value) = dmb
-                    .class_initial_values(class as usize).ok().flatten()
-                    .unwrap_or_default()
-                    .iter()
-                    .find(|value| {
-                        dmb.variable(value.variable_id as usize).ok().and_then(|row|dmb.string(row.name))
-                            == Some(field.as_bytes())
-                    })
-                {
-                    let variable = Variable {
-                        name: 0,
-                        kind: value.value.tag(),
-                        value: value
-                            .value
-                            .number_bits()
-                            .unwrap_or_else(|| value.value.id()),
-                    };
-                    return constant_from_value(dmb, &variable, strings);
+fn fold_constant_scoped<I:AssemblyImage>(source:&str,dmb:&I,owner:Option<u32>,blocked:&HashSet<String>,strings:&StringIndex)->Result<Option<const_eval::Constant>,String>{
+    let path=owner.map(|id|dmb.class(id as usize).map_err(|e|e.to_string()).and_then(|class|dmb.string_value(class.path_string_id()).map_err(|e|e.to_string()))).transpose()?.flatten();
+    let owner_path=path.as_ref().and_then(|path|std::str::from_utf8(path.as_ref()).ok());
+    if let Some(value)=semantic_declarations::evaluate(source,owner_path,blocked){return Ok(value);}
+    // The evaluator's callback represents semantic absence with None. Storage
+    // failures cross that interface through an explicit first-error channel.
+    let mut error=None;
+    let value=const_eval::evaluate(source,|name|{
+        let resolved=(||->Result<Option<const_eval::Constant>,String>{
+            if let Some((path,field))=name.split_once("::"){
+                let Some(mut class)=strings.3.get(path).copied()else{return Ok(None)};
+                let mut visited=HashSet::new();
+                while class!=0xffff&&visited.insert(class){
+                    for value in dmb.class_initial_values(class as usize).map_err(|e|e.to_string())?.unwrap_or_default(){
+                        let row=dmb.variable(value.variable_id as usize).map_err(|e|e.to_string())?;
+                        if dmb.string_value(row.name).map_err(|e|e.to_string())?.as_ref().is_some_and(|name|name.as_ref()==field.as_bytes()){
+                            return constant_from_value(dmb,&Variable{name:0,kind:value.value.tag(),value:value.value.number_bits().unwrap_or_else(||value.value.id())},strings);
+                        }
+                    }
+                    for (id,_)in dmb.class_variable_declarations(class as usize).map_err(|e|e.to_string())?.unwrap_or_default(){
+                        let row=dmb.variable(id as usize).map_err(|e|e.to_string())?;
+                        if dmb.string_value(row.name).map_err(|e|e.to_string())?.as_ref().is_some_and(|name|name.as_ref()==field.as_bytes()){return constant_from_variable(dmb,id,strings);}
+                    }
+                    class=dmb.class(class as usize).map_err(|e|e.to_string())?.parent_class_id();
                 }
-                if let Some((variable, _)) = dmb
-                    .class_variable_declarations(class as usize).ok().flatten()
-                    .unwrap_or_default()
-                    .iter()
-                    .find(|(id, _)| {
-                        dmb.variable(*id as usize).ok().and_then(|row|dmb.string(row.name)) == Some(field.as_bytes())
-                    })
-                {
-                    return constant_from_variable(dmb, *variable, strings);
-                }
-                class = dmb.class(class as usize).ok()?.parent_class_id();
+                return Ok(None);
             }
-            return None;
-        }
-        if blocked.contains(name) {
-            return None;
-        }
-
-        let mut class = owner;
-        while let Some(id) = class {
-            if let Some(declarations) = dmb.class_variable_declarations(id as usize).ok().flatten() {
-                if let Some((variable, flags)) = declarations.iter().find(|(v, _)| {
-                    dmb.variable(*v as usize).ok().and_then(|row|dmb.string(row.name)) == Some(name.as_bytes())
-                }) {
-                    return if flags & 2 != 0 {
-                        constant_from_variable(dmb, *variable, strings)
-                    } else {
-                        None
-                    };
+            if blocked.contains(name){return Ok(None);}
+            let mut class=owner;
+            while let Some(id)=class{
+                for(variable,flags)in dmb.class_variable_declarations(id as usize).map_err(|e|e.to_string())?.unwrap_or_default(){
+                    let row=dmb.variable(variable as usize).map_err(|e|e.to_string())?;
+                    if dmb.string_value(row.name).map_err(|e|e.to_string())?.as_ref().is_some_and(|value|value.as_ref()==name.as_bytes()){
+                        return if flags&2!=0{constant_from_variable(dmb,variable,strings)}else{Ok(None)};
+                    }
                 }
+                let parent=dmb.class(id as usize).map_err(|e|e.to_string())?.parent_class_id();class=(parent!=0xffff).then_some(parent);
             }
-            let parent = dmb.class(id as usize).ok()?.parent_class_id();
-            class = (parent != 0xffff).then_some(parent);
+            let value=if let Some(id)=strings.1.get(name){constant_from_variable(dmb,*id,strings)?}else{None};
+            Ok(value.or_else(||builtin_constant(name)))
+        })();
+        match resolved{Ok(value)=>value,Err(reason)=>{error.get_or_insert(reason);None}}
+    });
+    match error{Some(reason)=>Err(reason),None=>Ok(value)}
+}
+fn constant_from_variable<I:AssemblyImage>(dmb:&I,id:u32,strings:&StringIndex)->Result<Option<const_eval::Constant>,String>{
+    if id as usize>=dmb.variable_count(){return Ok(None);}
+    let row=dmb.variable(id as usize).map_err(|e|e.to_string())?;constant_from_value(dmb,&row,strings)
+}
+fn constant_from_value<I:AssemblyImage>(dmb:&I,variable:&Variable,strings:&StringIndex)->Result<Option<const_eval::Constant>,String>{
+    use const_eval::Constant;
+    Ok(match variable.kind{
+        0=>Some(Constant::Null),42=>Some(Constant::Number(f32::from_bits(variable.value))),
+        38=>{
+            let path=if variable.value&0x8000_0000!=0{
+                let Some((path,_))=strings.2.iter().find(|(_,value)|**value==variable.value)else{return Ok(None)};path.clone()
+            }else{
+                if variable.value as usize>=dmb.proc_count(){return Ok(None);}
+                let row=dmb.proc(variable.value as usize).map_err(|e|e.to_string())?;
+                let Some(path)=dmb.string_value(row.strings[0]).map_err(|e|e.to_string())?else{return Ok(None)};
+                let Ok(path)=String::from_utf8(path.to_vec())else{return Ok(None)};path
+            };Some(Constant::TypePath(path))
         }
-        strings
-            .1
-            .get(name)
-            .and_then(|id| constant_from_variable(dmb, *id, strings))
-            .or_else(|| builtin_constant(name))
+        6=>{let Some(value)=dmb.string_value(variable.value).map_err(|e|e.to_string())?else{return Ok(None)};
+            Some(match String::from_utf8(value.to_vec()){Ok(text)=>Constant::Text(text),Err(error)=>Constant::EncodedText(error.into_bytes())})}
+        8|9|10|11|32|63|89=>{
+            let class=if variable.kind==8{let Some(mob)=dmb.mobs().get(variable.value as usize)else{return Ok(None)};mob.class}else{variable.value};
+            if class as usize>=dmb.class_count(){return Ok(None);}
+            let row=dmb.class(class as usize).map_err(|e|e.to_string())?;
+            let Some(path)=dmb.string_value(row.path_string_id()).map_err(|e|e.to_string())?else{return Ok(None)};
+            String::from_utf8(path.to_vec()).ok().map(Constant::TypePath)
+        }
+        36|39|40|59=>Some(Constant::TypePath(match variable.kind{36=>"/savefile",39=>"/file",40=>"/list",_=>"/client"}.into())),
+        _=>None,
     })
-}
-fn constant_from_variable<I:AssemblyImage>(
-    dmb: &I,
-    id: u32,
-    strings: &StringIndex,
-) -> Option<const_eval::Constant> {
-    let variable = dmb.variable(id as usize).ok()?;
-    constant_from_value(dmb, &variable, strings)
-}
-
-fn constant_from_value<I:AssemblyImage>(
-    dmb: &I,
-    variable: &Variable,
-    strings: &StringIndex,
-) -> Option<const_eval::Constant> {
-    match variable.kind {
-        0 => Some(const_eval::Constant::Null),
-        42 => Some(const_eval::Constant::Number(f32::from_bits(variable.value))),
-        38 => {
-            let path = if variable.value & 0x8000_0000 != 0 {
-                strings
-                    .2
-                    .iter()
-                    .find(|(_, value)| **value == variable.value)?
-                    .0
-                    .clone()
-            } else {
-                String::from_utf8(
-                    dmb.string(dmb.proc(variable.value as usize).ok()?.strings[0])?
-                        .to_vec(),
-                )
-                .ok()?
-            };
-            Some(const_eval::Constant::TypePath(path))
-        }
-        6 => Some(
-            match String::from_utf8(dmb.string(variable.value)?.to_vec()) {
-                Ok(text) => const_eval::Constant::Text(text),
-                Err(error) => const_eval::Constant::EncodedText(error.into_bytes()),
-            },
-        ),
-        8 | 9 | 10 | 11 | 32 | 63 | 89 => {
-            let class = if variable.kind == 8 {
-                dmb.mobs().get(variable.value as usize)?.class
-            } else {
-                variable.value
-            };
-            Some(const_eval::Constant::TypePath(
-                String::from_utf8(
-                    dmb.string(dmb.class(class as usize).ok()?.path_string_id())?
-                        .to_vec(),
-                )
-                .ok()?,
-            ))
-        }
-        36 | 39 | 40 | 59 => Some(const_eval::Constant::TypePath(
-            match variable.kind {
-                36 => "/savefile",
-                39 => "/file",
-                40 => "/list",
-                _ => "/client",
-            }
-            .into(),
-        )),
-        _ => None,
-    }
 }
 
 fn qualify_static_expression(source: &str, mut scope: u32, dmb: &impl AssemblyImage) -> Result<String,String> {
@@ -7982,8 +7905,8 @@ fn qualify_static_expression(source: &str, mut scope: u32, dmb: &impl AssemblyIm
             for (id, flags) in declarations {
                 if flags & 1 != 0 {
                     let variable=dmb.variable(id as usize).map_err(|error|error.to_string())?;
-                    if let Some(name) = dmb.string(variable.name) {
-                        let key=String::from_utf8_lossy(name).into_owned();
+                    if let Some(name) = dmb.string_value(variable.name).map_err(|error|error.to_string())? {
+                        let key=String::from_utf8_lossy(name.as_ref()).into_owned();
                         if !aliases.contains_key(&key) {let symbol=class_static_symbol(dmb,scope,&key)?;aliases.insert(key,symbol);}
                     }
                 }
@@ -8072,21 +7995,21 @@ fn bind_class_link(ledger: &mut Ledger, path: &str, id: u32) -> Result<(), Strin
     .map_err(|error| error.to_string())
 }
 
-fn class_link_id<I:AssemblyImage>(dmb: &I, classes: &HashMap<String, u32>, path: &str) -> Option<u32> {
+fn class_link_id<I:AssemblyImage>(dmb: &I, classes: &HashMap<String, u32>, path: &str) -> Result<Option<u32>,String> {
     if ["/list", "/savefile", "/file", "/client"]
         .iter()
         .any(|base| path == *base || path.starts_with(&format!("{base}/")))
     {
-        Some(0)
+        Ok(Some(0))
     } else {
-        let class = *classes.get(path)?;
-        if class_inherits(dmb, class, b"/mob") {
-            dmb.mobs()
+        let Some(class)=classes.get(path).copied()else{return Ok(None)};
+        if class_inherits(dmb, class, b"/mob")? {
+            Ok(dmb.mobs()
                 .iter()
                 .position(|mob| mob.class == class)
-                .map(|id| id as u32)
+                .map(|id| id as u32))
         } else {
-            Some(class)
+            Ok(Some(class))
         }
     }
 }
@@ -8109,7 +8032,8 @@ fn type_path_value(dmb: &mut impl AssemblyImage, path: &str, strings: &StringInd
         .3
         .get(path)
         .ok_or_else(|| format!("unresolved type constant: {path}"))?;
-    let tag = [
+    let mut tag=32;
+    for(base,candidate)in [
         (b"/alist".as_slice(), 89),
         (b"/mob".as_slice(), 8),
         (b"/obj", 9),
@@ -8120,9 +8044,7 @@ fn type_path_value(dmb: &mut impl AssemblyImage, path: &str, strings: &StringInd
         (b"/mutable_appearance", 63),
         (b"/atom", 10),
     ]
-    .into_iter()
-    .find_map(|(base, tag)| class_inherits(dmb, class, base).then_some(tag))
-    .unwrap_or(32);
+    {if class_inherits(dmb,class,base)?{tag=candidate;break;}}
     let id = if tag == 8 {
         ensure_mob_record(dmb, class)? as u32
     } else {
@@ -8163,7 +8085,7 @@ fn normalize_array_declaration(
             .split_once(']')
             .ok_or_else(|| format!("invalid array declaration: {header}"))?;
         let Some(const_eval::Constant::Number(size)) =
-            fold_constant(size.trim(), dmb, owner, strings)
+            fold_constant(size.trim(), dmb, owner, strings)?
         else {
             return Err(format!(
                 "array dimension must be a constant integer: {header}"
@@ -8356,8 +8278,9 @@ impl StringIndex {
         }Ok(())
     }
     fn new(dmb: &impl AssemblyImage) -> Result<Self,String> {
-        let mut index = HashMap::with_capacity(dmb.strings().len());
-        for (id, value) in dmb.strings().iter().enumerate() {
+        let mut index = HashMap::with_capacity(dmb.string_count());
+        for id in 0..dmb.string_count() {
+            let value=dmb.string_row(id).map_err(|error|format!("initial literal row {id}: {error}"))?;
             if crate::native_reserved_string_id(id as u32) {
                 continue;
             }
@@ -8365,16 +8288,19 @@ impl StringIndex {
         }
         let mut classes = HashMap::with_capacity(dmb.class_count());
         for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;
-            if let Some(path) = dmb.string(class.path_string_id()) {
+            if let Some(path) = dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())? {
                 classes
-                    .entry(String::from_utf8_lossy(path).into_owned())
+                    .entry(String::from_utf8_lossy(&path).into_owned())
                     .or_insert(id as u32);
             }
         }
-        let builtin_vars = (0..dmb.variable_count()).find_map(|id| {
-            let variable = dmb.variable(id).ok()?;
-            (variable.kind == 82 && dmb.string(variable.name) == Some(b"vars")).then_some(id as u32)
-        });
+        let mut builtin_vars=None;
+        for id in 0..dmb.variable_count(){
+            let variable=dmb.variable(id).map_err(|error|error.to_string())?;
+            if variable.kind==82&&dmb.string_value(variable.name).map_err(|error|error.to_string())?.as_ref().is_some_and(|value|value.as_ref()==b"vars"){
+                builtin_vars=Some(id as u32);break;
+            }
+        }
         Ok(Self(
             index.into(),
             HashMap::new(),
@@ -8407,10 +8333,10 @@ impl StringIndex {
     }
     fn intern_bytes<I:AssemblyImage>(&mut self, dmb: &mut I, value: &[u8]) -> u32 {
         let id = if let Some(&id) = self.0.get(value) { id } else {
-            while crate::native_reserved_string_id(dmb.strings().len() as u32) {
+            while crate::native_reserved_string_id(dmb.string_count() as u32) {
                 dmb.append_string(DmString { data: (Vec::new()).into(), long_chunks: 0 });
             }
-            let id = dmb.strings().len() as u32;
+            let id = dmb.string_count() as u32;
             let bytes:byond_dmb::shared_bytes::SharedBytes = value.to_vec().into();
             dmb.append_string(DmString {
                 long_chunks: u16::try_from(bytes.len() / u16::MAX as usize).unwrap_or(u16::MAX),

@@ -52,15 +52,39 @@ fn named_value(db:&dyn BindingDb,name:Name)->Result<Option<String>,String>{
 }
 #[salsa::tracked(returns(copy))]
 fn named_presence(db:&dyn BindingDb,name:Name)->bool{*name.has_value(db)}
-struct LeasedContribution {row:oracle::Contribution,dependencies:Vec<String>,_lease:dm_output::retained_memory::AllocationReservation}
-impl PartialEq for LeasedContribution {fn eq(&self,other:&Self)->bool{self.row==other.row&&self.dependencies==other.dependencies}}
+#[derive(Clone,PartialEq,Eq,Serialize,Deserialize)]
+pub(super) struct RecordedInput{pub owner:String,pub name:Option<String>,pub roster:bool,pub stamp:[u8;32]}
+#[derive(Clone,PartialEq,Eq,Serialize,Deserialize)]
+pub(super) struct ContributionReceipt{pub version:u8,pub proof:[u8;32],#[serde(deserialize_with="read_recorded_inputs")]pub inputs:Vec<RecordedInput>}
+fn read_recorded_inputs<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RecordedInput>,D::Error>{
+ struct Rows;impl<'de>serde::de::Visitor<'de>for Rows{type Value=Vec<RecordedInput>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("bounded contribution inputs")}
+ fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{if seq.size_hint().is_some_and(|n|n>512){return Err(serde::de::Error::custom("contribution input bound"));}let mut rows=Vec::new();while let Some(row)=seq.next_element::<RecordedInput>()?{if rows.len()==512||row.owner.len()>16384||row.name.as_ref().is_some_and(|s|s.len()>16384){return Err(serde::de::Error::custom("contribution input bound"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(Rows)
+}
+fn owner_stamp(db:&dyn BindingDb,owner:Owner,roster:bool)->Result<[u8;32],String>{
+ if !roster{return crate::content_hash::compact(b"owner-contribution-presence-read-v1",&*owner.present(db)).ok_or("presence read encoding".into());}
+ let globals:Vec<_>=owner.globals(db).iter().map(|name|name.name(db).as_str()).collect();
+ let fields:Vec<_>=owner.fields(db).iter().map(|name|(name.owner(db).name(db).as_str(),name.name(db).as_str())).collect();
+ crate::content_hash::compact(b"owner-contribution-owner-read-v1",&(*owner.present(db),globals,fields)).ok_or("owner read encoding".into())
+}
+fn name_stamp(db:&dyn BindingDb,name:Name)->Result<[u8;32],String>{
+ let next=name.next(db).as_ref().map(|next|(next.owner(db).name(db).as_str(),next.name(db).as_str()));
+ crate::content_hash::compact(b"owner-contribution-name-read-v1",&(*name.available(db),*name.has_value(db),name.value(db),next)).ok_or("name read encoding".into())
+}
+fn record_input(inputs:&mut BTreeMap<(String,Option<String>,bool),[u8;32]>,complete:&mut bool,key:(String,Option<String>,bool),stamp:[u8;32]){
+ if !*complete{return;}if inputs.len()==512&&!inputs.contains_key(&key){inputs.clear();*complete=false;return;}inputs.insert(key,stamp);
+}
+struct LeasedContribution {row:oracle::Contribution,dependencies:Vec<String>,inputs:Vec<RecordedInput>,_lease:dm_output::retained_memory::AllocationReservation}
+impl PartialEq for LeasedContribution {fn eq(&self,other:&Self)->bool{self.row==other.row&&self.dependencies==other.dependencies&&self.inputs==other.inputs}}
 impl Eq for LeasedContribution {}
 #[salsa::tracked(returns(clone),lru=16)]
 fn contribution(db:&dyn BindingDb,owner:Owner)->Result<Arc<LeasedContribution>,String> {
  let mut reads=BTreeSet::from([owner.name(db).clone()]);
  let mut dependencies=reads.clone();
  let mut row=oracle::Contribution::default();
+ let mut inputs=BTreeMap::new();let mut complete=true;
+ record_input(&mut inputs,&mut complete,(owner.name(db).clone(),None,true),owner_stamp(db,owner,true)?);
  for name in owner.globals(db){
+  record_input(&mut inputs,&mut complete,(name.owner(db).name(db).clone(),Some(name.name(db).clone()),false),name_stamp(db,*name)?);
   let value=named_value(db,*name)?.ok_or("current global name has no value")?;
   row.globals.push((name.name(db).clone(),value));
  }
@@ -70,6 +94,8 @@ fn contribution(db:&dyn BindingDb,owner:Owner)->Result<Arc<LeasedContribution>,S
    let Some(name)=current else{break};
    if !*name.available(db){return Err("unavailable current named ancestor input".into());}
    let ancestor=*name.owner(db);
+   record_input(&mut inputs,&mut complete,(ancestor.name(db).clone(),None,false),owner_stamp(db,ancestor,false)?);
+   record_input(&mut inputs,&mut complete,(ancestor.name(db).clone(),Some(name.name(db).clone()),false),name_stamp(db,name)?);
    // Negative owner presence is a real observed dependency too. Keep it in
    // runtime incidence even though no physical root exists to own on disk.
    dependencies.insert(ancestor.name(db).clone());
@@ -87,7 +113,10 @@ fn contribution(db:&dyn BindingDb,owner:Owner)->Result<Arc<LeasedContribution>,S
  // outside this pure query; source bounds limit a single transient result.
  let dependencies:Vec<_>=dependencies.into_iter().collect();
  let bytes=bytes+dependencies.capacity()*std::mem::size_of::<String>()+dependencies.iter().map(String::capacity).sum::<usize>();
- let lease=db.result_account().reserve(bytes);Ok(Arc::new(LeasedContribution{row,dependencies,_lease:lease}))
+ // Oversized receipts decline optional cold admission, never the semantic row.
+ let inputs:Vec<_>=inputs.into_iter().map(|((owner,name,roster),stamp)|RecordedInput{owner,name,roster,stamp}).collect();
+ let bytes=bytes+inputs.capacity()*std::mem::size_of::<RecordedInput>()+inputs.iter().map(|input|input.owner.capacity()+input.name.as_ref().map_or(0,String::capacity)).sum::<usize>();
+ let lease=db.result_account().reserve(bytes);Ok(Arc::new(LeasedContribution{row,dependencies,inputs,_lease:lease}))
 }
 #[salsa::tracked(returns(clone))]
 fn identity(db:&dyn BindingDb,owner:Owner)->Result<[u8;32],String>{
@@ -294,4 +323,18 @@ impl Queries {
   if let Some(reads)=reads{self.consumers.observe(owner,reads);}else{self.consumers.disable();}Ok(proof)
  }
  pub fn row(&mut self,path:&str)->Result<oracle::Contribution,String>{self.admit_result()?;let owner=self.owners.get(path).ok_or("missing current tracked owner")?.slot;Ok(contribution(&self.db,owner)?.row.clone())}
+ pub fn receipt(&mut self,path:&str,proof:[u8;32])->Result<ContributionReceipt,String>{self.admit_result()?;let owner=self.owners.get(path).ok_or("missing current tracked owner")?.slot;let row=contribution(&self.db,owner)?;Ok(ContributionReceipt{version:1,proof,inputs:row.inputs.clone()})}
+ pub fn admit_receipt(&mut self,path:&str,proof:[u8;32],receipt:&ContributionReceipt)->Result<bool,String>{
+  if receipt.version!=1||receipt.proof!=proof||receipt.inputs.is_empty()||receipt.inputs.len()>512{return Ok(false);}
+  let mut previous=None;let mut dependencies=BTreeSet::new();let mut own=false;
+  for input in &receipt.inputs{
+   if input.owner.len()>16384||input.name.as_ref().is_some_and(|name|name.len()>16384){return Ok(false);}
+   let key=(&input.owner,&input.name,input.roster);if previous.is_some_and(|old|old>=key){return Ok(false);}previous=Some(key);
+   let Some(entry)=self.owners.get(&input.owner)else{return Ok(false)};
+   let stamp=if let Some(name)=&input.name{let Some(named)=entry.names.get(name)else{return Ok(false)};name_stamp(&self.db,named.slot)?}else{if input.owner==path&&input.roster{own=true;}owner_stamp(&self.db,entry.slot,input.roster)?};
+   if stamp!=input.stamp{return Ok(false);}dependencies.insert(entry.incidence);
+  }
+  if !own{return Ok(false);}let Some(owner)=self.owners.get(path)else{return Ok(false)};
+  self.consumers.observe(owner.incidence,dependencies.into_iter().collect());Ok(!self.consumers.overflow)
+ }
 }

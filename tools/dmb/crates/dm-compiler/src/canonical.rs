@@ -65,15 +65,15 @@ impl StringIndexRecipe {
     pub(super) fn capture(index:StringIndex,image:&impl AssemblyImage)->Result<Self,String>{
         if index.0.len()>2_000_000{return Err("literal index row bound".into());}
         let mut literals=Vec::with_capacity(index.0.len());
-        for(bytes,id)in index.0.iter(){if image.strings().get(*id as usize).is_none_or(|row|row.data!=*bytes){return Err("literal index physical value mismatch".into());}literals.push(*id);}
+        for(bytes,id)in index.0.iter(){if image.string_row(*id as usize).map_err(|error|error.to_string())?.data!=*bytes{return Err("literal index physical value mismatch".into());}literals.push(*id);}
         Ok(Self::Indexed(Arc::new(StringIndexDirectory{version:1,literals,maps:[index.1.into_iter().collect(),index.2.into_iter().collect(),index.3.into_iter().collect(),index.4.into_iter().collect()],special:index.5})))
     }
     pub(super) fn decode_for(&self,image:&impl AssemblyImage)->Result<StringIndex,String>{
         let Self::Indexed(directory)=self else{return self.decode();};
         if directory.version!=1||directory.literals.len()>2_000_000{return Err("literal index directory shape".into());}
-        let mut literals=Vec::with_capacity(directory.literals.len());let mut previous:Option<&[u8]>=None;
-        for id in &directory.literals{let row=image.strings().get(*id as usize).ok_or("literal index string absent")?;
-            if previous.is_some_and(|bytes|bytes>=row.data.as_slice()){return Err("literal index source order/uniqueness".into());}previous=Some(row.data.as_slice());literals.push((row.data.clone(),*id));
+        let mut literals=Vec::with_capacity(directory.literals.len());let mut previous:Option<Vec<u8>>=None;
+        for id in &directory.literals{let row=image.string_row(*id as usize).map_err(|error|error.to_string())?;
+            if previous.as_ref().is_some_and(|bytes|bytes.as_slice()>=row.data.as_slice()){return Err("literal index source order/uniqueness".into());}previous=Some(row.data.to_vec());literals.push((row.data.clone(),*id));
         }
         let lookup=persistent_strings::LiteralLookup::from_ordered_shared(literals)?;
         Ok(StringIndex(lookup,directory.maps[0].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[1].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[2].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[3].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.special,None,None))
@@ -838,7 +838,7 @@ impl OwnerFrameQueries {
             return Ok((String::new(), Arc::new(Default::default())));
         }
         let class = dmb.class(owner as usize).map_err(|error|error.to_string())?;
-        let path = String::from_utf8_lossy(dmb.string(class.path_string_id()).unwrap_or_default())
+        let path = String::from_utf8_lossy(&dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())?.ok_or("owner class path missing")?)
             .into_owned();
         let parent = class.parent_class_id();
         let inherited = if parent != 0xffff {
@@ -861,10 +861,10 @@ impl OwnerFrameQueries {
             local.fields.extend(fields.iter().cloned());
         } else if let Some(declarations) = dmb.class_variable_declarations(owner as usize).map_err(|error|error.to_string())? {
             for (id, _) in declarations {
-                if let Some(name) = dmb.string(dmb.variable(id as usize).map_err(|error|format!("owner variable {id}: {error}"))?.name) {
+                if let Some(name) = dmb.string_value(dmb.variable(id as usize).map_err(|error|format!("owner variable {id}: {error}"))?.name).map_err(|error|error.to_string())? {
                     local
                         .fields
-                        .insert(String::from_utf8_lossy(name).into_owned());
+                        .insert(String::from_utf8_lossy(&name).into_owned());
                 }
             }
         }

@@ -5,10 +5,13 @@ use std::io::{self, Read, Write};
 const CHUNK: usize = 4 * 1024 * 1024;
 const MAX_COMPONENT: usize = 512 * 1024 * 1024;
 const MAX_ITEMS: usize = 2_000_000;
-const NAMESPACE: &str = "declaration-snapshot-fragments-v5";
+const LEGACY_FRAGMENTS:&str="declaration-snapshot-fragments-v5";
+const NAMESPACE: &str = "declaration-snapshot-fragments-v6";
+const CURRENT_MANIFESTS:&str="declaration-snapshot-manifest-v7";
 const MANIFESTS: &str = "declaration-snapshot-manifest-v5";
 #[derive(Serialize, Deserialize)]
 struct Manifest {
+    #[serde(default)] fragment_version:u8,
     image: Vec<String>, strings: Vec<String>, proc_paths: Vec<String>, class_paths: Vec<String>,
     pending: Vec<Vec<String>>,
     #[serde(default)] pending_roster:Option<Vec<String>>,
@@ -54,19 +57,35 @@ impl PendingRoster {
         })).collect()
     }
 }
-struct Writes { store:Store, pending:Vec<Change>, bytes:usize, written:usize }
+struct Writes {store:Store,pending:Vec<Change>,bytes:usize,written:usize,pins:Vec<dm_store::RootPin>,pin_bytes:usize,dependencies:BTreeMap<Key,Vec<Key>>,group_roots:Vec<Key>}
+fn applied(commit:dm_store::Commit)->io::Result<()>{if commit==dm_store::Commit::Applied{Ok(())}else{Err(io::Error::new(io::ErrorKind::WouldBlock,"snapshot publication conflicted"))}}
 impl Writes {
-    fn enqueue(&mut self,key:String,encoded:Vec<u8>)->io::Result<()> {
-        self.enqueue_key(Key::new(NAMESPACE,key),encoded)
-    }
-    fn enqueue_key(&mut self,key:Key,encoded:Vec<u8>)->io::Result<()> {
-        if self.bytes.saturating_add(encoded.len())>16*1024*1024 {self.flush()?;}
-        self.bytes+=encoded.len();self.written+=encoded.len();self.pending.push(Change::Put(key,encoded));Ok(())
-    }
-    fn flush(&mut self)->io::Result<()> {
-        if self.pending.is_empty() {return Ok(());}
-        self.store.commit(&[],&self.pending,None)?;self.pending.clear();self.bytes=0;Ok(())
-    }
+ fn enqueue(&mut self,key:String,encoded:Vec<u8>)->io::Result<()>{self.enqueue_key(Key::new(NAMESPACE,key),encoded)}
+ fn enqueue_key(&mut self,key:Key,encoded:Vec<u8>)->io::Result<()> {
+  let charge=encoded.len().saturating_add(key.namespace.len()).saturating_add(key.name.len()).saturating_add(128);
+  if charge>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidData,"snapshot write exceeds window"));}
+  if self.pending.len()==512||self.bytes.saturating_add(charge)>8*1024*1024{self.flush()?;}
+  self.bytes+=charge;self.written+=encoded.len();self.pending.push(Change::Put(key,encoded));Ok(())
+ }
+ fn flush(&mut self)->io::Result<()> {
+  if self.pending.is_empty(){return Ok(());}
+  let stage=self.store.begin_producer_stage(None)?;
+  let mut members:Vec<_>=self.pending.iter().map(|row|match row{Change::Put(key,_)=>key.clone(),_=>unreachable!()}).collect();members.sort();members.dedup();
+  // A repeated content fragment in this window needs only one exact writer.
+  let mut unique=BTreeMap::new();for row in &self.pending{if let Change::Put(key,value)=row{unique.insert(key,value.as_slice());}}
+  let rows:Vec<_>=unique.into_iter().collect();
+  let edges:BTreeMap<_,_>=self.dependencies.iter().filter(|(key,_)|members.binary_search(key).is_ok()).map(|(key,children)|(key.clone(),children.clone())).collect();
+  let mut reused:Vec<_>=edges.values().flatten().filter(|key|members.binary_search(key).is_err()).cloned().collect();reused.sort();reused.dedup();
+  for keys in reused.chunks(512){let witnesses=self.store.witness_many(keys,128*1024,None)?;applied(stage.retain_named(&witnesses,None)?)?;}
+  applied(stage.write_named_borrowed(&rows,&edges,None)?)?;
+  let mut payload=dm_store::BoundedBytes::new(128*1024);serde_json::to_writer(&mut payload,&members).map_err(io::Error::other)?;let payload=payload.into_inner();
+  let root=Key::new("declaration-snapshot-windows-v1",format!("{:x}",Sha256::digest(&payload)));
+  applied(stage.write_named_borrowed(&[(&root,payload.as_slice())],&BTreeMap::from([(root.clone(),members.clone())]),None)?)?;
+  let root_witness=self.store.witness_many(&[root],128*1024,None)?;let pin=self.store.pin_named_root(&root_witness[0],None)?;
+  let charge=pin.retained_bytes()+2*std::mem::size_of::<dm_store::RootPin>();if self.pin_bytes.saturating_add(charge)>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidData,"snapshot publication pin window"));}
+  let mut complete=root_witness;complete.extend(self.store.witness_many(&members,128*1024,None)?);applied(self.store.mark_retirable_roots(&complete,None)?)?;
+  self.pin_bytes+=charge;self.pins.push(pin);for key in &members{self.dependencies.remove(key);}self.pending.clear();self.bytes=0;Ok(())
+ }
 }
 struct FragmentWriter<'a> { writes: &'a mut Writes, current: Vec<u8>, keys: Vec<String>, total: usize }
 impl FragmentWriter<'_> {
@@ -119,7 +138,7 @@ fn put_rows<T:Serialize>(writes:&mut Writes,rows:&[T],anchor:impl FnMut(&T)->Opt
 /// plus the current physical static slots and metadata. Stable groups compose
 /// their disk fragments directly without serializing their decoded plans again.
 fn put_invocations(writes:&mut Writes,rows:&[InvocationPlan])->Option<Vec<Vec<String>>> {
-    const GROUPS:&str="declaration-invocation-groups-v3";
+    const GROUPS:&str="declaration-invocation-groups-v4";
     let groups=structural_groups(rows,|row|crate::content_hash::compact(b"snapshot-invocation-anchor-v1",&row.path))?;
     let keys:Vec<_>=groups.iter().map(|rows| {
         let mut hash=Sha256::new();hash.update(env!("DM_EMISSION_FINGERPRINT"));
@@ -152,15 +171,21 @@ fn put_invocations(writes:&mut Writes,rows:&[InvocationPlan])->Option<Vec<Vec<St
     }
     let mut result=Vec::with_capacity(groups.len());let mut reused=0;
     for (rows,key) in groups.into_iter().zip(keys) {
-        if let Some(fragments)=known.remove(&key.name) {result.push(fragments);reused+=1;continue;}
+        if let Some(fragments)=known.remove(&key.name) {
+            let witnesses=writes.store.witness_many(std::slice::from_ref(&key),128*1024,None).ok()?;
+            let pin=writes.store.pin_named_root(&witnesses[0],None).ok()?;
+            let charge=pin.retained_bytes()+2*std::mem::size_of::<dm_store::RootPin>();if writes.pin_bytes.saturating_add(charge)>8*1024*1024{return None;}
+            writes.pin_bytes+=charge;writes.pins.push(pin);writes.group_roots.push(key);result.push(fragments);reused+=1;continue;
+        }
         let fragments=put(writes,rows)?;
-        writes.enqueue_key(key,serde_json::to_vec(&fragments).ok()?).ok()?;
+        writes.dependencies.insert(key.clone(),fragments.iter().map(|name|Key::new(NAMESPACE,name)).collect());
+        writes.enqueue_key(key.clone(),serde_json::to_vec(&fragments).ok()?).ok()?;writes.group_roots.push(key);
         result.push(fragments);
     }
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE declaration invocation groups: {reused} reused, {} encoded",result.len()-reused);}
     Some(result)
 }
-struct FragmentReader<'a> { store:&'a Store, records:Option<&'a BTreeMap<String,Vec<u8>>>, keys:&'a [String], next:usize, bytes:Vec<u8>, position:usize, total:usize }
+struct FragmentReader<'a> { store:&'a Store, namespace:&'static str, records:Option<&'a BTreeMap<String,Vec<u8>>>, keys:&'a [String], next:usize, bytes:Vec<u8>, position:usize, total:usize }
 impl Read for FragmentReader<'_> {
     fn read(&mut self, output:&mut [u8])->io::Result<usize> {
         if output.is_empty() {return Ok(0);}
@@ -170,7 +195,7 @@ impl Read for FragmentReader<'_> {
             let bytes=if let Some(records)=self.records {
                 records.get(key).map(Vec::as_slice)
             } else {
-                loaded=self.store.read_many_bounded(&[Key::new(NAMESPACE,key)],CHUNK+64*1024,CHUNK+64*1024,None)?;
+                loaded=self.store.read_many_bounded(&[Key::new(self.namespace,key)],CHUNK+64*1024,CHUNK+64*1024,None)?;
                 loaded.values.first().and_then(Option::as_deref)
             }.ok_or_else(||io::Error::new(io::ErrorKind::NotFound,"snapshot fragment missing"))?;
             if bytes.len()<4 {return Err(io::Error::new(io::ErrorKind::InvalidData,"snapshot fragment header"));}
@@ -186,28 +211,28 @@ impl Read for FragmentReader<'_> {
         output[..size].copy_from_slice(&self.bytes[self.position..self.position+size]);self.position+=size;Ok(size)
     }
 }
-fn get<T:serde::de::DeserializeOwned>(store:&Store,keys:&[String])->Option<T> {
-    let records=read_fragments(store,keys);
-    get_from(store,keys,records.as_ref())
+fn get<T:serde::de::DeserializeOwned>(store:&Store,namespace:&'static str,keys:&[String])->Option<T> {
+    let records=read_fragments(store,namespace,keys);
+    get_from(store,namespace,keys,records.as_ref())
 }
-fn read_fragments(store:&Store,keys:&[String])->Option<BTreeMap<String,Vec<u8>>> {
-    let keys:Vec<_>=keys.iter().map(|key|Key::new(NAMESPACE,key)).collect();
+fn read_fragments(store:&Store,namespace:&'static str,keys:&[String])->Option<BTreeMap<String,Vec<u8>>> {
+    let keys:Vec<_>=keys.iter().map(|key|Key::new(namespace,key)).collect();
     let read=store.read_grouped_bounded(&keys,16,CHUNK+64*1024,64*1024*1024,64*1024*1024,None).ok()?;
     keys.into_iter().zip(read.values).map(|(key,bytes)|Some((key.name,bytes?))).collect()
 }
-fn get_from<T:serde::de::DeserializeOwned>(store:&Store,keys:&[String],records:Option<&BTreeMap<String,Vec<u8>>>)->Option<T> {
+fn get_from<T:serde::de::DeserializeOwned>(store:&Store,namespace:&'static str,keys:&[String],records:Option<&BTreeMap<String,Vec<u8>>>)->Option<T> {
     if keys.is_empty()||keys.len()>MAX_COMPONENT/CHUNK+1 {return None;}
-    let reader=FragmentReader {store,records,keys,next:0,bytes:Vec::new(),position:0,total:0};
+    let reader=FragmentReader {store,namespace,records,keys,next:0,bytes:Vec::new(),position:0,total:0};
     rmp_serde::from_read(std::io::BufReader::with_capacity(64*1024,reader)).ok()
 }
-fn get_rows<T:serde::de::DeserializeOwned>(store:&Store,groups:&[Vec<String>])->Option<Vec<T>> {
+fn get_rows<T:serde::de::DeserializeOwned>(store:&Store,namespace:&'static str,groups:&[Vec<String>])->Option<Vec<T>> {
     if groups.len()>MAX_ITEMS/MIN_GROUP_ROWS+1 {return None;}
     let mut result=Vec::new();
     for groups in groups.chunks(64) {
         let keys:Vec<_>=groups.iter().flatten().cloned().collect();
-        let records=read_fragments(store,&keys);
+        let records=read_fragments(store,namespace,&keys);
         for keys in groups {
-        let mut rows:Vec<T>=get_from(store,keys,records.as_ref())?;
+        let mut rows:Vec<T>=get_from(store,namespace,keys,records.as_ref())?;
         if rows.len()>1024||result.len().saturating_add(rows.len())>MAX_ITEMS {return None;}
         result.append(&mut rows);
         }
@@ -218,10 +243,14 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     let started=std::time::Instant::now();
     let store=Store::open(root.join("declaration-fragments.redb")).ok()?;
     let binding_descriptor=match bindings.publish_descriptor(){Ok(descriptor)=>descriptor,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor fallback: {error}");}None}};
-    let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0};
+    let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0,pins:Vec::new(),pin_bytes:0,dependencies:BTreeMap::new(),group_roots:Vec::new()};
     let directory=match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}};
-    let mut image=value.image.snapshot().ok()?.export_snapshot().ok()?;
-    let string_stage=match image.address_strings(&writes.store){Ok(stage)=>Some(stage),Err(error)if error.kind()==io::ErrorKind::Unsupported=>None,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE string snapshot publication rejected: {error}");}return None;}};
+    let mut snapshot=value.image.snapshot().ok()?;
+    let (image,string_stage)=match snapshot.export_snapshot_addressed_strings(&writes.store){
+        Ok((image,stage))=>(image,Some(stage)),
+        Err(error)if error.kind()==io::ErrorKind::Unsupported=>(snapshot.export_snapshot().ok()?,None),
+        Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE string snapshot publication rejected: {error}");}return None;}
+    };
     let string_root=image.string_ownership_key();
     let metadata=&value.metadata;
     // One bounded borrowed physical-to-symbolic projection. Dense class IDs
@@ -237,7 +266,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
         if binding_descriptor.as_deref()!=Some(source.identity()){return None;}
     }
     let mut shared_overlay=binding_descriptor.as_ref().map(|_|owner_binding_queries::snapshot::global_overlay(&metadata.shared));
-    let manifest=Manifest {
+    let manifest=Manifest {fragment_version:6,
         source_backed_initializers:metadata.source_backed_initializers,
         image:put(&mut writes,&image)?, strings:put(&mut writes,&metadata.strings)?,
         proc_paths:put(&mut writes,&metadata.proc_paths)?, class_paths:put(&mut writes,&metadata.class_paths)?,
@@ -246,13 +275,13 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
         initializer_globals:put(&mut writes,&metadata.initializer_globals)?,global_proc_ids:put(&mut writes,&metadata.global_proc_ids)?,
         shared:if let Some(overlay)=&shared_overlay{put(&mut writes,overlay)?}else{put(&mut writes,&metadata.shared)?},owner_bindings:binding_descriptor.clone(),invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
     };
-    let bytes=serde_json::to_vec(&manifest).ok()?;
+    let mut bytes=dm_store::BoundedBytes::new(2*1024*1024);serde_json::to_writer(&mut bytes,&manifest).ok()?;let bytes=bytes.into_inner();
     let binding_identity:[u8;32]=Sha256::digest(&bytes).into();
     writes.flush().ok()?;
     // New manifests, their fragments and query descriptor roots live in one
     // transactional Store. Hierarchical edges bound fanout without cross-file
     // ownership assumptions. Legacy skeleton.redb remains read-only fallback.
-    let packed=dm_store::PackedRecords::new(writes.store.clone(),"declaration-snapshot-manifest-v6").ok()?;
+    let packed=dm_store::PackedRecords::new(writes.store.clone(),CURRENT_MANIFESTS).ok()?;
     let mut children:Vec<Key>=[&manifest.image,&manifest.strings,&manifest.proc_paths,&manifest.class_paths,&manifest.initializer_globals,&manifest.global_proc_ids,&manifest.shared].into_iter().flatten().map(|name|Key::new(NAMESPACE,name)).collect();
     if let Some(root)=string_root{children.push(root);}
     if metadata.source_backed_initializers{
@@ -263,18 +292,30 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     for groups in [&manifest.pending,&manifest.dynamic,&manifest.initializers,&manifest.modified_initializers,&manifest.invocations]{children.extend(groups.iter().flatten().map(|name|Key::new(NAMESPACE,name)));}
     if let Some(identity)=&binding_descriptor{children.push(owner_binding_queries::snapshot::locator(writes.store.clone(),identity).ok()?);}
     if let Some(directory)=&directory{children.push(directory.ownership_key(root).ok()?);}
-    children.sort();children.dedup();let mut roots=Vec::new();
+    children.extend(writes.group_roots.iter().cloned());
+    children.sort();children.dedup();if children.len()>512*512{return None;}let mut roots=Vec::new();
+    let final_stage=writes.store.begin_producer_stage(None).ok()?;
     for chunk in children.chunks(512){
+        let local=writes.store.begin_producer_stage(None).ok()?;
+        let witnesses=writes.store.witness_many(chunk,128*1024,None).ok()?;
+        applied(local.retain_named(&witnesses,None).ok()?).ok()?;
         let payload=serde_json::to_vec(chunk).ok()?;
         let name=format!("owned:{:x}",Sha256::digest(&payload));
         let edges=BTreeMap::from([(packed.locator_key(&name),chunk.to_vec())]);
-        if packed.write_many_with_external_dependencies(&[(name.clone(),payload)],&edges,None).ok()?!=dm_store::Commit::Applied{return None;}
-        roots.push(packed.locator_key(&name));
+        if packed.write_many_owned(&[(name.clone(),payload)],&edges,&local,None).ok()?!=dm_store::Commit::Applied{return None;}
+        let locator=packed.locator_key(&name);let witness=writes.store.witness_many(std::slice::from_ref(&locator),128*1024,None).ok()?;
+        applied(final_stage.retain_named(&witness,None).ok()?).ok()?;
+        applied(writes.store.mark_retirable_roots(&witness,None).ok()?).ok()?;
+        roots.push(locator);
     }
     if roots.len()>512{return None;}
-    let name=format!("manifest:{key}");let edges=BTreeMap::from([(packed.locator_key(&name),roots)]);
-    if packed.write_many_with_external_dependencies(&[(name.clone(),bytes)],&edges,None).ok()?!=dm_store::Commit::Applied{return None;}
-    value.manifest_pin=Some(packed.pin(&name,None).ok()??);
+    let name=format!("manifest:{:x}",Sha256::digest(&bytes));let edges=BTreeMap::from([(packed.locator_key(&name),roots)]);
+    if packed.write_many_owned(&[(name.clone(),bytes)],&edges,&final_stage,None).ok()?!=dm_store::Commit::Applied{return None;}
+    let manifest_witness=writes.store.witness_many(&[packed.locator_key(&name)],128*1024,None).ok()?;
+    let mut publisher=dm_store::ScopedRootPublisher::new(writes.store.clone(),"declaration-snapshot-scopes-v1",key).ok()?;
+    value.manifest_pin=Some(publisher.publish(&manifest_witness[0],None).ok()?);
+    // Exact immutable manifest pin now owns the complete staged fragment DAG.
+    applied(writes.store.mark_retirable_roots(&manifest_witness,None).ok()?).ok()?;
     if let Some(stage)=string_stage{stage.mark_complete_packed_members(None).ok()?;drop(stage);}
     // The complete pinned manifest now owns every raw initializer body. On a
     // failed snapshot store, these temporary source leases stay with the eager
@@ -293,34 +334,47 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
 pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::CodeObjectStore>)->Option<FrozenSkeleton> {
     let started=std::time::Instant::now();
     let current=Store::open(root.join("declaration-fragments.redb")).ok()?;
-    let packed=dm_store::PackedRecords::new(current.clone(),"declaration-snapshot-manifest-v6").ok()?;
-    let name=format!("manifest:{key}");
-    let manifest_pin=packed.pin(&name,None).ok()?;
-    let rows=packed.read_many(&[name],2*1024*1024,2*1024*1024,None).ok()?;
-    let (store,manifest_bytes)=if let Some(bytes)=rows.into_iter().next().flatten(){if manifest_pin.is_none(){return None;}(current,bytes)}else{
-        if manifest_pin.is_some(){return None;}
-        let legacy=Store::open(root.join("skeleton.redb")).ok()?;
-        let mut rows=legacy.read_many_bounded(&[Key::new(MANIFESTS,key)],2*1024*1024,2*1024*1024,None).ok()?.values;
-        (legacy,rows.pop()??)
+    let publisher=dm_store::ScopedRootPublisher::new(current.clone(),"declaration-snapshot-scopes-v1",key).ok()?;
+    let mut manifest_pin=publisher.pin_current(None).ok()?;
+    let current_family=manifest_pin.is_some();
+    let (store,manifest_bytes)=if let Some(pin)=&manifest_pin {
+        let packed=dm_store::PackedRecords::new(current.clone(),CURRENT_MANIFESTS).ok()?;
+        let name=&pin.root().name;
+        if !name.starts_with("manifest:")||name.len()!=73||packed.locator_key(name)!=*pin.root(){return None;}
+        let bytes=packed.read_many(&[name.clone()],2*1024*1024,2*1024*1024,None).ok()?.pop()??;
+        if name!=&format!("manifest:{:x}",Sha256::digest(&bytes)){return None;}
+        (current,bytes)
+    }else{
+        let packed=dm_store::PackedRecords::new(current.clone(),"declaration-snapshot-manifest-v6").ok()?;
+        let name=format!("manifest:{key}");manifest_pin=packed.pin(&name,None).ok()?;
+        let rows=packed.read_many(&[name],2*1024*1024,2*1024*1024,None).ok()?;
+        if let Some(bytes)=rows.into_iter().next().flatten(){if manifest_pin.is_none(){return None;}(current,bytes)}else{
+            if manifest_pin.is_some(){return None;}
+            let legacy=Store::open(root.join("skeleton.redb")).ok()?;
+            let mut rows=legacy.read_many_bounded(&[Key::new(MANIFESTS,key)],2*1024*1024,2*1024*1024,None).ok()?.values;
+            (legacy,rows.pop()??)
+        }
     };
     let manifest_bytes=manifest_bytes.as_slice();
     let binding_identity:[u8;32]=Sha256::digest(manifest_bytes).into();
     let manifest:Manifest=serde_json::from_slice(manifest_bytes).ok()?;
-    let image=dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(get(&store,&manifest.image)?,code_store,&store).ok()?;
+    if current_family&&manifest.fragment_version!=6{return None;}
+    let namespace=match manifest.fragment_version{0|5=>LEGACY_FRAGMENTS,6=>NAMESPACE,_=>return None};
+    let image=dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(get(&store,namespace,&manifest.image)?,code_store,&store).ok()?;
     let metadata=SkeletonMetadata {
         source_backed_initializers:manifest.source_backed_initializers,
-        strings:get(&store,&manifest.strings)?,proc_paths:get(&store,&manifest.proc_paths)?,class_paths:get(&store,&manifest.class_paths)?,
-        pending:if let Some(keys)=&manifest.pending_roster{get::<PendingRoster>(&store,keys)?.restore()?}else{
+        strings:get(&store,namespace,&manifest.strings)?,proc_paths:get(&store,namespace,&manifest.proc_paths)?,class_paths:get(&store,namespace,&manifest.class_paths)?,
+        pending:if let Some(keys)=&manifest.pending_roster{get::<PendingRoster>(&store,namespace,keys)?.restore()?}else{
             // Legacy row payloads deserialize to Arc paths; normalize their
             // ownership before retaining this current producer projection.
-            let mut rows:Vec<OwnedPendingProc>=get_rows(&store,&manifest.pending)?;
+            let mut rows:Vec<OwnedPendingProc>=get_rows(&store,namespace,&manifest.pending)?;
             let mut paths=BTreeMap::<Arc<str>,Arc<str>>::new();
             for row in &mut rows{row.owner_path=Arc::clone(paths.entry(Arc::clone(&row.owner_path)).or_insert_with(||Arc::clone(&row.owner_path)));}
             rows
-        },dynamic:get_rows(&store,&manifest.dynamic)?,
-        initializers:get_rows(&store,&manifest.initializers)?,modified_initializers:get_rows(&store,&manifest.modified_initializers)?,
-        initializer_globals:get(&store,&manifest.initializer_globals)?,global_proc_ids:get(&store,&manifest.global_proc_ids)?,
-        shared:if let Some(identity)=&manifest.owner_bindings{{let mut overlay:SharedLowerBindings=get(&store,&manifest.shared)?;if overlay.member_global_oracle.is_none(){return None;}overlay.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(owner_binding_queries::snapshot::open(store.clone(),identity).ok()?);Arc::new(overlay)}}else{get(&store,&manifest.shared)?},invocations:get_rows(&store,&manifest.invocations)?,invocation_groups:Vec::new(),
+        },dynamic:get_rows(&store,namespace,&manifest.dynamic)?,
+        initializers:get_rows(&store,namespace,&manifest.initializers)?,modified_initializers:get_rows(&store,namespace,&manifest.modified_initializers)?,
+        initializer_globals:get(&store,namespace,&manifest.initializer_globals)?,global_proc_ids:get(&store,namespace,&manifest.global_proc_ids)?,
+        shared:if let Some(identity)=&manifest.owner_bindings{{let mut overlay:SharedLowerBindings=get(&store,namespace,&manifest.shared)?;if overlay.member_global_oracle.is_none(){return None;}overlay.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(owner_binding_queries::snapshot::open(store.clone(),identity).ok()?);Arc::new(overlay)}}else{get(&store,namespace,&manifest.shared)?},invocations:get_rows(&store,namespace,&manifest.invocations)?,invocation_groups:Vec::new(),
     };
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
         let fragments=manifest.pending_roster.as_ref().map_or(0,Vec::len)+manifest.image.len()+manifest.strings.len()+manifest.proc_paths.len()+manifest.class_paths.len()+manifest.pending.iter().map(Vec::len).sum::<usize>()+manifest.dynamic.iter().map(Vec::len).sum::<usize>()+manifest.initializer_globals.len()+manifest.global_proc_ids.len()+manifest.shared.len()+manifest.invocations.iter().map(Vec::len).sum::<usize>();
