@@ -5,12 +5,12 @@ pub(super) struct Field {pub id:u32,pub flags:u32,pub name:Vec<u8>,pub present:b
 #[derive(Clone)]
 pub(super) struct Native {pub path:Vec<u8>,pub display:Vec<u8>,pub path_present:bool,pub display_present:bool}
 #[derive(Clone)]
-struct Witness {id:u32,identity:String,strings:Vec<(u32,Option<Vec<u8>>)>}
+struct Witness {id:u32,identity:String,strings:Vec<(u32,Option<Vec<u8>>)>,license:Option<dm_output::typed_table::RowLicense>}
 fn current_strings(image:&impl AssemblyImage,strings:&[(u32,Option<Vec<u8>>)]) -> Result<bool,String>{
  for(id,expected)in strings{let value=image.string_value(*id).map_err(|e|e.to_string())?;if value.as_deref()!=expected.as_deref(){return Ok(false);}}Ok(true)
 }
 #[derive(Clone,Default)]
-pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>}
+pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>,strings_license:Option<dm_output::typed_table::PrefixLicense>}
 /// Complete ordered physical field projection from the actual current producer.
 /// The auxiliary sorted ordinals do not duplicate names or invent source IDs.
 pub(crate) struct NamedFields {source:Arc<Projection>,order:Vec<usize>}
@@ -54,7 +54,7 @@ impl NamedFieldRecipe{
   NamedFields::capture(Arc::new(source))
  }
 }
-impl Projection {fn charge(&self)->usize {256+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
+impl Projection {fn charge(&self)->usize {256+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|64+row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
 /// Guard for a producer-issued semantic result over the existing authenticated
 /// list/typed-row/string source path. No numeric cursor licenses this receipt.
 pub(super) struct DependencyGuard {id:u32,native:bool,identity:String,row:Arc<Projection>}
@@ -68,9 +68,14 @@ impl DependencyGuard {
  }
  pub fn valid(&self,image:&impl AssemblyImage)->Result<bool,String>{
   if Self::list_key(image,self.id)?.as_deref()!=Some(&self.identity){return Ok(false);}
+  let strings_green=self.row.strings_license.as_ref().is_some_and(|license|image.accepts_string_prefix(license));
   for witness in &self.row.witnesses{
-   let current=if self.native{image.proc_row_identity(witness.id as usize)}else{image.variable_row_identity(witness.id as usize)}.map_err(|e|e.to_string())?;
-   if current.as_deref()!=Some(&witness.identity)||!current_strings(image,&witness.strings)?{return Ok(false);}
+   let row_green=witness.license.as_ref().is_some_and(|license|if self.native{image.accepts_proc_row(license)}else{image.accepts_variable_row(license)});
+   if !row_green {
+    let current=if self.native{image.proc_row_identity(witness.id as usize)}else{image.variable_row_identity(witness.id as usize)}.map_err(|e|e.to_string())?;
+    if current.as_deref()!=Some(&witness.identity){return Ok(false);}
+   }
+   if !strings_green&&!current_strings(image,&witness.strings)?{return Ok(false);}
   }Ok(true)
  }
  pub fn charge(&self)->usize{self.identity.capacity()+self.row.charge()+std::mem::size_of::<Self>()+32}
@@ -80,18 +85,25 @@ pub(super) struct Cache {rows:HashMap<(bool,String),(Arc<Projection>,usize)>,ord
 impl Cache {pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes}
  fn admit(&mut self,key:(bool,String),row:Arc<Projection>){let charge=row.charge()+key.1.capacity()+128;if charge>16*1024*1024{return;}while self.bytes+charge>16*1024*1024{let Some(old)=self.order.pop_front()else{break;};if let Some((_,charge))=self.rows.remove(&old){self.bytes=self.bytes.saturating_sub(charge);}}if self.rows.contains_key(&key){return;}self.bytes+=charge;self.order.push_back(key.clone());self.rows.insert(key,(row,charge));}
 }
-pub(super) struct Build<'a> {cache:&'a mut Cache,validated:HashMap<(bool,u32),Option<String>>,current:HashMap<(bool,u32),Arc<Projection>>,current_bytes:usize,hits:usize,derived:usize}
+pub(super) struct Build<'a> {cache:&'a mut Cache,validated:HashMap<(bool,u32),Option<String>>,current:HashMap<(bool,u32),Arc<Projection>>,current_bytes:usize,hits:usize,derived:usize,licensed_rows:usize,licensed_strings:usize}
 impl<'a> Build<'a> {
- pub fn new(cache:&'a mut Cache)->Self{Self{cache,validated:HashMap::new(),current:HashMap::new(),current_bytes:0,hits:0,derived:0}}
+ pub fn new(cache:&'a mut Cache)->Self{Self{cache,validated:HashMap::new(),current:HashMap::new(),current_bytes:0,hits:0,derived:0,licensed_rows:0,licensed_strings:0}}
  pub fn get(&mut self,dmb:&impl AssemblyImage,id:u32,native:bool)->Result<Arc<Projection>,String>{
   if id==0xffff{return Ok(Arc::new(Projection::default()));}
   if let Some(row)=self.current.get(&(native,id)){self.hits+=1;return Ok(Arc::clone(row));}
   let identity=dmb.list_reference_identity(id).map_err(|error|error.to_string())?;
   let key=identity.map(|identity|(native,format!("{}:{}:{}:{}",identity.kind as u8,identity.digest,identity.words,identity.width)));
   if let Some(row)=key.as_ref().and_then(|key|self.cache.rows.get(key)).map(|(row,_)|Arc::clone(row)){
+   let strings_green=row.strings_license.as_ref().is_some_and(|license|dmb.accepts_string_prefix(license));
    let mut valid=true;for witness in &row.witnesses{
-    let current=if let Some(identity)=self.validated.get(&(native,witness.id)){identity.clone()}else{let identity=if native{dmb.proc_row_identity(witness.id as usize)}else{dmb.variable_row_identity(witness.id as usize)}.map_err(|error|error.to_string())?;if self.validated.len()<32768{self.validated.insert((native,witness.id),identity.clone());}identity};
-    if current.as_deref()!=Some(&witness.identity)||!current_strings(dmb,&witness.strings)?{valid=false;break;}
+    let row_green=witness.license.as_ref().is_some_and(|license|if native{dmb.accepts_proc_row(license)}else{dmb.accepts_variable_row(license)});
+    if row_green{self.licensed_rows+=1;}
+    if strings_green{self.licensed_strings+=witness.strings.len();}
+    if !row_green {
+     let current=if let Some(identity)=self.validated.get(&(native,witness.id)){identity.clone()}else{let identity=if native{dmb.proc_row_identity(witness.id as usize)}else{dmb.variable_row_identity(witness.id as usize)}.map_err(|error|error.to_string())?;if self.validated.len()<32768{self.validated.insert((native,witness.id),identity.clone());}identity};
+     if current.as_deref()!=Some(&witness.identity){valid=false;break;}
+    }
+    if !strings_green&&!current_strings(dmb,&witness.strings)?{valid=false;break;}
    }
    if valid{self.hits+=1;if self.current_bytes+row.charge()<=8*1024*1024{self.current_bytes+=row.charge();self.current.insert((native,id),Arc::clone(&row));}return Ok(row);}
    if let Some(key)=&key{if let Some((_,charge))=self.cache.rows.remove(key){self.cache.bytes=self.cache.bytes.saturating_sub(charge);self.cache.order.retain(|old|old!=key);}}
@@ -101,13 +113,18 @@ impl<'a> Build<'a> {
    let path_value=dmb.string_value(proc.strings[0]).map_err(|e|e.to_string())?;let display_value=dmb.string_value(proc.strings[1]).map_err(|e|e.to_string())?;
    let path=path_value.as_deref().unwrap_or_default().to_vec();let display=display_value.as_deref().unwrap_or_default().to_vec();
    row.native.push(Native{path:path.clone(),display:display.clone(),path_present:path_value.is_some(),display_present:display_value.is_some()});
-   let identity=dmb.proc_row_identity(*id as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:*id,identity,strings:vec![(proc.strings[0],path_value.map(|_|path)),(proc.strings[1],display_value.map(|_|display))]});}else{cacheable=false;}}}
+   let identity=dmb.proc_row_identity(*id as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:*id,identity,license:dmb.proc_row_license(*id as usize),strings:vec![(proc.strings[0],path_value.map(|_|path)),(proc.strings[1],display_value.map(|_|display))]});}else{cacheable=false;}}}
   else {if words.len()%2!=0{return Err("malformed class declaration list".into());}for pair in words.chunks_exact(2){let variable=dmb.variable(pair[0] as usize).map_err(|error|error.to_string())?;
    let value=dmb.string_value(variable.name).map_err(|e|e.to_string())?;let name=value.as_deref().unwrap_or_default().to_vec();
-   let field=Field{id:pair[0],flags:pair[1],name:name.clone(),present:value.is_some(),kind:Some(variable.kind)};if field.flags&1!=0{row.statics.push(field.clone());}row.fields.push(field);let identity=dmb.variable_row_identity(pair[0] as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:pair[0],identity,strings:vec![(variable.name,value.map(|_|name))]});}else{cacheable=false;}}}
+   let field=Field{id:pair[0],flags:pair[1],name:name.clone(),present:value.is_some(),kind:Some(variable.kind)};if field.flags&1!=0{row.statics.push(field.clone());}row.fields.push(field);let identity=dmb.variable_row_identity(pair[0] as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:pair[0],identity,license:dmb.variable_row_license(pair[0] as usize),strings:vec![(variable.name,value.map(|_|name))]});}else{cacheable=false;}}}
+  // Appending strings preserves an existing prefix but can make a previously
+  // out-of-range negative ID valid. Only covered operands receive this license.
+  if row.witnesses.iter().flat_map(|witness|witness.strings.iter()).all(|(id,_)|(*id as usize)<dmb.string_count()) {
+   row.strings_license=dmb.string_prefix_license();
+  }
   let mut hash=Sha256::new();if !native{hash.update(b"owner-field-projection-kind-v2");}for field in &row.fields{hash.update([field.present as u8]);hash.update((field.name.len() as u64).to_le_bytes());hash.update(&field.name);hash.update(field.flags.to_le_bytes());hash.update([field.kind.is_some() as u8]);if let Some(kind)=field.kind{hash.update([kind]);}}for native in &row.native{hash.update([native.path_present as u8,native.display_present as u8]);for bytes in [&native.path,&native.display]{hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);}}row.digest=hash.finalize().into();
   let row=Arc::new(row);if cacheable{if let Some(key)=key{self.cache.admit(key,Arc::clone(&row));}}if self.current_bytes+row.charge()<=8*1024*1024{self.current_bytes+=row.charge();self.current.insert((native,id),Arc::clone(&row));}Ok(row)
  }
 }
 
-impl Drop for Build<'_>{fn drop(&mut self){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE binding input projections: reused={} derived={} resident_bytes={} generation_bytes={} validated_rows={}",self.hits,self.derived,self.cache.bytes,self.current_bytes,self.validated.len());}}}
+impl Drop for Build<'_>{fn drop(&mut self){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE binding input projections: reused={} derived={} resident_bytes={} generation_bytes={} validated_rows={} licensed_rows={} licensed_strings={}",self.hits,self.derived,self.cache.bytes,self.current_bytes,self.validated.len(),self.licensed_rows,self.licensed_strings);}}}

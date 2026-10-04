@@ -170,6 +170,8 @@ pub trait AssemblyImage {
     fn list_mut(&mut self,id:u32)->io::Result<&mut ListWords>;
     /// Replace an entire row without demanding its obsolete addressed payload.
     fn replace_list_words(&mut self,id:u32,words:ListWords)->io::Result<()> {*self.list_mut(id)?=words;Ok(())}
+    fn extend_list_words(&mut self,id:u32,added:&[u32],prepend:bool)->io::Result<()> {let words=self.list_mut(id)?;if prepend{for word in added.iter().rev(){words.insert(0,*word);}}else{words.extend_from_slice(added);}Ok(())}
+
     /// Sparse source-bound edits. Addressed images carry an immutable patch
     /// recipe; the decoded compatibility image preflights all witnesses first.
     fn relocate_list_words(&mut self,id:u32,sites:Vec<crate::wire_relocation::RelocationSite>)->io::Result<()> {
@@ -229,7 +231,7 @@ pub(crate) fn attach_owner_proc(image:&mut impl AssemblyImage,owner:Option<u32>,
  let prepend=matches!(target,OwnerTarget::World);
  let before_len=if before==0xffff {0}else {image.list_len(before)?};
  let before_identity=if before==0xffff{None}else{image.owner_entry_identity(before)?};
- let after=if before==0xffff {let list=image.append_list(vec![proc_index].into())?;match target {OwnerTarget::Class {class,slot}=>image.class_mut(class as usize)?.lists_and_procs[slot as usize]=list,OwnerTarget::World=>image.world_mut().ids[3]=list,OwnerTarget::VariableFooter=>*image.variable_footer_mut()=list};list}else {let words=image.list_mut(before)?;if prepend {words.insert(0,proc_index);}else {words.push(proc_index);}before};
+ let after=if before==0xffff {let list=image.append_list(vec![proc_index].into())?;match target {OwnerTarget::Class {class,slot}=>image.class_mut(class as usize)?.lists_and_procs[slot as usize]=list,OwnerTarget::World=>image.world_mut().ids[3]=list,OwnerTarget::VariableFooter=>*image.variable_footer_mut()=list};list}else {image.extend_list_words(before,&[proc_index],prepend)?;before};
  Ok(Some(OwnerAttachment {target,before,after,before_len,proc_index,prepend,variable_flags:None,before_identity,tagged_value:None}))
 }
 fn attach_initial_value(image:&mut impl AssemblyImage,class:u32,variable:u32,words:Vec<u32>)->io::Result<crate::wire_image::OwnerAttachment>{
@@ -241,7 +243,7 @@ fn attach_initial_value(image:&mut impl AssemblyImage,class:u32,variable:u32,wor
  if before_len.checked_add(1+words.len()).is_none_or(|count|count>u16::MAX as usize){return Err(io::Error::new(io::ErrorKind::InvalidData,"initial value list bound"));}
  let before_identity=if before==0xffff{None}else{image.owner_entry_identity(before)?};
  let mut added=vec![variable];added.extend_from_slice(&words);
- let after=if before==0xffff{let id=image.append_list(added.into())?;image.class_mut(class as usize)?.lists_and_procs[3]=id;id}else{image.list_mut(before)?.extend_from_slice(&added);before};
+ let after=if before==0xffff{let id=image.append_list(added.into())?;image.class_mut(class as usize)?.lists_and_procs[3]=id;id}else{image.extend_list_words(before,&added,false)?;before};
  Ok(OwnerAttachment{target,before,after,before_len,proc_index:variable,prepend:false,variable_flags:None,before_identity,tagged_value:Some(words)})
 }
 fn attach_footer_variable(image:&mut impl AssemblyImage,variable:u32,flags:u32)->io::Result<crate::wire_image::OwnerAttachment> {attach_owner_variable(image,None,variable,flags)}
@@ -251,7 +253,7 @@ fn attach_owner_variable(image:&mut impl AssemblyImage,class:Option<u32>,variabl
     let before=if let Some(class)=class {image.class(class as usize)?.lists_and_procs[4]}else{*image.variable_footer()};let before_len=if before==0xffff {0}else{image.list_len(before)?};
     if before_len%2!=0||before_len.checked_add(2).is_none_or(|len|len>u16::MAX as usize){return Err(io::Error::new(io::ErrorKind::InvalidData,"footer variable pair shape exceeds bound"));}
     let before_identity=if before==0xffff{None}else{image.owner_entry_identity(before)?};
-    let after=if before==0xffff {let id=image.append_list(vec![variable,flags].into())?;if let Some(class)=class {image.class_mut(class as usize)?.lists_and_procs[4]=id;}else{*image.variable_footer_mut()=id;}id}else{image.list_mut(before)?.extend_from_slice(&[variable,flags]);before};
+    let after=if before==0xffff {let id=image.append_list(vec![variable,flags].into())?;if let Some(class)=class {image.class_mut(class as usize)?.lists_and_procs[4]=id;}else{*image.variable_footer_mut()=id;}id}else{image.extend_list_words(before,&[variable,flags],false)?;before};
     Ok(crate::wire_image::OwnerAttachment {target,before,after,before_len,proc_index:variable,prepend:false,variable_flags:Some(flags),before_identity,tagged_value:None})
 }
 impl AssemblyImage for Dmb {
@@ -439,6 +441,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn list_len(&self,id:u32)->io::Result<usize> {WireListSource::word_count(&self.lists,id as usize)}
     fn resident_list(&self,id:u32)->Option<&ListWords> {self.lists.resident_words(id as usize)}
     fn list_mut(&mut self,id:u32)->io::Result<&mut ListWords> {self.lists.materialize_mut(id as usize)}
+    fn extend_list_words(&mut self,id:u32,added:&[u32],prepend:bool)->io::Result<()> {let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};self.lists.extend_words(id as usize,added,prepend,width)}
     fn replace_list_words(&mut self,id:u32,words:ListWords)->io::Result<()> {self.lists.replace_resident(id as usize,words)}
     fn relocate_list_words(&mut self,id:u32,sites:Vec<crate::wire_relocation::RelocationSite>)->io::Result<()> {
         let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};

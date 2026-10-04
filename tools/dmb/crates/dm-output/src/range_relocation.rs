@@ -147,7 +147,7 @@ impl RangeRelocationRecipe {
    if !prefix_seen.insert(prefix.patch)||prefix.expected.len()!=prefix.members.len(){return Err(invalid("owner prefix recipe duplicate or shape mismatch"));}
    prefix_words=prefix_words.checked_add(prefix.expected.len()).ok_or_else(||invalid("owner prefix recipe size overflow"))?;if prefix_words>MAX_SITES{return Err(invalid("owner prefix recipe payload exceeds bound"));}
    let old=source.patches.get(prefix.patch as usize).ok_or_else(||invalid("owner prefix patch ordinal invalid"))?;if old.variable_pairs{return Err(invalid("procedure prefix recipe targets variable footer"));}
-   if prefix.expected.len()!=old.before_len||crate::wire_image::list_identity(&prefix.expected)!=old.before_digest{return Err(invalid("original owner membership witness mismatch"));}
+   let source_matches=match old.source_words(builder.lists.store.as_ref().ok_or_else(||invalid("owner source store missing"))?)?{Some(words)=>words==prefix.expected,None=>crate::wire_image::list_identity(&prefix.expected)==old.before_digest};if prefix.expected.len()!=old.before_len||!source_matches{return Err(invalid("original owner membership witness mismatch"));}
    let patch=projected.patches.get_mut(prefix.patch as usize).ok_or_else(||invalid("owner prefix projection patch missing"))?;
    let current=prefix.members.iter().map(|member|match member{
     RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or_else(||invalid("owner prefix owned operand overflow")),RangeOperand::Absent=>Ok(0xffff),_=>resolve(member)
@@ -155,7 +155,8 @@ impl RangeRelocationRecipe {
    let (matches,identity)=builder.owner_words_match(patch.id,&current)?;
    if identity{prefix_identity_hits+=1;}else{prefix_decode_fallbacks+=1;}
    if !matches{return Err(invalid("current symbolic owner membership changed"));}
-   patch.before_digest=crate::wire_image::list_identity(&current);
+   patch.before_digest=crate::wire_image::list_identity(&current);patch.before_identity=None;patch.before_source=None;
+   if let Some(handle)=builder.lists.addressed_handle(patch.id as usize)?{if let Some(identity)=builder.addressed_owner_entry_identity(patch.id)?{patch.before_digest=[0;32];patch.before_identity=Some(identity);patch.before_source=Some(handle);}}
   }
   // Footer appends read no historical membership. Rebase offsets against the
   // actual current footer while preserving its exact existing contents.
@@ -167,7 +168,7 @@ impl RangeRelocationRecipe {
     let length=match append_lengths.get(&event.target).copied() {Some(length)=>length,None=>if matches!(event.target,OwnerTarget::VariableFooter){match virtual_view{Some(view)=>view.footer_len(),None=>builder.lists.word_count(id as usize)?}}else{builder.lists.word_count(id as usize)?}};event.before_len=length;append_lengths.insert(event.target,length.checked_add(2).ok_or_else(||invalid("variable append length overflow"))?);
    }
   }}
-  for patch in &mut projected.patches {if patch.variable_pairs {patch.before_len=match virtual_view{Some(view) if patch.id==view.footer_id()=>view.footer_len(),Some(_)=>return Err(invalid("virtual patch is not current footer")),None=>builder.lists.word_count(patch.id as usize)?};}}
+  for patch in &mut projected.patches {if patch.variable_pairs {patch.before_identity=None;patch.before_source=None;patch.before_len=match virtual_view{Some(view) if patch.id==view.footer_id()=>view.footer_len(),Some(_)=>return Err(invalid("virtual patch is not current footer")),None=>builder.lists.word_count(patch.id as usize)?};}}
   let prefix_seconds=prefix_started.elapsed().as_secs_f64();
   let store=builder.lists.store.clone().ok_or_else(||invalid("range code store missing"))?;
   let io_before=store.io_stats();let code_started=std::time::Instant::now();let code_windows=0usize;let mut objects=0usize;
@@ -285,7 +286,9 @@ impl PhysicalRange {
  /// only recorded append/prepend operations and authenticate the original SHA.
  pub fn owner_prefix_reads(&self,builder:&WireImageBuilder)->io::Result<Vec<(u32,Vec<u32>)>> {
   if self.patches.len()>4096{return Err(invalid("owner prefix read count exceeds bound"));}let mut result=Vec::with_capacity(self.patches.len());let mut total=0usize;
-  for (ordinal,patch) in self.patches.iter().enumerate(){if patch.variable_pairs {continue;}if self.attachments.iter().any(|event|event.before==patch.id&&event.tagged_value.is_some()){return Err(invalid("tagged class values require typed prefix observations"));}let words=builder.lists.read_words(patch.id as usize)?;
+  for (ordinal,patch) in self.patches.iter().enumerate(){if patch.variable_pairs {continue;}if self.attachments.iter().any(|event|event.before==patch.id&&event.tagged_value.is_some()){return Err(invalid("tagged class values require typed prefix observations"));}
+   if let Some(identity)=&patch.before_identity{if builder.lists.extension_prefix_handle(patch.id as usize,identity,&patch.words,patch.prepend)?.is_none(){return Err(invalid("captured owner source changed"));}let before=patch.source_words(builder.lists.store.as_ref().ok_or_else(||invalid("owner source store missing"))?)?.ok_or_else(||invalid("owner source prefix missing"))?;total=total.checked_add(before.len()).ok_or_else(||invalid("owner prefix read size overflow"))?;if total>MAX_SITES{return Err(invalid("owner prefix read exceeds bound"));}result.push((u32::try_from(ordinal).map_err(io::Error::other)?,before));continue;}
+   let words=builder.lists.read_words(patch.id as usize)?;
    if patch.before_len.checked_add(patch.words.len())!=Some(words.len()){return Err(invalid("captured owner list shape changed"));}
    let (before,added)=if patch.prepend {(&words[patch.words.len()..],&words[..patch.words.len()])}else{(&words[..patch.before_len],&words[patch.before_len..])};
    if added!=patch.words.as_slice()||crate::wire_image::list_identity(before)!=patch.before_digest{return Err(invalid("captured owner membership witness mismatch"));}

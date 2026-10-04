@@ -31,11 +31,11 @@ fn projection_digest(base:&str,words:usize,width:usize,sites:&[crate::wire_reloc
 }
 fn projection_identity(base:&str,words:usize,width:usize,sites:&[crate::wire_relocation::RelocationSite])->String{let digest=projection_digest(base,words,width,sites);let mut value=String::with_capacity(82);value.push_str("projected-plan-v2:");for byte in digest{std::fmt::Write::write_fmt(&mut value,format_args!("{byte:02x}")).expect("String formatting");}value}
 #[derive(Serialize,Deserialize)]
-struct SparseCodeProjection {#[serde(skip)]source_lease:Option<Arc<AllocationReservation>>,#[serde(skip)]identity:std::sync::OnceLock<(usize,usize,[u8;32])>,version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>}
+struct SparseCodeProjection {#[serde(skip)]source_lease:Option<Arc<AllocationReservation>>,#[serde(skip)]identity:std::sync::OnceLock<(usize,usize,[u8;32])>,version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>,#[serde(default)] base_words:usize,#[serde(default,deserialize_with="decode_extension_words")] prefix:Vec<u32>,#[serde(default,deserialize_with="decode_extension_words")] suffix:Vec<u32>}
 // Cache state is neither serialized nor part of recipe equality. A deep clone
 // starts empty, so future changes to owned fields cannot inherit stale proof.
-impl Clone for SparseCodeProjection{fn clone(&self)->Self{Self{source_lease:None,version:self.version,base_digest:self.base_digest.clone(),sites:self.sites.clone(),identity:Default::default()}}}
-impl PartialEq for SparseCodeProjection{fn eq(&self,other:&Self)->bool{self.version==other.version&&self.base_digest==other.base_digest&&self.sites==other.sites}}
+impl Clone for SparseCodeProjection{fn clone(&self)->Self{Self{source_lease:None,version:self.version,base_digest:self.base_digest.clone(),sites:self.sites.clone(),base_words:self.base_words,prefix:self.prefix.clone(),suffix:self.suffix.clone(),identity:Default::default()}}}
+impl PartialEq for SparseCodeProjection{fn eq(&self,other:&Self)->bool{self.version==other.version&&self.base_digest==other.base_digest&&self.sites==other.sites&&self.base_words==other.base_words&&self.prefix==other.prefix&&self.suffix==other.suffix}}
 impl Eq for SparseCodeProjection{}
 impl SparseCodeProjection{
  fn matches_identity(&self,value:&str,words:usize,width:usize)->bool{
@@ -53,25 +53,33 @@ fn decode_projection_sites<'de,D:serde::Deserializer<'de>>(deserializer:D)->Resu
   fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut sites=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MAX_PROJECTION_SITES));while let Some(site)=seq.next_element()? {if sites.len()>=MAX_PROJECTION_SITES{return Err(serde::de::Error::custom("sparse code site bound exceeded"));}sites.push(site);}Ok(sites)}
  }deserializer.deserialize_seq(Sites)
 }
+fn decode_extension_words<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<Vec<u32>,D::Error>{
+ struct Words;impl<'de> serde::de::Visitor<'de> for Words{type Value=Vec<u32>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded list extension words")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut words=Vec::with_capacity(seq.size_hint().unwrap_or(0).min(u16::MAX as usize));while words.len()<u16::MAX as usize{match seq.next_element()?{Some(word)=>words.push(word),None=>return Ok(words)}}if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("list extension word bound"));}Ok(words)}}deserializer.deserialize_seq(Words)
+}
+fn extension_digest(recipe:&SparseCodeProjection,words:usize,width:usize)->[u8;32]{
+ let mut hash=Sha256::new();hash.update(b"wire-list-extension-v3");hash.update(projection_digest(&recipe.base_digest,recipe.base_words,width,&recipe.sites));hash.update((words as u64).to_le_bytes());for values in [&recipe.prefix,&recipe.suffix]{hash.update((values.len() as u64).to_le_bytes());for word in values{hash.update(word.to_le_bytes());}}hash.finalize().into()
+}
+fn extension_identity(recipe:&SparseCodeProjection,words:usize,width:usize)->String{let digest=recipe.identity.get_or_init(||(words,width,extension_digest(recipe,words,width)));let bytes=if digest.0==words&&digest.1==width{digest.2}else{extension_digest(recipe,words,width)};let mut value=String::from("extended-plan-v3:");for byte in bytes{std::fmt::Write::write_fmt(&mut value,format_args!("{byte:02x}")).expect("String formatting");}value}
 impl VerifiedCodeHandle {
     /// Opaque artifact key. Deferred plans use an explicit tagged identity;
     /// callers requiring an encoded-byte SHA must use byte_digest().
     pub fn digest(&self)->&str {&self.digest}
-    pub fn artifact_identity(&self)->CodeArtifactIdentity<'_> {if self.projection.as_ref().is_some_and(|recipe|recipe.version==2){CodeArtifactIdentity::ProjectedPlanIdentity(&self.digest)}else{CodeArtifactIdentity::RawBytesSHA(&self.digest)}}
+    pub fn artifact_identity(&self)->CodeArtifactIdentity<'_> {if self.projection.as_ref().is_some_and(|recipe|matches!(recipe.version,2|3)){CodeArtifactIdentity::ProjectedPlanIdentity(&self.digest)}else{CodeArtifactIdentity::RawBytesSHA(&self.digest)}}
     pub fn byte_digest(&self)->Option<&str> {match self.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(digest)=>Some(digest),CodeArtifactIdentity::ProjectedPlanIdentity(_)=>None}}
     pub(crate) fn attach_source_lease(&mut self,lease:Arc<AllocationReservation>){if let Some(recipe)=&mut self.projection{Arc::make_mut(recipe).source_lease=Some(lease);}}
     pub fn word_count(&self)->usize {self.words}
     pub fn object_width(&self)->usize {self.width}
-    pub fn resident_bytes(&self)->usize {self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+if recipe.source_lease.is_some(){64}else{0}+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+if recipe.source_lease.is_some(){64}else{0})}
-    fn base_handle(&self)->Self {Self {digest:self.projection.as_ref().map_or_else(||self.digest.clone(),|recipe|recipe.base_digest.clone()),words:self.words,width:self.width,projection:None}}
+    pub fn resident_bytes(&self)->usize {self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+if recipe.source_lease.is_some(){64}else{0}+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+(recipe.prefix.capacity()+recipe.suffix.capacity())*4+if recipe.source_lease.is_some(){64}else{0})}
+    fn base_handle(&self)->Self {Self {digest:self.projection.as_ref().map_or_else(||self.digest.clone(),|recipe|recipe.base_digest.clone()),words:self.projection.as_ref().filter(|recipe|recipe.version==3).map_or(self.words,|recipe|recipe.base_words),width:self.width,projection:None}}
     pub(crate) fn valid(&self)->bool {
         let hex=|value:&str|value.len()==64&&value.bytes().all(|c|c.is_ascii_hexdigit());
         if self.words>u16::MAX as usize||!matches!(self.width,2|4){return false;}
         match &self.projection {
             None=>hex(&self.digest),
             Some(recipe)=>hex(&recipe.base_digest)&&recipe.sites.len()<=MAX_PROJECTION_SITES&&match recipe.version {
-                1=>hex(&self.digest),
-                2=>recipe.matches_identity(&self.digest,self.words,self.width),
+                1=>recipe.base_words==0&&recipe.prefix.is_empty()&&recipe.suffix.is_empty()&&hex(&self.digest),
+                2=>recipe.base_words==0&&recipe.prefix.is_empty()&&recipe.suffix.is_empty()&&recipe.matches_identity(&self.digest,self.words,self.width),
+                3=>recipe.base_words.checked_add(recipe.prefix.len()).and_then(|n|n.checked_add(recipe.suffix.len()))==Some(self.words)&&recipe.prefix.iter().chain(&recipe.suffix).all(|word|self.width==4||*word<=u16::MAX as u32)&&extension_identity(recipe,self.words,self.width)==self.digest&&crate::wire_relocation::RelocationPlan::new(&self.base_handle(),recipe.sites.clone()).is_ok(),
                 _=>false,
             },
         }
@@ -95,7 +103,7 @@ impl RetainedSize for ReadWindow {
    +self.rows.iter().map(|(key,bytes)|key.capacity()+bytes.len()+32).sum::<usize>()
    +self.projections.capacity()*(std::mem::size_of::<(String,Vec<Arc<SparseCodeProjection>>)>()+16)
    +self.projections.iter().map(|(key,recipes)|key.capacity()+recipes.capacity()*std::mem::size_of::<Arc<SparseCodeProjection>>()
-    +recipes.iter().map(|recipe|std::mem::size_of::<SparseCodeProjection>()+32+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+if recipe.source_lease.is_some(){64}else{0}).sum::<usize>()).sum::<usize>()
+    +recipes.iter().map(|recipe|std::mem::size_of::<SparseCodeProjection>()+32+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+(recipe.prefix.capacity()+recipe.suffix.capacity())*4+if recipe.source_lease.is_some(){64}else{0}).sum::<usize>()).sum::<usize>()
  }
  fn mutation_bound(&self)->usize {code_container_mutation_bound()}
 }
@@ -299,6 +307,7 @@ impl CodeObjectStore {
     pub fn stage_projection(&self,source:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan,bytes:&[u8])->io::Result<VerifiedCodeHandle> {
         if !source.valid(){return Err(invalid("invalid projection source"));}
         if source.projection.is_some() {let authenticated=self.restore(source)?;if authenticated.as_ref()!=bytes{return Err(invalid("projection source observation changed"));}}
+        if source.projection.as_ref().is_some_and(|recipe|recipe.version==3){let output=plan.apply_after_source_authentication(source,bytes)?;return self.stage_encoded(output,source.width);}
         let output=if source.byte_digest().is_some(){plan.apply(source,bytes)?}else{plan.apply_after_source_authentication(source,bytes)?};if !plan.changed(){return Ok(source.clone());}
         let mut sites=std::collections::BTreeMap::new();
         if let Some(recipe)=&source.projection {for site in &recipe.sites {sites.insert(site.offset(),site.clone());}}
@@ -319,12 +328,12 @@ impl CodeObjectStore {
         let digest=format!("{:x}",Sha256::digest(&output));
         if sites.is_empty(){if digest!=base.digest{return Err(invalid("composed projection base mismatch"));}return Ok(base);}
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
-        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {source_lease:None,identity:Default::default(),version:1,base_digest:base.digest,sites}))})
+        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {source_lease:None,identity:Default::default(),version:1,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
     }
     /// Capture a typed plan without hydrating its immutable base. Every old
     /// operand witness is checked when bounded consumption renders the object.
     pub fn stage_deferred_projection(&self,source:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan)->io::Result<VerifiedCodeHandle> {
-        if !source.valid(){return Err(invalid("invalid deferred projection source"));}plan.validate_layout(source)?;
+        if !source.valid(){return Err(invalid("invalid deferred projection source"));}plan.validate_layout(source)?;if source.projection.as_ref().is_some_and(|recipe|recipe.version==3){let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
         // Legacy v1 binds an encoded-output SHA. Authenticate that historical
         // obligation once before replacing it with a structural v2 recipe.
         if source.projection.as_ref().is_some_and(|recipe|recipe.version==1){self.restore(source)?;}
@@ -347,7 +356,13 @@ impl CodeObjectStore {
         let digest=projection_identity(&base.digest,source.words,source.width,&sites);
         let identity=std::sync::OnceLock::from((source.words,source.width,*object_identity(digest.strip_prefix("projected-plan-v2:").expect("canonical projection prefix"))?.as_bytes()));
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=2+source.words*source.width;}
-        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{source_lease:None,identity,version:2,base_digest:base.digest,sites}))})
+        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{source_lease:None,identity,version:2,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
+    }
+    fn extend_handle(&self,source:&VerifiedCodeHandle,added:&[u32],prepend:bool)->io::Result<VerifiedCodeHandle>{
+        if !source.valid(){return Err(invalid("list extension source invalid"));}let words=source.words.checked_add(added.len()).ok_or_else(||invalid("list extension count overflow"))?;if words>u16::MAX as usize||added.iter().any(|word|source.width==2&&*word>u16::MAX as u32){return Err(invalid("list extension width/count"));}if added.is_empty(){return Ok(source.clone());}
+        if source.projection.as_ref().is_some_and(|recipe|recipe.version==1){let bytes=self.restore(source)?;let raw=self.stage_encoded(bytes.to_vec(),source.width)?;return self.extend_handle(&raw,added,prepend);}
+        let mut recipe=match &source.projection{Some(recipe)=>recipe.as_ref().clone(),None=>SparseCodeProjection{source_lease:None,identity:Default::default(),version:3,base_digest:source.digest.clone(),sites:Vec::new(),base_words:source.words,prefix:Vec::new(),suffix:Vec::new()}};
+        if recipe.version!=3{recipe.base_words=source.words;recipe.version=3;}if prepend{let mut prefix=Vec::with_capacity(added.len()+recipe.prefix.len());prefix.extend_from_slice(added);prefix.extend_from_slice(&recipe.prefix);recipe.prefix=prefix;}else{recipe.suffix.extend_from_slice(added);}recipe.identity=Default::default();let digest=extension_identity(&recipe,words,source.width);let output=VerifiedCodeHandle{digest,words,width:source.width,projection:Some(Arc::new(recipe))};if !output.valid(){return Err(invalid("list extension producer shape"));}Ok(output)
     }
     /// Same-store producer roots retain immutable leaves atomically. Batch root
     /// names are derived only from sorted content identities; they never enter
@@ -503,7 +518,7 @@ impl CodeObjectStore {
         Ok(next)
     }
     fn read_projected_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {self.read_projected_owned_with(handles,None)}
-    fn projection_output_key(handle:&VerifiedCodeHandle)->Option<String>{if !handle.valid()||!handle.projection.as_ref().is_some_and(|recipe|recipe.version==2){return None;}let mut hash=Sha256::new();hash.update(b"projected-native-list-output-v1");hash.update(handle.digest.as_bytes());hash.update((handle.words as u64).to_le_bytes());hash.update((handle.width as u64).to_le_bytes());Some(format!("{:x}",hash.finalize()))}
+    fn projection_output_key(handle:&VerifiedCodeHandle)->Option<String>{if !handle.valid()||!handle.projection.as_ref().is_some_and(|recipe|matches!(recipe.version,2|3)){return None;}let mut hash=Sha256::new();hash.update(b"projected-native-list-output-v1");hash.update(handle.digest.as_bytes());hash.update((handle.words as u64).to_le_bytes());hash.update((handle.width as u64).to_le_bytes());Some(format!("{:x}",hash.finalize()))}
     fn read_projected_owned_with(&self,handles:&[VerifiedCodeHandle],mut outputs:Option<&mut crate::projected_outputs::ProjectedOutputs>)->io::Result<ReadWindow> {
         if handles.len()>ROW_WINDOW||handles.iter().any(|handle|!handle.valid()){return Err(invalid("invalid projected read window"));}
         let mut unique=HashMap::<&str,VerifiedCodeHandle>::new();let mut bases=HashMap::new();let mut bytes=0usize;let mut recipes=0usize;let started=std::time::Instant::now();let mut rendered=0usize;let mut completed=HashMap::<String,Arc<[u8]>>::new();
@@ -524,7 +539,7 @@ impl CodeObjectStore {
             else if next.rows.contains_key(handle.digest()){continue;}
             let output=if let Some(output)=completed.get(handle.digest()).cloned(){output}else{
             let base=handle.base_handle();let input=base_window.rows.get(base.digest()).ok_or_else(||invalid("projected base missing"))?;
-            let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;rendered+=1;if recipe.version==1&&format!("{:x}",Sha256::digest(&output))!=handle.digest{return Err(invalid("projected output digest mismatch"));}Arc::<[u8]>::from(output)}else{input.clone()};
+            let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;let output=if recipe.version==3{let mut values=Vec::with_capacity(handle.words);values.extend_from_slice(&recipe.prefix);values.extend(output[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}));values.extend_from_slice(&recipe.suffix);encode(&values,handle.width)?}else{output};rendered+=1;if recipe.version==1&&format!("{:x}",Sha256::digest(&output))!=handle.digest{return Err(invalid("projected output digest mismatch"));}Arc::<[u8]>::from(output)}else{input.clone()};
             validate_bytes(&handle,&output)?;
             if let (Some(source),Some(key))=(outputs.as_deref_mut(),Self::projection_output_key(handle)){source.record(key,&output)?;}
             output};
@@ -636,6 +651,7 @@ pub struct ListObjectTable {versions:crate::typed_table::RowVersions,rows:ListCh
 impl ListObjectTable {
     pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {versions:Default::default(),rows:ListChunkRows::default(),store}}
     pub fn len(&self)->usize {self.rows.len()}
+    pub(crate) fn addressed_handle(&self,index:usize)->io::Result<Option<VerifiedCodeHandle>>{Ok(match self.rows.get_owned(index)?{ListObject::Addressed(handle)=>Some(handle),ListObject::Resident(_)=>None})}
     pub fn changes_checkpoint(&self)->crate::typed_table::RowChangeCheckpoint{self.versions.checkpoint()}
     pub fn changes_since(&self,checkpoint:&crate::typed_table::RowChangeCheckpoint)->Option<Vec<std::ops::Range<usize>>>{self.versions.changes_since(checkpoint)}
     pub fn row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.versions.license(index,self.len())}
@@ -716,6 +732,21 @@ impl ListObjectTable {
                 Ok(bytes[2..].chunks_exact(h.width).map(|b|if h.width==2 {u16::from_le_bytes(b.try_into().unwrap()) as u32}
                     else {u32::from_le_bytes(b.try_into().unwrap())}).collect::<Vec<_>>().into())}
         }
+    }
+    /// Append/prepend only the actual producer additions; immutable base words
+    /// are checked by the existing code source when rendering is demanded.
+    pub fn extend_words(&mut self,index:usize,added:&[u32],prepend:bool,width:usize)->io::Result<()> {
+        let source=self.rows.get_owned(index)?;let output=match source{
+            ListObject::Addressed(handle) if handle.width==width=>ListObject::Addressed(self.store.as_ref().ok_or_else(||invalid("list extension store missing"))?.extend_handle(&handle,added,prepend)?),
+            _=>{let current=self.read_words(index)?;let count=current.len().checked_add(added.len()).ok_or_else(||invalid("list extension count overflow"))?;if count>u16::MAX as usize{return Err(invalid("list extension count bound"));}let mut words=Vec::with_capacity(count);if prepend{words.extend_from_slice(added);}words.extend_from_slice(&current);if !prepend{words.extend_from_slice(added);}encode(&words,width)?;ListObject::Resident(ListWords::Shared(words.into()))}
+        };self.rows.replace(index,output)?;self.versions.mutate(index);Ok(())
+    }
+    pub(crate) fn extension_prefix_handle(&self,index:usize,before:&ListReferenceIdentity,added:&[u32],prepend:bool)->io::Result<Option<VerifiedCodeHandle>>{
+        let ListObject::Addressed(handle)=self.rows.get_owned(index)?else{return Ok(None);};if !handle.valid()||handle.width!=before.width||before.words.checked_add(added.len())!=Some(handle.words){return Ok(None);}let Some(recipe)=&handle.projection else{return Ok(None);};if recipe.version!=3{return Ok(None);}let mut previous=recipe.as_ref().clone();
+        if prepend{if previous.prefix.get(..added.len())!=Some(added){return Ok(None);}previous.prefix.drain(..added.len());}else{let Some(start)=previous.suffix.len().checked_sub(added.len())else{return Ok(None);};if previous.suffix.get(start..)!=Some(added){return Ok(None);}previous.suffix.truncate(start);}
+        previous.identity=Default::default();let projection=if previous.prefix.is_empty()&&previous.suffix.is_empty(){if previous.sites.is_empty(){None}else{previous.version=2;previous.base_words=0;Some(Arc::new(previous))}}else{Some(Arc::new(previous))};
+        let digest=match &projection{None=>recipe.base_digest.clone(),Some(recipe)if recipe.version==2=>projection_identity(&recipe.base_digest,before.words,handle.width,&recipe.sites),Some(recipe)=>extension_identity(recipe,before.words,handle.width)};
+        let output=VerifiedCodeHandle{digest,words:before.words,width:handle.width,projection};let kind=match output.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity};if output.valid()&&output.digest==before.digest&&kind==before.kind{Ok(Some(output))}else{Ok(None)}
     }
     pub fn project(&self,index:usize,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {
         match self.rows.get_owned(index)? {
@@ -910,7 +941,12 @@ pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World,VariableFooter}
 pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool,#[serde(default)] pub variable_flags:Option<u32>,#[serde(skip)] pub before_identity:Option<ListReferenceIdentity>,#[serde(default)] pub tagged_value:Option<Vec<u32>>}
 impl OwnerAttachment {pub(crate) fn word_len(&self)->usize {if let Some(value)=&self.tagged_value{1+value.len()}else if self.variable_flags.is_some(){2}else{1}}fn words(&self)->Vec<u32> {if let Some(value)=&self.tagged_value{let mut words=vec![self.proc_index];words.extend_from_slice(value);words}else{match self.variable_flags {Some(flags)=>vec![self.proc_index,flags],None=>vec![self.proc_index]}}}fn valid_tagged(&self)->bool{match &self.tagged_value{Some(words)=>self.variable_flags.is_none()&&!self.prepend&&matches!(self.target,OwnerTarget::Class{slot:3,..})&&byond_dmb::operands::Value::decode(words).is_ok_and(|(_,count)|count==words.len()),None=>true}}}
 #[derive(Clone,Serialize,Deserialize)]
-pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>,#[serde(default)] pub(crate) variable_pairs:bool}
+pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>,#[serde(default)] pub(crate) variable_pairs:bool,#[serde(default)] pub(crate) before_identity:Option<ListReferenceIdentity>,#[serde(default)] pub(crate) before_source:Option<VerifiedCodeHandle>}
+impl OwnerListPatch{
+ pub(crate) fn source_words(&self,store:&CodeObjectStore)->io::Result<Option<Vec<u32>>>{
+  match(&self.before_identity,&self.before_source){(None,None)=>Ok(None),(Some(identity),Some(handle))=>{let kind=match handle.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity};if !handle.valid()||handle.words!=self.before_len||handle.words!=identity.words||handle.width!=identity.width||handle.digest!=identity.digest||kind!=identity.kind||self.before_digest!=[0;32]{return Err(invalid("owner prefix source binding"));}let bytes=store.restore(handle)?;Ok(Some(bytes[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}).collect()))},_=>Err(invalid("owner prefix source incomplete"))}
+ }
+}
 pub(crate) fn list_identity(words:&[u32])->[u8;32] {let mut hash=Sha256::new();hash.update(b"physical-owner-list-v1");hash.update((words.len() as u64).to_le_bytes());for word in words {hash.update(word.to_le_bytes());}hash.finalize().into()}
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq)]
 pub struct PhysicalRangeCursor {pub mutations:usize,pub header_flags:u32,pub classes:usize,pub procs:usize,pub variables:usize,pub lists:usize,pub strings:usize,pub references:usize,pub instances:usize}
@@ -949,13 +985,13 @@ impl VirtualRangeView {
 /// this retains exact physical preparation only until immediate consumption.
 pub struct PreparedRangeAppend {
  range:Arc<PhysicalRange>,procs:Vec<crate::typed_table::TableSegment<Proc>>,variables:Vec<crate::typed_table::TableSegment<Variable>>,lists:Vec<ListSourceSegment>,
- targets:Vec<(OwnerTarget,u32,u32)>,prefixes:Vec<(u32,usize,Option<[u8;32]>)>,replacements:Vec<(u32,Vec<u32>)>,footer_appends:Vec<(u32,Vec<u32>)>,store:Arc<CodeObjectStore>,
+ targets:Vec<(OwnerTarget,u32,u32)>,prefixes:Vec<(u32,usize,Option<[u8;32]>)>,replacements:Vec<(u32,Vec<u32>)>,footer_appends:Vec<(u32,Vec<u32>)>,source_prefixes:Vec<(u32,ListReferenceIdentity)>,source_replacements:Vec<(u32,VerifiedCodeHandle)>,store:Arc<CodeObjectStore>,
 }
 impl PreparedRangeAppend {
  pub fn range(&self)->&PhysicalRange{&self.range}
  pub(crate) fn shared_range(&self)->Arc<PhysicalRange>{self.range.clone()}
  pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
-  ledger.add_owned(std::mem::size_of::<Self>()+self.targets.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.prefixes.capacity()*std::mem::size_of::<(u32,usize,Option<[u8;32]>)>()+self.replacements.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.footer_appends.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.replacements.iter().chain(&self.footer_appends).map(|(_,words)|words.capacity()*4).sum::<usize>());
+  ledger.add_owned(std::mem::size_of::<Self>()+self.targets.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.prefixes.capacity()*std::mem::size_of::<(u32,usize,Option<[u8;32]>)>()+self.replacements.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.footer_appends.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.replacements.iter().chain(&self.footer_appends).map(|(_,words)|words.capacity()*4).sum::<usize>()+self.source_prefixes.capacity()*std::mem::size_of::<(u32,ListReferenceIdentity)>()+self.source_prefixes.iter().map(|(_,identity)|identity.digest.capacity()).sum::<usize>()+self.source_replacements.capacity()*std::mem::size_of::<(u32,VerifiedCodeHandle)>()+self.source_replacements.iter().map(|(_,handle)|handle.resident_bytes()).sum::<usize>());
   ledger.add_shared(Arc::as_ptr(&self.range),self.range.own_resident_bytes()+32);for row in self.range.procs.iter().chain(&self.range.variables){row.charge_source(ledger);}
   crate::typed_table::charge_retained_segments(&self.procs,|_|0,ledger);crate::typed_table::charge_retained_segments(&self.variables,|_|0,ledger);for segment in &self.lists{segment.charge_retained(ledger);if let Some(store)=&segment.store{store.charge_retained(ledger);}}
   ledger.add_owned(self.lists.capacity()*std::mem::size_of::<ListSourceSegment>());self.store.charge_retained(ledger);
@@ -965,7 +1001,7 @@ impl PreparedRangeAppend {
 /// their graph certificates at the compiler layer; this joins physical effects
 /// only, and cannot authorize reuse from an old semantic root by itself.
 pub struct PreparedPhysicalSubtree {children:Vec<Arc<PreparedPhysicalRange>>,start:PhysicalRangeCursor,end:PhysicalRangeCursor,pointers:Vec<(OwnerTarget,u32,u32)>,owners:Vec<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>,entry_identities:HashMap<u32,ListReferenceIdentity>,store:Arc<CodeObjectStore>}
-fn same_raw_handle(a:&VerifiedCodeHandle,b:&VerifiedCodeHandle)->bool{a.byte_digest().is_some()&&a.byte_digest()==b.byte_digest()&&a.words==b.words&&a.width==b.width}
+fn same_owner_handle(a:&VerifiedCodeHandle,b:&VerifiedCodeHandle)->bool{a.valid()&&b.valid()&&a.digest==b.digest&&a.words==b.words&&a.width==b.width&&a.projection==b.projection}
 impl PreparedPhysicalSubtree {
  pub fn composition_metadata_bytes(&self)->usize{
   std::mem::size_of::<Self>()+self.children.capacity()*std::mem::size_of::<Arc<PreparedPhysicalRange>>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.owners.capacity()*std::mem::size_of::<(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)+after.resident_bytes()).sum::<usize>()+self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>()
@@ -980,11 +1016,11 @@ impl PreparedPhysicalSubtree {
    if child.range.start!=end||!Arc::ptr_eq(&first.store,&child.store){return Err(invalid("prepared subtree allocation/store chain mismatch"));}
    for &(target,before,after)in &child.pointers{if let Some(&slot)=pointer_slots.get(&target){let prior:&mut(OwnerTarget,u32,u32)=&mut pointers[slot];if prior.2!=before{return Err(invalid("prepared subtree owner pointer chain mismatch"));}prior.2=after;}else{pointer_slots.insert(target,pointers.len());pointers.push((target,before,after));charge+=96;}}
    for(id,before,after)in &child.owners{
-    if let Some(&slot)=owner_slots.get(id){let prior:&mut(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)=&mut owners[slot];if !same_raw_handle(&prior.2,before){return Err(invalid("prepared subtree owner content chain mismatch"));}prior.2=after.clone();}
+    if let Some(&slot)=owner_slots.get(id){let prior:&mut(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)=&mut owners[slot];if !same_owner_handle(&prior.2,before){return Err(invalid("prepared subtree owner content chain mismatch"));}prior.2=after.clone();}
     else{let external=(*id as usize)<start.lists;if !external{
       let source=children[..child_index].iter().find(|source|(*id as usize)>=source.range.start.lists&&(*id as usize)<source.range.end.lists).ok_or_else(||invalid("prepared subtree internal owner missing"))?;
       let mut local=*id as usize-source.range.start.lists;let mut row=None;for segment in &source.lists{if local<segment.len(){row=Some(segment.row(segment.start+local)?);break;}local-=segment.len();}
-      let matches=match row{Some(ListObject::Addressed(handle))=>same_raw_handle(&handle,before),Some(ListObject::Resident(words))=>words.len()==before.words&&format!("{:x}",Sha256::digest(encode(&words,before.width)?))==before.digest,_=>false};
+      let matches=match row{Some(ListObject::Addressed(handle))=>same_owner_handle(&handle,before),Some(ListObject::Resident(words))=>words.len()==before.words&&format!("{:x}",Sha256::digest(encode(&words,before.width)?))==before.digest,_=>false};
       if !matches{return Err(invalid("prepared subtree internal owner source mismatch"));}
      }
      if external{if let Some(identity)=child.entry_identities.get(id){entry_identities.insert(*id,identity.clone());charge=charge.saturating_add(identity.digest.capacity());}}
@@ -1011,7 +1047,7 @@ impl PreparedPhysicalRange {
     let range_bytes=std::mem::size_of::<PhysicalRange>()+32+slices(&self.range.procs)+slices(&self.range.variables)
     +self.range.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.range.lists.iter().map(|row|match row{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()
     +self.range.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()
-    +self.range.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()
+    +self.range.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4+patch.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())+patch.before_source.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)).sum::<usize>()
     +self.range.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()
     +self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>();
     let range_bytes=range_bytes+self.range.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.range.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>();
@@ -1064,7 +1100,7 @@ impl PhysicalRange {
  }
  pub fn own_resident_bytes(&self)->usize{
   let pages=|rows:&Vec<crate::typed_table::PageSliceRef>|rows.capacity()*std::mem::size_of::<crate::typed_table::PageSliceRef>()+rows.iter().map(|row|row.page.digest.capacity()).sum::<usize>();
-  std::mem::size_of::<Self>()+pages(&self.procs)+pages(&self.variables)+self.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.lists.iter().map(|list|match list{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().map(|event|event.tagged_value.as_ref().map_or(0,|words|words.capacity()*4)+event.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())).sum::<usize>()+self.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()+self.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()+self.references.capacity()*4+self.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
+  std::mem::size_of::<Self>()+pages(&self.procs)+pages(&self.variables)+self.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.lists.iter().map(|list|match list{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().map(|event|event.tagged_value.as_ref().map_or(0,|words|words.capacity()*4)+event.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())).sum::<usize>()+self.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.patches.iter().map(|patch|patch.words.capacity()*4+patch.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())+patch.before_source.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)).sum::<usize>()+self.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()+self.references.capacity()*4+self.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
  }
 }
 impl PhysicalRange {
@@ -1092,7 +1128,7 @@ impl RangeCaptureToken {
     /// Conservative own payload charge. Shared producer store buffers are owned
     /// by the live assembly image and its one publication-barrier arena.
     pub fn resident_bytes(&self)->usize {
-        self.range.lists.iter().map(|list|128+match list {SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.range.attachments.len()*std::mem::size_of::<OwnerAttachment>()+self.range.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.range.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4+128).sum::<usize>()
+        self.range.lists.iter().map(|list|128+match list {SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.range.attachments.len()*std::mem::size_of::<OwnerAttachment>()+self.range.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.range.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4+128+patch.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())+patch.before_source.as_ref().map_or(0,VerifiedCodeHandle::resident_bytes)).sum::<usize>()
         +self.range.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()+self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
         +self.procs.len()*std::mem::size_of::<Proc>()+self.variables.len()*std::mem::size_of::<Variable>()+256
     }
@@ -1211,12 +1247,18 @@ impl WireImageBuilder {
         let mut ids:Vec<_>=groups.keys().copied().collect();ids.sort_unstable();let mut patches=Vec::new();
         for id in ids {let events=&groups[&id];let first=events[0];let mut length=first.before_len;
             for event in events {if event.prepend!=first.prepend||event.variable_flags.is_some()!=first.variable_flags.is_some()||event.tagged_value.is_some()!=first.tagged_value.is_some()||!event.valid_tagged()||event.before_len!=length{return Err(invalid("owner list mutation sequence mismatch"));}length=length.checked_add(event.word_len()).ok_or_else(||invalid("owner mutation size overflow"))?;}
+            let mut produced_words:Vec<_>=events.iter().flat_map(|event|event.words()).collect();if first.prepend{produced_words.reverse();}
+            if let Some(identity)=&first.before_identity{
+                if identity.words==first.before_len{if let Some(before_source)=self.lists.extension_prefix_handle(id as usize,identity,&produced_words,first.prepend)?{
+                    patches.push(OwnerListPatch{id,before_len:first.before_len,before_digest:[0;32],prepend:first.prepend,words:produced_words,variable_pairs:first.variable_flags.is_some(),before_identity:Some(identity.clone()),before_source:Some(before_source)});continue;
+                }}
+            }
             if first.variable_flags.is_some() {
                 let words:Vec<_>=events.iter().flat_map(|event|event.words()).collect();
                 if words.len()*4>BUDGET||length>u16::MAX as usize{return Err(invalid("footer additions exceed bound"));}
                 let current=self.lists.materialize_mut(id as usize)?;
                 if current.len()!=length||current.get(first.before_len..)!=Some(words.as_slice()){return Err(invalid("footer append content mismatch"));}
-                patches.push(OwnerListPatch {id,before_len:first.before_len,before_digest:[0;32],prepend:false,words,variable_pairs:true});
+                patches.push(OwnerListPatch {id,before_len:first.before_len,before_digest:[0;32],prepend:false,words,variable_pairs:true,before_identity:None,before_source:None});
                 continue;
             }
             if self.lists.word_count(id as usize)?.checked_mul(4).is_none_or(|bytes|bytes>BUDGET) {return Err(invalid("owner mutation list exceeds bound"));}
@@ -1224,7 +1266,7 @@ impl WireImageBuilder {
             let mut words:Vec<_>=events.iter().flat_map(|event|event.words()).collect();if first.prepend {words.reverse();}
             let (before,added)=if first.prepend {(&current[words.len()..],&current[..words.len()])}else {(&current[..first.before_len],&current[first.before_len..])};
             if added!=words {return Err(invalid("owner list mutation content mismatch"));}
-            patches.push(OwnerListPatch {id,before_len:before.len(),before_digest:list_identity(before),prepend:first.prepend,words,variable_pairs:first.variable_flags.is_some()});
+            patches.push(OwnerListPatch {id,before_len:before.len(),before_digest:list_identity(before),prepend:first.prepend,words,variable_pairs:first.variable_flags.is_some(),before_identity:None,before_source:None});
         }
         let attachment_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
         let proc_store=self.procs.backing_store().ok_or_else(||invalid("range capture proc backing missing"))?;
@@ -1253,8 +1295,8 @@ impl WireImageBuilder {
     }
     pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {let prepared=self.prepare_range_impl(range)?;self.append_prepared_once(prepared)}
     pub(crate) fn addressed_owner_entry_identity(&self,id:u32)->io::Result<Option<ListReferenceIdentity>>{
-        if !matches!(self.lists.rows.get_owned(id as usize)?,ListObject::Addressed(_)){return Ok(None);}
-        let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};self.lists.reference_identity(id as usize,width)
+        let ListObject::Addressed(handle)=self.lists.rows.get_owned(id as usize)?else{return Ok(None);};
+        let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};if handle.width!=width{return Ok(None);}self.lists.reference_identity(id as usize,width)
     }
     /// Compare an exact current symbolic owner sequence using immutable bytes
     /// when available. Projected-plan identities are never byte digests.
@@ -1285,6 +1327,10 @@ impl WireImageBuilder {
         for &(target,_,after) in &ordered{if self.owner_pointer(target)?!=after{return Err(invalid("prepared owner final pointer mismatch"));}}
         let mut owners=Vec::new();let mut bytes=0usize;let mut snapshots=Vec::<(u32,Vec<u32>,ListWords)>::new();
         for patch in &range.patches {
+            if let Some(identity)=&patch.before_identity{
+                if identity.width==width{if let Some(before)=self.lists.extension_prefix_handle(patch.id as usize,identity,&patch.words,patch.prepend)?{let ListObject::Addressed(after)=self.lists.rows.get_owned(patch.id as usize)?else{return Err(invalid("prepared owner source disappeared"));};bytes=bytes.checked_add(before.resident_bytes()+after.resident_bytes()+512).ok_or_else(||invalid("prepared owner source charge overflow"))?;if bytes>BUDGET{return Err(invalid("prepared owner sources exceed bound"));}owners.push((patch.id,before,after));continue;}}
+                return Err(invalid("prepared owner source prefix mismatch"));
+            }
             let words=self.lists.read_words(patch.id as usize)?;
             if words.len()!=patch.before_len+patch.words.len(){return Err(invalid("prepared owner final length mismatch"));}
             let (before,added)=if patch.prepend{(&words[patch.words.len()..],&words[..patch.words.len()])}else{(&words[..patch.before_len],&words[patch.before_len..])};
@@ -1298,8 +1344,8 @@ impl WireImageBuilder {
         for window in snapshots.chunks(WINDOW/2){let input:Vec<_>=window.iter().flat_map(|(_,before,after)|[(before.as_slice(),width),(after.as_slice(),width)]).collect();let handles=store.stage_batch(&input)?;for((id,_,_),pair)in window.iter().zip(handles.chunks_exact(2)){owners.push((*id,pair[0].clone(),pair[1].clone()));}}
         let mut entry_identities=HashMap::new();
         for(id,before,_)in &owners{
-            if let Some(identity)=range.attachments.iter().find(|event|event.before==*id&&event.after==*id).and_then(|event|event.before_identity.as_ref()){
-                if identity.words!=before.words||!matches!(identity.width,2|4)||identity.digest.len()!=64||!identity.digest.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err(invalid("prepared tagged owner entry shape mismatch"));}
+            if let Some(identity)=range.patches.iter().find(|patch|patch.id==*id).and_then(|patch|patch.before_identity.as_ref()).or_else(||range.attachments.iter().find(|event|event.before==*id&&event.after==*id).and_then(|event|event.before_identity.as_ref())){
+                if identity.words!=before.words||identity.width!=before.width||!before.valid()||range.patches.iter().any(|patch|patch.id==*id&&patch.before_identity.is_some())&&identity.digest!=before.digest{return Err(invalid("prepared tagged owner entry shape mismatch"));}
                 entry_identities.insert(*id,identity.clone());
             }
         }
@@ -1376,7 +1422,7 @@ impl WireImageBuilder {
     pub fn preflight_range(&mut self,range:&PhysicalRange)->io::Result<()> {self.prepare_range_impl(range).map(|_|())}
     pub fn prepare_range_append(&mut self,range:&PhysicalRange)->io::Result<PreparedRangeAppend>{
         let replacement_bytes=range.patches.iter().try_fold(0usize,|sum,patch|sum.checked_add((if patch.variable_pairs{patch.words.len()}else{patch.before_len.checked_add(patch.words.len())?}).checked_mul(4)?)).ok_or_else(||invalid("append preparation accounting overflow"))?;
-        let metadata=range.attachments.len().saturating_mul(128).saturating_add(range.patches.len().saturating_mul(128)).saturating_add(range.procs.len().saturating_add(range.variables.len()).saturating_add(range.lists.len()).saturating_mul(256));
+        let metadata=range.attachments.len().saturating_mul(128).saturating_add(range.patches.len().saturating_mul(128).saturating_add(range.patches.iter().filter_map(|patch|patch.before_identity.as_ref()).map(|identity|identity.digest.capacity()+64).sum::<usize>())).saturating_add(range.procs.len().saturating_add(range.variables.len()).saturating_add(range.lists.len()).saturating_mul(256));
         if range.own_resident_bytes().saturating_add(replacement_bytes).saturating_add(metadata)>BUDGET{return Err(invalid("append preparation exceeds transient bound"));}
         self.prepare_range_impl(range)
     }
@@ -1401,13 +1447,20 @@ impl WireImageBuilder {
             else if (event.after as usize)<range.start.lists {observed.entry(event.after).or_default().push(event);}
         }
         for target in targets.keys() {if let OwnerTarget::Class {class,..}=target {self.classes.row_mut(*class as usize)?;}}
-        let mut prefixes=Vec::new();let mut replacements=Vec::new();let mut footer_appends=Vec::new();let mut bytes=0usize;let mut patch_ids=std::collections::HashSet::new();
+        let source_width=if range.start.header_flags&0x4000_0000!=0{4}else{2};let mut prefixes=Vec::new();let mut replacements=Vec::new();let mut footer_appends=Vec::new();let mut source_prefixes=Vec::new();let mut source_replacements=Vec::new();let mut bytes=0usize;let mut patch_ids=std::collections::HashSet::new();
         for patch in &range.patches {
             if !patch_ids.insert(patch.id) {return Err(invalid("duplicate owner list patch"));}
             let events=observed.get(&patch.id).ok_or_else(||invalid("owner list patch lacks attachments"))?;
             let mut length=patch.before_len;for event in events {if event.before_len!=length||event.prepend!=patch.prepend||event.variable_flags.is_some()!=patch.variable_pairs{return Err(invalid("owner list patch observation mismatch"));}length=length.checked_add(event.word_len()).ok_or_else(||invalid("owner patch size overflow"))?;}
             if length.checked_sub(patch.before_len)!=Some(patch.words.len()){return Err(invalid("owner list patch observation mismatch"));}
             let mut expected:Vec<_>=events.iter().flat_map(|event|event.words()).collect();if patch.prepend {expected.reverse();}if expected!=patch.words {return Err(invalid("owner list patch operand mismatch"));}
+            if let Some(identity)=&patch.before_identity{
+                if !patch.before_source.as_ref().is_some_and(|handle|handle.valid()&&handle.digest==identity.digest&&handle.words==identity.words&&handle.width==identity.width)||patch.before_digest!=[0;32]||identity.words!=patch.before_len||identity.width!=source_width||patch.variable_pairs&&(patch.prepend||patch.before_len%2!=0||patch.words.len()%2!=0){return Err(invalid("owner source patch shape"));}
+                let current=self.lists.reference_identity(patch.id as usize,source_width)?.ok_or_else(||invalid("owner source prefix missing"))?;if current!=*identity{return Err(invalid("owner source prefix changed"));}
+                let ListObject::Addressed(handle)=self.lists.rows.get_owned(patch.id as usize)?else{return Err(invalid("owner source prefix is not addressed"));};let output=self.lists.store.as_ref().ok_or_else(||invalid("owner source store missing"))?.extend_handle(&handle,&patch.words,patch.prepend)?;
+                bytes=bytes.checked_add(output.resident_bytes()+identity.digest.capacity()+256).ok_or_else(||invalid("owner source patch charge overflow"))?;if bytes>BUDGET{return Err(invalid("owner source patch exceeds bound"));}source_prefixes.push((patch.id,identity.clone()));source_replacements.push((patch.id,output));continue;
+            }
+            if patch.before_source.is_some(){return Err(invalid("owner source identity missing"));}
             let current=self.lists.materialize_mut(patch.id as usize)?;
             if patch.variable_pairs {
                 if patch.prepend||patch.before_digest!=[0;32]||current.len()!=patch.before_len||current.len()%2!=0||current.len()+patch.words.len()>u16::MAX as usize{return Err(invalid("footer append shape mismatch"));}
@@ -1433,7 +1486,7 @@ impl WireImageBuilder {
         self.procs.prepare_append_segments(&proc_segments)?;self.variables.prepare_append_segments(&variable_segments)?;self.lists.prepare_append_source_segments(&list_segments)?;
         for (current,added) in [(self.strings.len(),range.strings.len()),(self.references.len(),range.references.len()),(self.instances.len(),range.instances.len())] {u32::try_from(current.checked_add(added).ok_or_else(||invalid("physical range count overflow"))?).map_err(io::Error::other)?;}
         let targets=targets.into_iter().map(|(target,after)|(target,initial_targets[&target],after)).collect();
-        Ok(PreparedRangeAppend{range:Arc::new(range.clone()),procs:proc_segments,variables:variable_segments,lists:list_segments,targets,prefixes,replacements,footer_appends,store})
+        Ok(PreparedRangeAppend{range:Arc::new(range.clone()),procs:proc_segments,variables:variable_segments,lists:list_segments,targets,prefixes,replacements,footer_appends,source_prefixes,source_replacements,store})
     }
     /// Rechecks exact entry guards without rebuilding source segment tables.
     pub fn append_prepared_once(&mut self,prepared:PreparedRangeAppend)->io::Result<()> {
@@ -1444,12 +1497,14 @@ impl WireImageBuilder {
             let matches=match self.lists.rows.get(id as usize){Some(ListObject::Resident(words))=>words.len()==len&&digest.is_none_or(|expected|list_identity(words)==expected),_=>{let words=self.lists.read_words(id as usize)?;words.len()==len&&digest.is_none_or(|expected|list_identity(&words)==expected)}};
             if !matches{return Err(invalid("prepared append owner prefix changed"));}
         }
+        for (id,identity)in &prepared.source_prefixes{if self.lists.reference_identity(*id as usize,identity.width)?.as_ref()!=Some(identity){return Err(invalid("prepared append source prefix changed"));}}
         // All fallible target/source preparation has already completed. The
         // exact cursor/store/prefix guards preserve its original entry state.
         self.procs.append_segments(prepared.procs)?;self.variables.append_segments(prepared.variables)?;self.lists.append_source_segments(prepared.lists)?;
         self.strings.extend(&range.strings);for row in &range.references{self.append_scalar_reference(*row)?;}for row in &range.instances{self.append_scalar_instance(row.clone())?;}
         // All fallible source reads completed during preflight. These slots
         // remain resident and all pointer indices were checked above.
+        for (id,handle)in prepared.source_replacements{self.lists.rows.replace(id as usize,ListObject::Addressed(handle))?;self.lists.versions.mutate(id as usize);}
         for (id,words) in prepared.replacements {*self.lists.materialize_mut(id as usize)?=words.into();}
         for (id,words) in prepared.footer_appends {self.lists.materialize_mut(id as usize)?.extend_from_slice(&words);}
         for (target,_,value) in prepared.targets {match target {OwnerTarget::Class {class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=value,OwnerTarget::World=>self.metadata.world.ids[3]=value,OwnerTarget::VariableFooter=>self.metadata.variable_footer=value};}

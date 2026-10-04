@@ -907,3 +907,35 @@ These changes are pending coherent compilation. No runtime or timing claim is
 established by source inspection or Cargo checks.
 
 FW checked: sole dm-compile binary plus iteration_bench example Cargo check passed exit 0 with -j1, CARGO_INCREMENTAL=0 and sccache, existing E: target. Cargo 40.02 s / wall 40.647 s; log tools/dmb/target/fw-check.log. Prepared layout encoding now borrows source offsets into the same positional MessagePack shape and bounded 1 MiB writer; only actual encoding-limit overflow retains inline fallback. Content-defined invocation groups target 64 with minimum 16/maximum 128; existing generic target 256 is unchanged. Compact replay consumes authenticated invocation summaries. No tests, DM runs, native rebuilds or benchmarks ran; compilation timings are not runtime evidence.
+
+
+## FX source candidate and owner-list composition migration in progress
+
+A metadata-program group miss retains its bounded authenticated source rows as
+candidates. Current base observations still resolve and record; only exact
+current declaration/path/inherited matches reuse a static-free lazy plan.
+Changed inheritance and static allocation demand their actual templates.
+Legacy full-template prefetch excludes accepted source-authored rows.
+
+Runtime owner-binding projections now retain existing producer row licenses
+and a covered string-prefix license. Accepted unchanged rows/strings avoid
+rehashing and payload reads; revoked or unsupported licenses retain exact
+identity and byte-witness checks. Negative out-of-range string operands do not
+receive an append-preserving prefix license. These ephemeral licenses never
+become durable semantic identities.
+
+Owner-list attachments are being migrated to the actual immutable code/list
+producer as a flat verified base plus bounded additions, with complete count,
+width, sparse operand witnesses, snapshot ownership and rendering. This replaces
+full owner-prefix mutation and repeated capture hashing on the modern path.
+Explicit width/legacy compatibility still demands source words. All FX changes
+are pending coherent compilation; no tests, runtime runs or timings establish
+correctness or speed for this batch.
+
+The common list artifact identity now validates known raw/v2/v3 digest domains
+with kind and shape checks during deserialization. The earlier SHA-only field
+decoder rejected tagged recipe identities, including existing v2 receipts.
+Certificate byte-SHA decoding remains unchanged; compiler adapters share the
+artifact accessor and retain their original kind/shape guards.
+
+FX checked: sole Cargo check for dm-compile binary and iteration_bench example passed exit 0, -j1 / CARGO_INCREMENTAL=0 / sccache, existing E: target. Cargo 59.59 s / wall 59.874 s; tools/dmb/target/fx-check.log. Flat source-owned list extension v3, exact captured before-source replay, typed raw/v2/v3 identity decoding, rejected group compact candidates and runtime owner row/string licenses compiled together. Required source authentication and legacy exact fallbacks remain. No Rust/DM tests, native rebuilds or benchmarks ran; Cargo timing is not runtime evidence.

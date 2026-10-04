@@ -16,8 +16,7 @@ pub(crate) struct VariableDirectories {rows:HashMap<Key,Arc<Directory>>,account:
 impl VariableDirectories {
  pub fn lookup(&mut self,image:&impl AssemblyImage,id:u32)->io::Result<Option<Arc<Directory>>>{
   let Some(identity)=image.list_reference_identity(id)? else{return Ok(None)};
-  let sha=match identity.kind{byond_dmb::dmb::ListReferenceIdentityKind::RawBytesSHA=>Some(identity.digest.as_str()),byond_dmb::dmb::ListReferenceIdentityKind::ProjectedPlanIdentity=>identity.digest.strip_prefix("projected-plan-v2:")};
-  if identity.words>65536||identity.words%2!=0||!matches!(identity.width,2|4)||!sha.is_some_and(|sha|sha.len()==64&&sha.bytes().all(|byte|byte.is_ascii_hexdigit())){return Ok(None)}
+  if identity.words>65536||identity.words%2!=0||!matches!(identity.width,2|4)||identity.artifact_digest_hex().is_none(){return Ok(None)}
   let mut digest=identity.digest;digest.shrink_to_fit();
   let key=Key{projected:identity.kind==byond_dmb::dmb::ListReferenceIdentityKind::ProjectedPlanIdentity,digest,words:identity.words,width:identity.width};
   if let Some(directory)=self.rows.get(&key){self.hits=self.hits.saturating_add(1);return Ok(Some(directory.clone()))}

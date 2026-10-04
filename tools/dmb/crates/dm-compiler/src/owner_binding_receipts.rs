@@ -6,8 +6,7 @@ pub(crate) struct ClassBindingReceipt {pub fields:[u8;32],pub native:[[u8;32];2]
 struct ListIdentity{kind:byond_dmb::dmb::ListReferenceIdentityKind,digest:[u8;32],words:usize,width:usize}
 impl ListIdentity{
  fn compact(identity:byond_dmb::dmb::ListReferenceIdentity)->Option<Self>{
-  use byond_dmb::dmb::ListReferenceIdentityKind;
-  let text=match identity.kind{ListReferenceIdentityKind::RawBytesSHA=>identity.digest.as_str(),ListReferenceIdentityKind::ProjectedPlanIdentity=>identity.digest.strip_prefix("projected-plan-v2:")?};
+  let text=identity.artifact_digest_hex()?;
   Some(Self{kind:identity.kind,digest:snapshot::parse_digest(text)?,words:identity.words,width:identity.width})
  }
 }

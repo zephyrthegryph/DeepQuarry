@@ -133,6 +133,7 @@ pub(crate) struct InvocationQueries {
     group_sources:Option<invocation_group_source::Publisher>,
     group_source_error:Option<String>,
     source_group_window:Option<invocation_group_source::Window>,
+    rejected_source_group:Option<invocation_group_source::Rows>,
     pending_metadata:Vec<(String,Vec<u8>)>, pending:Vec<Change>, pending_bytes:usize,
     pub hits:usize,pub misses:usize,
     pub metadata_restored:usize,pub metadata_reused:usize,pub metadata_derived:usize,pub metadata_projected:usize,
@@ -154,13 +155,13 @@ impl InvocationQueries {
         Self {store,packed_metadata,source_results,source_selectors,source_publisher,group_sources,group_source_error,..Default::default()}
     }
     pub(crate) fn reset_counters(&mut self){self.semantic_groups_reused=0;self.semantic_groups_derived=0;self.semantic_groups_rejected=0;self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
-    pub(crate) fn clear(&mut self){self.source_group_window=None;if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.group_window.clear();self.group_window_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
+    pub(crate) fn clear(&mut self){self.source_group_window=None;self.rejected_source_group=None;if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.group_window.clear();self.group_window_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
     pub(crate) fn release_decoded(&mut self) {
-        self.source_group_window=None;self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.group_window.clear();self.group_window_bytes=0;self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
+        self.source_group_window=None;self.rejected_source_group=None;self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.group_window.clear();self.group_window_bytes=0;self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
         self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.validity.clear();
         // Weak handles continue selecting templates retained by frozen plans.
     }
-    pub(crate) fn resident_bytes(&self)->usize {self.group_sources.as_ref().map_or(0,invocation_group_source::Publisher::retained_bytes)+self.source_group_window.as_ref().map_or(0,invocation_group_source::Window::retained_bytes)+self.group_source_error.as_ref().map_or(0,String::capacity)+self.source_publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
+    pub(crate) fn resident_bytes(&self)->usize {self.rejected_source_group.as_ref().map_or(0,|rows|rows.source.retained_bytes(&mut HashSet::new()))+self.group_sources.as_ref().map_or(0,invocation_group_source::Publisher::retained_bytes)+self.source_group_window.as_ref().map_or(0,invocation_group_source::Window::retained_bytes)+self.group_source_error.as_ref().map_or(0,String::capacity)+self.source_publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
     pub(crate) fn flush(&mut self){
         if self.pending.is_empty()&&self.pending_metadata.is_empty(){return;}
         let started=std::time::Instant::now();
@@ -527,8 +528,8 @@ impl MetadataContext<'_,'_> {
     }
 }
 impl InvocationQueries {
-    pub(crate) fn begin_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;if let Some(error)=&self.group_source_error{return Err(error.clone())}if let Some(source)=&mut self.group_sources{source.begin().map_err(|error|error.to_string())?;}Ok(())}
-    pub(crate) fn finish_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;if let Some(source)=&mut self.group_sources{source.finish().map_err(|error|error.to_string())?;}Ok(())}
+    pub(crate) fn begin_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;self.rejected_source_group=None;if let Some(error)=&self.group_source_error{return Err(error.clone())}if let Some(source)=&mut self.group_sources{source.begin().map_err(|error|error.to_string())?;}Ok(())}
+    pub(crate) fn finish_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;self.rejected_source_group=None;if let Some(source)=&mut self.group_sources{source.finish().map_err(|error|error.to_string())?;}Ok(())}
     /// Transport cuts use current authored declaration content, never positions.
     /// The group key still covers exact ordered identities, including duplicates.
     pub(crate) fn group_end(context:&MetadataContext,rows:&[PendingProc<'_>],start:usize)->usize {
@@ -544,19 +545,31 @@ impl InvocationQueries {
         crate::lower_cache::shared_binding_fingerprint(&rows.iter().map(|row|context.declaration_identity(row.item)).collect::<Vec<_>>())
     }
     pub(crate) fn group(&mut self,key:&str,context:&mut MetadataContext)->Result<Option<InvocationGroupRows>,String> {
-        context.check_source()?;
+        self.rejected_source_group=None;context.check_source()?;
         if let Some(store)=&self.store {
             let loaded=if let Some(window)=&mut self.source_group_window{window.load(store,key)}else{invocation_group_source::load(store,key)}.map_err(|error|error.to_string())?;
             match loaded {
                 Some((identity,events,rows,_decode_lease))=>{
                     self.semantic_groups_rejected+=1;
                     if self.validate_group(&identity,&events,context)?{if let Some(source)=&mut self.group_sources{source.carry(&rows).map_err(|error|error.to_string())?;}self.semantic_groups_rejected-=1;self.semantic_groups_reused+=1;return Ok(Some(InvocationGroupRows::Addressed(rows)));}
-                    return Ok(None);
+                    self.rejected_source_group=Some(rows);return Ok(None);
                 },
                 None=>{},
             }
         }
         Ok(self.legacy_group(key,context)?.map(InvocationGroupRows::Legacy))
+    }
+    /// The caller must have just resolved the current inherited source query.
+    /// This is the standalone template criterion, applied to owned compact rows.
+    pub(crate) fn has_rejected_authored(&self,declaration:&str)->bool{self.rejected_source_group.as_ref().is_some_and(|rows|rows.source.rows.iter().any(|row|row.declaration_identity==declaration))}
+    pub(crate) fn rejected_authored_candidate(&self,path:&str,declaration:&str)->Result<Option<InvocationPlan>,String>{
+        let Some(rows)=&self.rejected_source_group else{return Ok(None)};
+        rows.source.rows.iter().position(|row|row.path==path&&row.declaration_identity==declaration).map(|ordinal|rows.row(ordinal)).transpose()
+    }
+    pub(crate) fn rejected_source_candidate(&self,path:&str,declaration:&str,inherited:&str)->Result<Option<InvocationPlan>,String>{
+        let Some(rows)=&self.rejected_source_group else{return Ok(None)};
+        let ordinal=rows.source.rows.iter().position(|row|row.path==path&&row.declaration_identity==declaration&&row.inherited_identity==inherited);
+        ordinal.map(|ordinal|rows.row(ordinal)).transpose()
     }
     fn legacy_group(&mut self,key:&str,context:&mut MetadataContext)->Result<Option<Vec<Arc<InvocationTemplate>>>,String> {
         let name=format!("semantic-group-v2:{key}");

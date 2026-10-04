@@ -4364,7 +4364,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let window_end=semantic_group_end;
                         let hydration_started=std::time::Instant::now();
                         let window=&authored_pending[invocation_ordinal..window_end];
-                        let keys:Vec<_>=window.iter().map(|procedure|metadata_context.declaration_identity(procedure.item)).collect();
+                        let keys:Vec<_>=window.iter().map(|procedure|metadata_context.declaration_identity(procedure.item)).filter(|key|!session.invocation_queries.has_rejected_authored(key)).collect();
                         session.invocation_queries.prefetch(&keys);
                         let metadata_roots:Vec<_>=window.iter().map(|procedure| {
                             (procedure.owner.map(|_|procedure.owner_path.as_str()),metadata_context.descriptor_name(procedure.item),procedure.verb)
@@ -4388,16 +4388,27 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     generated_proc_paths.insert(path.clone());
                     let name=path.rsplit('/').next().unwrap_or("");
-                    let grouped_plan=semantic_group_templates.as_ref().map(|templates|templates.row(invocation_ordinal-semantic_group_start)).transpose()?;
+                    let mut grouped_plan=semantic_group_templates.as_ref().map(|templates|templates.row(invocation_ordinal-semantic_group_start)).transpose()?;
                     if let Some(mut plan)=grouped_plan.clone().filter(|plan|plan.static_count==0){
                         metadata_context.publish(&pending.owner_path,name,pending.verb,&plan.metadata);
                         plan.authored_receipt=Some(metadata_context.authored_receipt(item)?);
                         invocation_plans.push(plan);continue;
                     }
-                    let grouped_template=grouped_plan.as_ref().map(canonical::InvocationPlan::template_required).transpose().map_err(|e|e.to_string())?;
+                    let mut grouped_template=grouped_plan.as_ref().map(canonical::InvocationPlan::template_required).transpose().map_err(|e|e.to_string())?;
                     let (base_metadata,inherited_identity)=if let Some(template)=&grouped_template {
                         (template.metadata.as_ref().clone(),template.inherited_identity.clone())
                     }else{session.invocation_queries.base(&mut metadata_context,pending.owner.map(|_|pending.owner_path.as_str()),name,pending.verb)?};
+                    if grouped_plan.is_none(){
+                        if let Some(mut source)=session.invocation_queries.rejected_source_candidate(&path,&declaration_identity,&inherited_identity)?{
+                            if source.static_count==0{
+                                metadata_context.publish(&pending.owner_path,name,pending.verb,&source.metadata);
+                                source.authored_receipt=Some(metadata_context.authored_receipt(item)?);
+                                invocation_plans.push(source);continue;
+                            }
+                            grouped_template=Some(source.template_required().map_err(|error|error.to_string())?);
+                            grouped_plan=Some(source);
+                        }
+                    }
                     if let Some(template)=grouped_template.clone().or_else(||session.invocation_queries.candidate(&declaration_identity,&inherited_identity)) {
                         if template.statics.is_empty() {
                             metadata_context.publish(&pending.owner_path,name,pending.verb,&template.metadata);
@@ -4407,9 +4418,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     // Authored syntax survives inherited metadata changes. Its
                     // allocation-free parameter/static/frame fragments are shared.
+                    let source_authored=if grouped_template.is_none(){session.invocation_queries.rejected_authored_candidate(&path,&declaration_identity)?.map(|source|source.template_required()).transpose().map_err(|error|error.to_string())?}else{None};
                     let syntax=if let Some(template)=grouped_template {
                         Arc::new(canonical::InvocationSyntax {path:path.clone(),params:template.params.clone(),metadata:template.metadata.as_ref().clone(),statics:template.statics.clone(),frame:Some((Arc::clone(&template.bindings),template.frame_digest.clone())),key:crate::lower_cache::shared_binding_fingerprint(&(&declaration_identity,&inherited_identity))})
-                    }else if let Some(template)=session.invocation_queries.authored_candidate(&declaration_identity) {
+                    }else if let Some(template)=source_authored.or_else(||session.invocation_queries.authored_candidate(&declaration_identity)) {
                         let declarations=canonical::invocation_declaration_projection(&item.children);
                         Arc::new(canonical::InvocationSyntax {path:path.clone(),params:template.params.clone(),
                             metadata:proc_metadata_from_base(&declarations,base_metadata)?.0,

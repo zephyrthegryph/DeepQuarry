@@ -784,8 +784,43 @@ pub trait WireRecordSource {
 /// reuse a previous successful reference check, never publish unchecked bytes.
 #[derive(Clone,Copy,Debug,Eq,PartialEq,Serialize,Deserialize)]
 pub enum ListReferenceIdentityKind {RawBytesSHA,ProjectedPlanIdentity}
-#[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
-pub struct ListReferenceIdentity {pub kind:ListReferenceIdentityKind,#[serde(deserialize_with="reference_digest")]pub digest:String,pub words:usize,pub width:usize}
+#[derive(Clone,Debug,Eq,PartialEq,Serialize)]
+pub struct ListReferenceIdentity {pub kind:ListReferenceIdentityKind,pub digest:String,pub words:usize,pub width:usize}
+impl<'de> Deserialize<'de> for ListReferenceIdentity {
+    fn deserialize<D:serde::Deserializer<'de>>(deserializer:D)->Result<Self,D::Error> {
+        fn artifact_digest<'de,D:serde::Deserializer<'de>>(d:D)->Result<String,D::Error> {
+            struct Digest;
+            impl<'de> serde::de::Visitor<'de> for Digest {
+                type Value=String;
+                fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("a bounded list artifact digest")}
+                fn visit_str<E:serde::de::Error>(self,value:&str)->Result<String,E>{
+                    let hex=value.strip_prefix("projected-plan-v2:").or_else(||value.strip_prefix("extended-plan-v3:")).unwrap_or(value);
+                    if hex.len()!=64||!hex.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err(E::custom("list artifact digest domain"));}
+                    Ok(value.to_owned())
+                }
+            }
+            d.deserialize_str(Digest)
+        }
+        #[derive(Deserialize)]
+        struct WireIdentity {kind:ListReferenceIdentityKind,#[serde(deserialize_with="artifact_digest")]digest:String,words:usize,width:usize}
+        let row=WireIdentity::deserialize(deserializer)?;
+        let identity=Self{kind:row.kind,digest:row.digest,words:row.words,width:row.width};
+        if identity.words>u16::MAX as usize||!matches!(identity.width,2|4)||identity.artifact_digest_hex().is_none(){return Err(serde::de::Error::custom("list artifact kind/shape mismatch"));}
+        Ok(identity)
+    }
+}
+impl ListReferenceIdentity {
+    /// Digest of the declared artifact kind, not necessarily emitted bytes.
+    /// Unknown recipe domains fail closed; callers retain kind and shape.
+    pub fn artifact_digest_hex(&self)->Option<&str> {
+        let value=match self.kind {
+            ListReferenceIdentityKind::RawBytesSHA=>self.digest.as_str(),
+            ListReferenceIdentityKind::ProjectedPlanIdentity=>self.digest.strip_prefix("projected-plan-v2:")
+                .or_else(||self.digest.strip_prefix("extended-plan-v3:"))?,
+        };
+        (value.len()==64&&value.bytes().all(|byte|byte.is_ascii_hexdigit())).then_some(value)
+    }
+}
 pub trait WireListSource {
     fn len(&self)->usize;
     fn word_count(&self,index:usize)->io::Result<usize>;
