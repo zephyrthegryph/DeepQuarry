@@ -52,5 +52,11 @@ pub(crate) fn compact_with_bytes<T:Serialize+?Sized>(domain:&[u8],value:&T)->Opt
 /// content roots; source positions and occurrence ordinals never choose cuts.
 /// Callers retain their exact semantic encoding and separate provenance gates.
 pub(crate) fn ordered_anchor_boundary(count:usize,min:usize,max:usize,identity:&[u8;32])->bool {
-    count>=max||(count>=min&&u64::from_le_bytes(identity[..8].try_into().expect("fixed content root"))&255==0)
+    ordered_anchor_boundary_target(count,min,256,max,identity)
+}
+
+/// The target is an explicit power of two in the producer's partition contract.
+pub(crate) fn ordered_anchor_boundary_target(count:usize,min:usize,target:usize,max:usize,identity:&[u8;32])->bool {
+    assert!(target.is_power_of_two(),"content anchor target must be a power of two");
+    count>=max||(count>=min&&u64::from_le_bytes(identity[..8].try_into().expect("fixed content root"))&(target as u64-1)==0)
 }

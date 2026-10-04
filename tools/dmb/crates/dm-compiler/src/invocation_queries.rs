@@ -529,6 +529,17 @@ impl MetadataContext<'_,'_> {
 impl InvocationQueries {
     pub(crate) fn begin_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;if let Some(error)=&self.group_source_error{return Err(error.clone())}if let Some(source)=&mut self.group_sources{source.begin().map_err(|error|error.to_string())?;}Ok(())}
     pub(crate) fn finish_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;if let Some(source)=&mut self.group_sources{source.finish().map_err(|error|error.to_string())?;}Ok(())}
+    /// Transport cuts use current authored declaration content, never positions.
+    /// The group key still covers exact ordered identities, including duplicates.
+    pub(crate) fn group_end(context:&MetadataContext,rows:&[PendingProc<'_>],start:usize)->usize {
+        let Some(first)=rows.get(start)else{return start};let mut end=start;
+        while end<rows.len()&&rows[end].source_offset==first.source_offset {
+            let identity: [u8;32]=Sha256::digest(context.declaration_identity(rows[end].item).as_bytes()).into();
+            end+=1;
+            if crate::content_hash::ordered_anchor_boundary_target(end-start,16,64,128,&identity){break;}
+        }
+        end
+    }
     pub(crate) fn group_key(context:&MetadataContext,rows:&[PendingProc<'_>])->String {
         crate::lower_cache::shared_binding_fingerprint(&rows.iter().map(|row|context.declaration_identity(row.item)).collect::<Vec<_>>())
     }

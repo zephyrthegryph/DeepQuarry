@@ -59,9 +59,17 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
     reused_count+=1;query.validate_descriptor(&prior.descriptor)?;reused.push(prior.descriptor.locator());descriptors[position]=Some(prior.clone());
    }else if piece.content_len<=512*1024{
     let offsets=piece.layout_arrays()?;let piece_lines=offsets.lines();let piece_utf8=offsets.non_boundaries();if (piece_lines.len()+piece_utf8.len()).saturating_mul(8).saturating_add(512)>LIMIT{continue;}
-    let layout=Layout{digest:piece.digest,len:piece.content_len,lines:piece_lines.to_vec(),utf8:piece_utf8.to_vec()};
-    let bytes=rmp_serde::to_vec(&layout).map_err(io::Error::other)?;
-    if bytes.len()>LIMIT{return Err(io::Error::other("prepared layout payload bound"));}
+    #[derive(Serialize)]
+    struct BorrowedLayout<'a>{digest:[u8;32],len:usize,lines:&'a[usize],utf8:&'a[usize]}
+    struct LayoutWriter{bytes:dm_store::BoundedBytes,exceeded:bool}
+    impl io::Write for LayoutWriter{
+     fn write(&mut self,bytes:&[u8])->io::Result<usize>{if bytes.len()>self.bytes.limit().saturating_sub(self.bytes.len()){self.exceeded=true;}io::Write::write(&mut self.bytes,bytes)}
+     fn flush(&mut self)->io::Result<()>{io::Write::flush(&mut self.bytes)}
+    }
+    let layout=BorrowedLayout{digest:piece.digest,len:piece.content_len,lines:piece_lines,utf8:piece_utf8};
+    let mut encoded=LayoutWriter{bytes:dm_store::BoundedBytes::new(LIMIT),exceeded:false};
+    if let Err(error)=layout.serialize(&mut rmp_serde::Serializer::new(&mut encoded)){if encoded.exceeded{continue;}return Err(io::Error::other(error));}
+    let bytes=encoded.bytes.into_inner();
     let key=input(&piece.digest,piece.content_len);if let Some(index)=pending.iter().position(|v|v.key==key){positions[index].push(position);}else{authored_count+=1;pending.push(QueryResultRecord{key,payload:bytes,dependencies:Vec::new()});positions.push(vec![position]);}
     if pending.len()==128||pending.iter().map(|v|v.payload.len()+v.key.len()+256).sum::<usize>()>6*1024*1024{flush(&mut pending,&mut positions,&mut descriptors)?;}
    }

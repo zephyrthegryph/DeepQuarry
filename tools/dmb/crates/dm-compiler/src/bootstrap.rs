@@ -2015,7 +2015,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
     procedure_key:&crate::ProcKey,
     scratch: &mut ReplayScratch,
     pending: &PendingProc<'_>,
-    plan: &canonical::InvocationHeader,
+    plan: &canonical::InvocationSummary,
     dmb: &mut I,
     strings: &mut StringIndex,
     class_paths: &ClassPaths,
@@ -4349,11 +4349,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     if invocation_ordinal==semantic_group_end {
                         if invocation_ordinal!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end])?;invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
                         semantic_group_start=invocation_ordinal;semantic_group_end=invocation_ordinal;
-                        while semantic_group_end<invocation_total&&semantic_group_end-semantic_group_start<128&&authored_pending[semantic_group_end].source_offset==pending.source_offset {semantic_group_end+=1;}
+                        semantic_group_end=canonical::InvocationQueries::group_end(&metadata_context,authored_pending,semantic_group_start);
                         semantic_group_key=canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[semantic_group_start..semantic_group_end]);
                         if invocation_ordinal>=semantic_prefetched_until {
                             let mut selectors=Vec::new();let mut at=invocation_ordinal;
-                            while at<invocation_total&&selectors.len()<32 {let start=at;let offset=authored_pending[start].source_offset;while at<invocation_total&&at-start<128&&authored_pending[at].source_offset==offset {at+=1;}selectors.push(canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[start..at]));}
+                            while at<invocation_total&&selectors.len()<32 {let start=at;at=canonical::InvocationQueries::group_end(&metadata_context,authored_pending,start);selectors.push(canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[start..at]));}
                             semantic_prefetched_until=at;session.invocation_queries.prefetch_groups(&selectors)?;
                         }
                         semantic_group_templates=session.invocation_queries.group(&semantic_group_key,&mut metadata_context)?
@@ -5493,7 +5493,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             .filter(|(saved,identity,_)|*saved==descriptor&&identity==&candidate).map(|(_,_,fragment)|Arc::clone(fragment))
                             .or_else(||session.procedure_fragments.get(key,&descriptor,&candidate));
                         if let Some(fragment) = fragment {
-                            let plan=invocations.header(ordinal).map_err(|error|error.to_string())?;
+                            let plan=invocations.summary(ordinal).map_err(|error|error.to_string())?;
                             let started = std::time::Instant::now();
                             if let Some((proc_index, words, relocated, linked_rows)) = replay_procedure_fragment(&fragment, &candidate, &mut session.physical_rows, key, &mut replay_scratch, next, &plan,
                                 &mut dmb, &mut strings, class_paths, &resource_ids, initializer_globals, global_proc_ids,

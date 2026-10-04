@@ -885,3 +885,25 @@ These changes are pending the coordinator's coherent compile check. No tests,
 DM runs, native rebuilds, or iteration benchmarks have run.
 
 FV checked: the sole Cargo check for dm-compile binary and iteration_bench example passed with -j1, CARGO_INCREMENTAL=0 and sccache on the existing E: target. First check passed (Cargo 51.82 s), then the exact legacy-template family carry fix was verified by a second pass: exit 0, Cargo 42.39 s / wall 42.964 s, tools/dmb/target/fv-check-retry.log. V1 accepted templates are explicitly demanded/reencoded into v2; direct immutable carry requires the actual target namespace. No tests, DM runs, native rebuilds or benchmarks ran; these times describe Cargo type checks only.
+
+
+## FW bounded structural groups and compact replay in progress
+
+Leaf fragment replay consumes authenticated InvocationSummary path/static IDs
+instead of demanding full parameter/binding header pages. Actual preparation and
+semantic misses continue to demand their required headers.
+
+Invocation group boundaries are being moved from fixed 128-row blocks to bounded
+content-defined cuts using current declaration identities and source-segment
+transitions. One shared boundary routine drives both production and prefetch.
+The target is 64 declarations, minimum 16 and maximum 128; source order and
+duplicate-key identity remain authoritative. This reduces regrouping after a
+structural insertion without introducing edit-history or lineage output identity.
+
+Prepared layout publication uses borrowed arrays and a bounded serializer instead
+of copying both offset vectors and allocating an unbounded encoded buffer. The
+existing wire shape and explicit oversized inline compatibility remain.
+These changes are pending coherent compilation. No runtime or timing claim is
+established by source inspection or Cargo checks.
+
+FW checked: sole dm-compile binary plus iteration_bench example Cargo check passed exit 0 with -j1, CARGO_INCREMENTAL=0 and sccache, existing E: target. Cargo 40.02 s / wall 40.647 s; log tools/dmb/target/fw-check.log. Prepared layout encoding now borrows source offsets into the same positional MessagePack shape and bounded 1 MiB writer; only actual encoding-limit overflow retains inline fallback. Content-defined invocation groups target 64 with minimum 16/maximum 128; existing generic target 256 is unchanged. Compact replay consumes authenticated invocation summaries. No tests, DM runs, native rebuilds or benchmarks ran; compilation timings are not runtime evidence.

@@ -969,7 +969,7 @@ impl OwnerFrameQueries {
 
 #[path="invocation_directory.rs"]
 mod invocation_directory;
-pub(super) use invocation_directory::{InvocationDirectory,InvocationHeader,InvocationView,argument_helper_key};
+pub(super) use invocation_directory::{InvocationDirectory,InvocationHeader,InvocationSummary,InvocationView,argument_helper_key};
 pub(crate) use invocation_directory::DescriptorSpanIdentity;
 
 pub(super) struct FrozenSkeleton {
