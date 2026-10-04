@@ -8,23 +8,29 @@ impl io::Write for IdentitySink {fn write(&mut self,bytes:&[u8])->io::Result<usi
 fn identity_part<T:Serialize+?Sized>(sink:&mut IdentitySink,value:&T)->io::Result<()> {value.serialize(&mut rmp_serde::Serializer::new(sink)).map_err(io::Error::other)}
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
 pub enum TableSegment<T> {
+    DirectoryRange {store:Arc<Mutex<TypedPages<T>>>,directory:Arc<crate::typed_snapshot::Reader>,start:usize,end:usize},
     Resident(Arc<[T]>),
     ResidentRange {rows:Arc<[T]>,start:usize,end:usize},
     Addressed {store:Arc<Mutex<TypedPages<T>>>,page:PageHandle},
     AddressedRange {store:Arc<Mutex<TypedPages<T>>>,page:PageHandle,start:usize,end:usize},
 }
 impl<T> Clone for TableSegment<T> {fn clone(&self)->Self {match self {
+    Self::DirectoryRange{store,directory,start,end}=>Self::DirectoryRange{store:store.clone(),directory:directory.clone(),start:*start,end:*end},
     Self::Resident(rows)=>Self::Resident(Arc::clone(rows)),
     Self::ResidentRange {rows,start,end}=>Self::ResidentRange {rows:rows.clone(),start:*start,end:*end},
     Self::Addressed {store,page}=>Self::Addressed {store:Arc::clone(store),page:page.clone()},
     Self::AddressedRange {store,page,start,end}=>Self::AddressedRange {store:store.clone(),page:page.clone(),start:*start,end:*end},
 }}}
-#[derive(Clone,Debug,Serialize,Deserialize)]
-pub struct PageSliceRef {pub page:PageHandle,pub start:usize,pub end:usize}
+#[derive(Serialize,Deserialize)]
+pub struct PageSliceRef {pub page:PageHandle,pub start:usize,pub end:usize,#[serde(skip)]pub(crate) source_lease:Option<Arc<crate::retained_memory::AllocationReservation>>}
+impl Clone for PageSliceRef{fn clone(&self)->Self{let source_lease=self.source_lease.as_ref().map(|lease|Arc::new(lease.account().reserve(std::mem::size_of::<Self>()*2+self.page.digest.capacity()+128)));Self{page:self.page.clone(),start:self.start,end:self.end,source_lease}}}
+impl std::fmt::Debug for PageSliceRef{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.debug_struct("PageSliceRef").field("page",&self.page).field("start",&self.start).field("end",&self.end).finish()}}
+impl PageSliceRef{pub(crate) fn charge_source(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){if let Some(lease)=&self.source_lease{lease.account().charge(ledger);}}}
 impl<T> TableSegment<T> {
- fn len(&self)->usize {match self {Self::Resident(rows)=>rows.len(),Self::Addressed {page,..}=>page.rows,Self::ResidentRange {start,end,..}|Self::AddressedRange {start,end,..}=>end.saturating_sub(*start)}}
- fn valid(&self)->bool {match self {Self::ResidentRange {rows,start,end}=>start<=end&&*end<=rows.len(),Self::AddressedRange {page,start,end,..}=>start<=end&&*end<=page.rows,_=>true}}
+ fn len(&self)->usize {match self {Self::Resident(rows)=>rows.len(),Self::Addressed {page,..}=>page.rows,Self::DirectoryRange{start,end,..}|Self::ResidentRange {start,end,..}|Self::AddressedRange {start,end,..}=>end.saturating_sub(*start)}}
+ fn valid(&self)->bool {match self {Self::DirectoryRange{directory,start,end,..}=>start<=end&&*end<=directory.len(),Self::ResidentRange {rows,start,end}=>start<=end&&*end<=rows.len(),Self::AddressedRange {page,start,end,..}=>start<=end&&*end<=page.rows,_=>true}}
  fn slice(&self,start:usize,end:usize)->Self {match self {
+  Self::DirectoryRange{store,directory,start:base,..}=>Self::DirectoryRange{store:store.clone(),directory:directory.clone(),start:base+start,end:base+end},
   Self::Resident(rows)=>Self::ResidentRange {rows:rows.clone(),start,end},
   Self::ResidentRange {rows,start:base,..}=>Self::ResidentRange {rows:rows.clone(),start:base+start,end:base+end},
   Self::Addressed {store,page}=>Self::AddressedRange {store:store.clone(),page:page.clone(),start,end},
@@ -36,6 +42,7 @@ impl<T> TableSegment<T> {
 pub(crate) fn charge_retained_segments<T:Serialize+DeserializeOwned>(segments:&Vec<TableSegment<T>>,row_charge:impl Fn(&[T])->usize,ledger:&mut crate::retained_memory::RetainedMemoryLedger) {
     ledger.add_owned(segments.capacity().saturating_mul(std::mem::size_of::<TableSegment<T>>()));
     for segment in segments {match segment {
+        TableSegment::DirectoryRange{store,directory,..}=>{directory.charge(ledger);store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);},
         TableSegment::Resident(rows)|TableSegment::ResidentRange {rows,..}=>{
             let bytes=rows.len().saturating_mul(std::mem::size_of::<T>()).saturating_add(32).saturating_add(row_charge(rows));
             ledger.add_shared(Arc::as_ptr(rows),bytes);
@@ -49,19 +56,22 @@ pub(crate) fn charge_retained_segments<T:Serialize+DeserializeOwned>(segments:&V
 // Hash logical immutable runs, not incidental append/slice boundaries.
 // Equal addressed handles authenticate identical typed rows; resident runs
 // coalesce only when they share the exact immutable allocation and offsets.
-enum IdentitySpan<'a,T> {Resident(&'a Arc<[T]>,usize,usize),Addressed(&'a PageHandle,usize,usize)}
+enum IdentitySpan<'a,T> {Directory(&'a Arc<crate::typed_snapshot::Reader>,usize,usize),Resident(&'a Arc<[T]>,usize,usize),Addressed(&'a PageHandle,usize,usize)}
 impl<'a,T> IdentitySpan<'a,T> {
  fn from_segment(segment:&'a TableSegment<T>,start:usize,end:usize)->Self {match segment {
+  TableSegment::DirectoryRange{directory,start:base,..}=>Self::Directory(directory,base+start,base+end),
   TableSegment::Resident(rows)=>Self::Resident(rows,start,end),
   TableSegment::ResidentRange {rows,start:base,..}=>Self::Resident(rows,base+start,base+end),
   TableSegment::Addressed {page,..}=>Self::Addressed(page,start,end),
   TableSegment::AddressedRange {page,start:base,..}=>Self::Addressed(page,base+start,base+end),
  }}
  fn extend(&mut self,next:&Self)->bool {match (self,next) {
+  (Self::Directory(a,_,end),Self::Directory(b,start,stop)) if a.same_source(b)&&*end==*start=>{*end=*stop;true},
   (Self::Resident(a,_,end),Self::Resident(b,start,stop)) if Arc::ptr_eq(*a,*b)&&*end==*start=>{*end=*stop;true},
   (Self::Addressed(a,_,end),Self::Addressed(b,start,stop)) if *a==*b&&*end==*start=>{*end=*stop;true},_=>false,
  }}
  fn write(&self,sink:&mut IdentitySink)->io::Result<()> where T:Serialize {match self {
+  Self::Directory(source,start,end)=>{for row in source.slices(*start,*end)?{identity_part(sink,&1u8)?;identity_part(sink,&(&row.page,row.start,row.end))?;}Ok(())},
   Self::Resident(rows,start,end)=>{identity_part(sink,&0u8)?;identity_part(sink,&rows[*start..*end])},
   Self::Addressed(page,start,end)=>{identity_part(sink,&1u8)?;identity_part(sink,&(page,start,end))},
  }}
@@ -167,7 +177,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn with_backing(mut self,backing:Option<Arc<Mutex<TypedPages<T>>>>)->Self {self.backing=backing;self}
     pub fn flush_backing(&self)->io::Result<()> {
         let mut seen=std::collections::BTreeSet::new();
-        for store in self.backing.iter().chain(self.segments.iter().filter_map(|segment|match segment {TableSegment::Addressed {store,..}|TableSegment::AddressedRange {store,..}=>Some(store),_=>None})) {
+        for store in self.backing.iter().chain(self.segments.iter().filter_map(|segment|match segment {TableSegment::DirectoryRange{store,..}|TableSegment::Addressed {store,..}|TableSegment::AddressedRange {store,..}=>Some(store),_=>None})) {
             if seen.insert(Arc::as_ptr(store) as usize) {store.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;}
         }Ok(())
     }
@@ -227,7 +237,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         if let Some(row)=self.overlays.get(&index) {return Ok(row.clone());}
         if index>=self.rows {return Ok(self.tail[index-self.rows].clone());}
         let segment=self.starts.partition_point(|start|*start<=index)-1;let offset=index-self.starts[segment];
-        match &self.segments[segment] {TableSegment::Resident(rows)=>Ok(rows[offset].clone()),
+        match &self.segments[segment] {TableSegment::DirectoryRange{store,directory,start,..}=>{let row=directory.slices(start+offset,start+offset+1)?.pop().ok_or_else(||invalid("typed directory row absent"))?;Ok(store.lock().map_err(|_|invalid("typed store poisoned"))?.read_page(&row.page)?.get(row.start).ok_or_else(||invalid("typed directory row extent"))?.clone())},TableSegment::Resident(rows)=>Ok(rows[offset].clone()),
             TableSegment::ResidentRange {rows,start,..}=>Ok(rows[start+offset].clone()),
             TableSegment::AddressedRange {store,page,start,..}=>Ok(store.lock().map_err(|_|invalid("typed store poisoned"))?.read_page(page)?.get(start+offset).ok_or_else(||invalid("typed page row missing"))?.clone()),
             TableSegment::Addressed {store,page}=>{let mut store=store.lock().map_err(|_|invalid("typed page store lock poisoned"))?;
@@ -244,6 +254,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
             let stop=end.min(base+segment.len());
             let local=cursor-base..stop-base;
             match segment {
+                TableSegment::DirectoryRange{store,directory,start,..}=>{for row in directory.slices(start+local.start,start+local.end)?{let values=store.lock().map_err(|_|invalid("typed store poisoned"))?.read_page(&row.page)?;output.extend_from_slice(values.get(row.start..row.end).ok_or_else(||invalid("typed directory page extent"))?);}},
                 TableSegment::Resident(rows)=>output.extend_from_slice(&rows[local]),
                 TableSegment::ResidentRange {rows,start,..}=>output.extend_from_slice(&rows[start+local.start..start+local.end]),
                 TableSegment::Addressed {store,page}=>{
@@ -271,6 +282,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
                 let mut values=BTreeMap::new();
                 if self.overlays.range(start..end).count()!=hi-lo {
                     match segment{
+                        TableSegment::DirectoryRange{store,directory,start:offset,..}=>{let mut at=start;for row in directory.slices(offset+lo,offset+hi)?{for(index,value)in store.lock().map_err(|_|invalid("typed facet store poisoned"))?.page_projection(&row.page,projection)?{if index>=row.start&&index<row.end{values.insert(at+index-row.start,value);}}at+=row.end-row.start;}},
                         TableSegment::Resident(rows)=>for(at,row)in rows[lo..hi].iter().enumerate(){if let Some(value)=(projection.project)(row){values.insert(start+at,value);}},
                         TableSegment::ResidentRange{rows,start:offset,..}=>for(at,row)in rows[offset+lo..offset+hi].iter().enumerate(){if let Some(value)=(projection.project)(row){values.insert(start+at,value);}},
                         TableSegment::Addressed{store,page}=>for(at,value)in store.lock().map_err(|_|invalid("typed facet store poisoned"))?.page_projection(page,projection)?{if at>=lo&&at<hi{values.insert(base+at,value);}},
@@ -329,14 +341,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         self.append_segments(pages.into_iter().map(|page|TableSegment::Addressed {store:Arc::clone(&store),page}).collect())
     }
     /// Snapshot preserves immutable segments; overlays are explicit small rows.
-    pub fn segments(&mut self)->io::Result<Vec<TableSegment<T>>> {
-        self.seal_tail()?;let mut result=Vec::new();
-        for (index,segment) in self.segments.iter().enumerate() {
-            let start=self.starts[index];let end=start+segment.len();
-            if self.overlays.range(start..end).next().is_none() {result.push(segment.clone());}
-            else {for at in (start..end).step_by(256) {result.push(TableSegment::Resident(self.range(at,(at+256).min(end))?.into()));}}
-        }Ok(result)
-    }
+    pub fn segments(&mut self)->io::Result<Vec<TableSegment<T>>>{self.seal_tail()?;self.slice_segments(0,self.rows)}
     /// Shares whole immutable pages; only cut edges and pages with actual overlays are rebuilt.
     pub fn slice_segments(&self,start:usize,end:usize)->io::Result<Vec<TableSegment<T>>> {
         if start>end||end>self.len() {return Err(invalid("typed segment range out of bounds"));}
@@ -346,10 +351,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
             let base=self.starts[index];if base>=end {break;}let limit=base+segment.len();let lo=start.max(base);let hi=end.min(limit);
             if lo>=hi {continue;}
             if self.overlays.range(lo..hi).next().is_none() {result.push(segment.slice(lo-base,hi-base));continue;}
-            for at in (lo..hi).step_by(256) {let rows=self.range(at,(at+256).min(hi))?;
-                let piece=if let Some(store)=&self.backing {let page=store.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(&rows)?;TableSegment::Addressed {store:Arc::clone(store),page}}
-                    else {TableSegment::Resident(rows.into())};result.push(piece);
-            }
+            let mut cursor=lo;while cursor<hi{let next=self.overlays.range(cursor..hi).next().map(|(&at,_)|at);let Some(at)=next else{result.push(segment.slice(cursor-base,hi-base));break;};let block=(base+((at-base)/256)*256).max(cursor);if block>cursor{result.push(segment.slice(cursor-base,block-base));}let stop=(block+256).min(hi);let rows=self.range(block,stop)?;let piece=if let Some(store)=&self.backing{let page=store.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(&rows)?;TableSegment::Addressed{store:store.clone(),page}}else{TableSegment::Resident(rows.into())};result.push(piece);cursor=stop;}
         }
         let lo=start.max(self.rows);if lo<end {for at in (lo..end).step_by(256) {result.push(TableSegment::Resident(self.range(at,(at+256).min(end))?.into()));}}
         Ok(result)
@@ -359,6 +361,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn export_page_refs(&self,store:Arc<Mutex<TypedPages<T>>>,start:usize,end:usize)->io::Result<Vec<PageHandle>> {
         let segments=self.slice_segments(start,end)?;let mut pages=Vec::new();
         for segment in segments {match segment {
+            TableSegment::DirectoryRange{store:source,directory,start,end}=>{for row in directory.slices(start,end)?{let rows=source.lock().map_err(|_|invalid("typed store poisoned"))?.read_page(&row.page)?;pages.push(store.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(&rows[row.start..row.end])?);}},
             TableSegment::Addressed {store:source,page} if Arc::ptr_eq(&source,&store)=>pages.push(page),
             TableSegment::Addressed {store:source,page}=>{let rows=source.lock().map_err(|_|invalid("typed store poisoned"))?.read_page(&page)?;
                 pages.push(store.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(&rows)?);},
@@ -387,7 +390,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
             if let (Some((a,base_a)),Some((b,base_b)))=(addressed(left),addressed(right)) {
                 return a==b&&base_a+left_at==base_b+right_at;
             }
-            false
+            if let(TableSegment::DirectoryRange{directory:a,start:aa,..},TableSegment::DirectoryRange{directory:b,start:bb,..})=(left,right){return a.same_source(b)&&aa+left_at==bb+right_at;}false
         }
         let mut cursor=0;
         while cursor<prefix.rows {
@@ -424,7 +427,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     }
     pub fn snapshot(&mut self)->io::Result<Self> {let segments=self.segments()?;self.flush_backing()?;let mut result=Self::default().with_backing(self.backing.clone());result.append_segments(segments)?;Ok(result)}
     pub fn address_resident_segments(&mut self)->io::Result<()> {
-        if self.tail.is_empty()&&self.overlays.is_empty()&&self.segments.iter().all(|segment|matches!(segment,TableSegment::Addressed{..}|TableSegment::AddressedRange{..})){
+        if self.tail.is_empty()&&self.overlays.is_empty()&&self.segments.iter().all(|segment|matches!(segment,TableSegment::DirectoryRange{..}|TableSegment::Addressed{..}|TableSegment::AddressedRange{..})){
             return self.flush_backing();
         }
         let Some(store)=self.backing.clone() else {return Err(io::Error::new(io::ErrorKind::Unsupported,"typed table backing missing"));};
@@ -437,22 +440,27 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         store.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;
         self.invalidate_identities();self.segments=addressed;self.starts.clear();self.rows=0;self.overlays.clear();for segment in &self.segments {self.starts.push(self.rows);self.rows+=segment.len();}Ok(())
     }
+    pub(crate) fn restore_directory(directory:Arc<crate::typed_snapshot::Reader>,store:Arc<Mutex<TypedPages<T>>>)->io::Result<Self>{let mut table=Self::default().with_backing(Some(store.clone()));let end=directory.len();table.append_segments(vec![TableSegment::DirectoryRange{store,directory,start:0,end}])?;Ok(table)}
+    pub(crate) fn install_directory(&mut self,directory:Arc<crate::typed_snapshot::Reader>)->io::Result<()>{if directory.len()!=self.len(){return Err(invalid("typed producer directory extent"));}let store=self.backing.clone().ok_or_else(||invalid("typed producer backing missing"))?;let end=self.len();self.invalidate_identities();self.segments=if end==0{Vec::new()}else{vec![TableSegment::DirectoryRange{store,directory,start:0,end}]};self.starts=if end==0{Vec::new()}else{vec![0]};self.rows=end;self.tail.clear();self.overlays.clear();Ok(())}
+    pub(crate) fn publish_directory(&mut self,store:&dm_store::Store,parent:&dm_store::ProducerStage,role:&str,width:usize)->io::Result<crate::typed_snapshot::Handle>{if self.tail.is_empty()&&self.overlays.is_empty()&&self.segments.len()==1{if let TableSegment::DirectoryRange{directory,start,end,..}=&self.segments[0]{if *start==0&&*end==directory.len(){if let Some(handle)=directory.carry_root(store,parent,role,width)?{return Ok(handle);}}}}let mut writer=crate::typed_snapshot::Writer::new(store,role,width)?;self.seal_tail()?;for(index,segment)in self.segments.iter().enumerate(){let base=self.starts[index];let end=base+segment.len();match segment{TableSegment::DirectoryRange{directory,start,store:pages,..}=>{for(lo,hi)in directory.leaf_ranges(*start,*start+segment.len())?{let from=base+lo-start;let to=base+hi-start;if self.overlays.range(from..to).next().is_none(){writer.carry(directory,lo,hi)?;}else{let mut at=from;for slice in directory.slices(lo,hi)?{let stop=at+slice.end-slice.start;if self.overlays.range(at..stop).next().is_none(){writer.push(slice)?;}else{let rows=self.range(at,stop)?;let page=pages.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(&rows)?;writer.push(PageSliceRef{start:0,end:page.rows,page,source_lease:None})?;}at=stop;}}}},_=>{for piece in self.slice_segments(base,end)?{match piece{TableSegment::Addressed{page,..}=>writer.push(PageSliceRef{start:0,end:page.rows,page,source_lease:None})?,TableSegment::AddressedRange{page,start,end,..}=>writer.push(PageSliceRef{page,start,end,source_lease:None})?,TableSegment::Resident(rows)=>{let pages=self.backing.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"typed directory backing missing"))?;for chunk in rows.chunks(256){let page=pages.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(chunk)?;writer.push(PageSliceRef{start:0,end:page.rows,page,source_lease:None})?;}},TableSegment::ResidentRange{rows,start,end}=>{let pages=self.backing.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"typed directory backing missing"))?;for chunk in rows[start..end].chunks(256){let page=pages.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(chunk)?;writer.push(PageSliceRef{start:0,end:page.rows,page,source_lease:None})?;}},TableSegment::DirectoryRange{directory,start,end,..}=>writer.carry(&directory,start,end)?,}}}}}self.flush_backing()?;writer.finish(parent)}
     pub fn export_portable_slices(&self,start:usize,end:usize)->io::Result<Vec<PageSliceRef>> {
         let backing=self.backing.clone().ok_or_else(||invalid("typed export backing missing"))?;
         let mut result=Vec::new();
         for segment in self.slice_segments(start,end)? {match segment {
-            TableSegment::Addressed {page,..}=>{let end=page.rows;result.push(PageSliceRef {page,start:0,end});},
-            TableSegment::AddressedRange {page,start,end,..}=>result.push(PageSliceRef {page,start,end}),
-            TableSegment::Resident(rows)=>{for chunk in rows.chunks(256) {let page=backing.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(chunk)?;let end=page.rows;result.push(PageSliceRef {page,start:0,end});}},
-            TableSegment::ResidentRange {rows,start,end}=>{for chunk in rows[start..end].chunks(256) {let page=backing.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(chunk)?;let end=page.rows;result.push(PageSliceRef {page,start:0,end});}},
+            TableSegment::DirectoryRange{directory,start,end,..}=>result.extend(directory.slices(start,end)?),
+            TableSegment::Addressed {page,..}=>{let end=page.rows;result.push(PageSliceRef {page,start:0,end,source_lease:None});},
+            TableSegment::AddressedRange {page,start,end,..}=>result.push(PageSliceRef {page,start,end,source_lease:None}),
+            TableSegment::Resident(rows)=>{for chunk in rows.chunks(256) {let page=backing.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(chunk)?;let end=page.rows;result.push(PageSliceRef {page,start:0,end,source_lease:None});}},
+            TableSegment::ResidentRange {rows,start,end}=>{for chunk in rows[start..end].chunks(256) {let page=backing.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(chunk)?;let end=page.rows;result.push(PageSliceRef {page,start:0,end,source_lease:None});}},
         }}
         backing.lock().map_err(|_|invalid("typed store poisoned"))?.flush()?;Ok(result)
     }
     pub fn export_page_slices(&self,start:usize,end:usize)->io::Result<Vec<PageSliceRef>> {
         let mut result=Vec::new();let mut stores=std::collections::BTreeMap::new();
         for segment in self.slice_segments(start,end)? {match segment {
-            TableSegment::Addressed {store,page}=>{stores.entry(Arc::as_ptr(&store) as usize).or_insert(store);let end=page.rows;result.push(PageSliceRef {page,start:0,end});},
-            TableSegment::AddressedRange {store,page,start,end}=>{stores.entry(Arc::as_ptr(&store) as usize).or_insert(store);result.push(PageSliceRef {page,start,end});},
+            TableSegment::DirectoryRange{store,directory,start,end}=>{stores.entry(Arc::as_ptr(&store) as usize).or_insert(store);result.extend(directory.slices(start,end)?);},
+            TableSegment::Addressed {store,page}=>{stores.entry(Arc::as_ptr(&store) as usize).or_insert(store);let end=page.rows;result.push(PageSliceRef {page,start:0,end,source_lease:None});},
+            TableSegment::AddressedRange {store,page,start,end}=>{stores.entry(Arc::as_ptr(&store) as usize).or_insert(store);result.push(PageSliceRef {page,start,end,source_lease:None});},
             _=>return Err(io::Error::new(io::ErrorKind::Unsupported,"resident typed slice requires explicit page export")),
         }}
         // Return portable locators only after each distinct producer store's
@@ -466,14 +474,14 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn materialize(&self)->io::Result<Vec<T>> {let mut rows=Vec::with_capacity(self.len());for start in (0..self.len()).step_by(1024) {rows.extend(self.range(start,(start+1024).min(self.len()))?);}Ok(rows)}
     pub fn resident_bytes(&self)->usize {
         let mut stores=std::collections::BTreeSet::new();let mut residents=std::collections::BTreeSet::new();let mut shared=0;
-        for store in self.backing.iter().chain(self.segments.iter().filter_map(|segment|match segment {TableSegment::Addressed {store,..}|TableSegment::AddressedRange {store,..}=>Some(store),_=>None})) {
+        for store in self.backing.iter().chain(self.segments.iter().filter_map(|segment|match segment {TableSegment::DirectoryRange{store,..}|TableSegment::Addressed {store,..}|TableSegment::AddressedRange {store,..}=>Some(store),_=>None})) {
             if stores.insert(Arc::as_ptr(store) as usize) {shared+=store.lock().unwrap_or_else(|e|e.into_inner()).resident_bytes();}
         }
         for segment in &self.segments {if let TableSegment::Resident(rows)|TableSegment::ResidentRange {rows,..}=segment {if residents.insert(rows.as_ptr() as usize) {shared+=rows.len()*std::mem::size_of::<T>();}}}
         let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());
-        let identity_bytes=memo.account.live_bytes();
+        let identity_bytes=memo.account.live_bytes();let mut directories=std::collections::BTreeSet::new();
         shared+identity_bytes+self.versions.bytes()+96+self.tail.capacity()*std::mem::size_of::<T>()+self.segments.capacity()*std::mem::size_of::<TableSegment<T>>()
             +self.starts.capacity()*std::mem::size_of::<usize>()+self.overlays.len()*(std::mem::size_of::<T>()+64)
-            +self.segments.iter().map(|segment|match segment {TableSegment::Resident(_)|TableSegment::ResidentRange {..}=>0,TableSegment::Addressed {page,..}|TableSegment::AddressedRange {page,..}=>page.digest.capacity()+96}).sum::<usize>()
+            +self.segments.iter().map(|segment|match segment {TableSegment::DirectoryRange{directory,..}=>if directories.insert(Arc::as_ptr(directory) as usize){directory.retained_bytes()}else{0},TableSegment::Resident(_)|TableSegment::ResidentRange {..}=>0,TableSegment::Addressed {page,..}|TableSegment::AddressedRange {page,..}=>page.digest.capacity()+96}).sum::<usize>()
     }
 }

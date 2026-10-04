@@ -846,10 +846,11 @@ impl WireListSource for PipelinedLists<'_> {
     }
 }
 #[derive(Serialize,Deserialize)]
-pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_strings:Option<crate::string_snapshot::AddressedStrings>,#[serde(default,skip_serializing_if="Option::is_none")] named_procedures:Option<crate::procedure_names::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_lists:Option<crate::list_snapshot::Handle>}
+pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_strings:Option<crate::string_snapshot::AddressedStrings>,#[serde(default,skip_serializing_if="Option::is_none")] named_procedures:Option<crate::procedure_names::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_lists:Option<crate::list_snapshot::Handle>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_typed:Option<crate::typed_snapshot::Snapshot>}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 impl PhysicalSnapshot{
+    pub fn ownership_keys(&self)->Vec<dm_store::Key>{let mut keys=Vec::new();keys.extend(self.string_ownership_key());keys.extend(self.list_ownership_key());keys.extend(self.named_procedure_ownership_keys());if let Some(typed)=&self.addressed_typed{keys.extend(typed.keys());}keys.sort();keys.dedup();keys}
     pub fn list_ownership_key(&self)->Option<dm_store::Key>{self.addressed_lists.as_ref().map(crate::list_snapshot::Handle::ownership_key)}
     pub fn address_strings(&mut self,store:&dm_store::Store)->io::Result<dm_store::ProducerStage>{
         if self.version!=3||self.addressed_strings.is_some(){return Err(invalid("string snapshot source shape"));}
@@ -912,7 +913,7 @@ impl PreparedRangeAppend {
  pub(crate) fn shared_range(&self)->Arc<PhysicalRange>{self.range.clone()}
  pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
   ledger.add_owned(std::mem::size_of::<Self>()+self.targets.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.prefixes.capacity()*std::mem::size_of::<(u32,usize,Option<[u8;32]>)>()+self.replacements.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.footer_appends.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.replacements.iter().chain(&self.footer_appends).map(|(_,words)|words.capacity()*4).sum::<usize>());
-  ledger.add_shared(Arc::as_ptr(&self.range),self.range.own_resident_bytes()+32);
+  ledger.add_shared(Arc::as_ptr(&self.range),self.range.own_resident_bytes()+32);for row in self.range.procs.iter().chain(&self.range.variables){row.charge_source(ledger);}
   crate::typed_table::charge_retained_segments(&self.procs,|_|0,ledger);crate::typed_table::charge_retained_segments(&self.variables,|_|0,ledger);for segment in &self.lists{segment.charge_retained(ledger);if let Some(store)=&segment.store{store.charge_retained(ledger);}}
   ledger.add_owned(self.lists.capacity()*std::mem::size_of::<ListSourceSegment>());self.store.charge_retained(ledger);
  }
@@ -971,7 +972,7 @@ impl PreparedPhysicalRange {
     +self.range.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()
     +self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>();
     let range_bytes=range_bytes+self.range.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.range.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>();
-    ledger.add_shared(Arc::as_ptr(&self.range),range_bytes);
+    ledger.add_shared(Arc::as_ptr(&self.range),range_bytes);for row in self.range.procs.iter().chain(&self.range.variables){row.charge_source(ledger);}
     for row in &self.range.strings{let(ptr,bytes)=row.data.allocation();ledger.add_shared(ptr,bytes);}
     ledger.add_owned(self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>());
     ledger.add_owned(std::mem::size_of::<Self>()+32+self.lists.capacity()*std::mem::size_of::<ListSourceSegment>()+self.owners.capacity()*std::mem::size_of::<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.resident_bytes()+after.resident_bytes()).sum::<usize>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>());
@@ -1436,22 +1437,22 @@ impl WireImageBuilder {
         let rows=self.lists.rows.clone();
         Ok(Self {native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
-    pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot>{self.export_snapshot_strings(None,None)}
+    pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot>{self.export_snapshot_strings(None,None,None)}
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
     pub fn export_snapshot_addressed_strings(&mut self,store:&dm_store::Store)->io::Result<(PhysicalSnapshot,dm_store::ProducerStage)>{
         let(handle,stage)=self.strings.publish(store)?;
         let named=match self.named_procedure_ids(){Ok(map)=>{let(map,_)=map.capture_owned(store,&stage)?;let occurrences=self.named_procedures.occurrences().map(|map|map.capture_owned(store,&stage).map(|(map,_)|map)).transpose()?;Some(crate::procedure_names::Snapshot{map,procs:self.procs.len(),strings:self.strings.len(),occurrences})},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE named procedure snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
         self.freeze_resident_lists();let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};if let Some(code)=self.lists.store.clone(){self.lists.stage_resident_range(0..self.lists.len(),width,&code)?;code.flush()?;}
         let list_handle=match self.lists.rows.publish_snapshot(store,&stage,width){Ok(handle)=>Some(handle),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed list snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
-        let mut snapshot=self.export_snapshot_strings(Some(handle),list_handle.clone())?;
+        let typed=match (||->io::Result<crate::typed_snapshot::Snapshot>{Ok(crate::typed_snapshot::Snapshot{classes:self.classes.publish_directory(store,&stage,"wire-class-v1",width)?,procs:self.procs.publish_directory(store,&stage,"wire-proc-v1",width)?,variables:self.variables.publish_directory(store,&stage,"wire-variable-v1",width)?})})(){Ok(typed)=>Some(typed),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE typed directory snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
+        let mut snapshot=self.export_snapshot_strings(Some(handle),list_handle.clone(),typed.clone())?;
+        if let Some(typed)=typed{self.classes.install_directory(crate::typed_snapshot::Reader::open(store,typed.classes,"wire-class-v1",width)?)?;self.procs.install_directory(crate::typed_snapshot::Reader::open(store,typed.procs,"wire-proc-v1",width)?)?;self.variables.install_directory(crate::typed_snapshot::Reader::open(store,typed.variables,"wire-variable-v1",width)?)?;}
         if let Some(list_handle)=list_handle{self.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(store,list_handle)?,self.lists.store.clone())?;}snapshot.named_procedures=named;
         if let Some(names)=&snapshot.named_procedures{match self.named_procedures.install(self,names.map.clone(),names.occurrences.clone()){Ok(())=>{},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{},Err(error)=>return Err(error)}}
         Ok((snapshot,stage))
     }
-    fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>,addressed_lists:Option<crate::list_snapshot::Handle>)->io::Result<PhysicalSnapshot> {
-        self.freeze_resident_lists();self.classes.address_resident_segments()?;self.procs.address_resident_segments()?;self.variables.address_resident_segments()?;
-        let classes=self.classes.export_page_slices(0,self.classes.len())?;
-        let procs=self.procs.export_page_slices(0,self.procs.len())?;let variables=self.variables.export_page_slices(0,self.variables.len())?;
+    fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>,addressed_lists:Option<crate::list_snapshot::Handle>,addressed_typed:Option<crate::typed_snapshot::Snapshot>)->io::Result<PhysicalSnapshot> {
+        self.freeze_resident_lists();let (classes,procs,variables)=if addressed_typed.is_some(){(Vec::new(),Vec::new(),Vec::new())}else{self.classes.address_resident_segments()?;self.procs.address_resident_segments()?;self.variables.address_resident_segments()?;(self.classes.export_page_slices(0,self.classes.len())?,self.procs.export_page_slices(0,self.procs.len())?,self.variables.export_page_slices(0,self.variables.len())?)};
         let mut lists=Vec::new();
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
         if addressed_lists.is_none(){if let Some(store)=self.lists.store.clone(){let count=self.lists.len();self.lists.stage_resident_range(0..count,width,&store)?;}
@@ -1460,18 +1461,18 @@ impl WireImageBuilder {
         }
         }if let Some(store)=&self.lists.store {store.flush()?;}
         let mut metadata=self.metadata.clone();let version=if addressed_strings.is_some(){4}else{metadata.strings=self.strings.materialize()?;3};
-        Ok(PhysicalSnapshot {version,mutation_count:self.mutation_count,metadata,classes,lists,procs,variables,addressed_lists,addressed_strings,named_procedures:None})
+        Ok(PhysicalSnapshot {version,mutation_count:self.mutation_count,metadata,classes,lists,procs,variables,addressed_lists,addressed_strings,named_procedures:None,addressed_typed})
     }
     pub fn restore_snapshot_addressed(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>,strings_store:&dm_store::Store)->io::Result<Self>{
-        let named=snapshot.named_procedures.take();let addressed_lists=snapshot.addressed_lists.take();if addressed_lists.is_some()&&!snapshot.lists.is_empty(){return Err(invalid("addressed list snapshot mixed rows"));}
-        if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}let strings=crate::string_table::StringObjectTable::addressed(strings_store.clone(),handle)?;snapshot.version=3;let mut image=Self::restore_snapshot(snapshot,store)?;image.strings=strings;if let Some(handle)=addressed_lists{image.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(strings_store,handle)?,image.lists.store.clone())?;}
+        let typed=snapshot.addressed_typed.take();if typed.is_some()&&(!snapshot.classes.is_empty()||!snapshot.procs.is_empty()||!snapshot.variables.is_empty()){return Err(invalid("typed directory mixed rows"));}let named=snapshot.named_procedures.take();let addressed_lists=snapshot.addressed_lists.take();if addressed_lists.is_some()&&!snapshot.lists.is_empty(){return Err(invalid("addressed list snapshot mixed rows"));}
+        if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}let strings=crate::string_table::StringObjectTable::addressed(strings_store.clone(),handle)?;snapshot.version=3;let mut image=Self::restore_snapshot(snapshot,store)?;image.strings=strings;if let Some(typed)=typed{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};let class_store=image.classes.backing_store().ok_or_else(||invalid("typed class backing missing"))?;let proc_store=image.procs.backing_store().ok_or_else(||invalid("typed proc backing missing"))?;let variable_store=image.variables.backing_store().ok_or_else(||invalid("typed variable backing missing"))?;image.classes=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.classes,"wire-class-v1",width)?,class_store)?;image.procs=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.procs,"wire-proc-v1",width)?,proc_store)?;image.variables=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.variables,"wire-variable-v1",width)?,variable_store)?;}if let Some(handle)=addressed_lists{image.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(strings_store,handle)?,image.lists.store.clone())?;}
             if let Some(mut names)=named{if names.procs!=image.procs.len()||names.strings!=image.strings.len()||names.map.len()>names.procs||names.occurrences.as_ref().is_some_and(|rows|rows.len()!=names.map.len()){return Err(invalid("named procedure snapshot extent"));}names.map.bind(strings_store)?;if let Some(rows)=&mut names.occurrences{rows.bind(strings_store)?;}image.named_procedures.install(&image,names.map,names.occurrences)?;}
             return Ok(image);}
-        if named.is_some()||addressed_lists.is_some(){return Err(invalid("named procedure snapshot requires addressed strings"));}
+        if typed.is_some()||named.is_some()||addressed_lists.is_some(){return Err(invalid("named procedure snapshot requires addressed strings"));}
         Self::restore_snapshot(snapshot,store)
     }
     pub fn restore_snapshot(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>)->io::Result<Self> {
-        if snapshot.version!=3||snapshot.named_procedures.is_some()||snapshot.addressed_strings.is_some()||snapshot.addressed_lists.is_some()||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
+        if snapshot.version!=3||snapshot.addressed_typed.is_some()||snapshot.named_procedures.is_some()||snapshot.addressed_strings.is_some()||snapshot.addressed_lists.is_some()||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
         let class_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)));
         let mut classes=crate::typed_table::TypedTable::default().with_backing(Some(class_store.clone()));classes.append_page_slices(class_store,snapshot.classes)?;
         let proc_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_NAMES)));

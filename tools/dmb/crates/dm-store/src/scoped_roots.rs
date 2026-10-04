@@ -25,18 +25,24 @@ impl ScopedRootPublisher{
         }};
         Ok((alias,root))
     }
+    // The caller has just observed the current alias. Reuse only an exact
+    // same-session immutable source witness; unknown generations acquire a pin.
+    fn pin_observed(&self,root:&ReadWitness,cancel:Option<&AtomicBool>)->io::Result<RootPin>{
+        if let Some(pin)=&self.current{if pin.matches_source(&self.store,root){return Ok(pin.clone());}}
+        self.store.pin_named_root(root,cancel)
+    }
     /// Pin the currently selected generation before demand-loading its children.
     /// A concurrent selector replacement does not invalidate the pinned result.
     pub fn pin_current(&self,cancel:Option<&AtomicBool>)->io::Result<Option<RootPin>>{
         let (_,root)=self.read_alias(cancel)?;
-        root.as_ref().map(|root|self.store.pin_named_root(root,cancel)).transpose()
+        root.as_ref().map(|root|self.pin_observed(root,cancel)).transpose()
     }
     /// The caller supplies a complete immutable directory root and keeps its
     /// producer stage until this returns. The alias owns that root only after
     /// Applied; a failed publication retains the previous selected generation.
     pub fn publish(&mut self,root:&ReadWitness,cancel:Option<&AtomicBool>)->io::Result<RootPin>{
         let (alias,previous)=self.read_alias(cancel)?;
-        let old_pin=previous.as_ref().map(|old|self.store.pin_named_root(old,cancel)).transpose()?;
+        let old_pin=previous.as_ref().map(|old|self.pin_observed(old,cancel)).transpose()?;
         if previous.as_ref().is_some_and(|old|old==root){
             // The exact alias read and immutable root pin are a valid
             // publication point. Re-selecting this accepted generation needs
@@ -57,7 +63,7 @@ impl ScopedRootPublisher{
     /// continue to protect their immutable generations independently.
     pub fn clear(&mut self,cancel:Option<&AtomicBool>)->io::Result<()>{
         let (alias,previous)=self.read_alias(cancel)?;
-        let old_pin=previous.as_ref().map(|root|self.store.pin_named_root(root,cancel)).transpose()?;
+        let old_pin=previous.as_ref().map(|root|self.pin_observed(root,cancel)).transpose()?;
         match self.store.commit(std::slice::from_ref(&alias),&[Change::Delete(self.alias.clone())],cancel)?{
             Commit::Applied=>{self.current=None;drop(old_pin);Ok(())},
             Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"producer alias changed during release")),

@@ -681,3 +681,17 @@ claim follows from them. Cold owner-route reconstruction remains a separate
 known migration boundary until its source-owned route facet is persisted.
 
 FL coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example, existing shared target and sccache, 21.78 seconds (21.957 seconds elapsed), exit 0. Log: tools/dmb/target/fl-check.log. Head-only lazy list page sources, warm exact owner-occurrence routing and common AddressedMap writer-frontier eligibility compile together. Unchanged complete list pages remain pinned through producer handoff; required demand still verifies current immutable metadata. No tests, benchmarks or native executable rebuild ran.
+
+## FM in progress (not yet checked)
+
+Cold owner routes are being persisted as source-owned facets of the accepted
+frontier, with required route reads rebound to exact current source occurrences.
+Typed physical table snapshots are being migrated to generic bounded source
+directories instead of eager full page-slice inventories. Compiler snapshot
+parents now consume one aggregate ownership-key API, including future typed
+directory roots in the same source-stage handoff.
+
+Scoped root publication reuses an existing live pin only after observing the
+current alias and matching its complete source witness in the same Store.
+Publication ordering and required alias reads remain unchanged. These changes
+passed the coordinated Cargo check for the dm-compile binary and iteration_bench example (single job): 30.25 s Cargo time, 30.432 s elapsed, exit 0; log tools/dmb/target/fm-check.log. No tests, native executable rebuilds, or benchmarks were run; no runtime correctness or performance claim is made.

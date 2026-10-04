@@ -1119,3 +1119,5 @@ mod tests {
 pub mod typed_table;
 
 pub mod string_lookup;
+
+mod typed_snapshot;

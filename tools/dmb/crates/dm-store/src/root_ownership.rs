@@ -7,15 +7,16 @@ pub(super) const ELIGIBLE:&str="retirable-named-roots-v1";
 #[derive(Clone,Debug)]
 pub struct RootPin(Arc<Pin>);
 #[derive(Debug)]
-struct Pin{store:Store,root:Key,witness:ReadWitness}
+struct Pin{store:Store,source:ReadWitness,witness:ReadWitness}
 impl RootPin{
- pub fn root(&self)->&Key{&self.0.root}
+ pub fn root(&self)->&Key{&self.0.source.key}
+ pub(crate) fn matches_source(&self,store:&Store,source:&ReadWitness)->bool{self.0.store.same_store(store)&&self.0.source==*source}
  /// Canonical store location for explicit cross-store lifetime handoffs only.
  pub fn database_path(&self)->&std::path::Path{self.0.store.database_path()}
  /// Conservative inclusive metadata charge; clones share one backing owner.
- pub fn retained_bytes(&self)->usize{std::mem::size_of::<Pin>()+4096+self.0.root.namespace.capacity()+self.0.root.name.capacity()+self.0.witness.key.namespace.capacity()+self.0.witness.key.name.capacity()+self.0.witness.value_digest.as_ref().map_or(0,String::capacity)}
+ pub fn retained_bytes(&self)->usize{std::mem::size_of::<Pin>()+4096+self.0.source.key.namespace.capacity()+self.0.source.key.name.capacity()+self.0.source.value_digest.as_ref().map_or(0,String::capacity)+self.0.witness.key.namespace.capacity()+self.0.witness.key.name.capacity()+self.0.witness.value_digest.as_ref().map_or(0,String::capacity)}
 }
-impl Drop for Pin{fn drop(&mut self){match self.store.retire_named_root(&self.witness,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE root pin release retained protection: root={:?} result={result:?}",self.root)}}}
+impl Drop for Pin{fn drop(&mut self){match self.store.retire_named_root(&self.witness,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE root pin release retained protection: root={:?} result={result:?}",self.source.key)}}}
 #[derive(Default,Debug)]
 pub struct RootRetirementStats{pub scanned:usize,pub metadata_bytes:usize,pub complete_pass:bool,pub deleted:usize,pub protected:usize,pub conflicts:usize,pub absent:usize}
 pub(super) fn marker(key:&Key)->io::Result<Key>{Ok(Key::new(ELIGIBLE,format!("{:x}",Sha256::digest(key.encode()?.as_bytes()))))}
@@ -38,7 +39,7 @@ impl Store{
             let dependencies=BTreeMap::from([(key.clone(),vec![root.key.clone()])]);
             if matches!(self.commit_with_dependencies(&witnesses,&changes,&dependencies,cancel)?,Commit::Applied){
                 let witness=ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(&payload)))};
-                return Ok(RootPin(Arc::new(Pin{store:self.clone(),root:root.key.clone(),witness})));
+                return Ok(RootPin(Arc::new(Pin{store:self.clone(),source:root.clone(),witness})));
             }
             if matches!(self.commit(std::slice::from_ref(root),&[],cancel)?,Commit::Conflict){return Err(io::Error::new(io::ErrorKind::WouldBlock,"reader root changed during pin acquisition"));}
         }

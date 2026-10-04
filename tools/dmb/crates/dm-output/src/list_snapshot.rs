@@ -77,7 +77,7 @@ fn allocation_bound(bytes:&[u8])->io::Result<Option<usize>> {allocation_bound_no
 // text/bin backing at4x and collection/scalar tokens at8 bytes. The small token
 // multiplier is not relied upon to cover Chunk/descriptor struct allocations.
 fn metadata_fixed()->usize{128*std::mem::size_of::<Chunk>()+256*std::mem::size_of::<PageRef>()+2*64*256*std::mem::size_of::<u16>()+std::mem::size_of::<PageOrigin>()+4096}
-fn metadata_bound(bytes:&[u8])->io::Result<usize>{allocation_bound_nodes(bytes,8)?.ok_or_else(||invalid("list metadata nesting extent"))}
+pub(crate) fn metadata_bound(bytes:&[u8])->io::Result<usize>{allocation_bound_nodes(bytes,8)?.ok_or_else(||invalid("list metadata nesting extent"))}
 fn allocation_bound_nodes(bytes:&[u8],node:usize)->io::Result<Option<usize>> {
     let mut scan=Scan{bytes,at:0,charge:0,budget:usize::MAX,within:true,node};
     if !scan.value(0)?{return Ok(None);}
