@@ -4,7 +4,15 @@ use super::*;
 use std::cell::RefCell;
 #[derive(Default)]
 struct Index { classes:HashMap<u32,ClassFields>, bytes:usize, dynamic_pointer:usize, dynamic_len:usize, constructors:u32, authored_constructors:u32 }
-struct ClassFields { list:u32, words:usize, fields:HashMap<String,(u32,u32)>, charge:usize }
+struct ClassFields { list:u32, words:usize, list_source:Option<dm_output::typed_table::RowLicense>, names:Vec<(dm_output::typed_table::RowLicense,dm_output::assembly::StringValueLicense)>, fields:HashMap<String,(u32,u32)>, charge:usize }
+impl ClassFields {
+    // This complete name directory includes ignored duplicates and absent
+    // names. Every producer row/name that could change lookup is guarded.
+    fn accepts(&self,image:&impl AssemblyImage)->bool{
+        (self.list==0xffff||self.list_source.as_ref().is_some_and(|source|image.accepts_list_row(source)))
+            &&self.names.iter().all(|(row,name)|image.accepts_variable_row(row)&&image.accepts_string_value(name))
+    }
+}
 thread_local! {static INDEX:RefCell<Index>=RefCell::new(Index::default());}
 pub(super) struct Generation;
 impl Drop for Generation {fn drop(&mut self) {INDEX.with(|index|*index.borrow_mut()=Index::default());}}
@@ -15,20 +23,27 @@ pub(super) fn local(dmb:&impl AssemblyImage,class:u32,name:&str)->Result<Option<
     INDEX.with(|index| {
         let mut index=index.borrow_mut();
         if let Some(fields)=index.classes.get(&class) {
-            if fields.list==list&&fields.words==words {return Ok(fields.fields.get(name).copied());}
+            if fields.list==list&&fields.words==words&&fields.accepts(dmb) {return Ok(fields.fields.get(name).copied());}
         }
         if let Some(old)=index.classes.remove(&class) {index.bytes=index.bytes.saturating_sub(old.charge);}
-        let mut fields=HashMap::new();let mut charge=128;
+        let mut fields=HashMap::new();let mut names=Vec::new();let list_source=if list==0xffff{None}else{dmb.list_row_license(list as usize)};let mut complete=list==0xffff||list_source.is_some();let mut charge=128usize;
         for (variable,flags) in dmb.class_variable_declarations(class as usize).map_err(|error|error.to_string())?.unwrap_or_default() {
             let row=dmb.variable(variable as usize).map_err(|error|error.to_string())?;
             let bytes=dmb.string_value(row.name).map_err(|error|error.to_string())?.ok_or("variable name missing")?;
             let name=std::str::from_utf8(&bytes).map_err(|error|error.to_string())?;
-            charge+=name.len()+80;fields.entry(name.to_owned()).or_insert((variable,flags));
+            charge=charge.saturating_add(name.len()+80);fields.entry(name.to_owned()).or_insert((variable,flags));
+            if complete{match (dmb.variable_row_license(variable as usize),dmb.string_value_license(row.name)){
+                (Some(row),Some(value))=>{let extra=value.retained_bytes()+128+2*std::mem::size_of::<(dm_output::typed_table::RowLicense,dm_output::assembly::StringValueLicense)>();if charge.saturating_add(extra)>16*1024*1024{complete=false;names.clear();}else{charge=charge.saturating_add(extra);names.push((row,value));}},
+                _=>{complete=false;names.clear();},
+            }}
         }
         let result=fields.get(name).copied();
-        if charge<=16*1024*1024 {
+        // Include vector capacity and marker allocations in the same existing
+        // bounded generation index; unknown/native producers rebuild exactly.
+        charge=charge.saturating_add(names.capacity()*std::mem::size_of::<(dm_output::typed_table::RowLicense,dm_output::assembly::StringValueLicense)>());
+        if complete&&charge<=16*1024*1024 {
             if index.bytes.saturating_add(charge)>16*1024*1024 {index.classes.clear();index.bytes=0;}
-            index.bytes+=charge;index.classes.insert(class,ClassFields {list,words,fields,charge});
+            index.bytes+=charge;index.classes.insert(class,ClassFields {list,words,list_source,names,fields,charge});
         }
         Ok(result)
     })

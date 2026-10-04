@@ -47,10 +47,12 @@ impl OwnerBindingQueries {
   let records=records(store.clone())?;let mut current_pages=publisher.pages.clone();let mut pending=Vec::new();let mut edges=BTreeMap::new();let mut pending_bytes=0usize;let mut serialized_owners=0usize;let mut leaf_witnesses=Vec::new();
   // Only buckets whose CURRENT owner result roots changed need serialization.
   // Canonical ordering and page boundaries exactly match fresh publication.
-  let changed=if rebuild_pages{self.directory.values().map(|entry|entry.bucket).collect::<BTreeSet<_>>()}else{publisher.dirty.clone()};
+  let changed=if rebuild_pages{self.directory_buckets.keys().copied().collect::<BTreeSet<_>>()}else{publisher.dirty.clone()};
   if rebuild_pages{current_pages.clear();}
   let mut buckets:BTreeMap<u8,Vec<(&String,&[u8;32],&Option<(bool,Option<String>)>,&Option<[u8;32]>,&Option<[u8;32]>)>>=changed.iter().map(|bucket|(*bucket,Vec::new())).collect();
-  for(owner,entry)in &self.directory{if let Some(rows)=buckets.get_mut(&entry.bucket){rows.push((owner,&entry.root,&entry.topology,&entry.field_receipt,&entry.published));}}
+  // Membership is maintained by the same actual directory insert/remove producer.
+  // Sparse publication visits only changed SHA buckets, in canonical owner order.
+  for(bucket,rows)in &mut buckets{if let Some(members)=self.directory_buckets.get(bucket){for owner in members{let entry=self.directory.get(owner).ok_or_else(invalid)?;if entry.bucket!=*bucket{return Err(invalid());}rows.push((owner,&entry.root,&entry.topology,&entry.field_receipt,&entry.published));}}}
   for (bucket,rows) in buckets{
    let mut names=Vec::new();serialized_owners+=rows.len();
    for chunk in rows.chunks(512){

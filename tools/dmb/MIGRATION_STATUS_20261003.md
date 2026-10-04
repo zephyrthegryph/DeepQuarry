@@ -1,10 +1,25 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `a75241d20d`. No Rust tests,
+claim. The last coherent workspace check passed at `a001523b23`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
+
+Checked EU (`378ca6dbea`) adds exact width-tagged list row-version certificates
+in physical validation, executed default list-read footprints, and actual
+finalized source locator sharing. Checked EV (`a001523b23`) narrows named default
+lookups to their recorded positive/negative probes, retains full list dependencies
+for variable appends, and reuses immutable source-roster memory descriptions.
+Cold owner descriptor loading pairs page metadata directly with read batches.
+Both passed compilation checks; neither supplies new DeepQuarry timings.
+
+EW work in progress targets producer-maintained owner descriptor buckets,
+source-certified declaration lookup caches, finalized current locator ownership
+accounts, and per-shard disk-backed map composition receipts. These changes are
+not yet a checked completion claim. Full cold declaration-name hydration,
+changed dense shard collisions, mandatory physical placement and binary encoding,
+and unknown/legacy conservative paths remain explicit work boundaries.
 
 Checked EN (`f2f25a3e6c`) adds source-owned structural composition across
 insertions, removals and reorderings, typed owner field facets, Field-only graph

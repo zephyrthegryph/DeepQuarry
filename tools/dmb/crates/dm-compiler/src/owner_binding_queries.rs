@@ -21,7 +21,7 @@ pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(Arc<str>,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,producer:Option<std::sync::Mutex<dm_store::ScopedRootPublisher>>,bytes:usize,
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
- directory:im::OrdMap<String,DirectoryEntry>,directory_bytes:usize,publisher:std::sync::Mutex<snapshot::Publisher>,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
+ directory:im::OrdMap<String,DirectoryEntry>,directory_buckets:im::OrdMap<u8,im::OrdSet<String>>,directory_bytes:usize,publisher:std::sync::Mutex<snapshot::Publisher>,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
  owner_transitions:BTreeSet<String>,owner_removals:BTreeSet<String>,
 }
 impl OwnerBindingQueries {
@@ -44,7 +44,7 @@ impl OwnerBindingQueries {
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding allocation census: standalone_bytes={} unique_after_frozen_bytes={} shared_bytes={}",self.bytes,bytes,self.bytes.saturating_sub(bytes));}
   *cached=Some((Arc::downgrade(shared),bytes));bytes.saturating_add(live)
  }
- pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_bytes=0;*self.publisher.lock().unwrap_or_else(|e|e.into_inner())=Default::default();self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
+ pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_buckets.clear();self.directory_bytes=0;*self.publisher.lock().unwrap_or_else(|e|e.into_inner())=Default::default();self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
   self.build_with_receipts(dmb,OwnerFieldTypes::legacy(types)?,pending,shared,source_debug,None,None)
  }
@@ -118,7 +118,7 @@ impl OwnerBindingQueries {
   // evictable decoded recipe inventory. Bound optional metadata independently.
   let topology_bytes=topology.capacity()*(std::mem::size_of::<(String,(bool,Option<String>))>()+16)+topology.iter().map(|(owner,(_,parent))|owner.capacity()+parent.as_ref().map_or(0,String::capacity)).sum::<usize>();
   let _topology_reservation=roster_account.reserve(topology_bytes);
-  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+240+topology.get(*owner).and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>();
+  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()*2+336+topology.get(*owner).and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>();
   {
    let publisher=self.publisher.get_mut().unwrap_or_else(|e|e.into_inner());
    if directory_bytes<=8*1024*1024{
@@ -129,12 +129,13 @@ impl OwnerBindingQueries {
      if self.directory.get(*owner).is_some_and(|entry|entry.root==root&&entry.topology.as_ref()==topology.get(*owner)){continue;}
      self.owner_removals.remove(*owner);self.owner_transitions.insert((*owner).to_owned());
      let bucket=self.directory.get(*owner).map_or_else(||Sha256::digest(owner.as_bytes())[0],|entry|entry.bucket);
+     if !self.directory.contains_key(*owner){let mut members=self.directory_buckets.get(&bucket).cloned().unwrap_or_default();members.insert((*owner).to_owned());self.directory_buckets.insert(bucket,members);}
      self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket,published:self.directory.get(*owner).filter(|entry|entry.root==root).and_then(|entry|entry.published),topology:topology.get(*owner).cloned(),field_receipt:None});publisher.changed(bucket);
     }
     let removed:Vec<_>=self.directory.keys().filter(|owner|!present.contains(owner.as_str())).cloned().collect();
-    for owner in removed{if let Some(entry)=self.directory.remove(&owner){publisher.changed(entry.bucket);self.owner_transitions.remove(&owner);self.owner_removals.insert(owner);}}
+    for owner in removed{if let Some(entry)=self.directory.remove(&owner){publisher.changed(entry.bucket);let mut members=self.directory_buckets.get(&entry.bucket).cloned().unwrap_or_default();members.remove(&owner);if members.is_empty(){self.directory_buckets.remove(&entry.bucket);}else{self.directory_buckets.insert(entry.bucket,members);}self.owner_transitions.remove(&owner);self.owner_removals.insert(owner);}}
     self.directory_bytes=directory_bytes;
-   }else{for entry in self.directory.values(){publisher.changed(entry.bucket);}self.directory.clear();self.directory_bytes=0;}
+   }else{for entry in self.directory.values(){publisher.changed(entry.bucket);}self.directory.clear();self.directory_buckets.clear();self.directory_bytes=0;}
   }
   let input_seconds=started.elapsed().as_secs_f64();
   // Repeated failed generations must not accumulate an unbounded delta queue.
