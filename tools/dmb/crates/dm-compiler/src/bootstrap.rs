@@ -2823,7 +2823,7 @@ pub(crate) fn restore_owner_bindings(
                 if let Some(name) = dmb.string_value(variable.name).map_err(|error|error.to_string())? {
                     bindings
                         .fields
-                        .insert(String::from_utf8_lossy(name).into_owned());
+                        .insert(String::from_utf8_lossy(name.as_ref()).into_owned());
                 }
             }
         }
@@ -4435,7 +4435,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             return Err(format!("{path}: duplicate or unsupported static local: {declaration}"));
                         }
                         let is_const=default_plan.is_const;
-                        let mut constant_error=None;
+                        let constant_error=std::cell::RefCell::new(None);
                         let folded = initial.and_then(|expression| {
                             const_eval::evaluate(expression, |name| {
                                 let value=if let Some(id) = local_const_ids.get(name) {
@@ -4444,10 +4444,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     Ok(None)
                                 } else {
                                     fold_constant(name, &dmb, pending.owner, &strings)
-                                };match value{Ok(value)=>value,Err(error)=>{constant_error.get_or_insert(error);None}}
+                                };match value{Ok(value)=>value,Err(error)=>{constant_error.borrow_mut().get_or_insert(error);None}}
                             })
                         });
-                        if let Some(error)=constant_error{return Err(error);}
+                        if let Some(error)=constant_error.into_inner(){return Err(error);}
                         let initial_value = if let Some(value) = folded {
                             encode_constant(value, &mut dmb, &mut strings)
                         } else {
@@ -7827,7 +7827,7 @@ fn fold_constant_scoped<I:AssemblyImage>(source:&str,dmb:&I,owner:Option<u32>,bl
     if let Some(value)=semantic_declarations::evaluate(source,owner_path,blocked){return Ok(value);}
     // The evaluator's callback represents semantic absence with None. Storage
     // failures cross that interface through an explicit first-error channel.
-    let mut error=None;
+    let error=std::cell::RefCell::new(None);
     let value=const_eval::evaluate(source,|name|{
         let resolved=(||->Result<Option<const_eval::Constant>,String>{
             if let Some((path,field))=name.split_once("::"){
@@ -7862,9 +7862,9 @@ fn fold_constant_scoped<I:AssemblyImage>(source:&str,dmb:&I,owner:Option<u32>,bl
             let value=if let Some(id)=strings.1.get(name){constant_from_variable(dmb,*id,strings)?}else{None};
             Ok(value.or_else(||builtin_constant(name)))
         })();
-        match resolved{Ok(value)=>value,Err(reason)=>{error.get_or_insert(reason);None}}
+        match resolved{Ok(value)=>value,Err(reason)=>{error.borrow_mut().get_or_insert(reason);None}}
     });
-    match error{Some(reason)=>Err(reason),None=>Ok(value)}
+    match error.into_inner(){Some(reason)=>Err(reason),None=>Ok(value)}
 }
 fn constant_from_variable<I:AssemblyImage>(dmb:&I,id:u32,strings:&StringIndex)->Result<Option<const_eval::Constant>,String>{
     if id as usize>=dmb.variable_count(){return Ok(None);}

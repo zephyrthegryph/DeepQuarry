@@ -60,7 +60,7 @@ impl OwnerBindingQueries {
   let mut authored:HashMap<&str,Vec<&PendingProc<'_>>>=HashMap::new();
   for procedure in pending.iter().filter(|_|headers.is_none()) {if !procedure.owner_path.is_empty(){authored.entry(&procedure.owner_path).or_default().push(procedure);}}
   let mut projections=projection::Build::new(&mut self.projections);
-  let mut inputs=Vec::with_capacity(dmb.class_count());
+  let mut inputs_owned=Vec::with_capacity(dmb.class_count());let mut input_owner_bytes=0usize;
   // Address lookup is a compact roster, not semantic validation. Current
   // declaration producer row/list/prefix licenses govern every shared handle.
   let mut topology=HashMap::<String,(bool,Option<String>)>::new();
@@ -97,19 +97,23 @@ impl OwnerBindingQueries {
    if !parent.is_empty(){topology.insert(owner.to_owned(),(true,Some(std::str::from_utf8(&parent).map_err(|_|"owner parent is not UTF-8")?.to_owned())));}
    else if terminal{topology.insert(owner.to_owned(),(true,None));}
    let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:true,parent,fields,native,types:types.root(owner),authored:authored_root})?;
-   inputs.push((Some(class_id),owner,key));
+   let owner=if let Some(produced)=produced{Arc::clone(&produced.owner)}else{input_owner_bytes+=owner.len()+48;Arc::<str>::from(owner)};
+   inputs_owned.push((Some(class_id),owner,key));
   }
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner input producer roster: immutable_handles={producer_hits} physical_fallbacks={physical_fallbacks} bounded_roster_bytes={}",producer_inputs.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<Option<Arc<receipts::ProducerInput>>>()));}
   // Pseudo owners such as /world have authored member procedures but no
   // physical class row. Their semantic namespace still needs an owner root.
-  let physical:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();
+  let physical:HashSet<_>=inputs_owned.iter().map(|(_,owner,_)|owner.as_ref()).collect();
   let synthetic:BTreeSet<_>=if let Some(headers)=headers{headers.owners.keys().map(String::as_str).filter(|owner|!owner.is_empty()&&!physical.contains(owner)).collect()}else{authored.keys().copied().filter(|owner|!physical.contains(owner)).collect()};
-  for owner in synthetic {
+  let synthetic:Vec<_>=synthetic.into_iter().map(Arc::<str>::from).collect();drop(physical);
+  for owner in synthetic {let owner=owner.as_ref();
    let authored_root=if let Some(headers)=headers{headers.owners[owner].root}else{
     let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");for procedure in &authored[owner]{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}hash.finalize().into()
-   };topology.insert(owner.to_owned(),(false,None));let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:false,parent:Arc::from([]),fields:[0;32],native:[[0;32];2],types:types.root(owner),authored:authored_root})?;inputs.push((None,owner,key));
+   };topology.insert(owner.to_owned(),(false,None));let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:false,parent:Arc::from([]),fields:[0;32],native:[[0;32];2],types:types.root(owner),authored:authored_root})?;input_owner_bytes+=owner.len()+48;inputs_owned.push((None,Arc::<str>::from(owner),key));
 
   }
+  let inputs:Vec<_>=inputs_owned.iter().map(|(class,owner,key)|(*class,owner.as_ref(),Arc::clone(key))).collect();
+  let _input_owner_reservation=roster_account.reserve(inputs_owned.capacity()*std::mem::size_of::<(Option<usize>,Arc<str>,Arc<str>)>()+input_owner_bytes+inputs.capacity()*std::mem::size_of::<(Option<usize>,&str,Arc<str>)>());
   // The directory comes from these exact current query inputs, never from the
   // evictable decoded recipe inventory. Bound optional metadata independently.
   let topology_bytes=topology.capacity()*(std::mem::size_of::<(String,(bool,Option<String>))>()+16)+topology.iter().map(|(owner,(_,parent))|owner.capacity()+parent.as_ref().map_or(0,String::capacity)).sum::<usize>();
