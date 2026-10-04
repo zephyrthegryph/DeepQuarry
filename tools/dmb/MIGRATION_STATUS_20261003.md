@@ -776,3 +776,24 @@ being audited as the next concrete cold/minimal-edit boundaries.
 
 
 FQ compilation gate: repaired the source capsule Wire struct Serialize annotation placement after the first compile error. Final single-job Cargo check for dm-compile binary and iteration_bench example passed with CARGO_INCREMENTAL=0, exit 0: 21.60 s Cargo time, 21.774 s elapsed; log tools/dmb/target/fq-check-retry.log. No tests, DM runs, native executable rebuilds, or benchmarks were performed. These timings describe compilation only.
+
+## FR checked coordinated source integration
+
+Changed source publication selects exact prior owned owner-plan rows by current
+authored owner key before deriving plans. Only unmatched owner inputs are
+derived; current ordering and required locator witness retention stay intact.
+The redundant recursive source-default prefetch is removed.
+
+Resolved-value cache records now restore only demanded keys, outside the process
+cache lock. Actual owner-default query windows can prefetch at most256 selected
+keys in bounded64-row/2MiB transport batches; no model-wide field/expression
+hydration runs. Optional malformed or oversized records miss acceleration, and
+current Salsa/source observations still validate every consumed candidate.
+Read vectors and retained allocations are explicitly bounded/accounted.
+
+Complete string-source identities now include long-chunk framing as well as
+bytes and ordered source roots. Mutations revoke the exact owning producer memo.
+No tests, benchmarks, native rebuild or runtime claims accompany this batch.
+
+
+FR compilation gate: the first coordinated single-job Cargo check for dm-compile binary and iteration_bench example passed with CARGO_INCREMENTAL=0, exit 0: 25.16 s Cargo time, 25.311 s elapsed; log tools/dmb/target/fr-check.log. No tests, DM runs, native executable rebuilds, or benchmarks were performed. These timings describe compilation only.

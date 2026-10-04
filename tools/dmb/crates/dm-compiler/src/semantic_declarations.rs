@@ -96,7 +96,7 @@ pub(super) fn evaluate(source: &str, owner: Option<&str>, blocked: &HashSet<Stri
     }
     let name=expression_key(source,blocked);
     let key=(owner.to_owned(),name.clone());
-    let candidate=value_cache().lock().unwrap_or_else(|error|error.into_inner()).entries.get(&key).map(|(record,_)|Arc::clone(record));
+    let candidate=value_candidate(&key);
     if let Some(record)=candidate {
         if default_queries::validate(&model,&record)? {
             HITS.fetch_add(1,Ordering::Relaxed);
@@ -133,6 +133,11 @@ pub(super) fn prefetch_owner_defaults(items:&[&Item],plans:&[Arc<default_plans::
     let limits=dm_work::WorkLimits {workers:workers.min(configured.workers).clamp(1,4),max_active_bytes:configured.max_active_bytes.min(8*1024*1024)};
     // A resident candidate is validated by the consuming query. Prefetch only
     // genuine candidate misses; do not replay every cached readset twice.
+    // Demand only the keys already selected by this physical owner window.
+    // This restores their optional candidates in bounded batches without walking
+    // every global/owner field or procedure-local subtree at model creation.
+    let keys:Vec<_>=jobs.iter().filter(|(owner,_,_)|owner.len()<=16384).take(256).map(|(owner,source,blocked)|(owner.to_string(),expression_key(source,blocked))).collect();
+    hydrate_value_keys(&keys);
     let cache=value_cache().lock().unwrap_or_else(|error|error.into_inner());
     let jobs:Vec<_>=jobs.into_iter().filter(|(owner,source,blocked)|!cache.entries.contains_key(&(owner.to_string(),expression_key(source,blocked)))).collect();
     drop(cache);
@@ -296,7 +301,7 @@ impl SemanticDeclarations {
         if self.check_source_error().is_err(){return None;}
         let key=(owner.to_owned(),name.to_owned());
         if !active.insert(key.clone()) {return None;}
-        let candidate=value_cache().lock().unwrap_or_else(|error|error.into_inner()).entries.get(&key).map(|(record,_)|Arc::clone(record));
+        let candidate=value_candidate(&key);
         if let Some(record)=candidate {
             let valid=match default_queries::validate(self,&record){Ok(valid)=>valid,Err(error)=>{self.record_source_error(error);active.remove(&key);return None;}};
             if valid {
@@ -353,7 +358,7 @@ pub(super) fn trim_to(max_bytes:usize) {
 #[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
 enum SemanticRead { Field(String,String), Parent(String), Global(String), Builtin(String) }
 #[derive(Serialize, Deserialize)]
-struct ResolvedValue { owner:String, name:String, value:Option<const_eval::Constant>, reads:Vec<(SemanticRead,String)> }
+struct ResolvedValue { owner:String, name:String, value:Option<const_eval::Constant>, #[serde(deserialize_with="resolved_reads")] reads:Vec<(SemanticRead,String)> }
 #[derive(Default)]
 struct ValueArtifacts {
     root:Option<std::path::PathBuf>,store:Option<dm_store::Store>,packed:Option<dm_store::PackedRecords>,
@@ -403,9 +408,11 @@ fn bind_values(root:&std::path::Path){
 }
 pub(super) fn flush_cache() {owner_dag::flush();flush_values(&mut value_cache().lock().unwrap_or_else(|error|error.into_inner()));}
 fn retain_value(key:(String,String),record:Arc<ResolvedValue>) {
+    if key.0.len().saturating_add(key.1.len())>16384{return;}
     let Ok(bytes)=serde_json::to_vec(record.as_ref()) else {return;};
     if bytes.len()>1024*1024 {return;}
-    let size=bytes.len()*3+128;
+    let size=resolved_charge(record.as_ref()).saturating_add(key.0.capacity()).saturating_add(key.1.capacity());
+    if size>32*1024*1024{return;}
     let mut cache=value_cache().lock().unwrap_or_else(|error|error.into_inner());
     if let Some((_,old))=cache.entries.remove(&key) {cache.bytes=cache.bytes.saturating_sub(old);}
     while cache.bytes.saturating_add(size)>32*1024*1024 {
@@ -420,41 +427,58 @@ fn retain_value(key:(String,String),record:Arc<ResolvedValue>) {
     }
 }
 
-/// Bulk addressed restore in authored owner order. Entries absent from this
-/// revision are neither fetched nor decoded. The cache remains optional.
-fn hydrate_values(model:&SemanticDeclarations,changed_owners:Option<&BTreeSet<String>>,globals_changed:bool) {
-    let mut cache=value_cache().lock().unwrap_or_else(|error|error.into_inner());
-    let Some(store)=cache.store.clone() else {return;};let packed=cache.packed.clone();
-    let mut slots:Vec<_>=model.owners.iter().filter(|(owner,_)|changed_owners.is_none_or(|changed|changed.contains(*owner))).flat_map(|(owner,scope)|scope.fields.keys().map(move|name|(owner.clone(),name.clone())))
-        .chain(model.globals.keys().filter(|_|globals_changed).map(|name|(String::new(),name.clone()))).filter(|key|!cache.entries.contains_key(key)).collect();
-    for (owner,scope) in model.owners.iter().filter(|(owner,_)|changed_owners.is_none_or(|changed|changed.contains(*owner))) {
-        let blocked:HashSet<_>=scope.fields.iter().filter(|(_,field)|!field.constant).map(|(name,_)|name.clone()).collect();
-        for field in scope.fields.values() {
-            if let Some(source)=field.expression.as_deref().filter(|source|!dependency_free_literal(source)) {
-                slots.push((owner.clone(),expression_key(source,&HashSet::new())));
-                slots.push((owner.clone(),expression_key(source,&blocked)));
-            }
+/// Bounded optional candidate transport. Required value validation still runs
+/// through the current Salsa inputs before any restored result is consumed.
+fn resolved_reads<'de,D:serde::Deserializer<'de>>(decoder:D)->Result<Vec<(SemanticRead,String)>,D::Error>{
+    struct Reads;
+    impl<'de> serde::de::Visitor<'de> for Reads {
+        type Value=Vec<(SemanticRead,String)>;
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded resolved value observations")}
+        fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut rows:A)->Result<Self::Value,A::Error>{
+            if rows.size_hint().is_some_and(|count|count>4096){return Err(serde::de::Error::custom("resolved value read count"));}
+            let mut result=Vec::new();
+            while result.len()<4096{let Some(row)=rows.next_element()?else{return Ok(result);};result.push(row);}
+            if rows.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("resolved value read count"));}Ok(result)
         }
-    }
-    // Expression cache hydration is optional. Global fields stay on their
-    // producer source until actual evaluation; do not decode every expression
-    // merely to prefetch optional cached values during a cold restore.
-    slots.sort();slots.dedup();
-    slots.retain(|key|!cache.entries.contains_key(key));
-    for slots in slots.chunks(4096) {
+    }decoder.deserialize_seq(Reads)
+}
+fn resolved_charge(record:&ResolvedValue)->usize{
+    let value=match &record.value{Some(const_eval::Constant::Text(text)|const_eval::Constant::TypePath(text))=>text.capacity(),Some(const_eval::Constant::EncodedText(bytes))=>bytes.capacity(),_=>0};
+    std::mem::size_of::<ResolvedValue>()+record.owner.capacity()+record.name.capacity()+value+record.reads.capacity()*std::mem::size_of::<(SemanticRead,String)>()+record.reads.iter().map(|(read,identity)|identity.capacity()+match read{
+        SemanticRead::Field(owner,name)=>owner.capacity()+name.capacity(),SemanticRead::Parent(name)|SemanticRead::Global(name)|SemanticRead::Builtin(name)=>name.capacity(),
+    }).sum::<usize>()+256
+}
+fn value_candidate(key:&(String,String))->Option<Arc<ResolvedValue>>{
+    if key.0.len().saturating_add(key.1.len())>16384{return None;}
+    if let Some(record)=value_cache().lock().unwrap_or_else(|error|error.into_inner()).entries.get(key).map(|(record,_)|Arc::clone(record)){return Some(record);}
+    hydrate_value_keys(std::slice::from_ref(key));
+    value_cache().lock().unwrap_or_else(|error|error.into_inner()).entries.get(key).map(|(record,_)|Arc::clone(record))
+}
+fn hydrate_value_keys(requested:&[(String,String)]){
+    let (root,store,packed,missing)={
+        let cache=value_cache().lock().unwrap_or_else(|error|error.into_inner());
+        let Some(store)=cache.store.clone()else{return;};
+        let mut missing:Vec<_>=requested.iter().take(256).filter(|key|key.0.len().saturating_add(key.1.len())<=16384&&!cache.entries.contains_key(*key)).cloned().collect();missing.sort();missing.dedup();
+        (cache.root.clone(),store,cache.packed.clone(),missing)
+    };
+    for slots in missing.chunks(64){
         let keys:Vec<_>=slots.iter().map(|key|dm_store::Key::new(value_namespace(),format!("{:x}",Sha256::digest(serde_json::to_vec(key).unwrap_or_default())))).collect();
-        let mut restored=Vec::with_capacity(keys.len());default_plans::read_named_stage(packed.as_ref(),&store,&keys,1024*1024,8*1024*1024,&mut |_,bytes|restored.push(bytes));
-        for (key,bytes) in slots.iter().zip(restored) {
-            let Some(bytes)=bytes else {continue;};
-            let Ok(record)=serde_json::from_slice::<ResolvedValue>(&bytes) else {continue;};
-            if record.owner!=key.0||record.name!=key.1 {continue;}
-            let size=bytes.len()*3+128;
-            if size>32*1024*1024 {continue;}
-            while cache.bytes.saturating_add(size)>32*1024*1024 {
-                let Some(key)=cache.entries.keys().next().cloned() else {break;};
-                if let Some((_,old))=cache.entries.remove(&key) {cache.bytes=cache.bytes.saturating_sub(old);}
+        let mut restored=Vec::with_capacity(keys.len());
+        default_plans::read_named_stage(packed.as_ref(),&store,&keys,1024*1024,2*1024*1024,&mut |_,bytes|restored.push(bytes));
+        // Decode outside the process cache lock. The source window is bounded,
+        // and malformed/oversized optional records simply miss the acceleration.
+        for(key,bytes)in slots.iter().zip(restored){
+            let Some(bytes)=bytes else{continue;};
+            let Ok(record)=serde_json::from_slice::<ResolvedValue>(&bytes)else{continue;};
+            if record.owner!=key.0||record.name!=key.1{continue;}
+            let size=resolved_charge(&record).saturating_add(key.0.capacity()).saturating_add(key.1.capacity());
+            if size>4*1024*1024{continue;}
+            let mut cache=value_cache().lock().unwrap_or_else(|error|error.into_inner());
+            if cache.root!=root||cache.entries.contains_key(key){continue;}
+            while cache.bytes.saturating_add(size)>32*1024*1024{
+                let Some(first)=cache.entries.keys().next().cloned()else{break;};
+                if let Some((_,old))=cache.entries.remove(&first){cache.bytes=cache.bytes.saturating_sub(old);}
             }
-            if let Some((_,old))=cache.entries.remove(key) {cache.bytes=cache.bytes.saturating_sub(old);}
             cache.bytes+=size;cache.entries.insert(key.clone(),(Arc::new(record),size));
         }
     }

@@ -1633,8 +1633,7 @@ impl WireImageBuilder {
     pub fn binding_source_identity(&self)->io::Result<Option<[u8;32]>>{
         let mut hash=crate::source_identity::SourceHash::new(b"binding-physical-producer-v1");
         hash.part(&(&self.metadata.header,&self.metadata.dimensions,&self.metadata.world,&self.metadata.variable_footer))?;
-        let strings=match self.strings.lookup_view(){Ok(view)=>view.identity(),Err(error)if error.kind()==io::ErrorKind::Unsupported=>return Ok(None),Err(error)=>return Err(error)};
-        hash.part(&(self.strings.len(),strings))?;
+        hash.part(&(self.strings.len(),self.strings.source_identity()?))?;
         hash.part(&(self.classes.len(),self.classes.source_identity()?))?;
         hash.part(&(self.procs.len(),self.procs.source_identity()?))?;
         hash.part(&(self.variables.len(),self.variables.source_identity()?))?;
