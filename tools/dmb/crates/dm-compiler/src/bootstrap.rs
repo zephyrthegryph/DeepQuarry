@@ -936,7 +936,8 @@ fn compile_preprocessed_project_with_loaded_resources(
             as u32;
     }
     let map_started = std::time::Instant::now();
-    crate::maps::emit_maps_with_resources_cached(&mut dmb, maps, resources, &mut frontend.canonical.maps, &mut frontend.canonical.output_validation)?;
+    let current_class_paths = frontend.canonical.current_class_paths();
+    crate::maps::emit_maps_with_resources_cached_current(&mut dmb, maps, resources, &mut frontend.canonical.maps, &mut frontend.canonical.output_validation, current_class_paths.as_ref())?;
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
         eprintln!(
             "DM_BUILD_TRACE project map emission {:.3}s; total {:.3}s",
@@ -1010,7 +1011,8 @@ pub fn compile_preprocessed_project_with_resource_catalog_physical(
         dmb.world_mut().hub_channel_skin[2]=skin_id;
     }
     let maps_started=std::time::Instant::now();
-    crate::maps::emit_maps_with_catalog_cached(&mut dmb, maps, resources, &mut frontend.canonical.maps, &mut frontend.canonical.output_validation)?;
+    let current_class_paths = frontend.canonical.current_class_paths();
+    crate::maps::emit_maps_with_catalog_cached_current(&mut dmb, maps, resources, &mut frontend.canonical.maps, &mut frontend.canonical.output_validation, current_class_paths.as_ref())?;
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical wrapper maps: seconds={:.3}",maps_started.elapsed().as_secs_f64());}
     // Capture finalized rows after helper/constants/map finalization. The optional
     // directory never authorizes semantic reuse; exact relocated row bytes gate it.

@@ -1041,3 +1041,31 @@ GB is frozen pending coherent Cargo compilation. No tests, native/runtime runs
 or performance measurements have established correctness or current timings.
 
 GB checked: sole Cargo check for dm-compile binary and iteration_bench example passed after one exact Option helper-count repair (first exit101 / E0609). Final exit0, Cargo37.34 s / wall37.551 s, tools/dmb/target/gb-check-retry.log; -j1, CARGO_INCREMENTAL=0, sccache, existing E: target. Segment-aware v3 list relocation and compact prepared-hit emission summary compiled coherently; crossing sites and legacy metadata retain exact demand fallback. No tests, DM/native runs or benchmarks occurred; compilation time is not runtime evidence.
+
+
+## GC map producer composition in progress
+
+Map cells now carry compact producer-owned template IDs. A single immutable
+template arena owns each resolved turf/area/object list, so expansion no longer
+clones an object Vec or increments a shared-word reference count per coordinate.
+Template IDs are checked on allocation and demand; coordinate overlap, map order,
+z offsets and object order retain their existing checks.
+
+After the grid is cleared, the map producer accumulates one pending ordered run
+and appends it on a turf/area change, the 255-copy limit, or end of input. It no
+longer reads and replaces the current typed grid row once for every map cell.
+This is actual output producer work reduction, not a new memoization cache.
+
+An addressed current class-path producer consumer is under implementation by a
+separate owner. GC remains pending coherent compilation; current runtime speed
+and correctness are not established by the prior Cargo checks.
+
+GC modern map wrappers now consume the installed current skeleton ClassPaths
+producer rather than unconditionally deriving another complete class inventory.
+Demanded positive bindings check actual current class/path spelling and the
+complete-producer shape; misses, aliases or stale candidates use the exact legacy
+last-ID scan in bounded row windows. Addressed source failures remain errors.
+The template arena can retain unused definitions longer than the old per-file
+key map; this batch removes per-cell payload copies, not every map-stage cost.
+
+GC checked: sole dm-compile binary and iteration_bench example Cargo check passed exit0, -j1/CARGO_INCREMENTAL=0/sccache/existing E: target, Cargo22.48 s / wall22.677 s; tools/dmb/target/gc-check.log. Producer template-ID map cells, ordered streamed grid runs and exact current class-path source adapter compiled together. Run boundaries, copies255 split and object offset ordering preserved by static review. Unused template arena entries may remain longer than old per-file keys. No tests, DM/native runs or benchmarks occurred; type-check time is not runtime evidence.

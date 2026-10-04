@@ -1516,6 +1516,12 @@ impl CanonicalSession {
         Some(value)
     }
 
+    /// The installed producer belongs to the successfully selected current skeleton.
+    pub(super) fn current_class_paths(&self) -> Option<super::ClassPaths> {
+        self.skeleton.as_ref().filter(|(key,_)| key == &self.skeleton_revision)
+            .map(|(_,value)| value.metadata.class_paths.clone())
+    }
+
     pub(super) fn store(
         &mut self,
         key: String,

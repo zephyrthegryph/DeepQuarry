@@ -458,7 +458,7 @@ pub fn load_map_set_from_paths(dme_path: &Path, paths: &[PathBuf]) -> Result<Map
 }
 
 pub fn emit_maps(dmb: &mut impl dm_output::assembly::AssemblyImage, maps: &MapSet) -> Result<(), String> {
-    emit_maps_inner(dmb, maps, None, None, None)
+    emit_maps_inner(dmb, maps, None, None, None, None)
 }
 
 pub fn emit_maps_with_resources(
@@ -484,6 +484,7 @@ pub fn emit_maps_with_resources(
         ),
         None,
         None,
+        None,
     )
 }
 
@@ -504,6 +505,7 @@ pub fn emit_maps_with_catalog(
         ),
         None,
         None,
+        None,
     )
 }
 
@@ -513,6 +515,16 @@ pub fn emit_maps_with_catalog_cached(
     resources: &dm_resources::ResourceCatalog,
     session: &mut MapInitializerSession,
     validation: &mut byond_dmb::dmb::ReferenceValidationCache,
+) -> Result<(), String> {
+    emit_maps_with_catalog_cached_current(dmb, maps, resources, session, validation, None)
+}
+pub(crate) fn emit_maps_with_catalog_cached_current(
+    dmb: &mut impl dm_output::assembly::AssemblyImage,
+    maps: &MapSet,
+    resources: &dm_resources::ResourceCatalog,
+    session: &mut MapInitializerSession,
+    validation: &mut byond_dmb::dmb::ReferenceValidationCache,
+    classes: Option<&crate::bootstrap::ClassPaths>,
 ) -> Result<(), String> {
     emit_maps_inner(
         dmb,
@@ -526,6 +538,7 @@ pub fn emit_maps_with_catalog_cached(
         ),
         Some(session),
         Some(validation),
+        classes,
     )
 }
 pub fn emit_maps_with_resources_cached(
@@ -534,6 +547,16 @@ pub fn emit_maps_with_resources_cached(
     resources: &ResourceSet,
     session: &mut MapInitializerSession,
     validation: &mut byond_dmb::dmb::ReferenceValidationCache,
+) -> Result<(), String> {
+    emit_maps_with_resources_cached_current(dmb, maps, resources, session, validation, None)
+}
+pub(crate) fn emit_maps_with_resources_cached_current(
+    dmb: &mut impl dm_output::assembly::AssemblyImage,
+    maps: &MapSet,
+    resources: &ResourceSet,
+    session: &mut MapInitializerSession,
+    validation: &mut byond_dmb::dmb::ReferenceValidationCache,
+    classes: Option<&crate::bootstrap::ClassPaths>,
 ) -> Result<(), String> {
     emit_maps_inner(
         dmb,
@@ -553,7 +576,45 @@ pub fn emit_maps_with_resources_cached(
         ),
         Some(session),
         Some(validation),
+        classes,
     )
+}
+
+// The source is installed by the successful current skeleton producer. A miss,
+// alias count, or mismatched current row uses the exact last-ID legacy scan.
+struct MapClasses<'a> {
+    source: Option<&'a crate::bootstrap::ClassPaths>,
+    fallback: Option<HashMap<String, u32>>,
+}
+impl MapClasses<'_> {
+    fn get(&mut self, image: &impl dm_output::assembly::AssemblyImage, path: &str) -> Result<Option<u32>, String> {
+        if let Some(rows) = &self.fallback { return Ok(rows.get(path).copied()); }
+        if let Some(source) = self.source {
+            if source.len() == image.class_count() {
+                if let Some(id) = source.get(path)? {
+                    if (id as usize) < image.class_count() {
+                        let row = image.class(id as usize).map_err(|e|e.to_string())?;
+                        if let Some(bytes) = image.string_value(row.path_string_id()).map_err(|e|e.to_string())? {
+                            if bytes.as_ref() == path.as_bytes() { return Ok(Some(id)); }
+                        }
+                    }
+                }
+            }
+        }
+        let mut rows = HashMap::new();
+        for start in (0..image.class_count()).step_by(1024) {
+            let end = (start + 1024).min(image.class_count());
+            let window = image.class_range(start,end).map_err(|e|e.to_string())?;
+            if window.len()!=end-start { return Err("map class inventory window count mismatch".into()); }
+            for (offset,row) in window.into_iter().enumerate() {
+                if let Some(bytes)=image.string_value(row.path_string_id()).map_err(|e|e.to_string())? {
+                    let name=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;
+                    rows.insert(name.to_owned(),(start+offset) as u32);
+                }
+            }
+        }
+        let result=rows.get(path).copied(); self.fallback=Some(rows); Ok(result)
+    }
 }
 
 fn emit_maps_inner(
@@ -562,15 +623,12 @@ fn emit_maps_inner(
     resources: Option<Vec<(&str, u32, u8)>>,
     session: Option<&mut MapInitializerSession>,
     validation: Option<&mut byond_dmb::dmb::ReferenceValidationCache>,
+    classes: Option<&crate::bootstrap::ClassPaths>,
 ) -> Result<(), String> {
     if maps.files.is_empty() {
         return Ok(());
     }
-    let mut class_ids=HashMap::<String,u32>::new();
-    for start in (0..dmb.class_count()).step_by(1024) {let end=(start+1024).min(dmb.class_count());let rows=dmb.class_range(start,end).map_err(|error|error.to_string())?;
-        if rows.len()!=end-start{return Err("map class inventory window count mismatch".into());}
-        for (offset,class) in rows.into_iter().enumerate(){if let Some(bytes)=dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())?{let path=std::str::from_utf8(&bytes).map_err(|error|error.to_string())?;class_ids.insert(path.to_owned(),(start+offset) as u32);}}
-    }
+    let mut class_ids = MapClasses { source: classes, fallback: None };
     let mut resource_ids = HashMap::new();
     let mut resource_table = HashMap::new();
     for start in (0..dmb.resource_count()).step_by(1024) {
@@ -598,7 +656,10 @@ fn emit_maps_inner(
             }
         }
     }
-    let mut cells = HashMap::<(usize, usize, usize), (u32, u32, Vec<u32>)>::new();
+    // Cells refer to one producer-owned template arena. Object lists are
+    // stored once per template rather than cloned for every coordinate.
+    let mut cell_templates = Vec::<(u32, u32, Vec<u32>)>::new();
+    let mut cells = HashMap::<(usize, usize, usize), u32>::new();
     let mut default_session = MapInitializerSession::default();
     let session = session.unwrap_or(&mut default_session);
     let digests: Vec<[u8; 32]> = maps
@@ -690,7 +751,7 @@ fn emit_maps_inner(
     for ((path, _source), parsed) in maps.files.iter().zip(parsed) {
         let (templates, blocks) = parsed;
         let z_offset = cells.keys().map(|cell| cell.2).max().unwrap_or(0);
-        let mut keys = HashMap::<String, (u32, u32, Vec<u32>)>::new();
+        let mut keys = HashMap::<String, u32>::new();
         for (key, payload) in templates {
             let mut turf = None;
             let mut area = None;
@@ -706,8 +767,8 @@ fn emit_maps_inner(
                         )
                     });
                 let assignments = assignments.transpose()?;
-                let class = *class_ids
-                    .get(atom)
+                let class = class_ids
+                    .get(dmb, atom)?
                     .ok_or_else(|| format!("{}: unresolved map type {atom}", path.display()))?;
                 let kind = map_instance_kind(dmb, class)?
                     .ok_or_else(|| format!("{}: unsupported map type: {atom}", path.display()))?;
@@ -728,10 +789,10 @@ fn emit_maps_inner(
                         let envelope = envelopes
                             .get(assignments)
                             .ok_or("missing prepared map initializer")?;
-                        let code = materialize_map_initializer(
+                        let code = materialize_map_initializer_with_classes(
                             dmb,
                             envelope,
-                            &class_ids,
+                            &mut class_ids,
                             &resource_ids,
                             &mut string_index,
                         )?;
@@ -766,16 +827,14 @@ fn emit_maps_inner(
                     objects.push(id);
                 }
             }
-            keys.insert(
-                key.into(),
-                (
-                    turf.map(Ok)
-                        .unwrap_or_else(|| default_map_instance(dmb, 10))?,
-                    area.map(Ok)
-                        .unwrap_or_else(|| default_map_instance(dmb, 11))?,
-                    objects,
-                ),
-            );
+            let template_id = u32::try_from(cell_templates.len())
+                .map_err(|_| "map template count exceeds 32 bits")?;
+            cell_templates.push((
+                turf.map(Ok).unwrap_or_else(|| default_map_instance(dmb, 10))?,
+                area.map(Ok).unwrap_or_else(|| default_map_instance(dmb, 11))?,
+                objects,
+            ));
+            keys.insert(key.into(), template_id);
         }
         let mut key_widths: Vec<_> = keys.keys().map(String::len).collect();
         key_widths.sort_unstable_by(|a, b| b.cmp(a));
@@ -792,7 +851,7 @@ fn emit_maps_inner(
                         grid_cell_at(&keys, &key_widths, line, at).ok_or_else(|| {
                             format!("{}: unknown map key at byte {at}", path.display())
                         })?;
-                    let cell = cell.clone();
+                    let cell = *cell;
                     if cells
                         .insert(
                             (
@@ -850,10 +909,18 @@ fn emit_maps_inner(
         default_map_instance(dmb, 11)?,
         Vec::new(),
     );
+    // The grid was cleared above. Accumulate its current ordered run locally;
+    // no source row lookup or COW mutation is needed for every map cell.
+    let mut pending_grid: Option<GridRun> = None;
     for z in 1..=maxz {
         for y in 1..=maxy {
             for x in 1..=maxx {
-                let (turf, area, objects) = cells.get(&(x, y, z)).unwrap_or(&empty_cell);
+                let cell = match cells.get(&(x, y, z)) {
+                    Some(id) => cell_templates.get(*id as usize)
+                        .ok_or("invalid producer-owned map template ID")?,
+                    None => &empty_cell,
+                };
+                let (turf, area, objects) = cell;
                 if !objects.is_empty() {
                     for (index, instance) in objects.iter().enumerate() {
                         let delta = if index == 0 {
@@ -870,30 +937,30 @@ fn emit_maps_inner(
                     }
                     last_object_position = offset;
                 }
-                if dmb.grid_count()>0 {
-                    let index=dmb.grid_count()-1;
-                    let mut rows=dmb.grid_rows(index,index+1).map_err(|error|error.to_string())?;
-                    let mut last=rows.pop().ok_or("missing current grid row")?;
-                    if last.turf == *turf
-                        && last.area == *area
-                        && last.contents == 0xffff
-                        && last.copies < u8::MAX
+                if let Some(last) = pending_grid.as_mut() {
+                    if last.turf == *turf && last.area == *area
+                        && last.contents == 0xffff && last.copies < u8::MAX
                     {
                         last.copies += 1;
-                        dmb.set_grid(index,last).map_err(|error|error.to_string())?;
                         offset += 1;
                         continue;
                     }
                 }
-                dmb.append_grid(GridRun {
+                if let Some(last) = pending_grid.take() {
+                    dmb.append_grid(last).map_err(|error|error.to_string())?;
+                }
+                pending_grid = Some(GridRun {
                     turf: *turf,
                     area: *area,
                     contents: 0xffff,
                     copies: 1,
-                }).map_err(|error|error.to_string())?;
+                });
                 offset += 1;
             }
         }
+    }
+    if let Some(last) = pending_grid {
+        dmb.append_grid(last).map_err(|error|error.to_string())?;
     }
     dmb.promote_object_ids();
     let validation_started=std::time::Instant::now();
@@ -1109,6 +1176,16 @@ fn materialize_map_initializer(
     resource_ids: &HashMap<&str, u32>,
     strings: &mut MapStringIndex,
 ) -> Result<Vec<u32>, String> {
+    let mut classes = MapClasses { source: None, fallback: Some(class_ids.clone()) };
+    materialize_map_initializer_with_classes(dmb, envelope, &mut classes, resource_ids, strings)
+}
+fn materialize_map_initializer_with_classes(
+    dmb: &mut impl dm_output::assembly::AssemblyImage,
+    envelope: &PreparedProcedureEnvelope,
+    class_ids: &mut MapClasses<'_>,
+    resource_ids: &HashMap<&str, u32>,
+    strings: &mut MapStringIndex,
+) -> Result<Vec<u32>, String> {
     let compiled = &envelope.metadata;
     let mut ledger = Ledger::default();
     for key in &compiled.strings {
@@ -1124,8 +1201,8 @@ fn materialize_map_initializer(
         let id = if builtin {
             0
         } else {
-            let class = *class_ids
-                .get(path)
+            let class = class_ids
+                .get(dmb, path)?
                 .ok_or_else(|| format!("unresolved map initializer type: {path}"))?;
             if map_instance_kind(dmb, class)? == Some(8) {
                 crate::bootstrap::mob_record_index(dmb,class)?
