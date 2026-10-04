@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `f14e9babd0`. No Rust tests,
+claim. The last coherent workspace check passed at `c31da1bf6c`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -121,13 +121,15 @@ establish it.
 * Compact procedure artifact lifetime metadata and chunked oversized prepared
   payload publication are checked within fixed budgets. Compact portable
   descriptors let licensed link reuse avoid full portable/physical payload
-  reads. Immutable physical range writer/reader ownership is implemented and
-  awaiting the next check; legacy aliases remain protected compatibility data.
+  reads. Immutable physical range writer/reader ownership is checked; legacy
+  physical aliases are read-only compatibility data. Portable alias writer
+  migration and explicit emitted-sidecar ownership carry remain active.
 * Compact owner allocation facts, sparse initializer reference facts, and
   operation-key facets are checked. Authored procedure rosters use binary
   declaration identities and lazy descriptor expansion. Sparse typed row
-  projections for variable/class constant discovery are checked; procedure
-  name discovery and optional facet retirement await the next check.
+  projections for variable/class constant discovery, procedure name discovery,
+  and optional facet retirement are checked. Source typed pages remain under
+  the explicitly conservative protected retention policy.
   Normalized skeleton and alias projections, semantic declaration atoms,
   sparse annotations and borrowed serialization are checked.
   Dense output IDs still require deterministic ordered allocation.
@@ -135,9 +137,13 @@ establish it.
   edit and preserve unchanged append prefixes. Exact green physical windows
   reuse prior fingerprints. Legacy parser metadata is demand-created and shared
   across workers. All three boundaries are checked.
-* Ordinary preprocessing cache publication is being migrated from a file index
-  and permanent selectors to scoped paged index ownership. Source/macro input
-  staging and per-unit closure publishers are written; integration is pending.
+* Ordinary preprocessing cache publication uses scoped paged index ownership.
+  Its accepted root owns per-file variant directories and their unit closures;
+  worker stages hand off each file pin immediately, preventing per-file reader
+  pin accumulation. Unchanged index pages transfer in one bounded witnessed
+  batch. Source/macro inputs, recipes, output chunks, and selectors are staged
+  before their accepted owner roots. Cold readers hold the accepted index pin.
+  The old file index is a read-only fallback; new writers no longer publish it.
   New output portable aliases and cross-store typed/code ownership remain
   separate lifecycle work, not completed retirement support.
 

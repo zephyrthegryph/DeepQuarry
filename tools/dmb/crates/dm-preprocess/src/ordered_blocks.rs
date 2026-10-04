@@ -176,7 +176,7 @@ impl<P:SourceProvider> Context<'_,P>{
     }
     pub(super) fn publish_block(&mut self,key:[u8;32],path:&Path,source:[u8;32],source_len:usize,checkpoint:Checkpoint,conditionals:&[Conditional],source_lines:usize,incoming:&MacroEnvironment,names:Option<Vec<String>>,direct:Option<Vec<String>>,physical_start:usize,line_sensitive:bool){
         if self.output.diagnostics.len()!=checkpoint.diagnostics || self.output.units.len()-checkpoint.units>MAX_CACHED_ORIGINS{return;}
-        let Some(receipt)=self.capture_receipt(path,source,source_len,dependency_digest(names.as_deref(),incoming,incoming.digest(),key),names,direct,checkpoint,false) else{return;};
+        let Some(receipt)=self.capture_receipt(path,source,source_len,dependency_digest(names.as_deref(),incoming,incoming.digest(),key),names,direct,checkpoint) else{return;};
         if let Some(node)=&receipt.dependency_node{self.reads.collapse_since(checkpoint.reads,Arc::clone(node));}
         let Ok(segments)=self.expanded.producer_range(checkpoint.bytes,self.expanded.len())else{return;};
         let pieces=Vec::new();

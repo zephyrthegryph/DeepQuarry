@@ -25,7 +25,7 @@ pub(super) struct Descriptor {
 impl Descriptor {
  pub fn locator(proof:&str)->String{crate::incremental::digest(format!("portable-projection-v1:{proof}").as_bytes())}
  pub fn capture(portable:&range_recipe::PortableRange,artifact:&str,observed:&procedure_linker::ObservedLinks,queries:&Queries)->Result<Self,String>{
-  let artifact=digest(artifact).ok_or("projection artifact receipt invalid")?;
+  let artifact=receipt_digest(artifact).ok_or("projection artifact receipt invalid")?;
   let sources=queries.read_sources(observed.recipe_key).ok_or("projection producer inventory missing")?;
   if sources.len()>MAX_READS||observed.reads.len()!=7{return Err("projection descriptor producer extent".into());}
   let all:Vec<_>=portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())).collect();
@@ -33,11 +33,11 @@ impl Descriptor {
   for source in sources{if let ReadSource::Timeline(read)=source{if let Some(slot)=read.locator.rsplit_once(":operand:").and_then(|(_,slot)|slot.parse::<usize>().ok()){
    operands.push((read.locator.clone(),(**all.get(slot).ok_or("projection producer operand outside recipe")?).clone()));
   }}}
-  Ok(Self{version:2,physical:None,proof:portable.proof.clone(),artifact:artifact.into(),recipe:observed.recipe_key.into(),strings:portable.strings.clone(),emitted:portable.emitted.clone(),sources:sources.to_vec(),operands,roots:observed.reads[..6].to_vec()})
+  Ok(Self{version:3,physical:None,proof:portable.proof.clone(),artifact:artifact.into(),recipe:observed.recipe_key.into(),strings:portable.strings.clone(),emitted:portable.emitted.clone(),sources:sources.to_vec(),operands,roots:observed.reads[..6].to_vec()})
  }
- pub fn set_physical(&mut self,receipt:&str)->Result<(),String>{self.physical=Some(digest(receipt).ok_or("projection physical receipt invalid")?.into());Ok(())}
+ pub fn set_physical(&mut self,receipt:&str)->Result<(),String>{self.physical=Some(receipt_digest(receipt).ok_or("projection physical receipt invalid")?.into());Ok(())}
  pub fn valid(&self,proof:&str,count:usize)->bool{
-  self.version==2&&self.proof==proof&&proof.len()==64&&self.emitted.len()==count&&count<=1024&&self.roots.len()==6
+  self.version==3&&self.physical.is_some()&&self.proof==proof&&proof.len()==64&&self.emitted.len()==count&&count<=1024&&self.roots.len()==6
    &&self.roots[0]==crate::incremental::digest(b"observed-physical-links-v2")&&self.roots[1]==proof&&self.roots[2]==crate::content_hash::text(self.recipe.into_bytes())
    &&self.sources.len()<=MAX_READS&&self.operands.len()<=MAX_READS
  }
@@ -72,7 +72,7 @@ impl Descriptor {
  }
 }
 
-fn digest(text:&str)->Option<[u8;32]>{
+pub(super) fn receipt_digest(text:&str)->Option<[u8;32]>{
  if text.len()!=64{return None;}let mut out=[0u8;32];
  for(index,pair)in text.as_bytes().chunks_exact(2).enumerate(){let digit=|byte|match byte{b'0'..=b'9'=>Some(byte-b'0'),b'a'..=b'f'=>Some(byte-b'a'+10),_=>None};out[index]=(digit(pair[0])?<<4)|digit(pair[1])?;}Some(out)
 }

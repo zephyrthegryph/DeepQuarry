@@ -107,6 +107,7 @@ pub(super) struct PortableRange {
     pub strings:Vec<StringRead>,
     #[serde(deserialize_with="bounded_emitted")]
     pub emitted:Vec<dm_output::object_directory::OwnedReference>,
+    #[serde(default)]pub physical_artifact:Option<dm_store::Digest256>,
 }
 // Reject encoded count hints before reserving; unknown-length formats are
 // capped before each element decode. Derived cache corruption is a miss.
@@ -242,7 +243,7 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
     let recipe=RangeRelocationRecipe::new(source,sites).and_then(|recipe|recipe.with_owner_prefixes(owner_prefixes)).map_err(|error|error.to_string())?;
     let emitted=emitted.iter().map(|id|u32::try_from(*id).ok().and_then(|id|owned(OwnedTable::Procedure,id,source.start().procs,source.end().procs))
         .ok_or("portable emitted procedure outside range")).collect::<Result<Vec<_>,_>>()?;
-    Ok(PortableRange{version:2,proof,physical_proof,recipe,strings:capture.strings,emitted})
+    Ok(PortableRange{version:2,proof,physical_proof,recipe,strings:capture.strings,emitted,physical_artifact:None})
 }
 pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
     image:&dm_output::wire_image::WireImageBuilder,classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,

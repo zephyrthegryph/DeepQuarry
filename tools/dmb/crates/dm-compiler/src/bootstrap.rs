@@ -1952,7 +1952,9 @@ fn persist_procedure_range(
         .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug)) {
         match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
             Ok(portable)=>{
-                let artifact=fragments.retain_range_addressed(portable_proof,&portable,barrier);
+                let portable_object=fragments.retain_portable_range(&portable,barrier).map_err(|error|eprintln!("DM_STORE portable immutable writer fallback: {error}")).ok();
+                if let Some((_,key))=portable_object.as_ref(){composition.record_portable_source(&row.proof,key,fragments);}
+                let artifact=portable_object.as_ref().map(|(artifact,_)|artifact.clone());
                 match procedure_linker::captured_observations(&portable,&row.physical).and_then(|mut observed|{if let Some(artifact)=artifact.as_ref(){physical_queries.remember_artifact(artifact,observed.recipe_key)?;}observed.license_with_domains(&portable,physical_queries,physical_domains,&output_composition::counts(row.physical.start()).ok_or("captured base overflow")?,&keys[capture.start..capture.end])?;Ok(observed)}){Ok(observed)=>{composition.record_observed_links(&row.proof,&observed);
                     if let Some(artifact)=artifact.as_ref(){match portable_projection::Descriptor::capture(&portable,artifact,&observed,physical_queries).and_then(|descriptor|fragments.publish_projection_descriptor(&portable,artifact,descriptor)){
                         Ok(key)=>{composition.record_projection_descriptor(&row.proof,&key,fragments);},Err(error)=>eprintln!("DM_STORE portable projection descriptor producer fallback: {error}")
@@ -5024,7 +5026,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 let proof=procedure_range_proof(&mut session.graph,&procedure_keys,&capture,context);
                                 if capture.semantic_override.is_none(){if let Some(key)=capture.projection_key {if let Some(root)=session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors){if let Some(proof)=binding_context.as_ref(){session.graph.retain_range_projection(key,&procedure_keys[start..end],&root,proof);}capture.semantic_override=Some(root);}}}
                                 session.procedure_fragments.stats.range_proof_seconds+=proof_started.elapsed().as_secs_f64();
-                                let mut saved=match proof.as_ref(){Some(proof)=>session.output_composition.row_or_read(proof,&mut session.procedure_fragments)?,None=>None};
+                                let (mut saved,saved_physical_key)=match proof.as_ref(){Some(proof)=>match session.output_composition.row_or_read(proof,&mut session.procedure_fragments)?{Some((row,key))=>(Some(row),key),None=>(None,None)},None=>(None,None)};
                                 let string_transition=proof.as_ref().and_then(|proof|session.output_composition.string_transition(proof));
                                 let transition_current=string_transition.as_ref().is_some_and(|transition|strings.transition_current(transition));
                                 let shape=saved.as_ref().is_some_and(|saved|saved.version==2&&Some(&saved.proof)==proof.as_ref()
@@ -5033,7 +5035,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
                                     &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs));
                                 let membership=shape&&(transition_current||saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok()));
-                                let mut valid=shape&&membership;let mut projected_hit=false;let mut projected_append=None;let mut projected_observation=None;let mut observed_payload_reused=false;let mut projected_carried=None;let mut projected_descriptor=None;
+                                let mut valid=shape&&membership;let mut projected_hit=false;let mut projected_append=None;let mut projected_observation=None;let mut observed_payload_reused=false;let mut projected_carried=None;let mut projected_descriptor=None;let mut projected_portable=None;
                                 if !valid&&proof.is_some() {
                                     let portable_started=std::time::Instant::now();
                                     session.procedure_fragments.stats.portable_attempts+=1;
@@ -5044,7 +5046,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     if let (Some(semantic),Some(portable_proof))=(portable_semantic.as_deref(),portable_proof.as_deref()){
                                         if let Some(block_key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text){
                                             if let Some(object)=session.output_composition.prior_observed_object(&block_key,semantic).cloned(){
-                                                if let Some((_,name))=object.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v2"){
+                                                if let Some((_,name))=object.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v3"){
                                                     let compact=(||->Result<Option<(procedure_fragments::ProcedureRange,dm_output::wire_image::PreparedRangeAppend,dm_store::Key)>,String>{
                                                         let key=session.procedure_fragments.projection_descriptor_key(name)?;
                                                         let Some((descriptor,_pin))=session.procedure_fragments.read_projection_descriptor(&key)?else{return Ok(None);};
@@ -5053,7 +5055,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                         let mut plan=range_recipe::plan_strings(&descriptor.strings,&strings,capture.cursor.strings)?;
                                                         let license=descriptor.license(&object.witness,&dmb,&strings,&plan,&mut session.physical_projection,&physical_domains,|operand,plan|range_recipe::resolve(operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,plan,&prefix_procedures))?;
                                                         if object.witness.read_identities.last()!=Some(&license){return Ok(None);}
-                                                        let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?;
+                                                        let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?.map(|(row,_)|row);
                                                         let Some(previous)=previous.filter(|row|row.version==2&&row.proof==object.pages.physical_manifest&&row.emitted.len()==end-start)else{return Ok(None);};
                                                         if previous.physical.relocation_identity().map_err(|error|error.to_string())?!=object.witness.recipe_identity{return Err("compact linked artifact witness mismatch".into());}
                                                         let physical=previous.physical.rebase_unchanged_payload(capture.cursor,std::mem::take(&mut plan.additions)).map_err(|error|error.to_string())?;
@@ -5071,10 +5073,16 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     let mut portable_physical=None;
                                     let mut portable=None;
                                     if !valid{if let Some(semantic)=portable_semantic.as_deref(){if let Some(block_key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text){
-                                        if let Some(object)=session.output_composition.prior_observed_object(&block_key,semantic){if let Some((_,name))=object.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v2"){
-                                            let key=session.procedure_fragments.projection_descriptor_key(name)?;
-                                            if let Some((row,artifact,physical))=session.procedure_fragments.read_projection_portable(&key)?{portable=Some((row,artifact));portable_physical=physical;}
-                                        }}
+                                        if let Some(object)=session.output_composition.prior_symbolic_object(&block_key,semantic){
+                                            if let Some((_,name))=object.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v3"){
+                                                let key=session.procedure_fragments.projection_descriptor_key(name)?;
+                                                if let Some((row,artifact,physical))=session.procedure_fragments.read_projection_portable(&key)?{portable=Some((row,artifact));portable_physical=physical;}
+                                            }
+                                            if portable.is_none(){if let Some((_,name))=object.pages.typed_manifests.iter().find(|(kind,_)|kind=="portable-range-v2"){
+                                                let key=session.procedure_fragments.portable_source_key(name)?;
+                                                if let Some((row,artifact,physical))=session.procedure_fragments.read_portable_source(&key)?{portable=Some((row,artifact));portable_physical=physical;projected_portable=Some(key);}
+                                            }}
+                                        }
                                     }}}
                                     let portable=if valid{None}else{portable.or_else(||portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range_addressed::<range_recipe::PortableRange>(key)))}
                                         .filter(|(row,_)|row.version==2&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
@@ -5089,7 +5097,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                 if let Some(object)=session.output_composition.prior_observed_object(&block_key,current_semantic).cloned(){
                                                     let license=procedure_linker::current_license(&portable,recipe_key,&object.witness,&dmb,&strings,&plan,&mut session.physical_projection,&physical_domains,|operand,plan|range_recipe::resolve(operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,plan,&prefix_procedures));
                                                     if license.as_ref().ok()==object.witness.read_identities.last(){
-                                                        let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?;
+                                                        let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?.map(|(row,_)|row);
                                                         if let Some(previous)=previous.filter(|row|row.version==2&&row.proof==object.pages.physical_manifest&&row.emitted.len()==end-start){
                                                             if previous.physical.relocation_identity().map_err(|error|error.to_string())?!=object.witness.recipe_identity{return Err("observed linked artifact witness mismatch".into());}
                                                             let physical=previous.physical.rebase_unchanged_payload(capture.cursor,std::mem::take(&mut plan.additions)).map_err(|error|error.to_string())?;
@@ -5149,7 +5157,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                 let key=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text).ok_or("observed block key encoding")?;
                                                 let prior=session.output_composition.prior_observed_object(&key,semantic).cloned();
                                                 if let Some(object)=prior.filter(|object|observed.as_ref().is_some_and(|observed|session.output_composition.observed_links_match(object,observed))){
-                                                    let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?;
+                                                    let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?.map(|(row,_)|row);
                                                     if let Some(previous)=previous.filter(|row|row.version==2&&row.proof==object.pages.physical_manifest&&row.emitted.len()==end-start){
                                                         if previous.physical.relocation_identity().map_err(|error|error.to_string())?!=object.witness.recipe_identity{return Err("observed linked artifact witness mismatch".into());}
                                                         let physical=previous.physical.rebase_unchanged_payload(capture.cursor,std::mem::take(&mut plan.additions)).map_err(|error|error.to_string())?;
@@ -5214,10 +5222,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     if let (Some(semantic),Some(key))=(capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors)),crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text)) {
                                         if let (Some(plan),Some(query))=(capture.coarse_plan.as_ref(),capture.projection_key){session.output_composition.record_coarse_child(plan.clone(),&mut session.graph,&mut session.procedure_fragments,capture.start,capture.end,capture.cursor,saved.physical.end(),output_coarse::Child{query,semantic:semantic.clone(),debug:capture.debug.clone(),physical:saved.proof.clone(),length:capture.end-capture.start});}
                                         session.output_composition.record(key,semantic,saved.proof.clone(),&capture.debug,capture.incoming_strings,context,saved.clone(),&mut dmb);
+                                        if !projected_hit{if let Some(key)=saved_physical_key.as_ref(){session.output_composition.record_physical_object(&saved.proof,key,&session.procedure_fragments);}}
                                         if let Some(witness)=projected_carried.as_ref(){session.output_composition.carry_licensed_links(&saved.proof,witness);}
                                         else if let Some(observed)=projected_observation.as_ref(){session.output_composition.record_observed_links(&saved.proof,observed);}
                                         else{session.output_composition.carry_observed_links(&saved.proof);}
                                         if let Some(key)=projected_descriptor.as_ref(){session.output_composition.record_projection_descriptor(&saved.proof,key,&session.procedure_fragments);}
+                                        if let Some(key)=projected_portable.as_ref(){session.output_composition.record_portable_source(&saved.proof,key,&session.procedure_fragments);}
                                         session.output_composition.record_string_transition(&saved.proof,capture.incoming_strings,&strings);
                                     }
                                     if observed_payload_reused&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed immutable linked range reused: start={start} end={end} site_projection_avoided=true");}

@@ -155,9 +155,19 @@ struct SourceShard {
     #[serde(default)]
     frontier_only:bool,
 }
-struct SourceShardEntry { source:std::sync::Weak<dm_syntax::AstFile>, shard:std::sync::Weak<SourceShard>, bytes:usize }
+struct SourceShardEntry {
+    source:std::sync::Weak<dm_syntax::AstFile>,shard:std::sync::Weak<SourceShard>,bytes:usize,
+    // Source producer occurrence receipts, never serialized semantic keys.
+    occurrences:Vec<(usize,usize)>,
+}
 #[derive(Default)]
-struct SourceShards { entries:BTreeMap<usize,SourceShardEntry>,bytes:usize }
+struct SourceShards {entries:BTreeMap<usize,SourceShardEntry>,item_sources:BTreeMap<usize,usize>,bytes:usize}
+impl SourceShards{
+    fn remove(&mut self,key:usize){if let Some(entry)=self.entries.remove(&key){
+        self.bytes=self.bytes.saturating_sub(entry.bytes);
+        for(item,_)in entry.occurrences{if self.item_sources.get(&item)==Some(&key){self.item_sources.remove(&item);}}
+    }}
+}
 fn source_shards()->&'static Mutex<SourceShards> {
     static SHARDS:OnceLock<Mutex<SourceShards>>=OnceLock::new();
     SHARDS.get_or_init(||Mutex::new(SourceShards::default()))
@@ -206,6 +216,7 @@ fn shard_charge(shard:&SourceShard)->usize {
             +plan.expressions.capacity()*std::mem::size_of::<default_plans::OwnerFieldExpression>()
             +plan.expressions.iter().map(|field|field.name.capacity()+field.expression.as_ref().map_or(0,String::capacity)).sum::<usize>()
             +plan.const_member_ordinals.capacity()*std::mem::size_of::<usize>()
+            +plan.operation_keys.capacity()*std::mem::size_of::<String>()+plan.operation_keys.iter().map(String::capacity).sum::<usize>()
             +plan.mutable_names.iter().map(|name|name.capacity()+64).sum::<usize>()
             +plan.field_types.iter().map(|(name,kind)|name.capacity()+kind.capacity()+96).sum::<usize>()
     }
@@ -222,14 +233,42 @@ fn cached_shard(ast:&Arc<dm_syntax::AstFile>)->Option<Arc<SourceShard>> {
 }
 fn retain_shard(ast:&Arc<dm_syntax::AstFile>,shard:&Arc<SourceShard>) {
     let pointer=Arc::as_ptr(ast) as usize;
-    let bytes=192;
-    let mut cache=source_shards().lock().unwrap_or_else(|e|e.into_inner());
-    if let Some(old)=cache.entries.remove(&pointer) {cache.bytes=cache.bytes.saturating_sub(old.bytes);}
-    while cache.bytes.saturating_add(bytes)>16*1024*1024||cache.entries.len()>=8192 {
-        let Some(key)=cache.entries.keys().next().copied() else {break;};
-        if let Some(old)=cache.entries.remove(&key) {cache.bytes=cache.bytes.saturating_sub(old.bytes);}
+    let mut items=Vec::new();collect_type_items(&ast.items,&mut items);
+    let mut occurrences=Vec::new();
+    if items.len()==shard.owners.len(){
+        for(slot,(item,(path,plan)))in items.iter().zip(&shard.owners).enumerate(){
+            // The exact current AST receipt is minted at source admission,
+            // including exact ordered authored operation inputs. Consumers never
+            // substitute path membership for this producer identity check.
+            if item.header.trim()==path.as_str()&&default_plans::owner_key(item)==plan.identity{
+                occurrences.push((*item as *const Item as usize,slot));
+            }
+        }
     }
-    if bytes<=16*1024*1024 {cache.bytes+=bytes;cache.entries.insert(pointer,SourceShardEntry {source:Arc::downgrade(ast),shard:Arc::downgrade(shard),bytes});}
+    occurrences.sort_unstable();occurrences.shrink_to_fit();
+    // Charge compact occurrence storage plus the shared BTree address index.
+    let bytes=384+occurrences.capacity()*std::mem::size_of::<(usize,usize)>()+occurrences.len()*96;
+    let mut cache=source_shards().lock().unwrap_or_else(|e|e.into_inner());cache.remove(pointer);
+    while cache.bytes.saturating_add(bytes)>16*1024*1024||cache.entries.len()>=8192{
+        let Some(key)=cache.entries.keys().next().copied()else{break;};cache.remove(key);
+    }
+    if bytes<=16*1024*1024{
+        for(item,_)in &occurrences{cache.item_sources.insert(*item,pointer);}
+        cache.bytes+=bytes;cache.entries.insert(pointer,SourceShardEntry{source:Arc::downgrade(ast),shard:Arc::downgrade(shard),occurrences,bytes});
+    }
+}
+/// Runtime source-occurrence acceleration, licensed by a live immutable AST
+/// producer and its exact authenticated output. Neither pointer enters identity.
+fn produced_owner_plan(item:&Item)->Option<Arc<default_plans::OwnerDeclarationPlan>>{
+    let pointer=item as *const Item as usize;
+    let cache=source_shards().lock().unwrap_or_else(|e|e.into_inner());
+    let source=*cache.item_sources.get(&pointer)?;let entry=cache.entries.get(&source)?;
+    let ast=entry.source.upgrade()?;
+    if Arc::as_ptr(&ast)as usize!=source{return None;}
+    let index=entry.occurrences.binary_search_by_key(&pointer,|(item,_)|*item).ok()?;
+    let shard=entry.shard.upgrade()?;
+    let(path,plan)=shard.owners.get(entry.occurrences[index].1)?;
+    (path.as_str()==item.header.trim()).then(||Arc::clone(plan))
 }
 fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Vec<Arc<SourceShard>> {
     let (store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone(),cache.packed.get(&shard_namespace()).cloned())};
@@ -558,8 +597,14 @@ impl SourceDeclarationIndex {
         self.owners.get(path).map(|plans|plans.as_ref().clone())
     }
     pub(super) fn owner_plan(&self,item:&Item)->Option<Arc<default_plans::OwnerDeclarationPlan>> {
+        let selected=self.owners.get(item.header.trim())?;
+        if let Some(plan)=produced_owner_plan(item){
+            // The current model must actually select this exact producer output;
+            // an old still-live source receipt alone cannot authorize a result.
+            if selected.iter().any(|current|Arc::ptr_eq(current,&plan)){return Some(plan);}
+        }
         let key=default_plans::owner_key(item);
-        self.owners.get(item.header.trim())?.iter().find(|plan|plan.identity==key).map(Arc::clone)
+        selected.iter().find(|plan|plan.identity==key).map(Arc::clone)
     }
     pub(super) fn resident_bytes(&self)->usize {
         let mut seen=HashSet::new();
@@ -670,11 +715,11 @@ pub(super) fn resident_bytes()->usize {
 }
 pub(super) fn trim_to(max_bytes:usize) {
     {let mut shards=source_shards().lock().unwrap_or_else(|e|e.into_inner());
-        shards.entries.retain(|_,entry|entry.source.strong_count()!=0&&entry.shard.strong_count()!=0);
-        shards.bytes=shards.entries.values().map(|entry|entry.bytes).sum();
+        let expired:Vec<_>=shards.entries.iter().filter(|(_,entry)|entry.source.strong_count()==0||entry.shard.strong_count()==0).map(|(&key,_)|key).collect();
+        for key in expired{shards.remove(key);}
         while shards.bytes>max_bytes/4 {
             let Some(key)=shards.entries.keys().next().copied() else {break;};
-            if let Some(entry)=shards.entries.remove(&key) {shards.bytes=shards.bytes.saturating_sub(entry.bytes);}
+            shards.remove(key);
         }
     }
     let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);for store in cache.packed.values(){store.clear_index_cache();}

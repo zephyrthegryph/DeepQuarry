@@ -70,7 +70,7 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         let metadata_rows=metadata.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&metadata)),payload:payload.to_vec(),dependencies:children.clone()}).collect::<Vec<_>>();
         let addressed=QueryResults::new(store.clone(),METADATA).map_err(|e|e.to_string())?.publish_owned(&metadata_rows,&stage,None).map_err(|e|e.to_string())?;
         eligible.extend(addressed.iter().map(QueryResultDescriptor::locator));
-        published.stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;
+        for keys in published.complete.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|error|error.to_string())?;match store.mark_retirable_roots(&witnesses,None).map_err(|error|error.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered piece eligibility conflict".into())}}
         let root=Root{version:2,compiler:cache_compiler_fingerprint(),family,input:result.receipt.input_digest,metadata_sha:digest,metadata_len:metadata.len(),metadata:addressed,license_sha,license_len:license_bytes.len(),license:licensed};
         let dependencies=root.metadata.iter().chain(&root.license).map(QueryResultDescriptor::locator).collect();
         let payload=serde_json::to_vec(&root).map_err(|e|e.to_string())?;

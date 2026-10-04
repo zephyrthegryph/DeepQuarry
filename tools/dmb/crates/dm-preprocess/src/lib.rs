@@ -22,6 +22,7 @@ mod output_segments;
 mod literal_receipts;
 mod unit_emissions;
 mod piece_publication;
+mod unit_transport;
 pub use output_segments::ProducerSegments;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod unit_publication;
@@ -252,6 +253,7 @@ pub struct PreprocessCache {
 
 #[derive(Clone)]
 struct CachedUnit {
+    segments:Arc<[dm_syntax::SourceSegment]>,
     unit_emissions:Vec<unit_emissions::UnitEmission>,output_extent:usize,output_emission:Option<unit_emissions::UnitEmission>,unit_flat_validity:Vec<bool>,
     literal_receipts:Arc<[literal_receipts::LiteralReceipt]>,
     recipe_transport:Option<dm_store::QueryResultDescriptor>,
@@ -324,7 +326,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
-            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("unit_emissions.rs"),include_str!("piece_publication.rs"),include_str!("emission_identity.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs"),include_str!("unit_publication.rs"),include_str!("unit_index_disk.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("unit_emissions.rs"),include_str!("piece_publication.rs"),include_str!("emission_identity.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs"),include_str!("unit_publication.rs"),include_str!("unit_transport.rs"),include_str!("unit_index_disk.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })
@@ -486,6 +488,7 @@ impl From<DiskEntry> for CachedUnit {
             unit_emissions:entry.unit_emissions,output_extent:entry.output_extent,output_emission:entry.output_emission,unit_flat_validity:entry.unit_flat_validity,
             literal_receipts:entry.literal_receipts.into(),
             recipe_transport:entry.recipe_transport,
+            segments:Arc::from([]),
             recipe_project:PathBuf::new(),
             child_recipes:Arc::from([]),
             query_readset:Default::default(),
@@ -520,8 +523,22 @@ impl From<DiskEntry> for CachedUnit {
 }
 
 impl CachedUnit {
-    fn valid_digests(&self) -> bool {self.valid_emitted_text()}
+    fn valid_digests(&self) -> bool {
+        if self.segments.is_empty(){return self.valid_emitted_text();}
+        self.output_text.is_empty()&&self.valid_emissions()&&self.output_extent<=MAX_CACHED_LEAF_BYTES&&self.segments.len()<=1022
+            &&self.segments.iter().all(|segment|segment.len<=512*1024&&output_segments::layout(segment).valid())
+            &&self.segments.iter().try_fold(0usize,|sum,segment|sum.checked_add(segment.len))==Some(self.output_extent)
+    }
 
+    /// Explicit legacy flat export boundary; production incremental storage
+    /// writes addressed source segments and never calls this materializer.
+    fn legacy_disk_entry(&self)->Result<DiskEntry,String>{
+        let mut disk=DiskEntry::from(self);if self.segments.is_empty(){return Ok(disk);}
+        if !self.valid_digests(){return Err("invalid segment-backed unit export".into());}
+        let mut text=String::with_capacity(self.output_extent);
+        for segment in self.segments.iter(){let piece=if segment.text.len()==segment.len{Arc::clone(&segment.text)}else{dm_syntax::read_verified_segment(segment.backing.as_ref().ok_or("unit export lacks backing")?.as_ref(),segment.len,Some(segment.digest))?};text.push_str(&piece);}
+        if text.len()!=self.output_extent{return Err("unit export extent mismatch".into());}disk.output_text=text;Ok(disk)
+    }
     fn resident_bytes(&self) -> usize {
         let paths = self
             .units
@@ -564,7 +581,7 @@ impl CachedUnit {
                     .map(|name| name.len() + std::mem::size_of::<String>())
                     .sum::<usize>()
             })
-            + self.output_text.len()
+            + self.output_text.len()+self.segments.len()*std::mem::size_of::<dm_syntax::SourceSegment>()+self.segments.iter().map(|segment|segment.text.len()+segment.non_boundaries.len()*std::mem::size_of::<usize>()+segment.lines.len()*std::mem::size_of::<(usize,usize)>()+segment.backing.as_ref().map_or(0,|backing|backing.resident_bytes())).sum::<usize>()
             + paths
             + changes
             + self
@@ -690,15 +707,22 @@ impl PreprocessCache {
         let mut units = Vec::new();
         for key in &keys {
             let Some(Some(bytes)) = self.raw_prefetch.get(key) else { continue; };
+            let unit_result=if bytes.starts_with(unit_transport::MAGIC){
+                let (Some((_,store)),Some(pin))=(&self.disk_store,&self.disk_pin)else{continue;};
+                unit_transport::read(store,bytes,project,pin)
+            }else{
             let decoded=if bytes.starts_with(b"DMPPQ01"){let Some((_,store))=&self.disk_store else{continue;};match query_results::read(store,bytes){Ok(bytes)=>bytes,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE include result rejected: {error}");}continue;}}}else{bytes.to_vec()};
-            if let Ok(entry) = serde_json::from_slice::<DiskEntry>(&decoded) {
+            let Ok(entry) = serde_json::from_slice::<DiskEntry>(&decoded) else{continue;};
                 if !entry.origins.valid() {continue;}
                 let mut unit = CachedUnit::from(entry);unit.recipe_project=project.to_path_buf();
                 if let Some(descriptor)=&unit.recipe_transport{
                     let Some((_,store))=&self.disk_store else{continue;};
                     match child_results_disk::read(store,descriptor,project,&unit.dependencies){Ok((recipes,node))=>{unit.child_recipes=recipes;unit.dependency_node=Some(node);},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE unit child recipe rejected: {error}");}continue;}}
                 }
-                if unit.output_text.len() <= MAX_CACHED_LEAF_BYTES
+                Ok(unit)
+            };
+            if let Ok(unit)=unit_result{
+                if unit.output_extent <= MAX_CACHED_LEAF_BYTES
                     && unit.origins.len() <= MAX_CACHED_ORIGINS
                     && unit.units.len() <= MAX_CACHED_ORIGINS
                     && unit.dependencies.len() <= MAX_CACHED_PATHS
@@ -898,9 +922,9 @@ impl PreprocessCache {
                 .entries
                 .iter()
                 .map(|(path, entries)| {
-                    (path.clone(), entries.iter().map(DiskEntry::from).collect())
+                    Ok::<_,String>((path.clone(), entries.iter().map(CachedUnit::legacy_disk_entry).collect::<Result<Vec<_>,_>>()?))
                 })
-                .collect(),
+                .collect::<Result<BTreeMap<_,_>,_>>()?,
         };
         let bytes = serde_json::to_vec(&file).map_err(|error| error.to_string())?;
         if bytes.len() as u64 > MAX_CACHE_FILE_BYTES {
@@ -1319,7 +1343,7 @@ impl<P: SourceProvider> Context<'_, P> {
                             )
                         },
                     ));
-                    if let Some(pieces)=pieces {for piece in pieces {self.expanded.push_shared(Arc::clone(piece));}} else {self.expanded.push_shared(entry.output_text.clone());}
+                    if let Some(pieces)=pieces {for piece in pieces {self.expanded.push_shared(Arc::clone(piece));}} else if !entry.segments.is_empty(){for segment in entry.segments.iter(){self.expanded.push_segment(segment.clone());}}else {self.expanded.push_shared(entry.output_text.clone());}
                     // Source paths are declaration identities, not per-line data.
                     // A replayed subtree may contain hundreds of thousands of lines:
                     // intern its few paths once rather than allocating an Arc and
@@ -1365,7 +1389,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         self.set_macro(name, definition);
                     }
     }
-    fn capture_receipt(&self,path:&Path,source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,direct_macro_dependencies:Option<Vec<String>>,checkpoint:ordered_blocks::Checkpoint,materialize:bool)->Option<CachedUnit> {
+    fn capture_receipt(&self,path:&Path,source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,direct_macro_dependencies:Option<Vec<String>>,checkpoint:ordered_blocks::Checkpoint)->Option<CachedUnit> {
         let unit_end=self.expanded.len();
         let(emissions,output_emission)=self.capture_emissions(checkpoint,unit_end)?;
         let dependencies=self.reads.bounded_since(checkpoint.reads,&self.project_dir,MAX_CACHED_PATHS)?;
@@ -1373,6 +1397,7 @@ impl<P: SourceProvider> Context<'_, P> {
                 unit_emissions:emissions,output_extent:unit_end-checkpoint.bytes,output_emission:Some(output_emission),unit_flat_validity:self.output.unit_digest_validity[checkpoint.units..].to_vec(),
                 literal_receipts:Arc::from([]),
                 recipe_transport:None,
+                segments:Arc::from([]),
                 recipe_project:self.project_dir.clone(),
                 child_recipes:self.recipe_frames.last().filter(|frame|frame.supported).map_or_else(||Arc::from([]),|frame|Arc::from(frame.recipes.clone())),
                 query_readset:Default::default(),
@@ -1411,7 +1436,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         )
                     })
                     .collect(),
-                output_text: if materialize {Arc::from(self.expanded.range(checkpoint.bytes, unit_end).ok()?)} else {Arc::from("")},
+                output_text:Arc::from(""),
                 unit_digests: self.output.unit_digests[checkpoint.units..].to_vec(),
                 unit_parents: self.output.unit_parents[checkpoint.units..].iter().map(|parent|parent.map(|parent|parent-checkpoint.units)).collect(),
                 origins: if let Some(builder)=&self.origin_builder {
@@ -1939,7 +1964,8 @@ impl<P: SourceProvider> Context<'_, P> {
                 return;
             }
             let checkpoint=ordered_blocks::Checkpoint {bytes:unit_start,line:line_start,reads:read_start,origins:origin_start,units:unit_start_index,diagnostics:diagnostic_start,macros:macro_change_start,directories:file_dir_change_start,maps:map_start,skins:skin_start,manifests:manifest_start};
-            let Some(entry)=self.capture_receipt(&path,source_digest,source.len(),input_digest,macro_dependencies,direct_macro_dependencies,checkpoint,true) else {return;};
+            let Some(mut entry)=self.capture_receipt(&path,source_digest,source.len(),input_digest,macro_dependencies,direct_macro_dependencies,checkpoint) else {return;};
+            entry.segments=match self.expanded.producer_range(unit_start,unit_end){Ok(segments)=>Arc::from(segments),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE unit piece capture declined: {error}");}return;}};
             self.last_unit_outcome=entry.effect_identity(None).map(|effect|child_results::Outcome{effect,license:child_results::MacroLicense{names:entry.macro_dependencies.clone(),expected:entry.input_digest},reads:dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Source(path.clone(),exact_source_digest),dependency_reads::ReadRoot::Node(Arc::clone(entry.dependency_node.as_ref().expect("captured readset")))])});
             if let Some(node)=&entry.dependency_node{self.reads.collapse_since(read_start,Arc::clone(node));}
             let Some(cache)=self.cache.as_deref_mut() else {return;};
