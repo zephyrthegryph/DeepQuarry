@@ -3902,7 +3902,7 @@ mod tests {
                 &ResourceSet::fingerprint_requests(requests.clone()).unwrap(),
             ),
             map_set: Arc::new(dm_compiler::maps::MapSet {
-                files: vec![],
+                files: vec![].into(),
                 fingerprint: [0; 32],
             }),
             maps_digest: hex_digest(&maps.fingerprint),
@@ -3980,7 +3980,7 @@ mod tests {
             files: vec![(
                 root.join("map.dmm"),
                 "'icon.dmi' 'assets/icon.dmi' 'icon.dmi'".into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         let requests = resolved_resource_requests(

@@ -13,6 +13,9 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[path="map_sources.rs"]
+mod map_sources;
+pub use map_sources::MapSources;
 
 /// A map stage uses exact assignment text and its derived field overlay as the
 /// semantic frame. Output class/resource IDs remain relocations.
@@ -52,12 +55,16 @@ impl MapStructure {
         bytes.extend(body);
         Some(bytes)
     }
+    #[cfg(test)]
     fn decode(bytes: &[u8], source: &str, digest: &[u8; 32]) -> Option<Self> {
+        let producer:MapSources=vec![(PathBuf::new(),source.to_owned())].into();
+        if producer.get_file_digest(0).as_ref()!=Some(digest) { return None; }
+        Self::decode_source(bytes,producer.file_identity(0)?)
+    }
+    fn decode_source(bytes: &[u8], identity: map_sources::FileIdentity<'_>) -> Option<Self> {
+        let source=identity.source(); let digest=identity.digest();
         if bytes.len() > 512 * 1024 || bytes.get(..8)? != b"DMMAP001" || bytes.get(8..40)? != digest
         {
-            return None;
-        }
-        if Sha256::digest(source.as_bytes()).as_slice() != digest {
             return None;
         }
         let value: Self = serde_json::from_slice(bytes.get(40..)?).ok()?;
@@ -167,18 +174,16 @@ impl MapInitializerSession {
     }
     fn restore_structures(
         &self,
-        files: &[(PathBuf, String)],
-        digests: &[[u8; 32]],
+        files: &MapSources,
     ) -> HashMap<[u8; 32], Arc<MapStructure>> {
         let mut restored = HashMap::new();
         let Some(store) = &self.structure_store else {
             return restored;
         };
-        let missing: Vec<_> = files
-            .iter()
-            .zip(digests)
-            .filter(|(_, digest)| !self.structures.contains_key(*digest))
-            .collect();
+        let missing: Vec<_> = (0..files.len()).filter_map(|index| {
+            let identity=files.file_identity(index)?;
+            (!self.structures.contains_key(identity.digest())).then_some((index,*identity.digest()))
+        }).collect();
         let mut bytes = 0usize;
         // Only current handles are requested, never a historical namespace scan.
         for batch in missing.chunks(16) {
@@ -200,9 +205,9 @@ impl MapInitializerSession {
                 {
                     continue;
                 }
-                if let Some(structure) = MapStructure::decode(&record, &input.0 .1, input.1) {
+                if let Some(structure) = MapStructure::decode_source(&record, files.file_identity(input.0).expect("selected source ordinal")) {
                     bytes += structure.bytes();
-                    restored.insert(*input.1, Arc::new(structure));
+                    restored.insert(input.1, Arc::new(structure));
                 }
             }
         }
@@ -341,7 +346,7 @@ impl MapInitializerSession {
 }
 
 pub struct MapSet {
-    pub files: Vec<(PathBuf, String)>,
+    pub files: MapSources,
     pub fingerprint: [u8; 32],
 }
 
@@ -465,7 +470,7 @@ pub fn load_map_set_from_paths(dme_path: &Path, paths: &[PathBuf]) -> Result<Map
         files.push((disk.clone(), source));
     }
     Ok(MapSet {
-        files,
+        files: files.into(),
         fingerprint: hash.finalize().into(),
     })
 }
@@ -647,9 +652,9 @@ fn emit_maps_inner(
     // effects. Procedure code bytes are deliberately outside map semantics.
     let map_start=dmb.wire_builder().map(|wire|wire.map_range_start()).transpose().map_err(|e|e.to_string())?;
     let map_key=if let Some(start)=&map_start {
-        let mut hash=Sha256::new();hash.update(b"map-stage-output-v1");hash.update(start.identity());
+        let mut hash=Sha256::new();hash.update(b"map-stage-output-v2");hash.update(start.identity());
         hash.update(env!("DM_EMISSION_FINGERPRINT").as_bytes());
-        hash.update((maps.files.len()as u64).to_le_bytes());for(_,source)in &maps.files{hash.update((source.len()as u64).to_le_bytes());hash.update(source.as_bytes());}
+        hash.update(maps.files.source_identity());
         match &resources{None=>hash.update([0]),Some(rows)=>{hash.update([1]);hash.update((rows.len()as u64).to_le_bytes());for(name,id,kind)in rows{hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());hash.update(id.to_le_bytes());hash.update([*kind]);}}}
         if let Some(classes)=classes{hash.update([1]);hash.update(classes.producer().producer_identity().map_err(|e|e.to_string())?);}else{hash.update([0]);}
         Some(<[u8;32]>::from(hash.finalize()))
@@ -697,9 +702,9 @@ fn emit_maps_inner(
     let digests: Vec<[u8; 32]> = maps
         .files
         .iter()
-        .map(|(_, source)| Sha256::digest(source.as_bytes()).into())
+        .enumerate().map(|(index, _)| maps.files.get_file_digest(index).expect("immutable source ordinal"))
         .collect();
-    let restored = session.restore_structures(&maps.files, &digests);
+    let restored = session.restore_structures(&maps.files);
     let missing: Vec<_> = maps
         .files
         .iter()
@@ -1391,7 +1396,7 @@ mod tests {
         )]));
         drop(first);
         let restored = MapInitializerSession::open(&root, "two");
-        let values = restored.restore_structures(&files, &[digest]);
+        let values = restored.restore_structures(&files.clone().into());
         assert_eq!(
             values[&digest].resolve(&source),
             (
@@ -1411,7 +1416,7 @@ mod tests {
                 None,
             )
             .unwrap();
-        assert!(restored.restore_structures(&files, &[digest]).is_empty());
+        assert!(restored.restore_structures(&files.clone().into()).is_empty());
         let mut invalid = MapStructure::parse(&source).unwrap();
         invalid.templates[0][1] = source.len() + 1;
         assert!(
@@ -1499,7 +1504,7 @@ mod tests {
             "intern-map",
         )
         .unwrap();
-        let maps=MapSet{files:vec![(PathBuf::from("first.dmm"),"\"a\" = (/obj/test{value=3},/turf,/area)\n\"b\" = (/obj/test{value=3},/turf,/area)\n(1,1,1) = {\"\nab\n\"}".into())],fingerprint:[0;32]};
+        let maps=MapSet{files:vec![(PathBuf::from("first.dmm"),"\"a\" = (/obj/test{value=3},/turf,/area)\n\"b\" = (/obj/test{value=3},/turf,/area)\n(1,1,1) = {\"\nab\n\"}".into())].into(),fingerprint:[0;32]};
         emit_maps(&mut dmb, &maps).unwrap();
         assert_eq!(dmb.map_objects.len(), 2);
         assert_eq!(dmb.map_objects[0].instance, dmb.map_objects[1].instance);
@@ -1581,7 +1586,7 @@ mod tests {
             files: vec![(
                 PathBuf::from("map_multiline.dmm"),
                 include_str!("../../../fixtures/native_compiler/map_multiline.dmm").into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();
@@ -1706,7 +1711,7 @@ mod tests {
             files: vec![(
                 PathBuf::from("mob_map.dmm"),
                 include_str!("../../../fixtures/native_compiler/mob_map.dmm").into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();
@@ -1787,7 +1792,7 @@ mod tests {
             )
             .unwrap();
             let maps = MapSet {
-                files: vec![(PathBuf::from(format!("{name}.dmm")), contents.into())],
+                files: vec![(PathBuf::from(format!("{name}.dmm")), contents.into())].into(),
                 fingerprint: [0; 32],
             };
             emit_maps(&mut dmb, &maps).unwrap();
@@ -1811,7 +1816,7 @@ mod tests {
             files: vec![(
                 PathBuf::from("test.dmm"),
                 "\"a\" = (/turf,/area)\n(1,1,1) = {\"a\"}\n".into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();
@@ -1829,7 +1834,7 @@ mod tests {
             files: vec![(
                 PathBuf::from("test.dmm"),
                 "\"a\" = (/obj,/turf,/area)\n(1,1,1) = {\"a\"}\n".into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();
@@ -1846,7 +1851,7 @@ mod tests {
             files: vec![(
                 PathBuf::from("test.dmm"),
                 "\"a\" = (/obj,/turf,/area)\n(1,1,1) = {\"aaa\"}\n".into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();
@@ -1876,7 +1881,7 @@ mod tests {
             files: vec![(
                 PathBuf::from("map_order.dmm"),
                 include_str!("../../../fixtures/translation/map_order.dmm").into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();
@@ -1914,7 +1919,7 @@ mod tests {
             files: vec![(
                 PathBuf::from("probe.dmm"),
                 include_str!("../../../fixtures/translation/cable_numeric_parse/probe.dmm").into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();
@@ -1965,7 +1970,7 @@ mod tests {
                     PathBuf::from("second.dmm"),
                     "\"a\"=(/turf,/area)\n(1,1,1)={\"a\"}".into(),
                 ),
-            ],
+            ].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();
@@ -2055,7 +2060,7 @@ a
             files: vec![(
                 root.join("map.dmm"),
                 include_str!("../../../fixtures/translation/resource_archive_order/map.dmm").into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps_with_resources(&mut dmb, &maps, &resources).unwrap();
@@ -2119,7 +2124,7 @@ a
             files: vec![(
                 PathBuf::from("alias.dmm"),
                 include_str!("../../../fixtures/translation/type_category_alias.dmm").into(),
-            )],
+            )].into(),
             fingerprint: [0; 32],
         };
         emit_maps(&mut dmb, &maps).unwrap();

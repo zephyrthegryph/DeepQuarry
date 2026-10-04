@@ -147,7 +147,7 @@ fn canonical_cached_assembly_matches_empty_cache_across_edit_shapes() {
                 "correctness-gate",
                 frontend,
                 &dm_compiler::maps::MapSet {
-                    files: Vec::new(),
+                    files: Vec::new().into(),
                     fingerprint: [0; 32],
                 },
                 &[dm_resources::ResourceRequest {

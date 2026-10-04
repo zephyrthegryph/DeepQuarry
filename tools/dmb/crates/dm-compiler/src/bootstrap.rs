@@ -1120,7 +1120,7 @@ pub fn audit_resource_files_with_dirs(
     file_dirs: &[std::path::PathBuf],
 ) -> Result<ResourceAudit, String> {
     let maps = crate::maps::MapSet {
-        files: Vec::new(),
+        files: Vec::new().into(),
         fingerprint: [0; 32],
     };
     let requests = resource_requests(dme_path, source, &maps, &[], file_dirs)?;
@@ -1368,7 +1368,7 @@ mod resource_resolution_hint_tests {
         let dme = root.join("test.dme");
         let maps = crate::maps::MapSet {
             files: vec![(root.join("test.dmm"),
-                r#"'old.png' 'mapped.png' "[f('not-a-map-resource.png')]" @'raw.png' /* 'comment.png' */"#.into())],
+                r#"'old.png' 'mapped.png' "[f('not-a-map-resource.png')]" @'raw.png' /* 'comment.png' */"#.into())].into(),
             fingerprint: [0; 32],
         };
         std::fs::write(root.join("mapped.png"), "map").unwrap();
@@ -12480,7 +12480,7 @@ mod tests {
             ["first", "second", "gen"].map(std::path::PathBuf::from)
         );
         let maps = crate::maps::MapSet {
-            files: Vec::new(),
+            files: Vec::new().into(),
             fingerprint: [0; 32],
         };
         let generated = load_resource_set_with_maps_skins_and_dirs(
@@ -12525,7 +12525,7 @@ mod tests {
         assert!(source.diagnostics.is_empty());
         assert_eq!(source.file_dirs, [std::path::PathBuf::from("first")]);
         let maps = crate::maps::MapSet {
-            files: Vec::new(),
+            files: Vec::new().into(),
             fingerprint: [0; 32],
         };
         let generated = load_resource_set_with_maps_skins_and_dirs(
