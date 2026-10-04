@@ -376,6 +376,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     let expansion = Arc::new(SegmentedExpansion {
         segments: expansion_segments,
         bytes: manifest.expanded_end,
+        source_view:Default::default(),
     });
     if position != total || expansion.bytes > total {
         return Err(io::Error::other("invalid prepared expansion boundary"));

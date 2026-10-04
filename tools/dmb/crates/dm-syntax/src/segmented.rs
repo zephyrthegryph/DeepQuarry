@@ -68,6 +68,20 @@ pub struct SegmentedSource {
     providers: Arc<[Option<Arc<dyn SegmentBacking>>]>,
 }
 impl SegmentedSource {
+    /// The outer immutable index allocations, excluding shared payload and
+    /// producer-owned line/UTF8 arrays already charged by their generation.
+    pub fn index_resident_bytes(&self)->usize {
+        std::mem::size_of::<Self>()
+            +self.pieces.len()*std::mem::size_of::<Arc<str>>()
+            +self.offsets.len()*std::mem::size_of::<usize>()
+            +self.lines.len()*std::mem::size_of::<Arc<[usize]>>()
+            +self.preceding_lines.len()*std::mem::size_of::<usize>()
+            +self.disk.len()*std::mem::size_of::<Option<Arc<std::path::PathBuf>>>()
+            +self.lengths.len()*std::mem::size_of::<usize>()
+            +self.digests.len()*std::mem::size_of::<Option<[u8;32]>>()
+            +self.non_boundaries.len()*std::mem::size_of::<Arc<[usize]>>()
+            +self.providers.len()*std::mem::size_of::<Option<Arc<dyn SegmentBacking>>>()
+    }
     pub fn new(pieces: impl IntoIterator<Item = Arc<str>>) -> Self {
         Self::with_lines(pieces.into_iter().map(|piece| {
             let lines: Arc<[usize]> = piece.match_indices('\n').map(|(at, _)| at+1).collect::<Vec<_>>().into();

@@ -12,7 +12,7 @@ const PAGE:usize=512*1024;
 const PAYLOAD:usize=8*1024*1024;
 
 #[derive(Serialize,Deserialize)]
-struct StoredBlock { entry:DiskEntry, pieces:Vec<QueryResultDescriptor>,#[serde(default)] layouts:Vec<output_segments::PieceLayout>, conditionals:Vec<[u8;4]>, #[serde(default)] physical_start:usize,#[serde(default="sensitive")] line_sensitive:bool,source_lines:usize, owner:PathBuf,text_bytes:usize }
+struct StoredBlock { #[serde(default)] effect:Option<[u8;32]>,entry:DiskEntry, pieces:Vec<QueryResultDescriptor>,#[serde(default)] layouts:Vec<output_segments::PieceLayout>, conditionals:Vec<[u8;4]>, #[serde(default)] physical_start:usize,#[serde(default="sensitive")] line_sensitive:bool,source_lines:usize, owner:PathBuf,text_bytes:usize }
 fn sensitive()->bool{true}
 #[derive(Serialize,Deserialize)]
 struct Root {version:u8,compiler:String,family:[u8;32],input:[u8;32],metadata_sha:[u8;32],metadata_len:usize,metadata:Vec<QueryResultDescriptor>,license_sha:[u8;32],license_len:usize,license:Vec<QueryResultDescriptor>}
@@ -78,7 +78,7 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         let license_rows=license_bytes.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&license_bytes)),payload:payload.to_vec(),dependencies:license_children.clone()}).collect::<Vec<_>>();
         let licensed=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.publish(&license_rows,None).map_err(|e|e.to_string())?;
         if let Some(lease)=tree{lease.parent_published()?;}
-        let block=StoredBlock{entry,layouts:ordered.iter().map(|key|layouts[key].clone()).collect(),pieces:piece_descriptors.clone(),conditionals:result.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),source_lines:result.source_lines,physical_start:0,line_sensitive:false,owner:result.owner.clone(),text_bytes:result.pieces.iter().map(|piece|piece.len()).sum()};
+        let block=StoredBlock{effect:result.effect.or_else(||result.receipt.effect_identity(Some(&result.pieces))),entry,layouts:ordered.iter().map(|key|layouts[key].clone()).collect(),pieces:piece_descriptors.clone(),conditionals:result.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),source_lines:result.source_lines,physical_start:0,line_sensitive:false,owner:result.owner.clone(),text_bytes:result.pieces.iter().map(|piece|piece.len()).sum()};
         let metadata=serde_json::to_vec(&block).map_err(|e|e.to_string())?;
         if metadata.len()>PUBLICATION_BYTES{return Err("ordered block metadata exceeds2MiB".into());}
         let digest:[u8;32]=Sha256::digest(&metadata).into();
@@ -142,7 +142,7 @@ pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryRe
         let mut receipt=CachedUnit::from(block.entry);receipt.dependency_node=tree;receipt.recipe_project=project.to_path_buf();
         if let Some(recipe)=&receipt.recipe_transport{let(recipes,node)=child_results_disk::read(store,recipe,project,&receipt.dependencies)?;receipt.child_recipes=recipes;receipt.dependency_node=Some(node);}
         if receipt.units.len()!=receipt.unit_digests.len()||receipt.units.len()!=receipt.unit_parents.len()||!receipt.unit_parents.iter().enumerate().all(|(index,parent)|parent.is_none_or(|parent|parent>index&&parent<receipt.units.len())){return Err("ordered child inventory mismatch".into());}
-        output.push(ordered_blocks::BlockResult{receipt,pin:Some(pin),layouts:block.layouts,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0});
+        output.push(ordered_blocks::BlockResult{effect:block.effect,receipt,pin:Some(pin),layouts:block.layouts,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0});
     }
     Ok(output)
 }
@@ -151,6 +151,6 @@ pub(super) fn hydrate(store:&Store,result:&ordered_blocks::BlockResult)->Result<
     let mut output=Vec::new();let mut writer=ExpansionWriter::default();
     for (descriptor,part) in result.backing.iter().zip(parts){let bytes=part.ok_or("ordered text piece missing")?;if descriptor.key()!=format!("{:x}",Sha256::digest(&bytes)){return Err("ordered text address mismatch".into());}let text=String::from_utf8(bytes).map_err(|e|e.to_string())?;let text:Arc<str>=Arc::from(text);writer.push_shared(Arc::clone(&text));output.push(text);}
     if writer.len()!=result.deferred_bytes{return Err("ordered payload extent mismatch".into());}
-    for(unit,digest)in result.receipt.units.iter().zip(&result.receipt.unit_digests){if unit.output_span.start>unit.output_span.end||unit.output_span.end>writer.len()||writer.digest(unit.output_span.start,unit.output_span.end)!=*digest{return Err("ordered child text receipt mismatch".into());}}
+    for(unit,digest)in result.receipt.units.iter().zip(&result.receipt.unit_digests){if unit.output_span.start>unit.output_span.end||unit.output_span.end>writer.len()||writer.digest(unit.output_span.start,unit.output_span.end)?!=*digest{return Err("ordered child text receipt mismatch".into());}}
     Ok(output)
 }

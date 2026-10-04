@@ -25,6 +25,7 @@ pub(super) struct BlockResult {
     pub receipt: CachedUnit,
     pub pin:Option<dm_store::RootPin>,
     pub layouts:Vec<output_segments::PieceLayout>,
+    pub effect:Option<[u8;32]>,
     pub pieces: Vec<Arc<str>>,
     pub conditionals: Vec<Conditional>,
     pub source_lines: usize,
@@ -60,7 +61,7 @@ impl OrderedBlocks {
     pub fn candidates(&self,key:&[u8;32])->Vec<Arc<BlockResult>>{self.entries.get(key).cloned().unwrap_or_default()}
     pub fn insert(&mut self,key:[u8;32],mut result:BlockResult){
         // Charge entire shared backing allocations, never just logical slices.
-        result.charge=result.deferred_bytes+result.receipt.resident_bytes()+result.pieces.iter().map(|piece|piece.len()+64).sum::<usize>()
+        result.charge=result.receipt.resident_bytes()+result.pieces.iter().map(|piece|piece.len()+64).sum::<usize>()
             +result.pieces.capacity()*std::mem::size_of::<Arc<str>>()
             +result.conditionals.capacity()*std::mem::size_of::<Conditional>()+(result.owner.as_os_str().len()+result.project.as_os_str().len())*2
             +result.layouts.iter().map(output_segments::PieceLayout::bytes).sum::<usize>()+result.layouts.capacity()*std::mem::size_of::<output_segments::PieceLayout>()
@@ -135,7 +136,8 @@ impl<P:SourceProvider> Context<'_,P>{
             if receipt.macro_dependencies.is_some(){cache.ordered_blocks.selective_hits+=1;}else{cache.ordered_blocks.full_hits+=1;}Some(result)
         }));
         let Some(result)=candidate else {if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.misses+=1;}return false;};
-        let result=if !result.pieces.is_empty()||result.backing.is_empty(){result}else{
+        let deferred=result.pieces.is_empty()&&!result.backing.is_empty()&&result.layouts.len()==result.backing.len()&&result.pin.is_some();
+        let result=if deferred||!result.pieces.is_empty()||result.backing.is_empty(){result}else{
             let Some(cache)=self.cache.as_deref_mut() else{return false;};
             let Some((_,store))=&cache.disk_store else{return false;};
             let pieces=match ordered_blocks_disk::hydrate(store,&result){Ok(pieces)=>pieces,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered expansion payload rejected: {error}");}return false;}};
@@ -146,11 +148,18 @@ impl<P:SourceProvider> Context<'_,P>{
         let Some(source_shift)=isize::try_from(*line).ok().and_then(|current|isize::try_from(result.physical_start).ok().and_then(|prior|current.checked_sub(prior)))else{return false;};
         if !valid_shift(&result.receipt,path,&self.project_dir,source_shift){return false;}
         self.expanded.commit();let piece_start=self.expanded.pieces.len();
-        self.replay_receipt_shifted(&result.receipt,path,Some(&result.pieces),source_shift);
-        if result.layouts.len()==result.pieces.len(){for(index,(layout,piece))in result.layouts.iter().zip(&result.pieces).enumerate(){
-            let segment=match (result.backing.get(index),result.pin.as_ref(),self.cache.as_ref().and_then(|cache|cache.disk_store.as_ref())){(Some(descriptor),Some(pin),Some((_,store)))=>output_segments::addressed(layout,Arc::clone(piece),descriptor,store,pin),_=>layout.segment(Arc::clone(piece),None)};
-            self.expanded.producer.insert(piece_start+index,segment);
-        }}
+        if deferred{
+            let Some((_,store))=self.cache.as_ref().and_then(|cache|cache.disk_store.as_ref())else{return false;};let Some(pin)=result.pin.as_ref()else{return false;};
+            let segments=result.layouts.iter().zip(&result.backing).map(|(layout,descriptor)|output_segments::addressed(layout,Arc::from(""),descriptor,store,pin)).collect::<Vec<_>>();
+            self.replay_receipt_shifted(&result.receipt,path,Some(&[]),source_shift);
+            for segment in segments{self.expanded.push_segment(segment);}
+        }else{
+            self.replay_receipt_shifted(&result.receipt,path,Some(&result.pieces),source_shift);
+            if result.layouts.len()==result.pieces.len(){for(index,(layout,piece))in result.layouts.iter().zip(&result.pieces).enumerate(){
+                let segment=match (result.backing.get(index),result.pin.as_ref(),self.cache.as_ref().and_then(|cache|cache.disk_store.as_ref())){(Some(descriptor),Some(pin),Some((_,store)))=>output_segments::addressed(layout,Arc::clone(piece),descriptor,store,pin),_=>layout.segment(Arc::clone(piece),None)};
+                self.expanded.producer.insert(piece_start+index,segment);
+            }}
+        }
         if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.completed=Some(Arc::clone(&result));}
         *conditionals=result.conditionals.clone();*line+=result.source_lines;true
     }
@@ -158,8 +167,8 @@ impl<P:SourceProvider> Context<'_,P>{
         if self.output.diagnostics.len()!=checkpoint.diagnostics || self.output.units.len()-checkpoint.units>MAX_CACHED_ORIGINS{return;}
         let Some(receipt)=self.capture_receipt(path,source,source_len,dependency_digest(names.as_deref(),incoming,incoming.digest(),key),names,direct,checkpoint,false) else{return;};
         if let Some(node)=&receipt.dependency_node{self.reads.collapse_since(checkpoint.reads,Arc::clone(node));}
-        let pieces=self.expanded.shared_range(checkpoint.bytes,self.expanded.len());
-        let result=BlockResult{receipt,pin:None,layouts:Vec::new(),pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,physical_start,line_sensitive,charge:0};
+        let Ok(pieces)=self.expanded.shared_range(checkpoint.bytes,self.expanded.len())else{return;};
+        let result=BlockResult{effect:receipt.effect_identity(Some(&pieces)),receipt,pin:None,layouts:Vec::new(),pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,physical_start,line_sensitive,charge:0};
         if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.insert(key,result);}
     }
 }

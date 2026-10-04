@@ -1165,7 +1165,9 @@ fn preprocess_project_inner<P: SourceProvider>(
     ctx.output.final_macros = ctx.macros.materialize();
     let (pieces,producer_segments) = ctx.expanded.finish();
     if !segmented {
-        ctx.output.text = pieces.iter().map(|piece| piece.as_ref()).collect();
+        match dm_syntax::SegmentedSource::with_providers(producer_segments.segments.iter().cloned()).and_then(|source|{let mut text=String::with_capacity(source.len());source.visit_pieces(|piece|text.push_str(piece))?;Ok(text)}){
+            Ok(text)=>ctx.output.text=text,Err(error)=>ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:error}),
+        }
     }
     ctx.output.unit_digest_validity=vec![true;ctx.output.units.len()];
     if segmented {
@@ -1247,40 +1249,31 @@ impl ExpansionWriter {
         self.pieces.push(piece);
     }
     fn push_shared(&mut self,piece:Arc<str>){if piece.is_empty(){return;}self.commit();self.offsets.push(self.committed);self.committed+=piece.len();self.pieces.push(piece);}
-    fn shared_range(&mut self,start:usize,end:usize)->Vec<Arc<str>> {
-        self.commit();
-        let mut result=Vec::new();
+    fn push_segment(&mut self,segment:dm_syntax::SourceSegment){
+        if segment.len==0{return;}self.commit();let ordinal=self.pieces.len();self.offsets.push(self.committed);self.committed+=segment.len;self.pieces.push(Arc::clone(&segment.text));self.producer.insert(ordinal,segment);
+    }
+    fn piece(&self,index:usize)->Result<Arc<str>,String>{
+        let Some(segment)=self.producer.get(&index)else{return Ok(Arc::clone(&self.pieces[index]));};
+        if segment.text.len()==segment.len{return Ok(Arc::clone(&segment.text));}
+        let backing=segment.backing.as_ref().ok_or("deferred expansion lacks owning backing")?;
+        let text=backing.read(segment.len)?;if text.len()!=segment.len||<[u8;32]>::from(Sha256::digest(text.as_bytes()))!=segment.digest{return Err("deferred expansion authentication mismatch".into());}Ok(text)
+    }
+    fn shared_range(&mut self,start:usize,end:usize)->Result<Vec<Arc<str>>,String> {
+        self.commit();let mut result=Vec::new();
+        if start>end||end>self.len(){return Err("invalid expansion range".into());}
         let first=self.offsets.partition_point(|offset|*offset<=start).saturating_sub(1);
-        for(piece,offset)in self.pieces[first..].iter().zip(&self.offsets[first..]){
-            if *offset>=end{break;}let a=start.saturating_sub(*offset);let b=(end-*offset).min(piece.len());
-            if a<b{result.push(if a==0&&b==piece.len(){Arc::clone(piece)}else{Arc::from(&piece[a..b])});}
-        }
-        result
+        for index in first..self.pieces.len(){let offset=self.offsets[index];if offset>=end{break;}let piece=self.piece(index)?;let a=start.saturating_sub(offset);let b=(end-offset).min(piece.len());
+            if a<b{let text=piece.get(a..b).ok_or("invalid expansion character range")?;result.push(if a==0&&b==piece.len(){piece}else{Arc::from(text)});}
+        }Ok(result)
     }
-    fn visit_range(&self, start: usize, end: usize, mut visit: impl FnMut(&str)) {
-        assert!(start <= end && end <= self.len());
-        if start == end { return; }
-        let first = self.offsets.partition_point(|offset| *offset <= start).saturating_sub(1);
-        for (piece, offset) in self.pieces[first..].iter().zip(&self.offsets[first..]) {
-            if *offset >= end { break; }
-            let a = start.saturating_sub(*offset);
-            let b = (end-*offset).min(piece.len());
-            if a < b { visit(&piece[a..b]); }
-        }
-        if end > self.committed {
-            visit(&self.pending[start.saturating_sub(self.committed)..end-self.committed]);
-        }
+    fn visit_range(&self,start:usize,end:usize,mut visit:impl FnMut(&str))->Result<(),String>{
+        if start>end||end>self.len(){return Err("invalid expansion range".into());}if start==end{return Ok(());}
+        let first=self.offsets.partition_point(|offset|*offset<=start).saturating_sub(1);
+        for index in first..self.pieces.len(){let offset=self.offsets[index];if offset>=end{break;}let piece=self.piece(index)?;let a=start.saturating_sub(offset);let b=(end-offset).min(piece.len());if a<b{visit(piece.get(a..b).ok_or("invalid expansion character range")?);}}
+        if end>self.committed{visit(self.pending.get(start.saturating_sub(self.committed)..end-self.committed).ok_or("invalid pending expansion character range")?);}Ok(())
     }
-    fn digest(&self, start: usize, end: usize) -> [u8;32] {
-        let mut hash = Sha256::new();
-        self.visit_range(start,end,|text|hash.update(text.as_bytes()));
-        hash.finalize().into()
-    }
-    fn range(&self, start: usize, end: usize) -> String {
-        let mut text = String::with_capacity(end-start);
-        self.visit_range(start,end,|part|text.push_str(part));
-        text
-    }
+    fn digest(&self,start:usize,end:usize)->Result<[u8;32],String>{let mut hash=Sha256::new();self.visit_range(start,end,|text|hash.update(text.as_bytes()))?;Ok(hash.finalize().into())}
+    fn range(&self,start:usize,end:usize)->Result<String,String>{let mut text=String::with_capacity(end-start);self.visit_range(start,end,|part|text.push_str(part))?;Ok(text)}
     fn finish(mut self) -> (Vec<Arc<str>>,ProducerSegments) {
         self.commit();let segments=self.pieces.iter().enumerate().map(|(ordinal,piece)|self.producer.remove(&ordinal).unwrap_or_else(||output_segments::PieceLayout::from_text(piece).segment(Arc::clone(piece),None))).collect::<Vec<_>>();
         (self.pieces,ProducerSegments{segments:segments.into()})
@@ -1474,7 +1467,7 @@ impl<P: SourceProvider> Context<'_, P> {
                         )
                     })
                     .collect(),
-                output_text: if materialize {Arc::from(self.expanded.range(checkpoint.bytes, unit_end))} else {Arc::from("")},
+                output_text: if materialize {Arc::from(self.expanded.range(checkpoint.bytes, unit_end).ok()?)} else {Arc::from("")},
                 unit_digests: self.output.unit_digests[checkpoint.units..].to_vec(),
                 unit_parents: self.output.unit_parents[checkpoint.units..].iter().map(|parent|parent.map(|parent|parent-checkpoint.units)).collect(),
                 origins: if let Some(builder)=&self.origin_builder {
@@ -1965,9 +1958,8 @@ impl<P: SourceProvider> Context<'_, P> {
             );
         }
         let unit_end = self.expanded.len();
-        self.output
-            .unit_digests
-            .push(self.expanded.digest(unit_start, unit_end));
+        let digest=match self.expanded.digest(unit_start,unit_end){Ok(digest)=>digest,Err(error)=>{self.error_as(&path,line_number,DiagnosticKind::Io,format!("expanded unit read: {error}"));return;}};
+        self.output.unit_digests.push(digest);
         let parent=self.output.units.len();
         for ancestor in &mut self.output.unit_parents[unit_start_index..] {
             if ancestor.is_none() {*ancestor=Some(parent);}

@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `09a5cdde45`. No Rust tests,
+claim. The last coherent workspace check passed at `dbd3f00122`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -114,14 +114,17 @@ establish it.
 
 ## Active next slices
 
-* Stream deferred preprocessing leaves through bounded cold replay windows;
-  distinguish disk payload extent from resident metadata without raising caps.
+* Finish disk-lazy expansion capture and producer-owned canonical literal hash
+  receipts. Atomic staged replay and latent/resident accounting are checked;
+  final source identity still reads unchanged literal bytes.
 * Migrate remaining scoped publishers onto the common ownership protocol where
   their actual contracts fit; retain conservative protection for legacy roots.
 * Replace remaining structural payload serialization with producer row handles
   where possible. Dense output IDs still require deterministic ordered allocation.
 
-The checked checkpoint includes durable transition publication and probing,
+The checked checkpoint includes authenticated per-piece layout handoff, generic
+query/file source backing, lazy initializer payload demand, scoped semantic
+frontier publication, and durable transition publication and probing,
 batched source ownership admission, scoped owner snapshots, semantic member
 ordinals, and the shared memory accounting foundation. It does not establish
 real-project admission coverage, runtime parity, or measured iteration speed.

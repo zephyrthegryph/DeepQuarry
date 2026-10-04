@@ -37,6 +37,7 @@ pub(super) struct DeclarationChanges {
 pub(super) struct SemanticDeclarations {
     generation:u64,
     frontier_pin:Option<dm_store::RootPin>,
+    frontier_directory:Option<Arc<owner_dag::FrontierDirectory>>,
     owners: im::HashMap<String, Arc<Owner>>,
     globals: im::HashMap<String, Field>,
     recipes: im::HashMap<String, String>,
@@ -189,7 +190,7 @@ impl SemanticDeclarations {
         DeclarationChanges {owners,globals}
     }
     pub(super) fn resident_bytes(&self)->usize {
-        let pin_bytes=self.frontier_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes);
+        let pin_bytes=self.frontier_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.frontier_directory.as_ref().map_or(0,|directory|directory.resident_bytes());
         let map_charge=self.owners.keys().map(|path|path.capacity()+96).sum::<usize>()
             +self.globals.iter().map(|(name,field)|name.capacity()+field.expression.as_ref().map_or(0,String::capacity)+128).sum::<usize>()
             +self.recipes.iter().map(|(path,key)|path.capacity()+key.capacity()+96).sum::<usize>()+self.builtin_identity.capacity();

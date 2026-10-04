@@ -19,8 +19,23 @@ struct BaseWire {image:dm_output::wire_image::PhysicalSnapshot,strings:StringInd
  globals:HashMap<String,u32>,global_types:HashMap<String,String>,
  field_types:OwnerFieldTypes,type_order:Vec<usize>,
 }
+/// Borrow the current producer result while encoding. The retained allocation
+/// prefix remains authoritative; only export_snapshot creates transport handles.
+/// Field names/order match BaseWire, retaining its existing on-disk schema.
+#[derive(Serialize)]
+struct BorrowedBaseWire<'a> {
+ image:dm_output::wire_image::PhysicalSnapshot,
+ strings:&'a StringIndexRecipe,
+ proc_paths:&'a HashSet<Vec<u8>>,class_paths:&'a HashMap<String,u32>,
+ metadata:&'a TypeMetadataState,dynamic:&'a [PendingDynamic],
+ globals:&'a HashMap<String,u32>,global_types:&'a HashMap<String,String>,
+ field_types:&'a OwnerFieldTypes,type_order:&'a [usize],
+}
 pub(super) fn encode(base:&mut DeclarationBase)->Option<Vec<u8>> {
- let wire=BaseWire {image:base.image.export_snapshot().ok()?,strings:base.strings.clone(),proc_paths:base.proc_paths.clone(),class_paths:base.class_paths.clone(),metadata:base.metadata.clone(),dynamic:base.dynamic.clone(),globals:base.globals.clone(),global_types:base.global_types.clone(),field_types:base.field_types.clone(),type_order:base.type_order.clone()};
+ let wire=BorrowedBaseWire {image:base.image.export_snapshot().ok()?,strings:&base.strings,
+  proc_paths:&base.proc_paths,class_paths:&base.class_paths,metadata:&base.metadata,
+  dynamic:&base.dynamic,globals:&base.globals,global_types:&base.global_types,
+  field_types:&base.field_types,type_order:&base.type_order};
  let raw=rmp_serde::to_vec_named(&wire).ok()?;if raw.len()>MAX_DECODED{return None;}
  let encoded=lz4_flex::compress_prepend_size(&raw);(encoded.len()<=MAX_ENCODED).then_some(encoded)
 }

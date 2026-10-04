@@ -197,6 +197,7 @@ impl PreparedProject {
                     piece.text.len() + (piece.lines.len()+piece.non_boundaries.len()) * std::mem::size_of::<usize>() + piece.blob.as_ref().map_or(0,|path|path.as_os_str().len()*2)+piece.provider.as_ref().map_or(0,|provider|provider.resident_bytes())+128
                 })
                 .sum::<usize>()
+            + self.expansion.source_view.get().map_or(0,dm_syntax::SegmentedSource::index_resident_bytes)
             + self.project.text.capacity()
             + self.project.origin_resident_bytes()
             + self

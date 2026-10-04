@@ -167,7 +167,7 @@ impl InvocationQueries {
         let store=Store::open(root.join("declaration-fragments.redb")).ok();
         let packed_metadata=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-metadata-packed-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_results=store.clone().and_then(|store|dm_store::QueryResults::new(store,format!("invocation-source-results-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
-        let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v2-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
+        let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v3-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_publisher=store.clone().and_then(|store|dm_store::ScopedRootPublisher::new(store,format!("invocation-source-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok());
         Self {store,packed_metadata,source_results,source_selectors,source_publisher,..Default::default()}
     }
@@ -601,9 +601,9 @@ impl AuthoredInvocationHeader{
 }
 pub(crate) struct AuthoredOwnerPartition{pub ordinals:Vec<usize>,pub root:[u8;32]}
 #[derive(Clone,Serialize,Deserialize,PartialEq,Eq)]
-struct AuthoredRowFact{identity:Arc<(String,String)>,owner:String,verb:bool,requires_recipe:bool,semantic:[u8;32]}
+struct AuthoredRowFact{identity:Arc<(String,String)>,owner:String,verb:bool,requires_recipe:bool,has_return_annotation:bool,semantic:[u8;32]}
 impl AuthoredRowFact{
- fn from_row(row:&SourceQueryRow)->Self{Self{identity:Arc::new((row.header.path.clone(),row.header.declaration_identity.clone())),owner:row.header.owner.clone(),verb:row.header.verb,requires_recipe:row.requires_recipe,semantic:row.header.semantic_identity()}}
+ fn from_row(row:&SourceQueryRow)->Self{Self{identity:Arc::new((row.header.path.clone(),row.header.declaration_identity.clone())),owner:row.header.owner.clone(),verb:row.header.verb,requires_recipe:row.requires_recipe,has_return_annotation:row.header.return_annotation.is_some(),semantic:row.header.semantic_identity()}}
  fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+64+self.owner.capacity()+self.identity.0.capacity()+self.identity.1.capacity()}
 }
 #[derive(Serialize,Deserialize)]
@@ -667,6 +667,7 @@ impl AuthoredRows {
 pub(crate) struct AuthoredHeaders{rows:AuthoredRows,pub owners:BTreeMap<String,AuthoredOwnerPartition>}
 impl AuthoredHeaders{
  pub(crate) fn len(&self)->usize{self.rows.len}
+ pub(crate) fn annotated_ordinals(&self)->impl Iterator<Item=usize>+'_ {self.rows.pages.iter().flat_map(|(start,page)|page.facts.iter().enumerate().filter_map(move |(offset,fact)|fact.has_return_annotation.then_some(*start+offset)))}
  pub(crate) fn header(&self,ordinal:usize)->Result<Arc<AuthoredInvocationHeader>,String>{Ok(self.rows.row(ordinal)?.header)}
  fn descriptor(&self,ordinal:usize)->Result<(Arc<(String,String)>,bool,&AuthoredRowFact),String>{let fact=self.rows.fact(ordinal)?;Ok((Arc::clone(&fact.identity),fact.requires_recipe,fact))}
  pub(crate) fn changed_owners(&self,previous:&Self)->BTreeSet<String>{self.owners.iter().filter(|(owner,current)|previous.owners.get(*owner).is_none_or(|old|old.root!=current.root)).map(|(owner,_)|owner.clone()).chain(previous.owners.keys().filter(|owner|!self.owners.contains_key(*owner)).cloned()).collect()}

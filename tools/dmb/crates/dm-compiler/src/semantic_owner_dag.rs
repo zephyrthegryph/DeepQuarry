@@ -275,7 +275,23 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
 fn frontier_namespace()->String {format!("semantic-owner-frontier-v1-{}",env!("DM_EMISSION_FINGERPRINT"))}
 const FRONTIER_BYTES:usize=24*1024*1024;
 #[derive(Serialize,Deserialize)]
-struct FrontierHead {version:u32,builtin:String,#[serde(deserialize_with="frontier_keys")] pages:Vec<String>}
+struct FrontierHead {version:u32,builtin:String,#[serde(deserialize_with="frontier_keys")] pages:Vec<String>,#[serde(default,deserialize_with="frontier_parts")] parts:Vec<FrontierPartLocator>}
+#[derive(Serialize,Deserialize)]
+struct FrontierPartLocator{role:u8,bucket:u16,start:usize,end:usize,source:Option<[u8;32]>}
+fn frontier_parts<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<FrontierPartLocator>,D::Error>{frontier_bounded::<D,FrontierPartLocator,800>(d)}
+#[derive(Clone,Default)]
+struct FrontierPartition{members:im::OrdSet<Arc<str>>,key_bytes:usize,pages:Arc<[String]>,source:Option<[u8;32]>,encoded_bytes:usize}
+#[derive(Clone,Default)]
+pub(super) struct FrontierDirectory{parts:im::OrdMap<(u8,u16),Arc<FrontierPartition>>}
+impl FrontierDirectory{
+ pub(super) fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+self.parts.values().map(|part|192+part.members.len()*96+part.key_bytes+part.pages.len()*std::mem::size_of::<String>()+part.pages.iter().map(String::capacity).sum::<usize>()).sum::<usize>()}
+ fn bucket(name:&str)->u16{Sha256::digest(name.as_bytes())[0]as u16}
+ fn update(&mut self,role:u8,name:&str,present:bool)->bool{
+  let key=(role,Self::bucket(name));let mut part=self.parts.get(&key).map(|part|(**part).clone()).unwrap_or_default();
+  let exists=part.members.contains(name);if exists!=present{if present{part.members.insert(Arc::from(name));part.key_bytes+=name.len();}else{part.members.remove(name);part.key_bytes=part.key_bytes.saturating_sub(name.len());}}
+  self.parts.insert(key,Arc::new(part));true
+ }
+}
 #[derive(Deserialize)]
 struct FrontierPage(#[serde(deserialize_with="frontier_rows")] Vec<Vec<u8>>);
 fn frontier_bounded<'de,D,T,const LIMIT:usize>(d:D)->Result<Vec<T>,D::Error>
@@ -300,7 +316,7 @@ enum FrontierRow {
     Owner(String,String),Global(String,Field),AuthoredGlobal(String,Field),
     Source {identity:String,owner_slots:BTreeMap<String,Vec<usize>>,globals:Vec<String>},
 }
-fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_store::ScopedRootPublisher>>>)->Option<dm_store::RootPin> {
+fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_store::ScopedRootPublisher>>>,authored_changed:&BTreeSet<String>)->Option<(dm_store::RootPin,Arc<FrontierDirectory>)> {
     let Some(index)=model.source_index.as_ref()else{return None;};
     let publisher=publisher?;
     let (store,packed,owner_records,source_records)={let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
@@ -308,7 +324,32 @@ fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_s
         (cache.store.clone(),cache.packed.get(&frontier_namespace()).cloned(),cache.packed.get(&namespace()).cloned(),cache.packed.get(&shard_namespace()).cloned())};
     let (Some(store),Some(packed),Some(owner_records),Some(source_records))=(store,packed,owner_records,source_records)else{return None;};
     let stage=store.begin_producer_stage(None).ok()?;
-    let mut page=Vec::<Vec<u8>>::new();let mut page_bytes=0usize;let mut total=0usize;let mut pages=Vec::new();
+    let cold=model.frontier_directory.is_none();
+    let mut directory=model.frontier_directory.as_ref().map(|directory|(**directory).clone()).unwrap_or_default();
+    let mut dirty=BTreeSet::new();
+    if cold{
+        for name in model.recipes.keys(){directory.update(0,name,true);dirty.insert((0,FrontierDirectory::bucket(name)));}
+        for name in model.globals.keys(){directory.update(1,name,true);dirty.insert((1,FrontierDirectory::bucket(name)));}
+        for name in index.authored_globals.keys(){directory.update(2,name,true);dirty.insert((2,FrontierDirectory::bucket(name)));}
+    }else{
+        for name in &model.changes.owners{directory.update(0,name,model.recipes.contains_key(name));dirty.insert((0,FrontierDirectory::bucket(name)));}
+        for name in &model.changes.globals{directory.update(1,name,model.globals.contains_key(name));dirty.insert((1,FrontierDirectory::bucket(name)));}
+        for name in authored_changed{directory.update(2,name,index.authored_globals.contains_key(name));dirty.insert((2,FrontierDirectory::bucket(name)));}
+    }
+    // Immutable source identities preserve encounter order and repeated includes.
+    // This scans compact current IDs only, never unchanged owner-slot metadata.
+    let source_count=index.shards.len().div_ceil(256);
+    if source_count>32{return None;}
+    for (ordinal,shards) in index.shards.chunks(256).enumerate(){
+        let identity=crate::content_hash::compact(b"semantic-frontier-source-part-v1",&shards.iter().map(|shard|shard.identity.as_str()).collect::<Vec<_>>())?;
+        let key=(3,u16::try_from(ordinal).ok()?);
+        if directory.parts.get(&key).is_some_and(|part|part.source==Some(identity)){continue;}
+        let mut part=FrontierPartition::default();part.source=Some(identity);directory.parts.insert(key,Arc::new(part));dirty.insert(key);
+    }
+    let removed=directory.parts.keys().copied().filter(|(role,bucket)|*role==3&&usize::from(*bucket)>=source_count).collect::<Vec<_>>();
+    for key in removed{directory.parts.remove(&key);}
+
+    let mut page=Vec::<Vec<u8>>::new();let mut page_bytes=0usize;let mut total=0usize;let mut page_encoded_total=0usize;let mut pages=Vec::new();
     let mut pending=Vec::<(String,Vec<u8>)>::new();let mut pending_bytes=0usize;
     let mut page_dependencies=Vec::<(Key,Key)>::new();
     let mut pending_dependencies=BTreeMap::<String,Vec<(Key,Key)>>::new();
@@ -339,9 +380,9 @@ fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_s
         if !matches!(packed.write_many_owned(pending,&logical,stage,None),Ok(dm_store::Commit::Applied)){return None;}
         pending.clear();dependencies.clear();*bytes=0;Some(())
     }
-    fn flush_page(store:&Store,packed:&dm_store::PackedRecords,stage:&dm_store::ProducerStage,page:&mut Vec<Vec<u8>>,bytes:&mut usize,pages:&mut Vec<String>,pending:&mut Vec<(String,Vec<u8>)>,pending_bytes:&mut usize,page_dependencies:&mut Vec<(Key,Key)>,pending_dependencies:&mut BTreeMap<String,Vec<(Key,Key)>>)->Option<()> {
+    fn flush_page(store:&Store,packed:&dm_store::PackedRecords,stage:&dm_store::ProducerStage,encoded_total:&mut usize,page:&mut Vec<Vec<u8>>,bytes:&mut usize,pages:&mut Vec<String>,pending:&mut Vec<(String,Vec<u8>)>,pending_bytes:&mut usize,page_dependencies:&mut Vec<(Key,Key)>,pending_dependencies:&mut BTreeMap<String,Vec<(Key,Key)>>)->Option<()> {
         if page.is_empty(){return Some(());}
-        let encoded=rmp_serde::to_vec(page).ok()?;let key=format!("{:x}",Sha256::digest(&encoded));
+        let encoded=rmp_serde::to_vec(page).ok()?;*encoded_total=encoded_total.saturating_add(encoded.len());let key=format!("{:x}",Sha256::digest(&encoded));
         // Record edges also consume bounded publication memory; sparse source
         // metadata must not create an unbounded dependency directory.
         let edge_bytes:usize=pending_dependencies.values().chain(std::iter::once(&*page_dependencies)).flatten().map(|(packed,legacy)|packed.namespace.len()+packed.name.len()+legacy.namespace.len()+legacy.name.len()+128).sum();
@@ -351,7 +392,10 @@ fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_s
         pending_dependencies.insert(key.clone(),std::mem::take(page_dependencies));
         pages.push(key);page.clear();*bytes=0;Some(())
     }
-    let result=(||->Option<dm_store::RootPin> {
+    let result=(||->Option<(dm_store::RootPin,Arc<FrontierDirectory>)> {
+        for key in &dirty{
+            let mut part=directory.parts.get(key).map(|part|(**part).clone()).unwrap_or_default();
+            let begin=pages.len();let begin_bytes=page_encoded_total;
         let mut append=|row:FrontierRow|->Option<()> {
             let dependency=match &row {
                 FrontierRow::Owner(_,identity)=>Some((owner_records.locator_key(identity),Key::new(namespace(),identity))),
@@ -361,21 +405,29 @@ fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_s
             let bytes=rmp_serde::to_vec(&row).ok()?;
             if bytes.len()>1024*1024{return None;}
             total=total.saturating_add(bytes.len());if total>FRONTIER_BYTES{return None;}
-            if page.len()>=256||page_bytes.saturating_add(bytes.len())>1024*1024 {flush_page(&store,&packed,&stage,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;}
+            if page.len()>=256||page_bytes.saturating_add(bytes.len())>1024*1024 {flush_page(&store,&packed,&stage,&mut page_encoded_total,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;}
             page_bytes+=bytes.len();page.push(bytes);if let Some(dependency)=dependency {page_dependencies.push(dependency);}Some(())
         };
-        let mut owners:Vec<_>=model.recipes.iter().collect();owners.sort_by(|a,b|a.0.cmp(b.0));
-        for (path,identity) in owners {append(FrontierRow::Owner(path.clone(),identity.clone()))?;}
-        let mut globals:Vec<_>=model.globals.iter().collect();globals.sort_by(|a,b|a.0.cmp(b.0));
-        for (name,field) in globals {append(FrontierRow::Global(name.clone(),field.clone()))?;}
-        let mut authored:Vec<_>=index.authored_globals.iter().collect();authored.sort_by(|a,b|a.0.cmp(b.0));
-        for (name,field) in authored {append(FrontierRow::AuthoredGlobal(name.clone(),field.clone()))?;}
-        // Preserve repeated includes and exact encounter order; no set collapse.
-        for shard in &index.shards {append(FrontierRow::Source {identity:shard.identity.clone(),owner_slots:shard.owner_slots.clone(),globals:shard.globals.iter().map(|(name,_)|name.clone()).collect()})?;}
-        drop(append);flush_page(&store,&packed,&stage,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;
+            match key.0{
+                0=>for name in &part.members{append(FrontierRow::Owner(name.to_string(),model.recipes.get(name.as_ref())?.clone()))?;},
+                1=>for name in &part.members{append(FrontierRow::Global(name.to_string(),model.globals.get(name.as_ref())?.clone()))?;},
+                2=>for name in &part.members{append(FrontierRow::AuthoredGlobal(name.to_string(),index.authored_globals.get(name.as_ref())?.clone()))?;},
+                3=>{let start=usize::from(key.1)*256;for shard in &index.shards[start..(start+256).min(index.shards.len())]{append(FrontierRow::Source{identity:shard.identity.clone(),owner_slots:shard.owner_slots.clone(),globals:shard.globals.iter().map(|(name,_)|name.clone()).collect()})?;}},
+                _=>return None,
+            }
+            drop(append);flush_page(&store,&packed,&stage,&mut page_encoded_total,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;
+            part.pages=Arc::from(pages[begin..].to_vec());part.encoded_bytes=page_encoded_total-begin_bytes;
+            if part.pages.is_empty(){directory.parts.remove(key);}else{directory.parts.insert(*key,Arc::new(part));}
+        }
         flush_pending(&store,&packed,&stage,&mut pending,&mut pending_bytes,&mut pending_dependencies)?;
+        let encoded_bytes=directory.parts.values().map(|part|part.encoded_bytes).sum::<usize>();if encoded_bytes>FRONTIER_BYTES{return None;}
+        // This bounds only compact address/membership metadata; no owner
+        // payload is retained here. The model's existing ledger charges it.
+        if directory.resident_bytes()>64*1024*1024{return None;}
+        let mut pages=Vec::new();let mut parts=Vec::new();
+        for ((role,bucket),part) in &directory.parts{let start=pages.len();pages.extend(part.pages.iter().cloned());parts.push(FrontierPartLocator{role:*role,bucket:*bucket,start,end:pages.len(),source:part.source});}
         if pages.len()>4096{return None;}
-        let head=rmp_serde::to_vec(&FrontierHead {version:1,builtin:model.builtin_identity.clone(),pages:pages.clone()}).ok()?;
+        let head=rmp_serde::to_vec(&FrontierHead {version:2,builtin:model.builtin_identity.clone(),pages:pages.clone(),parts}).ok()?;
         if head.len()>512*1024{return None;}
         let mut records=Vec::new();let mut dependencies=BTreeMap::new();let mut roots=Vec::new();
         for group in pages.chunks(512){
@@ -390,9 +442,9 @@ fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_s
         // accepted this root, the model must retain its pin even if marking an
         // optional retirement receipt fails conservatively.
         if let Err(error)=stage.mark_complete_packed_members(None){eprintln!("DM_STORE semantic frontier retirement receipts retained conservatively: {error}");}
-        Some(pin)
+        Some((pin,Arc::new(directory)))
     })();
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier publication: success={} metadata_bytes={total}",result.is_some());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier publication: success={} metadata_bytes={total} rebuilt_partitions={} cold_inventory={cold}",result.is_some(),dirty.len());}
     result
 }
 pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<SemanticDeclarations>> {
@@ -411,9 +463,22 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
         let Some(head)=read.values.into_iter().next().flatten()else{rejected("head absent");return None;};head
     };
     let head:FrontierHead=match rmp_serde::from_slice(&head){Ok(head)=>head,Err(error)=>{rejected(&format!("head schema: {error}"));return None;}};
-    if head.version!=1 {rejected("head version");return None;}
+    if !matches!(head.version,1|2)||(head.version==1&&!head.parts.is_empty()) {rejected("head version");return None;}
     if head.builtin!=identity {rejected("builtin identity");return None;}
     if head.pages.is_empty()||head.pages.len()>4096 {rejected("head page count");return None;}
+    let mut directory=if head.version==2{Some(FrontierDirectory::default())}else{None};
+    let mut page_parts=Vec::new();
+    if let Some(directory)=&mut directory{
+        let mut next=0usize;let mut previous=None;
+        for part in &head.parts{
+            let key=(part.role,part.bucket);
+            if part.role>3||(part.role<3&&part.bucket>255)||(part.role==3&&part.bucket>31)||part.start!=next||part.end<=part.start||part.end>head.pages.len()||previous.is_some_and(|previous|previous>=key)||(part.role==3)!=part.source.is_some(){rejected("partition directory shape");return None;}
+            directory.parts.insert(key,Arc::new(FrontierPartition{pages:Arc::from(head.pages[part.start..part.end].to_vec()),source:part.source,..Default::default()}));
+            page_parts.extend(std::iter::repeat_n(key,part.end-part.start));next=part.end;previous=Some(key);
+        }
+        if next!=head.pages.len(){rejected("partition directory extent");return None;}
+    }
+    let mut source_parts=BTreeMap::<(u8,u16),Vec<String>>::new();let mut page_ordinal=0usize;
     let builtins=builtin_model(builtin,&identity);let mut recipes=im::HashMap::new();let mut globals=im::HashMap::new();
     let mut authored=im::HashMap::new();let mut shards=Vec::new();let mut total=0usize;let mut valid=true;let mut failure:Option<String>=None;
     for pages in head.pages.chunks(8) {
@@ -422,13 +487,21 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
         // errors instead of turning a malformed locator into an absent page.
         let rows=match packed.read_many(pages,2*1024*1024,8*1024*1024,None){Ok(rows)=>rows,Err(error)=>{rejected(&format!("packed page read: {error}"));return None;}};
         for (key,bytes) in keys.iter().zip(rows) {
+            let part_key=page_parts.get(page_ordinal).copied();page_ordinal+=1;
             let Some(bytes)=bytes else{valid=false;failure.get_or_insert_with(||"page unavailable".into());continue;};total=total.saturating_add(bytes.len());
             if total>FRONTIER_BYTES {valid=false;failure.get_or_insert_with(||"aggregate byte bound".into());continue;}
             if format!("{:x}",Sha256::digest(&bytes))!=key.name {valid=false;failure.get_or_insert_with(||"page content identity".into());continue;}
+            if let (Some(directory),Some(part_key))=(&mut directory,part_key){let Some(part)=directory.parts.get_mut(&part_key)else{return None;};Arc::make_mut(part).encoded_bytes+=bytes.len();}
             let rows=match rmp_serde::from_slice::<FrontierPage>(&bytes){Ok(FrontierPage(rows))=>rows,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("page schema: {error}"));continue;}};
             if rows.len()>256 {valid=false;failure.get_or_insert_with(||"page row count".into());continue;}
             for bytes in rows {
                 let row=match rmp_serde::from_slice::<FrontierRow>(&bytes){Ok(row)=>row,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("row schema: {error}"));continue;}};
+                if let (Some(directory),Some(part_key))=(&mut directory,part_key){
+                    let (role,name)=match &row{FrontierRow::Owner(name,_)=>(0,Some(name.as_str())),FrontierRow::Global(name,_)=>(1,Some(name.as_str())),FrontierRow::AuthoredGlobal(name,_)=>(2,Some(name.as_str())),FrontierRow::Source{identity,..}=>{source_parts.entry(part_key).or_default().push(identity.clone());(3,None)}};
+                    if role!=part_key.0||name.is_some_and(|name|FrontierDirectory::bucket(name)!=part_key.1){rejected("partition row domain");return None;}
+                    if let Some(name)=name{directory.update(role,name,true);}
+
+                }
                 match row {
                     FrontierRow::Owner(path,key)=>{if key.len()!=64||!key.bytes().all(|byte|byte.is_ascii_hexdigit())||recipes.insert(path,key).is_some(){valid=false;}},
                     FrontierRow::Global(name,field)=>{if globals.insert(name,field).is_some(){valid=false;}},
@@ -446,8 +519,15 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
         if recipes.len()>128000||globals.len()>65536||shards.len()>8192 {rejected("directory count bound");return None;}
     }
     if !valid{return None;}
+    if let Some(directory)=&directory{
+        let mut next=0u16;
+        for((role,bucket),part)in &directory.parts{if *role==3{
+            let ids=source_parts.get(&(*role,*bucket))?;
+            if *bucket!=next||ids.is_empty()||ids.len()>256||crate::content_hash::compact(b"semantic-frontier-source-part-v1",ids)!=part.source{rejected("source partition identity");return None;}next+=1;
+        }}
+    }
     let owners=builtins.owners.iter().filter(|(path,_)|!recipes.contains_key(*path)).map(|(path,owner)|(path.clone(),Arc::clone(owner))).collect();
-    let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),frontier_pin,owners,globals,recipes,
+    let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),frontier_pin,frontier_directory:directory.map(Arc::new),owners,globals,recipes,
         builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {shards,owners:im::HashMap::new(),authored_globals:authored})),
         previous_generation:None,changes:DeclarationChanges::default()});
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier restored: owners={} metadata_bytes={total} resident_bytes={} seconds={:.3}",model.recipes.len(),model.resident_bytes(),started.elapsed().as_secs_f64());}
@@ -576,9 +656,9 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
             if let Some(field)=selected {globals.insert(name.clone(),field.clone());} else {globals.remove(name);}
         }
     }
-    let mut model=SemanticDeclarations {generation:next_model_generation(),frontier_pin:previous.and_then(|model|model.frontier_pin.clone()),owners,globals,recipes,builtin_identity:identity,builtins,source_index:Some(source_index),previous_generation:previous.map(|model|model.generation),changes:DeclarationChanges {owners:changed_paths.clone(),globals:changed_globals}};
+    let mut model=SemanticDeclarations {generation:next_model_generation(),frontier_pin:previous.and_then(|model|model.frontier_pin.clone()),frontier_directory:previous.and_then(|model|model.frontier_directory.clone()),owners,globals,recipes,builtin_identity:identity,builtins,source_index:Some(source_index),previous_generation:previous.map(|model|model.generation),changes:DeclarationChanges {owners:changed_paths.clone(),globals:changed_globals}};
     hydrate_values(&model,previous.map(|_|&changed_paths),globals_changed||previous.is_none());
-    if let Some(pin)=persist_frontier(&model,publisher.as_ref()){model.frontier_pin=Some(pin);}
+    if let Some((pin,directory))=persist_frontier(&model,publisher.as_ref(),&affected_globals){model.frontier_pin=Some(pin);model.frontier_directory=Some(directory);}else{model.frontier_directory=None;}
     let model=Arc::new(model);
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE symbolic owner DAG: {reused} unchanged, {rebuilt} changed/imported cached shard recipes in {:.3}s",started.elapsed().as_secs_f64());}
     model

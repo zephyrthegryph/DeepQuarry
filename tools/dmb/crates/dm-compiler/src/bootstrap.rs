@@ -4255,9 +4255,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // Owner-local annotations are cached in immutable roots. Only diagnostics'
     // current locations and global declarations belong to this publication.
     if authored_binding_headers.len()!=pending.len(){return Err("authored binding header extent mismatch".into());}
-    for (ordinal,procedure) in pending.iter().enumerate() {
+    for ordinal in authored_binding_headers.annotated_ordinals() {
+        let procedure=pending.get(ordinal).ok_or("authored return annotation ordinal out of bounds")?;
         let header=authored_binding_headers.header(ordinal)?;
-        let Some(annotation)=&header.return_annotation else{continue};
+        let annotation=header.return_annotation.as_ref().ok_or("authored return annotation projection mismatch")?;
         let name=header.path.rsplit('/').next().unwrap_or("").to_owned();
         if !header.owner.is_empty(){return_annotations.push((header.owner.clone(),name,procedure.span().start));}
         else if let Some(return_type)=annotation{shared_bindings.global_proc_return_types.insert(name,return_type.clone());}

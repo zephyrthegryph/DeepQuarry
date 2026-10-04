@@ -19,6 +19,7 @@ pub struct ExpandedSegment {
 pub struct SegmentedExpansion {
     pub segments: Vec<Arc<ExpandedSegment>>,
     pub bytes: usize,
+    pub(crate) source_view: std::sync::OnceLock<dm_syntax::SegmentedSource>,
 }
 impl SegmentedExpansion {
     pub fn from_pieces(pieces: Vec<Arc<str>>) -> Self {
@@ -27,10 +28,10 @@ impl SegmentedExpansion {
             let digest = Sha256::digest(text.as_bytes()).into();
             let lines = text.match_indices('\n').map(|(at, _)| at+1).collect::<Vec<_>>().into();
             Arc::new(ExpandedSegment { content_len:text.len(),non_boundaries:utf8_boundaries(&text),blob:None,provider:None,text,digest,lines })
-        }).collect(), bytes }
+        }).collect(), bytes,source_view:Default::default() }
     }
     pub fn source(&self) -> dm_syntax::SegmentedSource {
-        dm_syntax::SegmentedSource::with_mixed_backings(self.segments.iter().map(|piece| (Arc::clone(&piece.text),piece.content_len,Arc::clone(&piece.lines),Arc::clone(&piece.non_boundaries),piece.blob.clone(),piece.digest,piece.provider.clone())))
+        self.source_view.get_or_init(||dm_syntax::SegmentedSource::with_mixed_backings(self.segments.iter().map(|piece| (Arc::clone(&piece.text),piece.content_len,Arc::clone(&piece.lines),Arc::clone(&piece.non_boundaries),piece.blob.clone(),piece.digest,piece.provider.clone())))).clone()
     }
     pub fn from_producer_segments(pieces:Vec<dm_syntax::SourceSegment>)->Result<Self,String> {
         // Validate layout without loading payloads. The producer's addressed
@@ -41,7 +42,7 @@ impl SegmentedExpansion {
             text:piece.text,content_len:piece.len,blob:None,provider:piece.backing,
             non_boundaries:piece.non_boundaries,digest:piece.digest,lines:piece.lines,
         })).collect();
-        Ok(Self{segments,bytes})
+        Ok(Self{segments,bytes,source_view:std::sync::OnceLock::from(source)})
     }
     pub fn from_text(text: &str) -> Self {
         let mut segments = Vec::new();
@@ -58,6 +59,7 @@ impl SegmentedExpansion {
         Self {
             segments,
             bytes: text.len(),
+            source_view:Default::default(),
         }
     }
     pub fn materialize(&self) -> Result<String,String> {
@@ -85,6 +87,7 @@ impl SegmentedExpansion {
         Some(Self {
             segments: output,
             bytes,
+            source_view:Default::default(),
         })
     }
     fn append_range(
@@ -180,6 +183,7 @@ impl SegmentedExpansion {
         Some(result)
     }
     pub(crate) fn attach_backings(&mut self,root:&std::path::Path) {
+        self.source_view.take();
         for piece in &mut self.segments {
             if piece.blob.is_some() {continue;}
             let piece=Arc::make_mut(piece);let digest=piece.digest.iter().map(|byte|format!("{byte:02x}")).collect::<String>();
@@ -187,6 +191,7 @@ impl SegmentedExpansion {
         }
     }
     pub(crate) fn evict_payloads(&mut self) {
+        self.source_view.take();
         for piece in &mut self.segments {if piece.blob.is_some()||piece.provider.is_some() {Arc::make_mut(piece).text=Arc::from("");}}
     }
 }

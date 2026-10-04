@@ -3,7 +3,7 @@ use crate::PreprocessedProject;
 use dm_syntax::{SegmentedSource,Span};
 use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
-use std::{path::Path,sync::Arc};
+use std::{collections::BTreeMap,path::Path,sync::Arc};
 /// Ordered physical edits authorize reuse only for bytes outside replaced spans.
 #[derive(Clone,Copy,Debug)]
 pub struct EmissionEdit {pub before:Span,pub after_len:usize}
@@ -19,7 +19,16 @@ impl SourceSemanticIdentity {
     pub fn build(project:&PreprocessedProject,source:&SegmentedSource,directory:&Path)->Result<Self,String> {
         Self::rebuild(project,source,directory,None,&[])
     }
+    /// Exact current output ranges minted by authenticated expansion producers.
+    /// These receipts retain flat-byte SHA semantics; adjacent digests are never
+    /// combined to pretend to be a digest of their concatenation.
+    pub fn build_with_literal_receipts(project:&PreprocessedProject,source:&SegmentedSource,directory:&Path,receipts:&BTreeMap<(usize,usize),[u8;32]>)->Result<Self,String> {
+        Self::rebuild_with_receipts(project,source,directory,None,&[],Some(receipts))
+    }
     pub fn rebuild(project:&PreprocessedProject,source:&SegmentedSource,directory:&Path,previous:Option<&Self>,edits:&[EmissionEdit])->Result<Self,String> {
+        Self::rebuild_with_receipts(project,source,directory,previous,edits,None)
+    }
+    fn rebuild_with_receipts(project:&PreprocessedProject,source:&SegmentedSource,directory:&Path,previous:Option<&Self>,edits:&[EmissionEdit],receipts:Option<&BTreeMap<(usize,usize),[u8;32]>>)->Result<Self,String> {
         if edits.iter().any(|edit|edit.before.start>edit.before.end) || !edits.windows(2).all(|pair|pair[0].before.end<=pair[1].before.start) {return Err("invalid emission edits".into());}
         if project.unit_parents.len()!=project.units.len() {return Err("incomplete emission include tree".into());}
         let mut children=vec![Vec::new();project.units.len()];let mut roots=Vec::new();
@@ -35,12 +44,12 @@ impl SourceSemanticIdentity {
         for (index,unit) in project.units.iter().enumerate() {
             let key=unit.path.strip_prefix(directory).unwrap_or(&unit.path).to_string_lossy().replace('\\',"/");
             let old=previous.and_then(|old|old.recipes.get(index)).filter(|old|old.key==key);
-            let recipe=recipe(key,unit.output_span,&children[index],project,source,old.map(Arc::as_ref),edits)?;
+            let recipe=recipe(key,unit.output_span,&children[index],project,source,old.map(Arc::as_ref),edits,receipts)?;
             let reuse=old.is_some_and(|old|same_recipe(old,&recipe,previous.map(|identity|identity.units.as_slice()).unwrap_or(&[]),&result.units));
             let digest=if reuse {previous.and_then(|old|old.units.get(index)).copied().ok_or("previous emission digest unavailable")?} else {hash_recipe(&recipe,&result.units)?};
             result.units.push(digest);result.recipes.push(Arc::new(recipe));
         }
-        let root=recipe("<expanded-root>".into(),Span::new(0,source.len()),&roots,project,source,previous.map(|old|old.root_recipe.as_ref()),edits)?;
+        let root=recipe("<expanded-root>".into(),Span::new(0,source.len()),&roots,project,source,previous.map(|old|old.root_recipe.as_ref()),edits,receipts)?;
         result.root=hash_recipe(&root,&result.units)?;result.root_recipe=Arc::new(root);Ok(result)
     }
     pub fn validate(&self,project:&PreprocessedProject,source_len:usize)->bool {
@@ -56,22 +65,23 @@ impl SourceSemanticIdentity {
     }
     pub fn resident_bytes(&self)->usize {self.units.capacity()*32+self.recipes.capacity()*std::mem::size_of::<Arc<EmissionRecipe>>() +self.recipes.iter().chain(std::iter::once(&self.root_recipe)).map(|recipe|recipe.key.len()+recipe.parts.capacity()*std::mem::size_of::<EmissionPart>()).sum::<usize>()}
 }
-fn recipe(key:String,span:Span,children:&[usize],project:&PreprocessedProject,source:&SegmentedSource,old:Option<&EmissionRecipe>,edits:&[EmissionEdit])->Result<EmissionRecipe,String> {
+fn recipe(key:String,span:Span,children:&[usize],project:&PreprocessedProject,source:&SegmentedSource,old:Option<&EmissionRecipe>,edits:&[EmissionEdit],receipts:Option<&BTreeMap<(usize,usize),[u8;32]>>)->Result<EmissionRecipe,String> {
     let mut result=EmissionRecipe{key,parts:Vec::new()};let mut cursor=span.start;
     for &child in children {
         let child_span=project.units[child].output_span;
         if child_span.start<cursor || child_span.end>span.end {return Err("overlapping emission children".into());}
-        literal(&mut result,cursor,child_span.start,source,old,edits)?;
+        literal(&mut result,cursor,child_span.start,source,old,edits,receipts)?;
         result.parts.push(EmissionPart::Child{unit:child});cursor=child_span.end;
     }
-    literal(&mut result,cursor,span.end,source,old,edits)?;Ok(result)
+    literal(&mut result,cursor,span.end,source,old,edits,receipts)?;Ok(result)
 }
-fn literal(recipe:&mut EmissionRecipe,start:usize,end:usize,source:&SegmentedSource,old:Option<&EmissionRecipe>,edits:&[EmissionEdit])->Result<(),String> {
+fn literal(recipe:&mut EmissionRecipe,start:usize,end:usize,source:&SegmentedSource,old:Option<&EmissionRecipe>,edits:&[EmissionEdit],receipts:Option<&BTreeMap<(usize,usize),[u8;32]>>)->Result<(),String> {
+    if start>end || end>source.len() || !source.is_char_boundary(start) || !source.is_char_boundary(end) {return Err("invalid emission literal extent".into());}
     if start==end {return Ok(());}
     let span=Span::new(start,end);
     let reused=old.and_then(|old|old.parts.get(recipe.parts.len())).and_then(|part|match part {
         EmissionPart::Literal{span:before,digest} if mapped_literal(*before,span,edits)=>Some(*digest),_=>None});
-    let digest=if let Some(digest)=reused {digest} else {let mut hash=Sha256::new();source.visit_range(span,|text|hash.update(text.as_bytes()))?;hash.finalize().into()};
+    let digest=if let Some(digest)=reused.or_else(||receipts.and_then(|receipts|receipts.get(&(start,end)).copied())) {digest} else {let mut hash=Sha256::new();source.visit_range(span,|text|hash.update(text.as_bytes()))?;hash.finalize().into()};
     recipe.parts.push(EmissionPart::Literal{span,digest});Ok(())
 }
 fn hash_recipe(recipe:&EmissionRecipe,units:&[[u8;32]])->Result<[u8;32],String> {
