@@ -13,7 +13,46 @@ const NAMESPACE:&str="typed-declaration-operations-v6";
 const LIMIT:usize=4*1024*1024;
 #[derive(Serialize,Deserialize)]
 struct Witness {allocation:bool,defining_list:u32,variables:usize,lists:usize,footer:u32,list_lengths:Vec<(u32,usize)>,resource:Option<(String,u32)>,#[serde(default)] initial_values:Option<(u32,usize)>}
-pub(super) struct Snapshot {witness:Witness,start:AllocationCounts}
+pub(super) struct Snapshot {witness:Witness,start:AllocationCounts,reads:ReadScope}
+#[derive(Clone,Serialize,Deserialize)]
+struct LocalRead {depth:u16,#[serde(deserialize_with="bounded_owner_bytes")]owner:Vec<u8>,#[serde(deserialize_with="bounded_name")]name:String,result:Option<(u32,u8)>,source_variable:Option<u32>}
+/// Observations from the actual closed declaration producer, in authored read
+/// order. Unknown/legacy programs retain the full incoming-header gate.
+#[derive(Clone,Serialize,Deserialize)]
+pub(super) struct DeclarationReadSet {version:u8,#[serde(deserialize_with="bounded_sites")]sites:Vec<byond_dmb::dmb::ClassReferenceSite>,#[serde(deserialize_with="bounded_local_reads")]locals:Vec<LocalRead>}
+fn bounded_rows<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(d:D,limit:usize)->Result<Vec<T>,D::Error>{struct Rows<T>{limit:usize,_type:std::marker::PhantomData<T>}impl<'de,T:Deserialize<'de>>serde::de::Visitor<'de> for Rows<T>{type Value=Vec<T>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded declaration observations")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while let Some(row)=seq.next_element()?{if rows.len()>=self.limit{return Err(serde::de::Error::custom("declaration observation count"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(Rows{limit,_type:std::marker::PhantomData})}
+fn bounded_owner_bytes<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<u8>,D::Error>{bounded_rows(d,65536)}
+fn bounded_sites<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<byond_dmb::dmb::ClassReferenceSite>,D::Error>{bounded_rows(d,15)}
+fn bounded_name<'de,D:serde::Deserializer<'de>>(d:D)->Result<String,D::Error>{struct Name;impl<'de>serde::de::Visitor<'de> for Name{type Value=String;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded declaration name")}fn visit_str<E:serde::de::Error>(self,value:&str)->Result<String,E>{if value.len()>65536{return Err(E::custom("declaration name bound"));}Ok(value.to_owned())}}d.deserialize_str(Name)}
+fn bounded_local_reads<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<LocalRead>,D::Error>{struct Rows;impl<'de>serde::de::Visitor<'de> for Rows{type Value=Vec<LocalRead>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded declaration local reads")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();let mut bytes=256usize;while let Some(row)=seq.next_element::<LocalRead>()?{bytes=bytes.saturating_add(row.owner.len()+row.name.len()+192);if rows.len()>=4096||bytes>1024*1024{return Err(serde::de::Error::custom("declaration observation bound"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(Rows)}
+pub(super) fn bounded_readsets<'de,D:serde::Deserializer<'de>>(d:D)->Result<Option<Vec<DeclarationReadSet>>,D::Error>{struct Optional;impl<'de>serde::de::Visitor<'de> for Optional{type Value=Option<Vec<DeclarationReadSet>>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"optional bounded declaration readsets")}fn visit_none<E:serde::de::Error>(self)->Result<Self::Value,E>{Ok(None)}fn visit_unit<E:serde::de::Error>(self)->Result<Self::Value,E>{Ok(None)}fn visit_some<D:serde::Deserializer<'de>>(self,d:D)->Result<Self::Value,D::Error>{struct Rows;impl<'de>serde::de::Visitor<'de> for Rows{type Value=Vec<DeclarationReadSet>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded declaration readset rows")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();let mut bytes=0usize;while let Some(row)=seq.next_element::<DeclarationReadSet>()?{bytes=bytes.saturating_add(row.retained_bytes());if rows.len()>=4096||bytes>1024*1024{return Err(serde::de::Error::custom("declaration readset byte bound"));}rows.push(row);}Ok(rows)}}Ok(Some(d.deserialize_seq(Rows)?))}}d.deserialize_option(Optional)}
+struct ReadRecording {class:u32,reads:DeclarationReadSet,bytes:usize,complete:bool}
+thread_local!{static READ_RECORDING:std::cell::RefCell<Option<std::rc::Weak<std::cell::RefCell<ReadRecording>>>>=const{std::cell::RefCell::new(None)};}
+struct ReadScope {recording:std::rc::Rc<std::cell::RefCell<ReadRecording>>,previous:Option<std::rc::Weak<std::cell::RefCell<ReadRecording>>>}
+impl Drop for ReadScope{fn drop(&mut self){READ_RECORDING.with(|active|{let mut active=active.borrow_mut();if active.as_ref().is_some_and(|value|value.ptr_eq(&std::rc::Rc::downgrade(&self.recording))){*active=self.previous.take();}});}}
+impl ReadScope {
+ fn new(class:u32)->Self{let recording=std::rc::Rc::new(std::cell::RefCell::new(ReadRecording{class,reads:DeclarationReadSet{version:1,sites:vec![byond_dmb::dmb::ClassReferenceSite::Declarations,byond_dmb::dmb::ClassReferenceSite::InitialValues],locals:Vec::new()},bytes:256,complete:true}));let previous=READ_RECORDING.with(|active|active.replace(Some(std::rc::Rc::downgrade(&recording))));Self{recording,previous}}
+ fn finish(&mut self)->Option<DeclarationReadSet>{let reads={let mut recording=self.recording.borrow_mut();if recording.complete{Some(std::mem::replace(&mut recording.reads,DeclarationReadSet{version:1,sites:Vec::new(),locals:Vec::new()}))}else{None}};READ_RECORDING.with(|active|{let mut active=active.borrow_mut();if active.as_ref().is_some_and(|value|value.ptr_eq(&std::rc::Rc::downgrade(&self.recording))){*active=self.previous.take();}});reads}
+}
+impl DeclarationReadSet {
+ pub fn validate(&self,image:&impl AssemblyImage,class:u32)->Result<bool,String>{
+  if self.version!=1||self.locals.len()>4096||self.sites.iter().any(|site|!matches!(site,byond_dmb::dmb::ClassReferenceSite::Declarations|byond_dmb::dmb::ClassReferenceSite::InitialValues|byond_dmb::dmb::ClassReferenceSite::Overrides)){return Ok(false);}
+  let mut bytes=256usize;for read in &self.locals{bytes=bytes.saturating_add(read.owner.len()+read.name.len()+192);if bytes>1024*1024||read.depth>=256{return Ok(false);}let mut current=class;for _ in 0..read.depth{if current==0xffff{return Ok(false);}current=image.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();}if current==0xffff{return Ok(false);}let row=image.class(current as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("declaration read owner path missing")?;if path.as_ref()!=read.owner.as_slice(){return Ok(false);}let found=wire_declarations::local(image,current,&read.name)?;let result=match found{Some((id,flags))=>Some((flags,image.variable(id as usize).map_err(|error|error.to_string())?.kind)),None=>None};if result!=read.result{return Ok(false);}}
+  Ok(true)
+ }
+}
+/// Same authoritative local query; observation records both presence and absence.
+pub(super) fn observed_local(image:&impl AssemblyImage,class:u32,name:&str)->Result<Option<(u32,u32)>,String>{
+ let found=wire_declarations::local(image,class,name)?;
+ let recording=READ_RECORDING.with(|active|active.borrow().as_ref().and_then(std::rc::Weak::upgrade));
+ if let Some(recording)=recording{let mut recording=recording.borrow_mut();let observation=(||->Result<Option<LocalRead>,String>{let mut current=recording.class;let mut depth=0usize;while current!=class&&current!=0xffff&&depth<256{current=image.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();depth+=1;}if current!=class||depth>=256{return Ok(None);}let row=image.class(class as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("declaration read owner path missing")?;let bytes=path.len().saturating_add(name.len()).saturating_add(192);if recording.reads.locals.len()>=4096||recording.bytes.saturating_add(bytes)>1024*1024{return Ok(None);}let result=match found{Some((id,flags))=>Some((flags,image.variable(id as usize).map_err(|error|error.to_string())?.kind)),None=>None};Ok(Some(LocalRead{depth:depth as u16,owner:path.to_vec(),name:name.to_owned(),result,source_variable:found.map(|(id,_)|id)}))})();match observation{Ok(Some(read))=>{recording.bytes+=read.owner.len()+read.name.len()+192;recording.reads.locals.push(read);},_=>recording.complete=false}}
+ Ok(found)
+}
+pub(super) fn observed_site(site:byond_dmb::dmb::ClassReferenceSite){READ_RECORDING.with(|active|{if let Some(recording)=active.borrow().as_ref().and_then(std::rc::Weak::upgrade){let mut recording=recording.borrow_mut();if !recording.reads.sites.contains(&site){recording.reads.sites.push(site);}}});}
+pub(super) fn fragment_readsets(keys:&[String],plans:&HashMap<String,Arc<Plan>>,entry_variables:usize)->Option<Vec<DeclarationReadSet>>{
+ let mut rows=Vec::new();let mut bytes=0usize;if keys.len()>4096{return None;}for key in keys{let reads=plans.get(key)?.reads.as_ref()?;if reads.locals.iter().any(|read|read.source_variable.is_some_and(|id|id as usize>=entry_variables)){return None;}bytes=bytes.saturating_add(reads.retained_bytes());if bytes>1024*1024{return None;}rows.push(reads.clone());}Some(rows)
+}
+impl DeclarationReadSet{pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.sites.capacity()*std::mem::size_of::<byond_dmb::dmb::ClassReferenceSite>()+self.locals.capacity()*std::mem::size_of::<LocalRead>()+self.locals.iter().map(|read|read.owner.capacity()+read.name.capacity()).sum::<usize>()}}
 #[derive(Clone,Serialize,Deserialize)]
 enum ClassProperty {Initial(u8),Text,Maptext,Suffix,Direction,Layer,Geometry(u8),Flags(u64),DefiningList}
 impl ClassProperty {
@@ -22,7 +61,7 @@ impl ClassProperty {
 #[derive(Serialize,Deserialize)]
 enum Operation {Intern {bytes:Vec<u8>,id:u32},WriteProperty {property:ClassProperty,value:u64},AppendVariable(byond_dmb::dmb::Variable),AppendList(Vec<u32>),ExtendList {id:u32,words:Vec<u32>},SetFooter(u32),StaticId {name:String,id:u32}}
 #[derive(Serialize,Deserialize)]
-pub(super) struct Plan {witness:Witness,object:ObjectWitness,operations:Vec<Operation>,variable:Option<VariableRecipe>,property:Option<PropertyRecipe>,#[serde(default)] override_value:Option<OverrideRecipe>}
+pub(super) struct Plan {witness:Witness,object:ObjectWitness,operations:Vec<Operation>,variable:Option<VariableRecipe>,property:Option<PropertyRecipe>,#[serde(default)] override_value:Option<OverrideRecipe>,#[serde(default)] reads:Option<DeclarationReadSet>}
 /// Closed property writes preserve interning order but bind string/resource IDs
 /// in the current image. They never inherit historical allocation prefixes.
 #[derive(Serialize,Deserialize)]
@@ -46,7 +85,7 @@ fn property_recipe(property:&ClassProperty,value:u64,operations:&[Operation],sna
 struct OverrideRecipe {owner:Vec<u8>,name:String,flags:u32,declared_kind:u8,kind:u8,value:PropertyValue,intern:Vec<Vec<u8>>}
 fn override_binding(image:&impl AssemblyImage,mut class:u32,name:&str)->Option<(u32,u32,Vec<u8>)>{
  let mut seen=HashSet::new();while class!=0xffff&&seen.len()<256&&seen.insert(class){
-  if let Some((variable,flags))=wire_declarations::local(image,class,name).ok().flatten(){return Some((variable,flags,image.string_value(image.class(class as usize).ok()?.path_string_id()).ok()??.to_vec()));}
+  if let Some((variable,flags))=observed_local(image,class,name).ok().flatten(){return Some((variable,flags,image.string_value(image.class(class as usize).ok()?.path_string_id()).ok()??.to_vec()));}
   class=image.class(class as usize).ok()?.parent_class_id();
  }None
 }
@@ -280,6 +319,7 @@ pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool
 }
 pub(super) fn closed_owner_plan_at(plan:&Plan,image:&impl AssemblyImage,class:u32,resources:&HashMap<String,u32>)->bool{
  if !closed_owner_plan(plan,resources){return false;}
+ if plan.reads.as_ref().is_some_and(|reads|!reads.validate(image,class).unwrap_or(false)){return false;}
  let Some(recipe)=&plan.override_value else{return true;};
  let Some((variable,flags,owner))=override_binding(image,class,&recipe.name)else{return false;};
  flags==recipe.flags&&owner==recipe.owner&&flags&3!=1&&image.variable(variable as usize).is_ok_and(|row|row.kind==recipe.declared_kind)
@@ -399,6 +439,7 @@ pub(super) fn replay_closed_program(program:&[(String,Arc<Plan>)],class:u32,dmb:
 pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,mut metadata:Option<&mut TypeMetadataState>,pending:&mut Vec<PendingDynamic>)->Result<bool,String> {
  let Some(owner)=owner(dmb,class)else{return Ok(false);};let key=key(&owner,source);
  let plan=super::declaration_objects::current_plan(&key).or_else(||{let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses+=1;cache.rows.get(&key).map(|(plan,_)|Arc::clone(plan))});let Some(plan)=plan else{return Ok(false);};
+ if let Some(reads)=&plan.reads{if !reads.validate(dmb,class)?{return Ok(false);}}
  if plan.object.semantic_identity!=key{return Ok(false);}
  if let Some(recipe)=&plan.variable {
   if !replay_variable(recipe,class,dmb,strings,resources,metadata,pending)?{return Ok(false);}
@@ -426,9 +467,10 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
 pub(super) fn begin(source:&str,class:u32,dmb:&impl AssemblyImage,resources:&HashMap<String,u32>)->Result<Snapshot,String> {
  let defining_list=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[4];let mut list_lengths=Vec::new();
  for id in [defining_list,*dmb.variable_footer()] {if id!=0xffff&&!list_lengths.iter().any(|(other,_)|*other==id) {if let Ok(length)=dmb.list_len(id){list_lengths.push((id,length));}}}
- Ok(Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources),initial_values:Some({let id=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];(id,if id==0xffff{0}else{dmb.list_len(id).map_err(|error|error.to_string())?})})}})
+ Ok(Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources),initial_values:Some({let id=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];(id,if id==0xffff{0}else{dmb.list_len(id).map_err(|error|error.to_string())?})})},reads:ReadScope::new(class)})
 }
-pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyImage,strings:Vec<procedure_fragments::StringRecipe>,metadata:Option<&TypeMetadataState>){
+pub(super) fn record(source:&str,class:u32,mut snapshot:Snapshot,dmb:&impl AssemblyImage,strings:Vec<procedure_fragments::StringRecipe>,metadata:Option<&TypeMetadataState>){
+ let reads=snapshot.reads.finish();
  let Some(owner)=owner(dmb,class)else{return;};let key=key(&owner,source);
  let mut operations=Vec::new();for operation in strings {match operation {procedure_fragments::StringRecipe::Bytes {old_id,bytes}=>operations.push(Operation::Intern {bytes:bytes.to_vec(),id:old_id}),procedure_fragments::StringRecipe::Debug {..}=>return,}}
  for (id,length) in &snapshot.witness.list_lengths {let Ok(end)=dmb.list_len(*id)else{return;};if end<*length{return;}if end>*length {let Ok(words)=dmb.list_range(*id,*length,end)else{return;};operations.push(Operation::ExtendList {id:*id,words});}}
@@ -464,7 +506,7 @@ pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyI
  let Ok(scalar_reads)=scalars(&snapshot.witness,None,class,snapshot.witness.resource.as_ref())else{return;};
  let string_ids=operations.iter().filter_map(|operation|if let Operation::Intern {id,..}=operation{Some(*id)}else{None}).collect();
  let object=ObjectWitness {semantic_identity:key.clone(),recipe_identity:recipe,start:snapshot.start,allocation_mask:if snapshot.witness.allocation {AllocationMask::VARIABLES.union(AllocationMask::LISTS)}else{AllocationMask::NONE},symbol_ids:vec![class].into(),string_ids,debug_ids:Vec::new().into(),read_identities:Vec::new().into(),scalar_reads:scalar_reads.into(),unresolved_debug:Vec::new().into()};
- let plan=Arc::new(Plan {witness:snapshot.witness,object,operations,variable,property,override_value});let Ok(bytes)=rmp_serde::to_vec_named(plan.as_ref())else{return;};if bytes.len()>64*1024{return;}
+ let plan=Arc::new(Plan {witness:snapshot.witness,object,operations,variable,property,override_value,reads});let mut encoded=dm_store::BoundedBytes::new(64*1024);if plan.serialize(&mut rmp_serde::Serializer::new(&mut encoded).with_struct_map()).is_err(){return;}let bytes=encoded.into_inner();
  super::declaration_objects::recorded(&key,plan.clone(),&bytes);
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());retain(&mut cache,key.clone(),plan,bytes.len()*2+key.len()+128);
  if cache.store.is_some(){let charge=bytes.len()+key.len()+64;if cache.pending_bytes.saturating_add(charge)>4*1024*1024{flush_locked(&mut cache);}if cache.pending_bytes.saturating_add(charge)>4*1024*1024 {cache.pending.clear();cache.pending_bytes=0;}cache.pending_bytes+=charge;cache.pending.push((key,bytes));}

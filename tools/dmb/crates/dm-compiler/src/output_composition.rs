@@ -1,7 +1,7 @@
 //! Physical composition adapter. The graph and StringPlan range proof remain
 //! semantic authority. Capturable contiguous regions have persistent ordered
 //! directories; unsupported helper gaps continue through ordinary composition.
-use dm_output::{composition_directory::{CompositionDirectory,CompositionRoot,CompositionInput,ObjectLocator,CompositionRoster,RosterEdits},object_directory::{AllocationCounts,AllocationMask,LinkedObject,ObjectPages,ObjectRange,ObjectWitness},wire_image::{PhysicalRangeCursor,PreparedPhysicalRange,WireImageBuilder}};
+use dm_output::{composition_directory::{CompositionDirectory,CompositionRoot,CompositionInput,ObjectLocator,CompositionRoster,RosterEdits,CompositionSequence},object_directory::{AllocationCounts,AllocationMask,LinkedObject,ObjectPages,ObjectRange,ObjectWitness},wire_image::{PhysicalRangeCursor,PreparedPhysicalRange,WireImageBuilder}};
 use serde::{Deserialize,Serialize};
 use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,HashSet},sync::Arc};
@@ -64,7 +64,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 }
 #[derive(Default)]
 pub(super) struct OutputComposition {
- directory:Option<CompositionDirectory>,regions:Vec<Region>,checkpoint:Option<Checkpoint>,
+ directory:Option<CompositionDirectory>,regions:Vec<Region>,current_sequence:Option<CompositionSequence>,checkpoint:Option<Checkpoint>,
  previous:Vec<Arc<ObjectLocator>>,current:Vec<CurrentObject>,current_receipts:Vec<Option<ObjectLocator>>,ready:Vec<usize>,producer_error:Option<String>,certified_locator:Option<ObjectLocator>,
  previous_by_key:HashMap<String,Vec<usize>>,previous_by_proof:HashMap<String,Vec<usize>>,current_by_proof:HashMap<String,Vec<usize>>,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
@@ -87,7 +87,18 @@ impl OutputComposition {
   if object.pages.typed_manifests.iter().filter(|(old,_)|old==kind).count()==1&&object.pages.typed_manifests.iter().any(|(old,value)|old==kind&&value==name){return;}
   self.current_receipts[index]=None;object.pages.typed_manifests.retain(|(old,_)|old!=kind);object.pages.typed_manifests.push((kind.into(),name.into()));object.pages.typed_manifests.sort_unstable();
  }
+ fn begin_sequence(&mut self){
+  self.current_sequence=None;
+  if let Some(directory)=&self.directory{
+   let sources:Vec<_>=self.regions.iter().map(|region|region.source.clone()).collect();
+   match directory.begin_sequence(&sources){Ok(sequence)=>self.current_sequence=sequence,Err(error)=>self.producer_error=Some(error.to_string())}
+  }
+ }
  fn finalized_receipt(&mut self,index:usize)->Result<(),String>{
+  let CurrentObject::Immutable(row)=&self.current[index]else{return Err("composition finalized receipt missing".into());};
+  let sequence_supported=if let Some(sequence)=&mut self.current_sequence{sequence.set(index,row).map_err(|error|error.to_string())?;sequence.is_supported()}else{true};
+  if !sequence_supported{self.current_sequence=None;}
+
   let slot=self.regions.partition_point(|region|region.end<=index);
   let Some(region)=self.regions.get_mut(slot).filter(|region|region.start<=index)else{return Ok(());};
   let Some(edits)=&mut region.edits else{return Ok(());};
@@ -232,7 +243,7 @@ impl OutputComposition {
   fragments.retain_range_with_barrier(super::output_coarse::Record::locator(plan.probe),record.as_ref(),None);
   self.coarse_records.insert(plan.probe,record);if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}
  }
- pub fn begin(&mut self){for region in &mut self.regions{region.edits=region.source.edits();}self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=None;self.certified_locator=None;self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ pub fn begin(&mut self){for region in &mut self.regions{region.edits=region.source.edits();}self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=None;self.certified_locator=None;self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();self.begin_sequence();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -282,7 +293,7 @@ impl OutputComposition {
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
   ledger.add_owned(self.checkpoint.as_ref().map_or(0,Checkpoint::retained_bytes));
   self.charge_preparations(ledger);
-  ledger.add_owned(self.regions.iter().map(|region|region.root.retained_pin_bytes()).sum());
+  ledger.add_owned(self.regions.iter().map(|region|region.root.retained_pin_bytes()).sum());ledger.add_owned(self.current_sequence.as_ref().map_or(0,CompositionSequence::retained_bytes));
   ledger.add_owned(self.registration_bytes());
   ledger.add_owned(self.coarse_records.capacity()*(std::mem::size_of::<([u8;32],Arc<super::output_coarse::Record>)>()+16));for record in self.coarse_records.values(){ledger.add_shared(Arc::as_ptr(record),record.resident_bytes());}
   if let Some(pending)=&self.coarse_pending{ledger.add_owned(std::mem::size_of::<super::output_coarse::Pending>()+pending.children.capacity()*std::mem::size_of::<super::output_coarse::Child>()+pending.children.iter().map(|child|child.semantic.capacity()+child.debug.capacity()+child.physical.capacity()).sum::<usize>());ledger.add_shared(Arc::as_ptr(&pending.plan),std::mem::size_of::<super::output_coarse::Plan>()+pending.plan.lengths.capacity()*std::mem::size_of::<usize>()+pending.plan.context.retained_bytes().saturating_sub(std::mem::size_of_val(&pending.plan.context))+32);}
@@ -430,21 +441,25 @@ impl OutputComposition {
   fragments.flush_checked().map_err(|error|error.to_string())?;let Some(directory)=self.directory.as_ref()else{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication disabled: output-fragment backing store is unbound; no committed directory authority");}return Ok(());};
   if self.current_receipts.len()!=self.current.len(){return Err("current output receipt roster extent mismatch".into());}
   let publication=directory.begin_publication().map_err(|error|error.to_string())?;
-  let mut objects=Vec::with_capacity(self.current.len());let mut carried=0usize;let mut minted=0usize;let mut sparse_regions=0usize;let mut sparse_changed=0usize;
+  let mut objects=Vec::with_capacity(self.current.len());let mut carried=0usize;let mut minted=0usize;let mut sparse_regions=0usize;let mut sparse_changed=0usize;let mut structural_regions=0usize;let mut structural_carried=0usize;
   let mut regions=Vec::new();let mut start=0;
   while start<self.current.len(){let mut end=start+1;while end<self.current.len()&&self.current[end-1].end()==self.current[end].start(){end+=1;}
    let old=self.regions.iter().find(|region|region.start==start&&region.end==end);
    let source=if let Some(edits)=old.and_then(|region|region.edits.as_ref()){
     directory.compose_edits(edits).map_err(|error|error.to_string())?
    }else{None};
-   let source=if let Some(source)=source{carried+=end-start;sparse_regions+=1;sparse_changed+=old.and_then(|region|region.edits.as_ref()).map_or(0,RosterEdits::changed_count);source}else{
+   let sparse=source.is_some();
+   let source=if source.is_some(){source}else if let Some(sequence)=&self.current_sequence{
+    directory.compose_sequence(sequence,start..end,self.current.len()).map_err(|error|error.to_string())?
+   }else{None};
+   let source=if let Some(source)=source{carried+=end-start;if sparse{sparse_regions+=1;sparse_changed+=old.and_then(|region|region.edits.as_ref()).map_or(0,RosterEdits::changed_count);}else{structural_regions+=1;structural_carried+=self.current_sequence.as_ref().map_or(0,|sequence|sequence.carried_count(start..end));}source}else{
     let inputs:Vec<_>=(start..end).map(|index|match &self.current[index]{CurrentObject::Immutable(receipt)=>{carried+=1;CompositionInput::Locator(receipt)},CurrentObject::Mutable(row)=>{minted+=1;CompositionInput::Object(row)}}).collect();
     directory.compose_roster(old.map(|region|&region.root),&inputs).map_err(|error|error.to_string())?
    };
    objects.extend(source.rows().iter().cloned());let root=source.root().clone();
    regions.push(Region{start,end,root,source,edits:None});start=end;
   }
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE composition payload publication: carried={carried} minted={minted} carried_payload_encode=false payload_stage_window=32 sparse_regions={sparse_regions} sparse_changed_locators={sparse_changed}");}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE composition payload publication: carried={carried} minted={minted} carried_payload_encode=false payload_stage_window=32 sparse_regions={sparse_regions} sparse_changed_locators={sparse_changed} structural_regions={structural_regions} structural_carried_locators={structural_carried}");}
   let forest=ForestCheckpoint{version:1,regions:regions.iter().map(|region|RegionLocator{start:region.start,end:region.end,identity:region.root.identity()}).collect()};
   let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
   if let Some(checkpoint)=&mut self.checkpoint{
@@ -462,7 +477,7 @@ impl OutputComposition {
    fragments.finish_projection_publication()?;
    publication.finish().map_err(|error|error.to_string())?;
   }
-  self.regions=regions;self.previous=objects;self.current.clear();self.current_receipts.clear();self.current_by_proof.clear();self.index_previous();
+  self.regions=regions;self.previous=objects;self.current.clear();self.current_receipts.clear();self.current_sequence=None;self.current_by_proof.clear();self.index_previous();
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
   let retired:Vec<_>=self.prepared.keys().filter(|proof|!self.live_proofs.contains(*proof)).cloned().collect();
   for proof in retired{self.remove_preparation(&proof);}

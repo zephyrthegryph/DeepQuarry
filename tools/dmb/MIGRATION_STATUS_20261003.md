@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `c61eda3e3a`. No Rust tests,
+claim. The last coherent workspace check passed at `3cf423af8b`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -32,9 +32,15 @@ windows now retain branch-specific row range licenses, so internal append preser
 unchanged prefixes. Request-local inheritance memo and batched unchanged map shard
 ownership transfer are also checked. One Arc roster type repair preceded success.
 
-In progress: source-owned structural composition splices, shared immutable owner
-admission, and overlay-aware named producer frontiers/no-op insertion. These next
-prototypes are not yet jointly checked. Conservative legacy fallbacks and full traversals still
+Checked EM (`3cf423af8b`) shares exact validation across bounded immutable owner
+admission, preserves addressed partitions when an identical value is inserted,
+and compares cached producer shard proofs even when overlays are present. Named
+frontier failures conservatively select the complete affected namespace rather
+than pretending it has no changes. One lifetime annotation repair preceded success.
+
+In progress: source-owned structural composition splices, precise declaration
+read recording, and an owner-source frontier replacing whole owner-index changes.
+These next prototypes are not yet jointly checked. Conservative legacy fallbacks and full traversals still
 exist; complete migration and measured speed improvements are not claimed.
 
 ## Latest checked slice and next work

@@ -21,7 +21,11 @@ impl OwnerBindingGuard {
 }
 #[derive(Clone,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
 pub struct OwnerBindingReceipt {pub root:[u8;32],pub physical:bool,pub parent:Option<String>}
+/// Complete pinned owner-directory facts; unknown legacy receipts remain None.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub enum OwnerFieldReceipt {Absent,Present{root:[u8;32],parent:Option<String>}}
 pub trait OwnerBindingResolver:Send+Sync {
+ fn field_receipt(&self,_owner:&str)->Result<Option<OwnerFieldReceipt>,String>{Ok(None)}
  /// Metadata is authenticated by the same pinned immutable descriptor as rows.
  /// Unknown legacy representations are errors, not negative owner facts.
  fn receipt(&self,_owner:&str)->Result<Option<OwnerBindingReceipt>,String>{Err("compact owner topology unavailable".into())}

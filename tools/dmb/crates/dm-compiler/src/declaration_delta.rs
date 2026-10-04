@@ -58,12 +58,31 @@ impl PrivateSelection<'_>{
    let mut owner=old_receiver.to_owned();let mut visited=HashSet::new();
    for _ in 0..64{
     if !visited.insert(owner.clone()){return false;}
-    let (Ok(Some(left)),Ok(Some(right)))=(a.receipt(&owner),b.receipt(&owner))else{return false};
-    if left!=right||!left.physical{return false;}
-    match left.parent{Some(parent)=>owner=parent,None=>return true}
+    let (Ok(Some(left)),Ok(Some(right)))=(a.field_receipt(&owner),b.field_receipt(&owner))else{return false};
+    match(left,right){
+     (dm_codegen_byond::OwnerFieldReceipt::Present{root:left,parent:a},dm_codegen_byond::OwnerFieldReceipt::Present{root:right,parent:b})if left==right&&a==b=>match a{Some(parent)if parent.len()<=16384=>owner=parent,None=>return true,_=>return false},
+     // A missing local directory row does not by itself license the resolver's
+     // complete inherited/native field behavior. Keep the conservative path.
+     _=>return false,
+    }
    }false
   })();
   let charge=old_receiver.len()+96;let bytes=self.chain_bytes.get();if bytes.saturating_add(charge)<=8*1024*1024{self.chain_equal.borrow_mut().insert(old_receiver.to_owned(),equal);self.chain_bytes.set(bytes+charge);}equal
+ }
+ fn field_candidates(&self,max_bytes:usize)->Option<BTreeSet<crate::ProcKey>>{
+  let old=&self.previous.shared;let current=self.current;
+  if old.fields!=current.fields||old.field_types!=current.field_types{return None;}
+  let current_frames=self.frames?;let current_generated=self.generated?;
+  let mut changed=BTreeSet::new();let mut bytes=std::mem::size_of::<BTreeSet<crate::ProcKey>>();
+  if bytes>max_bytes{return None;}
+  let keys=current_frames.keys()?.chain(current_generated.keys()?);
+  for key in keys{
+   let same=self.previous.private_frames.as_ref().and_then(|frames|frames.receipt(key)).is_some_and(|receipt|Some(receipt)==current_frames.receipt(key));
+   let generated_same=self.previous.generated.as_ref().and_then(|rows|rows.get(key)).is_some_and(|reader|current_generated.get(key).is_some_and(|next|reader.identity==next.identity));
+   if (!same&&!generated_same)||!self.receiver_equal(key){
+    if !changed.contains(key){let owned=key.clone();let charge=owned.path.capacity()+128;bytes=bytes.saturating_add(charge);if bytes>max_bytes||changed.len()>=128000{return None;}changed.insert(owned);}
+   }
+  }Some(changed)
  }
  pub(crate) fn select(&self,key:&crate::ProcKey,fact:&F)->bool{
   let same=match (&self.previous.private_frames,self.frames){(Some(old),Some(new))=>old.receipt(key).is_some_and(|receipt|Some(receipt)==new.receipt(key)),_=>false};
@@ -113,6 +132,11 @@ impl DeclarationInputs {
         };
         if changed_readers.is_none()||old.lazy_declarations.error().is_some()||current.lazy_declarations.error().is_some(){frontier.other=true;return frontier;}
         frontier.private_readers=changed_readers;
+        // Field readers are scoped separately from shared Member* and constant
+        // facts. Their actual source keys and receiver facets license only this
+        // private role; all other owner-related facts retain their broad gate.
+        let private_bytes=frontier.private_readers.as_ref().map_or(0,|keys|std::mem::size_of_val(keys)+keys.iter().map(|key|key.path.capacity()+128).sum::<usize>());
+        frontier.field_readers=self.private_selection(current,initializers,current_frames,generated).field_candidates((8*1024*1024usize).saturating_sub(private_bytes));
         if let(Some((old_globals,old_types)),Some((new_globals,new_types)))=(old.lazy_declarations.maps(),current.lazy_declarations.maps()){
             frontier.globals=match(new_globals.changed_producer_partitions(old_globals).ok(),initializers.producer().changed_producer_partitions(self.initializer_names.producer()).ok()){
                 (Some(left),Some(right))=>Some(std::array::from_fn(|index|left[index]|right[index])),_=>None

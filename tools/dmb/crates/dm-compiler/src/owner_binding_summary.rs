@@ -5,6 +5,7 @@ use dm_store::{PackedRecords,QueryResults,QueryResultRecord,QueryResultDescripto
 pub(super) struct Summary {
  pub globals:CompactMap<String,String>,pub static_types:CompactMap<String,String>,pub fields:CompactSet<String>,
  pub parent:Option<String>,#[serde(default)] pub fields_facts:[u8;32],#[serde(default)] pub globals_facts:[u8;32],pub global_facts:[u8;32],pub ancestor_facts:[u8;32],
+ #[serde(default)] pub field_receipt:Option<[u8;32]>,
  pub has_fields:bool,pub unresolved_fields:bool,
 }
 struct SummaryBacking {row:Summary,_reservation:Option<dm_output::retained_memory::AllocationReservation>}
@@ -48,12 +49,19 @@ impl Summary {
   }
   let globals_facts:[u8;32]=ancestor.clone().finalize().into();
   match &root.parent{Some(parent)=>{ancestor.update([1]);text(&mut ancestor,parent);},None=>ancestor.update([0])}
-  Self{fields_facts:fields.finalize().into(),globals_facts,globals:root.globals.clone(),static_types:root.static_types.clone(),fields:root.fields.clone(),parent:root.parent.clone(),
+  // CompactSet/CompactMap are sorted B-trees: stream canonical semantic
+  // order directly without another transient roster. Physical IDs and source
+  // recipes cannot license field/type equivalence.
+  let mut facet=Sha256::new();facet.update(b"owner-field-type-facts-v1");text(&mut facet,owner);
+  facet.update((root.fields.len()as u64).to_le_bytes());for name in &root.fields{text(&mut facet,name);}
+  for map in [&root.types,&root.globals]{facet.update((map.len()as u64).to_le_bytes());for(name,value)in map{text(&mut facet,name);text(&mut facet,value);}}
+  match &root.parent{Some(parent)=>{facet.update([1]);text(&mut facet,parent);},None=>facet.update([0])}
+  Self{field_receipt:Some(facet.finalize().into()),fields_facts:fields.finalize().into(),globals_facts,globals:root.globals.clone(),static_types:root.static_types.clone(),fields:root.fields.clone(),parent:root.parent.clone(),
    global_facts:local.finalize().into(),ancestor_facts:ancestor.finalize().into(),
    has_fields:!root.fields.is_empty(),unresolved_fields:root.fields.iter().any(|field|!root.globals.contains_key(field))}
  }
 }
-pub(super) fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-binding-summary-selectors-v5-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
+pub(super) fn records(store:Store)->Result<PackedRecords,String>{PackedRecords::new(store,format!("owner-binding-summary-selectors-v6-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())}
 pub(super) fn publish(records:&PackedRecords,results:&QueryResults,rows:&[(String,Summary)],stage:&dm_store::ProducerStage)->Result<(),String>{
  let mut pending=Vec::new();let mut pending_bytes=0usize;
  fn flush(records:&PackedRecords,results:&QueryResults,pending:&mut Vec<QueryResultRecord>,stage:&dm_store::ProducerStage)->Result<(),String>{
@@ -99,7 +107,7 @@ fn read_summaries(records:&PackedRecords,results:&QueryResults,keys:&[String])->
 impl OwnerBindingQueries{
  pub(super) fn finish_lazy(&mut self,dmb:&impl AssemblyImage,inputs:Vec<(Option<usize>,&str,Arc<str>)>,types:OwnerFieldTypes,authored:&HashMap<&str,Vec<&PendingProc<'_>>>,shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,started:std::time::Instant,input_seconds:f64,headers_input:Option<&super::super::invocation_queries::AuthoredHeaders>)->Result<HashMap<String,u32>,String>{
   let store=self.store.clone().ok_or("owner binding store unavailable")?;let packed=records(store.clone())?;
-  let results=QueryResults::new(store.clone(),format!("owner-binding-summary-results-v3-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())?;
+  let results=QueryResults::new(store.clone(),format!("owner-binding-summary-results-v4-{}",env!("DM_EMISSION_FINGERPRINT"))).map_err(|e|e.to_string())?;
   // The producer retains compact static/ancestry receipts, not the full owner
   // model. Actual member consumers demand the original authenticated roots.
   self.roots.clear();self.snapshot=SharedLowerBindings::default();self.snapshot_ready=false;self.recency.clear();self.bytes=0;
@@ -137,6 +145,13 @@ impl OwnerBindingQueries{
      let root=if let Some((root,digest))=restored.remove(key.as_ref()){roots_restored+=1;record_leaf(&mut self.directory,owner,key.as_ref(),digest)?;root}else{derived+=1;let root=derive(dmb,class_id,owner,field_values.remove(owner),authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers_input)?;let bytes=rmp_serde::to_vec_named(&root).map_err(|e|e.to_string())?;if bytes.len()>1024*1024{return Err("owner binding root payload limit".into());}leaf_receipts.push((owner.to_owned(),key.to_string(),Sha256::digest(&bytes).into()));write_bytes+=bytes.len();root_writes.push(Change::Put(Key::new(Self::namespace(),key.as_ref()),bytes));root};
      let header=Summary::from_root(owner,&root);summary_writes.push((key.to_string(),header.clone()));self.summaries.admit(key.to_string(),header)
     };
+    if let Some(entry)=self.directory.get_mut(owner){
+     // The summary is derived/read under this exact current source root.
+     // Unknown topology never becomes an authenticated terminal chain.
+     if entry.topology.as_ref().is_some_and(|(_,parent)|parent==&header.parent)&&entry.field_receipt!=header.field_receipt{
+      entry.field_receipt=header.field_receipt;self.publisher.get_mut().unwrap_or_else(|e|e.into_inner()).changed(entry.bucket);
+     }
+    }
     let charge=owner.len()+320+header.parent.as_ref().map_or(0,String::capacity)+map_charge(&header.globals)+map_charge(&header.static_types)+set_charge(&header.fields);
     header_bytes+=charge;header_reservations.push(working_account.reserve(charge));
     if header_bytes>64*1024*1024{return Err("owner binding summary frontier exceeds 64 MiB".into());}

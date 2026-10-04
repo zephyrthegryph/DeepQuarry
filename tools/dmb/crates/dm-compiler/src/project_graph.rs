@@ -596,7 +596,8 @@ impl ProjectProcedureGraph {
     }
     pub fn observed_facts_frontier<'a>(&'a self,frontier:&'a BindingChangeFrontier)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
         const LIMIT:usize=8*1024*1024/std::mem::size_of::<FactId>();
-        let key_bytes=frontier.private_readers.as_ref().map_or(0,|keys|keys.iter().fold(std::mem::size_of_val(keys),|bytes,key|bytes.saturating_add(key.path.capacity()+128)));
+        // Both caller-owned sets remain alive through collection; charge their combined metadata.
+        let key_bytes=[frontier.private_readers.as_ref(),frontier.field_readers.as_ref()].into_iter().flatten().fold(0usize,|total,keys|total.saturating_add(keys.iter().fold(std::mem::size_of_val(keys),|bytes,key|bytes.saturating_add(key.path.capacity()+128))));
         let key_reservation=self.frontier_account.reserve(key_bytes);
         if key_bytes>8*1024*1024{return Box::new(self.observed_facts().map(move|fact|{let _lease=&key_reservation;fact}));}
         let mut reservation=self.frontier_account.reserve(8*1024*1024);
@@ -620,6 +621,32 @@ impl ProjectProcedureGraph {
         }
         if all_private&&complete{
             for(id,fact)in self.fact_names.iter().enumerate(){if !fact.is_shared(){if ids.len()>=LIMIT{complete=false;break;}ids.push(id as FactId);}}
+        }
+        // Field candidates use the same graph-owned readsets, independently of other roles.
+        // Unknown readers or malformed readsets select all fields, never semantic absence.
+        let mut all_fields=false;
+        if !all_private&&complete {
+            if let Some(keys)=&frontier.field_readers {
+                for key in keys {
+                    let facts:Option<Box<dyn Iterator<Item=FactId>+'_>>=if let Some(record)=self.records.get(key).filter(|row|row.active){Some(Box::new(record.facts.keys().copied()))}
+                        else{self.certificates.get(key).filter(|row|row.valid).map(|row|Box::new(row.facts.iter().copied())as Box<dyn Iterator<Item=FactId>>)};
+                    let Some(facts)=facts else{all_fields=true;break;};
+                    for id in facts {
+                        let Some(fact)=self.fact_names.get(id as usize) else{all_fields=true;break;};
+                        if matches!(fact.as_ref(),BindingFact::Field(_)|BindingFact::FieldType(_)) {
+                            if ids.len()>=LIMIT{complete=false;break;}ids.push(id);
+                        }
+                    }
+                    if all_fields||!complete{break;}
+                }
+            }
+            if all_fields&&complete {
+                for(id,fact)in self.fact_names.iter().enumerate() {
+                    if matches!(fact.as_ref(),BindingFact::Field(_)|BindingFact::FieldType(_)) {
+                        if ids.len()>=LIMIT{complete=false;break;}ids.push(id as FactId);
+                    }
+                }
+            }
         }
         if !complete{return Box::new(self.observed_facts().map(move|fact|{let _lease=&key_reservation;fact}));}
         ids.sort_unstable();ids.dedup();reservation.resize(ids.capacity()*std::mem::size_of::<FactId>());

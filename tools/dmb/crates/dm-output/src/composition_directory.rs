@@ -111,6 +111,36 @@ impl RosterEdits {
     pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.source.root.retained_pin_bytes()+self.seen.capacity()+self.bytes}
     pub fn changed_count(&self)->usize{self.updates.len()}
 }
+/// Ordered current rows come only from the completed producer boundary. Exact
+/// source matches retain an opaque source ordinal; all other rows stay dirty.
+pub struct CompositionSequence {
+    sources:Vec<CompositionRoster>,index:BTreeMap<String,Vec<(usize,usize)>>,
+    rows:Vec<Option<Arc<ObjectLocator>>>,origins:Vec<Option<(usize,usize)>>,
+    metadata:usize,payload_bytes:usize,completed:usize,compatible:bool,
+}
+impl CompositionSequence {
+    pub fn is_supported(&self)->bool{self.compatible}
+    pub fn carried_count(&self,range:Range<usize>)->usize{self.origins.get(range).map_or(0,|rows|rows.iter().filter(|row|row.is_some()).count())}
+    pub fn set(&mut self,ordinal:usize,row:&ObjectLocator)->io::Result<()> {
+        if !self.compatible{return Ok(());}
+        if ordinal>=MAX_OBJECTS||row.is_legacy_inline()||!row.valid_ranges(){self.compatible=false;return Ok(());}
+        if ordinal>=self.rows.len(){
+            let count=ordinal+1;
+            if self.metadata.saturating_add(self.payload_bytes).saturating_add(count*128)>ORDER_BYTES{self.compatible=false;return Ok(());}
+            self.rows.resize_with(count,||None);self.origins.resize(count,None);
+        }
+        if self.rows[ordinal].is_some(){return Err(invalid("composition sequence finalized ordinal twice"));}
+        let source=self.index.get(&row.key).and_then(|candidates|candidates.iter().copied().find(|(source,slot)|same_locator(&self.sources[*source].rows[*slot],row)));
+        let value=if let Some((source,slot))=source{Arc::clone(&self.sources[source].rows[slot])}else{
+            let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();row.charge_retained(&mut ledger);
+            let charge=ledger.bytes()+std::mem::size_of::<ObjectLocator>()+32;
+            if self.metadata.saturating_add(self.payload_bytes).saturating_add(charge).saturating_add(self.rows.capacity()*128)>ORDER_BYTES{self.compatible=false;return Ok(());}
+            self.payload_bytes+=charge;Arc::new(row.clone())
+        };
+        self.rows[ordinal]=Some(value);self.origins[ordinal]=source;self.completed+=1;Ok(())
+    }
+    pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.metadata+self.payload_bytes+self.rows.capacity()*std::mem::size_of::<Option<Arc<ObjectLocator>>>()+self.origins.capacity()*std::mem::size_of::<Option<(usize,usize)>>()}
+}
 fn same_locator(a:&ObjectLocator,b:&ObjectLocator)->bool{
     !a.is_legacy_inline()&&!b.is_legacy_inline()&&a.payload==b.payload&&a.key==b.key&&a.semantic_identity==b.semantic_identity&&a.recipe_identity==b.recipe_identity&&a.start==b.start&&a.end==b.end&&a.pages==b.pages&&a.read_marker==b.read_marker
 }
@@ -217,6 +247,69 @@ impl CompositionDirectory {
         while nodes.len()>1{let mut next=Vec::new();for children in nodes.chunks(FANOUT){next.push(self.branch(children.to_vec())?);}nodes=next;}
         if let Some(root)=old{if nodes.first()==root.record.node.as_ref(){let mut root=root.clone();root.roster=roster_identity(&rows)?;return Ok((root,rows));}}
         let mut root=self.seal(nodes.pop(),order)?;root.roster=roster_identity(&rows)?;Ok((root,rows))
+    }
+    pub fn begin_sequence(&self,sources:&[CompositionRoster])->io::Result<Option<CompositionSequence>>{
+        if sources.is_empty(){return Ok(None);}
+        let mut index=BTreeMap::<String,Vec<(usize,usize)>>::new();let mut metadata=sources.len()*std::mem::size_of::<CompositionRoster>();let mut count=0usize;
+        for(source,roster)in sources.iter().enumerate(){
+            if !self.store.same_store(&roster.root.source){return Err(invalid("composition sequence source store mismatch"));}
+            metadata=metadata.saturating_add(roster.root.retained_pin_bytes());
+            for(slot,row)in roster.rows.iter().enumerate(){
+                if row.is_legacy_inline(){return Ok(None);}count+=1;
+                let added=if index.contains_key(&row.key){64}else{row.key.capacity()+256};
+                metadata=metadata.saturating_add(added);
+                if count>MAX_OBJECTS||metadata>ORDER_BYTES{return Ok(None);}
+                index.entry(row.key.clone()).or_default().push((source,slot));
+            }
+        }
+        Ok(Some(CompositionSequence{sources:sources.to_vec(),index,rows:Vec::new(),origins:Vec::new(),metadata,payload_bytes:0,completed:0,compatible:true}))
+    }
+    // Full source subtrees retain their reference without loading a node. Only
+    // partial range boundaries decode; leaf slices remain compact locators.
+    fn slice_nodes(&self,node:&NodeRef,range:Range<usize>)->io::Result<Vec<NodeRef>>{
+        if range.start>range.end||range.end>node.summary.objects{return Err(invalid("composition source slice extent"));}
+        if range.is_empty(){return Ok(Vec::new());}if range.start==0&&range.end==node.summary.objects{return Ok(vec![node.clone()]);}
+        match self.node(node)?{
+            Node::AddressedLeaf(rows)=>rows[range].chunks(FANOUT).map(|rows|self.locator_leaf(rows.to_vec())).collect(),
+            Node::Branch(children)=>{let mut nodes=Vec::new();let mut offset=0;for child in children{let end=offset+child.summary.objects;if range.start<end&&range.end>offset{nodes.extend(self.slice_nodes(&child,range.start.saturating_sub(offset)..range.end.min(end)-offset)?);}offset=end;}Ok(nodes)},
+            _=>Err(invalid("composition source slice requires addressed directory")),
+        }
+    }
+    // B-tree join: descend the taller boundary spine, merge equal-height child
+    // lists, split at existing fanout. Height grows only after a full split.
+    fn concat_nodes(&self,left:NodeRef,right:NodeRef)->io::Result<Vec<NodeRef>>{
+        if left.summary.end!=right.summary.start{return Err(invalid("composition sequence physical prefix mismatch"));}
+        if left.depth==0&&right.depth==0{return Ok(vec![left,right]);}
+        let nodes=if left.depth==right.depth{
+            let Node::Branch(mut a)=self.node(&left)?else{return Err(invalid("composition left branch missing"));};
+            let Node::Branch(b)=self.node(&right)?else{return Err(invalid("composition right branch missing"));};a.extend(b);a
+        }else if left.depth>right.depth{
+            let Node::Branch(mut children)=self.node(&left)?else{return Err(invalid("composition taller left branch missing"));};
+            let tail=children.pop().ok_or_else(||invalid("composition left branch empty"))?;children.extend(self.concat_nodes(tail,right)?);children
+        }else{
+            let Node::Branch(mut children)=self.node(&right)?else{return Err(invalid("composition taller right branch missing"));};
+            let head=children.remove(0);let mut next=self.concat_nodes(left,head)?;next.extend(children);next
+        };
+        nodes.chunks(FANOUT).map(|children|self.branch(children.to_vec())).collect()
+    }
+    pub fn compose_sequence(&self,sequence:&CompositionSequence,range:Range<usize>,total:usize)->io::Result<Option<CompositionRoster>>{
+        if !sequence.compatible||sequence.rows.len()!=total||range.start>range.end||range.end>total||sequence.completed!=total{return Ok(None);}
+        for source in &sequence.sources{if !self.store.same_store(&source.root.source){return Err(invalid("composition sequence source store mismatch"));}}
+        let rows:Vec<_>=sequence.rows[range.clone()].iter().map(|row|Arc::clone(row.as_ref().unwrap())).collect();
+        let keys:Vec<_>=rows.iter().map(|row|row.key.as_str()).collect();let order=order_identity(&keys)?;
+        let mut parts=Vec::new();let mut at=range.start;
+        while at<range.end{
+            if let Some((source,slot))=sequence.origins[at]{
+                let mut end=at+1;while end<range.end&&sequence.origins[end]==Some((source,slot+end-at)){end+=1;}
+                let root=&sequence.sources[source].root;let node=root.record.node.as_ref().ok_or_else(||invalid("composition carried source root empty"))?;
+                parts.extend(self.slice_nodes(node,slot..slot+end-at)?);at=end;
+            }else{
+                let mut end=at+1;while end<range.end&&sequence.origins[end].is_none()&&end-at<FANOUT{end+=1;}
+                parts.push(self.locator_leaf(sequence.rows[at..end].iter().map(|row|row.as_ref().unwrap().as_ref().clone()).collect())?);at=end;
+            }
+        }
+        let mut node=None;for part in parts{node=Some(match node{None=>part,Some(left)=>{let mut joined=self.concat_nodes(left,part)?;if joined.len()==1{joined.pop().unwrap()}else{self.branch(joined)?}}});}
+        let root=self.seal(node,order)?;Ok(Some(CompositionRoster{root,rows:rows.into()}))
     }
     /// Only changed boundaries load: untouched source rows were checked at
     /// their actual finalization producer, and the complete source remains pinned.

@@ -15,7 +15,7 @@ use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
 use sha2::{Digest,Sha256};
 type Root=dm_codegen_byond::OwnerSemanticBindings;
 #[derive(Clone)]
-pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8,published:Option<[u8;32]>,topology:Option<(bool,Option<String>)>}
+pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8,published:Option<[u8;32]>,topology:Option<(bool,Option<String>)>,field_receipt:Option<[u8;32]>}
 #[derive(Default)]
 pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(Arc<str>,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,producer:Option<std::sync::Mutex<dm_store::ScopedRootPublisher>>,bytes:usize,
@@ -118,7 +118,7 @@ impl OwnerBindingQueries {
   // evictable decoded recipe inventory. Bound optional metadata independently.
   let topology_bytes=topology.capacity()*(std::mem::size_of::<(String,(bool,Option<String>))>()+16)+topology.iter().map(|(owner,(_,parent))|owner.capacity()+parent.as_ref().map_or(0,String::capacity)).sum::<usize>();
   let _topology_reservation=roster_account.reserve(topology_bytes);
-  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+200+topology.get(*owner).and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>();
+  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+240+topology.get(*owner).and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>();
   {
    let publisher=self.publisher.get_mut().unwrap_or_else(|e|e.into_inner());
    if directory_bytes<=8*1024*1024{
@@ -129,7 +129,7 @@ impl OwnerBindingQueries {
      if self.directory.get(*owner).is_some_and(|entry|entry.root==root&&entry.topology.as_ref()==topology.get(*owner)){continue;}
      self.owner_removals.remove(*owner);self.owner_transitions.insert((*owner).to_owned());
      let bucket=self.directory.get(*owner).map_or_else(||Sha256::digest(owner.as_bytes())[0],|entry|entry.bucket);
-     self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket,published:self.directory.get(*owner).filter(|entry|entry.root==root).and_then(|entry|entry.published),topology:topology.get(*owner).cloned()});publisher.changed(bucket);
+     self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket,published:self.directory.get(*owner).filter(|entry|entry.root==root).and_then(|entry|entry.published),topology:topology.get(*owner).cloned(),field_receipt:None});publisher.changed(bucket);
     }
     let removed:Vec<_>=self.directory.keys().filter(|owner|!present.contains(owner.as_str())).cloned().collect();
     for owner in removed{if let Some(entry)=self.directory.remove(&owner){publisher.changed(entry.bucket);self.owner_transitions.remove(&owner);self.owner_removals.insert(owner);}}

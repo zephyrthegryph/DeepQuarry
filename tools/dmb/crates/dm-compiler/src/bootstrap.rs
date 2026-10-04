@@ -7322,7 +7322,7 @@ fn emit_class_default_uncached(
     }
     let mut ancestor = Some(class_id);
     while let Some(id) = ancestor {
-        let variable = wire_declarations::local(dmb, id, key)?;
+        let variable = declaration_operations::observed_local(dmb, id, key)?;
         if let Some((variable, flags)) = variable {
             if flags & 3 == 1 {
                 return Err(format!("re-initialization of global var: {key}"));
@@ -7659,6 +7659,7 @@ fn append_builtin_override(
     let name = strings.intern(dmb, key)?;
     let mut encoded = vec![name];
     encoded.extend(encode_tagged_constant(kind, data));
+    declaration_operations::observed_site(byond_dmb::dmb::ClassReferenceSite::Overrides);
     let list = dmb.class(class as usize).map_err(|error|error.to_string())?.overrides;
     if list == 0xffff {
         let overrides = dmb.append_list(encoded.into()).map_err(|error|error.to_string())?;

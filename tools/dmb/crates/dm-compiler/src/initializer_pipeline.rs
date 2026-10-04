@@ -50,6 +50,7 @@ impl InitializerReaders {
    }
   }Some(changed)
  }
+ pub fn keys(&self)->Option<impl Iterator<Item=&crate::ProcKey>>{self.1?;Some(self.0.iter().map(|row|&row.0))}
  pub fn get(&self,key:&crate::ProcKey)->Option<&InitializerReader>{self.0.binary_search_by(|row|row.0.cmp(key)).ok().map(|at|&self.0[at].1)}
  pub fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+self.0.len()*std::mem::size_of::<(crate::ProcKey,InitializerReader)>()+self.0.iter().map(|(key,row)|key.path.capacity()+row.receiver.as_ref().map_or(0,String::capacity)).sum::<usize>()}
 }

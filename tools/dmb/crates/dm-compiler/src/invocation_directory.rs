@@ -62,6 +62,11 @@ impl PrivateFrameRoster {
         merge_private_changes(current,old,&mut changed,&mut bytes)?;Some(changed)
     }
 
+    /// Actual authenticated invocation and helper keys, without header demand.
+    pub(crate) fn keys(&self)->Option<impl Iterator<Item=&crate::ProcKey>>{
+        self.receivers.as_ref()?;let helpers=self.helpers.as_ref()?;
+        Some(self.order.iter().chain(helpers.iter().map(|row|&row.0)))
+    }
     pub(crate) fn receipt(&self,key:&crate::ProcKey)->Option<dm_store::Digest256>{if let Ok(at)=self.sorted.binary_search_by(|index|self.order[*index].cmp(key)){return self.receipts.get(self.sorted[at]).copied();}let helpers=self.helpers.as_ref()?;let at=helpers.binary_search_by(|row|row.0.cmp(key)).ok()?;Some(helpers[at].3)}
     pub(crate) fn receiver(&self,key:&crate::ProcKey)->Option<&str>{let ordinal=if let Ok(at)=self.sorted.binary_search_by(|index|self.order[*index].cmp(key)){self.sorted[at]}else{let helpers=self.helpers.as_ref()?;helpers[helpers.binary_search_by(|row|row.0.cmp(key)).ok()?].1};self.receivers.as_ref()?.get(ordinal)?.as_deref()}
     pub(crate) fn resident_bytes(&self)->usize{self.helpers.as_ref().map_or(0,|rows|rows.len()*std::mem::size_of::<(crate::ProcKey,usize,usize,dm_store::Digest256)>()+rows.iter().map(|row|row.0.path.capacity()).sum::<usize>())+self.receivers.as_ref().map_or(0,|rows|rows.len()*std::mem::size_of::<Option<String>>()+rows.iter().flatten().map(String::capacity).sum::<usize>())+self.order.iter().map(|key|std::mem::size_of::<crate::ProcKey>()+key.path.capacity()).sum::<usize>()+self.receipts.len()*32+self.sorted.len()*std::mem::size_of::<usize>()}
