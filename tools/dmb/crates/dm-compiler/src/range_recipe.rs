@@ -90,7 +90,7 @@ pub(super) fn plan_strings_with_lookup(reads:&[StringRead],start:usize,mut looku
             loop {
                 let id=u32::try_from(start.checked_add(additions.len()).ok_or("portable range string overflow")?).map_err(|_|"portable range string overflow")?;
                 if crate::native_reserved_string_id(id){additions.push(DmString{data:(Vec::new()).into(),long_chunks:0});continue;}
-                additions.push(DmString{long_chunks:u16::try_from(read.bytes.len()/u16::MAX as usize).unwrap_or(u16::MAX),data:read.bytes.to_vec()});
+                additions.push(DmString{long_chunks:u16::try_from(read.bytes.len()/u16::MAX as usize).unwrap_or(u16::MAX),data:read.bytes.to_vec().into()});
                 break id;
             }
         };
