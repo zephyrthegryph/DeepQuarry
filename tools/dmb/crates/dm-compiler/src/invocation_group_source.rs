@@ -26,7 +26,7 @@ struct Selector {root:String}
 #[derive(Clone)]
 enum Ownership {Pinned(RootPin),Owned(OwnedPackedReceipt,Arc<SharedStage>)}
 struct SharedStage {stage:ProducerStage}
-pub(crate) struct Source {records:PackedRecords,pub(crate) store:Store,ownership:Ownership,root:String,selector:String,pub(crate) rows:Vec<Projection>,pub(crate) headers:String,pub(crate) summaries:String}
+pub(crate) struct Source {records:PackedRecords,pub(crate) store:Store,ownership:Ownership,root:String,selector:String,pub(crate) rows:Vec<Projection>,pub(crate) headers:String,pub(crate) summaries:String,pub(crate) emission_metadata:bool}
 impl Source {pub(crate) fn retained_bytes(&self,stages:&mut HashSet<usize>)->usize{let ownership=match &self.ownership{Ownership::Pinned(pin)=>pin.retained_bytes(),Ownership::Owned(receipt,stage)=>receipt.retained_bytes()+if stages.insert(Arc::as_ptr(stage)as usize){stage.stage.retained_bytes()}else{0}};std::mem::size_of::<Self>()+ownership+self.rows.capacity()*std::mem::size_of::<Projection>()+self.rows.iter().map(|row|row.retained_bytes()-std::mem::size_of::<Projection>()).sum::<usize>()+self.headers.capacity()+self.summaries.capacity()+self.root.capacity()+self.selector.capacity()+256}}
 #[derive(Clone)]
 pub(crate) struct Handle {pub(crate) source:Arc<Source>,pub(crate) ordinal:usize}
@@ -80,6 +80,7 @@ fn account()->&'static Arc<dm_output::retained_memory::AllocationAccount>{static
 impl std::fmt::Display for WorkingSetPressure{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.write_str("invocation source working set pressure")}}
 impl std::error::Error for WorkingSetPressure{}
 fn reserve(bytes:usize)->io::Result<dm_output::retained_memory::AllocationReservation>{static ADMISSION:std::sync::Mutex<()>=std::sync::Mutex::new(());let _guard=ADMISSION.lock().map_err(|_|io::Error::other("invocation source admission poisoned"))?;if account().live_bytes().saturating_add(bytes)>16*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,WorkingSetPressure));}Ok(account().reserve(bytes))}
+pub(crate) fn projection_preflight(bytes:&[u8])->io::Result<()>{preflight(bytes).map(|_|())}
 fn preflight(bytes:&[u8])->io::Result<usize>{let bound=source_budget::allocation_bound(bytes)?.ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"invocation source framing unsupported"))?;if bytes.len()>LIMIT||bound.saturating_add(bytes.len())>16*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation source allocation bound"));}Ok(bound)}
 fn applied(result:dm_store::Commit)->io::Result<()>{match result{dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"invocation source publication conflict"))}}
 fn valid_root(name:&str)->bool{name.strip_prefix("group:").is_some_and(|digest|digest.len()==64&&digest.bytes().all(|byte|byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)))}
@@ -96,10 +97,10 @@ fn load_family(store:&Store,key:&str,version:u8)->io::Result<Option<(String,Vec<
 fn decode(store:&Store,records:PackedRecords,key:&str,selector:String,root:String,bytes:&[u8],ownership:Ownership)->io::Result<(String,Vec<MetadataEvent>,Rows,dm_output::retained_memory::AllocationReservation)>{
  let allowance=preflight(bytes)?;let lease=reserve(allowance.saturating_add(bytes.len()))?;if root!=format!("group:{}",crate::content_hash::text(Sha256::digest(bytes).into())){return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation group content identity"));}
  let group:Group=rmp_serde::from_slice(bytes).map_err(io::Error::other)?;
- if group.version!=1||group.key!=key||group.rows.is_empty()||group.rows.len()>128{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation group shape"));}
+ if !(1..=2).contains(&group.version)||group.key!=key||group.rows.is_empty()||group.rows.len()>128{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation group shape"));}
  let identity=crate::content_hash::named(b"semantic-invocation-group-source-v1",&(key,&group.events,&group.rows)).map(crate::content_hash::text);
  if identity.as_deref()!=Some(group.identity.as_str()){return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation group semantic identity"));}
- let source=Arc::new(Source{records,store:store.clone(),ownership,root,selector,rows:group.rows,headers:group.headers,summaries:group.summaries});
+ let source=Arc::new(Source{records,store:store.clone(),ownership,root,selector,rows:group.rows,headers:group.headers,summaries:group.summaries,emission_metadata:group.version>=2});
  Ok((group.identity,group.events,Rows{source},lease))
 }
 pub(crate) fn load(store:&Store,key:&str)->io::Result<Option<(String,Vec<MetadataEvent>,Rows,dm_output::retained_memory::AllocationReservation)>>{match load_family(store,key,2)?{Some(row)=>Ok(Some(row)),None=>load_family(store,key,1)}}
@@ -265,7 +266,7 @@ impl Publisher {
  self.leaf(true,header_name.clone(),header_bytes)?;self.leaf(true,summary_name.clone(),summary_bytes)?;
  children.extend([self.directory.locator_key(&header_name),self.directory.locator_key(&summary_name)]);
  let identity=crate::content_hash::named(b"semantic-invocation-group-source-v1",&(key,&events,&rows)).map(crate::content_hash::text).ok_or_else(||io::Error::other("invocation group digest"))?;
- let group=Group{version:1,key:key.to_owned(),identity,events,rows,headers:header_name,summaries:summary_name};let bytes=encode(&group)?;preflight(&bytes)?;let name=format!("group:{}",crate::content_hash::text(Sha256::digest(&bytes).into()));
+ let group=Group{version:2,key:key.to_owned(),identity,events,rows,headers:header_name,summaries:summary_name};let bytes=encode(&group)?;preflight(&bytes)?;let name=format!("group:{}",crate::content_hash::text(Sha256::digest(&bytes).into()));
  self.routes(key,&name,2,&group.rows)?;
  let selector=format!("selector:{key}");let selector_bytes=encode(&Selector{root:name.clone()})?;
  let pending=PendingGroup{name:name.clone(),bytes,children,selector:selector.clone(),selector_bytes};let charge=pending.charge();if charge>LIMIT{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation source parent buffer bound"));}if self.bytes.saturating_add(charge)>LIMIT{self.flush()?;}

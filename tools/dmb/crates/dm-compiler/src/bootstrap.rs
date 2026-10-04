@@ -5554,38 +5554,38 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             pending.item.header
                         ));
                     }
-                    let plan=invocations.header(ordinal).map_err(|error|error.to_string())?;
-                    let path = plan.path.clone();
-                    let params = plan.params.clone();
-                    let metadata = plan.metadata.as_ref().clone();
-                    let static_ids = plan.static_ids.clone();
+                    // Probe the prepared semantic output from compact current
+                    // facts before demanding executable invocation bindings.
+                    let summary=invocations.summary(ordinal).map_err(|error|error.to_string())?;
+                    let path=summary.path.clone();let static_ids=summary.static_ids.clone();
                     let key = procedure_keys[ordinal].clone();
                     session.active_keys.insert(key.clone());
                     let descriptor = crate::ProcDescriptor {
                         body_digest: invocations.body_digest(ordinal).or_else(||frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(pending.span()))).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(pending.span().start, pending.span().end))).cloned())
                             .map(Ok).unwrap_or_else(|| source_range(pending.span()).map(|raw| crate::incremental::digest(raw.as_bytes())))?,
-                        frame_digest: plan.frame_digest.clone(),
+                        frame_digest: summary.frame_digest.clone(),
                     };
                     let cached = if reusable { session.graph.probe(&key, &descriptor) } else { crate::ProcedureProbe::Miss };
                     let envelope = match cached {
                         crate::ProcedureProbe::Resident(crate::ProcedureArtifact::Prepared(envelope)) => Some(envelope),
                         _ => None,
                     };
-                    // Pure authored hits need only the prepared section. Retain
-                    // invocation bindings for misses and argument-source helpers.
-                    let needs_bindings = envelope.is_none()
-                        || params.iter().any(|param| param.source_expression.is_some());
-                    let bindings = if needs_bindings {
-                        let mut bindings = plan.lower_bindings();
-                        bindings.shared = Some(Arc::clone(&shared_bindings));
-                        bindings.prepared_member_globals = prepared_member_globals.clone();
-                        if let Some(owner) = pending.owner {
-                            owner_bindings.populate(owner, &dmb, &shared_bindings, &mut bindings)?;
-                        }
-                        bindings
-                    } else {
-                        LowerBindings::default()
+                    let compact_hit=envelope.is_some()&&summary.argument_sources.is_empty()&&summary.emission_metadata.is_some();
+                    let (params,metadata,bindings)=if compact_hit{
+                        // None certifies the no-helper path; it is never a fake
+                        // parameter roster. Argument records come from output.
+                        (None,summary.emission_metadata.as_ref().unwrap().as_ref().clone(),LowerBindings::default())
+                    }else{
+                        let plan=invocations.header(ordinal).map_err(|error|error.to_string())?;
+                        let needs_bindings=envelope.is_none()||!summary.argument_sources.is_empty();
+                        let bindings=if needs_bindings{
+                            let mut bindings=plan.lower_bindings();bindings.shared=Some(Arc::clone(&shared_bindings));
+                            bindings.prepared_member_globals=prepared_member_globals.clone();
+                            if let Some(owner)=pending.owner{owner_bindings.populate(owner,&dmb,&shared_bindings,&mut bindings)?;}
+                            bindings
+                        }else{LowerBindings::default()};
+                        (Some(plan.params.clone()),plan.metadata.as_ref().clone(),bindings)
                     };
                     let body_base;
                     if let Some(envelope) = &envelope {
@@ -5799,12 +5799,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         // speculative authored work before nested admission so
                         // repeated helper ordinals cannot mix with source jobs.
                         let batch: Vec<_> = arguments.by_ref().take(procedure_pipeline::LOWERING_WINDOW).collect();
-                        if batch.iter().any(|(index,_)|params[*index].source_expression.is_some()){pool.cancel_prefetch();}
+                        if batch.iter().any(|(index,_)|params.as_ref().is_some_and(|params|params[*index].source_expression.is_some())){pool.cancel_prefetch();}
                         let mut submitted = 0;
                         let mut helpers = HashMap::new();
                         let mut helper_descriptors = HashMap::new();
                         for (index, _) in &batch {
-                            if let Some(expression) = &params[*index].source_expression {
+                            if let Some(expression)=params.as_ref().and_then(|params|params.get(*index)).and_then(|param|param.source_expression.as_ref()) {
                                 let mut source_bindings = bindings.clone();
                                 source_bindings.parameter_defaults.clear();
                                 source_bindings.parameter_value_sources.clear();
@@ -5833,7 +5833,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             }
                         }
                         for result in pool.receive_batch(submitted) {
-                            let expression = params[result.ordinal].source_expression.as_deref().unwrap();
+                            let expression=params.as_ref().and_then(|params|params.get(result.ordinal)).and_then(|param|param.source_expression.as_deref()).ok_or("argument source expression unavailable")?;
                             let helper = result.compiled.map_err(|errors| format!("argument source {expression}: {errors:?}"))?;
                             if result.lowering_cache_hit { session.emission_stats.generated_cache_reused += 1; }
                             else { session.emission_stats.generated_lowered += 1; }
@@ -5849,7 +5849,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             helpers.insert(result.ordinal, envelope);
                         }
                         for (index, mut arg) in batch {
-                            if params[index].source_expression.is_some() {
+                            if params.as_ref().is_some_and(|params|params[index].source_expression.is_some()) {
                                 let helper = helpers
                                     .remove(&index)
                                     .expect("prepared argument source helper");
@@ -5928,7 +5928,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let fragment_started = std::time::Instant::now();
                     if reusable {
                         let recipes = strings.end_trace();
-                        if output_helpers.len() == params.iter().filter(|param| param.source_expression.is_some()).count() {
+                        if output_helpers.len() == params.as_ref().map_or(0,|params|params.iter().filter(|param|param.source_expression.is_some()).count()) {
                             if let Some(candidate) = session.graph.probe_validity(&key, &descriptor) {
                                 let (relocations, debug) = envelope.section.output_relocations(&simple.statement_origins,
                                     |relative| source_debug.and_then(|source| source.resolve(body_base + relative)).is_some())

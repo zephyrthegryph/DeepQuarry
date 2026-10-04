@@ -356,10 +356,36 @@ impl CodeObjectStore {
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
         Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {source_lease:None,identity:Default::default(),version:1,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
     }
+    /// Relocate complete extension segments without rendering the unchanged
+    /// base. Base operand witnesses remain deferred until actual consumption.
+    fn project_extension(&self,source:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan)->io::Result<Option<VerifiedCodeHandle>> {
+        let Some(recipe)=source.projection.as_ref().filter(|recipe|recipe.version==3)else{return Ok(None)};
+        let _scratch=self.account.reserve(BUDGET);
+        let first=recipe.prefix.len();let last=first+recipe.base_words;
+        let mut prefix_sites=Vec::new();let mut base_sites=Vec::new();let mut suffix_sites=Vec::new();
+        for site in plan.sites(){
+            let start=site.offset() as usize;let end=start+site.count() as usize;
+            let (target,shift)=if end<=first{(&mut prefix_sites,0)}else if start>=first&&end<=last{(&mut base_sites,first)}else if start>=last{(&mut suffix_sites,last)}else{return Ok(None)};
+            let mut local=site.clone();match &mut local{crate::wire_relocation::RelocationSite::Direct{offset,..}|crate::wire_relocation::RelocationSite::Tagged{offset,..}=>*offset-=shift as u32};target.push(local);
+        }
+        // Common normalizer checks additions' actual old operands before any
+        // publication. No source identity is substituted for these witnesses.
+        let prefix=crate::wire_relocation::apply_word_sites(&recipe.prefix,source.width,prefix_sites)?;
+        let suffix=crate::wire_relocation::apply_word_sites(&recipe.suffix,source.width,suffix_sites)?;
+        let raw=source.base_handle();
+        let base=if recipe.sites.is_empty(){raw}else{VerifiedCodeHandle{digest:projection_identity(&recipe.base_digest,recipe.base_words,source.width,&recipe.sites),words:recipe.base_words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{source_lease:recipe.source_lease.clone(),identity:Default::default(),version:2,base_digest:recipe.base_digest.clone(),sites:recipe.sites.clone(),base_words:0,prefix:Vec::new(),suffix:Vec::new()}))}};
+        let base_plan=crate::wire_relocation::RelocationPlan::new(&base,base_sites)?;
+        let projected=self.stage_deferred_projection(&base,&base_plan)?;
+        let (base_digest,sites)=match &projected.projection{None=>(projected.digest.clone(),Vec::new()),Some(value)if value.version==2=>(value.base_digest.clone(),value.sites.clone()),_=>return Ok(None)};
+        let extension=SparseCodeProjection{source_lease:recipe.source_lease.clone(),identity:Default::default(),version:3,base_digest,sites,base_words:recipe.base_words,prefix,suffix};
+        let digest=extension_identity(&extension,source.words,source.width);
+        let output=VerifiedCodeHandle{digest,words:source.words,width:source.width,projection:Some(Arc::new(extension))};
+        if !output.valid(){return Err(invalid("composed extension projection invalid"));}Ok(Some(output))
+    }
     /// Capture a typed plan without hydrating its immutable base. Every old
     /// operand witness is checked when bounded consumption renders the object.
     pub fn stage_deferred_projection(&self,source:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan)->io::Result<VerifiedCodeHandle> {
-        if !source.valid(){return Err(invalid("invalid deferred projection source"));}plan.validate_layout(source)?;if source.projection.as_ref().is_some_and(|recipe|recipe.version==3){let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
+        if !source.valid(){return Err(invalid("invalid deferred projection source"));}plan.validate_layout(source)?;if source.projection.as_ref().is_some_and(|recipe|recipe.version==3){if let Some(output)=self.project_extension(source,plan)?{return Ok(output);}let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
         // Legacy v1 binds an encoded-output SHA. Authenticate that historical
         // obligation once before replacing it with a structural v2 recipe.
         if source.projection.as_ref().is_some_and(|recipe|recipe.version==1){self.restore(source)?;}

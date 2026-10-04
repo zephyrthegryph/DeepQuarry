@@ -1018,3 +1018,26 @@ owner frames consume the existing authenticated owner-field provider, retaining
 fallible native fallback. GA is frozen pending the sole coherent check.
 
 GA checked: sole dm-compile binary and iteration_bench example Cargo check passed exit 0 with -j1, CARGO_INCREMENTAL=0, sccache and existing E: target. Cargo41.25 s / wall41.457 s; tools/dmb/target/ga-check.log. Exact cold linked projection demand, shared output Arc retention, compact directory-header demand, existing initializer field-provider reuse and pinned parent facet composition compiled together. Cold projection reads remain per requested key; no universal timing claim. No tests, DM/native builds or benchmarks ran; check timing is compilation only.
+
+
+## GB segment relocation and compact emission consumers in progress
+
+V3 extension relocation partitions whole sites into prefix/base/suffix segments.
+Resident additions use the common normalizer and exact old operand checks; base
+sites shift into existing v2 deferred witness composition. Original base SHA,
+count and width remain intact. Crossing sites retain complete authenticated
+render fallback; incompatible base composition can render the base only. Raw
+CodeStore protected retention remains unchanged: foreign metadata roots cannot
+own a code-store closure through a digest alone.
+
+Prepared procedure hits now probe from the compact invocation summary first.
+Current producer-owned emission metadata plus authenticated helper absence can
+license an explicit no-parameter-header path; actual misses, helper procedures
+and legacy summaries still demand the full header. Source summary capability
+versions and selector domains prevent old summaries advertising the new shape.
+Decoded metadata is included in summary-window memory charging.
+
+GB is frozen pending coherent Cargo compilation. No tests, native/runtime runs
+or performance measurements have established correctness or current timings.
+
+GB checked: sole Cargo check for dm-compile binary and iteration_bench example passed after one exact Option helper-count repair (first exit101 / E0609). Final exit0, Cargo37.34 s / wall37.551 s, tools/dmb/target/gb-check-retry.log; -j1, CARGO_INCREMENTAL=0, sccache, existing E: target. Segment-aware v3 list relocation and compact prepared-hit emission summary compiled coherently; crossing sites and legacy metadata retain exact demand fallback. No tests, DM/native runs or benchmarks occurred; compilation time is not runtime evidence.

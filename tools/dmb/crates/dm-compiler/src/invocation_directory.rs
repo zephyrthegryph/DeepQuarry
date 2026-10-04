@@ -46,8 +46,8 @@ struct Manifest {version:u32,count:usize,pages:Vec<Page>,order_digest:dm_store::
 #[derive(Serialize,Deserialize)]
 struct ManifestIndex {version:u32,bytes:usize,parts:Vec<String>}
 #[derive(Clone,Serialize,Deserialize)]
-pub(in crate::bootstrap) struct InvocationSummary {pub path:String,pub frame_digest:String,pub argument_sources:Vec<usize>,pub static_ids:HashMap<String,u32>}
-impl From<&InvocationPlan> for InvocationSummary {fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),frame_digest:plan.frame_digest.clone(),argument_sources:plan.helpers.clone(),static_ids:plan.static_ids.clone()}}}
+pub(in crate::bootstrap) struct InvocationSummary {pub path:String,pub frame_digest:String,pub argument_sources:Vec<usize>,pub static_ids:HashMap<String,u32>,#[serde(default)]pub emission_metadata:Option<Arc<ProcMetadata>>}
+impl From<&InvocationPlan> for InvocationSummary {fn from(plan:&InvocationPlan)->Self {Self {path:plan.path.clone(),frame_digest:plan.frame_digest.clone(),argument_sources:plan.helpers.clone(),static_ids:plan.static_ids.clone(),emission_metadata:Some(plan.metadata.clone())}}}
 #[derive(Default)]
 struct SummaryStats {reads:std::sync::atomic::AtomicU64,bytes:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,hash_ns:std::sync::atomic::AtomicU64,decode_ns:std::sync::atomic::AtomicU64}
 impl SummaryStats {fn snapshot(&self)->[u64;5]{use std::sync::atomic::Ordering::Relaxed;[self.reads.load(Relaxed),self.bytes.load(Relaxed),self.read_ns.load(Relaxed),self.hash_ns.load(Relaxed),self.decode_ns.load(Relaxed)]}}
@@ -125,7 +125,7 @@ impl InvocationDirectory {
         for window in ranges.chunks(128) {
             let selectors:Vec<String>=window.iter().map(|(start,end)|{
                 let identities:Vec<_>=plans[*start..*end].iter().map(|row|(&row.path,&row.declaration_identity,&row.inherited_identity,&row.frame_digest,row.authored_identity())).collect();
-                format!("group:{}",crate::lower_cache::shared_binding_fingerprint(&("immutable-invocation-header-group-v10",identities)))
+                format!("group:{}",crate::lower_cache::shared_binding_fingerprint(&("immutable-invocation-header-group-v11",identities)))
             }).collect();
             let selector_started=std::time::Instant::now();
             let known=records.read_many(&selectors,4096,128*4096,None)?;
@@ -149,7 +149,15 @@ impl InvocationDirectory {
             // still match the authenticated source projection exactly.
             let carried=rows.iter().find_map(|row|match &row.template{TemplateSource::Lazy(handle)=>Some(handle),_=>None}).filter(|first|first.source.store.same_store(&source_store)&&first.source.rows.len()==rows.len()&&rows.iter().zip(&first.source.rows).all(|(row,source)|row.authored_header.is_none()&&row.path==source.path&&row.metadata==source.metadata&&row.frame_digest==source.frame_digest&&row.declaration_identity==source.declaration_identity&&row.inherited_identity==source.inherited_identity&&row.static_count==source.static_count&&row.receiver==source.receiver&&row.helpers==source.helpers));
             if let Some(handle)=carried {
-                let page=Page{start,len:rows.len(),headers:handle.source.headers.clone(),summaries:handle.source.summaries.clone()};
+                let summaries=if handle.source.emission_metadata{handle.source.summaries.clone()}else{
+                    // Legacy source groups may carry headers, but never invent a
+                    // new metadata capability. Mint it from current compact Plans.
+                    let mut summaries:Vec<_>=rows.iter().map(InvocationSummary::from).collect();for row in &mut summaries{row.static_ids.clear();}
+                    let bytes=encode(&summaries)?;if bytes.len()>PAGE_BYTES{return Err(invalid("invocation summary page bound"));}
+                    if summary_pending_bytes+bytes.len()>PAGE_BYTES{publish_records(&records,&summary_pending)?;summary_pending.clear();summary_pending_bytes=0;}
+                    let name=format!("summaries:{}",digest(&bytes));summary_pending_bytes+=bytes.len();summary_pending.push((name.clone(),bytes));name
+                };
+                let page=Page{start,len:rows.len(),headers:handle.source.headers.clone(),summaries};
                 selector_dependencies.insert(selector.clone(),vec![page.headers.clone(),page.summaries.clone()]);
                 selectors_pending.push((selector,encode(&page)?));pages.push(page);reused+=1;continue;
             }
@@ -321,7 +329,7 @@ impl InvocationDirectory {
             for (page,bytes) in pages.iter().zip(values){
                 let bytes=bytes.ok_or_else(||invalid("invocation summary page missing"))?;
                 self.summary_stats.bytes.fetch_add(bytes.len() as u64,Relaxed);let hash_started=std::time::Instant::now();let valid=page.summaries.strip_prefix("summaries:")==Some(digest(&bytes).as_str());self.summary_stats.hash_ns.fetch_add(hash_started.elapsed().as_nanos() as u64,Relaxed);if !valid{return Err(invalid("invocation summary checksum"));}
-                let decode_started=std::time::Instant::now();let mut projected:Vec<InvocationSummary>=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;self.summary_stats.decode_ns.fetch_add(decode_started.elapsed().as_nanos() as u64,Relaxed);
+                invocation_queries::invocation_group_source::projection_preflight(&bytes)?;let decode_started=std::time::Instant::now();let mut projected:Vec<InvocationSummary>=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;self.summary_stats.decode_ns.fetch_add(decode_started.elapsed().as_nanos() as u64,Relaxed);
                 if projected.len()!=page.len||projected.iter().any(|row|!row.static_ids.is_empty()){return Err(invalid("invocation summary extent/overlay"));}
                 for (offset,row) in projected.iter_mut().enumerate(){let ordinal=page.start+offset;if row.path!=self.manifest.order[ordinal].path||frame_bytes(&row.frame_digest)?!=self.manifest.frames[ordinal]||(!row.argument_sources.is_empty())!=self.helper(ordinal)?{return Err(invalid("invocation summary authenticated projection mismatch"));}if let Ok(slot)=self.manifest.static_slots.binary_search_by_key(&(page.start+offset),|(ordinal,_)|*ordinal){row.static_ids=self.manifest.static_slots[slot].1.clone();}}
                 rows.extend(projected);
@@ -490,7 +498,7 @@ fn header_heap(rows:&[InvocationHeader])->usize {
     }bytes
 }
 
-fn summary_heap(rows:&[InvocationSummary])->usize {rows.len()*(std::mem::size_of::<InvocationSummary>()+32)+rows.iter().map(|row|row.path.capacity()+row.frame_digest.capacity()+row.argument_sources.capacity()*std::mem::size_of::<usize>()+row.static_ids.capacity()*(std::mem::size_of::<(String,u32)>()+16)+row.static_ids.keys().map(String::capacity).sum::<usize>()).sum::<usize>()}
+fn summary_heap(rows:&[InvocationSummary])->usize {let mut seen=HashSet::new();let metadata=rows.iter().filter_map(|row|row.emission_metadata.as_ref()).filter(|value|seen.insert(Arc::as_ptr(value)as usize)).map(|value|std::mem::size_of::<ProcMetadata>()+32+value.name.as_ref().map_or(0,Vec::capacity)+value.description.as_ref().map_or(0,Vec::capacity)+value.category.as_ref().map_or(0,Vec::capacity)).sum::<usize>();metadata+rows.len()*(std::mem::size_of::<InvocationSummary>()+32)+rows.iter().map(|row|row.path.capacity()+row.frame_digest.capacity()+row.argument_sources.capacity()*std::mem::size_of::<usize>()+row.static_ids.capacity()*(std::mem::size_of::<(String,u32)>()+16)+row.static_ids.keys().map(String::capacity).sum::<usize>()).sum::<usize>()}
 
 impl Drop for InvocationView<'_> {
     fn drop(&mut self) {
