@@ -579,26 +579,50 @@ impl ListSourceSegment {
 const LIST_CHUNK:usize=256;
 fn list_object_charge(row:&ListObject)->usize {match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.resident_bytes()}}
 #[derive(Clone)]
-struct ListChunkRows {words:Option<usize>,origin:Option<Arc<crate::list_snapshot::Reader>>,chunks:Vec<ListSourceSegment>,ends:Vec<usize>,len:usize}
-impl Default for ListChunkRows{fn default()->Self{Self{words:Some(0),origin:None,chunks:Vec::new(),ends:Vec::new(),len:0}}}
+struct ListChunkRows {identity:Arc<std::sync::OnceLock<[u8;32]>>,words:Option<usize>,origin:Option<Arc<crate::list_snapshot::Reader>>,chunks:Vec<ListSourceSegment>,ends:Vec<usize>,len:usize}
+impl Default for ListChunkRows{fn default()->Self{Self{identity:Arc::new(Default::default()),words:Some(0),origin:None,chunks:Vec::new(),ends:Vec::new(),len:0}}}
 impl ListChunkRows {
+ // Source roots/slices authenticate unchanged recipes without decoding any handle.
+ fn source_identity(&self)->io::Result<[u8;32]>{
+  if let Some(value)=self.identity.get(){return Ok(*value);}
+  let mut hash=crate::source_identity::SourceHash::new(b"list-table-source-context-v1");hash.part(&self.len)?;
+  if let Some(reader)=&self.origin{
+   hash.part(&(0u8,reader.source_identity()?))?;
+  }else{
+   for segment in &self.chunks{
+    if let Some((reader,page))=&segment.page{
+     hash.part(&(1u8,reader.source_page_identity(page)?,segment.start,segment.end))?;
+    }else if let Some((_,chunk))=&segment.source{
+     hash.part(&(2u8,chunk,segment.start,segment.end))?;
+    }else{
+     for row in &segment.rows[segment.start..segment.end]{
+      match row{
+       ListObject::Resident(words)=>hash.part(&(3u8,words.as_slice()))?,
+       ListObject::Addressed(handle)=>{if !handle.valid(){return Err(invalid("binding list handle identity"));}hash.part(&(4u8,handle))?;}
+      }
+     }
+    }
+   }
+  }
+  let value=hash.finish();let _=self.identity.set(value);Ok(value)
+ }
  fn len(&self)->usize {self.len}
  fn locate(&self,index:usize)->Option<(usize,usize)> {if index>=self.len{return None;}let chunk=self.ends.partition_point(|&end|end<=index);let base=if chunk==0{0}else{self.ends[chunk-1]};Some((chunk,self.chunks[chunk].start+index-base))}
  fn get(&self,index:usize)->Option<&ListObject>{let(c,i)=self.locate(index)?;if self.chunks[c].source.is_some()||self.chunks[c].page.is_some(){return None;}self.chunks[c].rows.get(i)}
  fn get_owned(&self,index:usize)->io::Result<ListObject>{let(c,i)=self.locate(index).ok_or_else(||invalid("list row extent"))?;self.chunks[c].row(i)}
  // Expand only the touched head page into its bounded compact chunks.
  fn split_page(&mut self,ordinal:usize)->io::Result<()>{let segment=&self.chunks[ordinal];let Some((reader,page))=&segment.page else{return Ok(());};let replacements=reader.source_chunks(page,segment.start,segment.end)?.into_iter().map(|(chunk,start,end)|ListSourceSegment{page:None,source:Some((reader.clone(),chunk)),charge:Arc::new(Default::default()),rows:Arc::new(Vec::new()),start,end,store:segment.store.clone()}).collect::<Vec<_>>();self.chunks.splice(ordinal..ordinal+1,replacements);self.ends.clear();let mut end=0;for segment in &self.chunks{end+=segment.len();self.ends.push(end);}if end!=self.len{return Err(invalid("list page split coverage"));}Ok(())}
- fn get_mut(&mut self,index:usize)->io::Result<&mut ListObject>{self.origin=None;self.words=None;let(c,_)=self.locate(index).ok_or_else(||invalid("list row extent"))?;self.split_page(c)?;let(c,i)=self.locate(index).ok_or_else(||invalid("list row extent"))?;if let Some((reader,chunk))=self.chunks[c].source.as_ref(){let rows=(0..chunk.count).map(|at|reader.row(chunk,at).map(ListObject::Addressed)).collect::<io::Result<Vec<_>>>()?;self.chunks[c].rows=Arc::new(rows);self.chunks[c].source=None;}self.chunks[c].charge=Arc::new(Default::default());Arc::make_mut(&mut self.chunks[c].rows).get_mut(i).ok_or_else(||invalid("list row extent"))}
+ fn get_mut(&mut self,index:usize)->io::Result<&mut ListObject>{self.identity=Arc::new(Default::default());self.origin=None;self.words=None;let(c,_)=self.locate(index).ok_or_else(||invalid("list row extent"))?;self.split_page(c)?;let(c,i)=self.locate(index).ok_or_else(||invalid("list row extent"))?;if let Some((reader,chunk))=self.chunks[c].source.as_ref(){let rows=(0..chunk.count).map(|at|reader.row(chunk,at).map(ListObject::Addressed)).collect::<io::Result<Vec<_>>>()?;self.chunks[c].rows=Arc::new(rows);self.chunks[c].source=None;}self.chunks[c].charge=Arc::new(Default::default());Arc::make_mut(&mut self.chunks[c].rows).get_mut(i).ok_or_else(||invalid("list row extent"))}
  fn word_count(&self,index:usize)->io::Result<usize>{let(c,i)=self.locate(index).ok_or_else(||invalid("list word count extent"))?;if let Some((reader,page))=&self.chunks[c].page{return reader.page_word_count(page,i);}if let Some((_,chunk))=&self.chunks[c].source{return chunk.words.get(i).map(|words|usize::from(*words)).ok_or_else(||invalid("list word count extent"));}Ok(match self.chunks[c].rows.get(i).ok_or_else(||invalid("list word count extent"))?{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words})}
  fn replace(&mut self,index:usize,row:ListObject)->io::Result<()>{let total=self.words;let before=self.word_count(index)?;let after=match &row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words};*self.get_mut(index)?=row;self.words=total.and_then(|total|total.checked_sub(before)).and_then(|total|total.checked_add(after));Ok(())}
  fn iter(&self)->impl Iterator<Item=io::Result<ListObject>>+'_ {self.chunks.iter().flat_map(ListSourceSegment::iter)}
  fn range(&self,range:Range<usize>)->impl Iterator<Item=io::Result<ListObject>>+'_ {(range.start..range.end).map(|index|self.get_owned(index))}
- fn push_segment(&mut self,segment:ListSourceSegment){self.origin=None;if segment.len()==0{return;}let words=if let Some((_,page))=&segment.page{(segment.start==0&&segment.end==page.len()).then_some(page.total_words())}else if let Some((_,chunk))=&segment.source{Some(chunk.words[segment.start..segment.end].iter().map(|words|usize::from(*words)).sum())}else{segment.rows[segment.start..segment.end].iter().try_fold(0usize,|total,row|total.checked_add(match row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words}))};self.words=self.words.and_then(|total|words.and_then(|words|total.checked_add(words)));self.len+=segment.len();self.ends.push(self.len);self.chunks.push(segment);}
- fn push(&mut self,row:ListObject){self.origin=None;let added=match &row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words};let old_words=self.words;let row=match row{ListObject::Resident(ListWords::Owned(words))=>ListObject::Resident(ListWords::Shared(words.into())),other=>other};if let Some(tail)=self.chunks.last_mut(){if tail.source.is_none()&&tail.page.is_none()&&tail.start==0&&tail.end==tail.rows.len()&&tail.end<LIST_CHUNK&&Arc::strong_count(&tail.rows)==1&&tail.resident_bytes().saturating_add(list_object_charge(&row)+std::mem::size_of::<ListObject>())<=BUDGET{tail.charge=Arc::new(Default::default());Arc::make_mut(&mut tail.rows).push(row);tail.end+=1;self.len+=1;self.words=old_words.and_then(|total|total.checked_add(added));*self.ends.last_mut().unwrap()=self.len;return;}}self.push_segment(ListSourceSegment{page:None,source:None,charge:Arc::new(Default::default()),rows:Arc::new(vec![row]),start:0,end:1,store:None});}
+ fn push_segment(&mut self,segment:ListSourceSegment){self.identity=Arc::new(Default::default());self.origin=None;if segment.len()==0{return;}let words=if let Some((_,page))=&segment.page{(segment.start==0&&segment.end==page.len()).then_some(page.total_words())}else if let Some((_,chunk))=&segment.source{Some(chunk.words[segment.start..segment.end].iter().map(|words|usize::from(*words)).sum())}else{segment.rows[segment.start..segment.end].iter().try_fold(0usize,|total,row|total.checked_add(match row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words}))};self.words=self.words.and_then(|total|words.and_then(|words|total.checked_add(words)));self.len+=segment.len();self.ends.push(self.len);self.chunks.push(segment);}
+ fn push(&mut self,row:ListObject){self.identity=Arc::new(Default::default());self.origin=None;let added=match &row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words};let old_words=self.words;let row=match row{ListObject::Resident(ListWords::Owned(words))=>ListObject::Resident(ListWords::Shared(words.into())),other=>other};if let Some(tail)=self.chunks.last_mut(){if tail.source.is_none()&&tail.page.is_none()&&tail.start==0&&tail.end==tail.rows.len()&&tail.end<LIST_CHUNK&&Arc::strong_count(&tail.rows)==1&&tail.resident_bytes().saturating_add(list_object_charge(&row)+std::mem::size_of::<ListObject>())<=BUDGET{tail.charge=Arc::new(Default::default());Arc::make_mut(&mut tail.rows).push(row);tail.end+=1;self.len+=1;self.words=old_words.and_then(|total|total.checked_add(added));*self.ends.last_mut().unwrap()=self.len;return;}}self.push_segment(ListSourceSegment{page:None,source:None,charge:Arc::new(Default::default()),rows:Arc::new(vec![row]),start:0,end:1,store:None});}
  // The cumulative extent directory is maintained by the actual append/splice
  // producer. Demand starts at its addressed chunk, without scanning the prefix.
  fn segments(&self,range:Range<usize>,store:Option<Arc<CodeObjectStore>>)->Vec<ListSourceSegment>{debug_assert!(range.start<=range.end&&range.end<=self.len);let mut result=Vec::new();let first=self.ends.partition_point(|&end|end<=range.start);let mut base=if first==0{0}else{self.ends[first-1]};for chunk in &self.chunks[first..]{let end=base+chunk.len();if end>range.start&&base<range.end{result.push(ListSourceSegment{page:chunk.page.clone(),source:chunk.source.clone(),charge:chunk.charge.clone(),rows:chunk.rows.clone(),start:chunk.start+range.start.saturating_sub(base),end:chunk.start+(range.end.min(end)-base),store:store.clone()});}base=end;if base>=range.end{break;}}result}
- fn retained_bytes(&self)->usize{let mut seen=std::collections::HashSet::new();let mut readers=std::collections::HashSet::new();self.chunks.capacity()*std::mem::size_of::<ListSourceSegment>()+self.ends.capacity()*std::mem::size_of::<usize>()+self.chunks.iter().filter(|chunk|seen.insert(Arc::as_ptr(&chunk.rows))).map(ListSourceSegment::resident_bytes).sum::<usize>()+self.chunks.iter().filter_map(|chunk|chunk.source.as_ref().map(|(reader,_)|reader).or_else(||chunk.page.as_ref().map(|(reader,_)|reader))).filter(|reader|readers.insert(Arc::as_ptr(reader))).map(|reader|reader.retained_bytes()).sum::<usize>()}
+ fn retained_bytes(&self)->usize{let mut seen=std::collections::HashSet::new();let mut readers=std::collections::HashSet::new();96+self.chunks.capacity()*std::mem::size_of::<ListSourceSegment>()+self.ends.capacity()*std::mem::size_of::<usize>()+self.chunks.iter().filter(|chunk|seen.insert(Arc::as_ptr(&chunk.rows))).map(ListSourceSegment::resident_bytes).sum::<usize>()+self.chunks.iter().filter_map(|chunk|chunk.source.as_ref().map(|(reader,_)|reader).or_else(||chunk.page.as_ref().map(|(reader,_)|reader))).filter(|reader|readers.insert(Arc::as_ptr(reader))).map(|reader|reader.retained_bytes()).sum::<usize>()}
 }
 impl ListChunkRows{
  fn from_reader(reader:Arc<crate::list_snapshot::Reader>,store:Option<Arc<CodeObjectStore>>)->io::Result<Self>{let mut rows=Self::default();for page in reader.page_sources(){let end=page.len();rows.push_segment(ListSourceSegment{page:Some((reader.clone(),page)),source:None,charge:Arc::new(Default::default()),rows:Arc::new(Vec::new()),start:0,end,store:store.clone()});}if rows.len()!=reader.len(){return Err(invalid("list directory source extent"));}rows.origin=Some(reader);Ok(rows)}
@@ -1121,7 +1145,7 @@ pub struct WireImage {native_windows:Option<Arc<crate::native_windows::NativeWin
 /// every other physical input; matching dense lengths alone is insufficient.
 #[derive(Serialize)]
 pub struct BindingAppendDelta<'a> {
-    resources:&'a [byond_dmb::dmb::ResourceRef],
+    resources:[u8;32],
     strings:&'a [byond_dmb::dmb::DmString],
     base_strings:usize,base_variables:usize,base_procedures:usize,
     variables:Vec<Variable>,procedures:Vec<Proc>,
@@ -1418,6 +1442,7 @@ impl WireImageBuilder {
     /// Consumers use the same ledger before charging optional shared effects,
     /// so their incremental allocation budget never exempts a different store.
     pub fn charge_backing_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
+        ledger.add_shared(Arc::as_ptr(&self.lists.rows.identity),96);
         self.classes.charge_identity_retained(ledger);self.procs.charge_identity_retained(ledger);self.variables.charge_identity_retained(ledger);
         if let Some(source)=&self.native_windows{source.charge_retained(ledger);}
         self.grid.charge(ledger);self.mobs.charge(ledger);self.map_objects.charge(ledger);self.resources.charge(ledger);self.references.charge(ledger);self.instances.charge(ledger);self.strings.charge_retained(ledger);self.named_procedures.charge_retained(ledger);ledger.add_owned(self.scalar_references.bytes());
@@ -1603,24 +1628,37 @@ impl WireImage {
     }
 }
 impl WireImageBuilder {
+    /// Complete compact physical producer identity. This may conservatively
+    /// change after representation changes; it never certifies native wire bytes.
+    pub fn binding_source_identity(&self)->io::Result<Option<[u8;32]>>{
+        let mut hash=crate::source_identity::SourceHash::new(b"binding-physical-producer-v1");
+        hash.part(&(&self.metadata.header,&self.metadata.dimensions,&self.metadata.world,&self.metadata.variable_footer))?;
+        let strings=match self.strings.lookup_view(){Ok(view)=>view.identity(),Err(error)if error.kind()==io::ErrorKind::Unsupported=>return Ok(None),Err(error)=>return Err(error)};
+        hash.part(&(self.strings.len(),strings))?;
+        hash.part(&(self.classes.len(),self.classes.source_identity()?))?;
+        hash.part(&(self.procs.len(),self.procs.source_identity()?))?;
+        hash.part(&(self.variables.len(),self.variables.source_identity()?))?;
+        hash.part(&(self.lists.len(),self.lists.rows.source_identity()?))?;
+        hash.part(&self.grid.source_identity()?)?;hash.part(&self.mobs.source_identity()?)?;
+        hash.part(&self.map_objects.source_identity()?)?;hash.part(&self.references.source_identity()?)?;
+        hash.part(&self.instances.source_identity()?)?;hash.part(&self.resources.source_identity()?)?;
+        Ok(Some(hash.finish()))
+    }
     pub fn append_only_context_delta_from<'a>(&'a self,prefix:&Self)->io::Result<Option<BindingAppendDelta<'a>>> {
         let a=&self.metadata;let b=&prefix.metadata;
         if a.header!=b.header||a.dimensions!=b.dimensions||!self.grid.same_source(&prefix.grid)||!self.classes.same_prefix_as(&prefix.classes)||self.classes.len()!=prefix.classes.len()||!self.mobs.same_source(&prefix.mobs)
             ||a.variable_footer!=b.variable_footer||!self.references.same_source(&prefix.references)||!self.instances.same_source(&prefix.instances)
             ||!self.map_objects.same_source(&prefix.map_objects)||a.world!=b.world||!self.strings.same_prefix_as(&prefix.strings)||self.lists.rows.len()!=prefix.lists.rows.len()
             ||!self.procs.same_prefix_as(&prefix.procs)||!self.variables.same_prefix_as(&prefix.variables) {return Ok(None);}
-        for (a,b) in self.lists.rows.iter().zip(prefix.lists.rows.iter()) {let(a,b)=(a?,b?);
-            let same=match (a,b) {
-                (ListObject::Resident(a),ListObject::Resident(b))=>a==b,
-                (ListObject::Addressed(a),ListObject::Addressed(b))=>a.digest==b.digest&&a.width==b.width&&a.words==b.words&&a.projection==b.projection,
-                _=>false,
-            };
-            if !same {return Ok(None);}
-        }
-        let Ok(resources)=self.resources.resident_rows()else{return Ok(None);};
+        // Whole-source provenance is minted by every logical list writer. Pure
+        // staging/freezing preserves it; all writes and append branches revoke it.
+        if !self.lists.versions.same_complete_source(&prefix.lists.versions){return Ok(None);}
+        let same_store=match(&self.lists.store,&prefix.lists.store){(None,None)=>true,(Some(a),Some(b))=>Arc::ptr_eq(a,b),_=>false};
+        if !same_store{return Ok(None);}
+        let resources=self.resources.source_identity()?;
         let base_variables=prefix.variables.len();let base_procedures=prefix.procs.len();
         if self.variables.len()-base_variables>1024||self.procs.len()-base_procedures>1024 {return Ok(None);}
-        Ok(Some(BindingAppendDelta {resources:resources.as_slice(),strings:self.strings.appended_rows(prefix.strings.len()).ok_or_else(||invalid("binding string append crosses prefix"))?,base_strings:prefix.strings.len(),
+        Ok(Some(BindingAppendDelta {resources,strings:self.strings.appended_rows(prefix.strings.len()).ok_or_else(||invalid("binding string append crosses prefix"))?,base_strings:prefix.strings.len(),
             base_variables,base_procedures,variables:self.variables.range(base_variables,self.variables.len())?,
             procedures:self.procs.range(base_procedures,self.procs.len())?}))
     }

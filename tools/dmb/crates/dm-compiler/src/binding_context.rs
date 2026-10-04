@@ -36,6 +36,10 @@ impl Serialize for OrderedInvocations<'_> {
     }
 }
 fn image_identity(image:&WireImageBuilder)->Option<[u8;32]> {
+    if let Some(identity)=image.binding_source_identity().ok()?{
+        let mut hash=Sha256::new();hash.update(b"complete-binding-source-proof-v1\0");hash.update(identity);
+        return Some(hash.finalize().into());
+    }
     let state=Arc::new(Mutex::new((Sha256::new(),0usize)));
     let sink=state.clone();
     image.encode_prefix_to_sink(Box::new(move |page| {
@@ -57,7 +61,7 @@ pub(crate) fn prepare(
     let mut globals=BTreeMap::new();initializer_globals.visit(&mut|key,id|{globals.insert(key.to_owned(),*id);Ok(())}).ok()?;
     let mut procedures=BTreeMap::new();global_proc_ids.visit(&mut|key,id|{procedures.insert(key.to_owned(),*id);Ok(())}).ok()?;
     crate::project_graph::BindingContextProof::from_components(&(
-        "complete-physical-binding-context-v1",env!("DM_EMISSION_FINGERPRINT"),image,
+        "complete-physical-binding-context-v3",env!("DM_EMISSION_FINGERPRINT"),image,
         OrderedShared(shared),OrderedInvocations(invocations),
         globals,
         procedures,classes,
@@ -78,14 +82,14 @@ pub(crate) fn prepare_frozen(
         if let Some(delta)=image.append_only_context_delta_from(&frozen.image).ok()? {
             if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE binding context certificate: mode=append manifest={}",crate::content_hash::text(*identity));}
             return crate::project_graph::BindingContextProof::from_components(&(
-                "authenticated-declaration-context-v2",env!("DM_EMISSION_FINGERPRINT"),
+                "authenticated-declaration-context-v3",env!("DM_EMISSION_FINGERPRINT"),
                 identity,delta,builtin_vars,
             )).ok();
         }
         // A non-append mutation requires the complete current image certificate.
         if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE binding context certificate: mode=full manifest={}",crate::content_hash::text(*identity));}
         return crate::project_graph::BindingContextProof::from_components(&(
-            "authenticated-declaration-context-full-v2",env!("DM_EMISSION_FINGERPRINT"),
+            "authenticated-declaration-context-full-v3",env!("DM_EMISSION_FINGERPRINT"),
             identity,image_identity(image)?,builtin_vars,
         )).ok();
     }

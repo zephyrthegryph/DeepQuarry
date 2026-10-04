@@ -121,7 +121,7 @@ impl MutationJournal {
 struct AppendRun {end:usize,serial:u64}
 #[derive(Clone,Default)]
 pub struct RowVersions {
- origin:PrefixVersion,rows:im::OrdMap<usize,PrefixVersion>,appends:im::OrdMap<usize,AppendRun>,
+ whole:PrefixVersion,origin:PrefixVersion,rows:im::OrdMap<usize,PrefixVersion>,appends:im::OrdMap<usize,AppendRun>,
  // Exact clones share the issuer. Independent append branches cannot reuse
  // a row serial even when their dense index ranges happen to be identical.
  issuer:Arc<std::sync::atomic::AtomicU64>,journal:MutationJournal,
@@ -136,9 +136,10 @@ impl RowVersions {
   RowVersion::Initial
  }
  fn admit(&mut self){if self.rows.len()+self.appends.len()>=65536{self.revoke();}}
- pub fn mutate(&mut self,index:usize){if !self.rows.contains_key(&index){self.admit();}self.rows.insert(index,PrefixVersion::default());self.journal.record(index..index+1);}
+ pub fn mutate(&mut self,index:usize){self.whole.revoke();if !self.rows.contains_key(&index){self.admit();}self.rows.insert(index,PrefixVersion::default());self.journal.record(index..index+1);}
  pub fn append(&mut self,start:usize,end:usize){
   if start>=end{return;}
+  self.whole.revoke();
   self.journal.record(start..end);
   use std::sync::atomic::Ordering;
   let count=(end-start)as u64;
@@ -154,10 +155,11 @@ impl RowVersions {
   }
   self.admit();self.appends.insert(start,AppendRun{end,serial});
  }
- pub fn revoke(&mut self){self.origin.revoke();self.rows.clear();self.appends.clear();self.journal=Default::default();}
+ pub fn revoke(&mut self){self.whole.revoke();self.origin.revoke();self.rows.clear();self.appends.clear();self.journal=Default::default();}
+ pub(crate) fn same_complete_source(&self,other:&Self)->bool{Arc::ptr_eq(&self.whole.0,&other.whole.0)}
  pub fn checkpoint(&self)->RowChangeCheckpoint{self.journal.checkpoint(&self.origin)}
  pub fn changes_since(&self,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{self.journal.since(&self.origin,checkpoint)}
- pub fn bytes(&self)->usize{(self.rows.len()+self.appends.len())*128+self.journal.events.len()*80+128}
+ pub fn bytes(&self)->usize{(self.rows.len()+self.appends.len())*128+self.journal.events.len()*80+192}
 }
 // Exact source proofs share immutable entries across snapshots. The account
 // follows old snapshots and later admissions; no frozen byte charge is reused.
@@ -189,7 +191,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn row_range_license(&self,start:usize,end:usize)->Option<RowRangeLicense>{self.versions.range_license(start,end,self.len())}
     pub fn accepts_row(&self,license:&RowLicense)->bool{self.versions.accepts(license,self.len())}
     fn mutate_row(&mut self,index:usize){self.versions.mutate(index);}
-    fn appended_rows(&mut self,start:usize,end:usize){self.versions.append(start,end);}
+    fn appended_rows(&mut self,start:usize,end:usize){self.invalidate_identity_range(start,end);self.versions.append(start,end);}
     pub fn prefix_license(&self)->PrefixLicense{self.prefix.license(self.len())}
     pub fn accepts_prefix(&self,license:&PrefixLicense)->bool{self.prefix.accepts(license,self.len())}
     pub fn len(&self)->usize {self.rows+self.tail.len()}
@@ -206,6 +208,20 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     fn invalidate_identity_range(&mut self,start:usize,end:usize) {
         if start>=end{return;}
         self.detach_identities();let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());memo.rows.retain(|&(lo,hi),_|hi<=start||lo>=end);memo.resize();
+    }
+    /// Complete pinned directory/span authority without leaf descriptor hydration.
+    pub(crate) fn source_identity(&self)->io::Result<[u8;32]>{
+        const KEY:(usize,usize)=(0,usize::MAX);
+        if let Some(entry)=self.identities.lock().unwrap_or_else(|e|e.into_inner()).rows.get(&KEY){let value=&entry.value;if value.len()==64{let mut digest=[0u8;32];for(i,pair)in value.as_bytes().chunks_exact(2).enumerate(){let digit=|b:u8|if b<=b'9'{b-b'0'}else{b-b'a'+10};digest[i]=(digit(pair[0])<<4)|digit(pair[1]);}return Ok(digest);}}
+        let mut hash=crate::source_identity::SourceHash::new(b"typed-table-source-context-v1");hash.part(&self.len())?;
+        for segment in &self.segments{if !segment.valid(){return Err(invalid("typed source identity segment"));}match segment{
+            TableSegment::DirectoryRange{directory,start,end,..}=>hash.part(&(0u8,directory.source_range_identity(*start,*end)?))?,
+            TableSegment::Resident(rows)=>hash.part(&(1u8,rows.as_ref()))?,
+            TableSegment::ResidentRange{rows,start,end}=>hash.part(&(1u8,&rows[*start..*end]))?,
+            TableSegment::Addressed{page,..}=>hash.part(&(2u8,page,0usize,page.rows))?,
+            TableSegment::AddressedRange{page,start,end,..}=>hash.part(&(2u8,page,start,end))?,
+        }}
+        hash.part(&self.tail)?;hash.part(&self.overlays)?;let digest=hash.finish();let value=digest.iter().map(|byte|format!("{byte:02x}")).collect::<String>();self.identities.lock().unwrap_or_else(|e|e.into_inner()).insert(KEY,value);Ok(digest)
     }
     pub fn range_identity(&self,start:usize,end:usize)->io::Result<String> {
         if start>end||end>self.len()||end-start>1024 {return Err(invalid("typed identity window exceeds bound"));}

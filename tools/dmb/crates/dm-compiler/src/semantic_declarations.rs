@@ -5,6 +5,9 @@ pub(super) mod analysis_model;
 #[path="semantic_default_queries.rs"]
 mod default_queries;
 use super::*;
+#[path="global_fields.rs"]
+mod global_fields;
+use global_fields::GlobalFields;
 use std::cell::RefCell;
 use std::sync::{Mutex, OnceLock};
 use serde::{Serialize, Deserialize};
@@ -16,7 +19,7 @@ fn next_model_generation()->u64 {
     GENERATION.fetch_add(1,Ordering::Relaxed)
 }
 
-#[derive(Clone,Serialize,Deserialize)]
+#[derive(Clone,PartialEq,Serialize,Deserialize)]
 struct Field {
     expression: Option<String>,
     constant: bool,
@@ -40,7 +43,7 @@ pub(super) struct SemanticDeclarations {
     frontier_pin:Option<dm_store::RootPin>,
     frontier_directory:Option<Arc<owner_dag::FrontierDirectory>>,
     owners: im::HashMap<String, Arc<Owner>>,
-    globals: im::HashMap<String, Field>,
+    globals: GlobalFields,
     recipes: im::HashMap<String, String>,
     builtin_identity: String,
     builtins: Arc<BuiltinModel>,
@@ -207,16 +210,19 @@ impl SemanticDeclarations {
         let owners=self.recipes.keys().chain(previous.into_iter().flat_map(|model|model.recipes.keys()))
             .filter(|path|self.recipes.get(*path)!=previous.and_then(|model|model.recipes.get(*path))).cloned().collect();
         let globals=self.globals.keys().chain(previous.into_iter().flat_map(|model|model.globals.keys()))
-            .filter(|name|field_identity(self.globals.get(*name))!=field_identity(previous.and_then(|model|model.globals.get(*name)))).cloned().collect();
+            .filter(|name|self.globals.identity(name)!=previous.map(|model|model.globals.identity(name)).unwrap_or_else(||field_identity(None))).cloned().collect();
         DeclarationChanges {owners,globals}
     }
     pub(super) fn resident_bytes(&self)->usize {
         let pin_bytes=self.frontier_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.frontier_directory.as_ref().map_or(0,|directory|directory.resident_bytes());
         let map_charge=self.owners.keys().map(|path|path.capacity()+96).sum::<usize>()
-            +self.globals.iter().map(|(name,field)|name.capacity()+field.expression.as_ref().map_or(0,String::capacity)+128).sum::<usize>()
+            +self.globals.retained_bytes()
             +self.recipes.iter().map(|(path,key)|path.capacity()+key.capacity()+96).sum::<usize>()+self.builtin_identity.capacity();
         let owners=self.owners.values().map(|owner|owner_dag::charge(owner).div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>();
         pin_bytes+map_charge+owners+self.changes.owners.iter().chain(&self.changes.globals).map(|name|name.capacity()+64).sum::<usize>()+self.source_index.as_ref().map_or(0,|index|index.resident_bytes())
+    }
+    fn global_field(&self,name:&str)->Option<Field>{
+        match self.globals.get(name){Ok(field)=>field,Err(error)=>{self.record_source_error(error);None}}
     }
     fn resolve(&self,owner:&str,name:&str,blocked:&HashSet<String>,active:&mut HashSet<(String,String)>,reads:&RefCell<BTreeMap<SemanticRead,String>>) -> Option<const_eval::Constant> {
         if let Some((path,field))=name.split_once("::") {return self.field(path,field,true,active,reads);}
@@ -237,8 +243,8 @@ impl SemanticDeclarations {
             path=scope.parent.clone().unwrap_or_default();
         }
         self.observe(SemanticRead::Global(name.to_owned()),reads);
-        if let Some(field)=self.globals.get(name) {
-            return if field.constant {self.value("",name,field,active,reads)} else {None};
+        if let Some(field)=self.global_field(name) {
+            return if field.constant {self.value("",name,&field,active,reads)} else {None};
         }
         self.observe(SemanticRead::Builtin(name.to_owned()),reads);
         builtin_constant(name)
@@ -281,7 +287,7 @@ impl SemanticDeclarations {
     fn read_identity(&self,key:&SemanticRead)->String {
         match key {
             SemanticRead::Field(path,name)=>self.owner(path).map(|owner|field_identity(owner.fields.get(name))).unwrap_or_else(||field_identity(None)),
-            SemanticRead::Global(name)=>field_identity(self.globals.get(name)),
+            SemanticRead::Global(name)=>self.globals.identity(name),
             SemanticRead::Parent(path)=>self.owner(path).map(|owner|format!("owner:{}",owner.parent.as_deref().unwrap_or(""))).unwrap_or_else(||"missing".to_owned()),
             SemanticRead::Builtin(name)=>field_identity(Some(&Field {expression:None,constant:true,override_only:false,imported:builtin_constant(name)})),
         }
@@ -430,9 +436,9 @@ fn hydrate_values(model:&SemanticDeclarations,changed_owners:Option<&BTreeSet<St
             }
         }
     }
-    for field in model.globals.values().filter(|_|globals_changed) {
-        if let Some(source)=field.expression.as_deref().filter(|source|!dependency_free_literal(source)) {slots.push((String::new(),expression_key(source,&HashSet::new())));}
-    }
+    // Expression cache hydration is optional. Global fields stay on their
+    // producer source until actual evaluation; do not decode every expression
+    // merely to prefetch optional cached values during a cold restore.
     slots.sort();slots.dedup();
     slots.retain(|key|!cache.entries.contains_key(key));
     for slots in slots.chunks(4096) {

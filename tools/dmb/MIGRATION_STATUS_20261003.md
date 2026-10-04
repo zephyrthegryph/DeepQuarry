@@ -736,3 +736,23 @@ producer and cold Field facade remain the next explicit compiler boundary.
 
 
 FO compilation gate: first attempt stopped on disk-full error 112; no cleanup was executed because automatic execution policy rejected both cache-removal forms. A retry with CARGO_INCREMENTAL=0 found one dm-compiled resource-wrapper type error, repaired by bounded archive resource-row consumption. The final coordinated single-job Cargo check for the dm-compile binary and iteration_bench example passed, exit 0: 28.12 s Cargo time, 28.297 s elapsed; log tools/dmb/target/fo-check-retry2.log. These are compilation timings. No tests, native executable rebuilds, DM runs, or benchmarks were performed.
+
+## FP checked coordinated source integration
+
+Selected and authored global Fields use the common source-owned addressed map
+with complete compact identity metadata. Cold frontier heads own bounded map
+capsules; required row reads validate canonical Field identities and propagate
+errors. Analysis exports explicitly visit requested fields; optional value-cache
+prefetch no longer hydrates every global expression.
+
+Binding context proofs now prefer complete source-producer identities, including
+all table/scalar families and actual changed overlays, rather than serializing
+the native image solely to hash it. Exact list mutation provenance avoids the
+previous list-pair demand pass. Unknown legacy authority keeps explicit native
+proof fallback; source representation changes can conservatively miss reuse.
+
+Remaining cold source-global payload transport and initial compact contribution
+route admission are the next explicit producer boundary. No new timings/tests.
+
+
+FP compilation gate: two output syntax repairs (ListChunkRows delimiter and scalar source-identity match comma) and the semantic frontier four-value return annotation were saved and refrozen before retries. Final single-job Cargo check for the dm-compile binary and iteration_bench example passed with CARGO_INCREMENTAL=0, exit 0: 22.09 s Cargo time, 22.257 s elapsed; log tools/dmb/target/fp-check-retry3.log. No tests, DM runs, native executable rebuilds, or benchmarks were performed. These timings cover compilation only.
