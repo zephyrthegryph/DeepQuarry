@@ -49,6 +49,7 @@ mod ordered_rows;
 mod emission_plans;
 #[path = "canonical.rs"]
 pub(crate) mod canonical;
+pub(crate) use canonical::DescriptorSpanIdentity;
 #[path = "initializer_pipeline.rs"]
 mod initializer_pipeline;
 #[path = "constant_closures.rs"]
@@ -4985,7 +4986,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 };
                                 let mut hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,None,&mut certify)?;
                                 if hit.is_none(){
-                                    let recorded=output_coarse::admit_recorded_current(plan,&record,&mut session.graph,&procedure_keys,&mut current_descriptors,&mut resolve_fact)?;
+                                    let recorded=output_coarse::admit_recorded_current(plan,&record,&mut session.graph,&procedure_keys,&mut current_descriptors,|start,end|invocations.descriptor_span(start,end),&mut resolve_fact)?;
                                     if let Some(current)=recorded{hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,Some(&current),&mut certify)?;}
                                 }
                                 if hit.is_none(){

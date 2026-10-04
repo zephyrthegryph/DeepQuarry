@@ -7,6 +7,9 @@ const ROWS:usize=128;
 const WINDOW:usize=1024;
 const PAGE_BYTES:usize=4*1024*1024;
 const MANIFEST_BYTES:usize=32*1024*1024;
+/// Only this current immutable invocation producer constructs the capability.
+pub(crate) struct DescriptorSpanIdentity {count:usize,digest:[u8;32]}
+impl DescriptorSpanIdentity {pub(crate) fn matches(&self,count:usize,digest:[u8;32])->bool{self.count==count&&self.digest==digest}}
 #[derive(Clone,Serialize,Deserialize)]
 pub(in crate::bootstrap) struct InvocationHeader {
     pub path:String,
@@ -264,6 +267,12 @@ impl InvocationDirectory {
         Ok(self.summary(index)?.argument_sources.clone())
     }
     pub(in crate::bootstrap) fn body_digest(&self,index:usize)->Option<&str>{self.manifest.body_digests.as_ref()?.get(index).map(String::as_str)}
+    pub(in crate::bootstrap) fn descriptor_span(&self,start:usize,end:usize)->Option<DescriptorSpanIdentity>{
+        if start>=end||end>self.len()||end-start>WINDOW{return None;}
+        let bodies=self.manifest.body_digests.as_ref()?.get(start..end)?;
+        let (count,digest)=crate::descriptor_span::digest_bytes(bodies.iter().zip(&self.manifest.frames[start..end]).map(|(body,frame)|Some((crate::descriptor_span::canonical_digest(body)?,frame.into_bytes()))))?;
+        Some(DescriptorSpanIdentity{count,digest})
+    }
     pub(in crate::bootstrap) fn authored_owner_root(&self,owner:&str)->Option<[u8;32]>{let roots=self.manifest.authored_owner_roots.as_ref()?;roots.binary_search_by(|(path,_)|path.as_str().cmp(owner)).ok().map(|index|roots[index].1)}
     pub(in crate::bootstrap) fn frame(&self,index:usize)->std::io::Result<String>{self.manifest.frames.get(index).copied().map(frame_text).ok_or_else(||invalid("invocation frame index"))}
     pub(in crate::bootstrap) fn range_identity(&self,start:usize,end:usize)->Option<[u8;32]>{
@@ -440,6 +449,12 @@ impl<'a> InvocationView<'a> {
         if let Some(directory)=self.directory{return directory.summary_range(start,end);}
         let started=std::time::Instant::now();let rows:Vec<_>=self.plans[start..end].iter().map(|plan|Arc::new(InvocationSummary::from(plan))).collect();self.projection_ns.fetch_add(started.elapsed().as_nanos() as u64,std::sync::atomic::Ordering::Relaxed);
         *self.fresh.lock().map_err(|_|invalid("invocation fresh summary cache poisoned"))?=Some((start,rows.clone()));Ok(rows)
+    }
+    pub(in crate::bootstrap) fn descriptor_span(&self,start:usize,end:usize)->Option<DescriptorSpanIdentity>{
+        if let Some(directory)=self.directory{return directory.descriptor_span(start,end);}
+        if start>=end||end>self.len()||end-start>WINDOW{return None;}
+        let (count,digest)=crate::descriptor_span::digest(self.plans[start..end].iter().map(|plan|(plan.authored_body_digest().unwrap_or(""),plan.frame_digest.as_str())))?;
+        Some(DescriptorSpanIdentity{count,digest})
     }
     pub(in crate::bootstrap) fn body_digest(&self,index:usize)->Option<&str>{
         if let Some(directory)=self.directory{directory.body_digest(index)}else{self.plans.get(index)?.authored_body_digest()}

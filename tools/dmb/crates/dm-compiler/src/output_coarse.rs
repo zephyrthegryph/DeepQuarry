@@ -56,14 +56,20 @@ where F:FnMut(usize,usize)->Result<Vec<crate::ProcDescriptor>,String>{
 }
 /// Admit only the exact recorded read union against current resolver answers.
 /// The result is ephemeral; individual graph readers keep their ordinary gates.
-pub(super) fn admit_recorded_current<F,R>(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,keys:&[crate::ProcKey],mut descriptors:F,mut resolve:R)->Result<Option<CurrentAdmission>,String>
-where F:FnMut(usize,usize)->Result<Vec<crate::ProcDescriptor>,String>,R:FnMut(&crate::ProcKey,&dm_codegen_byond::BindingFact)->dm_codegen_byond::FactValue{
+pub(super) fn admit_recorded_current<F,S,R>(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,keys:&[crate::ProcKey],mut descriptors:F,mut descriptor_span:S,mut resolve:R)->Result<Option<CurrentAdmission>,String>
+where F:FnMut(usize,usize)->Result<Vec<crate::ProcDescriptor>,String>,S:FnMut(usize,usize)->Option<crate::descriptor_span::DescriptorSpanIdentity>,R:FnMut(&crate::ProcKey,&dm_codegen_byond::BindingFact)->dm_codegen_byond::FactValue{
  if !record.valid(plan){return Ok(None);}let mut start=plan.start;let mut children=Vec::with_capacity(record.children.len());
  for child in &record.children{
   let end=start.checked_add(child.length).filter(|end|*end<=plan.end).ok_or("recorded symbolic child bounds")?;
-  let current=descriptors(start,end)?;
-  let Some(root)=graph.admit_recorded_range_projection(&child.query,keys.get(start..end).ok_or("recorded symbolic key bounds")?,&current,&mut resolve)
-   .map_err(|error|format!("recorded symbolic read admission failed: {error}"))?else{return Ok(None);};
+  let current_keys=keys.get(start..end).ok_or("recorded symbolic key bounds")?;
+  let mut admitted=match descriptor_span(start,end){Some(span)=>graph.admit_recorded_range_projection_with_span(&child.query,current_keys,&span,&mut resolve)
+   .map_err(|error|format!("recorded descriptor-span admission failed: {error}"))?,None=>None};
+  if admitted.is_none(){
+   let current=descriptors(start,end)?;
+   admitted=graph.admit_recorded_range_projection(&child.query,current_keys,&current,&mut resolve)
+    .map_err(|error|format!("recorded symbolic read admission failed: {error}"))?;
+  }
+  let Some(root)=admitted else{return Ok(None);};
   if root!=child.semantic{return Ok(None);}children.push((child.query,root));start=end;
  }
  if start!=plan.end{return Ok(None);}

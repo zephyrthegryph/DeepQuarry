@@ -547,11 +547,14 @@ fn validate_bytes(handle:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()> {
     } Ok(())
 }
 #[derive(Clone)]
-pub struct ListSourceSegment {rows:Arc<Vec<ListObject>>,start:usize,end:usize,store:Option<Arc<CodeObjectStore>>}
+pub struct ListSourceSegment {charge:Arc<std::sync::OnceLock<usize>>,rows:Arc<Vec<ListObject>>,start:usize,end:usize,store:Option<Arc<CodeObjectStore>>}
 impl ListSourceSegment {
  pub fn len(&self)->usize {self.end-self.start}
  fn iter(&self)->std::slice::Iter<'_,ListObject> {self.rows[self.start..self.end].iter()}
- pub fn resident_bytes(&self)->usize {self.rows.capacity()*std::mem::size_of::<ListObject>()+self.rows.iter().map(list_object_charge).sum::<usize>()}
+ /// Accounting receipt for this exact immutable backing (not a reuse license).
+ /// The inline cell never grows after allocation; mutation replaces the cell
+ /// before changing/COWing rows. Slices share the original full-backing charge.
+ pub fn resident_bytes(&self)->usize {*self.charge.get_or_init(||self.rows.capacity()*std::mem::size_of::<ListObject>()+self.rows.iter().map(list_object_charge).sum::<usize>())+std::mem::size_of::<std::sync::OnceLock<usize>>()+32}
 }
 const LIST_CHUNK:usize=256;
 fn list_object_charge(row:&ListObject)->usize {match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.resident_bytes()}}
@@ -561,12 +564,12 @@ impl ListChunkRows {
  fn len(&self)->usize {self.len}
  fn locate(&self,index:usize)->Option<(usize,usize)> {if index>=self.len{return None;}let chunk=self.ends.partition_point(|&end|end<=index);let base=if chunk==0{0}else{self.ends[chunk-1]};Some((chunk,self.chunks[chunk].start+index-base))}
  fn get(&self,index:usize)->Option<&ListObject>{let(c,i)=self.locate(index)?;self.chunks[c].rows.get(i)}
- fn get_mut(&mut self,index:usize)->Option<&mut ListObject>{let(c,i)=self.locate(index)?;Arc::make_mut(&mut self.chunks[c].rows).get_mut(i)}
+ fn get_mut(&mut self,index:usize)->Option<&mut ListObject>{let(c,i)=self.locate(index)?;self.chunks[c].charge=Arc::new(Default::default());Arc::make_mut(&mut self.chunks[c].rows).get_mut(i)}
  fn iter(&self)->impl Iterator<Item=&ListObject>{self.chunks.iter().flat_map(ListSourceSegment::iter)}
  fn range(&self,range:Range<usize>)->impl Iterator<Item=&ListObject>{let first=self.ends.partition_point(|&end|end<=range.start);let base=if first==0{0}else{self.ends[first-1]};self.chunks[first..].iter().flat_map(ListSourceSegment::iter).skip(range.start-base).take(range.len())}
  fn push_segment(&mut self,segment:ListSourceSegment){if segment.len()==0{return;}self.len+=segment.len();self.ends.push(self.len);self.chunks.push(segment);}
- fn push(&mut self,row:ListObject){let row=match row{ListObject::Resident(ListWords::Owned(words))=>ListObject::Resident(ListWords::Shared(words.into())),other=>other};if let Some(tail)=self.chunks.last_mut(){if tail.start==0&&tail.end==tail.rows.len()&&tail.end<LIST_CHUNK&&Arc::strong_count(&tail.rows)==1&&tail.resident_bytes().saturating_add(list_object_charge(&row)+std::mem::size_of::<ListObject>())<=BUDGET{Arc::make_mut(&mut tail.rows).push(row);tail.end+=1;self.len+=1;*self.ends.last_mut().unwrap()=self.len;return;}}self.push_segment(ListSourceSegment{rows:Arc::new(vec![row]),start:0,end:1,store:None});}
- fn segments(&self,range:Range<usize>,store:Option<Arc<CodeObjectStore>>)->Vec<ListSourceSegment>{let mut result=Vec::new();let mut base=0;for chunk in &self.chunks{let end=base+chunk.len();if end>range.start&&base<range.end{result.push(ListSourceSegment{rows:chunk.rows.clone(),start:chunk.start+range.start.saturating_sub(base),end:chunk.start+(range.end.min(end)-base),store:store.clone()});}base=end;if base>=range.end{break;}}result}
+ fn push(&mut self,row:ListObject){let row=match row{ListObject::Resident(ListWords::Owned(words))=>ListObject::Resident(ListWords::Shared(words.into())),other=>other};if let Some(tail)=self.chunks.last_mut(){if tail.start==0&&tail.end==tail.rows.len()&&tail.end<LIST_CHUNK&&Arc::strong_count(&tail.rows)==1&&tail.resident_bytes().saturating_add(list_object_charge(&row)+std::mem::size_of::<ListObject>())<=BUDGET{tail.charge=Arc::new(Default::default());Arc::make_mut(&mut tail.rows).push(row);tail.end+=1;self.len+=1;*self.ends.last_mut().unwrap()=self.len;return;}}self.push_segment(ListSourceSegment{charge:Arc::new(Default::default()),rows:Arc::new(vec![row]),start:0,end:1,store:None});}
+ fn segments(&self,range:Range<usize>,store:Option<Arc<CodeObjectStore>>)->Vec<ListSourceSegment>{let mut result=Vec::new();let mut base=0;for chunk in &self.chunks{let end=base+chunk.len();if end>range.start&&base<range.end{result.push(ListSourceSegment{charge:chunk.charge.clone(),rows:chunk.rows.clone(),start:chunk.start+range.start.saturating_sub(base),end:chunk.start+(range.end.min(end)-base),store:store.clone()});}base=end;if base>=range.end{break;}}result}
  fn retained_bytes(&self)->usize{let mut seen=std::collections::HashSet::new();self.chunks.capacity()*std::mem::size_of::<ListSourceSegment>()+self.ends.capacity()*std::mem::size_of::<usize>()+self.chunks.iter().filter(|chunk|seen.insert(Arc::as_ptr(&chunk.rows))).map(ListSourceSegment::resident_bytes).sum::<usize>()}
 }
 impl FromIterator<ListObject> for ListChunkRows {fn from_iter<T:IntoIterator<Item=ListObject>>(values:T)->Self{let mut rows=Self::default();for row in values{rows.push(row);}rows}}

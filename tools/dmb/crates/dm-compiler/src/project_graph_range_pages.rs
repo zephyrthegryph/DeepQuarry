@@ -28,7 +28,7 @@ impl ProjectProcedureGraph {
         });
         match result{Ok(count) if count==candidates.len()=>{},Ok(_)=>return Ok(None),Err(error) if error.kind()==io::ErrorKind::InvalidInput=>return Ok(None),Err(error)=>return Err(error)}
         let Some(descriptors)=descriptors.into_iter().collect::<Option<Vec<_>>>()else{return Ok(None);};
-        let observed=Arc::new(RecordedRangeReads{version:1,descriptors,reads:reads.into_iter().map(|((key,fact),value)|(key,fact,value.into())).collect()});
+        let observed=Arc::new(RecordedRangeReads{version:1,descriptors,reads:reads.into_iter().map(|((key,fact),value)|(key,fact,value.into())).collect(),descriptor_span:Default::default()});
         if observed.charge()>128*1024{return Ok(None);}
         Ok(Some((observed,sources.into_values().collect())))
     }

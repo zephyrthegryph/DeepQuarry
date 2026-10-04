@@ -67,3 +67,32 @@ impl Scan<'_> {
         Ok(true)
     }
 }
+
+/// Borrowed positional source framing. Each element is verified without
+/// materializing collection hints or unselected payloads.
+pub(super) struct Array<'a>{scan:Scan<'a>,remaining:usize,count:usize}
+impl<'a> Array<'a>{
+    pub(super) fn new(bytes:&'a [u8],max:usize)->io::Result<Self>{
+        let mut scan=Scan{bytes,at:0,charge:0,budget:usize::MAX,within:true};
+        let tag=scan.take(1)?[0];
+        let count=match tag{0x90..=0x9f=>usize::from(tag&15),0xdc=>scan.size(2)?,0xdd=>scan.size(4)?,_=>return Err(invalid("expected positional MessagePack array"))};
+        if count>scan.bytes.len().saturating_sub(scan.at){return Err(invalid("truncated positional MessagePack array"));}
+        if count>max{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional source array count"));}
+        Ok(Self{scan,remaining:count,count})
+    }
+    pub(super) fn len(&self)->usize{self.count}
+    pub(super) fn next(&mut self)->io::Result<Option<&'a [u8]>>{
+        if self.remaining==0{return Ok(None);}
+        let start=self.scan.at;
+        if !self.scan.value(0)?{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional source nesting depth"));}
+        self.remaining-=1;Ok(Some(&self.scan.bytes[start..self.scan.at]))
+    }
+    pub(super) fn finish(self)->io::Result<()>{if self.remaining!=0||self.scan.at!=self.scan.bytes.len(){return Err(invalid("positional MessagePack array extent"));}Ok(())}
+}
+/// Original producer encodes JSON bytes as a positional u8 sequence. Bound
+/// the authenticated count before allocating its sole selected row buffer.
+pub(super) fn bytes(bytes:&[u8],max:usize)->io::Result<Vec<u8>>{
+    let mut array=Array::new(bytes,max)?;let mut result=Vec::with_capacity(array.len());
+    while let Some(value)=array.next()?{result.push(rmp_serde::from_slice::<u8>(value).map_err(|_|invalid("invalid source byte row"))?);}
+    array.finish()?;Ok(result)
+}

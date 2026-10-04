@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `47cf21158e`. No Rust tests,
+claim. The last coherent workspace check passed at `46ef2f01d7`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -41,9 +41,13 @@ rendering through the shared addressed-map ownership DAG. Its first compilation
 check passed. Checked FD (`47cf21158e`) defers child graph preparation until
 aggregate proof misses and shared-fact reader fanout until changes; it carries
 member prefetch observations and exact string byte totals through producer
-summaries. Its first compilation check passed. FE is adding bounded recorded
-range-read admission across context changes and migrating native output directories
-to the shared addressed map. These changes remain unverified. Full cold declaration-name hydration,
+summaries. Its first compilation check passed. Checked FE (`46ef2f01d7`) adds bounded recorded range-read admission
+across context changes and migrates native output directories to the shared
+addressed map. Its first compilation check passed. FF is adding current producer
+descriptor-span receipts, selective source witness extraction, and shared immutable
+list backing accounting. These changes remain unverified. Recorded read unions
+remain optional at 2048 reads/128 KiB; unknown or oversized sources retain ordinary
+child preparation. This is not a claim that every structural edit avoids it. Full cold declaration-name hydration,
 changed dense shard collisions, mandatory physical placement and binary encoding,
 and unknown/legacy conservative paths remain explicit work boundaries.
 

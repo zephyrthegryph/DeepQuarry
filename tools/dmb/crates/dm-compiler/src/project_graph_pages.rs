@@ -358,7 +358,12 @@ pub(super) fn visit_witnesses(
 pub(super) fn visit_recorded_range_witnesses_bounded(
     session:&mut WitnessVisitSession,p:&Persistence,keys:&[ProcKey],
     visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>
-)->io::Result<usize>{visit_recorded_range_witnesses_inner(session,p,keys,visit,true)}
+ )->io::Result<usize>{
+    // Selective source demand has its own transient budget; do not overlap it
+    // with decoded optional arenas retained by an earlier legacy visit.
+    session.arenas.clear();session.order.clear();session.bytes=0;
+    visit_recorded_range_witnesses_inner(session,p,keys,visit,true)
+}
 
 pub(super) fn visit_recorded_range_witnesses(
     session:&mut WitnessVisitSession,p:&Persistence,keys:&[ProcKey],
@@ -383,7 +388,11 @@ fn visit_recorded_range_witnesses_inner(
     }
     let mut count=0;
     for (name,requested) in requests {
-        let arena=session.arena_bounded(p,&name,bounded)?;
+        if bounded{
+            count+=visit_selected_page(session,p,&name,&requested,&mut visit)?;
+            continue;
+        }
+        let arena=session.arena_bounded(p,&name,false)?;
         let page=&arena.page;let facts=&arena.facts;let identities=&arena.identities;let fact_names=&arena.fact_names;let value_names=&arena.value_names;
         for (key,slot,recorded_root) in requested {
             let header=page.headers.get(slot as usize).filter(|row|row.header.key==*key).ok_or_else(invalid)?;
@@ -439,4 +448,91 @@ pub(super) fn queue_recorded_range(p:&mut Persistence,row:dm_store::Key,bytes:Ve
     for window in sources.chunks(512){context::require_applied(stage.retain_named(window,None)?,"range witness retention conflicted")?;}
     p.pending_dependencies.insert(row.clone(),children.into_iter().collect());
     p.pending.insert(row,bytes);p.pending_bytes=next;Ok(true)
+}
+
+/// Selects only current requested immutable rows from the existing arena. The
+/// codec buffer is unavoidable v1 source shape; unselected dictionaries remain
+/// borrowed MessagePack slices and never become decoded Rust/JSON payloads.
+fn visit_selected_page(
+    session:&mut WitnessVisitSession,p:&Persistence,name:&str,
+    requested:&[(&ProcKey,u32,Option<[u8;32]>)],
+    visit:&mut impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>
+)->io::Result<usize>{
+    let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid selected certificate arena");
+    let pressure=||io::Error::new(io::ErrorKind::InvalidInput,"optional selected certificate budget");
+    let source_key=dm_store::Key::new(&p.certificate_pages_namespace,name);
+    let bytes=p.store.read_many_bounded(&[source_key.clone()],PAGE_RAW_BYTES+16,PAGE_RAW_BYTES+48,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
+    session.reads+=1;session.wire+=bytes.len();
+    if bytes.len()<12||!bytes.starts_with(PAGE_MAGIC)||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
+    let extent=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+    if extent>PAGE_RAW_BYTES{return Err(invalid());}
+    if bytes.len().saturating_add(extent)>14*1024*1024{return Err(pressure());}
+    let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;drop(bytes);
+    let mut page=msgpack_budget::Array::new(&raw,4)?;
+    if page.len()!=4{return Err(invalid());}
+    let version=page.next()?.ok_or_else(invalid)?;
+    if rmp_serde::from_slice::<u8>(version).map_err(|_|invalid())?!=1{return Err(invalid());}
+    let facts=page.next()?.ok_or_else(invalid)?;
+    let values=page.next()?.ok_or_else(invalid)?;
+    let headers=page.next()?.ok_or_else(invalid)?;page.finish()?;
+    let mut wanted:BTreeMap<u32,Vec<(&ProcKey,Option<[u8;32]>)>>=BTreeMap::new();
+    for(key,slot,root)in requested{wanted.entry(*slot).or_default().push((*key,*root));}
+    let mut rows=BTreeMap::new();let mut fact_ids=BTreeSet::new();let mut value_ids=BTreeSet::new();
+    let mut charge=0usize;let mut pairs=0usize;
+    let mut header_array=msgpack_budget::Array::new(headers,1024)?;
+    for slot in 0..header_array.len(){
+        let encoded=header_array.next()?.ok_or_else(invalid)?;
+        if !wanted.contains_key(&(slot as u32)){continue;}
+        let mut fields=msgpack_budget::Array::new(encoded,2)?;if fields.len()!=2{return Err(invalid());}
+        let head=fields.next()?.ok_or_else(invalid)?;let refs=fields.next()?.ok_or_else(invalid)?;fields.finish()?;
+        let allocation=head.len().saturating_mul(4).saturating_add(1024);
+        if charge.saturating_add(allocation)>2*1024*1024||!msgpack_budget::preflight(head,2*1024*1024)?{return Err(pressure());}
+        charge+=allocation;
+        let header:DiskHeader=rmp_serde::from_slice(head).map_err(|_|invalid())?;
+        let mut refs=msgpack_budget::Array::new(refs,2048)?;
+        pairs=pairs.saturating_add(refs.len());if pairs>2048{return Err(pressure());}
+        let mut witnesses=Vec::with_capacity(refs.len());
+        while let Some(pair)=refs.next()?{
+            let mut pair=msgpack_budget::Array::new(pair,2)?;if pair.len()!=2{return Err(invalid());}
+            let fact=rmp_serde::from_slice::<u32>(pair.next()?.ok_or_else(invalid)?).map_err(|_|invalid())?;
+            let value=rmp_serde::from_slice::<u32>(pair.next()?.ok_or_else(invalid)?).map_err(|_|invalid())?;pair.finish()?;
+            fact_ids.insert(fact);value_ids.insert(value);witnesses.push((fact,value));
+        }refs.finish()?;
+        rows.insert(slot as u32,PackedHeader{header,witnesses});
+    }header_array.finish()?;
+    if rows.len()!=wanted.len(){return Err(invalid());}
+    let mut selected_facts=BTreeMap::new();let mut selected_values=BTreeMap::new();
+    let mut row_charge=0usize;
+    let mut fact_array=msgpack_budget::Array::new(facts,64000)?;
+    for ordinal in 0..fact_array.len(){
+        let encoded=fact_array.next()?.ok_or_else(invalid)?;
+        if !fact_ids.contains(&(ordinal as u32)){continue;}
+        let remaining=(128*1024usize).saturating_sub(row_charge)/4;
+        let bytes=msgpack_budget::bytes(encoded,remaining)?;row_charge=row_charge.saturating_add(bytes.len()*4+256);if row_charge>128*1024{return Err(pressure());}
+        let fact:BindingFact=serde_json::from_slice(&bytes).map_err(|_|invalid())?;
+        let digest=crate::content_hash::text(Sha256::digest(&bytes).into());
+        selected_facts.insert(ordinal as u32,(fact,digest));
+    }fact_array.finish()?;
+    let mut value_array=msgpack_budget::Array::new(values,64000)?;
+    for ordinal in 0..value_array.len(){
+        let encoded=value_array.next()?.ok_or_else(invalid)?;
+        if !value_ids.contains(&(ordinal as u32)){continue;}
+        let remaining=(128*1024usize).saturating_sub(row_charge)/4;
+        let bytes=msgpack_budget::bytes(encoded,remaining)?;row_charge=row_charge.saturating_add(bytes.len()*4+256);if row_charge>128*1024{return Err(pressure());}
+        let value:FactValue=serde_json::from_slice(&bytes).map_err(|_|invalid())?;
+        selected_values.insert(ordinal as u32,(binding_value_identity(&value)?,crate::content_hash::text(Sha256::digest(&bytes).into())));
+    }value_array.finish()?;
+    if selected_facts.len()!=fact_ids.len()||selected_values.len()!=value_ids.len(){return Err(invalid());}
+    let source=dm_store::ReadWitness{key:source_key,value_digest:Some(name.to_owned())};
+    let mut count=0;
+    for(slot,requests)in wanted{
+        let row=rows.get(&slot).ok_or_else(invalid)?;
+        let names=row.witnesses.iter().map(|(fact,value)|Ok((selected_facts.get(fact).ok_or_else(invalid)?.1.as_str(),selected_values.get(value).ok_or_else(invalid)?.1.as_str()))).collect::<io::Result<Vec<_>>>()?;
+        let root=crate::content_hash::compact(b"dm-recorded-readset-v1",&names).ok_or_else(invalid)?;
+        let witnesses=row.witnesses.iter().map(|(fact,value)|Ok(RecordedWitnessIdentity{fact:&selected_facts.get(fact).ok_or_else(invalid)?.0,value:selected_values.get(value).ok_or_else(invalid)?.0})).collect::<io::Result<Vec<_>>>()?;
+        for(key,expected_root)in requests{
+            if row.header.key!=*key||expected_root.is_some_and(|expected|expected!=root){return Err(invalid());}
+            visit(key,&row.header.descriptor,&row.header.payload,&witnesses,root,&source)?;count+=1;
+        }
+    }Ok(count)
 }

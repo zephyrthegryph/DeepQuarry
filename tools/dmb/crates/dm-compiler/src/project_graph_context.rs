@@ -81,7 +81,7 @@ fn keys_digest(keys:&[ProcKey])->io::Result<String> {
 #[derive(Serialize,Deserialize)]
 pub(super) struct RangeProjectionMemo {context:BindingContextProof,root:String,#[serde(deserialize_with="range_candidates")] candidates:Vec<(ProcKey,CompactIdentity)>,#[serde(default,deserialize_with="range_page_proofs")] pages:Vec<(usize,dm_store::Digest256)>,#[serde(default,deserialize_with="aggregate_children")] children:Vec<(dm_store::Digest256,String)>,#[serde(default)] observed:Option<Arc<RecordedRangeReads>>}
 #[derive(Serialize,Deserialize)]
-struct RecordedRangeReads {version:u8,#[serde(deserialize_with="range_descriptors")] descriptors:Vec<ProcDescriptor>,#[serde(deserialize_with="range_reads")] reads:Vec<(Option<ProcKey>,BindingFact,dm_store::Digest256)>}
+struct RecordedRangeReads {version:u8,#[serde(deserialize_with="range_descriptors")] descriptors:Vec<ProcDescriptor>,#[serde(deserialize_with="range_reads")] reads:Vec<(Option<ProcKey>,BindingFact,dm_store::Digest256)>,#[serde(skip)] descriptor_span:std::sync::OnceLock<Option<(usize,[u8;32])>>}
 impl RecordedRangeReads {
  fn charge(&self)->usize{std::mem::size_of::<Self>()+self.descriptors.capacity()*std::mem::size_of::<ProcDescriptor>()+self.descriptors.iter().map(|d|d.body_digest.capacity()+d.frame_digest.capacity()).sum::<usize>()+self.reads.capacity()*std::mem::size_of::<(Option<ProcKey>,BindingFact,dm_store::Digest256)>()+self.reads.iter().map(|(key,fact,_)|key.as_ref().map_or(0,|key|key.path.capacity())+fact_heap(fact)).sum::<usize>()}
 }
@@ -255,8 +255,19 @@ impl ProjectProcedureGraph {
     pub fn admit_recorded_range_projection(&mut self,key:&[u8;32],keys:&[ProcKey],descriptors:&[ProcDescriptor],mut resolve:impl FnMut(&ProcKey,&BindingFact)->FactValue)->io::Result<Option<String>> {
         if keys.is_empty()||keys.len()>1024||keys.len()!=descriptors.len(){return Ok(None);}
         if self.ensure_range_projection(key).is_none(){return Ok(None);}
+        if self.range_projections[key].observed.as_ref().is_none_or(|reads|reads.descriptors!=descriptors){return Ok(None);}
+        self.admit_recorded_reads(key,keys,&mut resolve)
+    }
+    pub(crate) fn admit_recorded_range_projection_with_span(&mut self,key:&[u8;32],keys:&[ProcKey],span:&crate::descriptor_span::DescriptorSpanIdentity,mut resolve:impl FnMut(&ProcKey,&BindingFact)->FactValue)->io::Result<Option<String>> {
+        if keys.is_empty()||keys.len()>1024||self.ensure_range_projection(key).is_none(){return Ok(None);}
+        let Some(reads)=&self.range_projections[key].observed else{return Ok(None);};
+        let recorded=reads.descriptor_span.get_or_init(||crate::descriptor_span::digest(reads.descriptors.iter().map(|row|(row.body_digest.as_str(),row.frame_digest.as_str()))));
+        if recorded.is_none_or(|(count,digest)|!span.matches(count,digest)){return Ok(None);}
+        self.admit_recorded_reads(key,keys,&mut resolve)
+    }
+    fn admit_recorded_reads(&self,key:&[u8;32],keys:&[ProcKey],resolve:&mut impl FnMut(&ProcKey,&BindingFact)->FactValue)->io::Result<Option<String>> {
         let memo=&self.range_projections[key];let Some(reads)=&memo.observed else{return Ok(None);};
-        if !memo.children.is_empty()||reads.version!=1||reads.charge()>128*1024||reads.descriptors!=descriptors||memo.candidates.len()!=keys.len()||memo.candidates.iter().zip(keys).any(|((saved,_),current)|saved!=current){return Ok(None);}
+        if !memo.children.is_empty()||reads.version!=1||reads.charge()>128*1024||reads.descriptors.len()!=keys.len()||memo.candidates.len()!=keys.len()||memo.candidates.iter().zip(keys).any(|((saved,_),current)|saved!=current){return Ok(None);}
         if !reads.reads.iter().any(|(scope,fact,_)|scope.is_none()&&*fact==BindingFact::SharedPresence)||!reads.reads.windows(2).all(|rows|(&rows[0].0,&rows[0].1)<(&rows[1].0,&rows[1].1)){return Ok(None);}
         for (scope,fact,expected) in &reads.reads {
             if scope.is_none()!=fact.is_shared(){return Ok(None);}
