@@ -587,11 +587,14 @@ fn emit_maps_inner(
         }
     }
     let mut instance_ids = HashMap::<(u8, u32, Option<String>), u32>::new();
-    for (id, instance) in dmb.instances().iter().enumerate() {
-        if instance.initializer == 0xffff {
-            instance_ids
-                .entry((instance.kind, instance.class, None))
-                .or_insert(id as u32);
+    for start in (0..dmb.instance_count()).step_by(1024) {
+        let end=(start+1024).min(dmb.instance_count());
+        let rows=dmb.instance_rows(start,end).map_err(|error|error.to_string())?;
+        if rows.len()!=end-start {return Err("incomplete map instance window".into());}
+        for (offset,instance) in rows.into_iter().enumerate() {
+            if instance.initializer == 0xffff {
+                instance_ids.entry((instance.kind,instance.class,None)).or_insert((start+offset) as u32);
+            }
         }
     }
     let mut cells = HashMap::<(usize, usize, usize), (u32, u32, Vec<u32>)>::new();
@@ -721,7 +724,7 @@ fn emit_maps_inner(
                 let id = if let Some(id) = instance_ids.get(&descriptor) {
                     *id
                 } else {
-                    let id = checked_map_instance_id(dmb.instances().len())?;
+                    let id = checked_map_instance_id(dmb.instance_count())?;
                     let initializer = if let Some(assignments) = assignments {
                         let envelope = envelopes
                             .get(assignments)
@@ -748,11 +751,11 @@ fn emit_maps_inner(
                     } else {
                         0xffff
                     };
-                    dmb.instances_mut().push(Instance {
+                    dmb.append_instance(Instance {
                         kind,
                         class: instance_class,
                         initializer,
-                    });
+                    }).map_err(|error|error.to_string())?;
                     instance_ids.insert(descriptor, id);
                     id
                 };
@@ -1189,17 +1192,20 @@ pub(crate) fn default_map_instance(dmb: &mut impl dm_output::assembly::AssemblyI
     } else {
         dmb.world().area_class_id()
     };
-    if let Some(id) = dmb.instances().iter().position(|instance| {
-        instance.kind == kind && instance.class == class && instance.initializer == 0xffff
-    }) {
-        return Ok(id as u32);
+    for start in (0..dmb.instance_count()).step_by(1024) {
+        let end=(start+1024).min(dmb.instance_count());
+        let rows=dmb.instance_rows(start,end).map_err(|error|error.to_string())?;
+        if rows.len()!=end-start {return Err("incomplete default map instance window".into());}
+        if let Some(offset)=rows.iter().position(|instance|instance.kind==kind && instance.class==class && instance.initializer==0xffff) {
+            return Ok((start+offset) as u32);
+        }
     }
-    let id = checked_map_instance_id(dmb.instances().len())?;
-    dmb.instances_mut().push(Instance {
+    let id = checked_map_instance_id(dmb.instance_count())?;
+    dmb.append_instance(Instance {
         kind,
         class,
         initializer: 0xffff,
-    });
+    }).map_err(|error|error.to_string())?;
     Ok(id)
 }
 

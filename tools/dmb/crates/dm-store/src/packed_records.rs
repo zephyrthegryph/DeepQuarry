@@ -73,14 +73,9 @@ impl PackedRecords {
     /// required errors, never converted to an empty or licensed result.
     pub fn admit_owned_receipts(&self,receipts:&[&OwnedPackedReceipt],stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Vec<bool>>{
         if receipts.len()>256||!stage.same_store(&self.store){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed admission window or store exceeds bounds"));}
-        let keys=receipts.iter().map(|receipt|receipt.witness.key.clone()).collect::<Vec<_>>();
         if receipts.iter().any(|receipt|!self.store.same_store(&receipt.store)||receipt.witness.key.namespace!=self.locators){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed receipt belongs to another source"));}
-        let current=self.store.witness_many(&keys,1024*1024,cancel)?;
-        if current.len()!=receipts.len(){return Err(invalid_data("packed admission extent"));}
-        let accepted=current.iter().zip(receipts).map(|(witness,receipt)|witness==&receipt.witness&&receipt.stage.owns(&witness.key)).collect::<Vec<_>>();
-        let matched=current.into_iter().zip(&accepted).filter_map(|(witness,accepted)|accepted.then_some(witness)).collect::<Vec<_>>();
-        if !matched.is_empty()&&stage.retain_named(&matched,cancel)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"packed receipt admission raced"));}
-        Ok(accepted)
+        let roots=receipts.iter().map(|receipt|(&receipt.witness,&receipt.stage)).collect::<Vec<_>>();
+        stage.retain_matching_named(&roots,cancel)
     }
     pub fn read_stats(&self)->PackedReadStats {
         use std::sync::atomic::Ordering::Relaxed;

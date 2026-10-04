@@ -413,7 +413,7 @@ fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u
  let current=current_source_receipt_with_validation(class,image,metadata,validation.as_deref_mut(),partial)?;
  if !partial{if let Some(receipt)=&current{if let Some(query)=&receipt.input{
   let mut protected_lists=Vec::new();for site in Site::ALL{let id=site.read(&row);if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff{protected_lists.push((site,id,ProtectedListWitness::capture(image,id)?));}}
-  let base=dm_output::object_directory::AllocationCounts{strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
+  let base=dm_output::object_directory::AllocationCounts{strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.reference_count() as u32,instances:image.instance_count() as u32};
   return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),partial:false,base,protected_lists}));
  }}}
  let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
@@ -437,7 +437,7 @@ fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u
  };let Some(ancestry_root)=ancestry_root else{return Ok(None);};
  let Some(query)=crate::declaration_queries::LogicalClassInput::observe_roots(scalar_root,&reads,ancestry_root,partial)else{return Ok(None);};
  let identity=crate::content_hash::text(query.root);
- let base=dm_output::object_directory::AllocationCounts {strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
+ let base=dm_output::object_directory::AllocationCounts {strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.reference_count() as u32,instances:image.instance_count() as u32};
  Ok(Some(HeaderInput {key,row,identity,query,partial,base,protected_lists}))
 }
 /// Preflight the exact named class sites before optional recipe callbacks.

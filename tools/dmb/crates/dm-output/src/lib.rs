@@ -1121,3 +1121,5 @@ pub mod typed_table;
 pub mod string_lookup;
 
 mod typed_snapshot;
+
+mod scalar_snapshot;

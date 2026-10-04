@@ -708,6 +708,10 @@ fn reference_lists<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(u32,ListRef
  struct Lists;impl<'de>serde::de::Visitor<'de> for Lists{type Value=Vec<(u32,ListReferenceIdentity)>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"at most1280 reference dependencies")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while rows.len()<1280{match seq.next_element()?{Some(row)=>rows.push(row),None=>return Ok(rows)}}if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("reference dependency extent"));}Ok(rows)}}d.deserialize_seq(Lists)
 }
 pub trait WireRecordSource {
+    fn procedure_reference_count(&self)->Option<usize>{None}
+    fn procedure_reference_rows(&self,_start:usize,_end:usize)->io::Result<Vec<u32>>{Err(io::Error::new(ErrorKind::Unsupported,"addressed procedure references unavailable"))}
+    fn instance_count(&self)->Option<usize>{None}
+    fn instance_rows(&self,_start:usize,_end:usize)->io::Result<Vec<Instance>>{Err(io::Error::new(ErrorKind::Unsupported,"addressed instances unavailable"))}
  fn reference_range_identity(&self,_role:RecordReferenceRole,_start:usize,_end:usize)->io::Result<Option<String>>{Ok(None)}
  fn reference_window_certificate(&self,_role:RecordReferenceRole,_start:usize,_end:usize,_identity:&str,_width:usize)->io::Result<Option<ReferenceWindowCertificate>>{Ok(None)}
  fn remember_reference_window_certificate(&self,_certificate:&ReferenceWindowCertificate)->io::Result<()>{Ok(())}
@@ -1912,6 +1916,8 @@ impl Dmb {
         let class_count=records.map_or(self.classes.len(),|source|source.class_count());
         let proc_count=records.map_or(self.procs.len(),|source|source.proc_count());
         let variable_count=records.map_or(self.variables.len(),|source|source.variable_count());
+        let reference_count=records.and_then(|source|source.procedure_reference_count()).unwrap_or(self.proc_references.len());
+        let instance_count=records.and_then(|source|source.instance_count()).unwrap_or(self.instances.len());
         let list_count=source.map_or(self.lists.len(),|source|source.len());
         if let Some(cache)=cache.as_deref_mut() {cache.proc_windows.retain(|(start,end),_|start<=end&&*end<=proc_count);cache.variable_windows.retain(|(start,end),_|start<=end&&*end<=variable_count);}
         let width=if self.header.flags&0x4000_0000!=0 {4}else{2};
@@ -1922,7 +1928,7 @@ impl Dmb {
             id == NONE || (id as usize) < len
         }
         let other_bounds = [string_count, class_count, self.mobs.len(), list_count,
-            proc_count, self.instances.len(), self.resources.len()];
+            proc_count, instance_count, self.resources.len()];
         let mut windows_reused=0usize;let mut persisted_class_hits=0usize;let mut rows_checked=0usize;let class_validation_started=std::time::Instant::now();let mut identity_seconds=0.0f64;let mut certificate_seconds=0.0f64;let mut class_read_seconds=0.0f64;
         for class_start in (0..class_count).step_by(256) {
         let class_end=(class_start+256).min(class_count);
@@ -2009,7 +2015,7 @@ impl Dmb {
         }
         let proc_started=std::time::Instant::now();let mut proc_window_hits=0usize;let mut persisted_proc_hits=0usize;let mut proc_rows_checked=0usize;let mut proc_prepare_seconds=0f64;let mut proc_prepare_windows=0usize;
         for start in (0..proc_count).step_by(256) {let end=(start+256).min(proc_count);
-            let bounds=[string_count,list_count,variable_count,self.proc_references.len(),0,0];
+            let bounds=[string_count,list_count,variable_count,reference_count,0,0];
 
 
             let mut minimum=[0usize;6];
@@ -2031,12 +2037,12 @@ impl Dmb {
                 continue;
             }
             for id in proc.strings{minimum[0]=minimum[0].max(required_count(id));}for id in proc.code_locals_args{minimum[1]=minimum[1].max(required_count(id));}
-            let bounds = [string_count, list_count, variable_count, self.proc_references.len()];
+            let bounds = [string_count, list_count, variable_count, reference_count];
             if source.is_some(){
                 if proc_index==NONE as usize||(proc.strings==[NONE;4]&&proc.code_locals_args==[NONE;3]){return Err(invalid("invalid reserved procedure record"));}
                 if proc.strings.iter().any(|&id|!in_table(id,string_count))||proc.code_locals_args.iter().any(|&id|!in_table(id,list_count)){return Err(invalid("proc cross-table reference out of range"));}
                 let locals=validate_role_list(ReferenceListRole::Locals,proc.code_locals_args[1],[variable_count,0],source,width,&get_words,&mut cache)?;
-                let arguments=validate_role_list(ReferenceListRole::Arguments,proc.code_locals_args[2],[variable_count,self.proc_references.len()],source,width,&get_words,&mut cache)?;
+                let arguments=validate_role_list(ReferenceListRole::Arguments,proc.code_locals_args[2],[variable_count,reference_count],source,width,&get_words,&mut cache)?;
                 minimum[2]=minimum[2].max(locals[0]).max(arguments[0]);minimum[3]=minimum[3].max(arguments[1]);
                 continue;
             }
@@ -2081,7 +2087,7 @@ impl Dmb {
             }
             if arguments.iter().any(|arg| {
                 arg.source_expression_index()
-                    .is_some_and(|index| usize::from(index) >= self.proc_references.len())
+                    .is_some_and(|index| usize::from(index) >= reference_count)
             }) {
                 return Err(invalid("proc argument expression reference out of range"));
             }
@@ -2120,10 +2126,12 @@ impl Dmb {
             if let Some(cache)=cache.as_deref_mut(){if identity.is_some()||record_certificate.is_some(){cache.remember_typed_window(start,end,TypedWindowProof {identity:identity.unwrap_or_default(),source:record_certificate,lists:Vec::new(),bounds:minted_certificate.as_ref().map_or(bounds,|certificate|certificate.bounds),persisted:minted_certificate},false);}}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE variable reference certificates: windows_reused={} persisted_windows_reused={} rows_checked={} total_seconds={:.3}",variable_window_hits,persisted_variable_hits,variable_rows_checked,variable_started.elapsed().as_secs_f64());}
-        for start in (0..self.instances.len()).step_by(256) {let end=(start+256).min(self.instances.len());let role=ScalarReferenceRole::Instance;let scalar_bounds=role.bounds(other_bounds);
+        for start in (0..instance_count).step_by(256) {let end=(start+256).min(instance_count);let role=ScalarReferenceRole::Instance;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
             if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
-            scalar_rows+=end-start;for instance in &self.instances[start..end] {
+            let rows=match records.filter(|source|source.instance_count().is_some()){Some(source)=>source.instance_rows(start,end)?,None=>self.instances[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("instance row window count mismatch"));}
+            scalar_rows+=end-start;for instance in &rows {
             let proof_record = WireRecord::Instance(instance.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             let descriptors = if instance.kind == 8 {
@@ -2147,8 +2155,8 @@ impl Dmb {
             scalar_rows+=end-start;for run in &self.grid[start..end] {
             let proof_record = WireRecord::Grid(run.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
-            if !in_table(run.turf, self.instances.len())
-                || !in_table(run.area, self.instances.len())
+            if !in_table(run.turf, instance_count)
+                || !in_table(run.area, instance_count)
                 || !in_table(run.contents, list_count)
             {
                 return Err(invalid("grid cross-table reference out of range"));
@@ -2164,7 +2172,7 @@ impl Dmb {
             scalar_rows+=end-start;for object in &self.map_objects[start..end] {
             let proof_record = WireRecord::MapObject(object.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
-            if !in_table(object.instance, self.instances.len()) {
+            if !in_table(object.instance, instance_count) {
                 return Err(invalid("map object instance out of range"));
             }
             if identity.is_none(){if let Some(cache) = cache.as_deref_mut() { cache.remember_record(proof_record, other_bounds); }}
@@ -2172,10 +2180,12 @@ impl Dmb {
             }
             if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_scalar_window(role,start,end,identity,scalar_bounds);}
         }
-        for start in (0..self.proc_references.len()).step_by(256) {let end=(start+256).min(self.proc_references.len());let role=ScalarReferenceRole::ProcedureReference;let scalar_bounds=role.bounds(other_bounds);
+        for start in (0..reference_count).step_by(256) {let end=(start+256).min(reference_count);let role=ScalarReferenceRole::ProcedureReference;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
             if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
-            scalar_rows+=end-start;for &id in &self.proc_references[start..end] {
+            let rows=match records.filter(|source|source.procedure_reference_count().is_some()){Some(source)=>source.procedure_reference_rows(start,end)?,None=>self.proc_references[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("procedure reference row window count mismatch"));}
+            scalar_rows+=end-start;for &id in &rows {
             let proof_record = WireRecord::Reference(id);
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             if !in_table(id, proc_count) {
@@ -2637,6 +2647,8 @@ impl Dmb {
         let proc_count=records.map_or(self.procs.len(),|source|source.proc_count());
         let variable_count=records.map_or(self.variables.len(),|source|source.variable_count());
         let class_count=records.map_or(self.classes.len(),|source|source.class_count());
+        let reference_count=records.and_then(|source|source.procedure_reference_count()).unwrap_or(self.proc_references.len());
+        let instance_count=records.and_then(|source|source.instance_count()).unwrap_or(self.instances.len());
         let list_count=lists.map_or(self.lists.len(),|source|source.len());
         let list_len=|id:usize|->io::Result<usize> {match lists {Some(source)=>source.word_count(id),None=>Ok(self.lists[id].len())}};
         if self.header.version_line != b"world bin v516\n"
@@ -2656,7 +2668,7 @@ impl Dmb {
         {
             return Err(invalid("unsupported DMB header"));
         }
-        if !references_proven { self.validate_references()?; }
+        if !references_proven { self.validate_references_source(None,lists,records)?; }
         let cells = self
             .dimensions
             .iter()
@@ -2723,8 +2735,8 @@ impl Dmb {
         reserve(self.mobs.len(), 2 * width + 7)?;
         reserve(proc_count, 7 * width + 8)?;
         reserve(variable_count, 5 + width)?;
-        reserve(self.proc_references.len(), width)?;
-        reserve(self.instances.len(), 5 + width)?;
+        reserve(reference_count, width)?;
+        reserve(instance_count, 5 + width)?;
         reserve(self.map_objects.len(), 2 + width)?;
         reserve(self.resources.len(), 5)?;
         reserve(self.world.client_script_files.len(), width)?;
@@ -2894,13 +2906,18 @@ impl Dmb {
           if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,5,end-start,identity,bytes);}
         }
         w.u32(self.variable_footer);
-        w.table(&self.proc_references, |w, value| {
-            if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 6, WireRecord::Reference(*value), |w| w.object(*value)); } else { w.object(*value); }
-        })?;
-        w.table(&self.instances, |w, item| {
-            let encode = |w: &mut Writer| { w.u8(item.kind); w.u32(item.class); w.object(item.initializer); };
-            if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 7, WireRecord::Instance(item.clone()), encode); } else { encode(w); }
-        })?;
+        w.object(u32::try_from(reference_count).map_err(|_|invalid("procedure reference count exceeds u32"))?);
+        for start in (0..reference_count).step_by(256){let end=(start+256).min(reference_count);
+            let rows=match records.filter(|source|source.procedure_reference_count().is_some()){Some(source)=>source.procedure_reference_rows(start,end)?,None=>self.proc_references[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("procedure reference output window mismatch"));}
+            for value in rows{if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,6,WireRecord::Reference(value),|w|w.object(value));}else{w.object(value);}w.bounded_page();}
+        }
+        w.object(u32::try_from(instance_count).map_err(|_|invalid("instance count exceeds u32"))?);
+        for start in (0..instance_count).step_by(256){let end=(start+256).min(instance_count);
+            let rows=match records.filter(|source|source.instance_count().is_some()){Some(source)=>source.instance_rows(start,end)?,None=>self.instances[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("instance output window mismatch"));}
+            for item in rows{let encode=|w:&mut Writer|{w.u8(item.kind);w.u32(item.class);w.object(item.initializer);};if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,7,WireRecord::Instance(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();}
+        }
         w.u32(
             u32::try_from(self.map_objects.len())
                 .map_err(|_| invalid("map object count exceeds u32"))?,

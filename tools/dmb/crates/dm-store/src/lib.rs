@@ -364,6 +364,11 @@ impl Store {
         self.commit_admitted_publication(witnesses,changes,cancel,max_changes,inline_namespace,dependencies,objects,&[])
     }
     fn commit_admitted_publication(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>,admissions:&[dependency_gc::PackedAdmission])->io::Result<Commit>{
+        self.commit_admitted_publication_transaction(witnesses,changes,cancel,max_changes,inline_namespace,dependencies,objects,admissions,None)
+    }
+    // A supplied transaction belongs to this Store. Its caller commits before
+    // accepting any ownership state delta; this executor never commits it.
+    fn commit_admitted_publication_transaction(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>,admissions:&[dependency_gc::PackedAdmission],transaction:Option<&redb::WriteTransaction>)->io::Result<Commit>{
         object_records::validate_changes(witnesses,changes,objects)?;
         if changes.len() > max_changes || witnesses.len() > 64_000 || admissions.len()>64_000 {
             return Err(error("batch exceeds record limit"));
@@ -396,8 +401,7 @@ impl Store {
         let (object_leaves,object_bytes)=if trace {objects.map_or((0,0),object_records::Prepared::publication_stats)}else{(0,0)};
         let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)} else {0};
         let transaction_started = Instant::now();
-        let result = self.access(cancel, |db| {
-            let tx = db.begin_write().map_err(error)?;
+        let publish = |tx:&redb::WriteTransaction| {
             {
                 let mut table = tx.open_table(RECORDS).map_err(error)?;
                 let mut heads=tx.open_table(HEADS).map_err(error)?;
@@ -453,12 +457,12 @@ impl Store {
                     }
                 }
             }
-            tx.commit().map_err(error)?;
             Ok(Commit::Applied)
-        });
+        };
+        let result=match transaction{Some(tx)=>publish(tx),None=>self.access(cancel,|db|{let tx=db.begin_write().map_err(error)?;let result=publish(&tx)?;if matches!(result,Commit::Applied){tx.commit().map_err(error)?;}Ok(result)})};
         if trace {
-            eprintln!("DM_BUILD_TRACE store transaction: {} changes={} witnesses={} encoded_bytes={} elapsed={:.3}s outcome={:?} object_leaves={} object_bytes={}",
-                self.path.display(),changes.len(),witnesses.len(),encoded_bytes,transaction_started.elapsed().as_secs_f64(),result.as_ref().map_err(|failure|failure.kind()),object_leaves,object_bytes);
+            eprintln!("DM_BUILD_TRACE store transaction: {} changes={} witnesses={} encoded_bytes={} elapsed={:.3}s outcome={:?} object_leaves={} object_bytes={} committed_here={}",
+                self.path.display(),changes.len(),witnesses.len(),encoded_bytes,transaction_started.elapsed().as_secs_f64(),result.as_ref().map_err(|failure|failure.kind()),object_leaves,object_bytes,transaction.is_none());
         }
         result
     }

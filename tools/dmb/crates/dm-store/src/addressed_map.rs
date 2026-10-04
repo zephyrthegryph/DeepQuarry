@@ -326,11 +326,10 @@ impl<V:AddressedValue> AddressedMap<V>{
    }
    let witnesses=store.witness_many(&roots,64*1024,None)?;
    if witnesses.len()!=roots.len()||witnesses.iter().any(|w|w.value_digest.is_none())||selector_stage.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map shard receipt retain conflict"));}
-   let retained:BTreeSet<_>=selector_stage.members().into_iter().collect();
    if receipts.write_many_owned(&records,&dependencies,&selector_stage,None)?!=Commit::Applied{return Err(bad("map shard receipt publication conflict"));}
-   let authored:Vec<_>=selector_stage.members().into_iter().filter(|key|!retained.contains(key)).collect();
-   let witnesses=store.witness_many(&authored,64*1024,None)?;
-   if witnesses.len()!=authored.len()||witnesses.iter().any(|w|w.value_digest.is_none())||store.mark_retirable_roots(&witnesses,None)?!=Commit::Applied{return Err(bad("map shard receipt eligibility conflict"));}
+   // Each complete receipt now owns its exact result under the live stage.
+   // Only actual Applied locator writes enter the shared writer frontier.
+   selector_stage.mark_complete_packed_members(None)?;
   }
   // The selector stage owns only this result and its actual newly authored
   // packed records. Never assert eligibility for carried legacy shard roots.
@@ -343,9 +342,9 @@ impl<V:AddressedValue> AddressedMap<V>{
   let dependencies=BTreeMap::from([(receipts.locator_key(&name),vec![result_key.clone()])]);
   if receipts.write_many_owned(&[(name.clone(),bytes.into_inner())],&dependencies,&selector_stage,None)?!=Commit::Applied{return Err(bad("map composition publication conflict"));}
   let _selector_pin=receipts.pin(&name,None)?.ok_or_else(||bad("map composition selector missing"))?;
-  let authored:Vec<_>=selector_stage.members().into_iter().filter(|key|key!=&result_key).collect();
-  let witnesses=store.witness_many(&authored,64*1024,None)?;
-  if witnesses.len()!=authored.len()||witnesses.iter().any(|w|w.value_digest.is_none())||store.mark_retirable_roots(&witnesses,None)?!=Commit::Applied{return Err(bad("map composition eligibility conflict"));}
+  // The accepted selector pin owns the complete receipt and result closure;
+  // retained source roots never enter this stage's actual writer frontier.
+  selector_stage.mark_complete_packed_members(None)?;
   // Only now release the previous destination. False/error never changes it.
   *self=result;drop(selector_stage);drop(stage);Ok(true)
  }

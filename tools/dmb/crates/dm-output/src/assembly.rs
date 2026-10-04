@@ -6,8 +6,7 @@ macro_rules! sections {
         header,header_mut,Header; dimensions,dimensions_mut,[u16;3]; grid,grid_mut,Vec<GridRun>;
         mobs,mobs_mut,Vec<MobType>;
 
-        variable_footer,variable_footer_mut,u32; proc_references,proc_references_mut,Vec<u32>;
-        instances,instances_mut,Vec<Instance>; map_objects,map_objects_mut,Vec<MapObject>;
+        variable_footer,variable_footer_mut,u32; map_objects,map_objects_mut,Vec<MapObject>;
         world,world_mut,World; resources,resources_mut,Vec<ResourceRef>;
     }};
 }
@@ -27,6 +26,20 @@ pub trait AssemblyImage {
     fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {None}
     fn wire_builder_mut(&mut self)->Option<&mut crate::wire_image::WireImageBuilder> {None}
     sections!(declare);
+    fn proc_references(&self)->io::Result<&Vec<u32>>;
+    fn proc_references_mut(&mut self)->io::Result<&mut Vec<u32>>;
+    fn instances(&self)->io::Result<&Vec<Instance>>;
+    fn instances_mut(&mut self)->io::Result<&mut Vec<Instance>>;
+    fn reference_count(&self)->usize;
+    fn instance_count(&self)->usize;
+    fn reference_rows(&self,start:usize,end:usize)->io::Result<Vec<u32>>;
+    fn instance_rows(&self,start:usize,end:usize)->io::Result<Vec<Instance>>;
+    fn instance_row(&self,index:usize)->io::Result<Instance>{self.instance_rows(index,index.checked_add(1).ok_or_else(||io::Error::other("instance index overflow"))?)?.pop().ok_or_else(||io::Error::other("instance missing"))}
+    fn append_reference(&mut self,row:u32)->io::Result<()>;
+    fn set_reference(&mut self,index:usize,row:u32)->io::Result<()>;
+    fn append_instance(&mut self,row:Instance)->io::Result<()>;
+    fn set_instance(&mut self,index:usize,row:Instance)->io::Result<()>;
+
     /// Fallible owned value for demand-backed native assembly. The returned
     /// lease prevents eviction while borrowed bytes are being consumed.
     fn find_first_string(&self,bytes:&[u8],eligible:fn(u32)->bool)->io::Result<Option<u32>>{self.string_lookup_view()?.find_first(bytes,eligible)}
@@ -135,7 +148,7 @@ pub trait AssemblyImage {
     }
     fn allocation_counts(&self)->Option<crate::object_directory::AllocationCounts> {Some(crate::object_directory::AllocationCounts {
         strings:self.string_count().try_into().ok()?,variables:self.variable_count().try_into().ok()?,lists:self.list_count().try_into().ok()?,
-        procedures:self.proc_count().try_into().ok()?,references:self.proc_references().len().try_into().ok()?,instances:self.instances().len().try_into().ok()?,
+        procedures:self.proc_count().try_into().ok()?,references:self.reference_count().try_into().ok()?,instances:self.instance_count().try_into().ok()?,
     })}
     fn validate_references_cached(&self,cache:&mut ReferenceValidationCache)->io::Result<()>;
     fn string(&self,id:u32)->Option<&[u8]> {self.strings().get(id as usize).map(|string|string.data.as_slice())}
@@ -144,7 +157,7 @@ pub trait AssemblyImage {
     }
     fn promote_object_ids(&mut self) {
         if [self.class_count(),self.mobs().len(),self.string_count(),self.list_count(),self.proc_count(),self.variable_count(),
-            self.proc_references().len(),self.instances().len(),self.map_objects().len(),self.resources().len()].into_iter().any(|count|count>u16::MAX as usize) {
+            self.reference_count(),self.instance_count(),self.map_objects().len(),self.resources().len()].into_iter().any(|count|count>u16::MAX as usize) {
             self.header_mut().flags|=0x4000_0000;
         }
     }
@@ -208,6 +221,19 @@ impl AssemblyImage for Dmb {
     fn replace_class(&mut self,index:usize,row:Class)->io::Result<()> {*self.class_mut(index)?=row;Ok(())}
 
     sections!(native);
+    fn proc_references(&self)->io::Result<&Vec<u32>>{Ok(&self.proc_references)}
+    fn proc_references_mut(&mut self)->io::Result<&mut Vec<u32>>{Ok(&mut self.proc_references)}
+    fn instances(&self)->io::Result<&Vec<Instance>>{Ok(&self.instances)}
+    fn instances_mut(&mut self)->io::Result<&mut Vec<Instance>>{Ok(&mut self.instances)}
+    fn reference_count(&self)->usize{self.proc_references.len()}
+    fn instance_count(&self)->usize{self.instances.len()}
+    fn reference_rows(&self,start:usize,end:usize)->io::Result<Vec<u32>>{if start>end||end-start>1024{return Err(io::Error::other("reference range bound"));}self.proc_references.get(start..end).map(|rows|rows.to_vec()).ok_or_else(||io::Error::other("reference range missing"))}
+    fn instance_rows(&self,start:usize,end:usize)->io::Result<Vec<Instance>>{if start>end||end-start>1024{return Err(io::Error::other("instance range bound"));}self.instances.get(start..end).map(|rows|rows.to_vec()).ok_or_else(||io::Error::other("instance range missing"))}
+    fn append_reference(&mut self,row:u32)->io::Result<()>{self.proc_references.push(row);self.promote_object_ids();Ok(())}
+    fn set_reference(&mut self,index:usize,row:u32)->io::Result<()>{*self.proc_references.get_mut(index).ok_or_else(||io::Error::other("reference missing"))?=row;Ok(())}
+    fn append_instance(&mut self,row:Instance)->io::Result<()>{self.instances.push(row);self.promote_object_ids();Ok(())}
+    fn set_instance(&mut self,index:usize,row:Instance)->io::Result<()>{*self.instances.get_mut(index).ok_or_else(||io::Error::other("instance missing"))?=row;Ok(())}
+
     fn strings(&self)->&Vec<DmString>{&self.strings}
     fn strings_mut(&mut self)->&mut Vec<DmString>{&mut self.strings}
 
@@ -256,6 +282,19 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> {if let Some(event)=attach_owner_proc(self,owner,owner_path,verb,proc_index)? {self.record_owner_attachment(event);}Ok(())}
 
     sections!(physical);
+    fn proc_references(&self)->io::Result<&Vec<u32>>{self.references.resident_rows()}
+    fn proc_references_mut(&mut self)->io::Result<&mut Vec<u32>>{let rows=self.references.materialize_mut()?;self.scalar_references.revoke(ScalarReferenceRole::ProcedureReference);Ok(rows)}
+    fn instances(&self)->io::Result<&Vec<Instance>>{self.instances.resident_rows()}
+    fn instances_mut(&mut self)->io::Result<&mut Vec<Instance>>{let rows=self.instances.materialize_mut()?;self.scalar_references.revoke(ScalarReferenceRole::Instance);Ok(rows)}
+    fn reference_count(&self)->usize{self.references.len()}
+    fn instance_count(&self)->usize{self.instances.len()}
+    fn reference_rows(&self,start:usize,end:usize)->io::Result<Vec<u32>>{self.references.rows(start,end)}
+    fn instance_rows(&self,start:usize,end:usize)->io::Result<Vec<Instance>>{self.instances.rows(start,end)}
+    fn append_reference(&mut self,row:u32)->io::Result<()>{self.append_scalar_reference(row)}
+    fn set_reference(&mut self,index:usize,row:u32)->io::Result<()>{self.references.set(index,row)?;self.scalar_references.mutate(ScalarReferenceRole::ProcedureReference,index);Ok(())}
+    fn append_instance(&mut self,row:Instance)->io::Result<()>{self.append_scalar_instance(row)}
+    fn set_instance(&mut self,index:usize,row:Instance)->io::Result<()>{self.instances.set(index,row)?;self.scalar_references.mutate(ScalarReferenceRole::Instance,index);Ok(())}
+
     fn string_lookup_view(&self)->io::Result<crate::string_lookup::LookupView>{self.strings.lookup_view()}
     fn string_count(&self)->usize{self.strings.len()}
     fn string_value(&self,id:u32)->io::Result<Option<crate::string_snapshot::StringValue>>{self.strings.value(id)}

@@ -695,3 +695,27 @@ Scoped root publication reuses an existing live pin only after observing the
 current alias and matching its complete source witness in the same Store.
 Publication ordering and required alias reads remain unchanged. These changes
 passed the coordinated Cargo check for the dm-compile binary and iteration_bench example (single job): 30.25 s Cargo time, 30.432 s elapsed, exit 0; log tools/dmb/target/fm-check.log. No tests, native executable rebuilds, or benchmarks were run; no runtime correctness or performance claim is made.
+
+## Six-hour migration completion scope (2026-10-04)
+
+Requested start 17:34:45 UTC; deadline 23:34:45 UTC (12:34–18:34 Chicago).
+Completion means the normal modern production path uses source-owned lazy columns
+and incremental producer indexes through all compiler consumers, not just saved
+transport code or successful compilation. No runtime or speed claims without
+subsequent measurements.
+
+- FN: procedure-reference/instance columns, compiler count/row/append/set consumers,
+  native logical-count validation and bounded emission; atomic owned receipt
+  admission and shared actual-writer eligibility in map composition.
+- Next: grid/mob/map-object/resource-reference columns and every compiler/native
+  consumer, including resource digest generation. Asset archive bytes are separate.
+- Next: source-occurrence global contribution index and cold fallible Field facade.
+- Audit: normal full hydration/implicit compatibility getters and broad source
+  rebuilds; retain only documented unsupported/legacy conservative fallback.
+
+Cargo check -j1 remains the sole build gate. No Rust or DM tests, benchmarks,
+DreamDaemon or native executable rebuilds are authorized in this implementation
+phase. Existing bounded memory and shared source ownership caps remain in force.
+
+
+FN compiled checkpoint: the coordinated single-job Cargo check for the dm-compile binary and iteration_bench example passed on the first run, exit 0: 42.37 s Cargo time, 42.608 s elapsed; log tools/dmb/target/fn-check.log. This is compilation time, not DM execution or benchmark timing. The checkpoint includes lazy procedure-reference/instance columns and required compiler/native consumers, transactional matching owned receipt admission, and map-composition actual-writer eligibility. No tests, native executable rebuilds, or benchmarks were run. Remaining resident scalar families and broad source routes remain on the completion checklist above.

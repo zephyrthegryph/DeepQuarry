@@ -476,7 +476,7 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
  retain_group(&mut cache,group.to_owned(),members,header,output,prefetch,charge);
 }
 
-fn counts(dmb:&impl AssemblyImage)->AllocationCounts {AllocationCounts {strings:dmb.string_count() as u32,variables:dmb.variable_count() as u32,lists:dmb.list_count() as u32,procedures:dmb.proc_count() as u32,references:dmb.proc_references().len() as u32,instances:dmb.instances().len() as u32}}
+fn counts(dmb:&impl AssemblyImage)->AllocationCounts {AllocationCounts {strings:dmb.string_count() as u32,variables:dmb.variable_count() as u32,lists:dmb.list_count() as u32,procedures:dmb.proc_count() as u32,references:dmb.reference_count() as u32,instances:dmb.instance_count() as u32}}
 fn scalars(witness:&Witness,dmb:Option<&dyn AssemblyImage>,class:u32,resource:Option<&(String,u32)>)->Result<Vec<u64>,String> {
  let mut reads=Vec::new();
  if witness.allocation {

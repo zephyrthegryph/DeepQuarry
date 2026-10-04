@@ -2209,9 +2209,9 @@ fn replay_procedure_fragment<I:AssemblyImage>(
             crate::lower_cache::shared_binding_fingerprint(&(envelope.section.encode().map_err(|e| e.to_string())?, current_statics))
         };
         let index = if let Some(&index) = argument_indices.get(&dedup) { index } else {
-            let index = dmb.proc_references().len();
+            let index = dmb.reference_count();
             if index > u8::MAX as usize { return Err("too many distinct argument source procedures".into()); }
-            dmb.proc_references_mut().push(0xffff);
+            dmb.append_reference(0xffff).map_err(|error|error.to_string())?;
             argument_sources.push((index, envelope, plan.static_ids.clone()));
             argument_indices.insert(dedup, index); index
         };
@@ -3870,15 +3870,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         let alias = declaration.header.trim();
         let parent = &modified.parents[alias];
         let (kind, class) = type_path_value(&mut dmb, parent, &strings)?;
-        if dmb.instances().len() >= 0xffff {
+        if dmb.instance_count() >= 0xffff {
             return Err("modified instance table exceeds native ID limit".into());
         }
-        let id = dmb.instances().len() as u32;
-        dmb.instances_mut().push(Instance {
+        let id = dmb.instance_count() as u32;
+        dmb.append_instance(Instance {
             kind,
             class,
             initializer: 0xffff,
-        });
+        }).map_err(|error|error.to_string())?;
         strings.invalidate_range_tracking();
         strings.4.insert(alias.to_owned(), id);
     }
@@ -5847,13 +5847,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 {
                                     *id
                                 } else {
-                                    let reference_index = dmb.proc_references().len();
+                                    let reference_index = dmb.reference_count();
                                     if reference_index > u8::MAX as usize {
                                         return Err(
                                             "too many distinct argument source procedures".into()
                                         );
                                     }
-                                    dmb.proc_references_mut().push(0xffff);
+                                    dmb.append_reference(0xffff).map_err(|error|error.to_string())?;
                                     pending_argument_sources.push((
                                         reference_index,
                                         helper,
@@ -6063,7 +6063,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 if reusable {Some(&mut admit_initializers)}else{None})?;
             for (declaration,id) in modified.declarations.iter().filter(|declaration|!declaration.children.is_empty()).zip(ids) {
                 let instance=strings.4[declaration.header.trim()] as usize;
-                dmb.instances_mut()[instance].initializer=id;
+                let mut row=dmb.instance_row(instance).map_err(|error|error.to_string())?;
+                row.initializer=id;
+                dmb.set_instance(instance,row).map_err(|error|error.to_string())?;
             }
             trace("dynamic initializers complete; worker finalization start");
             Ok(())
@@ -6138,7 +6140,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             extended_flags: None,
             code_locals_args: [code_id, empty_id, empty_id],
         }).map_err(|error|error.to_string())?;
-        dmb.proc_references_mut()[reference_index] = proc_id;
+        dmb.set_reference(reference_index,proc_id).map_err(|error|error.to_string())?;
     }
     trace("argument helper linking complete; procedure constants start");
     let mut procedure_ids = HashMap::<Vec<u8>,u32>::new();

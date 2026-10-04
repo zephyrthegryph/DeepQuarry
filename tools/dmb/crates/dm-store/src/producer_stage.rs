@@ -13,6 +13,8 @@ pub struct ProducerStage(Arc<Stage>);
 struct Stage{store:Store,state:Mutex<State>}
 #[derive(Debug)]
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,written:BTreeMap<Key,Digest256>,written_bytes:usize,bytes:usize}
+struct OwnershipDelta{witness_digest:Option<String>,buckets:Vec<ReadWitness>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
+impl OwnershipDelta{fn apply(self,state:&mut State){if let Some(digest)=self.witness_digest{state.witness.value_digest=Some(digest);state.buckets=self.buckets;}for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
 impl ProducerStage{
     pub(crate) fn same_store(&self,store:&Store)->bool{self.0.store.same_store(store)}
     pub fn members(&self)->Vec<Key>{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.iter().cloned().collect()}
@@ -39,6 +41,29 @@ impl ProducerStage{
         if roots.len()>1024||roots.iter().any(|root|root.value_digest.is_none()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer root witness window exceeds bounds"));}
         let keys=roots.iter().map(|root|root.key.clone()).collect::<Vec<_>>();
         self.commit_owned(&self.0.store,&[],None,&BTreeMap::new(),&[],&keys,roots,cancel)
+    }
+    /// Compare source-owned exact heads and retain current matches in one write
+    /// transaction. The mask is exposed only after ownership is Applied.
+    pub(crate) fn retain_matching_named(&self,roots:&[(&ReadWitness,&ProducerStage)],cancel:Option<&AtomicBool>)->io::Result<Vec<bool>>{
+        if roots.len()>256{return Err(io::Error::new(io::ErrorKind::InvalidInput,"matching ownership window exceeds bounds"));}
+        if roots.is_empty(){return Ok(Vec::new());}
+        let mut charge=roots.len().saturating_mul(256);
+        for(witness,source)in roots{charge=charge.saturating_add(witness.key.namespace.len().saturating_add(witness.key.name.len()).saturating_mul(4)).saturating_add(witness.value_digest.as_ref().map_or(0,String::len));if charge>1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"matching ownership metadata exceeds bounds"));}if witness.value_digest.is_none()||!source.same_store(&self.0.store)||!source.owns(&witness.key){return Err(io::Error::new(io::ErrorKind::InvalidInput,"matching ownership requires live source-owned roots"));}}
+        let keys=roots.iter().map(|(witness,_)|witness.key.clone()).collect::<Vec<_>>();
+        let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+        let(mask,delta)=self.0.store.access(cancel,|db|{
+            let tx=db.begin_write().map_err(error)?;
+            let current=crate::immutable_records::witness_write_transaction(&tx,&keys,1024*1024,MAX_RECORD,cancel)?;
+            let mask=current.iter().zip(roots).map(|(actual,(expected,_))|actual==*expected).collect::<Vec<_>>();
+            let matched=current.into_iter().zip(&mask).filter_map(|(row,accepted)|accepted.then_some(row)).collect::<Vec<_>>();
+            let members=matched.iter().map(|row|row.key.clone()).collect::<Vec<_>>();
+            // Matched heads were checked in this exact write transaction; only
+            // the accepted stage/group witnesses still need publication checks.
+            let(result,delta)=self.commit_owned_transaction(&self.0.store,&[],None,&BTreeMap::new(),&[],&members,&[],cancel,&state,Some(&tx))?;
+            if !matches!(result,Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"matching ownership publication conflicted"));}
+            tx.commit().map_err(error)?;Ok((mask,delta))
+        })?;
+        if let Some(delta)=delta{delta.apply(&mut state);}Ok(mask)
     }
     /// Publish bounded raw named results and their ownership in one transaction.
     /// Reused children must first be acquired with retain_named while their
@@ -86,8 +111,12 @@ impl ProducerStage{
         self.commit_owned(store,changes,Some(namespace),dependencies,admissions,members,&[],cancel)
     }
     fn commit_owned(&self,store:&Store,changes:&[PreparedChange],namespace:Option<&str>,dependencies:&BTreeMap<Key,Vec<Key>>,admissions:&[dependency_gc::PackedAdmission],members:&[Key],observed:&[ReadWitness],cancel:Option<&AtomicBool>)->io::Result<Commit>{
-        if self.0.store.path!=store.path{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage belongs to another store"));}
         let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+        let(result,delta)=self.commit_owned_transaction(store,changes,namespace,dependencies,admissions,members,observed,cancel,&state,None)?;
+        if let Some(delta)=delta{delta.apply(&mut state);}Ok(result)
+    }
+    fn commit_owned_transaction(&self,store:&Store,changes:&[PreparedChange],namespace:Option<&str>,dependencies:&BTreeMap<Key,Vec<Key>>,admissions:&[dependency_gc::PackedAdmission],members:&[Key],observed:&[ReadWitness],cancel:Option<&AtomicBool>,state:&State,transaction:Option<&redb::WriteTransaction>)->io::Result<(Commit,Option<OwnershipDelta>)>{
+        if self.0.store.path!=store.path{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage belongs to another store"));}
         // Membership is authoritative in the set; append order is stage-local
         // ownership layout only. New children never reshuffle accepted groups.
         let mut additions=std::collections::BTreeSet::new();let mut bytes=state.bytes;
@@ -130,13 +159,9 @@ impl ProducerStage{
         if !additions.is_empty(){publication.push(PublicationChange::Prepared(&owner.key,&owner.payload));edges.insert(owner.key.clone(),bucket_keys);}
         let mut witnesses=Vec::with_capacity(bucket_changes.len()+1+observed.len());witnesses.push(state.witness.clone());witnesses.extend_from_slice(observed);
         witnesses.extend(changed_witnesses);
-        let result=store.commit_admitted_publication(&witnesses,&publication,cancel,65_042,namespace,Some(&edges),None,admissions)?;
-        if matches!(result,Commit::Applied){
-            if !additions.is_empty(){state.witness.value_digest=Some(format!("{:x}",Sha256::digest(&payload)));state.buckets=bucket_witnesses;}
-            for key in additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=bytes;
-            for(key,digest)in written{state.written.insert(key,digest);}state.written_bytes=written_bytes;
-        }
-        Ok(result)
+        let result=store.commit_admitted_publication_transaction(&witnesses,&publication,cancel,65_042,namespace,Some(&edges),None,admissions,transaction)?;
+        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{witness_digest:(!additions.is_empty()).then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
+        Ok((result,delta))
     }
 }
 impl Drop for Stage{fn drop(&mut self){let state=self.state.get_mut().unwrap_or_else(|e|e.into_inner());let mut witnesses=state.buckets.clone();witnesses.push(state.witness.clone());let changes=witnesses.iter().map(|witness|Change::Delete(witness.key.clone())).collect::<Vec<_>>();match self.store.commit(&witnesses,&changes,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE producer stage retained protection: root={:?} result={result:?}",state.witness.key)}}}
