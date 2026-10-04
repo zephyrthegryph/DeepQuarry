@@ -4373,7 +4373,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             (procedure.owner.map(|_|procedure.owner_path.as_str()),metadata_context.descriptor_name(procedure.item),procedure.verb)
                         }).collect();
                         session.invocation_queries.prefetch_metadata(&metadata_context,&metadata_roots);
-                        let misses:Vec<_>=window.iter().filter(|procedure|session.invocation_queries.authored_candidate(&metadata_context.declaration_identity(procedure.item)).is_none())
+                        let misses:Vec<_>=window.iter().filter(|procedure| {
+                            let declaration=metadata_context.declaration_identity(procedure.item);
+                            !session.invocation_queries.has_rejected_authored(&declaration)
+                                && session.invocation_queries.authored_candidate(&declaration).is_none()
+                        })
                             .map(|procedure|(procedure.item,procedure.owner_path.as_str(),procedure.verb)).collect();
                         session.invocation_fragments.prefetch_syntax(&misses);
                         if hydration_started.elapsed().as_millis()>100&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE slow invocation hydration: window={} {:.3}s",invocation_ordinal,hydration_started.elapsed().as_secs_f64());}

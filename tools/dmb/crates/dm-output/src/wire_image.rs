@@ -936,7 +936,18 @@ impl ListObjectTable {
         // Source-backed chunks are already certified addressed handles. Only
         // actual resident producer chunks are inspected/staged.
         let mut indices=Vec::new();let mut words=Vec::new();let mut bytes=0usize;
-        let mut base=0usize;let mut resident=Vec::new();for chunk in &self.rows.chunks{let end=base+chunk.len();if chunk.source.is_none()&&chunk.page.is_none()&&end>range.start&&base<range.end{resident.push(base.max(range.start)..end.min(range.end));}base=end;}
+        let mut resident=Vec::new();
+        if range.start<range.end {
+            // The same ordered producer extents used by row demand select only
+            // intersecting chunks. A per-procedure capture must not walk the
+            // entire accumulated generation to stage its tiny appended range.
+            let first=self.rows.ends.partition_point(|&end|end<=range.start);
+            for index in first..self.rows.chunks.len(){
+                let base=if index==0{0}else{self.rows.ends[index-1]};if base>=range.end{break;}
+                let chunk=&self.rows.chunks[index];let end=self.rows.ends[index];
+                if chunk.source.is_none()&&chunk.page.is_none()&&end>range.start{resident.push(base.max(range.start)..end.min(range.end));}
+            }
+        }
         for chunk_range in resident{for index in chunk_range{if let ListObject::Resident(value)=self.rows.get_owned(index)?{let charge=2+value.len()*width+256;if charge>BUDGET{return Err(invalid("resident staging object exceeds bound"));}if !indices.is_empty()&&(indices.len()>=WINDOW||bytes.saturating_add(charge)>BUDGET){let input:Vec<_>=words.iter().map(|value:&ListWords|(value.as_slice(),width)).collect();let handles=store.stage_batch(&input)?;for (id,handle) in indices.drain(..).zip(handles){self.rows.replace(id,ListObject::Addressed(handle))?;}words.clear();bytes=0;}indices.push(index);words.push(value);bytes+=charge;}}}
         if !indices.is_empty(){let input:Vec<_>=words.iter().map(|value:&ListWords|(value.as_slice(),width)).collect();let handles=store.stage_batch(&input)?;for(id,handle)in indices.into_iter().zip(handles){self.rows.replace(id,ListObject::Addressed(handle))?;}}
         Ok(())
