@@ -4299,14 +4299,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let window_end=semantic_group_end;
                         let hydration_started=std::time::Instant::now();
                         let window=&authored_pending[invocation_ordinal..window_end];
-                        let keys:Vec<_>=window.iter().map(|procedure|metadata_context.descriptor(procedure.item).1.clone()).collect();
+                        let keys:Vec<_>=window.iter().map(|procedure|metadata_context.declaration_identity(procedure.item)).collect();
                         session.invocation_queries.prefetch(&keys);
                         let metadata_roots:Vec<_>=window.iter().map(|procedure| {
-                            let path=&metadata_context.descriptor(procedure.item).0;
-                            (procedure.owner.map(|_|procedure.owner_path.as_str()),path.rsplit('/').next().unwrap_or(""),procedure.verb)
+                            (procedure.owner.map(|_|procedure.owner_path.as_str()),metadata_context.descriptor_name(procedure.item),procedure.verb)
                         }).collect();
                         session.invocation_queries.prefetch_metadata(&metadata_context,&metadata_roots);
-                        let misses:Vec<_>=window.iter().filter(|procedure|session.invocation_queries.authored_candidate(&metadata_context.descriptor(procedure.item).1).is_none())
+                        let misses:Vec<_>=window.iter().filter(|procedure|session.invocation_queries.authored_candidate(&metadata_context.declaration_identity(procedure.item)).is_none())
                             .map(|procedure|(procedure.item,procedure.owner_path.as_str(),procedure.verb)).collect();
                         session.invocation_fragments.prefetch_syntax(&misses);
                         if hydration_started.elapsed().as_millis()>100&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE slow invocation hydration: window={} {:.3}s",invocation_ordinal,hydration_started.elapsed().as_secs_f64());}
@@ -4316,7 +4315,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     let query_started=std::time::Instant::now();
                     let item = pending.item;
-                    let (path,declaration_identity)=metadata_context.descriptor(item).clone();
+                    let (path,declaration_identity)=metadata_context.descriptor(item);
                     let repeated = !proc_paths.insert(path.as_bytes().to_vec());
                     let explicit_definition = item.header.split_once('(').is_some_and(|(header,_)|header.contains("/proc/")||header.contains("/verb/"));
                     if repeated && (explicit_definition || !generated_proc_paths.contains(&path)) {
