@@ -865,3 +865,23 @@ ownership, replacing new permanent history roots. Required modern source errors
 must propagate rather than hydrating an old full-group fallback.
 
 FU passed the sole Cargo check for the dm-compile binary and iteration_bench example with -j1, CARGO_INCREMENTAL=0 and sccache: exit 0, Cargo 52.55 s, wall 52.759 s. Log: tools/dmb/target/fu-check.log. The existing E: target was reused after disk space recovered externally; no cleanup or deletion occurred. No Rust/DM tests, DreamDaemon, native rebuild or benchmark ran. This establishes type compilation only, not runtime correctness or performance.
+
+
+## FV demand and carry migration in progress
+
+Procedure-constant builtin/alias resolution now uses the current physical
+producer's named_procedure_ids map for every requested constant path. Its
+complete ordered membership still chooses the highest physical ID, including
+partially emitted answers. Only explicitly unsupported legacy producers use
+the typed whole-prefix path scan; required I/O errors propagate. No new index
+or cache identity is introduced.
+
+Companion changes carry accepted unchanged lazy invocation-template children
+into replacement groups under actual source ownership, without demanding or
+encoding their executable payloads; shared helper-word linking uses the existing
+resolved projection cache without cloning its word vector. Older authored
+source-publisher initialization failures must retain their required error.
+These changes are pending the coordinator's coherent compile check. No tests,
+DM runs, native rebuilds, or iteration benchmarks have run.
+
+FV checked: the sole Cargo check for dm-compile binary and iteration_bench example passed with -j1, CARGO_INCREMENTAL=0 and sccache on the existing E: target. First check passed (Cargo 51.82 s), then the exact legacy-template family carry fix was verified by a second pass: exit 0, Cargo 42.39 s / wall 42.964 s, tools/dmb/target/fv-check-retry.log. V1 accepted templates are explicitly demanded/reencoded into v2; direct immutable carry requires the actual target namespace. No tests, DM runs, native rebuilds or benchmarks ran; these times describe Cargo type checks only.

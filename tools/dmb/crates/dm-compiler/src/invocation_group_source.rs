@@ -32,6 +32,15 @@ impl Source {pub(crate) fn retained_bytes(&self,stages:&mut HashSet<usize>)->usi
 pub(crate) struct Handle {pub(crate) source:Arc<Source>,pub(crate) ordinal:usize}
 impl Handle {
  pub(crate) fn projection(&self)->&Projection{&self.source.rows[self.ordinal]}
+ fn headers(&self)->io::Result<Vec<invocation_directory::InvocationHeader>>{
+  let records=directory(self.source.store.clone())?;
+  let bytes=records.read_many(&[self.source.headers.clone()],4*1024*1024,4*1024*1024,None)?.pop().flatten().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"owned invocation headers missing"))?;
+  if self.source.headers!=format!("headers:{}",crate::content_hash::text(Sha256::digest(&bytes).into())){return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation header content identity"));}
+  let bound=preflight(&bytes)?;let lease=reserve(bound.saturating_add(bytes.capacity()))?;
+  let mut rows:Vec<invocation_directory::InvocationHeader>=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;
+  if rows.len()!=self.source.rows.len()||self.ordinal>=rows.len(){return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation header source extent"));}
+  let lease=Arc::new(lease);for row in &mut rows{row.source_lease=Some(lease.clone());}Ok(rows)
+ }
  pub(crate) fn template(&self)->io::Result<Arc<InvocationTemplate>>{
   let row=self.projection();let bytes=self.source.records.read_many(&[row.template.clone()],LIMIT,LIMIT,None)?.pop().flatten().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"owned invocation template missing"))?;
   let allowance=preflight(&bytes)?;let lease=reserve(allowance.saturating_add(bytes.capacity()))?;
@@ -160,12 +169,38 @@ impl Publisher {
  if self.selected.len()==32{self.page()?;}
  if plans.is_empty()||plans.len()>128{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation group count"));}
  if plans.iter().any(|plan|plan.authored_header.is_some()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"legacy authored invocation requires resident group"));}
+ for plan in plans{if let TemplateSource::Lazy(handle)=&plan.template{if !handle.source.store.same_store(&self.store){return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation template source store mismatch"));}}}
+ let carried=plans.iter().filter_map(|plan|match &plan.template{TemplateSource::Lazy(handle)if handle.source.records.locator_key(&handle.projection().template).namespace==self.records.locator_key(&handle.projection().template).namespace=>Some(handle),_=>None}).collect::<Vec<_>>();
+ // Accepted source handles remain alive throughout exact locator retention.
+ // This transfers immutable children before any new group parent can be written.
+ let keys=carried.iter().map(|handle|handle.source.records.locator_key(&handle.projection().template)).collect::<Vec<_>>();
+ if !keys.is_empty(){let witnesses=self.store.witness_many(&keys,128*1024,None)?;if witnesses.len()!=keys.len()||witnesses.iter().any(|row|row.value_digest.is_none()){return Err(io::Error::new(io::ErrorKind::InvalidData,"owned invocation template locator missing"));}applied(self.local.retain_named(&witnesses,None)?)?;}
  let mut rows=Vec::with_capacity(plans.len());let mut children=Vec::new();
  for plan in plans {
-  let template=plan.template_required()?;let bytes=encode(template.as_ref())?;preflight(&bytes)?;let name=format!("template:{}",crate::content_hash::text(Sha256::digest(&bytes).into()));
-  children.push(self.records.locator_key(&name));rows.push(Projection::from_template(&template,name.clone()));self.leaf(false,name,bytes)?;
+  if let TemplateSource::Lazy(handle)=&plan.template{
+   if !handle.source.store.same_store(&self.store){return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation template source store mismatch"));}
+   let projection=handle.projection();
+   if handle.source.records.locator_key(&projection.template).namespace==self.records.locator_key(&projection.template).namespace{
+    children.push(handle.source.records.locator_key(&projection.template));rows.push(projection.clone());
+   }else{
+    // Explicit protected v1 compatibility: migrate actual bytes into the v2 family.
+    let template=handle.template()?;let bytes=encode(template.as_ref())?;preflight(&bytes)?;let name=format!("template:{}",crate::content_hash::text(Sha256::digest(&bytes).into()));
+    children.push(self.records.locator_key(&name));rows.push(Projection::from_template(&template,name.clone()));self.leaf(false,name,bytes)?;
+   }
+  }else{
+   let template=plan.template_required()?;let bytes=encode(template.as_ref())?;preflight(&bytes)?;let name=format!("template:{}",crate::content_hash::text(Sha256::digest(&bytes).into()));
+   children.push(self.records.locator_key(&name));rows.push(Projection::from_template(&template,name.clone()));self.leaf(false,name,bytes)?;
+  }
  }
- let mut headers=Vec::new();for plan in plans{let mut header=invocation_directory::InvocationHeader::required(plan)?;header.static_ids.clear();headers.push(header);}
+ let mut headers=Vec::new();let mut source_headers:Option<(Arc<Source>,Vec<invocation_directory::InvocationHeader>)>=None;
+ for plan in plans{let mut header=match &plan.template{
+  TemplateSource::Lazy(handle)=>{
+   if !source_headers.as_ref().is_some_and(|(source,_)|Arc::ptr_eq(source,&handle.source)){source_headers=Some((handle.source.clone(),handle.headers()?));}
+   let source=&source_headers.as_ref().unwrap().1[handle.ordinal];
+   let encoded=encode(source)?;let bound=preflight(&encoded)?;let lease=reserve(bound.saturating_add(encoded.capacity()))?;
+   let mut header=source.clone();header.source_lease=Some(Arc::new(lease));header
+  },_=>invocation_directory::InvocationHeader::required(plan)?};header.static_ids.clear();headers.push(header);}
+ drop(source_headers);
  let header_bytes=encode(&headers)?;let header_name=format!("headers:{}",crate::content_hash::text(Sha256::digest(&header_bytes).into()));
  let mut summaries:Vec<_>=plans.iter().map(invocation_directory::InvocationSummary::from).collect();for row in &mut summaries{row.static_ids.clear();}
  let summary_bytes=encode(&summaries)?;let summary_name=format!("summaries:{}",crate::content_hash::text(Sha256::digest(&summary_bytes).into()));

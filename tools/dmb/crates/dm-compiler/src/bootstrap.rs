@@ -6145,7 +6145,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         bind_prepared_references(&envelope.section, &strings, &mut ledger,
             &initializer_globals, Some(&static_ids), &global_proc_ids)?;
         envelope.section.attach_projection_cache(Arc::clone(&session.output_projections));
-        let words = envelope.section.materialize(&ledger).map_err(|error| error.to_string())?;
+        let words = envelope.section.materialize_shared(&ledger).map_err(|error| error.to_string())?;
         let helper_wire_code=session.procedure_fragments.code_store().and_then(|store|store.stage_words(&words,4).ok());
         let code_id=if let Some(handle)=helper_wire_code {dmb.append_code_handle(handle)}
             else {dmb.append_list(words.into())}.map_err(|error|error.to_string())?;
@@ -6178,16 +6178,30 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
         }
         if procedure_ids.len()!=strings.2.len() {
-            // Builtin and explicit aliases use the same typed producer facet
-            // as authored procedures. Current string bytes remain authority,
-            // and ordered replacement preserves the highest matching ProcID.
-            dmb.visit_procedure_path_strings(&mut |index,string|{
-                if let Some(path)=dmb.string_value(string)?{
-                    if std::str::from_utf8(&path).ok().is_some_and(|name|strings.2.contains_key(name)){
-                        procedure_ids.insert(path.to_vec(),index as u32);
+            // The actual name producer covers the complete current physical
+            // table, including builtin aliases and highest-ID replacement.
+            // Resolve every demanded path so this has the same authority as
+            // the old ordered scan, including partially emitted answers.
+            match dmb.named_procedure_ids() {
+                Ok(names)=>{
+                    for path in strings.2.keys() {
+                        if let Some(id)=names.get(path).map_err(|error|error.to_string())? {
+                            procedure_ids.insert(path.as_bytes().to_vec(),id);
+                        }
                     }
-                }Ok(())
-            }).map_err(|error|error.to_string())?;
+                }
+                Err(error) if error.kind()==std::io::ErrorKind::Unsupported=>{
+                    trace("procedure constant names unsupported; legacy typed facet scan");
+                    dmb.visit_procedure_path_strings(&mut |index,string|{
+                        if let Some(path)=dmb.string_value(string)?{
+                            if std::str::from_utf8(&path).ok().is_some_and(|name|strings.2.contains_key(name)){
+                                procedure_ids.insert(path.to_vec(),index as u32);
+                            }
+                        }Ok(())
+                    }).map_err(|error|error.to_string())?;
+                }
+                Err(error)=>return Err(error.to_string()),
+            }
         }
     }
     let mut resolved_procedure_values = HashMap::with_capacity(strings.2.len());

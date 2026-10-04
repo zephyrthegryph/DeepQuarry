@@ -148,8 +148,9 @@ impl InvocationQueries {
         let packed_metadata=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-metadata-packed-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_results=store.clone().and_then(|store|dm_store::QueryResults::new(store,format!("invocation-source-results-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v5-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
-        let source_publisher=store.clone().and_then(|store|dm_store::ScopedRootPublisher::new(store,format!("invocation-source-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok());
+        let (source_publisher,source_publisher_error)=match store.clone(){None=>(None,None),Some(store)=>match dm_store::ScopedRootPublisher::new(store,format!("invocation-source-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope){Ok(source)=>(Some(source),None),Err(error)=>(None,Some(error.to_string()))}};
         let (group_sources,group_source_error)=match store.clone(){None=>(None,None),Some(store)=>match invocation_group_source::Publisher::new(store,scope){Ok(source)=>(Some(source),None),Err(error)=>(None,Some(error.to_string()))}};
+        let group_source_error=source_publisher_error.or(group_source_error);
         Self {store,packed_metadata,source_results,source_selectors,source_publisher,group_sources,group_source_error,..Default::default()}
     }
     pub(crate) fn reset_counters(&mut self){self.semantic_groups_reused=0;self.semantic_groups_derived=0;self.semantic_groups_rejected=0;self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
@@ -747,6 +748,7 @@ impl InvocationQueries {
     /// Reuse the existing immutable authored-source query result. No semantic
     /// header fact is reconstructed from inherited metadata or physical IDs.
     pub(crate) fn authored_headers(&mut self,pending:&[PendingProc<'_>],fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,frontend:Option<&OutlineSession>)->Result<AuthoredHeaders,String>{
+        if let Some(error)=&self.group_source_error{return Err(error.clone())}
         let shards=self.descriptor_shards(fragments,frontend);
         let mut rows=self.restore_source_partitions(pending,fragments,frontend,source_debug,&shards)?;
         // Unlicensed rewritten syntax still has one authoritative producer. Its
