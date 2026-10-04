@@ -281,6 +281,7 @@ dependencies = [
 name = "dm-store"
 version = "0.1.0"
 dependencies = [
+ "dm-work",
  "fs2",
  "im",
  "lz4_flex",

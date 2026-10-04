@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `7f8da11e39`. No Rust tests,
+claim. The last coherent workspace check passed at `fadf18d08a`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
@@ -404,3 +404,18 @@ complete binding/output symbol captures. Global procedure ID production is
 not migrated in EF and still visits the procedure-name projection. The next
 slice implements its producer index and structural deletion support in the
 common addressed map. No new timing or runtime evidence is available.
+
+EG (`fadf18d08a`) compiles the actual physical procedure-name producer,
+combined planned ProcedureIds map and cold semantic procedure adapter. The
+physical prefix owns its distinct current highest-ID index; planned authored
+IDs never authenticate a physical prefix. Body-only journal changes preserve
+name results. Unknown legacy producers derive bounded complete indexes; highest
+name replacement still scans the affected name projection in EG.
+
+Common map removals now authenticate prior values and publish retractions.
+Per-shard producer proofs include exact current overlays and authenticated
+base descriptors, avoiding the initializer stage's full assignment inventory
+copy. Invocation ordinal lookups reuse the authenticated sorted producer
+directory. These are compile-checked changes, with no new performance or
+runtime evidence. Next work replaces replacement scans with occurrence indexes,
+adds live decoded-cache leases and source-frontier fact selection.

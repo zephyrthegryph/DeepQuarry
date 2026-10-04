@@ -79,6 +79,41 @@ impl PrivateSelection<'_>{
  }
 }
 impl DeclarationInputs {
+    /// Candidate frontier comes only from complete authenticated producers.
+    /// Private-frame changes can alter lexical shadowing, so unknown or changed
+    /// frame receipts retain all named roles even when global maps are unchanged.
+    pub(crate) fn frontier(&self,current:&Arc<SharedLowerBindings>,initializers:&Globals,private_frames_identity:Option<[u8;32]>,generated:Option<&crate::bootstrap::initializer_pipeline::InitializerReaders>)->crate::project_graph::BindingChangeFrontier{
+        let mut frontier=crate::project_graph::BindingChangeFrontier::default();
+        let old=&self.shared;
+        let owner_equal=match(&old.lazy_owners.resolver,&current.lazy_owners.resolver){
+            (Some(left),Some(right))=>left.identity()==right.identity()&&old.lazy_owners.error().is_none()&&current.lazy_owners.error().is_none(),_=>false
+        };
+        // These fields cover all non-global facts exposed by SharedLowerBindings.
+        // Missing owner authority keeps the complete other-role frontier.
+        frontier.other=!(owner_equal&&old.modified_instances==current.modified_instances
+            &&old.member_global_oracle==current.member_global_oracle&&old.parent_types==current.parent_types
+            &&old.member_types.is_empty()&&current.member_types.is_empty()
+            &&old.member_globals.is_empty()&&current.member_globals.is_empty()
+            &&old.known_member_fields.is_empty()&&current.known_member_fields.is_empty()
+            &&old.member_procs.is_empty()&&current.member_procs.is_empty()
+            &&old.known_member_procs.is_empty()&&current.known_member_procs.is_empty()
+            &&old.member_proc_return_types.is_empty()&&current.member_proc_return_types.is_empty()
+            &&old.fields==current.fields&&old.field_types==current.field_types
+            &&old.global_proc_return_types==current.global_proc_return_types
+            &&old.numeric_constants==current.numeric_constants&&old.string_constants==current.string_constants);
+        let generated_equal=match(self.generated.as_ref().and_then(|rows|rows.identity()),generated.and_then(|rows|rows.identity())){(Some(left),Some(right))=>left==right,_=>false};
+        if self.private_frames_identity.is_none()||self.private_frames_identity!=private_frames_identity||!generated_equal
+            ||old.lazy_declarations.error().is_some()||current.lazy_declarations.error().is_some(){frontier.other=true;return frontier;}
+        if let(Some((old_globals,old_types)),Some((new_globals,new_types)))=(old.lazy_declarations.maps(),current.lazy_declarations.maps()){
+            frontier.globals=match(new_globals.changed_partitions(old_globals),initializers.producer().changed_partitions(self.initializer_names.producer())){
+                (Some(left),Some(right))=>Some(std::array::from_fn(|index|left[index]|right[index])),_=>None
+            };
+            frontier.global_types=new_types.changed_partitions(old_types);
+        }
+        if let(Some(old_procs),Some(new_procs))=(old.lazy_declarations.procedures(),current.lazy_declarations.procedures()){frontier.global_procs=new_procs.changed_partitions(old_procs);}
+        frontier
+    }
+
     /// The production lazy owner resolver selects observed facts directly and
     /// never consumes legacy eager invocation overlays.
     pub(crate) fn requires_overlay_inventory(&self,current:&Arc<SharedLowerBindings>)->bool{self.shared.lazy_owners.resolver.is_none()&&current.lazy_owners.resolver.is_none()}

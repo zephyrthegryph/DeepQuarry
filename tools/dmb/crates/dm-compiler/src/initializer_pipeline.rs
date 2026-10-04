@@ -17,19 +17,20 @@ fn reader_identity(source:&InitializerSourceHandle,descriptor:&crate::ProcDescri
  crate::content_hash::compact(b"generated-initializer-reader-v1",&(&source.digest,source.bytes,&descriptor.frame_digest,receiver,attach))
 }
 #[derive(Clone)]
-pub(super) struct InitializerReaders(Arc<[(crate::ProcKey,InitializerReader)]>);
+pub(super) struct InitializerReaders(Arc<[(crate::ProcKey,InitializerReader)]>,Option<[u8;32]>);
 impl InitializerReaders {
  pub fn from_recipes(primary:&[InitializerRecipe],modified:&[InitializerRecipe])->Option<Self>{
-  let mut rows=Vec::new();let mut charge=0usize;
-  for recipe in primary.iter().chain(modified){let Some(reader)=&recipe.reader else{continue};
-   if reader_identity(&recipe.source,&recipe.descriptor,reader.receiver.as_deref(),reader.attach)!=Some(reader.identity){continue;}
+  let mut rows=Vec::new();let mut charge=0usize;let mut complete=true;
+  for recipe in primary.iter().chain(modified){let Some(reader)=&recipe.reader else{complete=false;continue};
+   if reader_identity(&recipe.source,&recipe.descriptor,reader.receiver.as_deref(),reader.attach)!=Some(reader.identity){complete=false;continue;}
    let next=recipe.key.path.len()+reader.receiver.as_ref().map_or(0,String::len)+2*std::mem::size_of::<(crate::ProcKey,InitializerReader)>()+64;
    if rows.len()==100000||charge.saturating_add(next)>8*1024*1024{return None;}charge+=next;rows.push((recipe.key.clone(),reader.clone()));
   }
-  rows.sort_unstable_by(|a,b|a.0.cmp(&b.0));if rows.windows(2).any(|pair|pair[0].0>=pair[1].0){return None;}Some(Self(rows.into()))
+  rows.sort_unstable_by(|a,b|a.0.cmp(&b.0));if rows.windows(2).any(|pair|pair[0].0>=pair[1].0){return None;}let identity=if complete{crate::content_hash::compact(b"generated-initializer-roster-v1",&rows)}else{None};Some(Self(rows.into(),identity))
  }
+ pub fn identity(&self)->Option<[u8;32]>{self.1}
  pub fn get(&self,key:&crate::ProcKey)->Option<&InitializerReader>{self.0.binary_search_by(|row|row.0.cmp(key)).ok().map(|at|&self.0[at].1)}
- pub fn resident_bytes(&self)->usize{self.0.len()*std::mem::size_of::<(crate::ProcKey,InitializerReader)>()+self.0.iter().map(|(key,row)|key.path.capacity()+row.receiver.as_ref().map_or(0,String::capacity)).sum::<usize>()}
+ pub fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+self.0.len()*std::mem::size_of::<(crate::ProcKey,InitializerReader)>()+self.0.iter().map(|(key,row)|key.path.capacity()+row.receiver.as_ref().map_or(0,String::capacity)).sum::<usize>()}
 }
 /// Portable content identity; decoded text is optional and never needed on a
 /// prepared graph hit. The generated text is an immutable declaration output;

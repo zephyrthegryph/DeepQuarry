@@ -327,6 +327,10 @@ struct FactInput {
     value: Option<Arc<FactValue>>,
 }
 type FactId = u32;
+#[path="project_graph_frontier.rs"]
+mod fact_frontier;
+pub(crate) use fact_frontier::BindingChangeFrontier;
+
 #[derive(Clone, Eq, PartialEq)]
 struct CompactWitness { fact: FactId, value: Arc<FactValue> }
 #[derive(Clone, Eq, PartialEq)]
@@ -459,6 +463,7 @@ pub struct ProjectProcedureGraph {
     shared_facts: BTreeMap<FactId, ObservedFact>,
     fact_ids: BTreeMap<Arc<BindingFact>, FactId>,
     fact_names: Vec<Arc<BindingFact>>,
+    fact_sources:fact_frontier::FactSourceIndex,
     values: BTreeMap<Vec<u8>, Arc<FactValue>>,
     reverse: BTreeMap<FactId, BTreeSet<u32>>,
     compact_reverse: BTreeMap<FactId, Vec<u32>>,
@@ -506,7 +511,7 @@ impl ProjectProcedureGraph {
             records: BTreeMap::new(),
             certificates: BTreeMap::new(),
             shared_facts: BTreeMap::new(),
-            fact_ids: BTreeMap::new(), fact_names: Vec::new(), values: BTreeMap::new(),
+            fact_ids: BTreeMap::new(), fact_names: Vec::new(),fact_sources:Default::default(), values: BTreeMap::new(),
             reverse: BTreeMap::new(), dirty: BTreeSet::new(), procedure_names: Vec::new(), readsets: BTreeMap::new(), decoded_nodes: DecodedDagNodes::default(),
             compact_reverse: BTreeMap::new(),
             pending_shared: BTreeSet::new(), pending_private: BTreeSet::new(),
@@ -514,7 +519,7 @@ impl ProjectProcedureGraph {
             revision: None,
             clock: 0,
             limits,
-            stats: ProjectGraphStats::default(),
+            stats: ProjectGraphStats{metadata_bytes:std::mem::size_of::<fact_frontier::FactSourceIndex>(),..Default::default()},
             persistence: None,
             configured_identity: None,
             accepted_context: None,range_projections:BTreeMap::new(),range_projection_bytes:0,context_candidate_pages:Default::default(),
@@ -579,13 +584,17 @@ impl ProjectProcedureGraph {
     pub fn known_keys(&self) -> impl Iterator<Item = &ProcKey> {
         self.records.keys().chain(self.certificates.keys())
     }
-    pub fn observed_facts(&self) -> impl Iterator<Item = &BindingFact> {
-        self.fact_names.iter().enumerate().filter(|(id, _)| {
-            self.reverse.get(&(*id as FactId)).is_some_and(|readers| readers.iter().any(|id|
-                self.records.get(&self.procedure_names[*id as usize]).is_some_and(|record|record.active)))
-                || self.compact_reverse.get(&(*id as FactId)).is_some_and(|readers|readers.iter().any(|reader|
-                    self.certificates.get(&self.procedure_names[*reader as usize]).is_some_and(|c|c.facts.binary_search(&(*id as FactId)).is_ok())))
-        }).map(|(_, fact)| fact.as_ref())
+    fn fact_has_active_readers(&self,id:FactId)->bool {
+        self.reverse.get(&id).is_some_and(|readers|readers.iter().any(|reader|
+            self.procedure_names.get(*reader as usize).and_then(|key|self.records.get(key)).is_some_and(|record|record.active)))
+        ||self.compact_reverse.get(&id).is_some_and(|readers|readers.iter().any(|reader|
+            self.procedure_names.get(*reader as usize).and_then(|key|self.certificates.get(key)).is_some_and(|c|c.facts.binary_search(&id).is_ok())))
+    }
+    pub fn observed_facts(&self)->impl Iterator<Item=&BindingFact>{
+        self.fact_names.iter().enumerate().filter(|(id,_)|self.fact_has_active_readers(*id as FactId)).map(|(_,fact)|fact.as_ref())
+    }
+    pub fn observed_facts_frontier<'a>(&'a self,frontier:&'a BindingChangeFrontier)->impl Iterator<Item=&'a BindingFact>+'a {
+        self.fact_sources.selected(frontier).filter(|id|self.fact_has_active_readers(*id)).filter_map(|id|self.fact_names.get(id as usize).map(AsRef::as_ref))
     }
 
     /// Read nearby portable payloads in caller-supplied emission order. This
@@ -850,7 +859,7 @@ impl ProjectProcedureGraph {
         self.stats.procedures = self.certificates.len();
         self.stats.metadata_bytes = self.certificates.iter().map(|(key,c)|
             certificate_heap(key,c)).sum::<usize>()
-            + self.fact_names.iter().map(|fact| fact_heap(fact)+96).sum::<usize>()
+            + self.fact_names.iter().map(|fact| fact_heap(fact)+96).sum::<usize>()+self.fact_sources.charge()
             + self.compact_reverse.values().map(|readers| 96+readers.len()*4).sum::<usize>()
             + self.procedure_names.iter().map(|key| key.path.capacity()+96).sum::<usize>();
         before.saturating_sub(self.resident_bytes())
@@ -891,7 +900,7 @@ impl ProjectProcedureGraph {
         if let Some(p)=&mut self.persistence {p.fact_rows.clear();p.value_rows.clear();p.witness_memo_bytes=0;}
         self.stats.procedures=self.certificates.len();
         self.stats.metadata_bytes=self.certificates.iter().map(|(key,c)|certificate_heap(key,c)).sum::<usize>()
-            +self.fact_names.iter().map(|fact|fact_heap(fact)+96).sum::<usize>()
+            +self.fact_names.iter().map(|fact|fact_heap(fact)+96).sum::<usize>()+self.fact_sources.charge()
             +self.compact_reverse.values().map(|readers|96+readers.capacity()*4).sum::<usize>()
             +self.procedure_names.iter().map(|key|key.path.capacity()+96).sum::<usize>();
         for (key,descriptor,active,id) in misses {
@@ -1189,6 +1198,8 @@ impl ProjectProcedureGraph {
         self.stats.metadata_bytes += fact_heap(&fact)+96;
         self.stats.metadata_nodes_rebuilt += 1;
         self.stats.metadata_bytes_rebuilt += fact_heap(&fact)+96;
+        let index_bytes=self.fact_sources.insert(&fact,id);
+        self.stats.metadata_bytes+=index_bytes;self.stats.metadata_bytes_rebuilt+=index_bytes;
         self.fact_ids.insert(Arc::clone(&fact), id);
         self.fact_names.push(fact);
         id

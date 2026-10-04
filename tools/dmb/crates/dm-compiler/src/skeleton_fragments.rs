@@ -362,7 +362,7 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
         Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE string snapshot publication rejected: {error}");}return None;}
     };
     let string_root=image.string_ownership_key();
-    let named_procedure_root=image.named_procedure_ownership_key();
+    let named_procedure_roots=image.named_procedure_ownership_keys();
     let metadata=&value.metadata;
     // One bounded borrowed physical-to-symbolic projection. Dense class IDs
     // stay in the payload; only symbolic owner/name keys choose boundaries.
@@ -414,7 +414,7 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let packed=dm_store::PackedRecords::new(writes.store.clone(),CURRENT_MANIFESTS).ok()?;
     let mut children:Vec<Key>=[&manifest.image,&manifest.strings,&manifest.proc_paths,&manifest.class_paths,&manifest.initializer_globals,&manifest.global_proc_ids,&manifest.shared].into_iter().flatten().map(|name|Key::new(NAMESPACE,name)).collect();
     if let Some(root)=string_root{children.push(root);}
-    if let Some(root)=named_procedure_root{children.push(root);}
+    children.extend(named_procedure_roots);
     children.push(class_root);children.push(globals_root);children.push(proc_root);children.push(procedures_root);children.extend(declaration_roots);
     if let Some(keys)=&manifest.shared_declarations{children.extend(keys.iter().map(|name|Key::new(NAMESPACE,name)));}
     if metadata.source_backed_initializers{

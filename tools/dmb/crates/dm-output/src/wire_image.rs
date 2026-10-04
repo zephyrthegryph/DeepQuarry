@@ -797,6 +797,7 @@ impl PhysicalSnapshot{
     }
     pub fn string_ownership_key(&self)->Option<dm_store::Key>{self.addressed_strings.as_ref().map(crate::string_snapshot::AddressedStrings::ownership_key)}
     pub fn named_procedure_ownership_key(&self)->Option<dm_store::Key>{self.named_procedures.as_ref().and_then(|names|names.map.ownership_key())}
+    pub fn named_procedure_ownership_keys(&self)->Vec<dm_store::Key>{let mut keys=Vec::new();if let Some(names)=&self.named_procedures{keys.extend(names.map.ownership_key());if let Some(occurrences)=&names.occurrences{keys.extend(occurrences.ownership_key());}}keys.sort();keys.dedup();keys}
 }
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Hash)]
 pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World,VariableFooter}
@@ -1336,9 +1337,9 @@ impl WireImageBuilder {
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
     pub fn export_snapshot_addressed_strings(&mut self,store:&dm_store::Store)->io::Result<(PhysicalSnapshot,dm_store::ProducerStage)>{
         let(handle,stage)=self.strings.publish(store)?;
-        let named=match self.named_procedure_ids(){Ok(map)=>{let(map,_)=map.capture_owned(store,&stage)?;Some(crate::procedure_names::Snapshot{map,procs:self.procs.len(),strings:self.strings.len()})},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE named procedure snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
+        let named=match self.named_procedure_ids(){Ok(map)=>{let(map,_)=map.capture_owned(store,&stage)?;let occurrences=self.named_procedures.occurrences().map(|map|map.capture_owned(store,&stage).map(|(map,_)|map)).transpose()?;Some(crate::procedure_names::Snapshot{map,procs:self.procs.len(),strings:self.strings.len(),occurrences})},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE named procedure snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
         let mut snapshot=self.export_snapshot_strings(Some(handle))?;snapshot.named_procedures=named;
-        if let Some(names)=&snapshot.named_procedures{match self.named_procedures.install(self,names.map.clone()){Ok(())=>{},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{},Err(error)=>return Err(error)}}
+        if let Some(names)=&snapshot.named_procedures{match self.named_procedures.install(self,names.map.clone(),names.occurrences.clone()){Ok(())=>{},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{},Err(error)=>return Err(error)}}
         Ok((snapshot,stage))
     }
     fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>)->io::Result<PhysicalSnapshot> {
@@ -1358,7 +1359,7 @@ impl WireImageBuilder {
     pub fn restore_snapshot_addressed(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>,strings_store:&dm_store::Store)->io::Result<Self>{
         let named=snapshot.named_procedures.take();
         if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}let strings=crate::string_table::StringObjectTable::addressed(strings_store.clone(),handle)?;snapshot.version=3;let mut image=Self::restore_snapshot(snapshot,store)?;image.strings=strings;
-            if let Some(mut names)=named{if names.procs!=image.procs.len()||names.strings!=image.strings.len()||names.map.len()>names.procs{return Err(invalid("named procedure snapshot extent"));}names.map.bind(strings_store)?;image.named_procedures.install(&image,names.map)?;}
+            if let Some(mut names)=named{if names.procs!=image.procs.len()||names.strings!=image.strings.len()||names.map.len()>names.procs||names.occurrences.as_ref().is_some_and(|rows|rows.len()!=names.map.len()){return Err(invalid("named procedure snapshot extent"));}names.map.bind(strings_store)?;if let Some(rows)=&mut names.occurrences{rows.bind(strings_store)?;}image.named_procedures.install(&image,names.map,names.occurrences)?;}
             return Ok(image);}
         if named.is_some(){return Err(invalid("named procedure snapshot requires addressed strings"));}
         Self::restore_snapshot(snapshot,store)
