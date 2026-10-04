@@ -165,6 +165,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn changes_checkpoint(&self)->RowChangeCheckpoint{self.versions.checkpoint()}
     pub fn changes_since(&self,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{self.versions.changes_since(checkpoint)}
     pub fn row_license(&self,index:usize)->Option<RowLicense>{self.versions.license(index,self.len())}
+    pub fn row_range_license(&self,start:usize,end:usize)->Option<RowRangeLicense>{self.versions.range_license(start,end,self.len())}
     pub fn accepts_row(&self,license:&RowLicense)->bool{self.versions.accepts(license,self.len())}
     fn mutate_row(&mut self,index:usize){self.versions.mutate(index);}
     fn appended_rows(&mut self,start:usize,end:usize){self.versions.append(start,end);}

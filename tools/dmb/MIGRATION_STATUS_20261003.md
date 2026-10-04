@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `e19965dd8e`. No Rust tests,
+claim. The last coherent workspace check passed at `6f7ee43dab`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -49,10 +49,15 @@ previous output data directly, replacing the duplicate flattened roster/proof se
 The compile check passed. Legacy semantic descriptors remain conservative; member
 fact selection still visited the broad source inventory at this checkpoint.
 
-The next slice is saved for coordinated checking: graph-owned Member fact groups
-selected by actual owner source receipts before replay, source-roster capability
-summaries, and a common immediate immutable list-source comparator for fresh-ID
-copy proofs. No timing or runtime evidence exists for this pending slice.
+Checked ES (`6f7ee43dab`) moves owner-qualified Member fact selection before
+individual replay, reuses immutable source-roster capability summaries, and adds
+one immediate list-source equality API for exact fresh-ID copy proofs. Unknown
+sources retain the complete prior path. The coordinated compile check passed.
+
+The next slice is saved for coordinated checking: opaque row-version certificates
+for typed metadata windows, producer-maintained output completion/region summaries,
+and scalar/ancestry receipt reuse. No timing or runtime evidence exists for this
+pending slice.
 
 Checked EI (`c10be82cf4`) separates semantic private invocation receipts from
 physical static variable IDs and authored procedure ordinals. Exact changed

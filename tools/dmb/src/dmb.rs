@@ -670,6 +670,10 @@ fn validate_tagged_keys(words:&[u32],bound:usize,message:&'static str)->io::Resu
 /// substitutes for the first successful grammar and bounds check.
 #[derive(Clone,Copy,Debug,Eq,PartialEq,Hash)]
 pub enum ScalarReferenceRole {Mob,Instance,Grid,MapObject,ProcedureReference}
+/// Schema-tagged typed record roles. A certificate covers every row field,
+/// absolute range and source branch; referenced lists remain independent facts.
+#[derive(Clone,Copy,Debug,Eq,PartialEq,Hash)]
+pub enum RecordReferenceRole {Class,Procedure,Variable}
 impl ScalarReferenceRole {
     fn bounds(self,current:[usize;7])->[usize;7]{let mut bounds=[0;7];let slots:&[usize]=match self{Self::Mob=>&[0,1],Self::Instance=>&[1,2,4],Self::Grid=>&[3,5],Self::MapObject=>&[5],Self::ProcedureReference=>&[4]};for &slot in slots{bounds[slot]=current[slot];}bounds}
 }
@@ -681,6 +685,9 @@ pub trait ScalarWindowIdentity:Send+Sync {
     fn resident_bytes(&self)->usize;
 }
 pub trait WireRecordSource {
+    /// Exact runtime typed-row producer license. Unknown/native sources retain
+    /// legacy hashing. Certificates must be revoked by every affected mutation.
+    fn record_range_license(&self,_role:RecordReferenceRole,_start:usize,_end:usize)->io::Result<Option<Arc<dyn ScalarWindowIdentity>>>{Ok(None)}
     /// Runtime producer license over every field in this exact scalar window.
     /// Return None unless every mutation updates the exact affected row licenses.
     fn scalar_range_identity(&self,_metadata:&Dmb,_role:ScalarReferenceRole,_start:usize,_end:usize)->io::Result<Option<Arc<dyn ScalarWindowIdentity>>>{Ok(None)}
@@ -926,8 +933,12 @@ struct ClassReferenceProof {
     lists: Vec<(u32, ClassListProof)>,
     bounds: [usize; 6],
 }
-struct TypedWindowProof {identity:String,lists:Vec<(u32,ListReferenceIdentity)>,bounds:[usize;6]}
-impl TypedWindowProof {fn charge(&self)->usize {std::mem::size_of::<Self>()+96+self.identity.capacity()+self.lists.capacity()*std::mem::size_of::<(u32,ListReferenceIdentity)>()+self.lists.iter().map(|(_,identity)|identity.digest.capacity()).sum::<usize>()}}
+struct TypedWindowProof {identity:String,source:Option<Arc<dyn ScalarWindowIdentity>>,lists:Vec<(u32,ListReferenceIdentity)>,bounds:[usize;6]}
+impl TypedWindowProof {
+ fn matches(&self,identity:Option<&String>,source:Option<&Arc<dyn ScalarWindowIdentity>>)->bool{
+  match (&self.source,source){(Some(old),Some(current))=>old.matches(current.as_ref()),(None,None)=>identity.is_some_and(|identity|self.identity==*identity),_=>false}
+ }
+ fn charge(&self)->usize {std::mem::size_of::<Self>()+96+self.source.as_ref().map_or(0,|source|source.resident_bytes())+self.identity.capacity()+self.lists.capacity()*std::mem::size_of::<(u32,ListReferenceIdentity)>()+self.lists.iter().map(|(_,identity)|identity.digest.capacity()).sum::<usize>()}}
 enum ClassListProof {Words(Vec<u32>),Identity(ListReferenceIdentity)}
 impl ClassReferenceProof {
     fn charge(&self) -> usize {
@@ -1824,13 +1835,15 @@ impl Dmb {
         for class_start in (0..class_count).step_by(256) {
         let class_end=(class_start+256).min(class_count);
         let bounds=[string_count,class_count,self.resources.len(),list_count,proc_count,variable_count];
-        let identity_started=std::time::Instant::now();let window_identity=records.map(|source|source.class_range_identity(class_start,class_end)).transpose()?.flatten();identity_seconds+=identity_started.elapsed().as_secs_f64();
-        let certificate_started=std::time::Instant::now();if let (Some(identity),Some(source),Some(cache))=(window_identity.as_ref(),source,cache.as_ref()) {
-            if cache.class_windows.get(&(class_start,class_end)).is_some_and(|proof|proof.identity==*identity
+        let identity_started=std::time::Instant::now();
+        let record_certificate=records.map(|records|records.record_range_license(RecordReferenceRole::Class,class_start,class_end)).transpose()?.flatten();
+        let window_identity=if record_certificate.is_none(){records.map(|source|source.class_range_identity(class_start,class_end)).transpose()?.flatten()}else{None};identity_seconds+=identity_started.elapsed().as_secs_f64();
+        let certificate_started=std::time::Instant::now();if let (Some(source),Some(cache))=(source,cache.as_ref()) {
+            if cache.class_windows.get(&(class_start,class_end)).is_some_and(|proof|proof.matches(window_identity.as_ref(),record_certificate.as_ref())
                 &&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)
                 &&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))) {certificate_seconds+=certificate_started.elapsed().as_secs_f64();windows_reused+=1;continue;}
         }
-        certificate_seconds+=certificate_started.elapsed().as_secs_f64();let class_read_started=std::time::Instant::now();let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};class_read_seconds+=class_read_started.elapsed().as_secs_f64();
+        certificate_seconds+=certificate_started.elapsed().as_secs_f64();let class_read_started=std::time::Instant::now();let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};class_read_seconds+=class_read_started.elapsed().as_secs_f64();if rows.len()!=class_end-class_start{return Err(invalid("class validation window count mismatch"));}
         // The same bounded reference preparation used for procedure metadata
         // batches class lists before individual exact reference checks consume
         // them. No instruction objects are included in this dependency window.
@@ -1871,12 +1884,12 @@ impl Dmb {
                 cache.remember_class_rows(class_index,class,rows,bounds);
             }
         }
-        if let (Some(identity),Some(source),Some(cache))=(window_identity,source,cache.as_deref_mut()) {
+        if let (Some(source),Some(cache))=(source,cache.as_deref_mut()){if window_identity.is_some()||record_certificate.is_some(){
             let mut ids=Vec::new();for class in &rows {ids.extend([class.lists_and_procs[0],class.lists_and_procs[1],class.lists_and_procs[3],class.lists_and_procs[4],class.overrides].into_iter().filter(|id|*id!=NONE));}ids.sort_unstable();ids.dedup();
             let mut lists=Vec::with_capacity(ids.len());let mut complete=true;
             for id in ids {match source.reference_identity(id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
-            if complete {cache.remember_class_window(class_start,class_end,TypedWindowProof {identity,lists,bounds});}
-        }
+            if complete {cache.remember_class_window(class_start,class_end,TypedWindowProof {identity:window_identity.unwrap_or_default(),source:record_certificate,lists,bounds});}
+        }}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE class reference certificates: windows_reused={} rows_checked={} total_rows={} identity_seconds={:.3} certificate_seconds={:.3} read_seconds={:.3} total_seconds={:.3}",windows_reused,rows_checked,class_count,identity_seconds,certificate_seconds,class_read_seconds,class_validation_started.elapsed().as_secs_f64());}
         let scalar_started=std::time::Instant::now();let mut scalar_hits=0usize;let mut scalar_rows=0usize;
@@ -1897,8 +1910,9 @@ impl Dmb {
         let proc_started=std::time::Instant::now();let mut proc_window_hits=0usize;let mut proc_rows_checked=0usize;let mut proc_prepare_seconds=0f64;let mut proc_prepare_windows=0usize;
         for start in (0..proc_count).step_by(256) {let end=(start+256).min(proc_count);
             let bounds=[string_count,list_count,variable_count,self.proc_references.len(),0,0];
-            let identity=records.map(|records|records.proc_range_identity(start,end)).transpose()?.flatten();
-            if let (Some(identity),Some(source),Some(cache))=(identity.as_ref(),source,cache.as_ref()) {if cache.proc_windows.get(&(start,end)).is_some_and(|proof|proof.identity==*identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)&&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))){proc_window_hits+=1;continue;}}
+            let record_certificate=records.map(|records|records.record_range_license(RecordReferenceRole::Procedure,start,end)).transpose()?.flatten();
+            let identity=if record_certificate.is_none(){records.map(|records|records.proc_range_identity(start,end)).transpose()?.flatten()}else{None};
+            if let (Some(source),Some(cache))=(source,cache.as_ref()) {if cache.proc_windows.get(&(start,end)).is_some_and(|proof|proof.matches(identity.as_ref(),record_certificate.as_ref())&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)&&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))){proc_window_hits+=1;continue;}}
             let rows=match records {Some(records)=>records.proc_rows(start,end)?,None=>self.procs[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("proc validation window count mismatch"));}proc_rows_checked+=rows.len();
             if let Some(source)=source {
                 let ids:Vec<_>=rows.iter().enumerate().filter(|(relative,proc)|!reserved_proc_record(start+*relative,proc))
@@ -1968,26 +1982,27 @@ impl Dmb {
                 cache.remember(proc_index, proc, locals, argument_words, bounds);
             }
         }
-            if let (Some(identity),Some(source),Some(cache))=(identity,source,cache.as_deref_mut()) {
+            if let (Some(source),Some(cache))=(source,cache.as_deref_mut()){if identity.is_some()||record_certificate.is_some(){
                 let mut ids=Vec::new();for (relative,proc) in rows.iter().enumerate(){if !reserved_proc_record(start+relative,proc){ids.extend([proc.code_locals_args[1],proc.code_locals_args[2]]);}}ids.sort_unstable();ids.dedup();
                 let mut lists=Vec::with_capacity(ids.len());let mut complete=true;for id in ids {match source.reference_identity(id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
-                if complete {cache.remember_typed_window(start,end,TypedWindowProof {identity,lists,bounds},true);}
-            }
+                if complete {cache.remember_typed_window(start,end,TypedWindowProof {identity:identity.unwrap_or_default(),source:record_certificate,lists,bounds},true);}
+            }}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE proc reference certificates: windows_reused={} rows_checked={} prepare_windows={} prepare_seconds={:.3} total_seconds={:.3}",proc_window_hits,proc_rows_checked,proc_prepare_windows,proc_prepare_seconds,proc_started.elapsed().as_secs_f64());}
         let variable_started=std::time::Instant::now();let mut variable_window_hits=0usize;let mut variable_rows_checked=0usize;
         for start in (0..variable_count).step_by(256) {let end=(start+256).min(variable_count);let bounds=[string_count,0,0,0,0,0];
-            let identity=records.map(|records|records.variable_range_identity(start,end)).transpose()?.flatten();
-            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.variable_windows.get(&(start,end)).is_some_and(|proof|proof.identity==*identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)){variable_window_hits+=1;continue;}}
+            let record_certificate=records.map(|records|records.record_range_license(RecordReferenceRole::Variable,start,end)).transpose()?.flatten();
+            let identity=if record_certificate.is_none(){records.map(|records|records.variable_range_identity(start,end)).transpose()?.flatten()}else{None};
+            if let Some(cache)=cache.as_ref(){if cache.variable_windows.get(&(start,end)).is_some_and(|proof|proof.matches(identity.as_ref(),record_certificate.as_ref())&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)){variable_window_hits+=1;continue;}}
             let rows=match records {Some(records)=>records.variable_rows(start,end)?,None=>self.variables[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("variable validation window count mismatch"));}variable_rows_checked+=rows.len();
             for variable in rows {
                 let proof_record=WireRecord::Variable(variable.clone());
                 if cache.as_ref().is_some_and(|cache|cache.accepts_record(&proof_record,other_bounds)){continue;}
                 if !in_table(variable.name,string_count){return Err(invalid("variable name out of range"));}
-                if identity.is_none(){if let Some(cache)=cache.as_deref_mut(){cache.remember_record(proof_record,other_bounds);}}
+                if identity.is_none()&&record_certificate.is_none(){if let Some(cache)=cache.as_deref_mut(){cache.remember_record(proof_record,other_bounds);}}
                 else if let Some(cache)=cache.as_deref_mut(){if cache.other.remove(&proof_record).is_some(){cache.bytes=cache.bytes.saturating_sub(std::mem::size_of::<WireRecord>()+128);}}
             }
-            if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_typed_window(start,end,TypedWindowProof {identity,lists:Vec::new(),bounds},false);}
+            if let Some(cache)=cache.as_deref_mut(){if identity.is_some()||record_certificate.is_some(){cache.remember_typed_window(start,end,TypedWindowProof {identity:identity.unwrap_or_default(),source:record_certificate,lists:Vec::new(),bounds},false);}}
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE variable reference certificates: windows_reused={} rows_checked={} total_seconds={:.3}",variable_window_hits,variable_rows_checked,variable_started.elapsed().as_secs_f64());}
         for start in (0..self.instances.len()).step_by(256) {let end=(start+256).min(self.instances.len());let role=ScalarReferenceRole::Instance;let scalar_bounds=role.bounds(other_bounds);

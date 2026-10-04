@@ -1034,6 +1034,12 @@ impl RangeCaptureToken {
 #[derive(Clone)]
 struct ScalarReferenceVersions([crate::typed_table::RowVersions;5]);
 impl Default for ScalarReferenceVersions{fn default()->Self{Self(std::array::from_fn(|_|Default::default()))}}
+struct RecordReferenceWindow {role:byond_dmb::dmb::RecordReferenceRole,license:crate::typed_table::RowRangeLicense}
+impl byond_dmb::dmb::ScalarWindowIdentity for RecordReferenceWindow {
+ fn as_any(&self)->&dyn std::any::Any{self}
+ fn matches(&self,other:&dyn byond_dmb::dmb::ScalarWindowIdentity)->bool{other.as_any().downcast_ref::<Self>().is_some_and(|other|self.role==other.role&&self.license.matches(&other.license))}
+ fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+self.license.resident_bytes()+32}
+}
 struct ScalarReferenceWindow {role:byond_dmb::dmb::ScalarReferenceRole,license:crate::typed_table::RowRangeLicense}
 impl byond_dmb::dmb::ScalarWindowIdentity for ScalarReferenceWindow {
  fn as_any(&self)->&dyn std::any::Any{self}
@@ -1541,6 +1547,12 @@ impl WireImage {
 }
 
 impl WireRecordSource for WireImageBuilder {
+ fn record_range_license(&self,role:byond_dmb::dmb::RecordReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{
+  let count=match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.len(),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.len(),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.len()};
+  if start>end||end>count{return Err(invalid("record reference window out of bounds"));}
+  let license=match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.row_range_license(start,end),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.row_range_license(start,end),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.row_range_license(start,end)};
+  Ok(license.map(|license|Arc::new(RecordReferenceWindow{role,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
+ }
  fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
  fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}
@@ -1556,6 +1568,12 @@ impl WireRecordSource for WireImageBuilder {
  fn variable_rows(&self,start:usize,end:usize)->io::Result<Vec<Variable>> {self.variables.range(start,end)}
 }
 impl WireRecordSource for WireImage {
+ fn record_range_license(&self,role:byond_dmb::dmb::RecordReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{
+  let count=match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.len(),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.len(),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.len()};
+  if start>end||end>count{return Err(invalid("record reference window out of bounds"));}
+  let license=match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.row_range_license(start,end),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.row_range_license(start,end),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.row_range_license(start,end)};
+  Ok(license.map(|license|Arc::new(RecordReferenceWindow{role,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
+ }
  fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
  fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}

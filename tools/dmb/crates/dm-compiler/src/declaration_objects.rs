@@ -349,7 +349,8 @@ fn record_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metad
  drop(validation);
  if guards.inherited.as_ref().is_none_or(|old|!old.ancestry_proof.matches(&ancestry_proof)){for(_,_,path,_)in &ancestry_proof{if let Some(license)=image.string_value_license(*path){if guards.strings.len()+guards.values.len()+guards.classes.len()+guards.lists.len()+guards.resources.len()<4096{guards.strings.push(license);}else{guards.complete=false;}}else{guards.complete=false;}}}
  let ancestry_proof=if let Some(old)=previous.as_ref().filter(|old|old.ancestry_proof.matches(&ancestry_proof)){Arc::clone(&old.ancestry_proof)}else{let Some(proof)=frontier.lock().unwrap_or_else(|error|error.into_inner()).ancestry_chain(&ancestry_proof)else{return Ok(());};proof};
- frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,overrides_license,override_fact,ancestry_root,ancestry_proof,None,guards);Ok(())
+ let scalar_root=if let Some(old)=previous.as_ref().filter(|old|old.row==row&&old.class_license.as_ref().is_some_and(|license|image.accepts_class_row(license))){old.scalar_root}else{let Some(root)=LogicalClassInput::scalar_root(&row)else{return Ok(());};root};let class_license=image.class_row_license(class as usize);
+ frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,scalar_root,class_license,overrides_identity,overrides_license,override_fact,ancestry_root,ancestry_proof,None,guards);Ok(())
 }
 /// Called only by the actual inherited-header copy producer. The parent receipt
 /// is checked against its current full row/protected list before reuse; copied
@@ -386,7 +387,8 @@ pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_outp
  let Some(ancestry_proof)=frontier.lock().unwrap_or_else(|error|error.into_inner()).ancestry_node((class,parent,row.path_string_id(),metadata.authored_texts.contains(&class)),Some(Arc::clone(&parent_receipt.ancestry_proof)))else{return Ok(());};
  let Some(input)=LogicalClassInput::compose(&neutral,references,ancestry_root)else{return Ok(());};
  let overrides_license=if row.overrides==0xffff{None}else{image.list_row_license(row.overrides as usize)};
- frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,overrides_license,parent_receipt.override_fact.clone(),ancestry_root,ancestry_proof,Some(input),incoming.guards);Ok(())
+ let scalar_root=input.scalar_root;let class_license=image.class_row_license(class as usize);
+ frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,scalar_root,class_license,overrides_identity,overrides_license,parent_receipt.override_fact.clone(),ancestry_root,ancestry_proof,Some(input),incoming.guards);Ok(())
 }
 pub(super) fn begin_header(_item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
  begin_header_with_validation(class,image,metadata,None,false)
@@ -401,12 +403,14 @@ fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u
  let selected=if selective{ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().as_ref().and_then(|output|output.declaration_reads.as_ref().and_then(|reads|declaration_operations::consumed_sites(reads)))))}else{None};
  let partial=selected.is_some();
  let row=image.class(class as usize).map_err(|error|error.to_string())?;
- if !partial{if let Some(receipt)=current_receipt_with_validation(class,image,metadata,validation)?{if let Some(query)=&receipt.input{
+ let current=current_receipt_with_validation(class,image,metadata,validation)?;
+ if !partial{if let Some(receipt)=&current{if let Some(query)=&receipt.input{
   let mut protected_lists=Vec::new();for site in Site::ALL{let id=site.read(&row);if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff{protected_lists.push((site,id,ProtectedListWitness::capture(image,id)?));}}
   let base=dm_output::object_directory::AllocationCounts{strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
   return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),partial:false,base,protected_lists}));
  }}}
  let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
+ let source=if current.as_ref().is_some_and(|receipt|receipt.class_license.as_ref().is_some_and(|license|image.accepts_class_row(license))){current.clone()}else if row.parent_class_id()!=0xffff{current_receipt(row.parent_class_id(),image,metadata)?.filter(|receipt|receipt.class_license.as_ref().is_some_and(|license|image.accepts_class_row(license)))}else{None};
  let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);
  if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,ProtectedListWitness::capture(image,id)?));}
@@ -419,8 +423,12 @@ fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u
   Table::Procedure=>{let Some(value)=incoming.procedure(id)else{return Ok(None);};value},
  }};
  reads.push((site,value));}
- let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string_value(ancestor.path_string_id()).map_err(|error|error.to_string())?.ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
- let query=if partial{crate::declaration_queries::LogicalClassInput::observe_selected(&neutral,&reads,&ancestry)}else{crate::declaration_queries::LogicalClassInput::observe(&neutral,&reads,&ancestry)};let Some(query)=query else{return Ok(None);};
+ let scalar_root=source.as_ref().filter(|receipt|{let mut old=receipt.row.clone();for site in Site::ALL{site.write(&mut old,0);}old==neutral}).map(|receipt|receipt.scalar_root).or_else(||crate::declaration_queries::LogicalClassInput::scalar_root(&row));let Some(scalar_root)=scalar_root else{return Ok(None);};
+ let ancestry_root=if let Some(receipt)=&source{if current.as_ref().is_some_and(|old|Arc::ptr_eq(old,receipt)){Some(receipt.ancestry_root)}else{let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("class ancestry path missing")?;crate::declaration_queries::LogicalClassInput::ancestry_step(&path,metadata.authored_texts.contains(&class),receipt.ancestry_root)}}else{
+  let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string_value(ancestor.path_string_id()).map_err(|error|error.to_string())?.ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
+  let mut root=crate::content_hash::compact(b"declaration-ancestry-empty-v2",&());for(path,authored)in ancestry.iter().rev(){root=root.and_then(|root|crate::declaration_queries::LogicalClassInput::ancestry_step(path,*authored,root));}root
+ };let Some(ancestry_root)=ancestry_root else{return Ok(None);};
+ let Some(query)=crate::declaration_queries::LogicalClassInput::observe_roots(scalar_root,&reads,ancestry_root,partial)else{return Ok(None);};
  let identity=crate::content_hash::text(query.root);
  let base=dm_output::object_directory::AllocationCounts {strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
  Ok(Some(HeaderInput {key,row,identity,query,partial,base,protected_lists}))
