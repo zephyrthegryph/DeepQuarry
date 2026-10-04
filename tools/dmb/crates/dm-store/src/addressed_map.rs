@@ -185,6 +185,39 @@ impl<V:AddressedValue> AddressedMap<V>{
   }Ok(output)
  }
 
+ /// Reconcile a complete resident producer against this pinned complete source.
+ /// The caller supplies the entire current domain, including absence. Matching
+ /// current rows authenticate old physical page bytes without demanding old V.
+ pub fn reconcile_complete(&self,current:&Self)->io::Result<Self>{
+  if current.address.is_some()||current.reader.is_some()||current.overlay_bytes>OVERLAY||current.len>ROWS||current.overlay.len()!=current.len||current.overlay.iter().any(|(_,value)|value.is_none()){return Err(io::Error::new(io::ErrorKind::Unsupported,"map reconciliation needs complete resident producer"));}
+  if self.address.is_none(){return Ok(current.clone())}if !self.overlay.is_empty(){return Err(io::Error::new(io::ErrorKind::Unsupported,"map reconciliation needs clean accepted source"));}self.reader()?;
+  struct PageHash{hash:Sha256,bytes:usize,exceeded:bool}
+  impl io::Write for PageHash{fn write(&mut self,bytes:&[u8])->io::Result<usize>{let Some(total)=self.bytes.checked_add(bytes.len()).filter(|n|*n<=PAGE)else{self.exceeded=true;return Err(io::Error::new(io::ErrorKind::InvalidInput,"map current page shape bound"));};self.bytes=total;self.hash.update(bytes);Ok(bytes.len())}fn flush(&mut self)->io::Result<()>{Ok(())}}
+  let mut result=self.clone();
+  for id in 0..=u8::MAX{
+   let values=current.overlay.partition(id);let old=self.shard(id)?;
+   let equal=if let Some(old)=&old{
+    if values.len()!=old.count{false}else{
+     let mut rows=values.iter().peekable();let mut equal=true;
+     for page in &old.pages{
+      let mut selected=Vec::<(&str,&V)>::with_capacity(page.count);
+      for _ in 0..page.count{let Some((key,value))=rows.next()else{equal=false;break;};selected.push((key.as_str(),value.as_ref().ok_or_else(||bad("current complete map tombstone"))?));}
+      if !equal||selected.first().map(|row|row.0)!=Some(page.first.as_str())||selected.last().map(|row|row.0)!=Some(page.last.as_str()){equal=false;break;}
+      let mut digest=PageHash{hash:Sha256::new(),bytes:0,exceeded:false};
+      if let Err(error)=serde_json::to_writer(&mut digest,&selected){if digest.exceeded{equal=false;break;}return Err(io::Error::other(error));}
+      if page.result.key()!=format!("leaf:{:x}",digest.hash.finalize()){equal=false;break;}
+     }equal&&rows.next().is_none()
+    }
+   }else{values.is_empty()};
+   if equal{continue;}
+   // Only changed partitions demand old payloads. All mutations affect this
+   // unpublished clone; failure leaves both accepted input producers intact.
+   self.visit_shard(id,&mut|key,_|{if !values.contains_key(key){result.remove(key)?;}Ok(())})?;
+   for(key,value)in values{let value=value.as_ref().ok_or_else(||bad("current complete map tombstone"))?;if self.get(key)?.as_ref()!=Some(value){result.insert(key.clone(),value.clone())?;}}
+  }
+  if result.len!=current.len{return Err(bad("complete map reconciliation count"));}Ok(result)
+ }
+
  pub fn get(&self,key:&str)->io::Result<Option<V>>{if key.len()>16384{return Err(bad("map key bound"));}if let Some(v)=self.overlay.get(key){return Ok(v.clone())}let id=PartitionedStringMap::<V>::partition_for(key);let Some(shard)=self.shard(id)?else{return Ok(None)};let at=shard.pages.partition_point(|p|p.last.as_str()<key);let Some(p)=shard.pages.get(at).filter(|p|p.first.as_str()<=key)else{return Ok(None)};let rows=self.leaf(id,p)?;Ok(rows.binary_search_by(|r|r.0.as_str().cmp(key)).ok().map(|i|rows[i].1.clone()))}
  fn overlay_charge(&self,key:&str)->usize{
   self.overlay.partition(PartitionedStringMap::<V>::partition_for(key)).get_key_value(key)

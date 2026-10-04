@@ -439,6 +439,7 @@ impl CodeObjectStore {
     }
     /// Owned exact read observation; independent of the synchronous replay cache.
     fn read_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {
+        (|| {
         if handles.iter().any(|handle|handle.projection.is_some()){return self.read_projected_owned(handles);}
         if handles.len()>ROW_WINDOW||handles.iter().any(|h|!h.valid()) {return Err(invalid("invalid wire list read window"));}
         // Limit logical source rows separately from actual addressed objects.
@@ -516,6 +517,8 @@ impl CodeObjectStore {
         }
         if next.bytes>BUDGET+WINDOW*256 {return Err(invalid("wire list resident window exceeds bound"));}
         Ok(next)
+
+        })().map_err(crate::source_error::required)
     }
     fn read_projected_owned(&self,handles:&[VerifiedCodeHandle])->io::Result<ReadWindow> {self.read_projected_owned_with(handles,None)}
     fn projection_output_key(handle:&VerifiedCodeHandle)->Option<String>{if !handle.valid()||!handle.projection.as_ref().is_some_and(|recipe|matches!(recipe.version,2|3)){return None;}let mut hash=Sha256::new();hash.update(b"projected-native-list-output-v1");hash.update(handle.digest.as_bytes());hash.update((handle.words as u64).to_le_bytes());hash.update((handle.width as u64).to_le_bytes());Some(format!("{:x}",hash.finalize()))}
@@ -550,6 +553,7 @@ impl CodeObjectStore {
         if next.bytes>BUDGET*2+WINDOW*256+ROW_WINDOW*32{return Err(invalid("projected window resident bound exceeded"));}{let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_rendered+=rendered;stats.projection_render_seconds+=started.elapsed().as_secs_f64();}Ok(next)
     }
     pub fn restore(&self,handle:&VerifiedCodeHandle)->io::Result<Arc<[u8]>> {
+        (|| {
         if !handle.valid() {return Err(invalid("invalid wire list handle"));}
         {let window=self.window.lock().unwrap_or_else(|e|e.into_inner());
             if handle.projection.as_ref().is_none_or(|recipe|window.projections.get(handle.digest()).is_some_and(|recipes|recipes.iter().any(|previous|previous==recipe))) {
@@ -565,6 +569,8 @@ impl CodeObjectStore {
             } else {vec![handle.clone()]}};
         self.prefetch(&nearby)?;
         self.window.lock().unwrap_or_else(|e|e.into_inner()).rows.get(&handle.digest).cloned().ok_or_else(||invalid("missing prefetched wire list"))
+
+        })().map_err(crate::source_error::required)
     }
 }
 fn encode(words:&[u32],width:usize)->io::Result<Vec<u8>> {
@@ -583,7 +589,10 @@ fn validate_bytes(handle:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()> {
 pub struct ListSourceSegment {page:Option<(Arc<crate::list_snapshot::Reader>,crate::list_snapshot::PageSource)>,source:Option<(Arc<crate::list_snapshot::Reader>,crate::list_snapshot::Chunk)>,charge:Arc<std::sync::OnceLock<usize>>,rows:Arc<Vec<ListObject>>,start:usize,end:usize,store:Option<Arc<CodeObjectStore>>}
 impl ListSourceSegment {
  pub fn len(&self)->usize {self.end-self.start}
- fn row(&self,index:usize)->io::Result<ListObject>{if let Some((reader,page))=&self.page{return reader.page_row(page,index).map(ListObject::Addressed);}if let Some((reader,chunk))=&self.source{return reader.row(chunk,index).map(ListObject::Addressed);}self.rows.get(index).cloned().ok_or_else(||invalid("list source row extent"))}
+ fn row(&self,index:usize)->io::Result<ListObject>{
+        (|| {if let Some((reader,page))=&self.page{return reader.page_row(page,index).map(ListObject::Addressed);}if let Some((reader,chunk))=&self.source{return reader.row(chunk,index).map(ListObject::Addressed);}self.rows.get(index).cloned().ok_or_else(||invalid("list source row extent"))
+        })().map_err(crate::source_error::required)
+    }
  fn iter(&self)->impl Iterator<Item=io::Result<ListObject>>+'_ {(self.start..self.end).map(|index|self.row(index))}
  fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){if let Some((reader,_))=&self.page{reader.charge(ledger);ledger.add_owned(self.resident_bytes());}else if let Some((reader,_))=&self.source{reader.charge(ledger);ledger.add_owned(self.resident_bytes());}else{ledger.add_shared(Arc::as_ptr(&self.rows),self.resident_bytes()+32);}}
  /// Accounting receipt for this exact immutable backing (not a reuse license).
@@ -624,11 +633,17 @@ impl ListChunkRows {
  fn len(&self)->usize {self.len}
  fn locate(&self,index:usize)->Option<(usize,usize)> {if index>=self.len{return None;}let chunk=self.ends.partition_point(|&end|end<=index);let base=if chunk==0{0}else{self.ends[chunk-1]};Some((chunk,self.chunks[chunk].start+index-base))}
  fn get(&self,index:usize)->Option<&ListObject>{let(c,i)=self.locate(index)?;if self.chunks[c].source.is_some()||self.chunks[c].page.is_some(){return None;}self.chunks[c].rows.get(i)}
- fn get_owned(&self,index:usize)->io::Result<ListObject>{let(c,i)=self.locate(index).ok_or_else(||invalid("list row extent"))?;self.chunks[c].row(i)}
+ fn get_owned(&self,index:usize)->io::Result<ListObject>{
+        (|| {let(c,i)=self.locate(index).ok_or_else(||invalid("list row extent"))?;self.chunks[c].row(i)
+        })().map_err(crate::source_error::required)
+    }
  // Expand only the touched head page into its bounded compact chunks.
  fn split_page(&mut self,ordinal:usize)->io::Result<()>{let segment=&self.chunks[ordinal];let Some((reader,page))=&segment.page else{return Ok(());};let replacements=reader.source_chunks(page,segment.start,segment.end)?.into_iter().map(|(chunk,start,end)|ListSourceSegment{page:None,source:Some((reader.clone(),chunk)),charge:Arc::new(Default::default()),rows:Arc::new(Vec::new()),start,end,store:segment.store.clone()}).collect::<Vec<_>>();self.chunks.splice(ordinal..ordinal+1,replacements);self.ends.clear();let mut end=0;for segment in &self.chunks{end+=segment.len();self.ends.push(end);}if end!=self.len{return Err(invalid("list page split coverage"));}Ok(())}
  fn get_mut(&mut self,index:usize)->io::Result<&mut ListObject>{self.identity=Arc::new(Default::default());self.origin=None;self.words=None;let(c,_)=self.locate(index).ok_or_else(||invalid("list row extent"))?;self.split_page(c)?;let(c,i)=self.locate(index).ok_or_else(||invalid("list row extent"))?;if let Some((reader,chunk))=self.chunks[c].source.as_ref(){let rows=(0..chunk.count).map(|at|reader.row(chunk,at).map(ListObject::Addressed)).collect::<io::Result<Vec<_>>>()?;self.chunks[c].rows=Arc::new(rows);self.chunks[c].source=None;}self.chunks[c].charge=Arc::new(Default::default());Arc::make_mut(&mut self.chunks[c].rows).get_mut(i).ok_or_else(||invalid("list row extent"))}
- fn word_count(&self,index:usize)->io::Result<usize>{let(c,i)=self.locate(index).ok_or_else(||invalid("list word count extent"))?;if let Some((reader,page))=&self.chunks[c].page{return reader.page_word_count(page,i);}if let Some((_,chunk))=&self.chunks[c].source{return chunk.words.get(i).map(|words|usize::from(*words)).ok_or_else(||invalid("list word count extent"));}Ok(match self.chunks[c].rows.get(i).ok_or_else(||invalid("list word count extent"))?{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words})}
+ fn word_count(&self,index:usize)->io::Result<usize>{
+        (|| {let(c,i)=self.locate(index).ok_or_else(||invalid("list word count extent"))?;if let Some((reader,page))=&self.chunks[c].page{return reader.page_word_count(page,i);}if let Some((_,chunk))=&self.chunks[c].source{return chunk.words.get(i).map(|words|usize::from(*words)).ok_or_else(||invalid("list word count extent"));}Ok(match self.chunks[c].rows.get(i).ok_or_else(||invalid("list word count extent"))?{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words})
+        })().map_err(crate::source_error::required)
+    }
  fn replace(&mut self,index:usize,row:ListObject)->io::Result<()>{let total=self.words;let before=self.word_count(index)?;let after=match &row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words};*self.get_mut(index)?=row;self.words=total.and_then(|total|total.checked_sub(before)).and_then(|total|total.checked_add(after));Ok(())}
  fn iter(&self)->impl Iterator<Item=io::Result<ListObject>>+'_ {self.chunks.iter().flat_map(ListSourceSegment::iter)}
  fn range(&self,range:Range<usize>)->impl Iterator<Item=io::Result<ListObject>>+'_ {(range.start..range.end).map(|index|self.get_owned(index))}

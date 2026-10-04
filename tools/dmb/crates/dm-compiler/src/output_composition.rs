@@ -442,12 +442,12 @@ impl OutputComposition {
   let old=self.previous_key(self.current.last().unwrap().key()).find(|object|object.pages.physical_manifest!=proof).map(|object|object.pages.physical_manifest.clone());
   if let Some(old)=old{self.remove_preparation(&old);}
   self.enforce_retention();
-  if !self.prepared.contains_key(&proof){if let Ok(prepared)=image.capture_prepared_range(row.physical.clone()){
+  if !self.prepared.contains_key(&proof){match image.capture_prepared_range(row.physical.clone()){Ok(prepared)=>{
    self.prepared.insert(proof.clone(),(Arc::new(prepared),row));
    self.register_preparation(PreparationKind::Physical,&proof);
    self.release_optional_overage();let charge=self.preparation_bytes();
    if charge<=RETAINED_LIMIT {self.retained=charge;self.admitted+=1;}else{self.remove_preparation(&proof);self.prepared.shrink_to_fit();self.retained=self.preparation_bytes();self.rejected+=1;}
-  }}else{self.reused+=1;}
+  },Err(error)if dm_output::source_error::is_required_source_error(&error)=>{self.producer_error=Some(error.to_string());return None;},Err(_)=>{}}}else{self.reused+=1;}
   self.enforce_retention();
   Some(())
  }

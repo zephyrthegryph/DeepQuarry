@@ -1965,6 +1965,7 @@ fn persist_procedure_range(
     let physical=match image.export_range(capture.cursor) {
         Ok(physical)=>physical,
         Err(error)=> {
+            if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}
             fragments.stats.range_capture_failures+=1;
             if fragments.stats.range_capture_failures<=3&&std::env::var_os("DM_BUILD_TRACE").is_some() {
                 eprintln!("DM_BUILD_TRACE physical range capture failure: start={} end={} error={error}",capture.start,capture.end);
@@ -8710,7 +8711,7 @@ mod tests {
         let mut report = CanonicalLoweringAudit::default();
         for index in 0..300 {
             let errors = Err(vec![dm_codegen_byond::LowerError {
-                statement: "ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©".repeat(900), reason: format!("distinct unsupported form {index}"),
+                statement: "ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©".repeat(900), reason: format!("distinct unsupported form {index}"),
                 statement_origin: None,
             }]);
             report.record("/proc/probe", dm_syntax::Span::new(0, 1), 0, None, &errors);
@@ -8828,14 +8829,14 @@ mod tests {
         let fixtures = [
             include_str!("../../../fixtures/v516_builtins.dm"),
             include_str!("../../../fixtures/mob_sight.dm"),
-            "/proc/run(ÃƒÆ’Ã…Â½Ãƒâ€šÃ‚Â±)\n    return ÃƒÆ’Ã…Â½Ãƒâ€šÃ‚Â± + 1 // static const set global { 'ignored'\n",
+            "/proc/run(ÃƒÆ’Ã†â€™Ãƒâ€¦Ã‚Â½ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â±)\n    return ÃƒÆ’Ã†â€™Ãƒâ€¦Ã‚Â½ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â± + 1 // static const set global { 'ignored'\n",
             "/proc/run()\n    return \"static [global.foo] [f('hidden.dmi')] {\"\n",
             "/proc/run()\n    var/static/value = 1\n",
             "/proc/run()\n    var/const/value = 1\n",
             "/proc/run()\n    set name = \"name\"\n",
             "/proc/run()\n    return global.value\n",
             "/proc/run() { return 1 }\n",
-            "/proc/run()\n    return 'icons/ÃƒÆ’Ã…Â½Ãƒâ€šÃ‚Â±.dmi'\n",
+            "/proc/run()\n    return 'icons/ÃƒÆ’Ã†â€™Ãƒâ€¦Ã‚Â½ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â±.dmi'\n",
             "/proc/run()\n    return @'not-a-resource'\n",
         ];
         for source in fixtures {

@@ -22,6 +22,7 @@ pub mod string_snapshot;
 pub mod string_table;
 mod procedure_names;
 pub mod wire_image;
+pub mod source_error;
 pub mod retained_memory;
 pub mod shared_values;
 pub mod assembly;

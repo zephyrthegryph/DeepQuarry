@@ -967,3 +967,27 @@ FY remains pending the sole coherent Cargo check. No tests, DM/runtime execution
 native builds, or performance benchmarks have run.
 
 FY checked: sole dm-compile binary and iteration_bench example Cargo check passed exit 0 with -j1, CARGO_INCREMENTAL=0, sccache and existing E: target. Cargo reported 1m40s / measured wall 101.135 s; tools/dmb/target/fy-check.log. Complete owned invocation route source, bounded actual metadata/leaf get_many, resident COW extension and preallocation capture accounting compiled together. get_many preserves request order/duplicates, exact overlays/retractions and pinned negative coverage; request1024/1MiB and returned4MiB bounds apply before materialization. No tests, DM runs, native rebuilds or benchmarks ran. Cargo time is not runtime performance evidence.
+
+
+## FZ complete route reconciliation and source-error contract in progress
+
+Current route rows reconcile against the pinned complete prior map. The common
+reconciler streams canonical current row pages into SHA against authenticated
+old count/boundary/page descriptors. Equal partitions retain their source roots
+without old-value decoding or publication. Changed partitions demand their old
+values and apply only current changes and explicit removals to an unpublished
+clone. The complete current resident domain remains the authority for absence.
+A compact fixed-digest route representation stays within the existing map cap;
+legacy representation markers force one normalization publication before SHA
+reconciliation, avoiding repeated comparison against old byte encodings.
+
+Actual output source-read failures now carry a typed provenance tag preserving
+the original error kind/chain. Three optional capture callers propagate tagged
+failures while unsupported captures, bounds and optional new-cache publication
+failures retain their existing fallback. Read and writer boundaries remain
+separate; staging/flush wrappers are not blanket-classified as source errors.
+
+FZ is pending coherent Cargo compilation. No runtime tests, Rust tests, native
+rebuilds or iteration benchmarks establish correctness or measured speed.
+
+FZ checked: sole dm-compile binary plus iteration_bench example Cargo check passed exit 0, -j1 / CARGO_INCREMENTAL=0 / sccache on existing E: target. Cargo45.21 s / wall45.405 s; tools/dmb/target/fz-check.log. Complete current route reconciliation streams exact canonical page hashes, carries matching pinned shards without old value hydration/publication, and applies changed/removal rows only on an unpublished clone. Compact route encoding normalizes legacy heads once. Tagged required source errors cross optional capture boundaries while unsupported capacity remains explicit fallback. No tests, DM/native runs or benchmarks occurred; type-check timing is not runtime evidence.

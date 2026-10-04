@@ -259,6 +259,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         Ok(identity)
     }
     pub fn get(&self,index:usize)->io::Result<T> {
+        (|| {
         if index>=self.len() {return Err(invalid("typed row index out of range"));}
         if let Some(row)=self.overlays.get(&index) {return Ok(row.clone());}
         if index>=self.rows {return Ok(self.tail[index-self.rows].clone());}
@@ -268,8 +269,11 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
             TableSegment::AddressedRange {store,page,start,..}=>Ok(store.lock().map_err(|_|invalid("typed store poisoned"))?.read_page(page)?.get(start+offset).ok_or_else(||invalid("typed page row missing"))?.clone()),
             TableSegment::Addressed {store,page}=>{let mut store=store.lock().map_err(|_|invalid("typed page store lock poisoned"))?;
                 Ok(store.read_page(page)?.get(offset).ok_or_else(||invalid("typed page row missing"))?.clone())}}
+
+        })().map_err(crate::source_error::required)
     }
     pub fn range(&self,start:usize,end:usize)->io::Result<Vec<T>> {
+        (|| {
         if start>end||end>self.len()||end-start>1024 {return Err(invalid("typed row range exceeds bound"));}
         let mut output=Vec::with_capacity(end-start);
         let mut cursor=start;
@@ -297,6 +301,8 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         if cursor<end {output.extend_from_slice(&self.tail[cursor-self.rows..end-self.rows]);}
         for (&index,row) in self.overlays.range(start..end) {output[index-start]=row.clone();}
         Ok(output)
+
+        })().map_err(crate::source_error::required)
     }
     /// Compose bounded immutable page facets and current sparse writes. No
     /// cached row predicate may override an overlay or a current resident tail.

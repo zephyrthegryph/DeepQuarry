@@ -709,7 +709,7 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  for site in Site::ALL {if (site.table()==Table::Procedure||(site.table()==Table::List&&site!=Site::Declarations))
   &&!(site==Site::InitialValues&&initial_append)&&site.read(&final_row)!=site.read(&input.row) {rejected(19);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}}
  let mut operands=Vec::new();let mut external_strings=std::collections::BTreeMap::new();
- let token=match image.capture_physical_range(capture.cursor){Ok(Some(token))=>token,_=>{rejected(20);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}};
+ let token=match image.capture_physical_range(capture.cursor){Ok(Some(token))=>token,Err(error)if dm_output::source_error::is_required_source_error(&error)=>return Err(error.to_string()),_=>{rejected(20);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());}};
  // Closed variables use null, number, string or resource values only. Every
  // external string used by the typed rows is checked against current interning.
  for start in (capture.cursor.variables..image.variable_count()).step_by(1024){for row in image.variable_range(start,(start+1024).min(image.variable_count())).map_err(|error|error.to_string())?{for id in std::iter::once(row.name).chain((row.kind==6).then_some(row.value)){if (id as usize)<capture.cursor.strings{let Some(bytes)=image.string_value(id).map_err(|error|error.to_string())?else{return Ok(());};external_strings.insert(bytes.to_vec(),id);}}}}
