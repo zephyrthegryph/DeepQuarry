@@ -152,6 +152,8 @@ struct SourceShard {
     identity:String,
     owners:Vec<(String,Arc<default_plans::OwnerDeclarationPlan>)>,
     globals:Vec<(String,Field)>,
+    #[serde(default)] global_slots:Option<Vec<SourceGlobalSlot>>,
+    #[serde(default)] global_fields:Option<GlobalFields>,
     owner_slots:BTreeMap<String,Vec<usize>>,
     #[serde(skip)]
     retained_bytes:usize,
@@ -162,7 +164,10 @@ struct SourceShard {
     #[serde(skip)] source_store:Option<Store>,
     #[serde(skip)] source_receipt:Option<dm_store::OwnedPackedReceipt>,
     #[serde(skip)] source_stage:Option<Arc<dm_store::ProducerStage>>,
+    #[serde(skip)] source_read_lease:Option<Arc<SourceLease>>,
 }
+#[derive(Clone,Serialize,Deserialize)]
+struct SourceGlobalSlot{name:String,identity:String}
 #[derive(Clone,Serialize,Deserialize)]
 struct SourcePlanRow {path:String,identity:String,semantic:String,result:dm_store::QueryResultDescriptor}
 #[derive(Clone)]
@@ -174,12 +179,18 @@ struct SourcePlanWindow {rows:BTreeMap<String,Arc<default_plans::OwnerDeclaratio
 fn source_plan_window()->&'static Mutex<SourcePlanWindow>{static WINDOW:OnceLock<Mutex<SourcePlanWindow>>=OnceLock::new();WINDOW.get_or_init(||Mutex::new(SourcePlanWindow::default()))}
 fn source_plan_namespace()->String{format!("semantic-source-owner-plans-v1-{}",env!("DM_EMISSION_FINGERPRINT"))}
 impl SourceShard {
- fn len(&self)->usize{self.plan_rows.as_ref().map_or(self.owners.len(),Vec::len)}
- fn descriptor(&self,slot:usize)->Option<(&str,&str,&str)>{if let Some(rows)=&self.plan_rows{let row=rows.get(slot)?;Some((&row.path,&row.identity,&row.semantic))}else{let(path,plan)=self.owners.get(slot)?;Some((path,&plan.identity,&plan.semantic_identity))}}
- fn plan(&self,slot:usize)->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{
-  if self.frontier_only {
-   // Prior compact models cannot treat slot metadata as a plan. Demand the
-   // exact owned source shard before using its ordinary plan-result reader.
+ fn global_len(&self)->usize{self.global_slots.as_ref().map_or(self.globals.len(),Vec::len)}
+ fn global_names(&self)->impl Iterator<Item=&str>{self.global_slots.iter().flat_map(|rows|rows.iter().map(|row|row.name.as_str())).chain(self.globals.iter().map(|(name,_)|name.as_str()))}
+ fn global_name(&self,slot:usize)->Option<&str>{match &self.global_slots{Some(rows)=>rows.get(slot).map(|row|row.name.as_str()),None=>self.globals.get(slot).map(|(name,_)|name.as_str())}}
+ fn global(&self,slot:usize)->Result<Field,String>{
+  if self.frontier_only{return self.owned_source()?.global(slot);}
+  if let Some(rows)=&self.global_slots{
+   let row=rows.get(slot).ok_or("source global ordinal invalid")?;
+   let field=self.global_fields.as_ref().ok_or("source global producer unavailable")?.get(&slot.to_string())?.ok_or("required source global field absent")?;
+   if field_identity(Some(&field))!=row.identity{return Err("source global slot identity mismatch".into());}Ok(field)
+  }else{self.globals.get(slot).map(|(_,field)|field.clone()).ok_or_else(||"source global ordinal invalid".into())}
+ }
+ fn owned_source(&self)->Result<SourceShard,String>{
    let store=self.source_store.clone().ok_or("prior source store unavailable")?;
    if !self.source_pin.as_ref().is_some_and(|pin|pin.database_path()==store.database_path()){return Err("prior source ownership unavailable".into());}
    let packed=dm_store::PackedRecords::new(store.clone(),format!("{}-packed-v1",shard_namespace())).map_err(|e|e.to_string())?;
@@ -189,8 +200,14 @@ impl SourceShard {
    let allowance=source_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("prior source framing unsupported")?;
    let _decoded=reserve_source(allowance).ok_or("prior source decode exceeds working admission")?;
    let mut source=decode_source_roster(&bytes,&self.identity,&store)?;
-   if source.owner_slots!=self.owner_slots{return Err("prior source slot projection mismatch".into());}source.source_store=Some(store);source.source_pin=Some(pin);
-   return source.plan(slot);
+   if source.owner_slots!=self.owner_slots||!source.global_names().eq(self.global_names()){return Err("prior source slot projection mismatch".into());}
+   source.source_store=Some(store);source.source_pin=Some(pin);source.source_read_lease=Some(Arc::new(_decoded));Ok(source)
+ }
+ fn len(&self)->usize{self.plan_rows.as_ref().map_or(self.owners.len(),Vec::len)}
+ fn descriptor(&self,slot:usize)->Option<(&str,&str,&str)>{if let Some(rows)=&self.plan_rows{let row=rows.get(slot)?;Some((&row.path,&row.identity,&row.semantic))}else{let(path,plan)=self.owners.get(slot)?;Some((path,&plan.identity,&plan.semantic_identity))}}
+ fn plan(&self,slot:usize)->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{
+  if self.frontier_only {
+   return self.owned_source()?.plan(slot);
   }
   if let Some((_,plan))=self.owners.get(slot){return Ok(Arc::clone(plan));}
   let rows=self.plan_rows.as_ref().ok_or("source owner plans unavailable")?;
@@ -281,15 +298,17 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Op
     default_plans::prefetch(items,workers);
     let mut owner_slots=BTreeMap::<String,Vec<usize>>::new();
     for (index,item) in types.iter().enumerate() {owner_slots.entry(item.header.trim().to_owned()).or_default().push(index);}
-    let mut globals=Vec::new();
+    let mut global_slots=Vec::new();let mut global_fields=GlobalFields::default();
     for item in items.iter().filter(|item|item.kind==ItemKind::Var) {
         if let Ok(plan)=default_plans::declaration(item.header.trim()) {
             let name=plan.name.split('[').next().unwrap_or(&plan.name).to_owned();
             let expression=if plan.name.contains('[') {"list()".to_owned()} else {plan.initial.clone().unwrap_or_else(||"null".to_owned())};
-            globals.push((name,Field {expression:Some(expression),constant:plan.is_const,override_only:false,imported:None}));
+            let field=Field {expression:Some(expression),constant:plan.is_const,override_only:false,imported:None};
+            let slot=global_slots.len();global_slots.push(SourceGlobalSlot{name,identity:field_identity(Some(&field))});
+            global_fields.insert(slot.to_string(),field)?;
         }
     }
-    let mut shard=SourceShard {identity,owners:Vec::new(),globals,owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None};
+    let mut shard=SourceShard {identity,owners:Vec::new(),globals:Vec::new(),global_slots:Some(global_slots),global_fields:Some(global_fields),owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None,source_read_lease:None};
     publish_source_plans(&mut shard,&types,workers,previous)?;
     // Only unavailable modern transport uses the explicit resident legacy
     // representation. Successful publication never accumulates a whole file's plans.
@@ -499,16 +518,17 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  // Every child closure is now owned by the parent stage; optional old
  // transport working-set leases need not compete with final head encoding.
  drop(carry_window);
+ let global_fields=if let Some(fields)=&shard.global_fields{let(fields,key)=fields.capture_owned(&store,&stage)?;children.push(key);Some(fields)}else{None};
  #[derive(Serialize)]
- struct Wire<'a>{identity:&'a str,owners:&'a [(String,Arc<default_plans::OwnerDeclarationPlan>)],globals:&'a [(String,Field)],owner_slots:&'a BTreeMap<String,Vec<usize>>,frontier_only:bool,plan_rows:&'a [SourcePlanRow]}
+ struct Wire<'a>{identity:&'a str,owners:&'a [(String,Arc<default_plans::OwnerDeclarationPlan>)],globals:&'a [(String,Field)],global_slots:&'a Option<Vec<SourceGlobalSlot>>,global_fields:&'a Option<GlobalFields>,owner_slots:&'a BTreeMap<String,Vec<usize>>,frontier_only:bool,plan_rows:&'a [SourcePlanRow]}
  let _wire_lease=reserve_source(8*1024*1024).ok_or("source roster encoding exceeds working admission")?;
- let bytes=bounded_encode(&Wire{identity:&shard.identity,owners:&[],globals:&shard.globals,owner_slots:&shard.owner_slots,frontier_only:false,plan_rows:&roster},8*1024*1024)?;
+ let bytes=bounded_encode(&Wire{identity:&shard.identity,owners:&[],globals:&shard.globals,global_slots:&shard.global_slots,global_fields:&global_fields,owner_slots:&shard.owner_slots,frontier_only:false,plan_rows:&roster},8*1024*1024)?;
  let dependencies=BTreeMap::from([(packed.locator_key(&shard.identity),children)]);
  if packed.write_many_owned(&[(shard.identity.clone(),bytes)],&dependencies,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source shard publication conflicted".into());}
  // Applied compact heads are owned by the stage already. Transfer that lease
  // into the source handle before any optional retirement work, and release the
  // temporary generated payloads even when subsequent pin/eligibility fails.
- shard.plan_rows=Some(roster);shard.source_store=Some(store);
+ shard.plan_rows=Some(roster);shard.global_fields=global_fields;shard.source_store=Some(store);
  shard.source_stage=Some(Arc::new(stage));
  shard.owners.clear();shard.owners.shrink_to_fit();
  let pin=packed.pin(&shard.identity,None).map_err(|e|e.to_string())?.ok_or("published source shard absent")?;
@@ -536,6 +556,7 @@ fn shard_charge(shard:&SourceShard)->usize {
     shard.source_receipt.as_ref().map_or(0,dm_store::OwnedPackedReceipt::retained_bytes)+shard.source_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+shard.plan_rows.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<SourcePlanRow>()+rows.iter().map(|row|row.path.capacity()+row.identity.capacity()+row.semantic.capacity()+512+row.result.key().len()+row.result.locator().name.len()).sum::<usize>())+256+shard.identity.capacity()+shard.owners.capacity()*std::mem::size_of::<(String,Arc<default_plans::OwnerDeclarationPlan>)>()
         +shard.owners.iter().map(|(path,plan)|path.capacity()+plan_charge(plan)).sum::<usize>()
         +shard.owner_slots.iter().map(|(path,slots)|path.capacity()+slots.capacity()*std::mem::size_of::<usize>()+96).sum::<usize>()
+        +shard.global_slots.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<SourceGlobalSlot>()+rows.iter().map(|row|row.name.capacity()+row.identity.capacity()).sum::<usize>())+shard.global_fields.as_ref().map_or(0,GlobalFields::retained_bytes)
         +shard.globals.capacity()*std::mem::size_of::<(String,Field)>()
         +shard.globals.iter().map(|(name,field)|name.capacity()+field.expression.as_ref().map_or(0,String::capacity)+128).sum::<usize>()
 }
@@ -585,7 +606,14 @@ fn produced_owner_route(item:&Item)->Option<OwnerPlanRoute>{
 fn decode_source_roster(bytes:&[u8],identity:&str,store:&Store)->Result<SourceShard,String>{
  if !source_budget::preflight(bytes,LIMIT).map_err(|e|e.to_string())?{return Err("source roster decode exceeds bound".into());}
  let mut shard:SourceShard=rmp_serde::from_slice(bytes).map_err(|e|format!("source roster: {e}"))?;
- if shard.identity!=identity||shard.frontier_only||shard.len()>65536{return Err("source roster identity/count mismatch".into());}
+ if shard.identity!=identity||shard.frontier_only||shard.len()>65536||shard.global_len()>65536{return Err("source roster identity/count mismatch".into());}
+ if let Some(rows)=&shard.global_slots{
+  if !shard.globals.is_empty(){return Err("source global producer mixed with legacy fields".into());}
+  let fields=shard.global_fields.as_mut().ok_or("source global producer absent")?;
+  if fields.len()!=rows.len(){return Err("source global complete slot count mismatch".into());}
+  for(slot,row)in rows.iter().enumerate(){if row.name.len()>16384||row.identity!=fields.identity(&slot.to_string()){return Err("source global slot projection mismatch".into());}}
+  fields.bind(store)?;
+ }else if shard.global_fields.is_some(){return Err("source global producer lacks slots".into());}
  let mut covered=vec![false;shard.len()];
  for(path,slots)in &shard.owner_slots{for slot in slots{
   let bit=covered.get_mut(*slot).ok_or("source roster ordinal out of bounds")?;
@@ -901,7 +929,7 @@ fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_s
                     append(FrontierRow::OwnerRoutes{path:name.to_string(),key,roster,count:rows.len(),routes:rows})?;
                 },
 
-                3=>{let start=usize::from(key.1)*256;for shard in &index.shards[start..(start+256).min(index.shards.len())]{append(FrontierRow::Source{identity:shard.identity.clone(),owner_slots:shard.owner_slots.clone(),globals:shard.globals.iter().map(|(name,_)|name.clone()).collect()})?;}},
+                3=>{let start=usize::from(key.1)*256;for shard in &index.shards[start..(start+256).min(index.shards.len())]{append(FrontierRow::Source{identity:shard.identity.clone(),owner_slots:shard.owner_slots.clone(),globals:shard.global_names().map(str::to_owned).collect()})?;}},
                 _=>return None,
             }
             drop(append);flush_page(&store,&packed,&stage,&mut page_encoded_total,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;
@@ -1017,7 +1045,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
                     FrontierRowHeader::Source {identity,owner_slots,globals}=> {
                         if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit())||owner_slots.len()>65536||owner_slots.values().map(Vec::len).sum::<usize>()>65536||globals.len()>65536 {valid=false;failure.get_or_insert_with(||format!("source schema: identity_len={} owners={} slots={} globals={}",identity.len(),owner_slots.len(),owner_slots.values().map(Vec::len).sum::<usize>(),globals.len()));continue;}
                         let mut shard=SourceShard {identity,owners:Vec::new(),owner_slots,
-                            globals:globals.into_iter().map(|name|(name,Field {expression:None,constant:false,override_only:false,imported:None})).collect(),retained_bytes:0,frontier_only:true,plan_rows:None,source_pin:frontier_pin.clone(),source_store:Some(store.clone()),source_receipt:None,source_stage:None};
+                            globals:Vec::new(),global_slots:Some(globals.into_iter().map(|name|SourceGlobalSlot{name,identity:String::new()}).collect()),global_fields:None,retained_bytes:0,frontier_only:true,plan_rows:None,source_pin:frontier_pin.clone(),source_store:Some(store.clone()),source_receipt:None,source_stage:None,source_read_lease:None};
                         shard.retained_bytes=shard_charge(&shard);shards.push(Arc::new(shard));
                     }
                 }
@@ -1187,7 +1215,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let old_shards=old_index.map(|index|index.shards.as_slice()).unwrap_or(&[]);
     for (shard,key) in old_shards.iter().zip(&old_order).chain(current.iter().zip(&new_order)) {
         if reordered||!old_keys.contains(key)||!new_keys.contains(key) {
-            affected.extend(shard.owner_slots.keys().cloned());affected_globals.extend(shard.globals.iter().map(|(name,_)|name.clone()));
+            affected.extend(shard.owner_slots.keys().cloned());affected_globals.extend(shard.global_names().map(str::to_owned));
         }
     }
     let mut groups=old_index.map(|index|index.owners.clone()).unwrap_or_default();
@@ -1247,22 +1275,22 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut global_routes=old_index.and_then(|index|index.global_routes.clone());
     let full_globals=reordered||global_routes.is_none();
     let old_route_bytes=global_routes.as_ref().map_or(0,|routes|affected_globals.iter().filter_map(|name|routes.get(name)).flat_map(|rows|rows.iter()).map(|row|row.source.capacity()+3*std::mem::size_of::<SourceRouteSlot>()+128).fold(0usize,usize::saturating_add));
-    let added_route_bytes=shards.iter().zip(&new_order).filter(|(_,key)|full_globals||!old_keys.contains(*key)).flat_map(|(shard,_)|shard.globals.iter().map(move |(name,_)|name.len().saturating_mul(2).saturating_add(shard.identity.len()).saturating_add(3*std::mem::size_of::<SourceRouteSlot>()+256))).fold(0usize,usize::saturating_add);
+    let added_route_bytes=shards.iter().zip(&new_order).filter(|(_,key)|full_globals||!old_keys.contains(*key)).flat_map(|(shard,_)|shard.global_names().map(move |name|name.len().saturating_mul(2).saturating_add(shard.identity.len()).saturating_add(3*std::mem::size_of::<SourceRouteSlot>()+256))).fold(0usize,usize::saturating_add);
     let global_scratch_bytes=shards.len().saturating_mul(192).saturating_add(old_route_bytes).saturating_add(added_route_bytes);
     let _global_scratch=reserve_source(global_scratch_bytes);
     if _global_scratch.is_some() {
         let current_global_positions:BTreeMap<_,_>=new_order.iter().take(shards.len()).enumerate().map(|(ordinal,key)|((key.0.as_str(),key.1),ordinal)).collect();
         if reordered||global_routes.is_none() {
             let mut complete=im::HashMap::<String,Arc<Vec<SourceRouteSlot>>>::new();
-            for (ordinal,shard) in shards.iter().enumerate(){for (slot,(name,_)) in shard.globals.iter().enumerate(){
-                let rows=complete.entry(name.clone()).or_insert_with(||Arc::new(Vec::new()));
+            for (ordinal,shard) in shards.iter().enumerate(){for (slot,name) in shard.global_names().enumerate(){
+                let rows=complete.entry(name.to_owned()).or_insert_with(||Arc::new(Vec::new()));
                 Arc::make_mut(rows).push(SourceRouteSlot{source:shard.identity.clone(),occurrence:new_order[ordinal].1,slot});
             }}
             global_routes=Some(complete);
         } else if let Some(routes)=global_routes.as_mut() {
             let mut added_routes=BTreeMap::<&str,Vec<SourceRouteSlot>>::new();
             for(shard,key)in shards.iter().zip(&new_order).filter(|(_,key)|!old_keys.contains(*key)) {
-                for(slot,(name,_))in shard.globals.iter().enumerate(){added_routes.entry(name).or_default().push(SourceRouteSlot{source:shard.identity.clone(),occurrence:key.1,slot});}
+                for(slot,name)in shard.global_names().enumerate(){added_routes.entry(name).or_default().push(SourceRouteSlot{source:shard.identity.clone(),occurrence:key.1,slot});}
             }
             for name in &affected_globals {
                 let mut rows=routes.get(name).map(|rows|rows.iter().filter(|row|current_global_positions.contains_key(&(row.source.as_str(),row.occurrence))).cloned().collect::<Vec<_>>()).unwrap_or_default();
@@ -1273,14 +1301,14 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
         }
         if let Some(routes)=global_routes.as_ref(){for name in &affected_globals {if let Some(row)=routes.get(name).and_then(|rows|rows.last()){
             let ordinal=*current_global_positions.get(&(row.source.as_str(),row.occurrence)).ok_or("global source occurrence absent")?;
-            let(actual,field)=shards[ordinal].globals.get(row.slot).ok_or("global source slot absent")?;
+            let actual=shards[ordinal].global_name(row.slot).ok_or("global source slot absent")?;
             if actual!=name{return Err("global source contribution name mismatch".into());}
-            selected_globals.insert(name.clone(),field.clone());
+            selected_globals.insert(name.clone(),shards[ordinal].global(row.slot)?);
         }}}
     } else {
         global_routes=None;
         // Admission pressure retains the exact existing full contribution path.
-        if !affected_globals.is_empty(){for shard in shards {for (name,field) in &shard.globals {if affected_globals.contains(name) {selected_globals.insert(name.clone(),field.clone());}}}}
+        if !affected_globals.is_empty(){for shard in shards {for(slot,name)in shard.global_names().enumerate(){if affected_globals.contains(name){selected_globals.insert(name.to_owned(),shard.global(slot)?);}}}}
     }
     let mut next=BTreeMap::new();
     for path in &affected {

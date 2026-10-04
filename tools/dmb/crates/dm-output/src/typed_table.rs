@@ -108,12 +108,20 @@ pub struct RowChangeCheckpoint {origin:PrefixVersion,position:usize,token:Prefix
 struct MutationJournal {base:usize,floor:PrefixVersion,events:im::Vector<(PrefixVersion,Range<usize>)>}
 impl MutationJournal {
  fn checkpoint(&self,origin:&PrefixVersion)->RowChangeCheckpoint{RowChangeCheckpoint{origin:origin.clone(),position:self.base+self.events.len(),token:self.events.back().map(|(token,_)|token.clone()).unwrap_or_else(||self.floor.clone())}}
- fn since(&self,origin:&PrefixVersion,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{
-  if !Arc::ptr_eq(&origin.0,&checkpoint.origin.0)||checkpoint.position<self.base||checkpoint.position>self.base+self.events.len(){return None;}
+ // Authenticate the exact accepted branch before consulting its change ranges.
+ fn offset(&self,origin:&PrefixVersion,checkpoint:&RowChangeCheckpoint)->Option<usize>{
+  if !Arc::ptr_eq(&origin.0,&checkpoint.origin.0)||checkpoint.position<self.base||checkpoint.position>self.base.checked_add(self.events.len())?{return None;}
   let offset=checkpoint.position-self.base;
   let token=if offset==0{&self.floor}else{&self.events.get(offset-1)?.0};
-  if !Arc::ptr_eq(&token.0,&checkpoint.token.0){return None;}
+  Arc::ptr_eq(&token.0,&checkpoint.token.0).then_some(offset)
+ }
+ fn since(&self,origin:&PrefixVersion,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{
+  let offset=self.offset(origin,checkpoint)?;
   Some((offset..self.events.len()).map(|ordinal|self.events.get(ordinal).expect("bounded journal ordinal").1.clone()).collect())
+ }
+ fn prefix_unchanged_since(&self,origin:&PrefixVersion,checkpoint:&RowChangeCheckpoint,extent:usize)->Option<bool>{
+  let offset=self.offset(origin,checkpoint)?;
+  Some((offset..self.events.len()).all(|ordinal|self.events.get(ordinal).is_some_and(|(_,range)|range.start>=extent)))
  }
  fn record(&mut self,range:Range<usize>){self.events.push_back((PrefixVersion::default(),range));if self.events.len()>4096{if let Some((token,_))=self.events.pop_front(){self.base+=1;self.floor=token;}}}
 }
@@ -156,6 +164,8 @@ impl RowVersions {
   self.admit();self.appends.insert(start,AppendRun{end,serial});
  }
  pub fn revoke(&mut self){self.whole.revoke();self.origin.revoke();self.rows.clear();self.appends.clear();self.journal=Default::default();}
+ // Runtime producer lineage only. This never becomes a durable content key.
+ pub(crate) fn prefix_unchanged_from(&self,previous:&Self,extent:usize)->Option<bool>{self.journal.prefix_unchanged_since(&self.origin,&previous.checkpoint(),extent)}
  pub(crate) fn same_complete_source(&self,other:&Self)->bool{Arc::ptr_eq(&self.whole.0,&other.whole.0)}
  pub fn checkpoint(&self)->RowChangeCheckpoint{self.journal.checkpoint(&self.origin)}
  pub fn changes_since(&self,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{self.journal.since(&self.origin,checkpoint)}
@@ -391,7 +401,11 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     /// mismatch rejects the acceleration; callers can use their ordinary read
     /// path. Existing overlays are compared exactly, never just by row count.
     pub fn same_prefix_as(&self,prefix:&Self)->bool where T:PartialEq {
-        if self.len()<prefix.len()||self.overlays.range(..prefix.len()).ne(prefix.overlays.iter()) {return false;}
+        if self.len()<prefix.len(){return false;}
+        // A shared immutable snapshot supplies its actual accepted checkpoint.
+        // Diverged or expired branches keep the exact representation fallback.
+        if self.versions.prefix_unchanged_from(&prefix.versions,prefix.len())==Some(true){return true;}
+        if self.overlays.range(..prefix.len()).ne(prefix.overlays.iter()){return false;}
         fn same<T:PartialEq>(left:&TableSegment<T>,left_at:usize,right:&TableSegment<T>,right_at:usize,len:usize)->bool {
             fn resident<T>(segment:&TableSegment<T>)->Option<(&Arc<[T]>,usize)> {match segment {
                 TableSegment::Resident(rows)=>Some((rows,0)),TableSegment::ResidentRange {rows,start,..}=>Some((rows,*start)),_=>None,

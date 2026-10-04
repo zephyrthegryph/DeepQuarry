@@ -756,3 +756,23 @@ route admission are the next explicit producer boundary. No new timings/tests.
 
 
 FP compilation gate: two output syntax repairs (ListChunkRows delimiter and scalar source-identity match comma) and the semantic frontier four-value return annotation were saved and refrozen before retries. Final single-job Cargo check for the dm-compile binary and iteration_bench example passed with CARGO_INCREMENTAL=0, exit 0: 22.09 s Cargo time, 22.257 s elapsed; log tools/dmb/target/fp-check-retry3.log. No tests, DM runs, native executable rebuilds, or benchmarks were performed. These timings cover compilation only.
+
+## FQ checked coordinated check
+
+Modern source shards store ordered compact global slots and owned lazy Fields;
+selected contributions demand only their actual slot. Source heads own the field
+map, and required prior-source reads validate complete slots before rebinding.
+Legacy source payloads keep explicit resident compatibility.
+
+Typed-prefix reuse authenticates the frozen producer's exact mutation-journal
+checkpoint and accepts only changes beyond its prefix. Unknown, expired or
+diverged histories use the existing exact comparison. This avoids a broad
+unchanged overlay/segment/tail walk without trusting a naked prefix token.
+
+Normal binding input proofs, scalar and typed snapshots, and selected/authored
+global maps now use source-owned producer identities. Remaining bulk optional
+resolved-value hydration and changed-source unchanged-owner plan derivation are
+being audited as the next concrete cold/minimal-edit boundaries.
+
+
+FQ compilation gate: repaired the source capsule Wire struct Serialize annotation placement after the first compile error. Final single-job Cargo check for dm-compile binary and iteration_bench example passed with CARGO_INCREMENTAL=0, exit 0: 21.60 s Cargo time, 21.774 s elapsed; log tools/dmb/target/fq-check-retry.log. No tests, DM runs, native executable rebuilds, or benchmarks were performed. These timings describe compilation only.
