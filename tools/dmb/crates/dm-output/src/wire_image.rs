@@ -778,9 +778,17 @@ impl WireListSource for PipelinedLists<'_> {
     }
 }
 #[derive(Serialize,Deserialize)]
-pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>}
+pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_strings:Option<crate::string_snapshot::AddressedStrings>}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
+impl PhysicalSnapshot{
+    pub fn address_strings(&mut self,store:&dm_store::Store)->io::Result<dm_store::ProducerStage>{
+        if self.version!=3||self.addressed_strings.is_some(){return Err(invalid("string snapshot source shape"));}
+        let (handle,stage)=crate::string_snapshot::publish(store,&self.metadata.strings)?;
+        self.metadata.strings=Vec::new();self.addressed_strings=Some(handle);self.version=4;Ok(stage)
+    }
+    pub fn string_ownership_key(&self)->Option<dm_store::Key>{self.addressed_strings.as_ref().map(crate::string_snapshot::AddressedStrings::ownership_key)}
+}
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Hash)]
 pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World,VariableFooter}
 #[derive(Clone,Serialize,Deserialize)]
@@ -941,7 +949,7 @@ impl PhysicalRange {
  }
  pub fn own_resident_bytes(&self)->usize{
   let pages=|rows:&Vec<crate::typed_table::PageSliceRef>|rows.capacity()*std::mem::size_of::<crate::typed_table::PageSliceRef>()+rows.iter().map(|row|row.page.digest.capacity()).sum::<usize>();
-  std::mem::size_of::<Self>()+pages(&self.procs)+pages(&self.variables)+self.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.lists.iter().map(|list|match list{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().map(|event|event.tagged_value.as_ref().map_or(0,|words|words.capacity()*4)+event.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())).sum::<usize>()+self.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()+self.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.strings.iter().map(|row|row.data.capacity()).sum::<usize>()+self.references.capacity()*4+self.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
+  std::mem::size_of::<Self>()+pages(&self.procs)+pages(&self.variables)+self.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.lists.iter().map(|list|match list{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().map(|event|event.tagged_value.as_ref().map_or(0,|words|words.capacity()*4)+event.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())).sum::<usize>()+self.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()+self.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()+self.references.capacity()*4+self.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
  }
 }
 impl PhysicalRange {
@@ -970,7 +978,7 @@ impl RangeCaptureToken {
     /// by the live assembly image and its one publication-barrier arena.
     pub fn resident_bytes(&self)->usize {
         self.range.lists.iter().map(|list|128+match list {SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()+self.range.attachments.len()*std::mem::size_of::<OwnerAttachment>()+self.range.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.range.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4+128).sum::<usize>()
-        +self.range.strings.iter().map(|row|row.data.capacity()+64).sum::<usize>()+self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
+        +self.range.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()+self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
         +self.procs.len()*std::mem::size_of::<Proc>()+self.variables.len()*std::mem::size_of::<Variable>()+256
     }
     pub fn finish_batch(tokens:Vec<Self>)->io::Result<Vec<PhysicalRange>> {
@@ -1305,7 +1313,7 @@ impl WireImageBuilder {
         let metadata=&self.metadata;
         std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()
         +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
-        +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
+        +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
         +metadata.header.version_line.capacity()+metadata.header.compatibility_line.capacity()+metadata.header.executor_line.as_ref().map_or(0,Vec::capacity)
     }
@@ -1325,10 +1333,14 @@ impl WireImageBuilder {
             lists.push(match row {ListObject::Resident(words)=>SnapshotList::Resident(words.clone()),ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone())});
         }
         if let Some(store)=&self.lists.store {store.flush()?;}
-        Ok(PhysicalSnapshot {version:3,mutation_count:self.mutation_count,metadata:self.metadata.clone(),classes,lists,procs,variables})
+        Ok(PhysicalSnapshot {version:3,mutation_count:self.mutation_count,metadata:self.metadata.clone(),classes,lists,procs,variables,addressed_strings:None})
+    }
+    pub fn restore_snapshot_addressed(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>,strings_store:&dm_store::Store)->io::Result<Self>{
+        if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}snapshot.metadata.strings=crate::string_snapshot::hydrate(strings_store,&handle)?;snapshot.version=3;}
+        Self::restore_snapshot(snapshot,store)
     }
     pub fn restore_snapshot(snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>)->io::Result<Self> {
-        if snapshot.version!=3||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
+        if snapshot.version!=3||snapshot.addressed_strings.is_some()||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
         let class_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)));
         let mut classes=crate::typed_table::TypedTable::default().with_backing(Some(class_store.clone()));classes.append_page_slices(class_store,snapshot.classes)?;
         let proc_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_NAMES)));

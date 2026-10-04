@@ -248,6 +248,15 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
 pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
     image:&dm_output::wire_image::WireImageBuilder,classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
     index:&StringIndex,strings:&StringPlan,prefix:&PrefixProcedures)->std::io::Result<u32> {
+    resolve_with_authored(operand,start,end,invocations,image,classes,resources,globals,procedures,index,strings,|key|prefix.id(key))
+}
+/// Resolve current authored assignments through the same source-ordered producer overlay.
+pub(super) fn needs_virtual_owner_image(operand:&dm_output::range_relocation::RangeOperand)->bool{
+ if let dm_output::range_relocation::RangeOperand::External{key,..}=operand{if let Some(key)=key.strip_prefix("schema:"){return match serde_json::from_str::<SchemaKey>(key){Ok(SchemaKey::OwnerList(_))=>true,Ok(_)=>false,Err(_)=>true};}}false
+}
+pub(super) fn resolve_with_authored(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
+    image:&dm_output::wire_image::WireImageBuilder,classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
+    index:&StringIndex,strings:&StringPlan,mut authored:impl FnMut(&crate::ProcKey)->Option<u32>)->std::io::Result<u32>{
     use dm_output::range_relocation::RangeOperand;
     match operand {
         RangeOperand::String{key}=>strings.assignments.get(&key.parse::<u32>().map_err(invalid)?).copied().ok_or_else(||invalid("portable string assignment missing")),
@@ -258,7 +267,7 @@ pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:u
                     SchemaKey::OwnerList(Some((path,slot)))=>classes.get(&path).and_then(|class|image.class(*class as usize).ok()).and_then(|class|match slot{0=>Some(class.verb_list_id()),1=>Some(class.proc_list_id()),_=>None}),
                     SchemaKey::OwnerList(None)=>Some(image.world().proc_list_id()),
                     SchemaKey::Resource(key)=>resources.get(&key).copied(),SchemaKey::Variable(key)=>globals.get(&key).copied(),
-                    SchemaKey::Procedure(key)=>procedures.get(&key).copied(),SchemaKey::AuthoredProcedure(key)=>prefix.id(&key),SchemaKey::Instance(key)=>index.4.get(&key).copied(),
+                    SchemaKey::Procedure(key)=>procedures.get(&key).copied(),SchemaKey::AuthoredProcedure(key)=>authored(&key),SchemaKey::Instance(key)=>index.4.get(&key).copied(),
                 }
             }else {
                 let (ordinal,symbol): (u32,Symbol)=serde_json::from_str(key).map_err(invalid)?;

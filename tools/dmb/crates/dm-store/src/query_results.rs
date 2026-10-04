@@ -62,12 +62,19 @@ impl QueryResults {
   let committed=match stage{Some(stage)=>self.packed.write_many_owned(&rows,&edges,stage,cancel)?,None=>self.packed.write_many_with_external_dependencies(&rows,&edges,cancel)?};
   match committed{Commit::Applied=>Ok(descriptors),Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"query result publication conflict"))}
  }
+ /// Validate transport metadata through the same canonical address gate as reads.
+ /// This grants no payload authenticity or ownership; callers must retain an
+ /// exact locator witness and authenticate bytes on eventual demand.
+ pub fn validate_descriptor(&self,descriptor:&QueryResultDescriptor)->io::Result<()>{
+  let metadata=descriptor.key.len().saturating_add(descriptor.address.len()).saturating_add(descriptor.locator.namespace.len()).saturating_add(descriptor.locator.name.len()).saturating_add(128);
+  if metadata>LIMIT||descriptor.key.len()>16*1024||descriptor.address.len()!=64||descriptor.address!=address(&descriptor.key,descriptor.digest,descriptor.dependencies)||descriptor.locator!=self.packed.locator_key(&descriptor.address){return Err(invalid_data("invalid addressed query result descriptor"));}Ok(())
+ }
  /// Missing addressed rows stay None; located corrupt pages or a mismatched
  /// result digest fail. Consumers decide whether absence permits recomputation.
  pub fn read_many(&self,descriptors:&[QueryResultDescriptor],per_row:usize,total:usize,cancel:Option<&AtomicBool>)->io::Result<Vec<Option<Vec<u8>>>>{
   if descriptors.len()>1024||per_row>ROW_LIMIT||total>LIMIT{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result read exceeds bounds"));}
   let mut metadata=0usize;let mut keys=Vec::with_capacity(descriptors.len());
-  for descriptor in descriptors{metadata=metadata.saturating_add(descriptor.key.len()+descriptor.address.len()+descriptor.locator.namespace.len()+descriptor.locator.name.len()+128);if metadata>LIMIT||descriptor.key.len()>16*1024||descriptor.address!=address(&descriptor.key,descriptor.digest,descriptor.dependencies)||descriptor.locator!=self.packed.locator_key(&descriptor.address){return Err(invalid_data("invalid addressed query result descriptor"));}keys.push(descriptor.address.clone());}
+  for descriptor in descriptors{metadata=metadata.saturating_add(descriptor.key.len()+descriptor.address.len()+descriptor.locator.namespace.len()+descriptor.locator.name.len()+128);if metadata>LIMIT{return Err(invalid_data("query descriptor metadata bound"));}self.validate_descriptor(descriptor)?;keys.push(descriptor.address.clone());}
   let values=self.packed.read_many(&keys,per_row,total,cancel)?;
   for (descriptor,value)in descriptors.iter().zip(&values){if let Some(value)=value{if Sha256::digest(value).as_slice()!=descriptor.digest.as_bytes(){return Err(invalid_data("query result digest mismatch"));}}}
   Ok(values)

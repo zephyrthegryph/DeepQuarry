@@ -530,3 +530,41 @@ compilation or receipt reuse, and generation publication. Receipt hashing is
 outside that timer and has its own duration. Stage timings overlap/nest and must
 not be summed as a wall-time partition. Failed native responses and completed
 measurements remain in the report; there is no DreamMaker fallback or runtime.
+
+## Production migration: shared result and ownership contracts
+
+The active adapters use the same transactional result lifecycle:
+
+1. The producer records the current semantic inputs and creates an exact result
+   descriptor. Transport addresses and reader pins do not establish semantic
+   validity; the current dependency license does.
+2. `QueryResults` or `PackedRecords` publishes bounded immutable payload windows
+   under a `ProducerStage`. Existing children are transferred using exact named
+   witnesses while their accepted source roots remain protected.
+3. A complete parent records its child edges before the temporary stage drops.
+   Scoped current heads pin the accepted immutable root. Eligibility is asserted
+   only for explicitly migrated complete nodes, not inferred from names or age.
+4. Consumers authenticate compact descriptors before demanding payloads. Optional
+   acceleration misses run the source producer; they never license reuse from
+   table counts, timestamps alone or an old semantic hash.
+5. Ordered coordinators publish batches after independent worker computation.
+   Workers do not each open an unrelated publication pipeline. Source order and
+   physical ID assignment remain deterministic coordinator responsibilities.
+
+Current production consumers include preprocessing pieces and transitions,
+source-layout metadata, declaration and string snapshots, syntax outlines,
+procedure artifacts and the output composition tree. Individual migrations are
+listed with their actual checked status in `MIGRATION_STATUS_20261003.md`.
+
+The canonical output boundary publishes a new immutable generation and retains
+unchanged resource archives by authenticated identity. Compatibility patch
+requests use this same path and install detached conventional output files.
+They do not load both old and new pairs or mutate an accepted generation.
+
+Cross-store prepared-source bridge roots are conservatively protected. An
+explicit retirement protocol for those roots is still required; process exit,
+lease timeout and elapsed time provide no deletion authority. Likewise, optional
+syntax selectors remain protected cache roots until a retirement policy is
+implemented. Cold string-table restoration still hydrates the current public
+vector once; addressed block reuse removes duplicate publication without claiming
+that all table readers have become lazy.

@@ -58,8 +58,13 @@ impl Descriptor {
  pub fn expected_license(&self)->Option<String>{if self.version!=4{return None;}self.observed_license.map(|digest|crate::content_hash::text(digest.into_bytes()))}
  pub fn current_license<F>(&self,image:&dm_output::wire_image::WireImageBuilder,index:&StringIndex,plan:&range_recipe::StringPlan,queries:&mut Queries,receipts:&[DomainReceipt],mut resolve:F)->Result<String,String>
  where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
+  self.current_license_at(image.range_cursor(),|bytes|index.0.get(bytes).copied(),plan,queries,receipts,resolve)
+ }
+ /// Ordered subtree preview uses the same current recorder at its exact virtual entry.
+ pub fn current_license_at<F,L>(&self,cursor:dm_output::wire_image::PhysicalRangeCursor,mut lookup:L,plan:&range_recipe::StringPlan,queries:&mut Queries,receipts:&[DomainReceipt],mut resolve:F)->Result<String,String>
+ where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>,L:FnMut(&[u8])->Option<u32>{
   let key=self.recipe.into_bytes();
-  let cursor=image.range_cursor();let base=output_composition::counts(cursor).ok_or("projection allocation overflow")?;
+  let base=output_composition::counts(cursor).ok_or("projection allocation overflow")?;
   let mut operands=HashMap::new();for(locator,operand)in &self.operands{if operands.insert(locator.as_str(),operand).is_some(){return Err("projection duplicate timeline operand".into());}}
   let mut literals=HashMap::new();for read in &self.strings{if literals.insert(read.old,read.bytes.as_ref()).is_some_and(|old|old!=read.bytes.as_ref()){return Err("projection conflicting literal".into());}}
   let base_value=|locator:&str|->Result<u32,String>{match locator.strip_prefix("owned-base:"){
@@ -71,14 +76,14 @@ impl Descriptor {
     read.value=if read.locator.starts_with("owned-base:"){Some(base_value(&read.locator)?)}else if let Some(operand)=operands.get(read.locator.as_str()){
      Some(match operand{RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or("projection owned overflow")?,RangeOperand::Absent=>0xffff,_=>resolve(operand,plan).map_err(|e|e.to_string())?})
     }else if let Some(old)=read.locator.rsplit_once(":literal-before:").and_then(|(_,old)|old.parse::<u32>().ok()){
-     index.0.get(*literals.get(&old).ok_or("projection literal missing")?).copied()
+     lookup(*literals.get(&old).ok_or("projection literal missing")?)
     }else if let Some(old)=read.locator.rsplit_once(":literal-assigned:").and_then(|(_,old)|old.parse::<u32>().ok()){
      Some(*plan.assignments.get(&old).ok_or("projection assigned literal missing")?)
     }else{return Err("projection unknown timeline role".into());};
     if timeline.insert(read.locator.clone(),read.value).is_some_and(|old|old!=read.value){return Err("projection conflicting timeline role".into());}
    },_=>{}
   }}
-  let mut roots=self.roots.clone();let membership:Vec<_>=self.strings.iter().map(|read|(read.old,index.0.get(read.bytes.as_ref()).copied())).collect();
+  let mut roots=self.roots.clone();let membership:Vec<_>=self.strings.iter().map(|read|(read.old,lookup(read.bytes.as_ref()))).collect();
   roots[3]=crate::content_hash::text(crate::content_hash::compact(b"observed-before-object-membership-v1",&membership).ok_or("projection membership encoding")?);
   roots[4]=crate::content_hash::text(crate::content_hash::compact(b"observed-string-additions-v1",&plan.additions).ok_or("projection addition encoding")?);
   roots[5]=crate::content_hash::text(crate::content_hash::compact(b"observed-physical-scalar-policy-v1",&vec![(cursor.header_flags&0x4000_0000)as u64]).ok_or("projection policy encoding")?);
@@ -89,4 +94,23 @@ impl Descriptor {
 pub(super) fn receipt_digest(text:&str)->Option<[u8;32]>{
  if text.len()!=64{return None;}let mut out=[0u8;32];
  for(index,pair)in text.as_bytes().chunks_exact(2).enumerate(){let digit=|byte|match byte{b'0'..=b'9'=>Some(byte-b'0'),b'a'..=b'f'=>Some(byte-b'a'+10),_=>None};out[index]=(digit(pair[0])?<<4)|digit(pair[1])?;}Some(out)
+}
+
+/// A demand-only adapter over the same authenticated descriptor and tracked license.
+/// Failure is a normal full-witness fallback; no compact shape authorizes reuse.
+pub(super) fn certify_child<F>(fragments:&procedure_fragments::ProcedureFragments,locator:&dm_output::composition_directory::ObjectLocator,capture:&ProcedureRangeCapture,row:&procedure_fragments::ProcedureRange,lookup:&persistent_strings::LiteralLookup,actual_cursor:dm_output::wire_image::PhysicalRangeCursor,queries:&mut Queries,receipts:&[DomainReceipt],resolve:F)->Result<bool,String>
+where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
+ if locator.is_legacy_inline()||locator.pages.physical_manifest!=row.proof||output_composition::counts(capture.cursor).as_ref()!=Some(&locator.start)||output_composition::counts(row.physical.end()).as_ref()!=Some(&locator.end)||row.physical.relocation_identity().map_err(|error|error.to_string())?!=locator.recipe_identity{return Ok(false);}
+ let Some((_,name))=locator.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v3")else{return Ok(false);};
+ let key=fragments.projection_descriptor_key(name)?;let Some((descriptor,_pin))=fragments.read_projection_descriptor(&key)?else{return Ok(false);};
+ let Some(semantic)=capture.semantic_override.as_deref()else{return Ok(false);};let proof=range_recipe::proof(semantic,&capture.debug).ok_or("subtree current symbolic proof")?;
+ if !descriptor.valid(&proof,capture.end-capture.start)||!descriptor.binds_physical(&locator.pages){return Ok(false);}
+ // Earlier subtree pointer effects are not visible in the entry image. Without a virtual owner-prefix view, this role must retain the full-witness fallback.
+ if capture.cursor!=actual_cursor&&descriptor.operands.iter().any(|(_,operand)|range_recipe::needs_virtual_owner_image(operand)){return Ok(false);}
+ let Some(expected)=descriptor.expected_license()else{return Ok(false);};
+ let plan=range_recipe::plan_strings_with_lookup(&descriptor.strings,capture.cursor.strings,|bytes|lookup.get(bytes).copied())?;
+ let license=descriptor.current_license_at(capture.cursor,|bytes|lookup.get(bytes).copied(),&plan,queries,receipts,resolve)?;
+ if license!=expected{return Ok(false);}
+ let base=output_composition::counts(capture.cursor).ok_or("subtree current allocation overflow")?;
+ Ok(descriptor.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize)).eq(row.emitted.iter().copied().map(Some)))
 }

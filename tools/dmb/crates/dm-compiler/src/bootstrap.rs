@@ -4584,8 +4584,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 .or_insert_with(||Arc::<str>::from(proc.owner_path.as_str())));
             canonical::OwnedPendingProc {owner:proc.owner,owner_path:path,verb:proc.verb}
         }).collect();
+        let string_recipe=canonical::StringIndexRecipe::capture(strings,&dmb)?;
         let frozen = canonical::FrozenSkeleton::new(dmb, canonical::SkeletonMetadata {
-            strings:strings.into(), proc_paths, class_paths,
+            strings:string_recipe, proc_paths, class_paths,
             pending: frozen_pending, dynamic: if source_backed_initializers{Vec::new()}else{pending_dynamic},source_backed_initializers, initializers:initializer_recipes,modified_initializers:modified_initializer_recipes,initializer_globals, global_proc_ids,
             shared: Arc::clone(&shared_bindings), invocations: invocation_plans,invocation_groups,
         });
@@ -4598,7 +4599,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut dmb = frozen.image.snapshot().map_err(|error|error.to_string())?;
     *dmb.resources_mut() = current_resource_refs;
     let state = &frozen.metadata;
-    let mut strings = state.strings.decode()?;
+    let mut strings = state.strings.decode_for(&dmb)?;
     let class_paths = &state.class_paths;
     let initializer_globals = &state.initializer_globals;
     let global_proc_ids = &state.global_proc_ids;
@@ -4885,7 +4886,19 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 // Same-context aggregate admission avoids child discovery.
                                 // A structural context change reauthorizes the exact current
                                 // child queries; old descriptor roots remain locators only.
-                                let mut hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,None)?;
+                                prefix_procedures.observe(&emitted,&procedure_keys);
+                                let mut authored_overlay=HashMap::<crate::ProcKey,u32>::new();let mut overlay_bytes=0usize;let mut overlay_available=true;
+                                let mut certify=|capture:&ProcedureRangeCapture,row:&procedure_fragments::ProcedureRange,lookup:&persistent_strings::LiteralLookup,image:&dm_output::wire_image::WireImageBuilder,index:&StringIndex,locator:Option<&dm_output::composition_directory::ObjectLocator>|{
+                                    if capture.start==plan.start{authored_overlay.clear();overlay_bytes=0;overlay_available=true;}
+                                    let certified=if overlay_available{locator.and_then(|locator|{
+                                        match portable_projection::certify_child(&session.procedure_fragments,locator,capture,row,lookup,image.range_cursor(),&mut session.physical_projection,&physical_domains,|operand,string_plan|range_recipe::resolve_with_authored(operand,capture.start,capture.end,&invocations,image,class_paths,&resource_ids,initializer_globals,global_proc_ids,index,string_plan,|key|authored_overlay.get(key).copied().or_else(||prefix_procedures.id(key)))){
+                                            Ok(true)=>Some(locator.clone()),Ok(false)=>None,Err(error)=>{eprintln!("DM_STORE coarse observed license fallback: start={} end={} error={error}",capture.start,capture.end);None}
+                                        }
+                                    })}else{None};
+                                    for(key,id)in procedure_keys[capture.start..capture.end].iter().zip(&row.emitted){overlay_bytes=overlay_bytes.saturating_add(key.path.len());if let Ok(id)=u32::try_from(*id){authored_overlay.insert(key.clone(),id);}else{overlay_available=false;authored_overlay.clear();break;}let charge=overlay_bytes.saturating_add(authored_overlay.capacity().saturating_mul(2*(std::mem::size_of::<(crate::ProcKey,u32)>()+1)));if charge>256*1024{overlay_available=false;authored_overlay.clear();authored_overlay.shrink_to_fit();break;}}
+                                    certified
+                                };
+                                let mut hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,None,&mut certify)?;
                                 if hit.is_none(){
                                     let current=output_coarse::admit_current(plan,&record,&mut session.graph,&skeleton_key,&procedure_keys,|start,end|{
                                         let mut descriptors=Vec::with_capacity(end-start);
@@ -4896,11 +4909,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                             descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
                                         }Ok(descriptors)
                                     })?;
-                                    if let Some(current)=current{hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,Some(&current))?;}
+                                    if let Some(current)=current{hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,Some(&current),&mut certify)?;}
                                 }
                                 if let Some(hit)=hit{
                                     let child_count=hit.children.len();
-                                    for(child,row,sidecars)in hit.children{
+                                    for(child,row,sidecars,certified)in hit.children{
+                                        if let Some(locator)=certified.as_ref(){session.output_composition.certify_linked_locator(&row,locator);}
                                         if let Some(key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[child.start..child.end]).map(crate::content_hash::text){session.output_composition.record(key,child.semantic_override.clone().unwrap(),row.proof.clone(),&child.debug,child.incoming_strings,context,row.clone(),&mut dmb);session.output_composition.finalize_object(&row.proof)?;}
                                         emitted.append_shared(sidecars);
                                     }
@@ -4920,6 +4934,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         let preview_baseline=preview.as_ref().map_or(0,|state|state.lookup.allocation_bytes());
                         let mut preview_payload=0usize;
                         let mut subtree_sidecar_bytes=0usize;
+                        prefix_procedures.observe(&emitted,&procedure_keys);
+                        let mut subtree_authored=HashMap::<crate::ProcKey,u32>::new();let mut subtree_authored_bytes=0usize;let mut subtree_authored_available=true;let mut subtree_certificates=Vec::new();let mut subtree_certificate_bytes=0usize;
                         // Preserve every coarse group entry point during fine fallback.
                         let fine_children=coarse_groups[range_boundary_index..].iter().take_while(|&&group|group==coarse_groups[range_boundary_index]).count();
                         for &(child_start,child_end) in range_boundaries.iter().skip(range_boundary_index).take(fine_children){
@@ -4948,6 +4964,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 ||row.emitted.len()!=child_end-child_start||!row.emitted.windows(2).all(|pair|pair[0]<pair[1])
                                 ||row.emitted.iter().any(|&id|id<virtual_cursor.procs||id>=row.physical.end().procs)
                                 ||sidecars.len()!=row.emitted.len()||!sidecars.iter().zip(&procedure_keys[child_start..child_end]).all(|(sidecar,key)|sidecar.path==key.path){break;}
+                            let mut certificate=if subtree_authored_available{let key=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[child_start..child_end]).map(crate::content_hash::text);
+                                key.and_then(|key|session.output_composition.prior_symbolic_object(&key,&semantic).cloned()).and_then(|locator|{
+                                    match portable_projection::certify_child(&session.procedure_fragments,&locator,&child_capture,&row,&state.lookup,dmb.range_cursor(),&mut session.physical_projection,&physical_domains,|operand,plan|range_recipe::resolve_with_authored(operand,child_start,child_end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,plan,|key|subtree_authored.get(key).copied().or_else(||prefix_procedures.id(key)))){
+                                        Ok(true)=>Some(locator),Ok(false)=>None,Err(error)=>{eprintln!("DM_STORE prepared subtree observed license fallback: start={child_start} end={child_end} error={error}");None}
+                                    }
+                                })}else{None};
+                            for(key,id)in procedure_keys[child_start..child_end].iter().zip(&row.emitted){subtree_authored_bytes=subtree_authored_bytes.saturating_add(key.path.len());if let Ok(id)=u32::try_from(*id){subtree_authored.insert(key.clone(),id);}else{subtree_authored_available=false;subtree_authored.clear();break;}let charge=subtree_authored_bytes.saturating_add(subtree_authored.capacity().saturating_mul(2*(std::mem::size_of::<(crate::ProcKey,u32)>()+1)));if charge>256*1024{subtree_authored_available=false;subtree_authored.clear();subtree_authored.shrink_to_fit();break;}}
+                            if let Some(locator)=&certificate{let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();locator.charge_retained(&mut ledger);let bytes=ledger.bytes()+std::mem::size_of::<dm_output::composition_directory::ObjectLocator>();if subtree_certificate_bytes.saturating_add(bytes)>256*1024{certificate=None;}else{subtree_certificate_bytes+=bytes;}}
+                            subtree_certificates.push(certificate);
                             virtual_cursor=row.physical.end();virtual_strings=transition.outgoing;next_ordinal=child_end;preview=Some(transition.clone());
                             subtree_rows.push((child_capture,semantic,row));subtree_parts.push(prepared);subtree_strings.push(transition);subtree_sidecars.push(sidecars);
                         }
@@ -4971,11 +4996,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     if let Ok(subtree)=dm_output::wire_image::PreparedPhysicalSubtree::compose(&subtree_parts){
                                         // Reserve 1 MiB for bounded selector/effect descriptors,
                                         // leaving 7 MiB of genuine new lookup allocations.
-                                        let metadata=subtree.composition_metadata_bytes().saturating_add(subtree_rows.len()*4096).saturating_add(subtree_sidecar_bytes);
+                                        let metadata=subtree.composition_metadata_bytes().saturating_add(subtree_rows.len()*4096).saturating_add(subtree_sidecar_bytes).saturating_add(subtree_certificate_bytes).saturating_add(256*1024);
                                         if metadata<=1024*1024&&dmb.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{
                                             if !strings.install_transition(&transition){return Err("subtree string transition changed after preflight".into());}
                                             let child_count=subtree_rows.len();
-                                            for ((child,semantic,row),sidecars) in subtree_rows.into_iter().zip(subtree_sidecars){
+                                            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared subtree observed role certificates: children={child_count} certified={} certificate_bytes={subtree_certificate_bytes} virtual_owner_image_fallback=true",subtree_certificates.iter().filter(|certificate|certificate.is_some()).count());}
+                                            for (((child,semantic,row),sidecars),certificate) in subtree_rows.into_iter().zip(subtree_sidecars).zip(subtree_certificates){
+                                                if let Some(locator)=certificate.as_ref(){session.output_composition.certify_linked_locator(&row,locator);}
                                                 let child_boundary=range_boundaries.partition_point(|(begin,_)|*begin<child.start);
                                                 let group=coarse_groups[child_boundary];
                                                 if coarse_plans.len()>=512&&!coarse_plans.contains_key(&group){coarse_plans.clear();}

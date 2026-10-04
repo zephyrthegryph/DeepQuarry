@@ -55,11 +55,11 @@ where F:FnMut(usize,usize)->Result<Vec<crate::ProcDescriptor>,String>{
  Ok(Some(CurrentAdmission{probe:plan.probe,children}))
 }
 pub(super) struct Pending {pub plan:Arc<Plan>,pub children:Vec<Child>,pub next:usize,pub end_cursor:Option<dm_output::wire_image::PhysicalRangeCursor>}
-pub(super) struct Hit {pub children:Vec<(ProcedureRangeCapture,Arc<procedure_fragments::ProcedureRange>,Arc<[PhysicalEmittedProc]>)>,pub end:usize}
+pub(super) struct Hit {pub children:Vec<(ProcedureRangeCapture,Arc<procedure_fragments::ProcedureRange>,Arc<[PhysicalEmittedProc]>,Option<dm_output::composition_directory::ObjectLocator>)>,pub end:usize}
 /// The caller's probe covers current source/order/header partition/origin map.
 /// The old descriptor contributes locators only; current graph license and exact
 /// image/interner entry witnesses authorize each constituent physical effect.
-pub(super) fn replay(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,composition:&mut output_composition::OutputComposition,context:&str,keys:&[crate::ProcKey],strings:&mut StringIndex,image:&mut dm_output::wire_image::WireImageBuilder,current:Option<&CurrentAdmission>)->Result<Option<Hit>,String>{
+pub(super) fn replay(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,composition:&mut output_composition::OutputComposition,context:&str,keys:&[crate::ProcKey],strings:&mut StringIndex,image:&mut dm_output::wire_image::WireImageBuilder,current:Option<&CurrentAdmission>,mut certify:impl FnMut(&ProcedureRangeCapture,&procedure_fragments::ProcedureRange,&persistent_strings::LiteralLookup,&dm_output::wire_image::WireImageBuilder,&StringIndex,Option<&dm_output::composition_directory::ObjectLocator>)->Option<dm_output::composition_directory::ObjectLocator>)->Result<Option<Hit>,String>{
  let miss=|reason|{composition.observe_coarse(Some(reason));Ok(None)};
  if !record.valid(plan){return miss(Miss::License);}
  let licenses:Vec<_>=record.children.iter().map(|child|(child.query,child.semantic.clone())).collect();let provenance:Vec<_>=record.children.iter().map(|child|(child.length,child.debug.clone())).collect();
@@ -68,25 +68,29 @@ pub(super) fn replay(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedur
  let current_licensed=current.is_some_and(|proof|proof.probe==plan.probe&&proof.children==licenses);
  if !current_licensed&&graph.projected_range_identity(&key).as_ref()!=Some(&root){if !graph.retain_aggregate_projection(key,&licenses,&root,&plan.context)||graph.projected_range_identity(&key).as_ref()!=Some(&root){return miss(Miss::License);}}
  let Some(incoming)=strings.range_identity()else{return miss(Miss::Strings);};let Some(mut preview)=strings.capture_transition(incoming)else{return miss(Miss::Strings);};let baseline=preview.lookup.allocation_bytes();
- let mut sidecar_bytes=0usize;let mut cursor=image.range_cursor();let mut ordinal=plan.start;let mut children=Vec::with_capacity(record.children.len());let mut physical=Vec::with_capacity(record.children.len());
+ let mut sidecar_bytes=0usize;let mut certificate_bytes=0usize;let mut cursor=image.range_cursor();let mut ordinal=plan.start;let mut children=Vec::with_capacity(record.children.len());let mut physical=Vec::with_capacity(record.children.len());
  for child in &record.children{
   let end=ordinal.checked_add(child.length).ok_or("coarse ordinal overflow")?;if end>plan.end{return miss(Miss::Physical);}
   let capture=ProcedureRangeCapture{start:ordinal,end,cursor,incoming_strings:preview.outgoing,debug:child.debug.clone(),descriptors:Vec::new(),emitted_start:0,argument_sources:0,portable:Default::default(),semantic_override:Some(child.semantic.clone()),projection_key:Some(child.query),projection_context:Some(plan.context.clone()),coarse_plan:None};
   if procedure_range_proof(graph,keys,&capture,context).as_ref()!=Some(&child.physical){return miss(Miss::Physical);}
   let Some(row)=composition.row(&child.physical)else{return miss(Miss::Physical);};let Some(prepared)=composition.prepared(&child.physical)else{return miss(Miss::Preparation);};let Some(sidecars)=current_sidecars(composition,&child.physical,&row,keys.get(ordinal..end).ok_or("coarse key bounds")?,&mut sidecar_bytes)else{return miss(Miss::Sidecars);};
   if row.version!=2||row.proof!=child.physical||row.physical.start()!=cursor||row.emitted.len()!=child.length||sidecars.len()!=child.length||!row.emitted.windows(2).all(|pair|pair[0]<pair[1])||row.emitted.iter().any(|&id|id<cursor.procs||id>=row.physical.end().procs){return miss(Miss::Physical);}
+  let locator=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&keys[ordinal..end]).map(crate::content_hash::text).and_then(|key|composition.prior_symbolic_object(&key,&child.semantic));
+  let mut certified=certify(&capture,&row,&preview.lookup,image,strings,locator);
+  if let Some(locator)=&certified{let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();locator.charge_retained(&mut ledger);let bytes=ledger.bytes()+std::mem::size_of::<dm_output::composition_directory::ObjectLocator>();if certificate_bytes.saturating_add(bytes)>256*1024{certified=None;}else{certificate_bytes+=bytes;}}
   let next=match preview.preview_range_strings(&row.physical,baseline,7*1024*1024){Ok(next)=>next,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE coarse string preview miss: group_start={} child_start={ordinal} child_end={end} appended_strings={} newly_retained_bytes={} budget_bytes={} reason={error}",plan.start,row.physical.strings().len(),preview.lookup.allocation_bytes().saturating_sub(baseline),7*1024*1024);}
    // The full current aggregate license covers these exact child licenses.
    // Consume its already validated prefix instead of discarding useful work
    // when the next child exceeds the shared allocation reservation.
    if children.len()>=2&&error=="subtree literal preview allocation bound"{composition.observe_coarse(Some(Miss::Strings));break;}
    return miss(Miss::Strings)}};
-  cursor=row.physical.end();ordinal=end;physical.push(prepared);children.push((capture,row,sidecars));preview=next;
+  cursor=row.physical.end();ordinal=end;physical.push(prepared);children.push((capture,row,sidecars,certified));preview=next;
  }
  if ordinal>plan.end||children.len()<2{return miss(Miss::Physical);}let transition=StringTransition{incoming,outgoing:preview.outgoing,lookup:preview.lookup};
  let subtree=match dm_output::wire_image::PreparedPhysicalSubtree::compose(&physical){Ok(subtree)=>subtree,Err(_)=>return miss(Miss::Effects)};
- if subtree.composition_metadata_bytes().saturating_add(children.len()*4096).saturating_add(sidecar_bytes)>1024*1024||!strings.transition_current(&transition){return miss(Miss::Effects);}
+ if subtree.composition_metadata_bytes().saturating_add(children.len()*4096).saturating_add(sidecar_bytes).saturating_add(certificate_bytes).saturating_add(256*1024)>1024*1024||!strings.transition_current(&transition){return miss(Miss::Effects);}
  if !image.append_prepared_subtree(&subtree).map_err(|error|error.to_string())?{return miss(Miss::Preflight);}
  if !strings.install_transition(&transition){return Err("coarse interner entry changed after physical append".into());}
+ if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE coarse observed role certificates: children={} certified={} certificate_bytes={certificate_bytes} virtual_owner_image_fallback=true",children.len(),children.iter().filter(|(_,_,_,certificate)|certificate.is_some()).count());}
  composition.observe_coarse(None);Ok(Some(Hit{children,end:ordinal}))
 }

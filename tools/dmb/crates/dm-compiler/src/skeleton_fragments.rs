@@ -219,6 +219,9 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     let binding_descriptor=match bindings.publish_descriptor(){Ok(descriptor)=>descriptor,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor fallback: {error}");}None}};
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0};
     let directory=match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}};
+    let mut image=value.image.snapshot().ok()?.export_snapshot().ok()?;
+    let string_stage=match image.address_strings(&writes.store){Ok(stage)=>Some(stage),Err(error)if error.kind()==io::ErrorKind::Unsupported=>None,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE string snapshot publication rejected: {error}");}return None;}};
+    let string_root=image.string_ownership_key();
     let metadata=&value.metadata;
     // One bounded borrowed physical-to-symbolic projection. Dense class IDs
     // stay in the payload; only symbolic owner/name keys choose boundaries.
@@ -235,7 +238,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     let mut shared_overlay=binding_descriptor.as_ref().map(|_|owner_binding_queries::snapshot::global_overlay(&metadata.shared));
     let manifest=Manifest {
         source_backed_initializers:metadata.source_backed_initializers,
-        image:put(&mut writes,&value.image.snapshot().ok()?.export_snapshot().ok()?)?, strings:put(&mut writes,&metadata.strings)?,
+        image:put(&mut writes,&image)?, strings:put(&mut writes,&metadata.strings)?,
         proc_paths:put(&mut writes,&metadata.proc_paths)?, class_paths:put(&mut writes,&metadata.class_paths)?,
         pending:Vec::new(),pending_roster:Some(put(&mut writes,&PendingRoster::capture(&metadata.pending)?)?), dynamic:put_rows(&mut writes,&metadata.dynamic,|row|crate::content_hash::compact(b"snapshot-dynamic-anchor-v1",&(row.owner.and_then(|id|owners.get(&id).copied()),&row.name)))?,
         initializers:put_rows(&mut writes,&metadata.initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,modified_initializers:put_rows(&mut writes,&metadata.modified_initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,
@@ -250,6 +253,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     // ownership assumptions. Legacy skeleton.redb remains read-only fallback.
     let packed=dm_store::PackedRecords::new(writes.store.clone(),"declaration-snapshot-manifest-v6").ok()?;
     let mut children:Vec<Key>=[&manifest.image,&manifest.strings,&manifest.proc_paths,&manifest.class_paths,&manifest.initializer_globals,&manifest.global_proc_ids,&manifest.shared].into_iter().flatten().map(|name|Key::new(NAMESPACE,name)).collect();
+    if let Some(root)=string_root{children.push(root);}
     if metadata.source_backed_initializers{
         children.extend(metadata.initializers.iter().chain(&metadata.modified_initializers)
             .map(|recipe|Key::new("initializer-source-v1",&recipe.source.digest)));
@@ -269,6 +273,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     if roots.len()>512{return None;}
     let name=format!("manifest:{key}");let edges=BTreeMap::from([(packed.locator_key(&name),roots)]);
     if packed.write_many_with_external_dependencies(&[(name,bytes)],&edges,None).ok()?!=dm_store::Commit::Applied{return None;}
+    if let Some(stage)=string_stage{stage.mark_complete_packed_members(None).ok()?;drop(stage);}
     // Current-generation consumers use the same durable guards as cold-start
     // consumers. Publication failure leaves the original eager model intact.
     if let (Some(mut overlay),Some(identity))=(shared_overlay.take(),binding_descriptor.as_ref()){
@@ -292,7 +297,7 @@ pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::Cod
     let manifest_bytes=manifest_bytes.as_slice();
     let binding_identity:[u8;32]=Sha256::digest(manifest_bytes).into();
     let manifest:Manifest=serde_json::from_slice(manifest_bytes).ok()?;
-    let image=dm_output::wire_image::WireImageBuilder::restore_snapshot(get(&store,&manifest.image)?,code_store).ok()?;
+    let image=dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(get(&store,&manifest.image)?,code_store,&store).ok()?;
     let metadata=SkeletonMetadata {
         source_backed_initializers:manifest.source_backed_initializers,
         strings:get(&store,&manifest.strings)?,proc_paths:get(&store,&manifest.proc_paths)?,class_paths:get(&store,&manifest.class_paths)?,

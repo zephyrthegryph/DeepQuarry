@@ -14,6 +14,7 @@ pub mod composition_directory;
 pub mod typed_pages;
 pub mod typed_projection;
 pub mod list_projection;
+pub mod string_snapshot;
 pub mod wire_image;
 pub mod retained_memory;
 pub mod shared_values;

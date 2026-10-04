@@ -11,7 +11,11 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const VERSION: u32 = 9;
+#[path="prepared_layouts.rs"]
+mod prepared_layouts;
+const VERSION: u32 = 10;
+const SCOPED_HEADS:&str="prepared-project-scopes-v1";
+const IMMUTABLE_HEADS:&str="prepared-project-metadata-v1";
 const MAX_PACK: usize = 128 * 1024 * 1024;
 const MAX_EXPANDED_BYTES: usize = 1024 * 1024 * 1024;
 const MAX_MANIFEST: usize = 64 * 1024 * 1024;
@@ -31,8 +35,6 @@ struct Manifest {
     context: String,
     pack: Vec<(String, usize)>,
     expanded_end: usize,
-    #[serde(default)]
-    query_segments:Vec<Option<dm_preprocess::PreparedPiece>>,
     segment_lines: Vec<Vec<usize>>,
     segment_utf8: Vec<Vec<usize>>,
     project_digest: String,
@@ -55,6 +57,11 @@ struct Manifest {
     macros: BTreeMap<String, Macro>,
     macro_names: BTreeSet<String>,
     proof: Option<InputProof>,
+    // Append-only because the legacy MessagePack schema is positional.
+    #[serde(default)]
+    query_segments:Vec<Option<dm_preprocess::PreparedPiece>>,
+    #[serde(default)]
+    layout_pages:Vec<dm_store::Key>,
 }
 #[derive(Serialize, Deserialize)]
 struct Head {
@@ -70,6 +77,9 @@ pub(crate) struct SourceInventory {
     expanded: BTreeSet<String>,
     origins: String,
     origin_map:std::sync::Weak<dm_preprocess::OriginMap>,
+    layouts:BTreeMap<[u8;32],prepared_layouts::Handle>,
+    layout_pin:Option<dm_store::RootPin>,
+    layout_database:Option<PathBuf>,
 }
 impl SourceInventory {
     pub(crate) fn updated(&self,previous:&BTreeMap<PathBuf,PreparedSource>,current:&BTreeMap<PathBuf,PreparedSource>)->Self {
@@ -82,7 +92,7 @@ impl SourceInventory {
     }
     pub(crate) fn resident_bytes(&self)->usize {
         self.pages.iter().map(|id|id.as_ref().map_or(0,String::capacity)+std::mem::size_of::<Option<String>>()).sum::<usize>()
-            +self.expanded.iter().map(|digest|digest.capacity()+48).sum::<usize>()+self.dirty.len()*32+self.origins.capacity()+128
+            +self.expanded.iter().map(|digest|digest.capacity()+48).sum::<usize>()+self.dirty.len()*32+self.origins.capacity()+128+self.layouts.iter().map(|(_,v)|v.retained_bytes()).sum::<usize>()+self.layout_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.layout_database.as_ref().map_or(0,|v|v.as_os_str().len()*2)
     }
 }
 pub(super) struct PublishedInputs {
@@ -113,7 +123,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     // source groups so a changed generation writes only changed chunks.
     let inventory_started=std::time::Instant::now();
     let previous = if snapshot.source_inventory.is_some() {None} else {match load_manifest(store,&snapshot.context) {
-        Ok(previous)=>previous,
+        Ok(previous)=>previous.map(|(manifest,_)|manifest),
         Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE prepared inventory miss: {error}");}None}
     }};
     trace_persistence("previous manifest inventory",inventory_started);
@@ -190,7 +200,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     let manifest_started = std::time::Instant::now();
     let mut inventory=snapshot.source_inventory.as_ref().map(|inventory|inventory.as_ref().clone()).unwrap_or_else(||SourceInventory {
         pages:previous.as_ref().map_or_else(||vec![None;256],|manifest|manifest.source_pages.clone()),
-        dirty:(0..256).collect(),expanded:BTreeSet::new(),origins:String::new(),origin_map:std::sync::Weak::new(),
+        dirty:(0..256).collect(),expanded:BTreeSet::new(),origins:String::new(),origin_map:std::sync::Weak::new(),layouts:BTreeMap::new(),layout_pin:None,layout_database:None,
     });
     let mut buckets:BTreeMap<usize,Vec<Source>>=inventory.dirty.iter().map(|bucket|(*bucket,Vec::new())).collect();
     for (path,source) in snapshot.sources.iter().filter(|_|!inventory.dirty.is_empty()) {
@@ -259,14 +269,16 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     }
     inventory.expanded=pack.iter().zip(&query_segments).filter(|(_,query)|query.is_none()).map(|((digest,_),_)|digest.clone()).collect();
     inventory.origins=origins.clone();
+    let layout=prepared_layouts::publish(&store.metadata,&snapshot.expansion.segments,snapshot.source_inventory.as_deref())?;
     let manifest = Manifest {
         version: VERSION,
         context: snapshot.context.clone(),
         pack,
         expanded_end: snapshot.expansion.bytes,
         query_segments:if query_segments.iter().any(Option::is_some){query_segments}else{Vec::new()},
-        segment_lines:snapshot.expansion.segments.iter().map(|piece|piece.lines.to_vec()).collect(),
-        segment_utf8:snapshot.expansion.segments.iter().map(|piece|piece.non_boundaries.to_vec()).collect(),
+        layout_pages:layout.pages.clone(),
+        segment_lines:layout.inline_lines,
+        segment_utf8:layout.inline_utf8,
         project_digest: snapshot.project_digest.clone(),
         expanded_digest: snapshot.expanded_digest.clone(),
         revision: snapshot.revision.clone(),
@@ -300,31 +312,34 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
         context: snapshot.context.clone(),
         manifest: digest,
     };
-    let result = store
-        .metadata
-        .put_many(
-            vec![(
-                dm_store::Key::new("prepared-project-head-v2", &snapshot.context),
-                serde_json::to_vec(&head).map_err(io::Error::other)?,
-            )],
-            None,
-        )
-        .map(|_| ());
+    let payload=serde_json::to_vec(&head).map_err(io::Error::other)?;
+    let key=dm_store::Key::new(IMMUTABLE_HEADS,format!("{:x}",Sha256::digest(&payload)));
+    let witness=dm_store::ReadWitness{key:key.clone(),value_digest:Some(key.name.clone())};
+    if !matches!(layout.stage.write_named_owned(&[dm_store::Change::Put(key.clone(),payload)],&BTreeMap::from([(key,layout.pages)]),None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared metadata publication conflict"));}
+    let mut publisher=dm_store::ScopedRootPublisher::new(store.metadata.clone(),SCOPED_HEADS,&snapshot.context)?;
+    inventory.layout_pin=Some(publisher.publish(&witness,None)?);
+    inventory.layout_database=Some(store.metadata.database_path().to_path_buf());inventory.layouts=layout.layouts;
+    let complete=store.metadata.witness_many(&layout.stage.members(),2*1024*1024,None)?;
+    if !matches!(store.metadata.mark_retirable_roots(&complete,None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared metadata eligibility conflict"));}
     trace_persistence("origin and manifest publication", manifest_started);
     trace_persistence("total", persist_started);
-    result.map(|()|PublishedInputs {backings,inventory})
+    Ok(PublishedInputs {backings,inventory})
 }
 
-fn load_manifest(store: &ContentStore, context: &str) -> io::Result<Option<Manifest>> {
-    let read = store.metadata.read_many(
-        &[dm_store::Key::new("prepared-project-head-v2", context)],
-        None,
-    )?;
-    let Some(bytes) = &read.values[0] else {
-        return Ok(None);
+fn load_manifest(store: &ContentStore, context: &str) -> io::Result<Option<(Manifest,Option<dm_store::RootPin>)>> {
+    let publisher=dm_store::ScopedRootPublisher::new(store.metadata.clone(),SCOPED_HEADS,context)?;
+    let pin=publisher.pin_current(None)?;
+    let bytes=if let Some(pin)=&pin{
+        if pin.root().namespace!=IMMUTABLE_HEADS{return Err(io::Error::other("prepared metadata root namespace"));}
+        let batch=store.metadata.read_many_bounded(std::slice::from_ref(pin.root()),64*1024,64*1024,None)?;
+        let bytes=batch.values[0].clone().ok_or_else(||io::Error::other("prepared metadata root missing"))?;
+        if format!("{:x}",Sha256::digest(&bytes))!=pin.root().name{return Err(io::Error::other("prepared metadata root digest"));}bytes
+    }else{
+        let read=store.metadata.read_many(&[dm_store::Key::new("prepared-project-head-v2",context)],None)?;
+        let Some(bytes)=read.values[0].clone()else{return Ok(None)};bytes
     };
-    let head: Head = serde_json::from_slice(bytes).map_err(io::Error::other)?;
-    if !matches!(head.version,8|VERSION) || head.context != context {
+    let head: Head = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+    if !matches!(head.version,8|9|VERSION) || head.context != context {
         return Ok(None);
     }
     let manifest:Manifest = decode_snapshot(&store.get_bounded(
@@ -333,7 +348,7 @@ fn load_manifest(store: &ContentStore, context: &str) -> io::Result<Option<Manif
     if manifest.source_pages.len()!=256 || manifest.source_pages.iter().flatten().any(|digest|digest.len()!=64 || !digest.bytes().all(|byte|byte.is_ascii_hexdigit())) {
         return Err(io::Error::other("invalid prepared source range metadata"));
     }
-    Ok(Some(manifest))
+    Ok(Some((manifest,pin)))
 }
 
 fn valid_source_range(source:&Source)->bool {
@@ -344,10 +359,10 @@ fn valid_source_range(source:&Source)->bool {
 }
 
 pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<PreparedProject>> {
-    let Some(manifest) = load_manifest(store, context)? else {
+    let Some((mut manifest,layout_pin)) = load_manifest(store, context)? else {
         return Ok(None);
     };
-    if !matches!(manifest.version,8|VERSION)
+    if !matches!(manifest.version,8|9|VERSION)
         || manifest.context != context
         || manifest.paths.len() > 64_000
         || manifest.origin_count > 4_000_000
@@ -371,6 +386,10 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     let mut position = 0;
     let mut expansion_segments = Vec::new();
     if manifest.segment_lines.len()!=manifest.pack.len() || manifest.segment_utf8.len()!=manifest.pack.len() {return Err(io::Error::other("invalid expanded segment indexes"));}
+    let layouts=if manifest.layout_pages.is_empty(){BTreeMap::new()}else{
+        if layout_pin.is_none(){return Err(io::Error::other("prepared layout ownership missing"));}
+        prepared_layouts::restore(&store.metadata,&manifest.layout_pages,&manifest.pack,&mut manifest.segment_lines,&mut manifest.segment_utf8)?
+    };
     for (index,(digest,len)) in manifest.pack.iter().enumerate() {
         if digest.len()!=64 || !digest.bytes().all(|byte|byte.is_ascii_hexdigit()) || position+len>manifest.expanded_end {return Err(io::Error::other("invalid expansion disk handle"));}
         let mut identity=[0u8;32];for (at,byte) in identity.iter_mut().enumerate() {*byte=u8::from_str_radix(&digest[at*2..at*2+2],16).map_err(io::Error::other)?;}
@@ -488,7 +507,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     if !project.semantic_identity.as_ref().is_some_and(|identity|identity.validate(&project,expanded.len())) {
         return Err(io::Error::other("invalid prepared emission identity"));
     }
-    let source_inventory=Some(Arc::new(SourceInventory {pages:manifest.source_pages.clone(),dirty:BTreeSet::new(),expanded:manifest.pack.iter().enumerate().filter(|(index,_)|manifest.query_segments.get(*index).is_none_or(Option::is_none)).map(|(_,(digest,_))|digest.clone()).collect(),origins:manifest.origins.clone(),origin_map:project.origin_map.as_ref().map_or_else(std::sync::Weak::new,Arc::downgrade)}));
+    let source_inventory=Some(Arc::new(SourceInventory {pages:manifest.source_pages.clone(),dirty:BTreeSet::new(),expanded:manifest.pack.iter().enumerate().filter(|(index,_)|manifest.query_segments.get(*index).is_none_or(Option::is_none)).map(|(_,(digest,_))|digest.clone()).collect(),origins:manifest.origins.clone(),origin_map:project.origin_map.as_ref().map_or_else(std::sync::Weak::new,Arc::downgrade),layouts,layout_pin,layout_database:Some(store.metadata.database_path().to_path_buf())}));
     Ok(Some(PreparedProject {
         source_inventory,
         project: Arc::new(project),

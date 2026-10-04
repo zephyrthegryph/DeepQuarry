@@ -12,8 +12,10 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+
+#[path = "frontend_artifacts.rs"]
+mod artifacts;
 
 #[path = "frontend_layout.rs"]
 mod layout;
@@ -27,7 +29,6 @@ const CHUNK_TARGET: usize = 32 * 1024;
 // Includes expanded source and the complete structural chunk layout.
 const MAX_CACHE_BYTES: usize = 128 * 1024 * 1024;
 const MAX_SHARD_BYTES: u64 = 8 * 1024 * 1024;
-static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct OutlineStats {
@@ -150,11 +151,6 @@ fn parse_fragment(source: &str, digest: &str, cache_root: Option<&Path>) -> Resu
             descriptor,
         });
         previous = fragments.last().unwrap().descriptor.end;
-    }
-    if !disk_hit {
-        if let Some(root) = cache_root {
-            let _ = write_shard(root, digest, source.len(), &ast, &descriptors, &resources, &fragments);
-        }
     }
     let resources: Vec<Span> = resources
         .into_iter()
@@ -313,6 +309,8 @@ pub struct OutlineSession {
     pub(crate) canonical: crate::bootstrap::canonical::CanonicalSession,
     db: crate::Database,
     cache_root: Option<PathBuf>,
+    // Retains the common connection session, not a second syntax index/cache.
+    _syntax_artifacts: Option<dm_store::Store>,
     chunks: HashMap<String, CachedChunk>,
     resident_bytes: usize,
     cache_budget: usize,
@@ -485,6 +483,7 @@ impl OutlineSession {
             canonical: crate::bootstrap::canonical::CanonicalSession::default(),
             db: crate::Database::default(),
             resource_queries: segmented::ResourceLiteralQueries::new(cache_root.as_deref()),
+            _syntax_artifacts: cache_root.as_deref().and_then(|root| artifacts::open(root).ok()),
             cache_root,
             chunks: HashMap::new(),
             resident_bytes: 0,
@@ -613,6 +612,7 @@ impl OutlineSession {
         self.stats.memory_hits = self.stats.chunks;
         self.stats.boundary_scanned_bytes = validation_bytes + region.end - region.start;
         let mut failure = None;
+        let mut publication=structural_publication(self._syntax_artifacts.as_ref());
         let report = dm_syntax::for_each_source_chunk_with_limits(
             &source[region.range()],
             CHUNK_TARGET,
@@ -659,9 +659,11 @@ impl OutlineSession {
                         }
                     }
                 };
+                publish_parsed(&mut publication,&parsed);
                 ordered.push((offset, parsed));
             },
         );
+        finish_structural_publication(&mut publication);
         if let Some(error) = failure {
             self.db = crate::Database::default();
             return Err(error);
@@ -939,6 +941,13 @@ fn shard_path(root: &Path, digest: &str) -> PathBuf {
 }
 
 fn read_shard(root: &Path, digest: &str, source_len: usize) -> Result<Option<StoredChunk>, String> {
+    match artifacts::read(root,digest,source_len) {
+        Ok(Some(stored)) if valid_stored_chunk(&stored,digest,source_len)=>return Ok(Some(stored)),
+        Err(error) if std::env::var_os("DM_BUILD_TRACE").is_some()=>eprintln!("DM_BUILD_TRACE structural artifact miss: {error}"),
+        _=>{},
+    }
+    // Old loose shards are a read-only compatibility source. New publication
+    // always uses the common transactional artifact ownership graph.
     let path = shard_path(root, digest);
     use std::io::Read;
     let mut file=match fs::File::open(&path) {
@@ -959,84 +968,37 @@ fn read_shard(root: &Path, digest: &str, source_len: usize) -> Result<Option<Sto
         return Ok(None);
     }
     let stored: StoredChunk = serde_json::from_slice(payload).map_err(|error| error.to_string())?;
-    if stored.version != 3
-        || stored.compiler != env!("DM_EMISSION_FINGERPRINT")
-        || stored.source_digest != digest
-        || stored.source_len != source_len
-        || stored.fragments.len() != stored.descriptors.len()
-        || stored.fragments.iter().any(|fragment| fragment.digest.len()!=64 || !fragment.digest.bytes().all(|byte| byte.is_ascii_hexdigit()))
-    {
-        return Ok(None);
-    }
+    if !valid_stored_chunk(&stored,digest,source_len) {return Ok(None);}
     Ok(Some(stored))
 }
-
-fn write_shard(
-    root: &Path,
-    digest: &str,
-    source_len: usize,
-    ast: &AstFile,
-    descriptors: &[OutlineDescriptor],
-    resources: &[[usize; 2]],
-    fragments: &[Fragment],
-) -> std::io::Result<()> {
-    let path = shard_path(root, digest);
-    let parent = path.parent().unwrap();
-    fs::create_dir_all(parent)?;
-    let stored = StoredChunk {
-        version: 3,
-        compiler: env!("DM_EMISSION_FINGERPRINT").into(),
-        source_digest: digest.into(),
-        source_len,
-        nodes: ast.items.iter().map(StoredNode::capture).collect(),
-        descriptors: descriptors.to_vec(),
-        resources: resources.to_vec(),
-        fragments: fragments.iter().map(|fragment| StoredFragment { digest: fragment.digest.clone(), locally_patchable:fragment.locally_patchable }).collect(),
-    };
-    let payload = serde_json::to_vec(&stored).map_err(std::io::Error::other)?;
-    if payload.len() as u64 > MAX_SHARD_BYTES {
-        return Ok(());
-    }
-    let mut bytes = crate::incremental::digest(&payload).into_bytes();
-    bytes.push(b'\n');
-    bytes.extend_from_slice(&payload);
-    let temporary = parent.join(format!(
-        ".{}-{}.tmp",
-        std::process::id(),
-        TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::write(&temporary, bytes)?;
-    if let Err(error) = replace_shard(&temporary, &path) {
-        let _ = fs::remove_file(&temporary);
-        return Err(error);
-    }
-    Ok(())
+fn valid_stored_chunk(stored:&StoredChunk,digest:&str,source_len:usize)->bool {
+    stored.version==3 && stored.compiler==env!("DM_EMISSION_FINGERPRINT")
+        && stored.source_digest==digest && stored.source_len==source_len
+        && stored.fragments.len()==stored.descriptors.len()
+        && stored.fragments.iter().all(|fragment| fragment.digest.len()==64 && fragment.digest.bytes().all(|byte|byte.is_ascii_hexdigit()))
 }
 
-#[cfg(windows)]
-fn replace_shard(source: &Path, destination: &Path) -> std::io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    #[link(name = "Kernel32")]
-    unsafe extern "system" {
-        fn MoveFileExW(source: *const u16, destination: *const u16, flags: u32) -> i32;
-    }
-    let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
-    let destination: Vec<u16> = destination
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
-    if unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), 1) } == 0 {
-        Err(std::io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+// Borrowed wire views avoid cloning the syntax tree and descriptor inventory
+// merely to save a producer result. Serialization runs only on the coordinator.
+#[derive(Serialize)]
+struct StoredChunkView<'a>{version:u32,compiler:&'static str,source_digest:&'a str,source_len:usize,nodes:StoredNodes<'a>,descriptors:StoredDescriptors<'a>,resources:StoredResources<'a>,fragments:StoredFragments<'a>}
+struct StoredNodes<'a>(&'a[Item]);
+#[derive(Serialize)]
+struct StoredNodeView<'a>{kind:u8,header:&'a str,spans:[usize;4],indent:usize,children:StoredNodes<'a>}
+impl Serialize for StoredNodes<'_>{fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{use serde::ser::SerializeSeq;let mut sequence=serializer.serialize_seq(Some(self.0.len()))?;for item in self.0{sequence.serialize_element(&StoredNodeView{kind:match item.kind{ItemKind::Type=>0,ItemKind::Proc=>1,ItemKind::Verb=>2,ItemKind::Var=>3,ItemKind::Statement=>4,ItemKind::Unknown=>5},header:&item.header,spans:[item.span.start,item.span.end,item.header_span.start,item.header_span.end],indent:item.indent,children:StoredNodes(&item.children)})?;}sequence.end()}}
+struct StoredDescriptors<'a>(&'a[Fragment]);
+impl Serialize for StoredDescriptors<'_>{fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{use serde::ser::SerializeSeq;let mut sequence=serializer.serialize_seq(Some(self.0.len()))?;for fragment in self.0{sequence.serialize_element(&fragment.descriptor)?;}sequence.end()}}
+struct StoredResources<'a>(&'a[Span]);
+impl Serialize for StoredResources<'_>{fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{use serde::ser::SerializeSeq;let mut sequence=serializer.serialize_seq(Some(self.0.len()))?;for span in self.0{sequence.serialize_element(&[span.start,span.end])?;}sequence.end()}}
+struct StoredFragments<'a>(&'a[Fragment]);
+impl Serialize for StoredFragments<'_>{fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{use serde::ser::SerializeSeq;#[derive(Serialize)]struct FragmentView<'a>{digest:&'a str,locally_patchable:bool}let mut sequence=serializer.serialize_seq(Some(self.0.len()))?;for fragment in self.0{sequence.serialize_element(&FragmentView{digest:&fragment.digest,locally_patchable:fragment.locally_patchable})?;}sequence.end()}}
+fn structural_publication(store:Option<&dm_store::Store>)->Option<artifacts::Publication>{store.and_then(|store|match artifacts::Publication::new(store.clone()){Ok(writer)=>Some(writer),Err(error)=>{eprintln!("DM_STORE frontend coordinator publication disabled: {error}");None}})}
+fn publish_parsed(writer:&mut Option<artifacts::Publication>,parsed:&ParsedChunk){
+ if parsed.disk_hit{return;}let Some(publication)=writer.as_mut()else{return;};
+ let stored=StoredChunkView{version:3,compiler:env!("DM_EMISSION_FINGERPRINT"),source_digest:&parsed.digest,source_len:parsed.source_len,nodes:StoredNodes(&parsed.ast.items),descriptors:StoredDescriptors(&parsed.fragments),resources:StoredResources(&parsed.resources),fragments:StoredFragments(&parsed.fragments)};
+ if let Err(error)=publication.push(&parsed.digest,parsed.source_len,&stored){eprintln!("DM_STORE frontend coordinator publication fallback: source={} error={error}",parsed.digest);}
 }
-
-#[cfg(not(windows))]
-fn replace_shard(source: &Path, destination: &Path) -> std::io::Result<()> {
-    fs::rename(source, destination)
-}
+fn finish_structural_publication(writer:&mut Option<artifacts::Publication>){if let Some(publication)=writer{if let Err(error)=publication.flush(){eprintln!("DM_STORE frontend coordinator publication window failed: {error}");}}}
 
 #[cfg(test)]
 mod tests {

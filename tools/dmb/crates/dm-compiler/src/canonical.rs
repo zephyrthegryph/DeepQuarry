@@ -38,6 +38,17 @@ pub(super) struct OwnedPendingProc {
 pub(super) enum StringIndexRecipe {
     Packed(Arc<Vec<u8>>),
     Decoded(Arc<StringIndex>),
+    Indexed(Arc<StringIndexDirectory>),
+}
+/// Exact lookup IDs borrow the matching physical string payload at consumption.
+#[derive(Clone,Serialize,Deserialize)]
+pub(super) struct StringIndexDirectory{
+    version:u8,#[serde(deserialize_with="bounded_literal_ids")] literals:Vec<u32>,
+    maps:[BTreeMap<String,u32>;4],special:Option<u32>,
+}
+fn bounded_literal_ids<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<u32>,D::Error>{
+ struct Ids;impl<'de>serde::de::Visitor<'de> for Ids{type Value=Vec<u32>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded literal ID directory")}
+ fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while let Some(row)=seq.next_element()?{if rows.len()>=2_000_000{return Err(serde::de::Error::custom("literal ID count bound"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(Ids)
 }
 impl From<StringIndex> for StringIndexRecipe {
     fn from(index:StringIndex)->Self {
@@ -51,8 +62,25 @@ impl From<StringIndex> for StringIndexRecipe {
     }
 }
 impl StringIndexRecipe {
+    pub(super) fn capture(index:StringIndex,image:&impl AssemblyImage)->Result<Self,String>{
+        if index.0.len()>2_000_000{return Err("literal index row bound".into());}
+        let mut literals=Vec::with_capacity(index.0.len());
+        for(bytes,id)in index.0.iter(){if image.strings().get(*id as usize).is_none_or(|row|row.data!=*bytes){return Err("literal index physical value mismatch".into());}literals.push(*id);}
+        Ok(Self::Indexed(Arc::new(StringIndexDirectory{version:1,literals,maps:[index.1.into_iter().collect(),index.2.into_iter().collect(),index.3.into_iter().collect(),index.4.into_iter().collect()],special:index.5})))
+    }
+    pub(super) fn decode_for(&self,image:&impl AssemblyImage)->Result<StringIndex,String>{
+        let Self::Indexed(directory)=self else{return self.decode();};
+        if directory.version!=1||directory.literals.len()>2_000_000{return Err("literal index directory shape".into());}
+        let mut literals=Vec::with_capacity(directory.literals.len());let mut previous:Option<&[u8]>=None;
+        for id in &directory.literals{let row=image.strings().get(*id as usize).ok_or("literal index string absent")?;
+            if previous.is_some_and(|bytes|bytes>=row.data.as_slice()){return Err("literal index source order/uniqueness".into());}previous=Some(row.data.as_slice());literals.push((row.data.clone(),*id));
+        }
+        let lookup=persistent_strings::LiteralLookup::from_ordered_shared(literals)?;
+        Ok(StringIndex(lookup,directory.maps[0].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[1].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[2].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[3].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.special,None,None))
+    }
     pub(super) fn decode(&self)->Result<StringIndex,String> {
         match self {
+            Self::Indexed(_)=>Err("indexed strings require current physical image".into()),
             Self::Decoded(index)=>Ok(index.as_ref().clone()),
             Self::Packed(bytes)=>{
                 if bytes.len()<4||u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize>256*1024*1024 {return Err("invalid string-index recipe size".into());}
@@ -63,6 +91,7 @@ impl StringIndexRecipe {
     }
     fn resident_bytes(&self)->usize {
         match self {
+            Self::Indexed(directory)=>std::mem::size_of::<StringIndexDirectory>()+64+directory.literals.capacity()*4+directory.maps.iter().flat_map(|map|map.keys()).map(|key|key.capacity()+80).sum::<usize>(),
             Self::Packed(bytes)=>bytes.capacity()+64,
             Self::Decoded(index)=>rmp_serde::to_vec_named(index.as_ref()).map_or(0,|bytes|bytes.len()*3),
         }

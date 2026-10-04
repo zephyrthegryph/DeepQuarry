@@ -29,12 +29,20 @@ fn insert(root:&mut Option<Arc<Node>>,key:Arc<LiteralKey>,id:u32)->Option<u32>{
 }
 fn build(rows:&[(Arc<LiteralKey>,u32)])->Option<Arc<Node>>{if rows.is_empty(){return None;}let middle=rows.len()/2;Some(node(rows[middle].0.clone(),rows[middle].1,build(&rows[..middle]),build(&rows[middle+1..])))}
 impl From<HashMap<Vec<u8>,u32>> for LiteralLookup {fn from(values:HashMap<Vec<u8>,u32>)->Self{values.into_iter().map(|(key,id)|(key.into(),id)).collect::<HashMap<byond_dmb::shared_bytes::SharedBytes,u32>>().into()}}
-impl From<HashMap<byond_dmb::shared_bytes::SharedBytes,u32>> for LiteralLookup {fn from(values:HashMap<byond_dmb::shared_bytes::SharedBytes,u32>)->Self{let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut rows:Vec<_>=values.into_iter().map(|(key,id)|{let reservation=account.reserve(key.capacity()+32+std::mem::size_of::<LiteralKey>()+32);(Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation}),id)}).collect();rows.sort_unstable_by(|a,b|a.0.bytes.cmp(&b.0.bytes));Self{root:build(&rows),len:rows.len(),account}}}
+impl From<HashMap<byond_dmb::shared_bytes::SharedBytes,u32>> for LiteralLookup {fn from(values:HashMap<byond_dmb::shared_bytes::SharedBytes,u32>)->Self{let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut rows:Vec<_>=values.into_iter().map(|(key,id)|{let reservation=account.reserve(key.allocation().1+std::mem::size_of::<LiteralKey>()+32);(Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation}),id)}).collect();rows.sort_unstable_by(|a,b|a.0.bytes.cmp(&b.0.bytes));Self{root:build(&rows),len:rows.len(),account}}}
 impl LiteralLookup {
+ pub fn from_ordered_shared(values:Vec<(byond_dmb::shared_bytes::SharedBytes,u32)>)->Result<Self,String>{
+  if values.len()>2_000_000||values.windows(2).any(|pair|pair[0].0>=pair[1].0){return Err("literal lookup order/count bound".into());}
+  let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
+  let _working=account.reserve(values.capacity()*std::mem::size_of::<(byond_dmb::shared_bytes::SharedBytes,u32)>()+64);
+  let rows:Vec<_>=values.into_iter().map(|(bytes,id)|{let reservation=account.reserve(bytes.allocation().1+std::mem::size_of::<LiteralKey>()+32);(Arc::new(LiteralKey{bytes,_reservation:reservation}),id)}).collect();
+  let len=rows.len();let root=build(&rows);Ok(Self{root,len,account})
+ }
+
  pub fn get<K:AsRef<[u8]>+?Sized>(&self,key:&K)->Option<&u32>{let key=key.as_ref();let mut at=self.root.as_deref();while let Some(node)=at{match key.cmp(node.key.bytes.as_ref()){std::cmp::Ordering::Less=>at=node.left.as_deref(),std::cmp::Ordering::Greater=>at=node.right.as_deref(),std::cmp::Ordering::Equal=>return Some(&node.id)}}None}
  pub fn contains_key<K:AsRef<[u8]>+?Sized>(&self,key:&K)->bool{self.get(key).is_some()}
  pub fn insert(&mut self,key:Vec<u8>,id:u32)->Option<u32>{self.insert_shared(key.into(),id)}
- pub fn insert_shared(&mut self,key:byond_dmb::shared_bytes::SharedBytes,id:u32)->Option<u32>{let reservation=self.account.reserve(key.capacity()+32+std::mem::size_of::<LiteralKey>()+32);let key=Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation});let prior=insert(&mut self.root,key,id);if prior.is_none(){self.len+=1;}prior}
+ pub fn insert_shared(&mut self,key:byond_dmb::shared_bytes::SharedBytes,id:u32)->Option<u32>{let reservation=self.account.reserve(key.allocation().1+std::mem::size_of::<LiteralKey>()+32);let key=Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation});let prior=insert(&mut self.root,key,id);if prior.is_none(){self.len+=1;}prior}
  pub fn len(&self)->usize{self.len}
  pub fn shares_account(&self,other:&Self)->bool{Arc::ptr_eq(&self.account,&other.account)}
  pub fn insertion_reservation_bound(&self,key_bytes:usize)->usize{(height(&self.root) as usize+8).saturating_mul(std::mem::size_of::<Node>()+32).saturating_add(key_bytes+32+std::mem::size_of::<LiteralKey>()+32)}

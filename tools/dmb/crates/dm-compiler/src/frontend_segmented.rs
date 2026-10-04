@@ -163,6 +163,7 @@ impl OutlineSession {
                 parse_fragment(&text, &job.2, cache_root)
             },
         ).map_err(|error| format!("frontend worker failure: {error:?}"))?;
+        let mut publication=structural_publication(self._syntax_artifacts.as_ref());
         let mut ordered = Vec::with_capacity(jobs.len());
         let mut literals = Vec::new();
         for (job, result) in jobs.into_iter().zip(results) {
@@ -186,8 +187,10 @@ impl OutlineSession {
                     literals.push(literal.to_owned());
                 }
             }
+            if job.3.is_none(){publish_parsed(&mut publication,&parsed);}
             ordered.push((job.0, parsed));
         }
+        finish_structural_publication(&mut publication);
         let ast = if capture_ast {
             compact_ast(&ordered)
         } else {

@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `8e45ac20e9`. No Rust tests,
+claim. The last coherent workspace check passed at `889cc28afe`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -215,7 +215,7 @@ real-project admission coverage, runtime parity, or measured iteration speed.
 No tests, native executable rebuild or iteration benchmarks have run for this
 checkpoint. These are compiled interfaces, not measured speedup or parity proof.
 
-Pending next coherent check:
+Checked at `889cc28afe`:
 
 * Canonical builds targeting a new output directory prepare an addressed archive
   before accepting a bytecode cache hit, rather than loading the full historical
@@ -234,3 +234,36 @@ Pending next coherent check:
   and authenticate source-store ownership roots before lazy demand. These
   cross-store bridge roots remain conservatively protected; complete cross-store
   retirement is not implemented. Unknown providers use the existing CAS path.
+
+Pending next coherent check:
+
+* New structural syntax shards use bounded binary query results and one
+  transactional selector with exact child ownership. Readers pin the selector
+  before authenticating and restoring pieces. Loose JSON shards are read-only
+  compatibility inputs; their separate checksum/temporary-file writer is gone.
+  Selectors remain conservative optional cache roots; no automatic retirement
+  or measured cold-build speedup is claimed.
+* Prepared manifest v8 positional compatibility is preserved by appending the
+  new query segment field, rather than inserting it before existing fields.
+
+The same pending slice includes:
+
+* Syntax publication has moved out of parse workers and Salsa queries into the
+  existing ordered coordinator. Piece writes, selectors and eligibility handoffs
+  use bounded windows, with no full AST cloning for serialization.
+* Shared immutable string values mint a lazy content SHA, revoked before any COW
+  mutation. Ordered snapshots reuse addressed string blocks through batched
+  selector reads and nested ownership pages; unchanged bytes are not serialized.
+  Compact literal lookup recipes retain physical IDs and rebuild shared keys.
+  Cold table hydration remains eager; metadata inventories still walk all rows.
+* Coarse subtree replay uses the same per-child tracked-role license at virtual
+  entry cursors before mutation, with bounded current authored-procedure overlays.
+  Unsupported evolving owner-list reads retain full-witness demand.
+* Prepared input snapshots compose addressed local line/UTF8 layout results,
+  reusing accepted producer descriptors. Same-store scoped metadata roots own
+  bounded directory pages; cold restore pins the accepted root before demand.
+  Large/unsupported layouts retain the old inline path. Compact page metadata
+  still re-encodes per generation; full metadata delta composition is unfinished.
+
+These changes are saved for the next coordinated compile check. No executable,
+iteration benchmark, Rust test, DM test or DreamDaemon run has been performed.
