@@ -4579,11 +4579,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         session.initializer_sources.archive(&mut initializer_recipes);
         session.initializer_sources.archive(&mut modified_initializer_recipes);
         trace("initializer recipe planning complete; frozen composition start");
+        let mut pending_owner_paths=HashMap::<&str,Arc<str>>::new();
+        let frozen_pending=pending.iter().map(|proc| {
+            let path=Arc::clone(pending_owner_paths.entry(proc.owner_path.as_str())
+                .or_insert_with(||Arc::<str>::from(proc.owner_path.as_str())));
+            canonical::OwnedPendingProc {owner:proc.owner,owner_path:path,verb:proc.verb}
+        }).collect();
         let frozen = canonical::FrozenSkeleton::new(dmb, canonical::SkeletonMetadata {
             strings:strings.into(), proc_paths, class_paths,
-            pending: pending.iter().map(|proc| canonical::OwnedPendingProc {
-                owner: proc.owner, owner_path: proc.owner_path.clone(), verb: proc.verb,
-            }).collect(), dynamic: pending_dynamic, initializers:initializer_recipes,modified_initializers:modified_initializer_recipes,initializer_globals, global_proc_ids,
+            pending: frozen_pending, dynamic: pending_dynamic, initializers:initializer_recipes,modified_initializers:modified_initializer_recipes,initializer_globals, global_proc_ids,
             shared: Arc::clone(&shared_bindings), invocations: invocation_plans,invocation_groups,
         });
         trace("frozen composition complete; snapshot publication start");
@@ -4630,7 +4634,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // Fragment order and recursive declaration order already follow source spans.
     if current.len() != state.pending.len() { return Err("cached skeleton procedure count mismatch".into()); }
     let pending: Vec<_> = state.pending.iter().zip(current).map(|(proc, (item, source_offset))| PendingProc {
-        item, source_offset, owner: proc.owner, owner_path: proc.owner_path.clone(), verb: proc.verb,
+        item, source_offset, owner: proc.owner, owner_path: proc.owner_path.to_string(), verb: proc.verb,
     }).collect();
     let pending_dynamic = state.dynamic.clone();
     let shared_bindings = Arc::clone(&state.shared);

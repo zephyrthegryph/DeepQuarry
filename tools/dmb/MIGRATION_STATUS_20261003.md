@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `f31f3a17ae`. No Rust tests,
+claim. The last coherent workspace check passed at `09a5cdde45`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -81,8 +81,9 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
 * Selective macro licenses now compose direct parent observations and current
   child observations through recorded preceding writes. Unsupported/overbudget
   observations retain the conservative full-scope fallback.
-* Stable structural block addressing is wired; the remaining transition tree
-  migration must avoid demanding every green block from the root coordinator.
+* Durable ordered transition trees now probe green structural subtrees before
+  descendant execution. Cold leaf hydration still needs streaming so disk-backed
+  expanded text does not consume the metadata admission budget.
 * Automatic bounded eligible-node inventory collection is wired into cache
   maintenance. Legacy roots without complete ownership remain protected;
   crash-leaked reader/stage roots are deliberately not reclaimed by timeouts.
@@ -113,11 +114,17 @@ establish it.
 
 ## Active next slices
 
-* Ordered preprocessing transition trees must skip green subtrees through actual
-  replay, with composed license/effect nodes instead of copied transitive vectors.
-* Skeleton result transport must resynchronize groups after structural insertion.
-* Summary selectors/results must transfer ownership into current scoped snapshot
-  roots so historical eligible owner rows can be retired.
+* Stream deferred preprocessing leaves through bounded cold replay windows;
+  distinguish disk payload extent from resident metadata without raising caps.
+* Migrate remaining scoped publishers onto the common ownership protocol where
+  their actual contracts fit; retain conservative protection for legacy roots.
+* Replace remaining structural payload serialization with producer row handles
+  where possible. Dense output IDs still require deterministic ordered allocation.
+
+The checked checkpoint includes durable transition publication and probing,
+batched source ownership admission, scoped owner snapshots, semantic member
+ordinals, and the shared memory accounting foundation. It does not establish
+real-project admission coverage, runtime parity, or measured iteration speed.
 
 No tests, native executable rebuild or iteration benchmarks have run for this
 checkpoint. These are compiled interfaces, not measured speedup or parity proof.

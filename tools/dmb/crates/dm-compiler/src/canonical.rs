@@ -28,7 +28,7 @@ pub(super) use declaration_delta::DeclarationInputs;
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct OwnedPendingProc {
     pub owner: Option<u32>,
-    pub owner_path: String,
+    pub owner_path: Arc<str>,
     pub verb: bool,
 }
 
@@ -1006,12 +1006,15 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     bytes += id_map(&metadata.class_paths)
         + id_map(&metadata.initializer_globals)
         + id_map(&metadata.global_proc_ids);
-    bytes += vec_heap(&metadata.pending)
-        + metadata
-            .pending
-            .iter()
-            .map(|p| p.owner_path.capacity())
-            .sum::<usize>();
+    // The ordered pending roster shares producer-owned immutable path handles.
+    // Charge each backing once; per-row Arc storage is included in vec_heap.
+    let mut pending_paths=HashSet::new();
+    bytes += vec_heap(&metadata.pending);
+    for row in &metadata.pending {
+        if pending_paths.insert(Arc::as_ptr(&row.owner_path) as *const () as usize) {
+            bytes=bytes.saturating_add(row.owner_path.len()+32);
+        }
+    }
     bytes += vec_heap(&metadata.dynamic)
         + metadata
             .dynamic

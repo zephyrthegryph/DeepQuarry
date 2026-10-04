@@ -24,17 +24,23 @@ impl<'a> SourceDebugIndex<'a> {
                 .enumerate()
                 .filter_map(|(at, byte)| (byte == b'\n').then_some(at + 1)),
         );
-        let mut origins: Vec<_> = project.origin_iter().collect();
-        origins.sort_by_key(|origin| origin.output_line);
+        let origins = if project.origin_map.is_some() {
+            std::borrow::Cow::Borrowed(project.origins.as_slice())
+        } else {
+            let mut origins = project.origins.clone();
+            origins.sort_by_key(|origin| origin.output_line);
+            std::borrow::Cow::Owned(origins)
+        };
         let directory = std::env::current_dir().unwrap_or_default();
         let project_root = absolute_lexical(project_root, &directory);
         let mut files = HashMap::new();
         // Normalize each unique file once, using the same lexical policy on both
         // sides. Files need not exist and Windows canonicalization cannot add a
         // verbatim prefix to just one side of the comparison.
-        for origin in &project.origins {
-            files.entry(origin.path.as_path()).or_insert_with(|| {
-                let path = absolute_lexical(&origin.path, &directory);
+        for authored in project.origins.iter().map(|origin| origin.path.as_path())
+            .chain(project.origin_map.iter().flat_map(|map| map.paths().map(|path| path.as_path()))) {
+            files.entry(authored).or_insert_with(|| {
+                let path = absolute_lexical(authored, &directory);
                 path.strip_prefix(&project_root)
                     .unwrap_or(&path)
                     .to_string_lossy()
@@ -43,8 +49,8 @@ impl<'a> SourceDebugIndex<'a> {
         }
         Self {
             line_starts,
-            origins: std::borrow::Cow::Owned(origins),
-            origin_map: None,
+            origins,
+            origin_map: project.origin_map.as_deref(),
             files,
             source_len: project.text.len(),
             segmented: None,

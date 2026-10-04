@@ -2,6 +2,24 @@
 use crate::{Span, ChunkReport};
 use std::{borrow::Cow, sync::Arc, collections::HashMap, hash::{Hash, Hasher}};
 
+/// An immutable source payload provider. Implementations retain the owning
+/// generation and bound their read by the requested authenticated extent.
+pub trait SegmentBacking: Send + Sync + std::fmt::Debug {
+    fn read(&self, expected_len: usize) -> Result<Arc<str>, String>;
+}
+
+/// Layout belongs to the producer's authenticated result, independently of
+/// whether the text is currently resident.
+#[derive(Clone, Debug)]
+pub struct SourceSegment {
+    pub text: Arc<str>,
+    pub len: usize,
+    pub lines: Arc<[usize]>,
+    pub non_boundaries: Arc<[usize]>,
+    pub digest: [u8;32],
+    pub backing: Option<Arc<dyn SegmentBacking>>,
+}
+
 #[derive(Default)]
 pub struct SegmentedChunkSession {
     transitions: HashMap<(PieceIdentity, u64, bool, usize, usize), PieceTransition>,
@@ -45,6 +63,7 @@ pub struct SegmentedSource {
     lengths: Arc<[usize]>,
     digests: Arc<[Option<[u8;32]>]>,
     non_boundaries: Arc<[Arc<[usize]>]>,
+    providers: Arc<[Option<Arc<dyn SegmentBacking>>]>,
 }
 impl SegmentedSource {
     pub fn new(pieces: impl IntoIterator<Item = Arc<str>>) -> Self {
@@ -67,7 +86,8 @@ impl SegmentedSource {
         let non_boundaries=pieces.iter().map(|piece|piece.bytes().enumerate().filter_map(|(at,byte)|((byte&0xc0)==0x80).then_some(at)).collect::<Vec<_>>().into()).collect::<Vec<Arc<[usize]>>>().into();
         let disk=vec![None;pieces.len()].into();
         let digests=vec![None;pieces.len()].into();
-        Self { pieces: pieces.into(), offsets: offsets.into(), bytes, lines: lines.into(), preceding_lines: preceding_lines.into(),disk,lengths,digests,non_boundaries }
+        let providers=vec![None;pieces.len()].into();
+        Self { pieces: pieces.into(), offsets: offsets.into(), bytes, lines: lines.into(), preceding_lines: preceding_lines.into(),disk,lengths,digests,non_boundaries,providers }
     }
     /// Immutable disk handles retain source layout while decoded payloads can
     /// be evicted. Each visitor or range request loads only its bounded pieces.
@@ -77,10 +97,35 @@ impl SegmentedSource {
             offsets.push(source.bytes);source.bytes+=len;preceding.push(count);count+=piece_lines.len();
             text.push(piece);lengths.push(len);lines.push(piece_lines);disk.push(blob);non_boundaries.push(utf8);digests.push(Some(digest));
         }
+        source.providers=vec![None;text.len()].into();
         source.pieces=text.into();source.offsets=offsets.into();source.lines=lines.into();source.preceding_lines=preceding.into();source.disk=disk.into();source.lengths=lengths.into();source.digests=digests.into();source.non_boundaries=non_boundaries.into();source
+    }
+    pub fn with_providers(pieces:impl IntoIterator<Item=SourceSegment>)->Result<Self,String> {
+        let mut rows=Vec::new();let mut providers=Vec::new();let mut total=0usize;
+        for piece in pieces {
+            total=total.checked_add(piece.len).ok_or("expanded source exceeds address space")?;
+            if piece.len==0 || (piece.text.len()!=piece.len && (!piece.text.is_empty() || piece.backing.is_none()))
+                || piece.lines.iter().any(|at|*at==0||*at>piece.len)
+                || piece.lines.windows(2).any(|pair|pair[0]>=pair[1])
+                || piece.non_boundaries.iter().any(|at|*at>=piece.len)
+                || piece.non_boundaries.windows(2).any(|pair|pair[0]>=pair[1]) {
+                return Err("invalid expanded source layout".into());
+            }
+            providers.push(piece.backing);
+            rows.push((piece.text,piece.len,piece.lines,piece.non_boundaries,None,piece.digest));
+        }
+        let mut source=Self::with_backings(rows);source.providers=providers.into();Ok(source)
     }
     fn content(&self,index:usize)->Result<Arc<str>,String> {
         if self.pieces[index].len()==self.lengths[index] {return Ok(Arc::clone(&self.pieces[index]));}
+        if let Some(provider)=&self.providers[index] {
+            let piece=provider.read(self.lengths[index])?;
+            use sha2::Digest;
+            if piece.len()!=self.lengths[index] || self.digests[index].is_some_and(|digest|<[u8;32]>::from(sha2::Sha256::digest(piece.as_bytes()))!=digest) {
+                return Err("expanded-cache: invalid provider payload".into());
+            }
+            return Ok(piece);
+        }
         let path=self.disk[index].as_ref().ok_or("source piece has no disk backing")?;
         let mut bytes=Vec::new();use std::io::Read;
         std::fs::File::open(path.as_ref()).map_err(|error|format!("expanded-cache: {error}"))?.take(self.lengths[index] as u64+1).read_to_end(&mut bytes).map_err(|error|format!("expanded-cache: {error}"))?;
@@ -102,7 +147,7 @@ impl SegmentedSource {
     }
     pub fn evict_payloads(&mut self) {
         let mut pieces=self.pieces.to_vec();
-        for (index,piece) in pieces.iter_mut().enumerate() {if self.disk[index].is_some() {*piece=Arc::from("");}}
+        for (index,piece) in pieces.iter_mut().enumerate() {if self.disk[index].is_some()||self.providers[index].is_some() {*piece=Arc::from("");}}
         self.pieces=pieces.into();
     }
     pub fn visit_pieces(&self,mut visit:impl FnMut(&str))->Result<(),String> {

@@ -3,12 +3,38 @@
 //! directories; unsupported helper gaps continue through ordinary composition.
 use dm_output::{composition_directory::{CompositionDirectory,CompositionRoot},object_directory::{AllocationCounts,AllocationMask,LinkedObject,ObjectPages,ObjectRange,ObjectWitness,OrderedDirectory},wire_image::{PhysicalRangeCursor,PreparedPhysicalRange,WireImageBuilder}};
 use serde::{Deserialize,Serialize};
+use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,HashSet},sync::Arc};
 use dm_output::retained_memory::{RetainedMemoryLedger,RetainedRegistration,RetainedRegistry};
 const RETAINED_LIMIT:usize=64*1024*1024;
 const BLOCK_LIMIT:usize=4096;
 const CHECKPOINT_LIMIT:usize=1024*1024;
 struct Region {start:usize,end:usize,root:CompositionRoot}
+struct Checkpoint{store:dm_store::Store,records:dm_store::PackedRecords,publisher:dm_store::ScopedRootPublisher,pin:Option<dm_store::RootPin>}
+impl Checkpoint{
+ fn new(store:dm_store::Store,scope:&str)->std::io::Result<Self>{Ok(Self{records:dm_store::PackedRecords::new(store.clone(),format!("ordered-output-checkpoint-nodes-v1-{}",env!("DM_EMISSION_FINGERPRINT")))?,publisher:dm_store::ScopedRootPublisher::new(store.clone(),"ordered-output-current-v1",scope)?,store,pin:None})}
+ fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.records.retained_index_bytes()+self.publisher.retained_bytes()+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)}
+ fn restore(&mut self)->std::io::Result<Option<Vec<u8>>>{
+  let Some(pin)=self.publisher.pin_current(None)?else{return Ok(None)};
+  let name=&pin.root().name;
+  if self.records.locator_key(name)!=*pin.root(){return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"checkpoint root namespace mismatch"));}
+  let bytes=self.records.read_many(std::slice::from_ref(name),CHECKPOINT_LIMIT,CHECKPOINT_LIMIT,None)?.pop().flatten().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotFound,"pinned checkpoint forest missing"))?;
+  if name!=&format!("forest:{:x}",Sha256::digest(&bytes)){return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"checkpoint forest identity mismatch"));}
+  self.pin=Some(pin);Ok(Some(bytes))
+ }
+ fn publish(&mut self,bytes:Vec<u8>,children:Vec<dm_store::Key>)->Result<(),String>{
+  if children.len()>BLOCK_LIMIT{return Err("checkpoint region dependencies exceed bound".into());}
+  let stage=self.store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+  let mut records=Vec::new();let mut edges=std::collections::BTreeMap::new();let mut roots=Vec::new();
+  for group in children.chunks(512){let payload=rmp_serde::to_vec(group).map_err(|e|e.to_string())?;let name=format!("fanout:{:x}",Sha256::digest(&payload));let key=self.records.locator_key(&name);edges.insert(key.clone(),group.to_vec());roots.push(key);records.push((name,payload));}
+  let name=format!("forest:{:x}",Sha256::digest(&bytes));let key=self.records.locator_key(&name);edges.insert(key.clone(),roots);records.push((name,bytes));
+  if self.records.write_many_owned(&records,&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("checkpoint immutable publication conflicted".into());}
+  let observed=self.store.read_many_bounded(&[key],36,36,None).map_err(|e|e.to_string())?;
+  let root=observed.witnesses.first().ok_or("checkpoint root witness missing")?;
+  self.pin=Some(self.publisher.publish(root,None).map_err(|e|e.to_string())?);
+  stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;Ok(())
+ }
+}
 #[derive(Clone,Copy)]
 enum PreparationKind{Physical=0,Transition=1,Sidecar=2}
 #[derive(Default,Clone,Copy,Debug)]
@@ -25,7 +51,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 }
 #[derive(Default)]
 pub(super) struct OutputComposition {
- directory:Option<CompositionDirectory>,regions:Vec<Region>,checkpoint:Option<(dm_store::Store,dm_store::Key)>,
+ directory:Option<CompositionDirectory>,regions:Vec<Region>,checkpoint:Option<Checkpoint>,
  previous:Vec<LinkedObject>,current:Vec<LinkedObject>,
  previous_by_key:HashMap<String,Vec<usize>>,previous_by_proof:HashMap<String,Vec<usize>>,current_by_proof:HashMap<String,Vec<usize>>,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
@@ -94,9 +120,12 @@ impl OutputComposition {
  fn previous_proof<'a>(&'a self,proof:&str)->impl Iterator<Item=&'a LinkedObject>{self.previous_by_proof.get(proof).into_iter().flatten().map(|index|&self.previous[*index])}
  pub fn bind(&mut self,store:Option<(dm_store::Store,String)>){
   self.clear_component(PreparationKind::Transition);self.clear_component(PreparationKind::Sidecar);self.clear_component(PreparationKind::Physical);
-  *self=Self::default();let Some((store,name))=store else{return;};let key=dm_store::Key::new("ordered-output-checkpoints-v2",name);let directory=CompositionDirectory::new(store.clone());
+  *self=Self::default();let Some((store,name))=store else{return;};let key=dm_store::Key::new("ordered-output-checkpoints-v2",name.clone());let directory=CompositionDirectory::new(store.clone());
+  let mut checkpoint=match Checkpoint::new(store.clone(),&name){Ok(checkpoint)=>checkpoint,Err(error)=>{eprintln!("DM_STORE ordered checkpoint binding unavailable: {error}");self.directory=Some(directory);return;}};
+  let current=match checkpoint.restore(){Ok(bytes)=>bytes,Err(error)=>{eprintln!("DM_STORE ordered checkpoint restore missed: {error}");None}};
   let restored=(||->Option<(Vec<Region>,Vec<LinkedObject>)>{
-   let bytes=store.read_many_bounded(&[key.clone()],CHECKPOINT_LIMIT,CHECKPOINT_LIMIT,None).ok()?.values.into_iter().next().flatten()?;
+   // Old mutable checkpoints remain a protected read-only compatibility path.
+   let bytes=current.or_else(||store.read_many_bounded(&[key.clone()],CHECKPOINT_LIMIT,CHECKPOINT_LIMIT,None).ok()?.values.into_iter().next().flatten())?;
    let forest:ForestCheckpoint=rmp_serde::from_slice(&bytes).ok()?;if forest.version!=1{return None;}
    let mut regions=Vec::new();let mut previous=Vec::new();
    for locator in forest.regions{if locator.start!=previous.len()||locator.end<=locator.start||locator.end>BLOCK_LIMIT{return None;}
@@ -106,7 +135,7 @@ impl OutputComposition {
    }Some((regions,previous))
   })();
   if let Some((regions,previous))=restored{self.live_proofs=previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();self.regions=regions;self.previous=previous;self.index_previous();}
-  self.directory=Some(directory);self.checkpoint=Some((store,key));
+  self.directory=Some(directory);self.checkpoint=Some(checkpoint);
  }
  /// Only this exact arena is owned/accounted by the parent session. A weak
  /// reference cannot itself prolong parent ownership or exempt foreign stores.
@@ -195,6 +224,7 @@ impl OutputComposition {
   if (before!=self.prepared.len()||transitions!=self.string_transitions.len()||sidecars!=self.sidecars.len())&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition retention eviction: before={before} after={} lookup_before={transitions} lookup_after={} sidecars_before={sidecars} sidecars_after={} physical_bytes={} lookup_bytes={} sidecar_bytes={} resident_bytes={} protected={}",self.prepared.len(),self.string_transitions.len(),self.sidecars.len(),components[0],components[1],components[2],self.retained,self.protected_preparations.len());}
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger) {
+  ledger.add_owned(self.checkpoint.as_ref().map_or(0,Checkpoint::retained_bytes));
   self.charge_preparations(ledger);
   ledger.add_owned(self.regions.iter().map(|region|region.root.retained_pin_bytes()).sum());
   ledger.add_owned(self.registration_bytes());
@@ -292,7 +322,7 @@ impl OutputComposition {
   }
   let forest=ForestCheckpoint{version:1,regions:regions.iter().map(|region|RegionLocator{start:region.start,end:region.end,identity:region.root.identity()}).collect()};
   let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
-  if let Some((store,key))=&self.checkpoint{let dependencies=std::collections::BTreeMap::from([(key.clone(),regions.iter().map(|region|directory.root_locator(&region.root)).collect())]);if !matches!(store.commit_with_dependencies(&[],&[dm_store::Change::Put(key.clone(),bytes)],&dependencies,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("ordered composition checkpoint conflicted".into());}}
+  if let Some(checkpoint)=&mut self.checkpoint{checkpoint.publish(bytes,regions.iter().map(|region|directory.root_locator(&region.root)).collect())?;}
   self.regions=regions;self.previous=std::mem::take(&mut self.current);self.current_by_proof.clear();self.index_previous();
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
   let retired:Vec<_>=self.prepared.keys().filter(|proof|!self.live_proofs.contains(*proof)).cloned().collect();

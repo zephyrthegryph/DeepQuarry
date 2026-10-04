@@ -10,11 +10,48 @@ const MANIFESTS: &str = "declaration-snapshot-manifest-v5";
 #[derive(Serialize, Deserialize)]
 struct Manifest {
     image: Vec<String>, strings: Vec<String>, proc_paths: Vec<String>, class_paths: Vec<String>,
-    pending: Vec<Vec<String>>, dynamic: Vec<Vec<String>>, initializer_globals: Vec<String>,
+    pending: Vec<Vec<String>>,
+    #[serde(default)] pending_roster:Option<Vec<String>>,
+    dynamic: Vec<Vec<String>>, initializer_globals: Vec<String>,
     initializers:Vec<Vec<String>>, modified_initializers:Vec<Vec<String>>,
     global_proc_ids: Vec<String>, shared: Vec<String>, invocations: Vec<Vec<String>>,
     #[serde(default)] invocation_directory:Option<String>,
     #[serde(default)] owner_bindings:Option<String>,
+}
+/// Physical assignment rows refer to a canonical symbolic path directory.
+/// The directory is a representation of the current producer output, not a
+/// lookup cache or a semantic admission proof. Repeated owner paths are never
+/// encoded once per invocation or hydrated as independent String allocations.
+#[derive(Serialize,Deserialize)]
+struct PendingRoster {
+    version:u32,
+    paths:Vec<Arc<str>>,
+    rows:Vec<(u32,Option<u32>,bool)>,
+}
+impl PendingRoster {
+    fn capture(rows:&[OwnedPendingProc])->Option<Self> {
+        if rows.len()>MAX_ITEMS{return None;}
+        let names:BTreeSet<_>=rows.iter().map(|row|Arc::clone(&row.owner_path)).collect();
+        // Temporary index/row metadata is bounded independently of serialized
+        // text; handles borrow the already charged producer path backing.
+        if names.len()>MAX_ITEMS||names.len().saturating_mul(80)
+            .saturating_add(rows.len().saturating_mul(24))>16*1024*1024{return None;}
+        let paths:Vec<_>=names.into_iter().collect();
+        let mut ordered=Vec::with_capacity(rows.len());
+        for row in rows {
+            let at=paths.binary_search_by(|path|path.as_ref().cmp(row.owner_path.as_ref())).ok()?;
+            ordered.push((u32::try_from(at).ok()?,row.owner,row.verb));
+        }
+        Some(Self{version:1,paths,rows:ordered})
+    }
+    fn restore(self)->Option<Vec<OwnedPendingProc>> {
+        if self.version!=1||self.paths.len()>MAX_ITEMS||self.rows.len()>MAX_ITEMS
+            ||self.paths.len().saturating_mul(80).saturating_add(self.rows.len().saturating_mul(24))>16*1024*1024
+            ||self.paths.windows(2).any(|pair|pair[0]>=pair[1]){return None;}
+        self.rows.into_iter().map(|(at,owner,verb)|Some(OwnedPendingProc {
+            owner,verb,owner_path:Arc::clone(self.paths.get(at as usize)?),
+        })).collect()
+    }
 }
 struct Writes { store:Store, pending:Vec<Change>, bytes:usize, written:usize }
 impl Writes {
@@ -199,7 +236,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     let manifest=Manifest {
         image:put(&mut writes,&value.image.snapshot().ok()?.export_snapshot().ok()?)?, strings:put(&mut writes,&metadata.strings)?,
         proc_paths:put(&mut writes,&metadata.proc_paths)?, class_paths:put(&mut writes,&metadata.class_paths)?,
-        pending:put_rows(&mut writes,&metadata.pending,|row|crate::content_hash::compact(b"snapshot-pending-anchor-v1",&(&row.owner_path,row.verb)))?, dynamic:put_rows(&mut writes,&metadata.dynamic,|row|crate::content_hash::compact(b"snapshot-dynamic-anchor-v1",&(row.owner.and_then(|id|owners.get(&id).copied()),&row.name)))?,
+        pending:Vec::new(),pending_roster:Some(put(&mut writes,&PendingRoster::capture(&metadata.pending)?)?), dynamic:put_rows(&mut writes,&metadata.dynamic,|row|crate::content_hash::compact(b"snapshot-dynamic-anchor-v1",&(row.owner.and_then(|id|owners.get(&id).copied()),&row.name)))?,
         initializers:put_rows(&mut writes,&metadata.initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,modified_initializers:put_rows(&mut writes,&metadata.modified_initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,
         initializer_globals:put(&mut writes,&metadata.initializer_globals)?,global_proc_ids:put(&mut writes,&metadata.global_proc_ids)?,
         shared:if let Some(overlay)=&shared_overlay{put(&mut writes,overlay)?}else{put(&mut writes,&metadata.shared)?},owner_bindings:binding_descriptor.clone(),invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
@@ -212,6 +249,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     // ownership assumptions. Legacy skeleton.redb remains read-only fallback.
     let packed=dm_store::PackedRecords::new(writes.store.clone(),"declaration-snapshot-manifest-v6").ok()?;
     let mut children:Vec<Key>=[&manifest.image,&manifest.strings,&manifest.proc_paths,&manifest.class_paths,&manifest.initializer_globals,&manifest.global_proc_ids,&manifest.shared].into_iter().flatten().map(|name|Key::new(NAMESPACE,name)).collect();
+    if let Some(keys)=&manifest.pending_roster{children.extend(keys.iter().map(|name|Key::new(NAMESPACE,name)));}
     for groups in [&manifest.pending,&manifest.dynamic,&manifest.initializers,&manifest.modified_initializers,&manifest.invocations]{children.extend(groups.iter().flatten().map(|name|Key::new(NAMESPACE,name)));}
     if let Some(identity)=&binding_descriptor{children.push(owner_binding_queries::snapshot::locator(writes.store.clone(),identity).ok()?);}
     if let Some(directory)=&directory{children.push(directory.ownership_key(root).ok()?);}
@@ -252,13 +290,20 @@ pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::Cod
     let image=dm_output::wire_image::WireImageBuilder::restore_snapshot(get(&store,&manifest.image)?,code_store).ok()?;
     let metadata=SkeletonMetadata {
         strings:get(&store,&manifest.strings)?,proc_paths:get(&store,&manifest.proc_paths)?,class_paths:get(&store,&manifest.class_paths)?,
-        pending:get_rows(&store,&manifest.pending)?,dynamic:get_rows(&store,&manifest.dynamic)?,
+        pending:if let Some(keys)=&manifest.pending_roster{get::<PendingRoster>(&store,keys)?.restore()?}else{
+            // Legacy row payloads deserialize to Arc paths; normalize their
+            // ownership before retaining this current producer projection.
+            let mut rows:Vec<OwnedPendingProc>=get_rows(&store,&manifest.pending)?;
+            let mut paths=BTreeMap::<Arc<str>,Arc<str>>::new();
+            for row in &mut rows{row.owner_path=Arc::clone(paths.entry(Arc::clone(&row.owner_path)).or_insert_with(||Arc::clone(&row.owner_path)));}
+            rows
+        },dynamic:get_rows(&store,&manifest.dynamic)?,
         initializers:get_rows(&store,&manifest.initializers)?,modified_initializers:get_rows(&store,&manifest.modified_initializers)?,
         initializer_globals:get(&store,&manifest.initializer_globals)?,global_proc_ids:get(&store,&manifest.global_proc_ids)?,
         shared:if let Some(identity)=&manifest.owner_bindings{{let mut overlay:SharedLowerBindings=get(&store,&manifest.shared)?;if overlay.member_global_oracle.is_none(){return None;}overlay.lazy_owners=dm_codegen_byond::LazyOwnerBindings::new(owner_binding_queries::snapshot::open(store.clone(),identity).ok()?);Arc::new(overlay)}}else{get(&store,&manifest.shared)?},invocations:get_rows(&store,&manifest.invocations)?,invocation_groups:Vec::new(),
     };
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
-        let fragments=manifest.image.len()+manifest.strings.len()+manifest.proc_paths.len()+manifest.class_paths.len()+manifest.pending.iter().map(Vec::len).sum::<usize>()+manifest.dynamic.iter().map(Vec::len).sum::<usize>()+manifest.initializer_globals.len()+manifest.global_proc_ids.len()+manifest.shared.len()+manifest.invocations.iter().map(Vec::len).sum::<usize>();
+        let fragments=manifest.pending_roster.as_ref().map_or(0,Vec::len)+manifest.image.len()+manifest.strings.len()+manifest.proc_paths.len()+manifest.class_paths.len()+manifest.pending.iter().map(Vec::len).sum::<usize>()+manifest.dynamic.iter().map(Vec::len).sum::<usize>()+manifest.initializer_globals.len()+manifest.global_proc_ids.len()+manifest.shared.len()+manifest.invocations.iter().map(Vec::len).sum::<usize>();
         eprintln!("DM_BUILD_TRACE declaration snapshot restored {fragments} binary fragments in {:.3}s",started.elapsed().as_secs_f64());
     }
     let mut frozen=FrozenSkeleton::new(image,metadata);
