@@ -23,7 +23,7 @@ fn valid(db:&dyn DefaultDb,input:DefaultInput)->bool {
     let expected=input.expected(db);
     let inputs=input.inputs(db);
     inputs.len()==expected.len() && crate::observed_dependencies::validate(
-        inputs.iter().zip(expected.iter()), |input|input.value(db).clone())
+        inputs.iter().zip(expected.iter()), |input|input.value(db))
 }
 struct Candidate { record:Arc<ResolvedValue>, input:DefaultInput }
 #[derive(Default)]

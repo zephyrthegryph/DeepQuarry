@@ -104,7 +104,19 @@ pub(super) fn recorded(key:&str,plan:Arc<declaration_operations::Plan>,bytes:&[u
 pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:String,query:crate::declaration_queries::LogicalClassInput,partial:bool,base:dm_output::object_directory::AllocationCounts,
  // Fixed class schema bounds this inventory. These are authenticated incoming
  // typed sites, never historical numeric IDs admitted without their contents.
- protected_lists:Vec<(byond_dmb::dmb::ClassReferenceSite,u32,Vec<u8>)>}
+ protected_lists:Vec<(byond_dmb::dmb::ClassReferenceSite,u32,ProtectedListWitness)>}
+/// Runtime producer provenance is exact branch-local authority, never a
+/// semantic identity. Native/untracked images retain the decoded exact path.
+enum ProtectedListWitness {Producer(dm_output::typed_table::RowLicense),Exact(Vec<u8>)}
+impl ProtectedListWitness {
+ fn capture(image:&impl dm_output::assembly::AssemblyImage,id:u32)->Result<Self,String>{
+  match image.list_row_license(id as usize){Some(license)=>Ok(Self::Producer(license)),None=>Ok(Self::Exact(header_list_identity(image,id)?))}
+ }
+ fn accepts(&self,image:&impl dm_output::assembly::AssemblyImage,id:u32)->Result<bool,String>{match self{Self::Producer(license)=>Ok(image.accepts_list_row(license)),Self::Exact(identity)=>Ok(header_list_identity(image,id)?==*identity)}}
+ // Two possible Arc marker allocations survive their producer eviction. A
+ // conservative per-handle charge covers both without pointer-based proof.
+ fn retained_extra(&self)->usize{match self{Self::Producer(_)=>64,Self::Exact(identity)=>identity.capacity()}}
+}
 fn header_list_identity(image:&impl dm_output::assembly::AssemblyImage,id:u32)->Result<Vec<u8>,String> {
  let _timing=timing(13);
  if let Some(identity)=image.list_reference_identity(id).map_err(|error|error.to_string())? {
@@ -374,14 +386,14 @@ fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u
  let partial=selected.is_some();
  let row=image.class(class as usize).map_err(|error|error.to_string())?;
  if !partial{if let Some(receipt)=current_receipt_with_validation(class,image,metadata,validation)?{if let Some(query)=&receipt.input{
-  let mut protected_lists=Vec::new();for site in Site::ALL{let id=site.read(&row);if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff{protected_lists.push((site,id,header_list_identity(image,id)?));}}
+  let mut protected_lists=Vec::new();for site in Site::ALL{let id=site.read(&row);if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff{protected_lists.push((site,id,ProtectedListWitness::capture(image,id)?));}}
   let base=dm_output::object_directory::AllocationCounts{strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
   return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),partial:false,base,protected_lists}));
  }}}
  let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
  let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);
- if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,header_list_identity(image,id)?));}
+ if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,ProtectedListWitness::capture(image,id)?));}
  if selected.as_ref().is_some_and(|sites|!sites.contains(&site)){continue;}
  let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string_value(id).map_err(|error|error.to_string())?.ok_or("class header string missing")?.to_vec(),
@@ -552,7 +564,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
    let Ok(Some(input))=begin_header_with_validation(class,&*image,metadata,validation.as_mut(),true)else{composition_reject(1);break;};
    let Ok((output,_))=authorize_output(&input,class,&*image)else{composition_reject(2);break;};
    if !output.physical.supports_virtual_declarations(){composition_reject(3);break;}if output.relocation.is_none(){composition_reject(4);break;}
-   let bytes=std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity()+input.query.references.capacity()*std::mem::size_of::<crate::declaration_queries::ClassFact>()+input.protected_lists.capacity()*std::mem::size_of::<(byond_dmb::dmb::ClassReferenceSite,u32,Vec<u8>)>()+input.protected_lists.iter().map(|(_,_,identity)|identity.capacity()).sum::<usize>();
+   let bytes=std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity()+input.query.references.capacity()*std::mem::size_of::<crate::declaration_queries::ClassFact>()+input.protected_lists.capacity()*std::mem::size_of::<(byond_dmb::dmb::ClassReferenceSite,u32,ProtectedListWitness)>()+input.protected_lists.iter().map(|(_,_,witness)|witness.retained_extra()).sum::<usize>();
    if header_charge.saturating_add(bytes)>8*1024*1024{composition_reject(8);break;}header_charge+=bytes;headers.push((class,input));
   }
  }
@@ -653,9 +665,9 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  // Closed declaration replay only owns variable declarations/footer appends.
  // An inherited typed list must keep both its incoming slot and exact content;
  // aliasing a mutated declaration/footer list is rejected by this same check.
- for (site,id,identity) in &input.protected_lists {
+ for (site,id,witness) in &input.protected_lists {
   if *site==Site::InitialValues&&initial_append{continue;}
-  if site.read(&final_row)!=*id||header_list_identity(image,*id)?!=*identity {
+  if site.read(&final_row)!=*id||!witness.accepts(image,*id)? {
    rejected(18);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());
   }
  }

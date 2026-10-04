@@ -11,9 +11,9 @@ pub(crate) fn record<K: Ord, V>(observations: &mut BTreeMap<K, V>, key: K, value
 /// Replay only the recorded reads. A missing symbol is represented by the
 /// stage's portable absent value, so adding a previously missing declaration
 /// invalidates its readers without scanning the declaration inventory.
-pub(crate) fn validate<'a, K: 'a, V: PartialEq + 'a>(
+pub(crate) fn validate<'a, K: 'a, V: PartialEq + 'a, R: std::borrow::Borrow<V>>(
     observations: impl IntoIterator<Item = (&'a K, &'a V)>,
-    mut resolve: impl FnMut(&K) -> V,
+    mut resolve: impl FnMut(&K) -> R,
 ) -> bool {
-    observations.into_iter().all(|(key, expected)| resolve(key) == *expected)
+    observations.into_iter().all(|(key, expected)| resolve(key).borrow() == expected)
 }

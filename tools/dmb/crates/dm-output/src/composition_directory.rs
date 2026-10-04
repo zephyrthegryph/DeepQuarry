@@ -78,7 +78,23 @@ impl CompositionRoot {
 /// Root ownership and source-store identity travel with the physical roster.
 #[derive(Clone)]
 pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>,manifests:Arc<Mutex<Option<Arc<ManifestSummary>>>>,manifest_account:Arc<crate::retained_memory::AllocationAccount>,key_index:Arc<Mutex<Option<Arc<RosterKeyIndex>>>>}
-struct RosterKeyIndex {keys:BTreeMap<String,Vec<usize>>,bytes:usize,_reservation:crate::retained_memory::AllocationReservation}
+struct RosterKeyIndex {keys:BTreeMap<String,Vec<usize>>,proofs:BTreeMap<String,Vec<usize>>,legacy:bool,bytes:usize,_reservation:crate::retained_memory::AllocationReservation}
+/// Opaque source-owned query handle; an unavailable optional index scans
+/// the authenticated compact rows rather than manufacturing an empty bucket.
+#[derive(Clone)]
+pub struct RosterLookup {source:CompositionRoster,index:Option<Arc<RosterKeyIndex>>}
+impl RosterLookup {
+    pub fn index_bytes(&self)->usize{self.index.as_ref().map_or(0,|index|index.bytes)}
+    pub fn by_key<'s,'q>(&'s self,key:&'q str)->Box<dyn Iterator<Item=&'s ObjectLocator>+'q> where 's:'q{
+        if let Some(index)=&self.index{Box::new(index.keys.get(key).into_iter().flatten().map(move|slot|self.source.rows[*slot].as_ref()))}
+        else{Box::new(self.source.rows.iter().filter(move|row|row.key==key).map(AsRef::as_ref))}
+    }
+    pub fn by_proof<'s,'q>(&'s self,proof:&'q str)->Box<dyn Iterator<Item=&'s ObjectLocator>+'q> where 's:'q{
+        if let Some(index)=&self.index{Box::new(index.proofs.get(proof).into_iter().flatten().map(move|slot|self.source.rows[*slot].as_ref()))}
+        else{Box::new(self.source.rows.iter().filter(move|row|row.pages.physical_manifest==proof).map(AsRef::as_ref))}
+    }
+    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){self.source.charge_retained(ledger);ledger.add_owned(std::mem::size_of::<Self>());}
+}
 pub struct ManifestSummary {rows:Arc<[(String,String)]>,_reservation:crate::retained_memory::AllocationReservation}
 impl ManifestSummary {pub fn iter(&self)->std::slice::Iter<'_ ,(String,String)>{self.rows.iter()}}
 impl CompositionRoster {
@@ -111,9 +127,9 @@ impl CompositionRoster {
         if let Some(index)=cached.as_ref(){return Ok((index.bytes<=max_bytes).then(||index.clone()));}
         if self.rows.len()>MAX_OBJECTS{return Ok(None);}
         let mut reservation=self.manifest_account.reserve(2*ORDER_BYTES+2*PAGE_BYTES);
-        let mut keys=BTreeMap::<String,Vec<usize>>::new();let mut bytes=0usize;
+        let mut keys=BTreeMap::<String,Vec<usize>>::new();let mut proofs=BTreeMap::<String,Vec<usize>>::new();let mut legacy=false;let mut bytes=std::mem::size_of::<RosterKeyIndex>()+32;
         for(slot,row)in self.rows.iter().enumerate(){
-            if row.is_legacy_inline(){return Ok(None);}
+            legacy|=row.is_legacy_inline();
             // Entry borrows existing keys; only first occurrences clone a name.
             if let Some(ordinals)=keys.get_mut(row.key.as_str()) {
                 bytes=bytes.saturating_add(64);if bytes>max_bytes.min(ORDER_BYTES){return Ok(None);}ordinals.push(slot);
@@ -121,10 +137,17 @@ impl CompositionRoster {
                 bytes=bytes.saturating_add(row.key.len()+256);if bytes>max_bytes.min(ORDER_BYTES){return Ok(None);}
                 keys.insert(row.key.clone(),vec![slot]);
             }
+            let proof=&row.pages.physical_manifest;
+            if let Some(ordinals)=proofs.get_mut(proof.as_str()) {
+                bytes=bytes.saturating_add(64);if bytes>max_bytes.min(ORDER_BYTES){return Ok(None);}ordinals.push(slot);
+            }else{
+                bytes=bytes.saturating_add(proof.len()+256);if bytes>max_bytes.min(ORDER_BYTES){return Ok(None);}proofs.insert(proof.clone(),vec![slot]);
+            }
         }
-        reservation.resize(bytes+std::mem::size_of::<RosterKeyIndex>()+32);
-        let index=Arc::new(RosterKeyIndex{keys,bytes,_reservation:reservation});*cached=Some(index.clone());Ok(Some(index))
+        reservation.resize(bytes);
+        let index=Arc::new(RosterKeyIndex{keys,proofs,legacy,bytes,_reservation:reservation});*cached=Some(index.clone());Ok(Some(index))
     }
+    pub fn lookup(&self,max_index_bytes:usize)->io::Result<RosterLookup>{Ok(RosterLookup{source:self.clone(),index:self.source_key_index(max_index_bytes.min(ORDER_BYTES))?})}
     pub fn edits(&self)->Option<RosterEdits>{
         if self.rows.iter().any(|row|row.is_legacy_inline())||self.rows.len()>ORDER_BYTES/128{return None;}
         Some(RosterEdits{source:self.clone(),seen:vec![false;self.rows.len()],completed:0,updates:BTreeMap::new(),bytes:0,compatible:true})
@@ -305,6 +328,7 @@ impl CompositionDirectory {
             if count>MAX_OBJECTS{return Ok(None);}
             metadata=metadata.saturating_add(roster.root.retained_pin_bytes());
             let Some(index)=roster.source_key_index(ORDER_BYTES.saturating_sub(metadata))?else{return Ok(None);};
+            if index.legacy{return Ok(None);}
             metadata=metadata.saturating_add(index.bytes);
             if metadata>ORDER_BYTES{return Ok(None);}indexes.push(index);
         }

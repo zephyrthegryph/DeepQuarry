@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `6fcddea5e5`. No Rust tests,
+claim. The last coherent workspace check passed at `b4ce7934ed`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -24,9 +24,20 @@ programs retain the full incoming gate. Source rosters share lazily charged
 checkpoint child summaries. The compile check passed on the first attempt;
 no runtime, determinism or performance claims follow from this check.
 
-The next slice is in progress: two-stage partial header observation with complete
-source-footprint admission and full fallback, leased source key indexes, and
-same-store declaration map shard composition. These changes are not yet checked.
+Checked EP (`b4ce7934ed`) changes private field scopes to exact resolved
+fact values and removes whole-owner field hash caches. Complete recorded owner
+footprints now support partial reference observation for output admission; a miss
+reconstructs full input before derivation. Scalar/ancestry and protected physical
+witnesses remain complete. Immutable source rosters share leased key/ordinal
+indexes, avoiding generation-wide sequence index construction. Same-store map
+composition adopts empty destination shards and skips identical shards, retaining
+both source pins until the composed root owns its closure. Differing collision
+shards still visit source entries. The coordinated compile check passed; no new
+iteration timing or correctness evidence is available.
+
+The next slice is in progress: protected list row-version licenses with exact
+fallback, per-region source publication lookups, and composed-map result reuse
+keyed by exact ordered source receipts. These changes are not yet checked.
 
 Checked EI (`c10be82cf4`) separates semantic private invocation receipts from
 physical static variable IDs and authored procedure ordinals. Exact changed

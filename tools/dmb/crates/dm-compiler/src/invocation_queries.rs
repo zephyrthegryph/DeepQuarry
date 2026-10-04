@@ -476,7 +476,7 @@ impl salsa::Database for Database {}
 impl MetadataDb for Database {}
 #[salsa::tracked]
 fn valid(db:&dyn MetadataDb,input:ValidityInput)->bool {
-    crate::observed_dependencies::validate(input.observations(db).iter().zip(input.expected(db)),|input|input.value(db).clone())
+    crate::observed_dependencies::validate(input.observations(db).iter().zip(input.expected(db)),|input|input.value(db))
 }
 #[derive(Default)]
 struct ValidityArena {

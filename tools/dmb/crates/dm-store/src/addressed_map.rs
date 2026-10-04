@@ -9,6 +9,9 @@ use dm_work::retained_memory::{AllocationAccount,AllocationReservation,RetainedM
 use serde::de::{DeserializeOwned,MapAccess,SeqAccess,Visitor};
 use std::{marker::PhantomData,collections::HashMap,sync::{Arc,Mutex}};
 const NS:&str="addressed-string-map-v1";
+const MERGE_NS:&str="addressed-map-compositions-v1";
+#[derive(Serialize,Deserialize)]
+struct MergeReceipt {version:u8,destination:[u8;32],source:[u8;32],result:Address}
 const TAG:&str="$dm-addressed-map-v1";
 const ROWS:usize=100_000;
 const PAGE:usize=512*1024;
@@ -209,8 +212,22 @@ impl<V:AddressedValue> AddressedMap<V>{
   if self.address.is_some(){self.reader()?;}if source.address.is_some(){source.reader()?;}
   let(Some(left),Some(right))=(&self.reader,&source.reader)else{return Ok(false)};
   if !left.store.same_store(&right.store){return Ok(false);}
-  if source.is_empty()||self.producer_identity()?==source.producer_identity()?{return Ok(true);}
-  let store=left.store.clone();let stage=store.begin_producer_stage(None)?;
+  let destination_identity=self.producer_identity()?;let source_identity=source.producer_identity()?;
+  if source.is_empty()||destination_identity==source_identity{return Ok(true);}
+  let store=left.store.clone();
+  let mut pair=Sha256::new();pair.update(b"addressed-map-source-over-destination-v1");pair.update(destination_identity);pair.update(source_identity);
+  let name=format!("{:x}",pair.finalize());let receipts=PackedRecords::new(store.clone(),MERGE_NS)?;
+  // An optional collectible selector is pinned before its bytes are read. The
+  // resulting map then acquires its own complete root pin before replacement.
+  if let Some(_selector_pin)=receipts.pin(&name,None)?{
+   let raw=receipts.read_many(std::slice::from_ref(&name),64*1024,64*1024,None)?.pop().flatten().ok_or_else(||bad("map composition receipt missing"))?;
+   let receipt:MergeReceipt=serde_json::from_slice(&raw).map_err(error)?;
+   if receipt.version!=1||receipt.destination!=destination_identity||receipt.source!=source_identity||receipt.result.version!=1||receipt.result.count>ROWS{return Err(bad("map composition receipt authority"));}
+   let mut result=Self{len:receipt.result.count,address:Some(receipt.result),..Self::default()};result.bind(&store)?;
+   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed map merge: memo_hit=1 collision_rows=0 rows={}",result.len);}
+   *self=result;return Ok(true);
+  }
+  let stage=store.begin_producer_stage(None)?;
   // Each normalized root is pinned before its source overlay can be dropped.
   // Its writer-authenticated root can be reclaimed on failed composition.
   let destination=if self.overlay.is_empty(){self.clone()}else{let(map,_)=self.capture_owned(&store,&stage)?;map.mark_merge_root(&store)?;map};
@@ -249,8 +266,22 @@ impl<V:AddressedValue> AddressedMap<V>{
   };
   if result.len!=merged_count{return Err(bad("map merge final extent"));}
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed map merge: adopted_shards={adopted_count} collision_rows={collision_rows} rows={merged_count}");}
+  // The selector stage owns only this result and its actual newly authored
+  // packed records. Never assert eligibility for carried legacy shard roots.
+  let selector_stage=store.begin_producer_stage(None)?;
+  let result_key=result.ownership_key().ok_or_else(||bad("map composition root missing"))?;
+  let witnesses=store.witness_many(std::slice::from_ref(&result_key),4096,None)?;
+  if witnesses.len()!=1||witnesses[0].value_digest.is_none()||selector_stage.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map composition ownership conflict"));}
+  let receipt=MergeReceipt{version:1,destination:destination_identity,source:source_identity,result:result.address.clone().ok_or_else(||bad("map composition address missing"))?};
+  let mut bytes=BoundedBytes::new(64*1024);serde_json::to_writer(&mut bytes,&receipt).map_err(error)?;
+  let dependencies=BTreeMap::from([(receipts.locator_key(&name),vec![result_key.clone()])]);
+  if receipts.write_many_owned(&[(name.clone(),bytes.into_inner())],&dependencies,&selector_stage,None)?!=Commit::Applied{return Err(bad("map composition publication conflict"));}
+  let _selector_pin=receipts.pin(&name,None)?.ok_or_else(||bad("map composition selector missing"))?;
+  let authored:Vec<_>=selector_stage.members().into_iter().filter(|key|key!=&result_key).collect();
+  let witnesses=store.witness_many(&authored,64*1024,None)?;
+  if witnesses.len()!=authored.len()||witnesses.iter().any(|w|w.value_digest.is_none())||store.mark_retirable_roots(&witnesses,None)?!=Commit::Applied{return Err(bad("map composition eligibility conflict"));}
   // Only now release the previous destination. False/error never changes it.
-  *self=result;drop(stage);Ok(true)
+  *self=result;drop(selector_stage);drop(stage);Ok(true)
  }
  fn mark_merge_root(&self,store:&Store)->io::Result<()>{
   let key=self.ownership_key().ok_or_else(||bad("map merge root authority"))?;
