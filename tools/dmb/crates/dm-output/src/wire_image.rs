@@ -736,7 +736,18 @@ impl ListObjectTable {
     /// Append/prepend only the actual producer additions; immutable base words
     /// are checked by the existing code source when rendering is demanded.
     pub fn extend_words(&mut self,index:usize,added:&[u32],prepend:bool,width:usize)->io::Result<()> {
-        let source=self.rows.get_owned(index)?;let output=match source{
+        if !matches!(width,2|4)||width==2&&added.iter().any(|word|*word>u16::MAX as u32){return Err(invalid("list extension operand width"));}
+        if let Some(ListObject::Resident(current))=self.rows.get(index){
+            let count=current.len().checked_add(added.len()).ok_or_else(||invalid("list extension count overflow"))?;
+            if count>u16::MAX as usize||width==2&&current.iter().any(|word|*word>u16::MAX as u32){return Err(invalid("resident list extension width/count"));}
+            if added.is_empty(){return Ok(());}let total=self.rows.words;
+            // Only a genuinely shared source chunk/word allocation is copied.
+            // All logical checks precede COW and mutable prefix revocation.
+            let ListObject::Resident(words)=self.rows.get_mut(index)?else{return Err(invalid("resident extension source changed"));};
+            let words=words.to_mut();if prepend{let old_len=words.len();words.resize(count,0);words.copy_within(0..old_len,added.len());words[..added.len()].copy_from_slice(added);}else{words.extend_from_slice(added);}
+            self.rows.words=total.and_then(|words|words.checked_add(added.len()));self.versions.mutate(index);return Ok(());
+        }
+        let source=self.rows.get_owned(index)?;if added.is_empty(){return Ok(());}let output=match source{
             ListObject::Addressed(handle) if handle.width==width=>ListObject::Addressed(self.store.as_ref().ok_or_else(||invalid("list extension store missing"))?.extend_handle(&handle,added,prepend)?),
             _=>{let current=self.read_words(index)?;let count=current.len().checked_add(added.len()).ok_or_else(||invalid("list extension count overflow"))?;if count>u16::MAX as usize{return Err(invalid("list extension count bound"));}let mut words=Vec::with_capacity(count);if prepend{words.extend_from_slice(added);}words.extend_from_slice(&current);if !prepend{words.extend_from_slice(added);}encode(&words,width)?;ListObject::Resident(ListWords::Shared(words.into()))}
         };self.rows.replace(index,output)?;self.versions.mutate(index);Ok(())
@@ -1244,17 +1255,22 @@ impl WireImageBuilder {
         for (target,expected) in final_targets {let actual=match target {OwnerTarget::Class {class,slot}=>self.classes.get(class as usize)?.lists_and_procs[slot as usize],OwnerTarget::World=>self.metadata.world.ids[3],OwnerTarget::VariableFooter=>self.metadata.variable_footer};if actual!=expected {return Err(invalid("owner pointer changed outside recorded attachments"));}}
         let mut groups=HashMap::<u32,Vec<&OwnerAttachment>>::new();
         for event in &attachments {if event.before==event.after&&(event.after as usize)<start.lists {groups.entry(event.after).or_default().push(event);}}
-        let mut ids:Vec<_>=groups.keys().copied().collect();ids.sort_unstable();let mut patches=Vec::new();
+        let mut ids:Vec<_>=groups.keys().copied().collect();ids.sort_unstable();
+        let scratch=attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+attachments.iter().map(|event|event.before_identity.as_ref().map_or(0,|identity|identity.digest.capacity())+event.tagged_value.as_ref().map_or(0,|words|words.capacity()*4)).sum::<usize>()+groups.capacity()*(std::mem::size_of::<(u32,Vec<&OwnerAttachment>)>()+16)+groups.values().map(|events|events.capacity()*std::mem::size_of::<&OwnerAttachment>()).sum::<usize>()+ids.capacity()*4+ids.len()*std::mem::size_of::<OwnerListPatch>()+4096;
+        if scratch>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"owner capture metadata budget"));}let mut patch_bytes=scratch;let mut patches=Vec::with_capacity(ids.len());
         for id in ids {let events=&groups[&id];let first=events[0];let mut length=first.before_len;
             for event in events {if event.prepend!=first.prepend||event.variable_flags.is_some()!=first.variable_flags.is_some()||event.tagged_value.is_some()!=first.tagged_value.is_some()||!event.valid_tagged()||event.before_len!=length{return Err(invalid("owner list mutation sequence mismatch"));}length=length.checked_add(event.word_len()).ok_or_else(||invalid("owner mutation size overflow"))?;}
             let mut produced_words:Vec<_>=events.iter().flat_map(|event|event.words()).collect();if first.prepend{produced_words.reverse();}
             if let Some(identity)=&first.before_identity{
+                let source_charge=self.lists.addressed_handle(id as usize)?.map_or(0,|handle|handle.resident_bytes());let admission=source_charge.saturating_add(identity.digest.capacity()).saturating_add(produced_words.capacity()*4).saturating_add(512);
+                if patch_bytes.saturating_add(admission)>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"owner prefix recipe capture budget"));}
                 if identity.words==first.before_len{if let Some(before_source)=self.lists.extension_prefix_handle(id as usize,identity,&produced_words,first.prepend)?{
-                    patches.push(OwnerListPatch{id,before_len:first.before_len,before_digest:[0;32],prepend:first.prepend,words:produced_words,variable_pairs:first.variable_flags.is_some(),before_identity:Some(identity.clone()),before_source:Some(before_source)});continue;
+                    patch_bytes+=admission;patches.push(OwnerListPatch{id,before_len:first.before_len,before_digest:[0;32],prepend:first.prepend,words:produced_words,variable_pairs:first.variable_flags.is_some(),before_identity:Some(identity.clone()),before_source:Some(before_source)});continue;
                 }}
             }
+            let addition_charge=produced_words.capacity()*4+128;if patch_bytes.saturating_add(addition_charge).saturating_add(length.saturating_mul(4))>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"owner capture additions/transient budget"));}patch_bytes+=addition_charge;
             if first.variable_flags.is_some() {
-                let words:Vec<_>=events.iter().flat_map(|event|event.words()).collect();
+                let words=produced_words;
                 if words.len()*4>BUDGET||length>u16::MAX as usize{return Err(invalid("footer additions exceed bound"));}
                 let current=self.lists.materialize_mut(id as usize)?;
                 if current.len()!=length||current.get(first.before_len..)!=Some(words.as_slice()){return Err(invalid("footer append content mismatch"));}
@@ -1263,7 +1279,7 @@ impl WireImageBuilder {
             }
             if self.lists.word_count(id as usize)?.checked_mul(4).is_none_or(|bytes|bytes>BUDGET) {return Err(invalid("owner mutation list exceeds bound"));}
             let current=self.lists.read_words(id as usize)?;if current.len()!=length {return Err(invalid("owner list changed outside recorded attachments"));}
-            let mut words:Vec<_>=events.iter().flat_map(|event|event.words()).collect();if first.prepend {words.reverse();}
+            let words=produced_words;
             let (before,added)=if first.prepend {(&current[words.len()..],&current[..words.len()])}else {(&current[..first.before_len],&current[first.before_len..])};
             if added!=words {return Err(invalid("owner list mutation content mismatch"));}
             patches.push(OwnerListPatch {id,before_len:before.len(),before_digest:list_identity(before),prepend:first.prepend,words,variable_pairs:first.variable_flags.is_some(),before_identity:None,before_source:None});
@@ -1325,12 +1341,15 @@ impl WireImageBuilder {
             if ordered[index].2!=event.before{return Err(invalid("prepared owner pointer sequence mismatch"));}ordered[index].2=event.after;
         }
         for &(target,_,after) in &ordered{if self.owner_pointer(target)?!=after{return Err(invalid("prepared owner final pointer mismatch"));}}
-        let mut owners=Vec::new();let mut bytes=0usize;let mut snapshots=Vec::<(u32,Vec<u32>,ListWords)>::new();
+        let structure=range.own_resident_bytes().saturating_add(range.patches.len().saturating_mul(std::mem::size_of::<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>()+std::mem::size_of::<(u32,Vec<u32>,ListWords)>()+512));if structure>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"prepared owner metadata budget"));}let mut owners=Vec::with_capacity(range.patches.len());let mut bytes=structure;let mut snapshots=Vec::<(u32,Vec<u32>,ListWords)>::with_capacity(range.patches.len());
         for patch in &range.patches {
             if let Some(identity)=&patch.before_identity{
+                let source_charge=self.lists.addressed_handle(patch.id as usize)?.map_or(0,|handle|handle.resident_bytes());let admission=source_charge.saturating_mul(2).saturating_add(identity.digest.capacity()).saturating_add(512);
+                if bytes.saturating_add(admission)>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"prepared owner recipe budget"));}
                 if identity.width==width{if let Some(before)=self.lists.extension_prefix_handle(patch.id as usize,identity,&patch.words,patch.prepend)?{let ListObject::Addressed(after)=self.lists.rows.get_owned(patch.id as usize)?else{return Err(invalid("prepared owner source disappeared"));};bytes=bytes.checked_add(before.resident_bytes()+after.resident_bytes()+512).ok_or_else(||invalid("prepared owner source charge overflow"))?;if bytes>BUDGET{return Err(invalid("prepared owner sources exceed bound"));}owners.push((patch.id,before,after));continue;}}
                 return Err(invalid("prepared owner source prefix mismatch"));
             }
+            let legacy_charge=self.lists.word_count(patch.id as usize)?.saturating_add(patch.before_len).saturating_mul(4).saturating_add(512);if bytes.saturating_add(legacy_charge)>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"prepared owner word snapshots budget"));}
             let words=self.lists.read_words(patch.id as usize)?;
             if words.len()!=patch.before_len+patch.words.len(){return Err(invalid("prepared owner final length mismatch"));}
             let (before,added)=if patch.prepend{(&words[patch.words.len()..],&words[..patch.words.len()])}else{(&words[..patch.before_len],&words[patch.before_len..])};

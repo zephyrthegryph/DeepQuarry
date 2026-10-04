@@ -939,3 +939,31 @@ Certificate byte-SHA decoding remains unchanged; compiler adapters share the
 artifact accessor and retain their original kind/shape guards.
 
 FX checked: sole Cargo check for dm-compile binary and iteration_bench example passed exit 0, -j1 / CARGO_INCREMENTAL=0 / sccache, existing E: target. Cargo 59.59 s / wall 59.874 s; tools/dmb/target/fx-check.log. Flat source-owned list extension v3, exact captured before-source replay, typed raw/v2/v3 identity decoding, rejected group compact candidates and runtime owner row/string licenses compiled together. Required source authentication and legacy exact fallbacks remain. No Rust/DM tests, native rebuilds or benchmarks ran; Cargo timing is not runtime evidence.
+
+
+## FY declaration routes and shared keyed demand in progress
+
+The existing worktree-scoped invocation generation now publishes a complete
+AddressedMap route view from declaration identity/path to its immutable group
+locator and ordinal. The same generation owns that map and group closure; it is
+an artifact directory, not a second semantic answer cache. Its previous pinned
+head supplies bounded source candidates after group boundaries change. Current
+base/inherited observations remain the reuse authority. Legacy generations have
+no route capability; bounded candidate pressure uses explicit ordinary demand.
+
+The common AddressedMap::get_many API shares the ordinary decoder and exact
+root/shard/leaf coverage checks. It batches metadata and payload misses, preserves
+request order and duplicates, limits requests to 1024/1 MiB and returned retained
+values to 4 MiB, and keeps existing 4 MiB cache caps. Initial vector allocation is
+checked before allocation. Negative answers require actual root/overlay coverage;
+corruption and I/O errors do not become absence.
+
+Resident owner-list append now uses direct COW mutation, avoiding a new complete
+word vector on every cold-build append. Capture paths reserve aggregate recipe
+metadata before cloning prefix capabilities; their existing Unsupported budget
+miss remains optional. Some existing callers still catch arbitrary optional
+capture errors; this is under classification before changing the error contract.
+FY remains pending the sole coherent Cargo check. No tests, DM/runtime execution,
+native builds, or performance benchmarks have run.
+
+FY checked: sole dm-compile binary and iteration_bench example Cargo check passed exit 0 with -j1, CARGO_INCREMENTAL=0, sccache and existing E: target. Cargo reported 1m40s / measured wall 101.135 s; tools/dmb/target/fy-check.log. Complete owned invocation route source, bounded actual metadata/leaf get_many, resident COW extension and preallocation capture accounting compiled together. get_many preserves request order/duplicates, exact overlays/retractions and pinned negative coverage; request1024/1MiB and returned4MiB bounds apply before materialization. No tests, DM runs, native rebuilds or benchmarks ran. Cargo time is not runtime performance evidence.

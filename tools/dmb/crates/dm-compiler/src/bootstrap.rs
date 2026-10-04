@@ -4352,9 +4352,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         semantic_group_end=canonical::InvocationQueries::group_end(&metadata_context,authored_pending,semantic_group_start);
                         semantic_group_key=canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[semantic_group_start..semantic_group_end]);
                         if invocation_ordinal>=semantic_prefetched_until {
-                            let mut selectors=Vec::new();let mut at=invocation_ordinal;
-                            while at<invocation_total&&selectors.len()<32 {let start=at;at=canonical::InvocationQueries::group_end(&metadata_context,authored_pending,start);selectors.push(canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[start..at]));}
-                            semantic_prefetched_until=at;session.invocation_queries.prefetch_groups(&selectors)?;
+                            let mut selectors=Vec::new();let mut route_requests=Vec::new();let mut route_request_bytes=0usize;let mut at=invocation_ordinal;
+                            while at<invocation_total&&selectors.len()<32 {let start=at;at=canonical::InvocationQueries::group_end(&metadata_context,authored_pending,start);let group=canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[start..at]);for row in &authored_pending[start..at]{let(path,decl)=metadata_context.descriptor(row.item);let charge=group.capacity()+path.capacity()+decl.capacity()+128;if route_request_bytes.saturating_add(charge)<=8*1024*1024{route_request_bytes+=charge;route_requests.push((group.clone(),path,decl));}}selectors.push(group);}
+                            semantic_prefetched_until=at;session.invocation_queries.prefetch_groups(&selectors)?;session.invocation_queries.prefetch_group_routes(&route_requests)?;
                         }
                         semantic_group_templates=session.invocation_queries.group(&semantic_group_key,&mut metadata_context)?
                             .filter(|templates|templates.len()==semantic_group_end-semantic_group_start);
