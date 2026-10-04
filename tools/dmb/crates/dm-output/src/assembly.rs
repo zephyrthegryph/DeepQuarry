@@ -18,6 +18,11 @@ macro_rules! physical {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)-
 /// declaration producers. Exact owner/list pointers are checked separately.
 #[derive(Clone)]
 pub struct BindingPrefixLicense {variables:crate::typed_table::PrefixLicense,procs:crate::typed_table::PrefixLicense,strings:crate::typed_table::PrefixLicense}
+/// Runtime exact value witness; shared ownership forces COW on later writes.
+/// Allocation addresses never enter serialized semantic/output identity.
+#[derive(Clone)]
+pub struct StringValueLicense{id:u32,value:byond_dmb::shared_bytes::SharedBytes}
+impl StringValueLicense{pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.value.allocation().1}}
 pub trait AssemblyImage {
     fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {None}
     fn wire_builder_mut(&mut self)->Option<&mut crate::wire_image::WireImageBuilder> {None}
@@ -35,6 +40,8 @@ pub trait AssemblyImage {
     fn accepts_variable_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
     fn proc_row_license(&self,_index:usize)->Option<crate::typed_table::RowLicense>{None}
     fn accepts_proc_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
+    fn string_value_license(&self,id:u32)->Option<StringValueLicense>{Some(StringValueLicense{id,value:self.strings().get(id as usize)?.data.clone()})}
+    fn accepts_string_value(&self,license:&StringValueLicense)->bool{self.strings().get(license.id as usize).is_some_and(|row|row.data==license.value)}
     fn string_prefix_license(&self)->Option<crate::typed_table::PrefixLicense>{None}
     fn accepts_string_prefix(&self,_license:&crate::typed_table::PrefixLicense)->bool{false}
     fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{None}

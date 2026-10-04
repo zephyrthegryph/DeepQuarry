@@ -458,14 +458,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let address = args.next().ok_or(usage)?;
             let project = PathBuf::from(args.next().ok_or(usage)?);
             let builtins = PathBuf::from(args.next().ok_or(usage)?).canonicalize()?;
-            let dmb = PathBuf::from(args.next().ok_or(usage)?).canonicalize()?;
-            let rsc = PathBuf::from(args.next().ok_or(usage)?).canonicalize()?;
+            let dmb = std::path::absolute(PathBuf::from(args.next().ok_or(usage)?))?;
+            let rsc = std::path::absolute(PathBuf::from(args.next().ok_or(usage)?))?;
             if args.next().as_deref() != Some("--exclusive") {
                 return Err(usage.into());
             }
             let defines = parse_defines(args)?;
             let root = env::current_dir()?;
-            let key = SessionKey::new(&root, &project, "516.1687", defines.into_iter().collect(), "build")?;
+            let key = SessionKey::new(&root, &project, "516.1687", defines.into_iter().collect(), "canonical")?;
             let mut stream = TcpStream::connect(address)?;
             serde_json::to_writer(&mut stream, &Request::BuildProjectPatch {
                 key, builtins, dmb, rsc, exclusive: true,
@@ -477,28 +477,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             for diagnostic in &response.diagnostics { eprintln!("{diagnostic}"); }
             if let Some(error) = response.error { return Err(error.into()); }
             if !response.ok { return Err("project diagnostics emitted".into()); }
-            let build = response.build.ok_or("daemon returned no patch result")?;
-            println!("patched {} and {} (output cache {}, {} lowered, {} reused)", build.dmb.display(), build.rsc.display(), if build.cache_hit { "hit" } else { "miss" }, build.lowered_procs, build.reused_procs);
+            let build = response.build.ok_or("daemon returned no generation result")?;
+            println!("published {} and {} (output cache {}, {} lowered, {} reused)", build.dmb.display(), build.rsc.display(), if build.cache_hit { "hit" } else { "miss" }, build.lowered_procs, build.reused_procs);
             Ok(())
         }
         Some("build-project-patch") => {
             let usage = "usage: dm-compile build-project-patch PROJECT.dme BUILTINS.dmb OUTPUT.dmb OUTPUT.rsc --exclusive";
             let project = PathBuf::from(args.next().ok_or(usage)?);
             let builtins = PathBuf::from(args.next().ok_or(usage)?).canonicalize()?;
-            let dmb = PathBuf::from(args.next().ok_or(usage)?).canonicalize()?;
-            let rsc = PathBuf::from(args.next().ok_or(usage)?).canonicalize()?;
+            let dmb = std::path::absolute(PathBuf::from(args.next().ok_or(usage)?))?;
+            let rsc = std::path::absolute(PathBuf::from(args.next().ok_or(usage)?))?;
             if args.next().as_deref() != Some("--exclusive") {
                 return Err(usage.into());
             }
             let defines = parse_defines(args)?;
-            let key = SessionKey::new(env::current_dir()?, &project, "516.1687", defines.into_iter().collect(), "build")?;
+            let key = SessionKey::new(env::current_dir()?, &project, "516.1687", defines.into_iter().collect(), "canonical")?;
             let mut coordinator = Coordinator::new(default_cache_root(&project))?;
             let response = coordinator.handle(Request::BuildProjectPatch { key, builtins, dmb, rsc, exclusive: true });
             for diagnostic in &response.diagnostics { eprintln!("{diagnostic}"); }
             if let Some(error) = response.error { return Err(error.into()); }
             if !response.ok { return Err("project diagnostics emitted".into()); }
-            let build = response.build.ok_or("build returned no patch result")?;
-            println!("patched {} and {} (output cache {}, {} lowered, {} reused)", build.dmb.display(), build.rsc.display(), if build.cache_hit { "hit" } else { "miss" }, build.lowered_procs, build.reused_procs);
+            let build = response.build.ok_or("build returned no generation result")?;
+            println!("published {} and {} (output cache {}, {} lowered, {} reused)", build.dmb.display(), build.rsc.display(), if build.cache_hit { "hit" } else { "miss" }, build.lowered_procs, build.reused_procs);
             Ok(())
         }
         Some("patch-global-procs") => {

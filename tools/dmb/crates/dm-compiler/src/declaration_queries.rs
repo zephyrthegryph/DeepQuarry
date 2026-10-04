@@ -39,7 +39,7 @@ impl LogicalClassInput {
 pub(super) enum SemanticValueGuard{Variable(dm_output::typed_table::RowLicense),Procedure(dm_output::typed_table::RowLicense)}
 #[derive(Clone,Default)]
 pub(super) struct SemanticGuards {
- pub prefix:Option<dm_output::typed_table::PrefixLicense>,
+ pub strings:Vec<dm_output::assembly::StringValueLicense>,
  pub values:Vec<SemanticValueGuard>,
  pub classes:Vec<dm_output::typed_table::RowLicense>,
  pub lists:Vec<dm_output::typed_table::RowLicense>,
@@ -47,9 +47,9 @@ pub(super) struct SemanticGuards {
 }
 impl SemanticGuards {
  pub fn valid(&self,image:&impl dm_output::assembly::AssemblyImage,names:&std::collections::HashMap<u32,String>)->bool {
-  self.complete&&self.prefix.as_ref().is_some_and(|prefix|image.accepts_string_prefix(prefix))&&self.values.iter().all(|row|match row{SemanticValueGuard::Variable(license)=>image.accepts_variable_row(license),SemanticValueGuard::Procedure(license)=>image.accepts_proc_row(license)})&&self.classes.iter().all(|row|image.accepts_class_row(row))&&self.lists.iter().all(|row|image.accepts_list_row(row))&&self.resources.iter().all(|(id,root)|names.get(id).zip(image.resources().get(*id as usize)).and_then(|value|crate::content_hash::compact(b"incoming-resource-guard-v1",&value))==Some(*root))
+  self.complete&&self.strings.iter().all(|value|image.accepts_string_value(value))&&self.values.iter().all(|row|match row{SemanticValueGuard::Variable(license)=>image.accepts_variable_row(license),SemanticValueGuard::Procedure(license)=>image.accepts_proc_row(license)})&&self.classes.iter().all(|row|image.accepts_class_row(row))&&self.lists.iter().all(|row|image.accepts_list_row(row))&&self.resources.iter().all(|(id,root)|names.get(id).zip(image.resources().get(*id as usize)).and_then(|value|crate::content_hash::compact(b"incoming-resource-guard-v1",&value))==Some(*root))
  }
- fn bytes(&self)->usize{std::mem::size_of::<Self>()+self.values.capacity()*std::mem::size_of::<SemanticValueGuard>()+self.classes.capacity()*std::mem::size_of::<dm_output::typed_table::RowLicense>()+self.lists.capacity()*std::mem::size_of::<dm_output::typed_table::RowLicense>()+self.resources.capacity()*std::mem::size_of::<(u32,[u8;32])>()}
+ fn bytes(&self)->usize{std::mem::size_of::<Self>()+self.strings.capacity()*std::mem::size_of::<dm_output::assembly::StringValueLicense>()+self.strings.iter().map(|value|value.retained_bytes()).sum::<usize>()+self.values.capacity()*std::mem::size_of::<SemanticValueGuard>()+self.classes.capacity()*std::mem::size_of::<dm_output::typed_table::RowLicense>()+self.lists.capacity()*std::mem::size_of::<dm_output::typed_table::RowLicense>()+self.resources.capacity()*std::mem::size_of::<(u32,[u8;32])>()}
 }
 pub(super) struct SemanticListReceipt {pub root:[u8;32],pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}
 pub(super) struct InheritanceReceipt {pub row:Class,pub overrides_identity:Vec<u8>,pub override_fact:ClassFact,pub ancestry_root:[u8;32],pub ancestry_proof:Vec<(u32,u32,u32,bool)>,pub input:Option<LogicalClassInput>,pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}

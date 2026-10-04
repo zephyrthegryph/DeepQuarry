@@ -11,6 +11,18 @@ const BLOCK_LIMIT:usize=4096;
 const CHECKPOINT_LIMIT:usize=1024*1024;
 const PROJECTION_INPUT_MANIFEST:&str="projection-input-v3";
 struct Region {start:usize,end:usize,root:CompositionRoot}
+enum CurrentObject{Mutable(LinkedObject),Immutable(ObjectLocator)}
+impl CurrentObject{
+ fn key(&self)->&str{match self{Self::Mutable(row)=>&row.key,Self::Immutable(row)=>&row.key}}
+ fn semantic(&self)->&str{match self{Self::Mutable(row)=>&row.witness.semantic_identity,Self::Immutable(row)=>&row.semantic_identity}}
+ fn recipe(&self)->&str{match self{Self::Mutable(row)=>&row.witness.recipe_identity,Self::Immutable(row)=>&row.recipe_identity}}
+ fn start(&self)->&AllocationCounts{match self{Self::Mutable(row)=>&row.witness.start,Self::Immutable(row)=>&row.start}}
+ fn end(&self)->&AllocationCounts{match self{Self::Mutable(row)=>&row.end,Self::Immutable(row)=>&row.end}}
+ fn pages(&self)->&ObjectPages{match self{Self::Mutable(row)=>&row.pages,Self::Immutable(row)=>&row.pages}}
+ fn mutable(&mut self)->Option<&mut LinkedObject>{match self{Self::Mutable(row)=>Some(row),Self::Immutable(_)=>None}}
+ fn object(&self)->Option<&LinkedObject>{match self{Self::Mutable(row)=>Some(row),Self::Immutable(_)=>None}}
+ fn charge_retained(&self,ledger:&mut RetainedMemoryLedger){match self{Self::Mutable(row)=>row.charge_retained(ledger),Self::Immutable(row)=>row.charge_retained(ledger)}}
+}
 struct Checkpoint{store:dm_store::Store,records:dm_store::PackedRecords,publisher:dm_store::ScopedRootPublisher,pin:Option<dm_store::RootPin>}
 impl Checkpoint{
  fn new(store:dm_store::Store,scope:&str)->std::io::Result<Self>{Ok(Self{records:dm_store::PackedRecords::new(store.clone(),format!("ordered-output-checkpoint-nodes-v1-{}",env!("DM_EMISSION_FINGERPRINT")))?,publisher:dm_store::ScopedRootPublisher::new(store.clone(),"ordered-output-current-v1",scope)?,store,pin:None})}
@@ -53,7 +65,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 #[derive(Default)]
 pub(super) struct OutputComposition {
  directory:Option<CompositionDirectory>,regions:Vec<Region>,checkpoint:Option<Checkpoint>,
- previous:Vec<ObjectLocator>,current:Vec<LinkedObject>,current_receipts:Vec<Option<ObjectLocator>>,
+ previous:Vec<ObjectLocator>,current:Vec<CurrentObject>,current_receipts:Vec<Option<ObjectLocator>>,ready:Vec<usize>,producer_error:Option<String>,
  previous_by_key:HashMap<String,Vec<usize>>,previous_by_proof:HashMap<String,Vec<usize>>,current_by_proof:HashMap<String,Vec<usize>>,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  live_proofs:HashSet<String>,
@@ -70,9 +82,35 @@ pub(super) struct OutputComposition {
 pub(super) fn counts(cursor:PhysicalRangeCursor)->Option<AllocationCounts>{Some(AllocationCounts{strings:cursor.strings.try_into().ok()?,variables:cursor.variables.try_into().ok()?,lists:cursor.lists.try_into().ok()?,procedures:cursor.procs.try_into().ok()?,references:cursor.references.try_into().ok()?,instances:cursor.instances.try_into().ok()?})}
 impl OutputComposition {
  fn attach_manifest(&mut self,index:usize,kind:&str,name:&str){
-  let object=&mut self.current[index];
+  if self.ready.contains(&index){self.producer_error=Some("output marker mutation after completed producer boundary".into());return;}
+  let Some(object)=self.current[index].mutable()else{self.producer_error=Some("output marker mutation after producer finalization".into());return;};
   if object.pages.typed_manifests.iter().filter(|(old,_)|old==kind).count()==1&&object.pages.typed_manifests.iter().any(|(old,value)|old==kind&&value==name){return;}
   self.current_receipts[index]=None;object.pages.typed_manifests.retain(|(old,_)|old!=kind);object.pages.typed_manifests.push((kind.into(),name.into()));object.pages.typed_manifests.sort_unstable();
+ }
+ fn flush_ready(&mut self)->Result<(),String>{
+  if self.ready.is_empty(){return Ok(());}
+  let directory=self.directory.as_ref().ok_or("completed output producer is unbound")?;
+  let objects=self.ready.iter().map(|index|self.current[*index].object().ok_or("completed output producer row missing")).collect::<Result<Vec<_>,_>>()?;
+  let receipts=directory.complete_objects(&objects).map_err(|error|format!("output producer window publication failed: {error}"))?;drop(objects);
+  if receipts.len()!=self.ready.len(){return Err("output producer window extent mismatch".into());}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE completed output producer window: objects={} full_witness_retained_after_handoff=false",self.ready.len());}
+  for (index,row) in self.ready.drain(..).zip(receipts){self.current[index]=CurrentObject::Immutable(row);self.current_receipts[index]=None;}
+  Ok(())
+ }
+ /// Called only after every row, observed witness and marker producer effect.
+ /// The finalization window is actual retained memory, independent of optional
+ /// cache admission; full witness rows are dropped after the owned leaf handoff.
+ pub fn finalize_object(&mut self,proof:&str)->Result<(),String>{
+  if let Some(error)=&self.producer_error{return Err(error.clone());}
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return Ok(());};
+  if self.current[index].object().is_none(){return Ok(());}
+  if let Some(receipt)=self.current_receipts[index].take(){self.current[index]=CurrentObject::Immutable(receipt);return Ok(());}
+  if self.ready.contains(&index){return Ok(());}
+  let mut ledger=RetainedMemoryLedger::new();self.current[index].charge_retained(&mut ledger);let added=ledger.bytes()+std::mem::size_of::<CurrentObject>();
+  if added>8*1024*1024{return Err("single output witness exceeds producer memory window".into());}
+  let mut ledger=RetainedMemoryLedger::new();for old in &self.ready{self.current[*old].charge_retained(&mut ledger);ledger.add_owned(std::mem::size_of::<CurrentObject>());}
+  if ledger.bytes().saturating_add(added)>8*1024*1024||self.ready.last().is_some_and(|last|self.current[*last].end()!=self.current[index].start()){self.flush_ready()?;}
+  self.ready.push(index);if self.ready.len()==32{self.flush_ready()?;}Ok(())
  }
  fn registration_bytes(&self)->usize {
   self.registration_metadata+self.preparation_registry.metadata_bytes()
@@ -182,7 +220,7 @@ impl OutputComposition {
   fragments.retain_range_with_barrier(super::output_coarse::Record::locator(plan.probe),record.as_ref(),None);
   self.coarse_records.insert(plan.probe,record);if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}
  }
- pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_receipts.clear();self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=None;self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -239,7 +277,7 @@ impl OutputComposition {
 
   ledger.add_owned(self.aggregate_children.capacity()*std::mem::size_of::<([u8;32],String)>()+self.aggregate_children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+self.aggregate_provenance.capacity()*std::mem::size_of::<(usize,String)>()+self.aggregate_provenance.iter().map(|(_,debug)|debug.capacity()).sum::<usize>()+self.aggregate_context.as_ref().map_or(0,|context|context.retained_bytes()));
   ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
-  for receipt in self.current_receipts.iter().flatten(){receipt.charge_retained(ledger);}ledger.add_owned(self.current_receipts.capacity()*std::mem::size_of::<Option<ObjectLocator>>());for object in &self.previous{object.charge_retained(ledger);}for object in &self.current{object.charge_retained(ledger);}ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.capacity()*std::mem::size_of::<ObjectLocator>()+self.current.capacity()*std::mem::size_of::<LinkedObject>());
+  for receipt in self.current_receipts.iter().flatten(){receipt.charge_retained(ledger);}ledger.add_owned(self.current_receipts.capacity()*std::mem::size_of::<Option<ObjectLocator>>());for object in &self.previous{object.charge_retained(ledger);}for object in &self.current{object.charge_retained(ledger);}ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.capacity()*std::mem::size_of::<ObjectLocator>()+self.current.capacity()*std::mem::size_of::<CurrentObject>()+self.ready.capacity()*std::mem::size_of::<usize>()+self.producer_error.as_ref().map_or(0,String::capacity));
  }
  pub fn resident_bytes(&self)->usize {let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
  pub fn prepared(&self,proof:&str)->Option<Arc<PreparedPhysicalRange>>{
@@ -267,7 +305,7 @@ impl OutputComposition {
  /// Exact observed-ID certificates are minted only by the ordinary symbolic
  /// recipe producer/linker. Empty historical directory vectors never qualify.
  pub fn record_observed_links(&mut self,proof:&str,observed:&super::procedure_linker::ObservedLinks)->bool{
-  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};let object=&mut self.current[index];
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};if self.ready.contains(&index){self.producer_error=Some("observed output mutation after completed producer boundary".into());return false;}let Some(object)=self.current[index].mutable()else{self.producer_error=Some("observed output mutation after producer finalization".into());return false;};
   let mut witness=object.witness.clone();
   witness.allocation_mask=AllocationMask::NONE;
   witness.symbol_ids=observed.symbols.clone().into();witness.string_ids=observed.strings.clone().into();witness.debug_ids=observed.debug.clone().into();
@@ -279,12 +317,14 @@ impl OutputComposition {
   let Some(directory)=&self.directory else{return false;};
   self.observe_selection(|stats|stats.witness_demands=stats.witness_demands.saturating_add(1));
   let object=match directory.load_object(&locator){Ok(object)=>object,Err(error)=>{eprintln!("DM_STORE observed composition witness carry rejected: {error}");return false;}};
-  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.recipe_identity==object.witness.recipe_identity)).copied()else{return false;};
-  if self.current[index].witness!=object.witness{self.current_receipts[index]=None;self.current[index].witness=object.witness.clone();}
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].recipe()==object.witness.recipe_identity)).copied()else{return false;};
+  if self.ready.contains(&index){self.producer_error=Some("observed output carry after completed producer boundary".into());return false;}
+  let Some(current)=self.current[index].mutable()else{self.producer_error=Some("observed output carry after producer finalization".into());return false;};
+  if current.witness!=object.witness{self.current_receipts[index]=None;current.witness=object.witness.clone();}
   for (kind,name) in object.pages.typed_manifests.iter().filter(|(kind,_)|kind==PROJECTION_INPUT_MANIFEST||kind=="portable-range-v2"){self.attach_manifest(index,kind,name);}
   // The receipt comes from an authenticated full payload, not a subset hash.
   // Future effect hooks revoke it on every changed field before publication.
-  if !locator.is_legacy_inline()&&self.current[index]==object{self.current_receipts[index]=Some(locator);}true
+  if !locator.is_legacy_inline()&&self.current[index].object()==Some(&object){self.current_receipts[index]=Some(locator);}true
  }
  /// Descriptor locators are part of the ordinary linked object's ownership,
  /// never a second mutable recipe selector. Only the actual fragment store's
@@ -313,7 +353,7 @@ impl OutputComposition {
   let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};self.attach_manifest(index,PROJECTION_INPUT_MANIFEST,&key.name);true
  }
  pub fn carry_licensed_links(&mut self,proof:&str,old:&ObjectWitness)->bool{
-  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.semantic_identity==old.semantic_identity)).copied()else{return false;};let current=&mut self.current[index];
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].semantic()==old.semantic_identity)).copied()else{return false;};if self.ready.contains(&index){self.producer_error=Some("licensed output mutation after completed producer boundary".into());return false;}let Some(current)=self.current[index].mutable()else{self.producer_error=Some("licensed output mutation after producer finalization".into());return false;};
   let mut witness=old.clone();witness.start=current.witness.start.clone();witness.recipe_identity=current.witness.recipe_identity.clone();
   if !witness.valid(){return false;}if current.witness!=witness{self.current_receipts[index]=None;current.witness=witness;}true
  }
@@ -329,6 +369,7 @@ impl OutputComposition {
    &&object.witness.symbol_ids==observed.symbols&&object.witness.string_ids==observed.strings&&object.witness.debug_ids==observed.debug
  }
  pub fn record(&mut self,key:String,semantic:String,proof:String,debug:&str,incoming:[u8;32],context:&str,row:Arc<super::procedure_fragments::ProcedureRange>,image:&mut WireImageBuilder)->Option<()> {
+  if self.directory.is_none()||self.producer_error.is_some(){return None;}
   let range=&row.physical;let start=counts(range.start())?;let end=counts(range.end())?;
   let retained_row=self.prepared.get(&proof).is_some_and(|(_,previous)|Arc::ptr_eq(previous,&row));
   // Only the exact same immutable row can reuse a recipe byte identity. Equal
@@ -336,20 +377,20 @@ impl OutputComposition {
   let recipe=if retained_row{self.previous_proof(&proof).find(|object|object.key==key).map(|object|object.recipe_identity.clone())}else{None}.or_else(||range.relocation_identity().ok())?;
   let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new().into(),string_ids:Vec::new().into(),debug_ids:Vec::new().into(),read_identities:vec![crate::incremental::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::incremental::digest(context.as_bytes())].into(),scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64].into(),unresolved_debug:Vec::new().into()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
   if !object.valid_ranges()||self.current.len()==BLOCK_LIMIT{self.rejected+=1;return None;}
-  self.current_by_proof.entry(proof.clone()).or_default().push(self.current.len());self.current.push(object);self.current_receipts.push(None);
+  self.current_by_proof.entry(proof.clone()).or_default().push(self.current.len());self.current.push(CurrentObject::Mutable(object));self.current_receipts.push(None);
   // Exact ordinary hits, including coarse replay, retain the same producer
   // certificate instead of erasing its observed IDs on each generation.
   if retained_row{
    // Pointer identity licenses the whole decoded ProcedureRange, including
    // emitted ordinals/version/proof; a partial physical recipe hash alone
    // does not carry an encoded row root.
-   let markers=self.previous_proof(&proof).find(|object|object.recipe_identity==self.current.last().unwrap().witness.recipe_identity).map(|object|object.pages.typed_manifests.iter().filter(|(kind,_)|kind=="physical-range-v1"||kind=="portable-range-v2").cloned().collect::<Vec<_>>()).unwrap_or_default();
+   let markers=self.previous_proof(&proof).find(|object|object.recipe_identity==self.current.last().unwrap().recipe()).map(|object|object.pages.typed_manifests.iter().filter(|(kind,_)|kind=="physical-range-v1"||kind=="portable-range-v2").cloned().collect::<Vec<_>>()).unwrap_or_default();
    for (kind,name) in markers{self.attach_manifest(self.current.len()-1,&kind,&name);}
   }
   self.carry_observed_links(&proof);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
-  if let Some(old)=self.previous_by_key.get(&self.current.last().unwrap().key).into_iter().flatten().map(|index|&self.previous[*index]).find(|object|object.pages.physical_manifest!=proof).map(|object|object.pages.physical_manifest.clone()){self.remove_preparation(&old);}
+  if let Some(old)=self.previous_by_key.get(self.current.last().unwrap().key()).into_iter().flatten().map(|index|&self.previous[*index]).find(|object|object.pages.physical_manifest!=proof).map(|object|object.pages.physical_manifest.clone()){self.remove_preparation(&old);}
   self.enforce_retention();
   if !self.prepared.contains_key(&proof){if let Ok(prepared)=image.capture_prepared_range(row.physical.clone()){
    self.prepared.insert(proof.clone(),(Arc::new(prepared),row));
@@ -363,17 +404,20 @@ impl OutputComposition {
  /// Checked dependencies precede every directory/checkpoint publication. Each
  /// region remains strictly contiguous; there is no proof for skipped helpers.
  pub fn publish(&mut self,fragments:&mut super::procedure_fragments::ProcedureFragments)->Result<(),String>{
+  if let Some(error)=&self.producer_error{return Err(error.clone());}
+  self.flush_ready()?;
+  if self.current.iter().any(|row|row.object().is_some()){return Err("output producer omitted finalized_object boundary".into());}
   if std::env::var_os("DM_BUILD_TRACE").is_some(){let selection=*self.selection.lock().unwrap_or_else(|error|error.into_inner());let replay=dm_output::wire_image::prepared_replay_stats().since(self.replay_start);eprintln!("DM_BUILD_TRACE ordered composition selection: directory_bound={} committed_live={} retained_entries={} selection={selection:?} preflight={replay:?}",self.directory.is_some(),self.live_proofs.len(),self.prepared.len());}
   fragments.flush_checked().map_err(|error|error.to_string())?;let Some(directory)=self.directory.as_ref()else{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication disabled: output-fragment backing store is unbound; no committed directory authority");}return Ok(());};
   if self.current_receipts.len()!=self.current.len(){return Err("current output receipt roster extent mismatch".into());}
   let publication=directory.begin_publication().map_err(|error|error.to_string())?;
   let mut objects=Vec::with_capacity(self.current.len());let mut carried=0usize;let mut minted=0usize;
   let mut regions=Vec::new();let mut start=0;
-  while start<self.current.len(){let mut end=start+1;while end<self.current.len()&&self.current[end-1].end==self.current[end].witness.start{end+=1;}
+  while start<self.current.len(){let mut end=start+1;while end<self.current.len()&&self.current[end-1].end()==self.current[end].start(){end+=1;}
    let old=self.regions.iter().find(|region|region.start==start&&region.end==end);
-   let inputs:Vec<_>=(start..end).map(|index|match &self.current_receipts[index]{Some(receipt)=>{carried+=1;CompositionInput::Locator(receipt)},None=>{minted+=1;CompositionInput::Object(&self.current[index])}}).collect();
+   let inputs:Vec<_>=(start..end).map(|index|match &self.current[index]{CurrentObject::Immutable(receipt)=>{carried+=1;CompositionInput::Locator(receipt)},CurrentObject::Mutable(row)=>{minted+=1;CompositionInput::Object(row)}}).collect();
    let(root,rows)=directory.compose(old.map(|region|&region.root),&inputs).map_err(|error|error.to_string())?;drop(inputs);
-   for (offset,row) in rows.iter().enumerate(){self.current_receipts[start+offset]=Some(row.clone());}objects.extend(rows);
+   objects.extend(rows);
    regions.push(Region{start,end,root});start=end;
   }
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE composition payload publication: carried={carried} minted={minted} carried_payload_encode=false payload_stage_window=32");}
@@ -381,7 +425,7 @@ impl OutputComposition {
   let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
   if let Some(checkpoint)=&mut self.checkpoint{
    let mut children:Vec<_>=regions.iter().map(|region|directory.root_locator(&region.root)).collect();
-   for object in &self.current {for (kind,name) in &object.pages.typed_manifests {
+   for object in &self.current {for (kind,name) in &object.pages().typed_manifests {
     if kind==PROJECTION_INPUT_MANIFEST {children.push(fragments.projection_descriptor_key(name)?);}
     if kind=="physical-range-v1" {children.push(fragments.physical_range_key(name)?);}
     if kind=="portable-range-v2" {children.push(fragments.portable_source_key(name)?);}

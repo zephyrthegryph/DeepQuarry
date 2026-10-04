@@ -17,7 +17,7 @@ integration has passed a runtime suite.
 | Independent work | `dm-work::with_ordered_pool` | Worker-local state and bounded job/completion windows |
 | Code materialization | `dm-codegen-byond::prepared_cache` and `relocatable` | Flat words, unique symbols, relocation slots and relative statement origins |
 | Source tools | `Coordinator::project_frontend_snapshot` | The same prepared source, compact declaration AST and declaration index |
-| Output publication | `dm-output` | Generation publication, verified archives and exclusive binary patch plans |
+| Output publication | `dm-output` | Immutable generation composition, verified archives and conventional output installation |
 
 The CLI, daemon and source tools use the same preparation/front-end services.
 `ProjectFrontendSnapshot` owns detached data rather than a live Salsa database.
@@ -255,8 +255,8 @@ and regression fixtures. It is not the default incremental architecture.
 
 Code reuse and binary patchability are separate. A semantic procedure can remain
 cached while changed table IDs require relocation. An edit can also change the
-physical output layout enough that the exclusive patch planner requires a new
-generation. The compiler does not promise byte-for-byte compatibility with
+physical output layout; output requests still publish an immutable generation
+and install conventional files through the same publication path. The compiler does not promise byte-for-byte compatibility with
 native DreamMaker allocation history.
 
 ## Remaining architectural work

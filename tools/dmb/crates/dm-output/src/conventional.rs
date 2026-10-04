@@ -214,11 +214,20 @@ fn recover(state: &Path, dmb: &Path, rsc: &Path) -> io::Result<()> {
 /// Install detached PROJECT.dmb/rsc after a successful immutable generation.
 /// The caller must stop consumers before replacing conventional paths. Readers
 /// of generation paths do not participate in this compatibility transaction.
-pub fn materialize_generation(
-    project: &Path,
-    root: &Path,
-    generation: &Generation,
-) -> io::Result<ConventionalPair> {
+pub fn materialize_generation(project:&Path,root:&Path,generation:&Generation)->io::Result<ConventionalPair>{
+    let project=project.canonicalize()?;
+    let parent=project.parent().ok_or_else(||invalid("project has no directory"))?;
+    let name=project.file_name().ok_or_else(||invalid("project has no filename"))?;
+    let state=parent.join(".dm-native").join("publication").join(name);
+    materialize_generation_paths_inner(&project.with_extension("dmb"),&project.with_extension("rsc"),root,generation,Some(state))
+}
+
+/// Compatibility for explicit output pairs. Install new detached files from an
+/// accepted immutable generation; never mutate cached or live pair byte spans.
+pub fn materialize_generation_paths(dmb:&Path,rsc:&Path,root:&Path,generation:&Generation)->io::Result<ConventionalPair>{
+    materialize_generation_paths_inner(dmb,rsc,root,generation,None)
+}
+fn materialize_generation_paths_inner(dmb:&Path,rsc:&Path,root:&Path,generation:&Generation,state:Option<PathBuf>)->io::Result<ConventionalPair>{
     // The daemon returns canonical paths (including Windows' extended prefix),
     // while --output-root may be an ordinary or relative caller spelling.
     // Resolve both before enforcing the generation's root/id/path contract.
@@ -229,17 +238,17 @@ pub fn materialize_generation(
         rsc: generation.rsc.canonicalize()?,
     };
     verify_generation_digest(&root, &generation)?;
-    let project = project.canonicalize()?;
-    let parent = project
-        .parent()
-        .ok_or_else(|| invalid("project has no directory"))?;
-    let file_name = project
-        .file_name()
-        .ok_or_else(|| invalid("project has no filename"))?;
-    let state = parent
-        .join(".dm-native")
-        .join("publication")
-        .join(file_name);
+    let resolve=|path:&Path|->io::Result<PathBuf>{
+        if !path.is_absolute(){return Err(invalid("explicit output paths must be absolute"));}
+        let parent=path.parent().ok_or_else(||invalid("output has no parent"))?.canonicalize()?;
+        let name=path.file_name().ok_or_else(||invalid("output has no filename"))?;
+        Ok(parent.join(name))
+    };
+    let dmb=resolve(dmb)?;let rsc=resolve(rsc)?;
+    if dmb==rsc||dmb.parent()!=rsc.parent(){return Err(invalid("output pair must name distinct files in one directory"));}
+    let parent=dmb.parent().ok_or_else(||invalid("output has no directory"))?;
+    let mut hash=Sha256::new();for path in [&dmb,&rsc]{let text=path.to_string_lossy();hash.update((text.len()as u64).to_le_bytes());hash.update(text.as_bytes());}
+    let state=state.unwrap_or_else(||parent.join(".dm-native").join("publication").join(format!("pair-{:x}",hash.finalize())));
     fs::create_dir_all(&state)?;
     let lock = OpenOptions::new()
         .create(true)
@@ -247,8 +256,6 @@ pub fn materialize_generation(
         .write(true)
         .open(state.join("lock"))?;
     lock.lock()?;
-    let dmb = project.with_extension("dmb");
-    let rsc = project.with_extension("rsc");
     recover(&state, &dmb, &rsc)?;
     let archive = verified_archive(&root, &generation)?;
     let expected_dmb = archive.paired_bytecode_digest()

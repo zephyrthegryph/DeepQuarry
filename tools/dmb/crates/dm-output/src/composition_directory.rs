@@ -128,6 +128,9 @@ impl CompositionDirectory {
         let witnesses=self.store.witness_many(&[key],4096,None)?;if witnesses.iter().any(|w|w.value_digest.is_none())||parent.retain_named(&witnesses,None)?!=dm_store::Commit::Applied{return Err(invalid("composition leaf handoff changed"));}
         local.mark_complete_packed_members(None)?;drop(local);Ok((NodeRef{identity:sha,depth:0,summary},locators))
     }
+    /// Complete a bounded producer window. The main stage owns its immutable
+    /// leaf before this returns, so callers can immediately release full rows.
+    pub fn complete_objects(&self,objects:&[&LinkedObject])->io::Result<Vec<ObjectLocator>>{let inputs:Vec<_>=objects.iter().map(|row|CompositionInput::Object(*row)).collect();self.input_leaf(&inputs).map(|(_,rows)|rows)}
     /// Compose an ordered current inventory with bounded local payload stages.
     /// The pinned previous tree remains the lifetime owner of reused locators.
     pub fn compose(&self,previous:Option<&CompositionRoot>,inputs:&[CompositionInput<'_>])->io::Result<(CompositionRoot,Vec<ObjectLocator>)>{

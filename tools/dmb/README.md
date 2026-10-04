@@ -49,19 +49,18 @@ cargo run --manifest-path tools/dmb/Cargo.toml -p dm-compile -- build-project to
 This writes an immutable validated `world.dmb` / `world.rsc` pair under
 `project-output/generations/` and appends its content ID to `HEAD`. An identical
 rebuild reuses the files. A torn final `HEAD` line is ignored by readers and
-repaired by the next publication. `dm-output` also has a fixed-layout in-place
-patch API for exclusive ownership of an existing pair.
+repaired by the next publication. Normal compiler commands publish immutable
+generations; the historical fixed-layout patch library is not used by them.
 `build-project` uses a persistent content store even without a daemon. For a
 long-lived process, `dm-compiled` accepts `BuildProject` requests through the
 `dm-compile build-project-daemon` command.
-Patch commands also use canonical assembly. For an output pair owned exclusively
-by the compiler, `build-project-patch`
-updates fixed-layout changes in place with an undo journal. It rejects layout
-changes; use `build-project` to publish a new immutable generation then.
-`build-project-patch-daemon` performs the same operation through the daemon.
-The `--exclusive` flag asserts that the server is stopped and no other process
-is reading or writing either output file. Both live output paths must exist.
-An interrupted patch is rolled back from its journal before the next request.
+The compatibility commands `build-project-patch` and
+`build-project-patch-daemon` now publish a normal immutable generation, then
+install detached conventional output files. Layout changes are supported.
+The `--exclusive` flag asserts that consumers are stopped while conventional
+paths are replaced. Both outputs must be distinct paths in the same existing
+directory; the files themselves need not already exist. An installation journal
+recovers an interrupted two-file replacement.
 
 ```powershell
 cargo run --manifest-path tools/dmb/Cargo.toml -p dm-compiled -- 47616
@@ -70,13 +69,12 @@ cargo run --manifest-path tools/dmb/Cargo.toml -p dm-compile -- build-project-pa
 cargo run --manifest-path tools/dmb/Cargo.toml -p dm-compile -- build-project-patch-daemon 127.0.0.1:47616 tools/dmb/fixtures/native_compiler/simple.dme tools/dmb/fixtures/native_template.bin C:/path/to/live.dmb C:/path/to/live.rsc --exclusive
 ```
 
-The daemon patch command writes only changed spans to the live DMB/RSC pair;
-it does not publish a second complete output generation. The shared disk cache
-stores DMB and RSC as separate content-addressed blobs, linked by a small
-manifest. A code-only edit writes a new DMB blob and reuses an identical RSC
-blob across builds and worktrees. Verification of published output can reuse a
-persisted proof of unchanged files; missing or invalid proofs require digest
-verification. Patch builds verify their exclusively owned live output pair.
+Every compiler output request uses immutable generation publication. The shared
+disk cache stores addressed DMB pieces and RSC identity separately. Code-only
+edits reuse an unchanged archive across builds and worktrees. Conventional
+installation leaves an unchanged RSC file in place and replaces changed files
+from the accepted generation. Published-file proofs avoid repeated digest reads;
+missing or invalid proofs require verification.
 Set `DM_BUILD_TRACE=1` on the daemon process to print timing for discovery,
 hashing, resource fingerprinting, cache lookup, compilation, and output work.
 

@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `2afec12d59` (main slice `4e90496690`). No Rust tests,
+claim. The last coherent workspace check passed at `41388cb6e3`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -180,7 +180,7 @@ Checked at `2afec12d59` (main slice `4e90496690`):
 * Current output publication carries authenticated witness locators and encodes
   only newly produced witness payloads; this work is under coordinated review.
 
-Pending compilation in the next slice:
+Checked at `41388cb6e3`:
 
 * Semantic incoming-list receipts use exact consumed variable/procedure row
   guards; unrelated row replacements stop invalidating the entire binding prefix.
@@ -191,6 +191,19 @@ Pending compilation in the next slice:
   retained stage contains the subtree frontier, rather than every world payload.
 * Preprocessing index composition consumes the actual changed-path frontier to
   reuse unchanged ordered index-page receipts without re-encoding their rows.
+
+Pending compilation in the next slice:
+
+* Exact consumed string-value licenses replace global string-prefix invalidation
+  in incoming semantic receipts, including ancestor path bytes.
+* The compatibility Patch request now publishes an immutable generation and
+  installs detached conventional paths. Old/new full-pair buffering and in-place
+  compiler writes are removed. Unchanged conventional archives stay in place;
+  explicit output pairs must share one directory. Library patch utilities remain
+  for historical format tooling, outside normal compiler output requests.
+* Output producer finalization releases full completed witnesses into bounded
+  immutable leaf storage; current-generation state retains compact locators.
+  Full observed-witness demand remains where current authority is not proved.
 
 The checked checkpoint includes authenticated per-piece layout handoff, generic
 query/file source backing, lazy initializer payload demand, scoped semantic

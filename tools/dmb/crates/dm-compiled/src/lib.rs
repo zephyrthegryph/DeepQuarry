@@ -15,9 +15,8 @@ use dm_output::generation::{
     publish_generation_with_verified_bytecode, verified_archive, verify_generation_digest,
     VerifiedArchive, VerifiedBytecode,
 };
-use dm_output::{
-    apply_pair_in_place, plan_pair, recover_pair, validate_byond_pair, PairPlan, PatchPolicy,
-};
+#[cfg(test)]
+use dm_output::{plan_pair,PairPlan,PatchPolicy};
 use dm_preprocess::PreprocessedProject;
 use dm_resources::{ResourceRequest, ResourceSet};
 use dm_syntax::AstFile;
@@ -805,10 +804,8 @@ pub enum Request {
         builtins: PathBuf,
         output_root: PathBuf,
     },
-    /// Patch an existing pair only when the caller owns both stopped outputs.
-    /// A changed build still stores one complete pair in the shared disk CAS
-    /// for future cold starts; no extra output generation is published, and
-    /// only changed spans are written to the requested live pair.
+    /// Compatibility request: publish an immutable generation, then replace
+    /// detached conventional outputs while the caller owns stopped consumers.
     BuildProjectPatch {
         key: SessionKey,
         builtins: PathBuf,
@@ -2198,56 +2195,18 @@ impl Coordinator {
         if dmb == rsc || same_file {
             return failed_project("DMB and RSC paths must differ".into());
         }
-        let journal = dmb.with_extension("dmb.undo-journal");
-        if journal.exists() {
-            if let Err(error) = recover_pair(&dmb, &rsc, &journal) {
-                return failed_project(format!("recover interrupted patch: {error}"));
-            }
-        }
-        // Fetch from the shared CAS or compile directly into bounded memory.
-        // The patch path never publishes another complete output generation.
-        let mut desired = None;
-        let response = self.build_project_mode(key, builtins, None, &mut desired);
-        if !response.ok {
-            return response;
-        }
-        let Some(mut build) = response.build.clone() else {
-            return failed_project("build returned no output pair".into());
-        };
-        let Some((new_dmb, new_rsc)) = desired else {
-            return failed_project("build returned no output bytes".into());
-        };
-        let patch_plan_started = Instant::now();
-        let pair = (|| -> io::Result<_> {
-            let old_dmb = fs::read(&dmb)?;
-            let old_rsc = fs::read(&rsc)?;
-            validate_byond_pair(&new_dmb, &new_rsc)?;
-            Ok(plan_pair(
-                &old_dmb,
-                &old_rsc,
-                &new_dmb,
-                &new_rsc,
-                PatchPolicy::default(),
-            ))
-        })();
-        let plan = match pair {
-            Ok(plan) => plan,
-            Err(error) => return failed_project(error.to_string()),
-        };
-        trace_build(trace, "patch planning", patch_plan_started);
-        let patch_started = Instant::now();
-        match plan {
-            PairPlan::Unchanged => {}
-            PairPlan::Patch { .. } => {
-                if let Err(error) = apply_pair_in_place(&dmb, &rsc, &journal, &plan) {
-                    return failed_project(error.to_string());
-                }
-            }
-            PairPlan::Rebuild { .. } => {
-                return failed_project("output layout changed; publish a new generation".into());
-            }
-        }
-        trace_build(trace, "patch publication", patch_started);
+        if dmb.parent()!=rsc.parent(){return failed_project("output pair must share one directory".into());}
+        // Use the normal bounded generation publisher. No complete old/new RSC
+        // pair is loaded into memory, and unchanged archives retain identity.
+        let parent=match dmb.parent(){Some(parent)=>parent,None=>return failed_project("output has no parent".into())};
+        let mut hash=Sha256::new();for path in [&dmb,&rsc]{let text=path.to_string_lossy();hash.update((text.len()as u64).to_le_bytes());hash.update(text.as_bytes());}
+        let root=parent.join(".dm-native").join("generations").join(format!("pair-{:x}",hash.finalize()));
+        let response=self.build_project(key,builtins,root.clone());if !response.ok{return response;}
+        let Some(mut build)=response.build.clone()else{return failed_project("build returned no generation".into())};
+        let generation=dm_output::generation::Generation{id:build.generation.clone(),dmb:build.dmb.clone(),rsc:build.rsc.clone()};
+        let started=Instant::now();
+        match dm_output::conventional::materialize_generation_paths(&dmb,&rsc,&root,&generation){Ok(_)=>{},Err(error)=>return failed_project(format!("install conventional outputs: {error}"))}
+        trace_build(trace,"conventional generation publication",started);
         build.dmb = dmb;
         build.rsc = rsc;
         Response {
@@ -2455,7 +2414,7 @@ impl Coordinator {
         builtins: PathBuf,
         output_root: PathBuf,
     ) -> Response {
-        self.build_project_mode(key, builtins, Some(output_root), &mut None)
+        self.build_project_mode(key, builtins, Some(output_root))
     }
 
     fn build_project_mode(
@@ -2463,9 +2422,8 @@ impl Coordinator {
         key: SessionKey,
         builtins: PathBuf,
         output_root: Option<PathBuf>,
-        pair_out: &mut Option<(Vec<u8>, Vec<u8>)>,
     ) -> Response {
-        let response = self.build_project_mode_once(key.clone(), builtins.clone(), output_root.clone(), pair_out);
+        let response = self.build_project_mode_once(key.clone(), builtins.clone(), output_root.clone());
         if !response.error.as_deref().is_some_and(|error| error.starts_with("expanded-cache:")) {
             return response;
         }
@@ -2477,8 +2435,7 @@ impl Coordinator {
         let repaired = discovery.rebuild_expansion(&key.project, &defines);
         self.frontend_pool.put_discovery(key.clone(), discovery);
         if let Err(error) = repaired { return failed_internal(error); }
-        *pair_out = None;
-        self.build_project_mode_once(key, builtins, output_root, pair_out)
+        self.build_project_mode_once(key, builtins, output_root)
     }
 
     fn build_project_mode_once(
@@ -2486,8 +2443,8 @@ impl Coordinator {
         key: SessionKey,
         builtins: PathBuf,
         output_root: Option<PathBuf>,
-        pair_out: &mut Option<(Vec<u8>, Vec<u8>)>,
     ) -> Response {
+        if output_root.is_none(){return failed_project("immutable output generation root required".into());}
         let trace = std::env::var("DM_BUILD_TRACE").is_ok_and(|value| value != "0");
         if key.compiler_version != BUILD_FINGERPRINT {
             return failed_project(
@@ -3333,21 +3290,7 @@ impl Coordinator {
             trace_build(trace, "generation publication", publish_started);
             (generation.id, generation.dmb, generation.rsc)
         } else {
-            if let Some(archive) = &reused_archive {
-                if !archive.is_current() {
-                    return failed_internal("resource archive changed before byte export");
-                }
-                rsc_bytes = match fs::read(archive.path()) {
-                    Ok(bytes) => bytes,
-                    Err(error) => return failed_internal(error),
-                };
-                if !archive.is_current() {
-                    return failed_internal("resource archive changed during byte export");
-                }
-            }
-            let id = pair_generation_id(&dmb_bytes, &rsc_bytes);
-            *pair_out = Some((dmb_bytes, rsc_bytes));
-            (id, PathBuf::new(), PathBuf::new())
+            return failed_internal("immutable output generation root missing");
         };
         let result = BuildResult {
             generation: generation_id,
