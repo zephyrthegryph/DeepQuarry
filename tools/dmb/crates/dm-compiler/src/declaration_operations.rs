@@ -198,13 +198,13 @@ fn retain(cache:&mut Cache,key:String,plan:Arc<Plan>,size:usize){
  while cache.bytes.saturating_add(size)>LIMIT {let Some(old)=cache.order.pop_front()else{break;};if old==key {queued=false;}if let Some((_,charge))=cache.rows.remove(&old){cache.bytes=cache.bytes.saturating_sub(charge);}}
  if !queued{cache.order.push_back(key.clone());}cache.bytes+=size;cache.missing.remove(&key);cache.rows.insert(key,(plan,size));
 }
-pub(super) fn prefetch(items:&[&Item]) {
+pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>]) {
  let _timing=declaration_objects::timing(9);
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());let Some(store)=cache.store.clone()else{return;};let packed=cache.packed.clone();
  // Absence hints live only for this bounded prefetch/consumption window. They
  // never authorize output and are renewed on the next authoritative read.
  cache.group_absent.clear();
- let owners:Vec<_>=items.iter().map(|item|item.children.iter().filter(|child|eligible(&child.header)).map(|child|key(item.header.trim(),&child.header)).collect::<Vec<_>>()).collect();
+ let owners:Vec<_>=plans.iter().map(|plan|&plan.operation_keys).collect();
  let group_keys:Vec<_>=owners.iter().map(|keys|owner_key(keys)).collect();
  let requested:Vec<_>=group_keys.iter().zip(&owners).filter(|(key,keys)|!keys.is_empty()&&!cache.groups.contains_key(*key)).map(|(key,_)|key.clone()).collect();
  if let Some(groups)=cache.group_store.clone() {
@@ -215,7 +215,7 @@ pub(super) fn prefetch(items:&[&Item]) {
   groups.clear_index_cache();
  }
  let grouped_keys:HashSet<_>=group_keys.iter().filter_map(|key|cache.groups.get(key)).flat_map(|(plans,_,_,_)|plans.keys().cloned()).collect();
- let keys:Vec<_>=items.iter().flat_map(|item|item.children.iter().filter(|child|eligible(&child.header)).map(move|child|Key::new(NAMESPACE,key(item.header.trim(),&child.header)))).filter(|key|!grouped_keys.contains(&key.name)&&!cache.rows.contains_key(&key.name)&&!cache.missing.contains(&key.name)).collect();
+ let keys:Vec<_>=owners.iter().flat_map(|keys|keys.iter().map(|key|Key::new(NAMESPACE,key.clone()))).filter(|key|!grouped_keys.contains(&key.name)&&!cache.rows.contains_key(&key.name)&&!cache.missing.contains(&key.name)).collect();
  for batch in keys.chunks(4096){default_plans::read_named_stage(packed.as_ref(),&store,batch,64*1024,4*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {if let Some(plan)=decode_plan(&bytes){retain(&mut cache,key.name.clone(),Arc::new(plan),bytes.len()*2+key.name.len()+128);return;}}if cache.missing.len()<16_384 {cache.missing.insert(key.name.clone());}});}
 }
 fn read_owner_groups(cache:&mut Cache,store:&dm_store::PackedRecords,keys:&[String]) {
@@ -244,10 +244,10 @@ fn read_owner_groups(cache:&mut Cache,store:&dm_store::PackedRecords,keys:&[Stri
 /// Speculative default preparation may be omitted only when every authored
 /// member has an authenticated, dependency-free operation recipe. Emission
 /// still resolves current bindings and validates the recipe before applying it.
-pub(super) fn closed_prefetch_candidates(items:&[&Item],resources:&HashMap<String,u32>)->Vec<bool> {
+pub(super) fn closed_prefetch_candidates(plans:&[Arc<default_plans::OwnerDeclarationPlan>],resources:&HashMap<String,u32>)->Vec<bool> {
  let cache=cache().lock().unwrap_or_else(|error|error.into_inner());
- items.iter().map(|item| {
-  let keys:Vec<_>=item.children.iter().filter(|child|eligible(&child.header)).map(|child|key(item.header.trim(),&child.header)).collect();
+ plans.iter().map(|plan| {
+  let keys=&plan.operation_keys;
   if keys.is_empty(){return false;}
   let group=owner_key(&keys);
   if let Some((members,_,Some(output),_))=cache.groups.get(&group) {

@@ -167,6 +167,15 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     /// remain addressed; sparse replacements and resident tails contribute their
     /// actual typed rows. A different page partition may conservatively miss.
     fn invalidate_identities(&mut self) {self.identities.get_mut().unwrap_or_else(|e|e.into_inner()).clear();}
+    /// A row write only changes proofs whose logical extent includes that row.
+    /// Append-only growth cannot change an already admitted bounded window.
+    /// Representation changes (such as sealing the tail) use the same extent
+    /// rule because these identities also describe the immutable page layout.
+    fn invalidate_identity_range(&mut self,start:usize,end:usize) {
+        if start>=end{return;}
+        self.identities.get_mut().unwrap_or_else(|e|e.into_inner())
+            .retain(|&(lo,hi),_|hi<=start||lo>=end);
+    }
     pub fn range_identity(&self,start:usize,end:usize)->io::Result<String> {
         if start>end||end>self.len()||end-start>1024 {return Err(invalid("typed identity window exceeds bound"));}
         if let Some(identity)=self.identities.lock().unwrap_or_else(|e|e.into_inner()).get(&(start,end)).cloned(){return Ok(identity);}
@@ -231,28 +240,28 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         for (&index,row) in self.overlays.range(start..end) {output[index-start]=row.clone();}
         Ok(output)
     }
-    pub fn append(&mut self,row:T)->io::Result<u32> {self.invalidate_identities();let index=u32::try_from(self.len()).map_err(io::Error::other)?;self.appended_rows(index as usize,index as usize+1);self.tail.push(row);if self.tail.len()>=256 {self.seal_tail()?;}Ok(index)}
+    pub fn append(&mut self,row:T)->io::Result<u32> {let index=u32::try_from(self.len()).map_err(io::Error::other)?;self.appended_rows(index as usize,index as usize+1);self.tail.push(row);if self.tail.len()>=256 {self.seal_tail()?;}Ok(index)}
     pub fn row_mut(&mut self,index:usize)->io::Result<&mut T> {
-        self.prefix.revoke();self.mutate_row(index);
-        self.invalidate_identities();
         if index>=self.len() {return Err(invalid("typed mutable row out of range"));}
+        self.prefix.revoke();self.mutate_row(index);
+        self.invalidate_identity_range(index,index+1);
         if index>=self.rows {return Ok(&mut self.tail[index-self.rows]);}
         if !self.overlays.contains_key(&index) {let row=self.get(index)?;self.overlays.insert(index,row);}
         self.overlays.get_mut(&index).ok_or_else(||invalid("typed mutable overlay missing"))
     }
     pub fn replace(&mut self,index:usize,row:T)->io::Result<()> {
-        self.prefix.revoke();self.mutate_row(index);
-        self.invalidate_identities();
         if index>=self.len() {return Err(invalid("typed replacement index out of range"));}
+        self.prefix.revoke();self.mutate_row(index);
+        self.invalidate_identity_range(index,index+1);
         if index>=self.rows {self.tail[index-self.rows]=row;}else {self.overlays.insert(index,row);}Ok(())
     }
     fn seal_tail(&mut self)->io::Result<()> {
         if self.tail.is_empty() {return Ok(());}
-        self.invalidate_identities();
         let segment=if let Some(store)=&self.backing {
             let page=store.lock().map_err(|_|invalid("typed store poisoned"))?.stage_page(&self.tail)?;
             TableSegment::Addressed {store:Arc::clone(store),page}
         }else {TableSegment::Resident(self.tail.clone().into())};
+        self.invalidate_identity_range(self.rows,self.len());
         self.starts.push(self.rows);self.rows+=self.tail.len();self.tail.clear();self.segments.push(segment);Ok(())
     }
     pub fn backing_store(&self)->Option<Arc<Mutex<TypedPages<T>>>> {self.backing.clone()}
@@ -264,7 +273,6 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         Ok(start..end)
     }
     pub fn append_segments(&mut self,segments:Vec<TableSegment<T>>)->io::Result<Range<usize>> {
-        self.invalidate_identities();
         let range=self.prepare_append_segments(&segments)?;self.appended_rows(range.start,range.end);
         for segment in segments {if segment.len()==0 {continue;}self.starts.push(self.rows);self.rows+=segment.len();self.segments.push(segment);}Ok(range)
     }

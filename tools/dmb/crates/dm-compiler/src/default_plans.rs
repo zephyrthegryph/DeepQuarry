@@ -277,6 +277,9 @@ pub(super) struct OwnerDeclarationPlan {
     pub explicit_parent: Option<String>,
     /// Ordinals in declaration_members, never raw AST child positions.
     pub const_member_ordinals: Vec<usize>,
+    /// Source-ordered operation addresses, produced with the authored owner.
+    /// Required so legacy plans cannot silently omit eligible members.
+    pub operation_keys: Vec<String>,
     pub mutable_names: HashSet<String>,
     pub field_types: dm_codegen_byond::CompactMap<String, String>,
     #[serde(default)] pub field_types_root:[u8;32],
@@ -299,15 +302,23 @@ fn owner_cache() -> &'static Mutex<OwnerCache> {
     CACHE.get_or_init(|| Mutex::new(OwnerCache::default()))
 }
 fn owner_namespace() -> String {
-    format!("owner-declarations-v4-{}", env!("DM_EMISSION_FINGERPRINT"))
+    format!("owner-declarations-v5-{}", env!("DM_EMISSION_FINGERPRINT"))
 }
 pub(super) fn declaration_members(item:&Item)->impl Iterator<Item=(usize,&Item)> {
     item.children.iter().enumerate().filter(|(_,child)|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement))
 }
 pub(super) fn owner_key(item:&Item)->String {
-    let mut hash=Sha256::new();hash.update(b"owner-declaration-members-v4");hash.update((item.header.len()as u64).to_le_bytes());hash.update(item.header.as_bytes());
+    let mut hash=Sha256::new();hash.update(b"owner-declaration-members-v5");hash.update((item.header.len()as u64).to_le_bytes());hash.update(item.header.as_bytes());
     for(_,child)in declaration_members(item){
         hash.update([child.kind as u8]);hash.update((child.header.len()as u64).to_le_bytes());hash.update(child.header.as_bytes());
+    }
+    // Rare non-declaration children that the operation classifier consumes
+    // must also belong to this result's exact input identity.
+    for child in &item.children {
+        if !matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)
+            && declaration_operations::eligible(&child.header) {
+            hash.update([child.kind as u8]);hash.update((child.header.len()as u64).to_le_bytes());hash.update(child.header.as_bytes());
+        }
     }
     format!("{:x}",hash.finalize())
 }
@@ -316,9 +327,10 @@ pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
     let key=owner_key(item);
     if let Some(plan) = owner_cache().lock().unwrap_or_else(|e|e.into_inner()).entries.get(&key).map(|(plan,_)|Arc::clone(plan)) { return plan; }
     if let Some(plan)=restore_owner(&key) {return plan;}
-    let mut plan = OwnerDeclarationPlan { identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_member_ordinals: Vec::new(), mutable_names: HashSet::new(), field_types: Default::default(),field_types_root:[0;32],field_types_bytes:0 };
+    let mut plan = OwnerDeclarationPlan { identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_member_ordinals: Vec::new(), operation_keys:Vec::new(), mutable_names: HashSet::new(), field_types: Default::default(),field_types_root:[0;32],field_types_bytes:0 };
     let mut member_ordinal=0;
     for child in &item.children {
+        if declaration_operations::eligible(&child.header){plan.operation_keys.push(declaration_operations::key(item.header.trim(),&child.header));}
         let ordinal=member_ordinal;
         if matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement){member_ordinal+=1;}
         if plan.explicit_parent.is_none() {

@@ -3910,8 +3910,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers);
     owner_plan_time+=started.elapsed();
     let started=std::time::Instant::now();
-    declaration_operations::prefetch(window);
-    let closed_candidates=declaration_operations::closed_prefetch_candidates(window,&resource_ids);
+    declaration_operations::prefetch(&owner_plans);
+    let closed_candidates=declaration_operations::closed_prefetch_candidates(&owner_plans,&resource_ids);
     operation_prefetch_time+=started.elapsed();
     let started=std::time::Instant::now();
     semantic_declarations::prefetch_owner_defaults(window,&owner_plans,&closed_candidates,workers);
@@ -5036,9 +5036,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     let portable=portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range_addressed::<range_recipe::PortableRange>(key))
                                         .filter(|(row,_)|row.version==2&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
                                     if let Some((portable,artifact))=portable {
-                                        let source=session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(&portable.physical_proof)
-                                            .filter(|source|source.version==2&&source.proof==portable.physical_proof&&source.emitted.len()==end-start);
-                                        if let Some(source)=source {
+                                        {
                                             let projection=(||->Result<(procedure_fragments::ProcedureRange,dm_output::wire_image::PreparedRangeAppend),String>{
                                                 prefix_procedures.observe(&emitted,&procedure_keys);
                                                 let mut plan=range_recipe::plan_strings(&portable.strings,&strings,capture.cursor.strings)?;
@@ -5116,6 +5114,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                         return Ok((procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(physical),emitted},append));
                                                     }
                                                 }
+                                                // Original symbolic backing is only demanded on a real link miss.
+                                                // Exact observed-ID query hits above consume their authenticated
+                                                // already-linked result without decoding this older source range.
+                                                let source=session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(&portable.physical_proof)
+                                                    .filter(|source|source.version==2&&source.proof==portable.physical_proof&&source.emitted.len()==end-start)
+                                                    .ok_or("portable original physical source unavailable")?;
+                                                if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable original backing demanded: start={start} end={end} linked_query_reuse=false");}
                                                 projected_observation=observed;
                                                 procedure_linker::link(procedure_linker::CurrentLicense{semantic,debug:&capture.debug,physical_proof:proof.as_ref().unwrap(),procedures:end-start},&portable,&source,&mut dmb,&strings,plan,&mut resolve)
                                             })();
