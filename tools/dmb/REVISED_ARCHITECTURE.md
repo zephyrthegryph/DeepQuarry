@@ -140,6 +140,42 @@ with the graph's existing complete recorded reader incidence, and carries exact
 published preprocessor metadata using pinned source receipts. An expansion effect
 hash alone does not cover every persisted metadata field and is not carry authority.
 
+### Declaration payload composition
+
+The GK checked batch splits owner envelopes into compact metadata and immutable
+member pages. The input selector owns an immutable metadata head identified by its
+actual payload SHA. That head owns the pages described by its member locators.
+The reader retains the selector, metadata and page witnesses in a producer stage
+before accepting their decoded contents. A locator by itself is not authority.
+
+```text
+current authored owner identity
+  -> protected input selector
+  -> immutable metadata head
+       ordered member keys, header/output recipes, closed-prefetch observation
+       -> immutable member pages
+            -> demand and validate an individual operation recipe
+```
+
+Header and prefetch selection can inspect metadata without loading member bytes.
+Replaying an operation demands its page, validates framing and recorded payload
+bindings, and retains source ownership with any escaped bytes. Publishing an
+owner carries unchanged pages by their exact saved witnesses and reconstructs
+only affected bounded blocks. Duplicate authored keys retain their ordered
+program representation while the page inventory stores each unique recipe once.
+
+Required source-read failures use the common `dm-store::source_error` marker.
+Optional publication and cache-capacity failures can derive current source;
+corrupt or unavailable accepted source payloads must reach the output gate as
+errors. The source workspace has a shared admission account for metadata,
+transport, producer scratch and escaped payloads. Separate owner recipe caches
+and other compiler stages keep their existing independent budgets.
+
+The legacy full envelope reader remains an explicit compatibility path when a
+modern selector is absent. Protected per-input selectors retain historical
+artifacts under the existing conservative store policy; this migration does not
+claim complete retirement of those roots.
+
 ### Limits and verification
 
 Current migration batches receive bounded Cargo checks only. Runtime tests,

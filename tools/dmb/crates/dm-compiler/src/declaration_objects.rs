@@ -462,7 +462,7 @@ pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_outp
 pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::dmb::Class,image:&impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>)->Result<(),String> {
  if input.partial{return Ok(());}
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};use dm_output::{class_recipe::{ClassOperand,SymbolicClassRecipe},object_directory::{OwnedReference,OwnedTable}};
- let closed=ACTIVE.with(|active|->Result<bool,String>{let active=active.borrow();let Some(object)=active.as_ref()else{return Ok(false);};for key in &object.expected{if !object.plan(key)?.is_some_and(|plan|declaration_operations::closed_owner_plan(&plan,resources)){return Ok(false);}}Ok(true)})?;if !closed{return Ok(());}
+ let closed=ACTIVE.with(|active|->Result<bool,String>{let active=active.borrow();let Some(object)=active.as_ref()else{return Ok(false);};if declaration_operations::closed_owner_metadata(&object.key,&object.expected,resources){return Ok(true);}for key in &object.expected{if !object.plan(key)?.is_some_and(|plan|declaration_operations::closed_owner_plan(&plan,resources)){return Ok(false);}}Ok(true)})?;if !closed{return Ok(());}
  let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut operands=Vec::new();
  for site in Site::ALL {let id=site.read(&row);let operand=if id==site.read(member_row){ClassOperand::Current(site)}else if id==0xffff {ClassOperand::Absent}else if id==site.read(&input.row){ClassOperand::Incoming(site)}else {match site.table() {
   Table::String=>ClassOperand::Named {table:Table::String,name:image.string_value(id).map_err(|error|error.to_string())?.ok_or("class recipe string missing")?.to_vec()},

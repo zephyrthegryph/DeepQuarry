@@ -357,8 +357,25 @@ fn read_owner_groups(cache:&mut Cache,legacy:&dm_store::PackedRecords,keys:&[Str
  }
  Ok(())
 }
+// Release only optional cache references on pressure. Escaped source/payload
+// leases remain charged and can still force the conservative derivation path.
+fn reserve_owner_scratch(cache:&mut Cache,bytes:usize)->std::io::Result<dm_work::retained_memory::AllocationReservation>{
+ loop{match member_source::reserve_scratch(bytes){Ok(lease)=>return Ok(lease),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
+  let Some(key)=cache.group_order.pop_front()else{return Err(error);};
+  if let Some((_,_,_,_,charge))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+ },Err(error)=>return Err(error)}}
+}
+fn owner_metadata_scaffolding(bytes:&[u8])->std::io::Result<usize>{
+ let mut fields=owner_budget::Array::new(bytes,6)?;
+ if fields.len()!=6{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner metadata field count"));}
+ fields.next()?;
+ let ordered=owner_budget::Array::new(fields.next()?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner ordered keys absent"))?,4096)?.len();
+ let members=owner_budget::Array::new(fields.next()?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner member locators absent"))?,4096)?.len();
+ while fields.next()?.is_some(){}fields.finish()?;
+ Ok((ordered+members).saturating_mul(64).saturating_add(4096))
+}
 fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,legacy:&dm_store::PackedRecords,keys:&[String])->Result<(),String> {
- let transport=match member_source::reserve_scratch(1024*1024){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>return Ok(()),Err(error)=>return Err(error.to_string())};
+ let transport=match reserve_owner_scratch(cache,1024*1024){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>return Ok(()),Err(error)=>return Err(error.to_string())};
  let stage=Arc::new(records.store().begin_producer_stage(None).map_err(|e|e.to_string())?);
  let rows=match records.read_many_owned_receipts(keys,1024*1024,1024*1024,&stage,None) {
   Ok(rows)=>rows,
@@ -384,13 +401,18 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,le
   if format!("owner-metadata:{:x}",Sha256::digest(&bytes))!=root{return Err("owner metadata payload digest".into());}
   let allowance=owner_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("owner metadata framing unsupported")?;
   if allowance>4*1024*1024{continue;}
-  let _scratch=match member_source::reserve_scratch(allowance.saturating_add(4096*128)){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>continue,Err(error)=>return Err(error.to_string())};
+  let scaffolding=owner_metadata_scaffolding(&bytes).map_err(|e|e.to_string())?;
+  let _scratch=match reserve_owner_scratch(cache,allowance.saturating_add(scaffolding)){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>continue,Err(error)=>return Err(error.to_string())};
   let value:OwnerMetadata=rmp_serde::from_slice(&bytes).map_err(|e|format!("owner metadata decode: {e}"))?;
   let expected=&value.ordered_keys;let member_keys:HashSet<_>=value.members.iter().map(|row|row.key()).collect();let expected_keys:HashSet<_>=expected.iter().map(String::as_str).collect();
   if value.version!=2||expected.len()>4096||member_keys!=expected_keys||member_keys.len()!=value.members.len()||owner_key(expected)!=*key
     ||value.header.as_ref().is_some_and(|row|!row.valid())||value.output.as_ref().is_some_and(|row|!row.recipe.valid()){
    return Err("owner metadata source identity mismatch".into());
   }
+  let future=match reserve_owner_scratch(cache,member_source::MemberSet::metadata_reservation_bound(&value.members)){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>continue,Err(error)=>return Err(error.to_string())};
+  // open rechecks the same live account. This pre-admission evicts cache refs
+  // without retaining an estimate as source truth or double-charging the row.
+  drop(future);
   let members=match member_source::MemberSet::open(records.clone(),Arc::clone(&stage),value.members) {
    Ok(members)=>members,
    Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>continue,
@@ -444,6 +466,13 @@ pub(super) fn closed_prefetch_candidates(plans:&[Arc<default_plans::OwnerDeclara
   keys.iter().all(|key|cache.groups.get(&group).and_then(|(members,_,_,_,_)|members.resident_get(key)).and_then(|bytes|decode_member(key,&bytes[..]))
    .or_else(||cache.rows.get(key).map(|(plan,_)|Arc::clone(plan))).is_some_and(|plan|plan.object.semantic_identity==*key&&closed_owner_plan(&plan,resources)))
  }).collect()
+}
+/// Actual captured recipe family/resource closure, owned by the authenticated
+/// ordered member metadata head. This schedules/certifies only the same closed
+/// family check; applying operations still validates their current read guards.
+pub(super) fn closed_owner_metadata(group:&str,keys:&[String],resources:&HashMap<String,u32>)->bool{
+ let cache=cache().lock().unwrap_or_else(|e|e.into_inner());
+ cache.groups.get(group).and_then(|(_,_,_,prefetch,_)|prefetch.as_ref()).is_some_and(|prefetch|prefetch.accepts(keys,resources))
 }
 pub(super) fn closed_owner_plan(plan:&Plan,resources:&HashMap<String,u32>)->bool {
  if let Some(variable)=&plan.variable {return variable.resource.as_ref().is_none_or(|name|resources.contains_key(name));}

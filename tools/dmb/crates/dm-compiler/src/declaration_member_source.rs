@@ -31,12 +31,15 @@ pub(crate) struct MemberLocator {
     ordinal: u16,
     digest: [u8; 32],
     length: usize,
+    #[serde(default)] page_count:u16,
+    #[serde(default)] page_bytes:usize,
 }
 impl MemberLocator {
     pub(crate) fn key(&self)->&str{&self.key}
     fn valid(&self) -> bool {
         canonical(&self.key) && self.page.strip_prefix("member-page:").is_some_and(canonical)
             && self.ordinal < 64 && self.length <= MEMBER_BYTES
+            && ((self.page_count==0&&self.page_bytes==0)||(self.page_count>0&&self.page_count<=64&&self.ordinal<self.page_count&&self.page_bytes>=6+self.page_count as usize*4&&self.page_bytes<=OWNER_BYTES))
     }
 }
 
@@ -59,11 +62,12 @@ struct Source {
     witnesses: BTreeMap<String, dm_store::ReadWitness>,
     metadata_bytes: usize,
     bindings:BTreeMap<String,Vec<(u16,usize,[u8;32])>>,
+    page_summaries:BTreeMap<String,(usize,usize)>,
     cache: Mutex<HashMap<String, Vec<Arc<MemberBytes>>>>,
 }
 #[derive(Clone)]
 pub(crate) struct MemberSet(Arc<Source>);
-impl Default for MemberSet { fn default() -> Self { static EMPTY:OnceLock<MemberSet>=OnceLock::new(); EMPTY.get_or_init(||{let account=account(); let metadata=account.reserve(std::mem::size_of::<Source>()+256); Self(Arc::new(Source{entries:Default::default(),records:None,ownership:None,account,_metadata:metadata,witnesses:Default::default(),metadata_bytes:0,bindings:Default::default(),cache:Default::default()}))}).clone() } }
+impl Default for MemberSet { fn default() -> Self { static EMPTY:OnceLock<MemberSet>=OnceLock::new(); EMPTY.get_or_init(||{let account=account(); let metadata=account.reserve(std::mem::size_of::<Source>()+256); Self(Arc::new(Source{entries:Default::default(),records:None,ownership:None,account,_metadata:metadata,witnesses:Default::default(),metadata_bytes:0,bindings:Default::default(),page_summaries:Default::default(),cache:Default::default()}))}).clone() } }
 impl MemberSet {
     pub(crate) fn from_resident(rows: HashMap<String, Arc<[u8]>>) -> io::Result<Self> {
         let _gate=admission().lock().map_err(|_|invalid("owner member admission poisoned"))?;
@@ -76,7 +80,7 @@ impl MemberSet {
             let lease = account.reserve(bytes.len() + std::mem::size_of::<MemberBytes>() + 64);
             (key, Entry::Resident(Arc::new(MemberBytes { bytes, _lease: lease, _ownership: None })))
         }).collect();
-        Ok(Self(Arc::new(Source { entries, records: None, ownership: None, account, _metadata: metadata, witnesses:Default::default(),metadata_bytes:charge,bindings:Default::default(),cache: Default::default() })))
+        Ok(Self(Arc::new(Source { entries, records: None, ownership: None, account, _metadata: metadata, witnesses:Default::default(),metadata_bytes:charge,bindings:Default::default(),page_summaries:Default::default(),cache: Default::default() })))
     }
     pub(crate) fn keys(&self) -> impl Iterator<Item = &String> { self.0.entries.keys() }
     pub(crate) fn contains_key(&self, key: &str) -> bool { self.0.entries.contains_key(key) }
@@ -87,17 +91,23 @@ impl MemberSet {
     }
     /// Caller has acquired the exact immutable parent payload into this stage
     /// before decoding its complete member inventory. A locator alone is no license.
+    pub(crate) fn metadata_reservation_bound(locators:&[MemberLocator])->usize{
+        locators.iter().fold(std::mem::size_of::<Source>()+64*1024,|total,row|total.saturating_add(row.key.capacity().saturating_mul(2)).saturating_add(row.page.capacity().saturating_mul(2)).saturating_add(512))
+    }
     pub(crate) fn open(records: PackedRecords, ownership: Arc<ProducerStage>, locators: Vec<MemberLocator>) -> io::Result<Self> {
         if locators.len() > MEMBERS { return Err(pressure("owner member count")); }
-        let projected=std::mem::size_of::<Source>()+64*1024+locators.iter().map(|row|row.key.capacity()*2+row.page.capacity()*2+512).sum::<usize>();
+        let projected=Self::metadata_reservation_bound(&locators);
         let _gate=admission().lock().map_err(|_|invalid("owner member admission poisoned"))?;
         let account=account();if account.live_bytes().saturating_add(projected)>LIVE_BYTES{return Err(pressure("owner member shared metadata budget"));}let lease=account.reserve(projected);
-        let mut total = 0usize; let mut pages = BTreeSet::new(); let mut entries = BTreeMap::new();let mut bindings=BTreeMap::<String,Vec<(u16,usize,[u8;32])>>::new();
+        let mut total = 0usize; let mut pages = BTreeSet::new(); let mut entries = BTreeMap::new();let mut bindings=BTreeMap::<String,Vec<(u16,usize,[u8;32])>>::new();let mut page_summaries=BTreeMap::new();
         let mut metadata = std::mem::size_of::<Source>() + 4096;
         for row in locators {
             if !row.valid() { return Err(invalid("owner member locator policy")); }
             total = total.checked_add(row.length).ok_or_else(|| invalid("owner member extent overflow"))?;
             metadata = metadata.saturating_add(row.key.capacity() * 2 + row.page.capacity() + 256);
+            let summary=(row.page_count as usize,row.page_bytes);
+            if page_summaries.get(&row.page).is_some_and(|saved|*saved!=summary){return Err(invalid("owner member page summary disagreement"));}
+            page_summaries.insert(row.page.clone(),summary);
             let page_bindings=bindings.entry(row.page.clone()).or_default();
             if page_bindings.len()>=64||page_bindings.iter().any(|(ordinal,_,_)|*ordinal==row.ordinal){return Err(invalid("owner member page ordinal inventory"));}
             page_bindings.push((row.ordinal,row.length,row.digest));
@@ -105,6 +115,10 @@ impl MemberSet {
             if total > OWNER_BYTES || metadata > LIVE_BYTES || pages.len() > 64 { return Err(pressure("owner member inventory budget")); }
             if entries.insert(row.key.clone(), Entry::Addressed(row)).is_some() { return Err(invalid("duplicate owner member key")); }
         }
+        for(page,rows)in &bindings{let(count,bytes)=page_summaries[page];if count!=0{
+            let minimum=6+count*4+rows.iter().map(|(_,length,_)|*length).sum::<usize>();
+            if minimum>bytes||(rows.len()==count&&minimum!=bytes){return Err(invalid("owner member page framing summary"));}
+        }}
         let keys=pages.iter().map(|page|records.locator_key(page)).collect::<Vec<_>>();
         let observed=records.store().witness_many(&keys,64*1024,None).map_err(dm_store::source_error::required)?;
         if observed.iter().any(|row|row.value_digest.is_none()){return Err(invalid("owner member source page missing"));}
@@ -112,7 +126,7 @@ impl MemberSet {
         metadata=metadata.saturating_add(observed.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)+256).sum::<usize>());
         if metadata>projected{return Err(pressure("owner member metadata allowance"));}
         let witnesses=pages.into_iter().zip(observed).collect();
-        Ok(Self(Arc::new(Source { entries, records: Some(records), ownership: Some(ownership), account, _metadata: lease, witnesses,metadata_bytes:projected,bindings,cache: Default::default() })))
+        Ok(Self(Arc::new(Source { entries, records: Some(records), ownership: Some(ownership), account, _metadata: lease, witnesses,metadata_bytes:projected,bindings,page_summaries,cache: Default::default() })))
     }
     pub(crate) fn get(&self, key: &str) -> io::Result<Option<Arc<MemberBytes>>> {self.get_inner(key).map_err(required)}
     fn get_inner(&self, key: &str) -> io::Result<Option<Arc<MemberBytes>>> {
@@ -124,16 +138,22 @@ impl MemberSet {
             // Eviction cannot release leases held by escaped MemberBytes.
             cache.clear();
             let _gate=admission().lock().map_err(|_|invalid("owner member admission poisoned"))?;
-            let allowance = 2 * OWNER_BYTES + 64 * 256;
+            let (certified_count,certified_bytes)=*self.0.page_summaries.get(&row.page).ok_or_else(||invalid("owner member page summary absent"))?;
+            let maximum=if certified_count==0{OWNER_BYTES}else{certified_bytes};
+            let maximum_rows=if certified_count==0{64}else{certified_count};
+            let structural=maximum_rows*(std::mem::size_of::<MemberBytes>()+320)+4096;
+            let allowance = 2 * maximum + structural;
             if self.0.account.live_bytes().saturating_add(allowance) > LIVE_BYTES { return Err(pressure("owner member live payload budget")); }
-            let scratch = self.0.account.reserve(OWNER_BYTES + 64 * 256);
+            let scratch = self.0.account.reserve(maximum + maximum_rows*64 + 4096);
             let records = self.0.records.as_ref().ok_or_else(|| invalid("owner member source absent"))?;
             let ownership = self.0.ownership.as_ref().ok_or_else(|| invalid("owner member ownership absent"))?;
-            let bytes = records.read_many_owned_receipts(&[row.page.clone()], OWNER_BYTES, OWNER_BYTES, ownership, None).map_err(dm_store::source_error::required)?
+            let bytes = records.read_many_owned_receipts(&[row.page.clone()], maximum, maximum, ownership, None).map_err(dm_store::source_error::required)?
                 .pop().flatten().ok_or_else(|| invalid("owner member page missing"))?.0;
+            if certified_count!=0&&bytes.len()!=certified_bytes{return Err(invalid("owner member page byte summary"));}
             if row.page != format!("member-page:{:x}", Sha256::digest(&bytes)) { return Err(invalid("owner member page SHA")); }
             if bytes.get(..4) != Some(MAGIC.as_slice()) { return Err(invalid("owner member page schema")); }
             let count = u16::from_le_bytes(bytes.get(4..6).ok_or_else(|| invalid("owner member page count"))?.try_into().unwrap()) as usize;
+            if certified_count!=0&&count!=certified_count{return Err(invalid("owner member page count summary"));}
             if count == 0 || count > 64 { return Err(invalid("owner member page count")); }
             let mut at = 6usize; let mut extents = Vec::with_capacity(count);
             for _ in 0..count {
@@ -154,6 +174,7 @@ impl MemberSet {
                 let lease = self.0.account.reserve(extent.len() + std::mem::size_of::<MemberBytes>() + 256);
                 values.push(Arc::new(MemberBytes { bytes: Arc::from(&bytes[extent]), _lease: lease, _ownership: Some(ownership.clone()) }));
             }
+            drop(bytes);
             drop(scratch);
             cache.insert(row.page.clone(), values);
         }
@@ -195,11 +216,12 @@ impl MemberSet {
                 let bytes = changed.get(key).map(|bytes| bytes.as_ref()).unwrap_or_else(|| inherited_bytes.as_ref().unwrap().as_ref().as_ref());
                 if payload.len().saturating_add(4 + bytes.len()) > OWNER_BYTES { return Err(pressure("owner member page bytes")); }
                 payload.extend_from_slice(&(bytes.len() as u32).to_le_bytes()); payload.extend_from_slice(bytes);
-                rows.push(MemberLocator { key: key.clone(), page: String::new(), ordinal: ordinal as u16, digest: Sha256::digest(bytes).into(), length: bytes.len() });
+                rows.push(MemberLocator { key: key.clone(), page: String::new(), ordinal: ordinal as u16, digest: Sha256::digest(bytes).into(), length: bytes.len(),page_count:block.len() as u16,page_bytes:0 });
             }
+            let page_bytes=payload.len();
             let name = format!("member-page:{:x}", Sha256::digest(&payload)); let key = records.locator_key(&name);
             if records.write_many_owned(&[(name.clone(), payload)], &BTreeMap::from([(key.clone(), Vec::new())]), stage, None)? != Commit::Applied { return Err(io::Error::new(io::ErrorKind::WouldBlock, "owner member publication conflict")); }
-            for row in &mut rows { row.page = name.clone(); } children.insert(key); locators.extend(rows);
+            for row in &mut rows { row.page = name.clone();row.page_bytes=page_bytes; } children.insert(key); locators.extend(rows);
         }
         if children.len() > 64 { return Err(pressure("owner member page fanout")); }
         let source = Self::open(records.clone(), stage.clone(), locators.clone())?;
