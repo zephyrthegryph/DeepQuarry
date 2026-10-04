@@ -176,6 +176,35 @@ modern selector is absent. Protected per-input selectors retain historical
 artifacts under the existing conservative store policy; this migration does not
 claim complete retirement of those roots.
 
+### Session and emission ownership
+
+The GO/GP/GQ checked batch removes worktree publication authority from the global
+semantic artifact cache. `CanonicalSession` captures a `SemanticArtifactContext`
+with its actual Store, fixed readers and scoped publisher. Restored and newly
+composed declaration indexes retain that context; their source reads and current
+root publication use it directly. Sharing a content cache does not let another
+worker replace a session's publisher. Cross-store shard and frontier reuse is
+rejected rather than rebound by a matching path or digest.
+
+An owner retains its leased closed-prefetch facet with the accepted member source.
+Optional cache eviction therefore does not discard that producer capability.
+The facet proves the inherited program's supported families; it cannot override
+newly derived operation plans. Header admission and facet reminting give current
+derivation priority and use the exact plan fallback when that proof is unavailable.
+
+Owner publication is explicit and fallible. Successful emission calls
+`OwnerScope::finish`; a dropped unsuccessful or speculative scope only restores
+the previous active owner. Deferred output completion also propagates publication
+results. Required immutable source failures leave through the active request's
+fatal result before initializer diagnostic collection. No process-wide sticky
+declaration error can poison an unrelated worktree or a later daemon request.
+
+Demanded member bytes are views of an immutable, leased page, rather than copies
+of every row in that page. Escaped views retain both the page and its source stage.
+The common allocation account atomically admits complete temporary frontiers;
+reservations can transfer ownership to child allocations without charging them
+twice. Independent reads do not hold a global admission lock across Store I/O.
+
 ### Limits and verification
 
 Current migration batches receive bounded Cargo checks only. Runtime tests,
