@@ -22,6 +22,8 @@ impl Checkpoint {
 }
 #[derive(Clone)]
 pub(super) struct BlockResult {
+    // Fixed admission includes the optional publication receipt before it is minted.
+    pub metadata:Arc<std::sync::Mutex<Option<Arc<ordered_blocks_disk::MetadataReceipt>>>>,
     pub segments:Vec<dm_syntax::SourceSegment>,
     pub receipt: CachedUnit,
     pub pin:Option<dm_store::RootPin>,
@@ -51,7 +53,7 @@ impl OrderedBlocks {
         for (key,rows) in &mut self.entries {for row in rows {let Some(receipt)=row.receipt.with_literal_receipts(produced)else{continue;};
             let charge=row.charge.saturating_sub(row.receipt.resident_bytes()).saturating_add(receipt.resident_bytes());
             if charge>8*1024*1024||self.bytes.saturating_sub(row.charge).saturating_add(charge)>LIMIT{continue;}
-            let mut value=(**row).clone();value.receipt=receipt;value.charge=charge;self.bytes=self.bytes.saturating_sub(row.charge).saturating_add(charge);*row=Arc::new(value);self.dirty.insert(*key);
+            let mut value=(**row).clone();value.receipt=receipt;value.metadata=Default::default();value.charge=charge;self.bytes=self.bytes.saturating_sub(row.charge).saturating_add(charge);*row=Arc::new(value);self.dirty.insert(*key);
         }}
     }
     pub fn bytes(&self)->usize {self.bytes+(self.dirty.len()+self.attempted.len())*96}
@@ -69,7 +71,7 @@ impl OrderedBlocks {
     pub fn candidates(&self,key:&[u8;32])->Vec<Arc<BlockResult>>{self.entries.get(key).cloned().unwrap_or_default()}
     pub fn insert(&mut self,key:[u8;32],mut result:BlockResult){
         // Charge entire shared backing allocations, never just logical slices.
-        result.charge=result.segments.capacity()*std::mem::size_of::<dm_syntax::SourceSegment>()+result.segments.iter().map(|segment|segment.text.len()+output_segments::layout(segment).bytes()+segment.backing.as_ref().map_or(0,|backing|backing.resident_bytes())).sum::<usize>()+result.receipt.resident_bytes()+result.pieces.iter().map(|piece|piece.len()+64).sum::<usize>()
+        result.charge=ordered_blocks_disk::METADATA_RECEIPT_BYTES+result.segments.capacity()*std::mem::size_of::<dm_syntax::SourceSegment>()+result.segments.iter().map(|segment|segment.text.len()+output_segments::layout(segment).bytes()+segment.backing.as_ref().map_or(0,|backing|backing.resident_bytes())).sum::<usize>()+result.receipt.resident_bytes()+result.pieces.iter().map(|piece|piece.len()+64).sum::<usize>()
             +result.pieces.capacity()*std::mem::size_of::<Arc<str>>()
             +result.conditionals.capacity()*std::mem::size_of::<Conditional>()+(result.owner.as_os_str().len()+result.project.as_os_str().len())*2
             +result.layouts.iter().map(output_segments::PieceLayout::bytes).sum::<usize>()+result.layouts.capacity()*std::mem::size_of::<output_segments::PieceLayout>()
@@ -180,7 +182,7 @@ impl<P:SourceProvider> Context<'_,P>{
         if let Some(node)=&receipt.dependency_node{self.reads.collapse_since(checkpoint.reads,Arc::clone(node));}
         let Ok(segments)=self.expanded.producer_range(checkpoint.bytes,self.expanded.len())else{return;};
         let pieces=Vec::new();
-        let result=BlockResult{segments,effect:receipt.effect_identity(Some(&pieces)),receipt,pin:None,layouts:Vec::new(),pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,physical_start,line_sensitive,charge:0};
+        let result=BlockResult{metadata:Default::default(),segments,effect:receipt.effect_identity(Some(&pieces)),receipt,pin:None,layouts:Vec::new(),pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,physical_start,line_sensitive,charge:0};
         if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.insert(key,result);}
     }
 }

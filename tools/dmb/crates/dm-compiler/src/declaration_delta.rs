@@ -67,14 +67,17 @@ impl PrivateSelection<'_>{
   })();
   let charge=old_receiver.len()+96;let bytes=self.chain_bytes.get();if bytes.saturating_add(charge)<=8*1024*1024{self.chain_equal.borrow_mut().insert(old_receiver.to_owned(),equal);self.chain_bytes.set(bytes+charge);}equal
  }
- fn field_candidates(&self,max_bytes:usize)->Option<BTreeSet<crate::ProcKey>>{
+ fn field_candidates(&self,max_bytes:usize,readers:Option<&BTreeSet<crate::ProcKey>>)->Option<BTreeSet<crate::ProcKey>>{
   let old=&self.previous.shared;let current=self.current;
   if old.fields!=current.fields||old.field_types!=current.field_types{return None;}
   let current_frames=self.frames?;let current_generated=self.generated?;
   let mut changed=BTreeSet::new();let mut bytes=std::mem::size_of::<BTreeSet<crate::ProcKey>>();
   if bytes>max_bytes{return None;}
-  let keys=current_frames.keys()?.chain(current_generated.keys()?);
-  for key in keys{
+  // Both source producers must be complete before a missing current reader
+  // means removal. New procedures without prior graph edges validate on demand.
+  let _=current_frames.keys()?;let _=current_generated.keys()?;
+  for key in readers? {
+   if current_frames.receipt(key).is_none()&&current_generated.get(key).is_none(){continue;}
    let same=self.previous.private_frames.as_ref().and_then(|frames|frames.receipt(key)).is_some_and(|receipt|Some(receipt)==current_frames.receipt(key));
    let generated_same=self.previous.generated.as_ref().and_then(|rows|rows.get(key)).is_some_and(|reader|current_generated.get(key).is_some_and(|next|reader.identity==next.identity));
    if (!same&&!generated_same)||!self.receiver_equal(key){
@@ -151,7 +154,7 @@ impl DeclarationInputs {
     /// Candidate frontier comes only from complete authenticated producers.
     /// Private-frame changes add their actual recorded readers to the candidate
     /// frontier. Unknown receipts retain all roles, preserving lexical shadowing.
-    pub(crate) fn frontier(&self,current:&Arc<SharedLowerBindings>,initializers:&Globals,current_frames:Option<&super::invocation_directory::PrivateFrameRoster>,generated:Option<&crate::bootstrap::initializer_pipeline::InitializerReaders>)->crate::project_graph::BindingChangeFrontier{
+    pub(crate) fn frontier(&self,current:&Arc<SharedLowerBindings>,initializers:&Globals,current_frames:Option<&super::invocation_directory::PrivateFrameRoster>,generated:Option<&crate::bootstrap::initializer_pipeline::InitializerReaders>,field_readers:Option<&BTreeSet<crate::ProcKey>>)->crate::project_graph::BindingChangeFrontier{
         let mut frontier=crate::project_graph::BindingChangeFrontier::default();
         let old=&self.shared;
         let owner_equal=match(&old.lazy_owners.resolver,&current.lazy_owners.resolver){
@@ -186,7 +189,7 @@ impl DeclarationInputs {
         // facts. Their actual source keys and receiver facets license only this
         // private role; all other owner-related facts retain their broad gate.
         let private_bytes=frontier.private_readers.as_ref().map_or(0,|keys|std::mem::size_of_val(keys)+keys.iter().map(|key|key.path.capacity()+128).sum::<usize>());
-        frontier.field_readers=self.private_selection(current,initializers,current_frames,generated).field_candidates((8*1024*1024usize).saturating_sub(private_bytes));
+        frontier.field_readers=self.private_selection(current,initializers,current_frames,generated).field_candidates((8*1024*1024usize).saturating_sub(private_bytes),field_readers);
         if let(Some((old_globals,old_types)),Some((new_globals,new_types)))=(old.lazy_declarations.maps(),current.lazy_declarations.maps()){
             frontier.globals=match(new_globals.changed_producer_partitions(old_globals).ok(),initializers.producer().changed_producer_partitions(self.initializer_names.producer()).ok()){
                 (Some(left),Some(right))=>Some(std::array::from_fn(|index|left[index]|right[index])),_=>None

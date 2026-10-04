@@ -31,6 +31,7 @@ impl FactSourceIndex {
   };
   let before=rows.capacity();rows.push(id);rows.capacity().saturating_sub(before)*std::mem::size_of::<FactId>()
  }
+ pub fn field_ids(&self)->impl Iterator<Item=FactId>+'_ {self.fields.iter().copied()}
  pub fn member_groups(&self)->impl Iterator<Item=(&str,&[FactId])>{self.members.iter().map(|(owner,ids)|(owner.as_str(),ids.as_slice()))}
  pub fn selected<'a>(&'a self,frontier:&'a BindingChangeFrontier)->impl Iterator<Item=FactId>+'a{
   self.named.iter().enumerate().flat_map(move|(kind,partitions)|{

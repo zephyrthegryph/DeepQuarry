@@ -459,6 +459,11 @@ fn certificate_heap(key:&ProcKey,certificate:&ValidatedCertificate)->usize {
 
 /// One graph per project/worktree session. The shared disk cache remains
 /// content addressed; this live graph tracks the worktree's current facts.
+pub(crate) struct FieldReaderUniverse {
+    pub(crate) keys: BTreeSet<ProcKey>,
+    _lease: dm_output::retained_memory::AllocationReservation,
+}
+
 pub struct ProjectProcedureGraph {
     db: Database,
     records: BTreeMap<ProcKey, Record>,
@@ -597,6 +602,36 @@ impl ProjectProcedureGraph {
         ||self.compact_reverse.get(&id).is_some_and(|readers|readers.iter().any(|reader|
             self.procedure_names.get(*reader as usize).and_then(|key|self.certificates.get(key)).is_some_and(|c|c.facts.binary_search(&id).is_ok())))
     }
+    /// Complete incidence comes from the sole fact intern path and the existing
+    /// exact reverse edges. This is not a source-roster or payload traversal.
+    pub(crate) fn field_reader_universe(&self)->Option<FieldReaderUniverse> {
+        const LIMIT:usize=8*1024*1024;
+        let mut lease=self.frontier_account.reserve(LIMIT);
+        let mut keys=BTreeSet::new();let mut bytes=std::mem::size_of_val(&keys);
+        let mut admit=|id:u32|->Option<()> {
+            let key=self.procedure_names.get(id as usize)?;
+            if !keys.contains(key) {
+                let charge=key.path.len().saturating_add(256);
+                if bytes.saturating_add(charge)>LIMIT||keys.len()>=128000{return None;}
+                keys.insert(key.clone());bytes+=charge;
+            }
+            Some(())
+        };
+        for fact in self.fact_sources.field_ids() {
+            if !matches!(self.fact_names.get(fact as usize)?.as_ref(),BindingFact::Field(_)|BindingFact::FieldType(_)){return None;}
+            for reader in self.reverse.get(&fact).into_iter().flatten() {
+                let key=self.procedure_names.get(*reader as usize)?;
+                if self.records.get(key).is_some_and(|record|record.active&&record.facts.contains_key(&fact)){admit(*reader)?;}
+            }
+            for reader in self.compact_reverse.get(&fact).into_iter().flatten() {
+                let key=self.procedure_names.get(*reader as usize)?;
+                if self.certificates.get(key).is_some_and(|row|row.facts.binary_search(&fact).is_ok()){admit(*reader)?;}
+            }
+        }
+        drop(admit);lease.resize(bytes);
+        Some(FieldReaderUniverse{keys,_lease:lease})
+    }
+
     pub fn observed_facts(&self)->impl Iterator<Item=&BindingFact>{
         self.fact_names.iter().enumerate().filter(|(id,_)|self.fact_has_active_readers(*id as FactId)).map(|(_,fact)|fact.as_ref())
     }

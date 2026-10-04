@@ -111,3 +111,50 @@ changed default, body edit, unchanged run, restart and cold build independently,
 alongside DreamMaker timings and memory. Full cached assembly measurement decides
 whether incremental linking is justified. Macro history and lexical fanout are
 measured before adding a complex propagation engine.
+
+
+## Production migration checkpoint (2026-10-04)
+
+The production path carries immutable source producers through the stages above.
+Shared store primitives handle transactions, owned query-result dependencies,
+publication stages, current-root handoff and reader pins. Schema-specific readers
+remain responsible for validating their own semantic projections; a checksum,
+matching count or edit-history hint does not independently license reuse.
+
+Recent completed migration slices:
+
+- Map inputs own their original text and mint ordered path/content identities once.
+  Map output reuse appends only its saved range and installs map columns; it does
+  not replace newly compiled procedures with an old DMB prefix.
+- Procedure output projections demand the exact validated word extent from disk.
+  A runtime producer attachment can retain the actual encoded code artifact under
+  the same assignment key, avoiding a second artifact encoding on a valid warm hit.
+- Recorded owner-qualified member facts compare actual inclusive owner-chain
+  receipts. Separate global fallback and ambiguity facts retain their own checks.
+  Private receiver admission checks the receiver's own alias mapping.
+- Range capture selects intersecting list chunks; typed snapshot carry selects
+  intersecting leaves. These indexes belong to the actual source producers.
+
+The GJ checked batch replaces private field refresh's full source-roster walk
+with the graph's existing complete recorded reader incidence, and carries exact
+published preprocessor metadata using pinned source receipts. An expansion effect
+hash alone does not cover every persisted metadata field and is not carry authority.
+
+### Limits and verification
+
+Current migration batches receive bounded Cargo checks only. Runtime tests,
+correctness comparisons and native iteration benchmarks have not been rerun;
+Cargo check durations are not compiler iteration timings. Historical measurements
+from earlier executables do not measure this implementation.
+
+The default canonical resource path already streams missing archives with bounded
+buffers and uses payload-free catalogs when an immutable RSC is available. The
+explicit legacy noncanonical native path still loads asset payloads into a
+ResourceSet and assembles an RSC buffer. It is a compatibility path, not the
+production canonical cold path.
+
+Raw code and externally stored typed pages still use protected producer roots at
+foreign-store boundaries. Local DAG ownership does not imply cross-store garbage
+collection. Final output publication still writes a new deterministic generation.
+Individual cache and hydration bounds are local; several bounded stages can be
+resident simultaneously, so they are not a single aggregate process memory cap.

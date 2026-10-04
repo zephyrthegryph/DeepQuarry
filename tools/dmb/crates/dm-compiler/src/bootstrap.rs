@@ -4800,11 +4800,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration overlay inventory: eager_compatibility={needs_overlay_inventory} hydrated={}",invocation_overlays.len());}
     let current_private_frames=invocations.private_frame_roster();
     let current_generated_readers=initializer_pipeline::InitializerReaders::from_recipes(&frozen.metadata.initializers,&frozen.metadata.modified_initializers);
+    let field_reader_universe=session.declaration_inputs.as_ref().filter(|previous|!previous.has_revision(&skeleton_key)).and_then(|_|session.graph.field_reader_universe());
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|{
-        let frontier=previous.frontier(&shared_bindings,initializer_globals,current_private_frames.as_ref(),current_generated_readers.as_ref());
+        let frontier=previous.frontier(&shared_bindings,initializer_globals,current_private_frames.as_ref(),current_generated_readers.as_ref(),field_reader_universe.as_ref().map(|readers|&readers.keys));
         previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
             initializer_globals, invocations.private_frames_identity(), session.graph.observed_facts_frontier_with_members(&frontier,previous.member_source_selector(&shared_bindings)))
     });
+    drop(field_reader_universe);
     let mut private_scope_hasher=PrivateScopeHasher::new(&shared_bindings);
     let mut resolve_scoped = |key: &crate::ProcKey, fact: &dm_codegen_byond::BindingFact, expected:Option<[u8;32]>| {
         if fact.is_shared() {

@@ -28,16 +28,32 @@ fn selector(family:[u8;32])->Key{
     let mut hash=Sha256::new();hash.update(cache_compiler_fingerprint());hash.update(family);
     Key::new(SELECTORS,format!("{:x}",hash.finalize()))
 }
+// This capability is issued only by the actual complete writer or verified reader.
+// It licenses exact StoredBlock bytes, not the partial semantic `effect` digest.
+pub(super) const METADATA_RECEIPT_BYTES:usize=16*1024;
+pub(super) struct MetadataReceipt{store:Store,_pin:dm_store::RootPin,sha:[u8;32],len:usize,pages:Vec<QueryResultDescriptor>,witnesses:Vec<dm_store::ReadWitness>}
+impl MetadataReceipt{
+ fn new(store:&Store,pin:&dm_store::RootPin,sha:[u8;32],len:usize,pages:Vec<QueryResultDescriptor>,expected:Option<Vec<dm_store::ReadWitness>>)->Result<Option<Arc<Self>>,String>{
+  let keys=pages.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
+  let witnesses=store.witness_many(&keys,64*1024,None).map_err(|error|error.to_string())?;
+  if expected.as_ref().is_some_and(|saved|saved.len()!=witnesses.len()||saved.iter().zip(&witnesses).any(|(old,current)|old.key!=current.key||old.value_digest!=current.value_digest)){return Err("ordered metadata receipt observation changed".into());}
+  if witnesses.iter().any(|row|row.value_digest.is_none()){return Err("ordered metadata receipt missing page".into());}
+  let bytes=std::mem::size_of::<Self>()+pin.retained_bytes()+pages.capacity()*std::mem::size_of::<QueryResultDescriptor>()+pages.iter().map(|page|page.key().len()+page.locator().name.len()+512).sum::<usize>()+witnesses.capacity()*std::mem::size_of::<dm_store::ReadWitness>()+witnesses.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()+1024;
+  Ok((bytes<=METADATA_RECEIPT_BYTES).then(||Arc::new(Self{store:store.clone(),_pin:pin.clone(),sha,len,pages,witnesses})))
+ }
+}
 pub(super) struct PublishedRoots {pub descriptors:Vec<QueryResultDescriptor>,pub pin:dm_store::RootPin}
 fn publisher(store:&Store,project:&Path,family:[u8;32])->Result<dm_store::ScopedRootPublisher,String>{let scope=format!("{}:{:x}",project.to_string_lossy(),Sha256::digest(family));dm_store::ScopedRootPublisher::new(store.clone(),ALIASES,&scope).map_err(|e|e.to_string())}
 fn retain(store:&Store,stage:&dm_store::ProducerStage,keys:&[Key])->Result<(),String>{for keys in keys.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered child retention conflict".into())}}Ok(())}
 pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<PublishedRoots,String>{
     if results.is_empty()||results.len()>2{return Err("ordered variant bound".into());}
     let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
-    let mut roots=Vec::new();let mut eligible=Vec::new();
+    let mut roots=Vec::new();let mut eligible=Vec::new();let mut minted=Vec::new();
     for result in results{
-        let published=piece_publication::publish(store,result)?;
-        let piece_descriptors=published.descriptors.clone();
+        let prior=result.metadata.lock().map_err(|_|"ordered metadata receipt poisoned")?.clone().filter(|receipt|receipt.store.same_store(store));
+        // A pinned complete metadata page already owns its exact emitted piece closure.
+        // Reusing it needs no text publication or regenerated layout inventory.
+        let published=if prior.is_none(){Some(piece_publication::publish(store,result)?)}else{None};
         let mut entry=DiskEntry::from(&result.receipt);
         let (recipes,recipe_keys)=child_results_disk::publish_owned(store,&result.receipt.child_recipes,&result.project,&stage)?;entry.recipe_transport=recipes;eligible.extend(recipe_keys);
         if let Some(node)=&result.receipt.dependency_node{entry.dependencies=node.flatten(&result.project,MAX_CACHED_PATHS).ok_or("current ordered readset exceeds publication bound")?;}
@@ -57,7 +73,16 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         input_lease.parent_published(store)?;
         eligible.extend(licensed.iter().map(QueryResultDescriptor::locator));
         if let Some(lease)=tree{lease.parent_published()?;}
-        let block=StoredBlock{effect:result.effect.or_else(||result.receipt.effect_identity(Some(&result.pieces))),entry,layouts:published.layouts,pieces:piece_descriptors.clone(),conditionals:result.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),source_lines:result.source_lines,physical_start:0,line_sensitive:false,owner:result.owner.clone(),text_bytes:published.bytes};
+        let (digest,metadata_len,addressed)=if let Some(prior)=prior{
+            let children=prior.pages.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
+            let observed=store.witness_many(&children,64*1024,None).map_err(|error|error.to_string())?;
+            if observed.len()!=prior.witnesses.len()||observed.iter().zip(&prior.witnesses).any(|(current,saved)|current.key!=saved.key||current.value_digest!=saved.value_digest){return Err("ordered metadata receipt source changed".into());}
+            match stage.retain_named(&observed,None).map_err(|error|error.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered metadata receipt retention conflict".into())}
+            (prior.sha,prior.len,prior.pages.clone())
+        }else{
+            let published=published.as_ref().ok_or("ordered piece publication absent")?;
+            let piece_descriptors=published.descriptors.clone();
+        let block=StoredBlock{effect:result.effect.or_else(||result.receipt.effect_identity(Some(&result.pieces))),entry,layouts:published.layouts.clone(),pieces:piece_descriptors.clone(),conditionals:result.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),source_lines:result.source_lines,physical_start:0,line_sensitive:false,owner:result.owner.clone(),text_bytes:published.bytes};
         let metadata=serde_json::to_vec(&block).map_err(|e|e.to_string())?;
         if metadata.len()>PUBLICATION_BYTES{return Err("ordered block metadata exceeds2MiB".into());}
         let digest:[u8;32]=Sha256::digest(&metadata).into();
@@ -71,7 +96,10 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         let addressed=QueryResults::new(store.clone(),METADATA).map_err(|e|e.to_string())?.publish_owned(&metadata_rows,&stage,None).map_err(|e|e.to_string())?;
         eligible.extend(addressed.iter().map(QueryResultDescriptor::locator));
         for keys in published.complete.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|error|error.to_string())?;match store.mark_retirable_roots(&witnesses,None).map_err(|error|error.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered piece eligibility conflict".into())}}
-        let root=Root{version:2,compiler:cache_compiler_fingerprint(),family,input:result.receipt.input_digest,metadata_sha:digest,metadata_len:metadata.len(),metadata:addressed,license_sha,license_len:license_bytes.len(),license:licensed};
+            (digest,metadata.len(),addressed)
+        };
+        minted.push((result.metadata.clone(),digest,metadata_len,addressed.clone()));
+        let root=Root{version:2,compiler:cache_compiler_fingerprint(),family,input:result.receipt.input_digest,metadata_sha:digest,metadata_len,metadata:addressed,license_sha,license_len:license_bytes.len(),license:licensed};
         let dependencies=root.metadata.iter().chain(&root.license).map(QueryResultDescriptor::locator).collect();
         let payload=serde_json::to_vec(&root).map_err(|e|e.to_string())?;
         let record=QueryResultRecord{key:format!("{:x}:{:x}:{:x}",Sha256::digest(family),Sha256::digest(root.input),Sha256::digest(&payload)),payload,dependencies};
@@ -84,6 +112,8 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
     eligible.extend(roots.iter().map(QueryResultDescriptor::locator));eligible.push(key.clone());
     let batch=store.read_many_bounded(&[key],4096,4096,None).map_err(|e|e.to_string())?;let witness=batch.witnesses.first().ok_or("ordered directory witness missing")?;
     let pin=publisher(store,&results[0].project,family)?.publish(witness,None).map_err(|e|e.to_string())?;for keys in eligible.chunks(256){let observed=store.read_many_bounded(keys,4096,1024*1024,None).map_err(|e|e.to_string())?;match store.mark_retirable_roots(&observed.witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered eligibility conflict".into())}}
+    // Only successful scoped parent publication can issue future carry authority.
+    for(slot,sha,len,pages)in minted{if let Some(receipt)=MetadataReceipt::new(store,&pin,sha,len,pages,None)?{*slot.lock().map_err(|_|"ordered metadata receipt poisoned")?=Some(receipt);}}
     Ok(PublishedRoots{descriptors:roots,pin})
 }
 
@@ -112,6 +142,8 @@ pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryRe
         if descriptor.key()!=format!("{:x}:{:x}:{:x}",Sha256::digest(family),Sha256::digest(root.input),Sha256::digest(&bytes)){return Err("ordered addressed root mismatch".into());}
         if root.version!=2||root.compiler!=cache_compiler_fingerprint()||root.family!=family||root.metadata_len>PUBLICATION_BYTES||root.metadata.len()!=root.metadata_len.div_ceil(PAGE)||root.license_len>PUBLICATION_BYTES||root.license.len()!=root.license_len.div_ceil(PAGE){return Err("ordered root identity or shape mismatch".into());}
         if root.metadata.iter().enumerate().any(|(ordinal,descriptor)|descriptor.key()!=format!("{}:{ordinal}",root.metadata_sha.iter().map(|byte|format!("{byte:02x}")).collect::<String>())){return Err("ordered metadata address mismatch".into());}
+        let metadata_keys=root.metadata.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
+        let metadata_witnesses=store.witness_many(&metadata_keys,64*1024,None).map_err(|error|error.to_string())?;
         let parts=QueryResults::new(store.clone(),METADATA).map_err(|e|e.to_string())?.read_many(&root.metadata,PAGE,PUBLICATION_BYTES,None).map_err(|e|e.to_string())?;
         let mut metadata=Vec::with_capacity(root.metadata_len);
         for(ordinal,part)in parts.into_iter().enumerate(){let part=part.ok_or("ordered metadata missing")?;if part.len()!=(root.metadata_len-ordinal*PAGE).min(PAGE){return Err("ordered metadata extent mismatch".into());}metadata.extend(part);}
@@ -134,7 +166,8 @@ pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryRe
         if let Some(recipe)=&receipt.recipe_transport{let(recipes,node)=child_results_disk::read(store,recipe,project,&receipt.dependencies)?;receipt.child_recipes=recipes;receipt.dependency_node=Some(node);}
         if !receipt.valid_emissions()||receipt.output_extent!=block.text_bytes||receipt.units.len()!=receipt.unit_digests.len()||receipt.units.len()!=receipt.unit_parents.len()||!receipt.unit_parents.iter().enumerate().all(|(index,parent)|parent.is_none_or(|parent|parent>index&&parent<receipt.units.len())){return Err("ordered child inventory mismatch".into());}
         if receipt.effect_identity(None)!=block.effect{return Err("ordered canonical effect receipt mismatch".into());}
-        output.push(ordered_blocks::BlockResult{segments:Vec::new(),effect:block.effect,receipt,pin:Some(pin),layouts:block.layouts,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0});
+        let metadata_receipt=MetadataReceipt::new(store,&pin,root.metadata_sha,root.metadata_len,root.metadata.clone(),Some(metadata_witnesses))?;
+        output.push(ordered_blocks::BlockResult{metadata:Arc::new(std::sync::Mutex::new(metadata_receipt)),segments:Vec::new(),effect:block.effect,receipt,pin:Some(pin),layouts:block.layouts,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0});
     }
     Ok(output)
 }
