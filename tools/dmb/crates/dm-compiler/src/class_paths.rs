@@ -2,7 +2,7 @@
 use super::*;
 use dm_store::{Store,Key};
 #[derive(Clone,Default,Serialize,Deserialize)]
-pub(super) struct ClassPaths(dm_store::AddressedMap<u32>);
+pub(crate) struct ClassPaths(dm_store::AddressedMap<u32>);
 impl From<HashMap<String,u32>> for ClassPaths {fn from(rows:HashMap<String,u32>)->Self{Self(rows.into())}}
 impl ClassPaths {
  pub(super) fn len(&self)->usize{self.0.len()}
