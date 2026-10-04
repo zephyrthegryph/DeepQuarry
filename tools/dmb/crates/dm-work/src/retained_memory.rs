@@ -77,6 +77,14 @@ impl RetainedRegistry {
 #[derive(Default)]
 pub struct AllocationAccount {live:std::sync::atomic::AtomicUsize}
 impl AllocationAccount {
+ /// Atomically admit a complete allocation frontier under this account's bound.
+ /// The returned lease must cover the peak, including temporary conversion
+ /// buffers; shrink it only after those buffers have been released. No caller
+ /// lock needs to remain held while the admitted producer performs disk I/O.
+ pub fn try_reserve(self:&std::sync::Arc<Self>,bytes:usize,limit:usize)->Option<AllocationReservation>{
+  self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes).filter(|total|*total<=limit)).ok()?;
+  Some(AllocationReservation{account:self.clone(),bytes})
+ }
  pub fn reserve(self:&std::sync::Arc<Self>,bytes:usize)->AllocationReservation{
   self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes)).expect("allocation accounting overflow");
   AllocationReservation{account:self.clone(),bytes}
@@ -87,6 +95,13 @@ impl AllocationAccount {
 pub struct AllocationReservation {account:std::sync::Arc<AllocationAccount>,bytes:usize}
 impl AllocationReservation {
  pub fn account(&self)->&std::sync::Arc<AllocationAccount>{&self.account}
+ /// Transfer part of an admitted frontier to an independently lived child.
+ /// Total live accounting is unchanged, including during the transfer.
+ pub fn split_off(&mut self,bytes:usize)->Option<Self>{
+  if bytes>self.bytes{return None;}
+  self.bytes-=bytes;
+  Some(Self{account:self.account.clone(),bytes})
+ }
  /// Resize one live reservation without temporarily charging both versions.
  pub fn resize(&mut self,bytes:usize){
   if bytes>self.bytes {let delta=bytes-self.bytes;self.account.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(delta)).expect("allocation accounting overflow");}

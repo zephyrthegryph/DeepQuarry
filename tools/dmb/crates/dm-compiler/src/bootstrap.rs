@@ -4806,7 +4806,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|{
         let frontier=previous.frontier(&shared_bindings,initializer_globals,current_private_frames.as_ref(),current_generated_readers.as_ref(),field_reader_universe.as_ref().map(|readers|&readers.keys));
         previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
-            initializer_globals, invocations.private_frames_identity(), session.graph.observed_facts_frontier_with_members(&frontier,previous.member_source_selector(&shared_bindings)))
+            initializer_globals, invocations.private_frames_identity(), session.graph.observed_facts_frontier_with_member_owners(&frontier,previous.member_owner_source_selector(&shared_bindings)))
     });
     drop(field_reader_universe);
     let mut private_scope_hasher=PrivateScopeHasher::new(&shared_bindings);

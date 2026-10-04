@@ -11,7 +11,6 @@ const OWNER_BYTES: usize = 1024 * 1024;
 const LIVE_BYTES: usize = 4 * OWNER_BYTES;
 const MAGIC: &[u8; 4] = b"DMP1";
 fn account() -> Arc<AllocationAccount> { static ACCOUNT: OnceLock<Arc<AllocationAccount>> = OnceLock::new(); ACCOUNT.get_or_init(|| Arc::new(AllocationAccount::default())).clone() }
-fn admission() -> &'static Mutex<()> { static GATE: Mutex<()> = Mutex::new(()); &GATE }
 pub(crate) fn workspace_bytes() -> usize { account().live_bytes() }
 fn invalid(message: &str) -> io::Error { io::Error::new(io::ErrorKind::InvalidData, message) }
 fn pressure(message: &str) -> io::Error { io::Error::new(io::ErrorKind::Unsupported, message) }
@@ -19,9 +18,9 @@ pub(crate) use dm_store::source_error::is_required_source_error;
 fn required(error:io::Error)->io::Error{if error.kind()==io::ErrorKind::Unsupported{error}else{dm_store::source_error::required(error)}}
 /// Admission scratch participates in the same live aggregate as escaped rows.
 pub(crate) fn reserve_scratch(bytes:usize)->io::Result<AllocationReservation>{
- let _gate=admission().lock().map_err(|_|invalid("owner member admission poisoned"))?;
- let account=account();if bytes>LIVE_BYTES||account.live_bytes().saturating_add(bytes)>LIVE_BYTES{return Err(pressure("owner member shared scratch budget"));}Ok(account.reserve(bytes))
+ account().try_reserve(bytes,LIVE_BYTES).ok_or_else(||pressure("owner member shared scratch budget"))
 }
+
 fn canonical(value: &str) -> bool { value.len() == 64 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -43,14 +42,19 @@ impl MemberLocator {
     }
 }
 
-pub(crate) struct MemberBytes {
-    bytes: Arc<[u8]>,
-    _lease: AllocationReservation,
-    // Escaped rows keep the accepted producer closure alive after cache eviction.
-    _ownership: Option<Arc<ProducerStage>>,
+struct PayloadPage{
+    bytes:Arc<[u8]>,
+    extents:Vec<std::ops::Range<usize>>,
+    _lease:AllocationReservation,
+    _ownership:Arc<ProducerStage>,
 }
-impl Deref for MemberBytes { type Target = [u8]; fn deref(&self) -> &[u8] { &self.bytes } }
-impl AsRef<[u8]> for MemberBytes { fn as_ref(&self) -> &[u8] { &self.bytes } }
+enum MemberBacking{Resident(Arc<[u8]>),Page{source:Arc<PayloadPage>,extent:std::ops::Range<usize>}}
+pub(crate) struct MemberBytes {
+    backing:MemberBacking,
+    _lease:AllocationReservation,
+}
+impl Deref for MemberBytes{type Target=[u8];fn deref(&self)->&[u8]{match &self.backing{MemberBacking::Resident(bytes)=>bytes,MemberBacking::Page{source,extent}=>&source.bytes[extent.clone()]}}}
+impl AsRef<[u8]> for MemberBytes{fn as_ref(&self)->&[u8]{self.deref()}}
 
 enum Entry { Resident(Arc<MemberBytes>), Addressed(MemberLocator) }
 struct Source {
@@ -63,22 +67,20 @@ struct Source {
     metadata_bytes: usize,
     bindings:BTreeMap<String,Vec<(u16,usize,[u8;32])>>,
     page_summaries:BTreeMap<String,(usize,usize)>,
-    cache: Mutex<HashMap<String, Vec<Arc<MemberBytes>>>>,
+    cache: Mutex<HashMap<String, Arc<PayloadPage>>>,
 }
 #[derive(Clone)]
 pub(crate) struct MemberSet(Arc<Source>);
 impl Default for MemberSet { fn default() -> Self { static EMPTY:OnceLock<MemberSet>=OnceLock::new(); EMPTY.get_or_init(||{let account=account(); let metadata=account.reserve(std::mem::size_of::<Source>()+256); Self(Arc::new(Source{entries:Default::default(),records:None,ownership:None,account,_metadata:metadata,witnesses:Default::default(),metadata_bytes:0,bindings:Default::default(),page_summaries:Default::default(),cache:Default::default()}))}).clone() } }
 impl MemberSet {
     pub(crate) fn from_resident(rows: HashMap<String, Arc<[u8]>>) -> io::Result<Self> {
-        let _gate=admission().lock().map_err(|_|invalid("owner member admission poisoned"))?;
         let account = account();
-        let charge = std::mem::size_of::<Source>() + rows.len() * 160 + rows.keys().map(String::capacity).sum::<usize>();
+        let charge = std::mem::size_of::<Source>() + rows.len() * (std::mem::size_of::<(String,Entry)>()+64) + rows.keys().map(String::capacity).sum::<usize>();
         let payload=rows.values().map(|row|row.len()+std::mem::size_of::<MemberBytes>()+64).sum::<usize>();
-        if account.live_bytes().saturating_add(charge).saturating_add(payload)>LIVE_BYTES{return Err(pressure("owner member resident budget"));}
-        let metadata = account.reserve(charge);
+        let mut metadata=account.try_reserve(charge.saturating_add(payload),LIVE_BYTES).ok_or_else(||pressure("owner member resident budget"))?;
         let entries = rows.into_iter().map(|(key, bytes)| {
-            let lease = account.reserve(bytes.len() + std::mem::size_of::<MemberBytes>() + 64);
-            (key, Entry::Resident(Arc::new(MemberBytes { bytes, _lease: lease, _ownership: None })))
+            let lease = metadata.split_off(bytes.len() + std::mem::size_of::<MemberBytes>() + 64).expect("precharged owner member row");
+            (key, Entry::Resident(Arc::new(MemberBytes { backing:MemberBacking::Resident(bytes), _lease:lease })))
         }).collect();
         Ok(Self(Arc::new(Source { entries, records: None, ownership: None, account, _metadata: metadata, witnesses:Default::default(),metadata_bytes:charge,bindings:Default::default(),page_summaries:Default::default(),cache: Default::default() })))
     }
@@ -97,8 +99,7 @@ impl MemberSet {
     pub(crate) fn open(records: PackedRecords, ownership: Arc<ProducerStage>, locators: Vec<MemberLocator>) -> io::Result<Self> {
         if locators.len() > MEMBERS { return Err(pressure("owner member count")); }
         let projected=Self::metadata_reservation_bound(&locators);
-        let _gate=admission().lock().map_err(|_|invalid("owner member admission poisoned"))?;
-        let account=account();if account.live_bytes().saturating_add(projected)>LIVE_BYTES{return Err(pressure("owner member shared metadata budget"));}let lease=account.reserve(projected);
+        let account=account();let lease=account.try_reserve(projected,LIVE_BYTES).ok_or_else(||pressure("owner member shared metadata budget"))?;
         let mut total = 0usize; let mut pages = BTreeSet::new(); let mut entries = BTreeMap::new();let mut bindings=BTreeMap::<String,Vec<(u16,usize,[u8;32])>>::new();let mut page_summaries=BTreeMap::new();
         let mut metadata = std::mem::size_of::<Source>() + 4096;
         for row in locators {
@@ -137,14 +138,12 @@ impl MemberSet {
             // Reserve raw transport plus worst bounded decoded backing BEFORE I/O.
             // Eviction cannot release leases held by escaped MemberBytes.
             cache.clear();
-            let _gate=admission().lock().map_err(|_|invalid("owner member admission poisoned"))?;
             let (certified_count,certified_bytes)=*self.0.page_summaries.get(&row.page).ok_or_else(||invalid("owner member page summary absent"))?;
             let maximum=if certified_count==0{OWNER_BYTES}else{certified_bytes};
             let maximum_rows=if certified_count==0{64}else{certified_count};
-            let structural=maximum_rows*(std::mem::size_of::<MemberBytes>()+320)+4096;
+            let structural=maximum_rows*std::mem::size_of::<std::ops::Range<usize>>()+std::mem::size_of::<PayloadPage>()+4096;
             let allowance = 2 * maximum + structural;
-            if self.0.account.live_bytes().saturating_add(allowance) > LIVE_BYTES { return Err(pressure("owner member live payload budget")); }
-            let scratch = self.0.account.reserve(maximum + maximum_rows*64 + 4096);
+            let mut page_lease=self.0.account.try_reserve(allowance,LIVE_BYTES).ok_or_else(||pressure("owner member live payload budget"))?;
             let records = self.0.records.as_ref().ok_or_else(|| invalid("owner member source absent"))?;
             let ownership = self.0.ownership.as_ref().ok_or_else(|| invalid("owner member ownership absent"))?;
             let bytes = records.read_many_owned_receipts(&[row.page.clone()], maximum, maximum, ownership, None).map_err(dm_store::source_error::required)?
@@ -169,17 +168,20 @@ impl MemberSet {
                 let extent=extents.get(*ordinal as usize).ok_or_else(||invalid("owner member ordinal"))?;
                 if extent.len()!=*length||Sha256::digest(&bytes[extent.clone()]).as_slice()!=digest{return Err(invalid("owner member payload binding"));}
             }
-            let mut values = Vec::with_capacity(count);
-            for extent in extents {
-                let lease = self.0.account.reserve(extent.len() + std::mem::size_of::<MemberBytes>() + 256);
-                values.push(Arc::new(MemberBytes { bytes: Arc::from(&bytes[extent]), _lease: lease, _ownership: Some(ownership.clone()) }));
-            }
-            drop(bytes);
-            drop(scratch);
-            cache.insert(row.page.clone(), values);
+            let page_charge=bytes.len()+extents.capacity()*std::mem::size_of::<std::ops::Range<usize>>()+std::mem::size_of::<PayloadPage>()+256;
+            // The full peak lease includes the transient Vec-to-Arc copy.
+            if page_charge>allowance{return Err(invalid("owner member page allocation bound"));}
+            let payload=Arc::from(bytes.as_slice());drop(bytes);
+            page_lease.resize(page_charge);
+            let page=Arc::new(PayloadPage{bytes:payload,extents,_lease:page_lease,_ownership:ownership.clone()});
+            cache.insert(row.page.clone(),page);
         }
-        let value = cache.get(&row.page).and_then(|values| values.get(row.ordinal as usize)).ok_or_else(|| invalid("owner member cached ordinal"))?;
-        Ok(Some(value.clone()))
+        let source=cache.get(&row.page).ok_or_else(||invalid("owner member cached page"))?.clone();
+        let extent=source.extents.get(row.ordinal as usize).ok_or_else(||invalid("owner member cached ordinal"))?.clone();
+        if extent.len()!=row.length{return Err(invalid("owner member cached extent"));}
+        let charge=std::mem::size_of::<MemberBytes>()+128;
+        let lease=self.0.account.try_reserve(charge,LIVE_BYTES).ok_or_else(||pressure("owner member escaped view budget"))?;
+        Ok(Some(Arc::new(MemberBytes{backing:MemberBacking::Page{source,extent},_lease:lease})))
     }
     /// Rebuild only affected bounded member blocks. Exact untouched page sources
     /// retain their immutable closure while the old parent stage remains live.
@@ -187,7 +189,7 @@ impl MemberSet {
         if expected.len() > MEMBERS { return Err(pressure("owner member count")); }
         let capture_account=account();
         let allowance=OWNER_BYTES+expected.len()*256+4096;
-        let capture_lease={let _gate=admission().lock().map_err(|_|invalid("owner member admission poisoned"))?;if capture_account.live_bytes().saturating_add(allowance)>LIVE_BYTES{return Err(pressure("owner member capture scratch budget"));}capture_account.reserve(allowance)};
+        let capture_lease=capture_account.try_reserve(allowance,LIVE_BYTES).ok_or_else(||pressure("owner member capture scratch budget"))?;
         let mut seen = BTreeSet::new(); let mut total = 0usize;
         for key in expected {
             if !canonical(key) || !seen.insert(key) { return Err(invalid("owner member key inventory")); }

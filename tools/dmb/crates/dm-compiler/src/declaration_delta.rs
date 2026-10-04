@@ -122,6 +122,9 @@ fn member_source_unchanged(
         |F::ParentProcReturnType(owner,_)=>owner.as_str(),
         _=>return false,
     };
+    member_owner_source_unchanged(old,current,owner,chains,bytes)
+}
+fn member_owner_source_unchanged(old:&SharedLowerBindings,current:&SharedLowerBindings,owner:&str,chains:&mut HashMap<String,bool>,bytes:&mut usize)->bool {
     if !member_source_controls_equal(old,current)
         ||old.modified_instances.get(owner)!=current.modified_instances.get(owner) {return false;}
     let path=old.modified_instances.get(owner).map(String::as_str).unwrap_or(owner);
@@ -149,6 +152,14 @@ impl DeclarationInputs {
         let mut chains=HashMap::new();let mut bytes=0usize;
         let scratch=Arc::new(dm_output::retained_memory::AllocationAccount::default()).reserve(8*1024*1024);
         move|fact|{let _lease=&scratch;!member_source_unchanged(&self.shared,current,fact,&mut chains,&mut bytes)}
+    }
+
+    /// The graph's sole fact-intern producer groups exactly the six shared
+    /// owner-qualified roles. Name/kind are not inputs to this source proof.
+    pub(crate) fn member_owner_source_selector<'a>(&'a self,current:&'a Arc<SharedLowerBindings>)->impl FnMut(&str)->bool+'a {
+        let mut chains=HashMap::new();let mut bytes=0usize;
+        let scratch=Arc::new(dm_output::retained_memory::AllocationAccount::default()).reserve(8*1024*1024);
+        move|owner|{let _lease=&scratch;!member_owner_source_unchanged(&self.shared,current,owner,&mut chains,&mut bytes)}
     }
 
     /// Candidate frontier comes only from complete authenticated producers.

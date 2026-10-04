@@ -638,7 +638,13 @@ impl ProjectProcedureGraph {
     pub fn observed_facts_frontier<'a>(&'a self,frontier:&'a BindingChangeFrontier)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
         self.observed_facts_frontier_with_members(frontier,|_|true)
     }
-    pub(crate) fn observed_facts_frontier_with_members<'a>(&'a self,frontier:&'a BindingChangeFrontier,mut changed:impl FnMut(&BindingFact)->bool)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
+    pub(crate) fn observed_facts_frontier_with_members<'a>(&'a self,frontier:&'a BindingChangeFrontier,changed:impl FnMut(&BindingFact)->bool)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
+        self.observed_facts_frontier_selected(frontier,|_|true,changed)
+    }
+    pub(crate) fn observed_facts_frontier_with_member_owners<'a>(&'a self,frontier:&'a BindingChangeFrontier,changed:impl FnMut(&str)->bool)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
+        self.observed_facts_frontier_selected(frontier,changed,|_|true)
+    }
+    fn observed_facts_frontier_selected<'a>(&'a self,frontier:&'a BindingChangeFrontier,mut owner_changed:impl FnMut(&str)->bool,mut changed:impl FnMut(&BindingFact)->bool)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
         const LIMIT:usize=8*1024*1024/std::mem::size_of::<FactId>();
         // Both caller-owned sets remain alive through collection; charge their combined metadata.
         let key_bytes=[frontier.private_readers.as_ref(),frontier.field_readers.as_ref()].into_iter().flatten().fold(0usize,|total,keys|total.saturating_add(keys.iter().fold(std::mem::size_of_val(keys),|bytes,key|bytes.saturating_add(key.path.capacity()+128))));
@@ -651,13 +657,22 @@ impl ProjectProcedureGraph {
             if ids.len()>=LIMIT{complete=false;break;}ids.push(id);
         }
         // Owner-qualified shared facts have a separate complete graph index.
-        // Source receipts are compared against each actual recorded fact before selecting
-        // IDs; unique/global facts retain the independent broad other gate.
+        // The private, nonpersisted index is populated only by intern_fact from
+        // the actual immutable fact, and groups exactly six owner-qualified roles.
+        // After active incidence, an accepted owner source excludes the remaining
+        // bucket selection walk. Unique/global roles retain their gates.
         if frontier.other&&complete {
-            for(_,members)in self.fact_sources.member_groups(){
+            for(owner,members)in self.fact_sources.member_groups(){
+                // Do not demand source receipts for historical buckets with no
+                // actual active full/compact reader. Usually the first ID proves
+                // incidence; unchanged owners never walk the remaining members.
+                if !members.iter().any(|id|self.fact_has_active_readers(*id)){continue;}
+                if !owner_changed(owner){continue;}
                 for id in members {
                     if !self.fact_has_active_readers(*id){continue;}
                     let Some(fact)=self.fact_names.get(*id as usize)else{complete=false;break;};
+                    let actual_owner=match fact.as_ref(){BindingFact::MemberType(owner,_)|BindingFact::MemberGlobal(owner,_)|BindingFact::MemberProc(owner,_)|BindingFact::DeclaredMemberProc(owner,_)|BindingFact::MemberProcReturnType(owner,_)|BindingFact::ParentProcReturnType(owner,_)=>Some(owner.as_str()),_=>None};
+                    if actual_owner!=Some(owner){complete=false;break;}
                     if !changed(fact){continue;}
                     if ids.len()>=LIMIT{complete=false;break;}ids.push(*id);
                 }
