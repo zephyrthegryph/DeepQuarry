@@ -25,6 +25,6 @@ impl dm_analysis::ResolvedModel for SemanticDeclarations {
 }
 
 
-pub(crate) fn build_fragments(fragments:&[dm_analysis::FrontendFragment],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
-    owner_dag::build_fragments(fragments,modified,builtin,builtin_image,previous,workers)
+pub(crate) fn build_fragments(fragments:&[dm_analysis::FrontendFragment],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize,artifacts:Option<Arc<semantic_declarations::SemanticArtifactContext>>)->Result<Arc<SemanticDeclarations>,String> {
+    owner_dag::build_fragments(fragments,modified,builtin,builtin_image,previous,workers,artifacts)
 }

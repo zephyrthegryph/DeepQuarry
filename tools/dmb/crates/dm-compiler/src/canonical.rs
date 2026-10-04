@@ -1211,6 +1211,7 @@ pub(crate) struct CanonicalSession {
     declaration_base: Option<(String, declaration_base::EncodedBase)>,
     pub(super) declaration_inputs: Option<DeclarationInputs>,
     pub(super) semantic_declarations: Option<Arc<semantic_declarations::SemanticDeclarations>>,
+    pub(super) semantic_artifacts: Option<Arc<semantic_declarations::SemanticArtifactContext>>,
     pub(super) semantic_base_revision: Option<String>,
     pub skeleton_revision: String,
     pub skeleton_hits: usize,
@@ -1303,7 +1304,7 @@ impl CanonicalSession {
         self.owner_bindings.bind(&root,&project_identity);
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(&root)));
         const_eval::bind_cache(&root);
-        semantic_declarations::bind_cache_scoped(&root,&project_identity);
+        self.semantic_artifacts=semantic_declarations::bind_cache_scoped(&root,&project_identity);
         default_plans::bind_cache(&root);
         declaration_operations::bind(&root);
         self.project = Some(identity);
@@ -1324,6 +1325,7 @@ impl CanonicalSession {
             .saturating_add(self.maps.resident_bytes())
             .saturating_add(self.declaration_inputs.as_ref().map_or(0,DeclarationInputs::resident_bytes))
             .saturating_add(self.semantic_declarations.as_ref().map_or(0,|model|model.resident_bytes().div_ceil(Arc::strong_count(model).max(1))))
+            .saturating_add(self.semantic_artifacts.as_ref().map_or(0,|context|context.resident_bytes().div_ceil(Arc::strong_count(context).max(1))))
             .saturating_add(self.output_validation.resident_bytes())
             .saturating_add(self.constant_closures.resident_bytes())
             .saturating_add(self.output_projections.resident_bytes())
@@ -1470,7 +1472,7 @@ impl CanonicalSession {
         self.owner_bindings.bind(cache_root,&identity.to_string_lossy());
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(cache_root)));
         const_eval::bind_cache(cache_root);
-        semantic_declarations::bind_cache_scoped(cache_root,&identity.to_string_lossy());
+        self.semantic_artifacts=semantic_declarations::bind_cache_scoped(cache_root,&identity.to_string_lossy());
         default_plans::bind_cache(cache_root);
         declaration_operations::bind(cache_root);
         self.project = Some(identity);

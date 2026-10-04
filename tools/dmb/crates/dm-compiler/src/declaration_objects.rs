@@ -57,19 +57,24 @@ pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyI
   if let Some(names)=&mut named_fields{names.source=physical.relocation_identity().map_err(|error|error.to_string())?;}
   let output=Arc::new(OwnerOutput{physical,recipe,input,class,strings,resources,dynamic,relocation,string_reads,statics,variable_bindings,binding_receipt,declaration_reads,named_fields});
   *object.output.borrow_mut()=Some(output);object.output_dirty.set(true);object.output_pending.set(false);
-  declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone());
+  declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone())?;
   OUTPUT_RECORDED.fetch_add(1,Ordering::Relaxed);
  }
  Ok(())
 }
-struct OwnerObject {key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
+struct OwnerObject {key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
 thread_local! {static ACTIVE:RefCell<Option<Arc<OwnerObject>>>=const {RefCell::new(None)};}
 pub(super) struct OwnerScope(Option<Arc<OwnerObject>>);
-impl Drop for OwnerScope {fn drop(&mut self) {ACTIVE.with(|active| {
- let current=active.borrow().clone();
- if let Some(current)=current {if !current.output_pending.get()&&(current.dirty||current.header_dirty.get()||current.output_dirty.get()||!current.encoded.borrow().is_empty()) {declaration_operations::publish_owner(&current.key,&current.expected,&current.plans.borrow(),&current.encoded.borrow(),&current.members,current.header.borrow().clone(),current.output.borrow().clone());}}
- *active.borrow_mut()=self.0.take();
- });}}
+impl OwnerScope {
+ pub(super) fn finish(self)->Result<(),String> {
+  let current=ACTIVE.with(|active|active.borrow().clone());
+  if let Some(current)=current {if !current.output_pending.get()&&(current.dirty||current.header_dirty.get()||current.output_dirty.get()||!current.encoded.borrow().is_empty()) {
+   declaration_operations::publish_owner(&current.key,&current.expected,&current.plans.borrow(),&current.encoded.borrow(),&current.members,current.header.borrow().clone(),current.output.borrow().clone())?;
+  }}
+  Ok(())
+ }
+}
+impl Drop for OwnerScope {fn drop(&mut self){ACTIVE.with(|active|*active.borrow_mut()=self.0.take());}}
 pub(super) fn activate(item:&Item,plan:&super::default_plans::OwnerDeclarationPlan)->Result<OwnerScope,String> {
  let members:Vec<_>=super::default_plans::declaration_members(item).map(|(index,_)|index).collect();
  let projected=plan.operation_members.as_ref().filter(|rows|{
@@ -86,9 +91,9 @@ pub(super) fn activate(item:&Item,plan:&super::default_plans::OwnerDeclarationPl
   let mut keys=Vec::new();for(index,child)in item.children.iter().enumerate(){if declaration_operations::eligible(&child.header){keys_by_child[index]=Some(keys.len());keys.push(declaration_operations::key(item.header.trim(),&child.header));}}keys
  };
  let key=declaration_operations::owner_key(&expected);
- let (plans,members,header,output,grouped)=declaration_operations::owner_plans(&key,&expected)?;
+ let (plans,members,header,output,closed_prefetch,grouped)=declaration_operations::owner_plans(&key,&expected)?;
  let expected_set=expected.iter().cloned().collect();
- let object=Arc::new(OwnerObject {key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
+ let object=Arc::new(OwnerObject {key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,closed_prefetch,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
 }
 impl OwnerObject {
  fn plan(&self,key:&str)->Result<Option<Arc<declaration_operations::Plan>>,String> {
@@ -462,7 +467,7 @@ pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_outp
 pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::dmb::Class,image:&impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>)->Result<(),String> {
  if input.partial{return Ok(());}
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};use dm_output::{class_recipe::{ClassOperand,SymbolicClassRecipe},object_directory::{OwnedReference,OwnedTable}};
- let closed=ACTIVE.with(|active|->Result<bool,String>{let active=active.borrow();let Some(object)=active.as_ref()else{return Ok(false);};if declaration_operations::closed_owner_metadata(&object.key,&object.expected,resources){return Ok(true);}for key in &object.expected{if !object.plan(key)?.is_some_and(|plan|declaration_operations::closed_owner_plan(&plan,resources)){return Ok(false);}}Ok(true)})?;if !closed{return Ok(());}
+ let closed=ACTIVE.with(|active|->Result<bool,String>{let active=active.borrow();let Some(object)=active.as_ref()else{return Ok(false);};if object.encoded.borrow().is_empty()&&object.plans.borrow().values().all(|plan|declaration_operations::closed_owner_plan(plan,resources))&&(object.closed_prefetch.as_ref().is_some_and(|proof|proof.accepts(&object.members,&object.expected,resources))||declaration_operations::closed_owner_metadata(&object.key,&object.expected,resources)){return Ok(true);}for key in &object.expected{if !object.plan(key)?.is_some_and(|plan|declaration_operations::closed_owner_plan(&plan,resources)){return Ok(false);}}Ok(true)})?;if !closed{return Ok(());}
  let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut operands=Vec::new();
  for site in Site::ALL {let id=site.read(&row);let operand=if id==site.read(member_row){ClassOperand::Current(site)}else if id==0xffff {ClassOperand::Absent}else if id==site.read(&input.row){ClassOperand::Incoming(site)}else {match site.table() {
   Table::String=>ClassOperand::Named {table:Table::String,name:image.string_value(id).map_err(|error|error.to_string())?.ok_or("class recipe string missing")?.to_vec()},
@@ -600,7 +605,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
    let Ok((output,_))=authorize_output(&input,class,&*image)else{composition_reject(2);break;};
    if !output.physical.supports_virtual_declarations(){composition_reject(3);break;}if output.relocation.is_none(){composition_reject(4);break;}
    let bytes=std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity()+input.query.references.capacity()*std::mem::size_of::<crate::declaration_queries::ClassFact>()+input.protected_lists.capacity()*std::mem::size_of::<(byond_dmb::dmb::ClassReferenceSite,u32,ProtectedListWitness)>()+input.protected_lists.iter().map(|(_,_,witness)|witness.retained_extra()).sum::<usize>();
-   if header_charge.saturating_add(bytes)>8*1024*1024{composition_reject(8);break;}header_charge+=bytes;headers.push((class,input));
+   if header_charge.saturating_add(bytes)>8*1024*1024{composition_reject(8);break;}header_charge+=bytes;headers.push((class,input));_scope.finish()?;
   }
  }
  if headers.len()<2{composition_reject(17);return Ok(0);}
@@ -636,7 +641,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
   if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut dynamics=Vec::with_capacity(output.dynamic.len());charge=charge.saturating_add(output.dynamic.len()*std::mem::size_of::<crate::bootstrap::PendingDynamic>());
   for assignment in &output.dynamic{charge=charge.saturating_add(assignment.name.len()+assignment.expression.len());if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}dynamics.push(assignment);}
   if view.advance(&projected).is_err(){composition_reject(10);break 'owners;}
-  static_outputs.extend(child_statics);ranges.push(projected);rows.push((class,row));outputs.push((class,dynamics,output.binding_receipt.clone(),named_fields));
+  static_outputs.extend(child_statics);ranges.push(projected);rows.push((class,row));outputs.push((class,dynamics,output.binding_receipt.clone(),named_fields));_scope.finish()?;
  }
  let admitted=outputs.len();if admitted<2{composition_reject(17);return Ok(0);}
  let joined=match PhysicalRange::compose_ordered_effects(ranges){Ok(joined)=>joined,Err(_)=>{composition_reject(13);return Ok(0)}};

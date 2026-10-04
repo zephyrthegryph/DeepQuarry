@@ -79,7 +79,7 @@ pub(crate) fn analysis_resolved_model(
     session:&mut canonical::CanonicalSession,fragments:&[dm_analysis::FrontendFragment],
     source:&dm_syntax::SegmentedSource,builtin_image:&[u8],cache_root:Option<&Path>,
 ) -> Result<Arc<dyn dm_analysis::ResolvedModel>,String> {
-    if let Some(root)=cache_root {if let Some(scope)=session.producer_scope(){semantic_declarations::bind_cache_scoped(root,&scope);}else{semantic_declarations::bind_cache(root);}}
+    if let Some(root)=cache_root {session.semantic_artifacts=if let Some(scope)=session.producer_scope(){semantic_declarations::bind_cache_scoped(root,&scope)}else{semantic_declarations::bind_cache(root)};}
     let modified=collect_modified_types_segmented(source)?;
     // Only fragments containing modified-type aliases need a header projection.
     fn aliases_present(items:&[Item],modified:&ModifiedTypes)->bool {
@@ -94,7 +94,7 @@ pub(crate) fn analysis_resolved_model(
         }
     }
     let builtin=Dmb::from_bytes(builtin_image).map_err(|error|error.to_string())?;
-    let model=semantic_declarations::analysis_model::build_fragments(&normalized,&modified.declarations,&builtin,builtin_image,session.semantic_declarations.as_ref(),dm_work::WorkLimits::configured().workers)?;
+    let model=semantic_declarations::analysis_model::build_fragments(&normalized,&modified.declarations,&builtin,builtin_image,session.semantic_declarations.as_ref(),dm_work::WorkLimits::configured().workers,session.semantic_artifacts.clone())?;
     session.semantic_declarations=Some(Arc::clone(&model));session.semantic_base_revision=None;semantic_declarations::flush_cache();
     Ok(model)
 }
@@ -3735,7 +3735,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // its semantic owner graph is absent. Restore only the compact query
     // frontier, keeping existing owner payloads addressed until actually read.
     if reusable&&session.semantic_declarations.is_none() {
-        session.semantic_declarations=semantic_declarations::SemanticDeclarations::restore_frontier(&dmb,builtin_image);
+        session.semantic_declarations=semantic_declarations::SemanticDeclarations::restore_frontier(&dmb,builtin_image,session.semantic_artifacts.clone());
     }
     let frozen = if reusable { session.skeleton(&skeleton_key, lowering_cache.cache_root()) } else { None };
     let frozen = if let Some(frozen) = frozen {
@@ -3758,7 +3758,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         Arc::clone(session.semantic_declarations.as_ref().unwrap())
     } else {
         trace("default plan prefetch start");
-        let model=semantic_declarations::SemanticDeclarations::build_local_fragments(&declaration_roots,&modified.declarations,&dmb,builtin_image,session.semantic_declarations.as_ref(),workers)?;
+        let model=semantic_declarations::SemanticDeclarations::build_local_fragments(&declaration_roots,&modified.declarations,&dmb,builtin_image,session.semantic_declarations.as_ref(),workers,session.semantic_artifacts.clone())?;
         trace("default plan prefetch complete");
         model
     };
@@ -3982,12 +3982,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     for (item,owner_plan) in group.iter().zip(plans) {
         if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths.get(item.header.trim())?.ok_or("missing allocated type")?) {
             let class=class_paths.get(item.header.trim())?.ok_or("missing allocated type")?;
-            let _scope=declaration_objects::activate(item,owner_plan)?;
+            let scope=declaration_objects::activate(item,owner_plan)?;
             if let Some(input)=declaration_objects::begin_output_header(class,&dmb,&type_metadata)? {
                 if declaration_objects::replay_output(&input,class,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)? {
                     type_metadata.group_preapplied.insert(class);logical_group_reused+=1;
                 }
             }
+            scope.finish()?;
         }
         // One requested owner fragment supplies both analysis annotations and
         // ordered emission; retain only this bounded source window.
@@ -4004,9 +4005,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             &mut type_metadata,
             owner_plan,
             audit.as_deref_mut(),
-        );
+        )?;
         for proc in &mut pending[pending_start..] {proc.source_offset=declaration_type_offsets[&(*item as *const Item as usize)];}
-        declaration_operations::check_source_error()?;
         if let Err(error) = result {
             if let Some(audit) = audit.as_deref_mut() {
                 audit.record(format!("{}: {error}", item.header));
@@ -4018,7 +4018,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     group_start+=group_len;
     }
     declaration_objects::flush_output_window(&mut dmb)?;
-    declaration_operations::check_source_error()?;
     default_wire_time+=wire_started.elapsed();
     }
     {let(now_attempts,now_hits,now_owners)=declaration_objects::composition_stats();trace(&format!("declaration allocation compositions: attempts={} hits={} owners={} max_owners=64",now_attempts.saturating_sub(composed_before.0),now_hits.saturating_sub(composed_before.1),now_owners.saturating_sub(composed_before.2)));}
@@ -7102,11 +7101,14 @@ fn emit_type<'a>(
     metadata: &mut TypeMetadataState,
     owner_plan: &default_plans::OwnerDeclarationPlan,
     mut audit: Option<&mut InitializerAudit>,
-) -> Result<(), String> {
+) -> Result<Result<(), String>, String> {
     let path = item.header.trim();
     let group_preapplied=classes.get(path)?.is_some_and(|class|metadata.group_preapplied.contains(&class));
     let has_owner_program=!owner_plan.operation_keys.is_empty();
-    let _owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan)?)};
+    let owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan)?)};
+    // Initializer diagnostics may be collected by the audit. Accepted source
+    // finalization failures use the outer Result and always abort this request.
+    let emitted=(||->Result<(),String>{
     if !path.starts_with('/') || path == "/" {
         return Err(format!("type path must be absolute: {path}"));
     }
@@ -7350,6 +7352,9 @@ fn emit_type<'a>(
     metadata.group_preapplied.remove(&class_id);
     declaration_objects::record_final_receipt(class_id,dmb,metadata)?;
     Ok(())
+    })();
+    if emitted.is_ok(){if let Some(scope)=owner_object{scope.finish()?;}}
+    Ok(emitted)
 }
 
 fn emit_class_default(item:&Item,class_id:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>)->Result<(),String> {

@@ -163,11 +163,11 @@ fn expression_key(source:&str,blocked:&HashSet<String>)->String {
     format!("\0expression:{:x}",hash.finalize())
 }
 impl SemanticDeclarations {
-    pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<Self>>,workers:usize)->Result<Arc<Self>,String> {
-        owner_dag::build(items,modified,builtin,builtin_image,previous,workers)
+    pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<Self>>,workers:usize,artifacts:Option<Arc<SemanticArtifactContext>>)->Result<Arc<Self>,String> {
+        owner_dag::build(items,modified,builtin,builtin_image,previous,workers,artifacts)
     }
-    pub(super) fn build_local_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<Self>>,workers:usize)->Result<Arc<Self>,String> {
-        owner_dag::build_local_fragments(fragments,modified,builtin,builtin_image,previous,workers)
+    pub(super) fn build_local_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<Self>>,workers:usize,artifacts:Option<Arc<SemanticArtifactContext>>)->Result<Arc<Self>,String> {
+        owner_dag::build_local_fragments(fragments,modified,builtin,builtin_image,previous,workers,artifacts)
     }
     pub(super) fn authored_owner_plans(&self,items:&[&Item],workers:usize)->Result<Vec<Arc<default_plans::OwnerDeclarationPlan>>,String>{
         self.check_source_error()?;
@@ -189,8 +189,8 @@ impl SemanticDeclarations {
     fn record_source_error(&self,error:String){
         self.source_error.lock().unwrap_or_else(|e|e.into_inner()).get_or_insert(error);
     }
-    pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Self>> {
-        owner_dag::restore_frontier(builtin,builtin_image)
+    pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],artifacts:Option<Arc<SemanticArtifactContext>>)->Option<Arc<Self>> {
+        owner_dag::restore_frontier(builtin,builtin_image,artifacts)
     }
     /// The recipe directory is authoritative; decoded owners are bounded
     /// optional working sets shared with ordinary owner derivation.
@@ -389,13 +389,11 @@ fn flush_values(cache:&mut ValueArtifacts) {
     let Some(store)=&cache.packed else {cache.pending.clear();cache.pending_bytes=0;return;};
     if matches!(store.write_many(&cache.pending,None),Ok(dm_store::Commit::Applied)) {cache.pending.clear();cache.pending_bytes=0;}
 }
-pub(super) fn bind_cache(root:&std::path::Path) {
-    owner_dag::bind(root,None);
-    bind_values(root);
+pub(super) fn bind_cache(root:&std::path::Path)->Option<Arc<SemanticArtifactContext>> {
+    let artifacts=owner_dag::bind(root,None);bind_values(root);artifacts
 }
-pub(super) fn bind_cache_scoped(root:&std::path::Path,scope:&str){
-    owner_dag::bind(root,Some(scope));
-    bind_values(root);
+pub(super) fn bind_cache_scoped(root:&std::path::Path,scope:&str)->Option<Arc<SemanticArtifactContext>> {
+    let artifacts=owner_dag::bind(root,Some(scope));bind_values(root);artifacts
 }
 fn bind_values(root:&std::path::Path){
     let mut cache=value_cache().lock().unwrap_or_else(|error|error.into_inner());
@@ -483,3 +481,5 @@ fn hydrate_value_keys(requested:&[(String,String)]){
         }
     }
 }
+
+pub(crate) use owner_dag::SemanticArtifactContext;

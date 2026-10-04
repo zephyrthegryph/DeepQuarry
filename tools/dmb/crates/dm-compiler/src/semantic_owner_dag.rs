@@ -7,7 +7,7 @@ mod source_budget;
 const LIMIT:usize=32*1024*1024;
 #[derive(Default)]
 struct Artifacts {
-    root:Option<std::path::PathBuf>,scope:Option<String>,publisher:Option<Arc<Mutex<dm_store::ScopedRootPublisher>>>,store:Option<Store>,packed:BTreeMap<String,dm_store::PackedRecords>,
+    root:Option<std::path::PathBuf>,store:Option<Store>,packed:BTreeMap<String,dm_store::PackedRecords>,
     owners:BTreeMap<String,(Arc<Owner>,usize)>,seeds:BTreeMap<String,(Arc<BuiltinModel>,usize)>,
     missing:BTreeSet<String>,bytes:usize,pending:Vec<(Key,Vec<u8>)>,pending_bytes:usize,
 }
@@ -17,21 +17,40 @@ fn artifacts()->&'static Mutex<Artifacts> {
 }
 fn namespace()->String {format!("symbolic-owner-recipes-v2-{}",env!("DM_EMISSION_FINGERPRINT"))}
 fn seeds_namespace()->String {format!("symbolic-builtin-schema-v1-{}",env!("DM_EMISSION_FINGERPRINT"))}
-pub(super) fn bind(root:&std::path::Path,scope:Option<&str>) {
-    let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-    if cache.root.as_deref()==Some(root) {
-        if cache.scope.as_deref()!=scope{
-            cache.publisher=cache.store.clone().zip(scope).and_then(|(store,scope)|dm_store::ScopedRootPublisher::new(store,format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()).map(|publisher|Arc::new(Mutex::new(publisher)));
-            cache.scope=scope.map(str::to_owned);
-        }
-        return;
+/// Session-owned publication capability. A later worker bind cannot redirect it.
+pub(crate) struct SemanticArtifactContext {
+    store:Store,
+    packed:BTreeMap<String,dm_store::PackedRecords>,
+    publisher:Option<Arc<Mutex<dm_store::ScopedRootPublisher>>>,
+}
+impl SemanticArtifactContext {
+    pub(crate) fn resident_bytes(&self)->usize {
+        std::mem::size_of::<Self>()+self.packed.iter().map(|(key,records)|key.capacity()+96+records.retained_index_bytes()).sum::<usize>()
+            +self.publisher.as_ref().map_or(0,|publisher|publisher.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes())
     }
-    flush_locked(&mut cache);
-    {let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());window.rows.clear();window.route_pages.clear();}
-    let store=Store::open(root.join("resolved-declarations.redb")).ok();let mut packed=BTreeMap::new();
-    if let Some(store)=&store{for namespace in [namespace(),shard_namespace(),frontier_namespace()]{if let Ok(records)=dm_store::PackedRecords::new(store.clone(),format!("{namespace}-packed-v1")){packed.insert(namespace,records);}}}
-    let publisher=store.clone().zip(scope).and_then(|(store,scope)|dm_store::ScopedRootPublisher::new(store,format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()).map(|publisher|Arc::new(Mutex::new(publisher)));
-    *cache=Artifacts {root:Some(root.to_owned()),scope:scope.map(str::to_owned),publisher,store,packed,..Default::default()};
+    fn accepts_shard(&self,shard:&SourceShard)->bool {
+        shard.source_store.as_ref().is_none_or(|store|self.store.same_store(store))
+    }
+}
+pub(super) fn bind(root:&std::path::Path,scope:Option<&str>)->Option<Arc<SemanticArtifactContext>> {
+    let store=Store::open(root.join("resolved-declarations.redb")).ok()?;
+    let mut packed=BTreeMap::new();
+    for namespace in [namespace(),shard_namespace(),frontier_namespace()]{
+        packed.insert(namespace.clone(),dm_store::PackedRecords::new(store.clone(),format!("{namespace}-packed-v1")).ok()?);
+    }
+    let publisher=match scope {
+        Some(scope)=>Some(Arc::new(Mutex::new(dm_store::ScopedRootPublisher::new(store.clone(),format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()?))),
+        None=>None,
+    };
+    let context=Arc::new(SemanticArtifactContext{store:store.clone(),packed:packed.clone(),publisher});
+    // This registry serves content-addressed answers only. Publication authority
+    // always travels with the captured context, never with this mutable binding.
+    let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
+    if cache.root.as_deref()!=Some(root){
+        flush_locked(&mut cache);
+        *cache=Artifacts{root:Some(root.to_owned()),store:Some(store),packed,..Default::default()};
+    }
+    Some(context)
 }
 fn flush_locked(cache:&mut Artifacts) {
  if cache.pending.is_empty(){return;}
@@ -292,8 +311,8 @@ fn shard_identity(items:&[Item])->String {
     }
     let mut hash=Sha256::new();hash.update(b"semantic-source-declarations-v4\0");rows(&mut hash,items);format!("{:x}",hash.finalize())
 }
-fn derive_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<Arc<SourceShard>,String> {derive_prepared_shard(items,identity,workers,previous)}
-fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<Arc<SourceShard>,String> {
+fn derive_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<Arc<SourceShard>,String> {derive_prepared_shard(items,identity,workers,previous,context)}
+fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<Arc<SourceShard>,String> {
     let mut types=Vec::new();collect_type_items(items,&mut types);
     let mut owner_slots=BTreeMap::<String,Vec<usize>>::new();
     for (index,item) in types.iter().enumerate() {owner_slots.entry(item.header.trim().to_owned()).or_default().push(index);}
@@ -308,7 +327,7 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Op
         }
     }
     let mut shard=SourceShard {identity,owners:Vec::new(),globals:Vec::new(),global_slots:Some(global_slots),global_fields:Some(global_fields),owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None,source_read_lease:None};
-    publish_source_plans(&mut shard,&types,workers,previous)?;
+    publish_source_plans(&mut shard,&types,workers,previous,context)?;
     // Only unavailable modern transport uses the explicit resident legacy
     // representation. Successful publication never accumulates a whole file's plans.
     if shard.plan_rows.is_none(){shard.owners=types.chunks(128).flat_map(|items|items.iter().zip(default_plans::owner_batch(items,workers)).map(|(item,plan)|(item.header.trim().to_owned(),plan))).collect();}
@@ -446,8 +465,8 @@ fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[&Item],previous
  }
  Ok(carried)
 }
-fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<(),String>{
- let(store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone(),cache.packed.get(&shard_namespace()).cloned())};
+fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<(),String>{
+ let(store,packed)=context.map(|context|(Some(context.store.clone()),context.packed.get(&shard_namespace()).cloned())).unwrap_or_default();
  let(Some(store),Some(packed))=(store,packed)else{return Ok(());};
  if types.len()>65536{return Err("source owner roster count exceeds bound".into());}
  let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
@@ -657,14 +676,14 @@ fn visit_source_rosters(store:&Store,packed:&dm_store::PackedRecords,names:&[Str
  }
 }
 
-fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<Vec<Arc<SourceShard>>,String> {
-    let (store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone(),cache.packed.get(&shard_namespace()).cloned())};
-    let previous_shards:BTreeMap<_,_>=previous.and_then(|model|model.source_index.as_ref()).into_iter().flat_map(|index|index.shards.iter()).filter(|shard|!shard.frontier_only).map(|shard|(shard.identity.as_str(),shard)).collect();
+fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<Vec<Arc<SourceShard>>,String> {
+    let (store,packed)=context.map(|context|(Some(context.store.clone()),context.packed.get(&shard_namespace()).cloned())).unwrap_or_default();
+    let previous_shards:BTreeMap<_,_>=previous.and_then(|model|model.source_index.as_ref()).into_iter().flat_map(|index|index.shards.iter()).filter(|shard|!shard.frontier_only&&context.is_none_or(|context|context.accepts_shard(shard))).map(|shard|(shard.identity.as_str(),shard)).collect();
     let mut result=Vec::with_capacity(asts.len());
     // Address only changed source fragments. Hydration has one shared bounded
     // read path; no namespace inventories or per-fragment database sessions.
     for window in asts.chunks(128) {
-        let mut candidates:Vec<_>=window.iter().map(|ast|cached_shard(ast)).collect();
+        let mut candidates:Vec<_>=window.iter().map(|ast|cached_shard(ast).filter(|shard|context.is_none_or(|context|context.accepts_shard(shard)))).collect();
         let identities:Vec<_>=window.iter().zip(&candidates).map(|(ast,candidate)|candidate.is_none().then(||shard_identity(&ast.items))).collect();
         for ((ast,candidate),identity) in window.iter().zip(candidates.iter_mut()).zip(&identities) {if candidate.is_none() {if let Some(shard)=identity.as_ref().and_then(|identity|previous_shards.get(identity.as_str())) {retain_shard(ast,shard);*candidate=Some(Arc::clone(shard));}}}
         let keys:Vec<_>=identities.iter().zip(&candidates).filter_map(|(identity,candidate)|candidate.is_none().then(||identity.as_ref()).flatten()).map(|identity|Key::new(shard_namespace(),identity)).collect();
@@ -691,7 +710,7 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
             let shard=if let Some(shard)=candidate.take() {shard} else {
                 let identity=identity.expect("missing source shard identity");
                 let shard=if let Some(shard)=restored.get(&identity) {Arc::clone(shard)} else {
-                    derive_prepared_shard(&ast.items,identity,workers,previous)?
+                    derive_prepared_shard(&ast.items,identity,workers,previous,context)?
                 };
                 retain_shard(ast,&shard);shard
             };
@@ -824,13 +843,15 @@ impl StoredOwnerRoutes {
  }
 }
 
-fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_store::ScopedRootPublisher>>>,authored_changed:&BTreeSet<String>,routes_changed:&BTreeSet<String>)->Option<(dm_store::RootPin,Arc<FrontierDirectory>,GlobalFields,GlobalFields)> {
+fn persist_frontier(model:&SemanticDeclarations,authored_changed:&BTreeSet<String>,routes_changed:&BTreeSet<String>)->Option<(dm_store::RootPin,Arc<FrontierDirectory>,GlobalFields,GlobalFields)> {
     let Some(index)=model.source_index.as_ref()else{return None;};
-    let publisher=publisher?;
-    let (store,packed,owner_records,source_records)={let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-        flush_locked(&mut cache);if !cache.pending.is_empty(){return None;}
-        (cache.store.clone(),cache.packed.get(&frontier_namespace()).cloned(),cache.packed.get(&namespace()).cloned(),cache.packed.get(&shard_namespace()).cloned())};
-    let (Some(store),Some(packed),Some(owner_records),Some(source_records))=(store,packed,owner_records,source_records)else{return None;};
+    let context=index.context.as_ref()?;
+    let publisher=context.publisher.as_ref()?;
+    let store=context.store.clone();
+    let packed=context.packed.get(&frontier_namespace())?.clone();
+    let owner_records=context.packed.get(&namespace())?.clone();
+    let source_records=context.packed.get(&shard_namespace())?.clone();
+    flush();
     // Existing page/pending/edge/row caps reserve one bounded publication
     // window, including simultaneous row and positional-byte page encoding.
     let _publication_lease=reserve_source(10*1024*1024)?;
@@ -980,11 +1001,13 @@ fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_s
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier publication: success={} metadata_bytes={total} rebuilt_partitions={} cold_inventory={cold}",result.is_some(),dirty.len());}
     result
 }
-pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<SemanticDeclarations>> {
+pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<Arc<SemanticArtifactContext>>)->Option<Arc<SemanticDeclarations>> {
     let started=std::time::Instant::now();let identity=format!("{:x}",Sha256::digest(builtin_image));
     fn rejected(reason:&str){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier rejected: {reason}");}}
-    let (store,packed,publisher)={let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-        let (Some(store),Some(packed))=(cache.store.clone(),cache.packed.get(&frontier_namespace()).cloned())else{rejected("unbound artifact store");return None;};(store,packed,cache.publisher.clone())};
+    let context=context?;
+    let store=context.store.clone();
+    let packed=context.packed.get(&frontier_namespace())?.clone();
+    let publisher=context.publisher.clone();
     let frontier_pin=match publisher.as_ref(){Some(publisher)=>match publisher.lock().unwrap_or_else(|error|error.into_inner()).pin_current(None){Ok(pin)=>pin,Err(error)=>{rejected(&format!("scoped root pin: {error}"));return None;}},None=>None};
     let head=if let Some(pin)=&frontier_pin{
         let name=&pin.root().name;if packed.locator_key(name)!=*pin.root(){rejected("scoped root namespace");return None;}
@@ -1107,27 +1130,28 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
     }else{(GlobalFields::from_resident(globals),GlobalFields::from_resident(authored))};
     let owners=builtins.owners.iter().filter(|(path,_)|!recipes.contains_key(*path)).map(|(path,owner)|(path.clone(),Arc::clone(owner))).collect();
     let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),frontier_pin,frontier_directory:directory.map(Arc::new),owners,globals,recipes,
-        builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {shards,owners:im::HashMap::new(),authored_globals:authored,global_routes:None,occurrence_routes:head.version>=3,stored_routes,positions,route_reader})),
+        builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {context:Some(Arc::clone(&context)),shards,owners:im::HashMap::new(),authored_globals:authored,global_routes:None,occurrence_routes:head.version>=3,stored_routes,positions,route_reader})),
         source_error:Mutex::new(None),previous_generation:None,changes:DeclarationChanges::default()});
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier restored: owners={} metadata_bytes={total} resident_bytes={} seconds={:.3}",model.recipes.len(),model.resident_bytes(),started.elapsed().as_secs_f64());}
     Some(model)
 }
 
-pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
-    let shard=derive_shard(items,shard_identity(items),workers,previous)?;
-    compose_shards(&[shard],modified,builtin,builtin_image,previous,workers)
+pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize,context:Option<Arc<SemanticArtifactContext>>)->Result<Arc<SemanticDeclarations>,String> {
+    let shard=derive_shard(items,shard_identity(items),workers,previous,context.as_ref())?;
+    compose_shards(&[shard],modified,builtin,builtin_image,previous,workers,context)
 }
-pub(super) fn build_fragments(fragments:&[dm_analysis::FrontendFragment],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
+pub(super) fn build_fragments(fragments:&[dm_analysis::FrontendFragment],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize,context:Option<Arc<SemanticArtifactContext>>)->Result<Arc<SemanticDeclarations>,String> {
     let asts:Vec<_>=fragments.iter().map(|fragment|&fragment.ast).collect();
-    let shards=shards_for(&asts,workers,previous)?;
-    compose_shards(&shards,modified,builtin,builtin_image,previous,workers)
+    let shards=shards_for(&asts,workers,previous,context.as_ref())?;
+    compose_shards(&shards,modified,builtin,builtin_image,previous,workers,context)
 }
-pub(super) fn build_local_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
+pub(super) fn build_local_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize,context:Option<Arc<SemanticArtifactContext>>)->Result<Arc<SemanticDeclarations>,String> {
     let asts:Vec<_>=fragments.iter().map(|(_,ast)|ast).collect();
-    let shards=shards_for(&asts,workers,previous)?;
-    compose_shards(&shards,modified,builtin,builtin_image,previous,workers)
+    let shards=shards_for(&asts,workers,previous,context.as_ref())?;
+    compose_shards(&shards,modified,builtin,builtin_image,previous,workers,context)
 }
 pub(super) struct SourceDeclarationIndex {
+    context:Option<Arc<SemanticArtifactContext>>,
     shards:Vec<Arc<SourceShard>>,
     owners:im::HashMap<String,Arc<Vec<OwnerPlanRoute>>>,
     authored_globals:GlobalFields,
@@ -1168,6 +1192,7 @@ impl SourceDeclarationIndex {
     }
     pub(super) fn resident_bytes(&self)->usize {
         let mut seen=HashSet::new();let mut stages=HashSet::new();
+        let context_bytes=self.context.as_ref().map_or(0,|context|context.resident_bytes().div_ceil(Arc::strong_count(context).max(1)));
         let stage_bytes=self.shards.iter().filter_map(|shard|shard.source_stage.as_ref()).filter(|stage|stages.insert(Arc::as_ptr(stage) as usize)).map(|stage|stage.retained_bytes()).sum::<usize>();
         let position_bytes=|rows:&BTreeMap<(String,usize),usize>|rows.len()*128+rows.keys().map(|(key,_)|key.capacity()).sum::<usize>();
         let reader_bytes=self.route_reader.as_ref().map_or(0,|reader|{
@@ -1176,7 +1201,7 @@ impl SourceDeclarationIndex {
             +reader.shards.iter().filter(|shard|seen.insert(Arc::as_ptr(shard)as usize)).map(|shard|shard.retained_bytes).sum::<usize>()
         });
         let stored_bytes=self.stored_routes.iter().map(|(name,row)|name.capacity()+row.page.capacity()+row.path.capacity()+row.key.capacity()+std::mem::size_of::<StoredOwnerRoutes>()+128).sum::<usize>();
-        self.global_routes.as_ref().map_or(0,|routes|routes.iter().map(|(name,rows)|name.capacity()+96+rows.capacity()*std::mem::size_of::<SourceRouteSlot>()+rows.iter().map(|row|row.source.capacity()).sum::<usize>()).sum::<usize>())+reader_bytes+stored_bytes+position_bytes(&self.positions)+stage_bytes+self.owners.len()*128+self.authored_globals.retained_bytes()+self.shards.capacity()*std::mem::size_of::<Arc<SourceShard>>()
+        context_bytes+self.global_routes.as_ref().map_or(0,|routes|routes.iter().map(|(name,rows)|name.capacity()+96+rows.capacity()*std::mem::size_of::<SourceRouteSlot>()+rows.iter().map(|row|row.source.capacity()).sum::<usize>()).sum::<usize>())+reader_bytes+stored_bytes+position_bytes(&self.positions)+stage_bytes+self.owners.len()*128+self.authored_globals.retained_bytes()+self.shards.capacity()*std::mem::size_of::<Arc<SourceShard>>()
             +self.shards.iter().map(|shard| {
                 if !seen.insert(Arc::as_ptr(shard) as usize) {return 0;}
                 // Shared immutable plans are charged by ownership. The index
@@ -1187,15 +1212,18 @@ impl SourceDeclarationIndex {
             +self.owners.values().map(|plans|plans.capacity()*std::mem::size_of::<OwnerPlanRoute>()+64).sum::<usize>()
     }
 }
-fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
-    let publisher=artifacts().lock().unwrap_or_else(|error|error.into_inner()).publisher.clone();
+fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize,context:Option<Arc<SemanticArtifactContext>>)->Result<Arc<SemanticDeclarations>,String> {
     let started=std::time::Instant::now();let identity=format!("{:x}",Sha256::digest(builtin_image));
-    let previous=previous.filter(|model|model.builtin_identity==identity&&model.check_source_error().is_ok());
+    let previous=previous.filter(|model|model.builtin_identity==identity&&model.check_source_error().is_ok()
+        &&match (&context,model.source_index.as_ref().and_then(|index|index.context.as_ref())) {
+            (Some(current),Some(old))=>current.store.same_store(&old.store),
+            (None,None)=>true,_=>false,
+        });
     let builtins=previous.map(|model|Arc::clone(&model.builtins)).unwrap_or_else(||builtin_model(builtin,&identity));
     let mut owners=previous.map(|model|model.owners.clone()).unwrap_or_else(||builtins.owners.clone());
     let mut globals=previous.map(|model|model.globals.clone()).unwrap_or_else(||GlobalFields::from_resident(builtins.globals.clone()));
     let mut recipes=previous.map(|model|model.recipes.clone()).unwrap_or_default();
-    let modified_shard=derive_shard(modified,shard_identity(modified),workers,previous)?;
+    let modified_shard=derive_shard(modified,shard_identity(modified),workers,previous,context.as_ref())?;
     let current:Vec<_>=shards.iter().cloned().chain(std::iter::once(modified_shard)).collect();
     let old_index=previous.and_then(|model|model.source_index.as_ref());
     // Occurrence keys preserve repeated includes and source-order overrides.
@@ -1333,7 +1361,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
         for (ordinal,shard) in current.iter().enumerate(){for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;complete.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}}
         groups=complete.into_iter().map(|(path,plans)|(path,Arc::new(plans))).collect();stored_routes.clear();
     }
-    let source_index=Arc::new(SourceDeclarationIndex {positions:Arc::new(source_positions(&current)),shards:current,owners:groups.clone(),authored_globals:authored.clone(),global_routes,occurrence_routes:true,stored_routes,route_reader:old_index.and_then(|index|index.route_reader.clone())});
+    let source_index=Arc::new(SourceDeclarationIndex {context:context.clone(),positions:Arc::new(source_positions(&current)),shards:current,owners:groups.clone(),authored_globals:authored.clone(),global_routes,occurrence_routes:true,stored_routes,route_reader:old_index.and_then(|index|index.route_reader.clone())});
     drop(route_scratch); // Transient routing work ended; the model owns resulting vectors.
     drop(common_old);drop(common_new);drop(old_keys);drop(new_keys);drop(old_order);drop(new_order);drop(_order_lease);
     let changed:Vec<_>=next.iter().filter(|(path,identity)|recipes.get(*path)!=Some(*identity)).map(|(_,identity)|identity.clone()).collect();hydrate(&changed);
@@ -1356,12 +1384,12 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
         }
     }
     let mut model=SemanticDeclarations {generation:next_model_generation(),frontier_pin:previous.and_then(|model|model.frontier_pin.clone()),frontier_directory:previous.and_then(|model|model.frontier_directory.clone()),owners,globals,recipes,builtin_identity:identity,builtins,source_index:Some(source_index),source_error:Mutex::new(None),previous_generation:previous.map(|model|model.generation),changes:DeclarationChanges {owners:changed_paths.clone(),globals:changed_globals}};
-    if let Some((pin,directory,selected_globals,authored_globals))=persist_frontier(&model,publisher.as_ref(),&affected_globals,&affected){
+    if let Some((pin,directory,selected_globals,authored_globals))=persist_frontier(&model,&affected_globals,&affected){
         // Applied complete head owns both carried and new route pages. Switch
         // the common reader once, not every owner entry, before releasing the
         // prior context's pin/compact source backing.
         let index=Arc::get_mut(model.source_index.as_mut().ok_or("source index absent after publication")?).ok_or("published source index unexpectedly shared")?;
-        let(store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone().ok_or("source route store absent")?,cache.packed.get(&frontier_namespace()).cloned().ok_or("source route packed reader absent")?)};
+        let context=index.context.as_ref().ok_or("source route context absent")?;let store=context.store.clone();let packed=context.packed.get(&frontier_namespace()).cloned().ok_or("source route packed reader absent")?;
         index.authored_globals=authored_globals;
         model.globals=selected_globals;
         index.route_reader=Some(Arc::new(SourceRouteReader{store,packed,pin:pin.clone(),shards:Arc::from(index.shards.clone()),positions:Arc::clone(&index.positions),roster:source_roster_identity(&index.shards)}));
@@ -1373,7 +1401,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
 }
 pub(super) fn resident_bytes()->usize {
     let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-    source_plan_window().lock().unwrap_or_else(|e|e.into_inner()).account.live_bytes()+source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.scope.as_ref().map_or(0,String::capacity)+cache.publisher.as_ref().map_or(0,|publisher|publisher.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes())+cache.pending_bytes+cache.packed.values().map(dm_store::PackedRecords::retained_index_bytes).sum::<usize>()+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()+cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()
+    source_plan_window().lock().unwrap_or_else(|e|e.into_inner()).account.live_bytes()+source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.pending_bytes+cache.packed.values().map(dm_store::PackedRecords::retained_index_bytes).sum::<usize>()+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()+cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()
         +cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()+cache.missing.len()*96
 }
 pub(super) fn trim_to(max_bytes:usize) {
