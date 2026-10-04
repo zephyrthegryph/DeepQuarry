@@ -280,6 +280,8 @@ struct Persistence {
     context_pages_publisher: std::sync::Mutex<dm_store::ScopedRootPublisher>,
     admitted_context_pin: std::sync::Mutex<Option<dm_store::RootPin>>,
     admitted_index_pin: std::sync::Mutex<Option<dm_store::RootPin>>,
+    certificate_artifacts:BTreeMap<String,pages::ArtifactReceipt>,
+    certificate_reader_pins:Vec<dm_store::RootPin>,
     headers_namespace: String,
     payloads_namespace: String,
     readsets_namespace: String,
@@ -540,6 +542,7 @@ impl ProjectProcedureGraph {
             context_pages_publisher:std::sync::Mutex::new(context_pages_publisher),
             admitted_context_pin:std::sync::Mutex::new(None),
             admitted_index_pin:std::sync::Mutex::new(None),
+            certificate_artifacts:BTreeMap::new(),certificate_reader_pins:Vec::new(),
             headers_namespace,
             payloads_namespace,
             readsets_namespace: format!("graph-readsets-v2-{DISK_STAGE}"),
@@ -747,6 +750,7 @@ impl ProjectProcedureGraph {
             .saturating_add(self.persistence.as_ref().map_or(0,|p|p.context_publisher.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes()))
             .saturating_add(self.persistence.as_ref().map_or(0,|p|p.context_pages_publisher.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes()+p.admitted_context_pin.lock().unwrap_or_else(|e|e.into_inner()).as_ref().map_or(0,dm_store::RootPin::retained_bytes)))
             .saturating_add(self.persistence.as_ref().map_or(0,|p|p.admitted_index_pin.lock().unwrap_or_else(|e|e.into_inner()).as_ref().map_or(0,dm_store::RootPin::retained_bytes)))
+            .saturating_add(self.persistence.as_ref().map_or(0,|p|p.certificate_artifacts.iter().map(|(name,receipt)|name.capacity()+receipt.retained_bytes()+96).sum::<usize>()+p.certificate_reader_pins.iter().map(dm_store::RootPin::retained_bytes).sum::<usize>()))
             .saturating_add(self.persistence.as_ref().map_or(0, |p| p.pending_bytes.saturating_add(p.pending_certificate_bytes).saturating_add(p.witness_memo_bytes).saturating_add(p.committed_witnesses.len().saturating_mul(512))))
             .saturating_add((self.pending_shared.len()+self.pending_private.len()).saturating_mul(64))
             .saturating_add(self.private_scope_bytes).saturating_add(self.range_projection_bytes).saturating_add(self.context_candidate_pages.resident_bytes())
@@ -1743,7 +1747,7 @@ impl ProjectProcedureGraph {
             // A not-yet-sealed page must not resurrect an invocation after its
             // tombstone. Retaining the conservative byte charge until sealing
             // is safe and avoids rescanning the shared arena for accounting.
-            if let Some(p)=self.persistence.as_mut() {p.pending_certificates.retain(|certificate|certificate.header.key!=*key);}
+            if let Some(p)=self.persistence.as_mut() {p.pending_certificates.retain(|certificate|certificate.header.key!=*key);p.certificate_artifacts.remove(&tombstones[1].name);}
             let charge=tombstones.iter().map(|key|pending_record_bytes(key,&Vec::new())).sum::<usize>();
             let needs_flush=self.persistence.as_ref().is_some_and(|p|p.pending_bytes.saturating_add(charge)>PENDING_BYTES
                 || p.pending.len().saturating_add(2)>MAX_PENDING_RECORDS.saturating_sub(1025));

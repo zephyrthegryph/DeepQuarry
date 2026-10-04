@@ -6,7 +6,7 @@ const LIMIT:usize=16*1024*1024;
 #[derive(Default)]
 pub(crate) struct Receipts {rows:HashMap<usize,(Weak<dm_syntax::AstFile>,Arc<Receipt>,usize,u64)>,bytes:usize,clock:u64}
 struct Observation {path:String,explicit:String,result:[u8;32]}
-struct Receipt {declarations:Vec<[u8;32]>,references:Vec<String>,owners:Vec<String>,observations:Vec<Observation>}
+struct Receipt {full_atoms:Vec<[u8;32]>,alias_reads:Vec<(String,Option<String>)>,normalized:Option<Arc<dm_syntax::AstFile>>,declarations:Vec<[u8;32]>,references:Vec<String>,owners:Vec<String>,observations:Vec<Observation>}
 fn field(hash:&mut Sha256,text:&str){hash.update((text.len() as u64).to_le_bytes());hash.update(text.as_bytes());}
 fn declarations(hash:&mut Sha256,items:&[Item],references:&mut Vec<String>){
  for item in items{
@@ -43,21 +43,46 @@ fn derive(items:&[Item])->Receipt{
   if !owner.is_empty()&&!matches!(owner,"/proc"|"/verb"|"/world")&&seen.insert(owner){owners.push(owner.to_owned());}
  }
  let mut observations=Vec::new();observe(items,"",&mut observations);
- Receipt{declarations:atoms,references,owners,observations}
+ Receipt{full_atoms:full_atoms(items),alias_reads:Vec::new(),normalized:None,declarations:atoms,references,owners,observations}
+}
+fn full_atoms(items:&[Item])->Vec<[u8;32]>{
+ fn node(hash:&mut Sha256,item:&Item){hash.update([item.kind as u8]);field(hash,&item.header);hash.update((item.children.len() as u64).to_le_bytes());for child in &item.children{node(hash,child);}}
+ items.iter().map(|item|{let mut hash=Sha256::new();hash.update(b"skeleton-semantic-node-v1");node(&mut hash,item);hash.finalize().into()}).collect()
+}
+fn derive_current(ast:&Arc<dm_syntax::AstFile>,modified:&ModifiedTypes)->Receipt{
+ fn reads(items:&[Item],modified:&ModifiedTypes,out:&mut BTreeMap<String,Option<String>>){
+  for item in items{
+   // No modified type can be read without an initializer brace. This lexical
+   // guard avoids tokenizing every unrelated compact header even on misses.
+   if item.header.contains('{'){for span in modified_spans(&item.header){let key=modified_key(&item.header[span.range()]);out.entry(key.clone()).or_insert_with(||modified.aliases.get(&key).cloned());}}
+   reads(&item.children,modified,out);
+  }
+ }
+ let mut observed=BTreeMap::new();reads(&ast.items,modified,&mut observed);
+ let normalized=if observed.values().any(Option::is_some){let mut current=ast.as_ref().clone();rewrite_modified_items(&mut current.items,modified);Some(Arc::new(current))}else{None};
+ let mut receipt=derive(normalized.as_deref().unwrap_or(ast.as_ref()).items.as_slice());
+ receipt.alias_reads=observed.into_iter().collect();receipt.normalized=normalized;receipt
+}
+fn ast_bytes(ast:&dm_syntax::AstFile)->usize{
+ fn nodes(items:&Vec<Item>)->usize{items.capacity()*std::mem::size_of::<Item>()+items.iter().map(|item|item.header.capacity()+nodes(&item.children)).sum::<usize>()}
+ nodes(&ast.items)+ast.tokens.capacity()*std::mem::size_of::<dm_syntax::Token>()+ast.tokens.iter().map(|token|token.text.capacity()).sum::<usize>()
+  +ast.diagnostics.capacity()*std::mem::size_of::<dm_syntax::Diagnostic>()
+  +ast.diagnostics.iter().map(|diagnostic|diagnostic.message.capacity()).sum::<usize>()
+  +std::mem::size_of::<dm_syntax::AstFile>()+64
 }
 impl Receipt{
- fn charge(&self)->usize{std::mem::size_of::<Self>()+std::mem::size_of::<dm_syntax::AstFile>()+64+self.declarations.capacity()*32+self.references.capacity()*std::mem::size_of::<String>()+self.owners.capacity()*std::mem::size_of::<String>()+self.observations.capacity()*std::mem::size_of::<Observation>()+self.references.iter().chain(&self.owners).map(String::capacity).sum::<usize>()+self.observations.iter().map(|row|row.path.capacity()+row.explicit.capacity()).sum::<usize>()}
+ fn charge(&self)->usize{std::mem::size_of::<Self>()+std::mem::size_of::<dm_syntax::AstFile>()+64+self.full_atoms.capacity()*32+self.alias_reads.capacity()*std::mem::size_of::<(String,Option<String>)>()+self.alias_reads.iter().map(|(key,value)|key.capacity()+value.as_ref().map_or(0,String::capacity)).sum::<usize>()+self.normalized.as_ref().map_or(0,|ast|ast_bytes(ast))+self.declarations.capacity()*32+self.references.capacity()*std::mem::size_of::<String>()+self.owners.capacity()*std::mem::size_of::<String>()+self.observations.capacity()*std::mem::size_of::<Observation>()+self.references.iter().chain(&self.owners).map(String::capacity).sum::<usize>()+self.observations.iter().map(|row|row.path.capacity()+row.explicit.capacity()).sum::<usize>()}
 }
 impl Receipts{
  pub(crate) fn clear(&mut self){*self=Self::default();}
  pub(crate) fn resident_bytes(&self)->usize{self.bytes+self.rows.capacity()*(std::mem::size_of::<(usize,(Weak<dm_syntax::AstFile>,Arc<Receipt>,usize,u64))>()+16)}
- fn current(&mut self,ast:&Arc<dm_syntax::AstFile>)->Arc<Receipt>{
+ fn current(&mut self,ast:&Arc<dm_syntax::AstFile>,modified:&ModifiedTypes)->Arc<Receipt>{
   let address=Arc::as_ptr(ast) as usize;
   if let Some((source,receipt,_,_))=self.rows.get(&address){
-   if source.upgrade().is_some_and(|old|Arc::ptr_eq(&old,ast)){return Arc::clone(receipt);}
+   if source.upgrade().is_some_and(|old|Arc::ptr_eq(&old,ast))&&receipt.alias_reads.iter().all(|(key,value)|modified.aliases.get(key)==value.as_ref()){return Arc::clone(receipt);}
   }
   if let Some((_,_,bytes,_))=self.rows.remove(&address){self.bytes=self.bytes.saturating_sub(bytes);}
-  let receipt=Arc::new(derive(&ast.items));let charge=receipt.charge();
+  let receipt=Arc::new(derive_current(ast,modified));let charge=receipt.charge();
   if charge<=LIMIT/2{
    while self.resident_bytes().saturating_add(charge+256)>LIMIT&&!self.rows.is_empty(){
     let oldest=self.rows.iter().min_by_key(|(_,(_,_,_,age))|*age).map(|(address,_)|*address).unwrap();
@@ -72,6 +97,18 @@ impl Receipts{
   }
   receipt
  }
+ pub(super) fn normalize(&mut self,fragments:Vec<(usize,Arc<dm_syntax::AstFile>)>,modified:&ModifiedTypes)->Vec<(usize,Arc<dm_syntax::AstFile>)>{
+  fragments.into_iter().map(|(offset,ast)|{let receipt=self.current(&ast,modified);(offset,receipt.normalized.as_ref().map_or(ast,Arc::clone))}).collect()
+ }
+ pub(super) fn skeleton_key(&mut self,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String{
+  let mut hash=Sha256::new();hash.update(b"canonical-skeleton-semantic-blocks-v4");hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update(Sha256::digest(builtins));field(&mut hash,world);hash.update([u8::from(debug)]);
+  let mut blocks=SemanticBlocks::default();
+  for(_,ast)in fragments{let receipt=self.current(ast,modified);for atom in &receipt.full_atoms{blocks.push(&mut hash,atom);}}
+  blocks.finish(&mut hash);hash.update([252]);
+  let mut modified_blocks=SemanticBlocks::default();for atom in full_atoms(&modified.declarations){modified_blocks.push(&mut hash,&atom);}modified_blocks.finish(&mut hash);
+  hash.update([253]);let mut ordered:Vec<_>=resources.iter().collect();ordered.sort_by(|a,b|a.0.cmp(b.0));for(name,id)in ordered{field(&mut hash,name);hash.update(id.to_le_bytes());}
+  format!("{:x}",hash.finalize())
+ }
  pub(super) fn key(&mut self,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String{
   let mut hash=Sha256::new();hash.update(b"declaration-allocation-semantic-block-inputs-v5");hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update(Sha256::digest(builtins));field(&mut hash,world);hash.update([u8::from(debug)]);
   // First compose declaration fields and reference names without retaining all
@@ -80,7 +117,7 @@ impl Receipts{
   let mut owner_root=Sha256::new();owner_root.update(b"declaration-implicit-owner-order-v1");
   let mut blocks=SemanticBlocks::default();
   for (_,ast) in fragments{
-   let receipt=self.current(ast);
+   let receipt=self.current(ast,modified);
    for atom in &receipt.declarations{blocks.push(&mut hash,atom);}
    for owner in &receipt.owners{if seen_owners.insert(owner.clone()){field(&mut owner_root,owner);}}
    for value in &receipt.references{absolute_names(value,&mut references);}
@@ -92,7 +129,7 @@ impl Receipts{
   modified_blocks.finish(&mut hash);
   for value in &modified.references{absolute_names(value,&mut references);}
   hash.update([254]);
-  if !references.is_empty(){for (_,ast) in fragments{let receipt=self.current(ast);for row in &receipt.observations{if references.contains(&row.path)||references.contains(&row.explicit){hash.update(row.result);}}}}
+  if !references.is_empty(){for (_,ast) in fragments{let receipt=self.current(ast,modified);for row in &receipt.observations{if references.contains(&row.path)||references.contains(&row.explicit){hash.update(row.result);}}}}
   hash.update([253]);let mut resources:Vec<_>=resources.iter().collect();resources.sort_by(|a,b|a.0.cmp(b.0));
   for(name,id)in resources{field(&mut hash,name);hash.update(id.to_le_bytes());}
   format!("{:x}",hash.finalize())

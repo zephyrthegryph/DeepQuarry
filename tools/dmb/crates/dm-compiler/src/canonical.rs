@@ -1464,12 +1464,12 @@ pub(super) fn skeleton_key(
 }
 
 pub(super) fn skeleton_key_fragments(
-    fragments: &[(usize,Arc<dm_syntax::AstFile>)], modified: &ModifiedTypes,
+    receipts:&mut declaration_base::Receipts,fragments: &[(usize,Arc<dm_syntax::AstFile>)], modified: &ModifiedTypes,
     builtins: &[u8], world: &str, resource_ids: &HashMap<String,u32>, debug: bool,
 ) -> String {
-    let roots: Vec<&[Item]> = fragments.iter().map(|(_,ast)|ast.items.as_slice()).collect();
-    skeleton_key_roots(&roots,modified,builtins,world,resource_ids,debug,true)
+    declaration_base::skeleton_fragment_key(receipts,fragments,modified,builtins,world,resource_ids,debug)
 }
+pub(super) fn normalize_fragments(receipts:&mut declaration_base::Receipts,fragments:Vec<(usize,Arc<dm_syntax::AstFile>)>,modified:&ModifiedTypes)->Vec<(usize,Arc<dm_syntax::AstFile>)>{declaration_base::normalize_fragments(receipts,fragments,modified)}
 
 fn skeleton_key_roots(
     roots: &[&[Item]], modified: &ModifiedTypes, builtins: &[u8], world: &str,

@@ -9,7 +9,7 @@ const ALIASES:&str="preprocess-transition-scopes-v1";
 const MAX_NODES:usize=8191;
 const MAX_ENCODED:usize=16*1024*1024;
 #[derive(Serialize,Deserialize)]
-struct Wire {#[serde(default)] flat_unit:Option<(usize,[u8;32])>,version:u8,compiler:String,effect:[u8;32],license:child_results::MacroLicense,physical_start:usize,source_lines:usize,line_sensitive:bool,conditionals:Vec<[u8;4]>,output:WireOutput}
+struct Wire {#[serde(default)] literals:Vec<(usize,usize,[u8;32])>,#[serde(default)] flat_unit:Option<(usize,[u8;32])>,version:u8,compiler:String,effect:[u8;32],license:child_results::MacroLicense,physical_start:usize,source_lines:usize,line_sensitive:bool,conditionals:Vec<[u8;4]>,output:WireOutput}
 #[derive(Serialize,Deserialize)]
 enum WireOutput {Leaf{family:[u8;32],block:Descriptor},Branch{left:Descriptor,right:Descriptor,left_offset:usize,right_offset:usize}}
 #[derive(Serialize,Deserialize)]
@@ -18,7 +18,7 @@ fn descriptor_bytes(descriptor:&Descriptor)->usize{let locator=descriptor.locato
 fn wire_bytes(wire:&Wire)->usize{
  let license=wire.license.names.as_ref().map_or(0,|names|names.len()*std::mem::size_of::<String>()+names.iter().map(|name|name.capacity()).sum::<usize>());
  let output=match &wire.output{WireOutput::Leaf{block,..}=>descriptor_bytes(block),WireOutput::Branch{left,right,..}=>descriptor_bytes(left)+descriptor_bytes(right)};
- std::mem::size_of::<Wire>()+wire.compiler.capacity()+wire.conditionals.capacity()*4+license+output+256
+ wire.literals.capacity()*std::mem::size_of::<(usize,usize,[u8;32])>()+std::mem::size_of::<Wire>()+wire.compiler.capacity()+wire.conditionals.capacity()*4+license+output+256
 }
 fn publisher(store:&Store,project:&Path,family:[u8;32])->Result<dm_store::ScopedRootPublisher,String>{
  let scope=format!("{}:{:x}",project.to_string_lossy(),Sha256::digest(family));dm_store::ScopedRootPublisher::new(store.clone(),ALIASES,&scope).map_err(|e|e.to_string())
@@ -33,7 +33,7 @@ impl Writer<'_>{
    Output::Leaf{family,value}=>{let mut roots=ordered_blocks_disk::publish(self.store,*family,std::slice::from_ref(value))?;let block=roots.pop().ok_or("transition leaf root missing")?;(WireOutput::Leaf{family:*family,block:block.clone()},vec![block.locator()])},
    Output::Branch(left,right)=>{let l=self.node(&left.node,depth+1)?;let r=self.node(&right.node,depth+1)?;(WireOutput::Branch{left:l.clone(),right:r.clone(),left_offset:left.offset,right_offset:right.offset},vec![l.locator(),r.locator()])}
   };
-  let wire=Wire{flat_unit:node.flat_unit,version:1,compiler:cache_compiler_fingerprint(),effect:node.result.effect,license:node.result.license(),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),output};
+  let wire=Wire{literals:node.literals.to_vec(),flat_unit:node.flat_unit,version:1,compiler:cache_compiler_fingerprint(),effect:node.result.effect,license:node.result.license(),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),output};
   let payload=serde_json::to_vec(&wire).map_err(|e|e.to_string())?;if payload.len()>1024*1024{return Err("transition node payload bound".into());}
   self.total=self.total.saturating_add(payload.len()+1024);if self.total>MAX_ENCODED{return Err("transition encoded DAG bound".into());}
   if self.bytes.saturating_add(payload.len()+1024)>4*1024*1024||self.pending.len()>=128{self.flush()?;}
@@ -75,8 +75,8 @@ pub(super) fn read(store:&Store,project:&Path,family:[u8;32],queries:&mut includ
     let mut hash=Sha256::new();hash.update(b"ordered-transition-effect-v1");hash.update(l.result.effect);hash.update(r.result.effect);let effect:[u8;32]=hash.finalize().into();if effect!=wire.effect{return Err("transition branch effect mismatch".into());}
     let reads=dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Node(l.result.current()),dependency_reads::ReadRoot::Node(r.result.current())]);let charge=l.charge.saturating_add(r.charge);(Output::Branch(Placed{node:l,offset:*left_offset},Placed{node:r,offset:*right_offset}),reads,charge)}
   };
-  let result=child_results::ChildResult::restore(wire.effect,reads.clone(),wire.license.clone()).ok_or("transition runtime slot unavailable")?;*live=live.saturating_add(result.license_budget+1024);if *live>48*1024*1024{return Err("transition decoded node window bound".into());}let charge=charge.saturating_add(result.license_budget+1024);if charge>64*1024*1024{return Err("transition retained bound".into());}
-  let certificate=queries.license_identity(&reads,project).ok_or("transition query admission")?;let value=Arc::new(Transition{flat_unit:wire.flat_unit,certificate,output,result,physical_start:wire.physical_start,source_lines:wire.source_lines,line_sensitive:wire.line_sensitive,conditionals:wire.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),charge});memo.insert(descriptor.key().to_owned(),value.clone());Ok(value)
+  let result=child_results::ChildResult::restore(wire.effect,reads.clone(),wire.license.clone()).ok_or("transition runtime slot unavailable")?;*live=live.saturating_add(result.license_budget+1024);if *live>48*1024*1024{return Err("transition decoded node window bound".into());}let charge=charge.saturating_add(result.license_budget+1024).saturating_add(wire.literals.len()*std::mem::size_of::<(usize,usize,[u8;32])>());if charge>64*1024*1024{return Err("transition retained bound".into());}
+  let certificate=queries.license_identity(&reads,project).ok_or("transition query admission")?;let value=Arc::new(Transition{literals:wire.literals.clone().into(),flat_unit:wire.flat_unit,certificate,output,result,physical_start:wire.physical_start,source_lines:wire.source_lines,line_sensitive:wire.line_sensitive,conditionals:wire.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),charge});memo.insert(descriptor.key().to_owned(),value.clone());Ok(value)
  }
  let mut memo=BTreeMap::new();let mut live=0;directory.roots.iter().map(|root|build(root,&wires,&mut memo,store,project,&pin,queries,&mut live,0)).collect()
 }

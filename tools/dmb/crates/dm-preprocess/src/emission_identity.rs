@@ -16,6 +16,38 @@ pub struct SourceSemanticIdentity {
     pub version:u32,pub root:[u8;32],pub units:Vec<[u8;32]>,pub recipes:Vec<Arc<EmissionRecipe>>,pub root_recipe:Arc<EmissionRecipe>,
 }
 impl SourceSemanticIdentity {
+    /// Produce the same canonical unit identity directly from current emitted
+    /// child receipts, reading only this owner's literal gaps.
+    pub fn compose_unit_recipe(
+        key:String,span:Span,children:&[(usize,Span)],child_digests:&[[u8;32]],
+        mut digest_literal:impl FnMut(Span)->Result<[u8;32],String>,
+    )->Result<(EmissionRecipe,[u8;32]),String> {
+        if span.start>span.end{return Err("invalid emitted unit extent".into());}
+        let mut recipe=EmissionRecipe{key,parts:Vec::new()};let mut cursor=span.start;
+        for &(unit,child)in children {
+            if child.start<cursor||child.start>child.end||child.end>span.end||unit>=child_digests.len(){return Err("invalid emitted child receipt".into());}
+            if cursor<child.start {
+                let literal=Span::new(cursor,child.start);
+                recipe.parts.push(EmissionPart::Literal{span:literal,digest:digest_literal(literal)?});
+            }
+            recipe.parts.push(EmissionPart::Child{unit});cursor=child.end;
+        }
+        if cursor<span.end {
+            let literal=Span::new(cursor,span.end);
+            recipe.parts.push(EmissionPart::Literal{span:literal,digest:digest_literal(literal)?});
+        }
+        let identity=hash_recipe(&recipe,child_digests)?;Ok((recipe,identity))
+    }
+    /// Assemble authenticated current producer recipes without rereading text.
+    /// Exact current include/layout coverage is still checked before admission.
+    pub fn from_producer_recipes(project:&PreprocessedProject,source_len:usize,recipes:Vec<Arc<EmissionRecipe>>,root_recipe:Arc<EmissionRecipe>)->Result<Self,String>{
+        let mut units=Vec::with_capacity(recipes.len());
+        for recipe in &recipes {units.push(hash_recipe(recipe,&units)?);}
+        let root=hash_recipe(&root_recipe,&units)?;
+        let identity=Self{version:1,root,units,recipes,root_recipe};
+        if !identity.validate(project,source_len){return Err("producer emission recipe layout mismatch".into());}
+        Ok(identity)
+    }
     pub fn build(project:&PreprocessedProject,source:&SegmentedSource,directory:&Path)->Result<Self,String> {
         Self::rebuild(project,source,directory,None,&[])
     }

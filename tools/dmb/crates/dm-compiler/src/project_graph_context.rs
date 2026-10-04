@@ -22,15 +22,24 @@ impl BindingContextProof {
 #[derive(Serialize,Deserialize)]
 pub(super) struct ContextHead {version:u8,proof:BindingContextProof,keys:String,pages:Vec<String>,count:usize}
 #[derive(Serialize,Deserialize)]
-struct ContextRow {key:ProcKey,descriptor:CompactDescriptor,disk:CompactIdentity}
-fn raw_witness(key:dm_store::Key,bytes:&[u8])->dm_store::ReadWitness {dm_store::ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(bytes)))}}
+struct ContextRow {key:ProcKey,descriptor:CompactDescriptor,disk:CompactIdentity,#[serde(default)] artifact:Option<dm_store::Key>}
+pub(super) fn raw_witness(key:dm_store::Key,bytes:&[u8])->dm_store::ReadWitness {dm_store::ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(bytes)))}}
 fn context_page_witnesses(head:&ContextHead)->Vec<dm_store::ReadWitness>{head.pages.iter().map(|name|dm_store::ReadWitness{key:dm_store::Key::new(format!("graph-context-pages-v1-{DISK_STAGE}"),name),value_digest:Some(name.clone())}).collect()}
-fn require_applied(result:dm_store::Commit,site:&str)->io::Result<()>{if result==dm_store::Commit::Applied{Ok(())}else{Err(io::Error::new(io::ErrorKind::WouldBlock,site.to_owned()))}}
+pub(super) fn require_applied(result:dm_store::Commit,site:&str)->io::Result<()>{if result==dm_store::Commit::Applied{Ok(())}else{Err(io::Error::new(io::ErrorKind::WouldBlock,site.to_owned()))}}
 /// Known inline candidate pages and their immutable head use one bounded stage.
 /// The head pin remains on the graph while its candidate page directory is live.
 fn publish_context_head(p:&Persistence,head:&ContextHead,writes:Vec<(dm_store::Key,Vec<u8>)>)->io::Result<()> {
     let stage=p.store.begin_producer_stage(None)?;
-    stage_raw_writes(&stage,writes)?;
+    for (key,bytes) in writes {
+        let rows:Vec<ContextRow>=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;
+        let children:Vec<_>=rows.iter().filter_map(|row|row.artifact.clone()).collect();
+        let local=p.store.begin_producer_stage(None)?;
+        let witnesses:Vec<_>=children.iter().map(|key|dm_store::ReadWitness{key:key.clone(),value_digest:Some(key.name.clone())}).collect();
+        for group in witnesses.chunks(512){require_applied(local.retain_named(group,None)?,"context artifact retention conflicted")?;}
+        let witness=raw_witness(key.clone(),&bytes);
+        require_applied(local.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&BTreeMap::from([(key,children)]),None)?,"context artifact page publication conflicted")?;
+        require_applied(stage.retain_named(std::slice::from_ref(&witness),None)?,"context artifact page handoff conflicted")?;
+    }
     let leaves=context_page_witnesses(head);
     require_applied(stage.retain_named(&leaves,None)?,"context page retention conflicted")?;
     let bytes=rmp_serde::to_vec(head).map_err(io::Error::other)?;
@@ -432,6 +441,13 @@ impl ProjectProcedureGraph {
         *p.admitted_context_pin.lock().map_err(|_|io::Error::other("context reader pin poisoned"))?=admitted_pin;
         let mut restored_ids=Vec::with_capacity(rows.len());
         for row in rows {
+            if let Some(root)=&row.artifact {
+                let p=self.persistence.as_mut().unwrap();
+                if root.namespace!=format!("{}-artifact-roots-v1",p.certificate_heads_namespace)||root.name.len()!=64||!root.name.bytes().all(|b|b.is_ascii_hexdigit()){return Err(io::Error::new(io::ErrorKind::InvalidData,"context certificate artifact locator invalid"));}
+                let name=format!("{:x}",Sha256::digest(serde_json::to_vec(&row.key).map_err(io::Error::other)?));
+                if p.certificate_artifacts.len()>=128000&&!p.certificate_artifacts.contains_key(&name){return Ok(false);}
+                p.certificate_artifacts.insert(name,pages::ArtifactReceipt{root:root.clone(),descriptor:row.descriptor.clone(),payload:row.disk.clone()});
+            }
             if let Some(record)=self.records.get(&row.key){
                 // Preserve the authenticated roster position even when this
                 // candidate was already replaced by the current invocation.
@@ -512,9 +528,9 @@ impl ProjectProcedureGraph {
                 let row=if let Some(record)=self.records.get(key){
                     let Some(candidate)=current_candidate(&self.db,record.input).as_ref()else{return Ok(false);};
                     let Some(disk)=&candidate.disk else{return Ok(false);};
-                    ContextRow{key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)}
-                }else{let c=&self.certificates[key];ContextRow{key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()}};
-                if !matches!(row.disk,CompactIdentity::Sha256(_)){return Ok(false);}rows.push(row);
+                    ContextRow{artifact:None,key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)}
+                }else{let c=&self.certificates[key];ContextRow{artifact:None,key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()}};
+                if !matches!(row.disk,CompactIdentity::Sha256(_)){return Ok(false);}let mut row=row;row.artifact=pages::artifact_for(self.persistence.as_ref().unwrap(),&row.key,&row.descriptor,&row.disk);rows.push(row);
             }
             let bytes=rmp_serde::to_vec(&rows).map_err(io::Error::other)?;
             bytes_written+=bytes.len();if bytes.len()>4*1024*1024||bytes_written>1922*1024*1024{return Ok(false);}
@@ -550,17 +566,17 @@ impl ProjectProcedureGraph {
         if self.seal_changed_context_pages(proof,keys)?{return Ok(true);}
         let mut rows=Vec::with_capacity(keys.len());
         for key in keys {
-            let row=if let Some(c)=self.certificates.get(key).filter(|c|c.valid) {ContextRow {key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()}}
+            let row=if let Some(c)=self.certificates.get(key).filter(|c|c.valid) {ContextRow {artifact:None,key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()}}
             else if let Some(record)=self.records.get(key) {
                 let Some(candidate)=current_candidate(&self.db,record.input) else {return Ok(false);};let Some(disk)=&candidate.disk else{return Ok(false);};
-                ContextRow {key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)}
+                ContextRow {artifact:None,key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)}
             } else{return Ok(false);};
-            if !matches!(row.disk,CompactIdentity::Sha256(_)){return Ok(false);}rows.push(row);
+            if !matches!(row.disk,CompactIdentity::Sha256(_)){return Ok(false);}let mut row=row;row.artifact=pages::artifact_for(self.persistence.as_ref().unwrap(),&row.key,&row.descriptor,&row.disk);rows.push(row);
         }
         let primary:BTreeSet<_>=keys.iter().collect();
         let mut helpers=BTreeMap::new();
         for (key,c) in &self.certificates {
-            if !primary.contains(key)&&c.valid&&c.active {helpers.insert(key,ContextRow {key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()});}
+            if !primary.contains(key)&&c.valid&&c.active {helpers.insert(key,ContextRow {artifact:None,key:key.clone(),descriptor:c.descriptor.clone(),disk:c.disk.clone()});}
         }
         for (key,record) in &self.records {
             if primary.contains(key){continue;}
@@ -569,9 +585,10 @@ impl ProjectProcedureGraph {
             // when an earlier certificate for the same helper still exists.
             let Some(candidate)=current_candidate(&self.db,record.input)else{return Ok(false);};
             let Some(disk)=&candidate.disk else{return Ok(false);};
-            helpers.insert(key,ContextRow {key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)});
+            helpers.insert(key,ContextRow {artifact:None,key:key.clone(),descriptor:CompactDescriptor::new(&candidate.descriptor),disk:CompactIdentity::new(&disk.key)});
         }
         rows.extend(helpers.into_values());
+        for row in &mut rows {row.artifact=pages::artifact_for(self.persistence.as_ref().unwrap(),&row.key,&row.descriptor,&row.disk);}
         if rows.len()>128000{return Ok(false);}
         let p=self.persistence.as_ref().unwrap();let namespace=format!("{}-contexts-v1",p.headers_namespace);let page_namespace=format!("graph-context-pages-v1-{DISK_STAGE}");
         let mut writes=Vec::new();let mut pages=Vec::new();let mut total=0usize;

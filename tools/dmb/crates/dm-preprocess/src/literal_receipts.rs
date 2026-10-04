@@ -7,6 +7,12 @@ pub(super) struct LiteralReceipt{pub unit:usize,pub start:usize,pub end:usize,pu
 #[derive(Clone,Eq,PartialEq,Ord,PartialOrd)]
 struct UnitKey{path:PathBuf,bytes:usize,digest:[u8;32]}
 pub(super) struct Produced{units:BTreeMap<UnitKey,Arc<[(usize,usize,[u8;32])]>>}
+impl Produced{pub(super) fn owner(&self,path:&Path,bytes:usize,digest:[u8;32])->Option<Arc<[(usize,usize,[u8;32])]>>{self.units.get(&UnitKey{path:path.to_path_buf(),bytes,digest}).cloned()}}
+pub(super) fn replay_ranges(rows:&[(usize,usize,[u8;32])],bytes:usize,base:usize,output:&mut BTreeMap<(usize,usize),[u8;32]>){
+ if output.contains_key(&(usize::MAX,usize::MAX)){return;}
+ for &(start,end,digest)in rows{if start>=end||end>bytes{continue;}let Some(start)=base.checked_add(start)else{continue;};let Some(end)=base.checked_add(end)else{continue;};if output.len().saturating_mul(128)>=LIMIT{return;}
+ if output.get(&(start,end)).is_some_and(|value|*value!=digest){output.clear();output.insert((usize::MAX,usize::MAX),[0;32]);return;}output.insert((start,end),digest);}
+}
 impl CachedUnit{
  pub(super) fn with_literal_receipts(&self,produced:&Produced)->Option<Self>{
   let mut receipts=Vec::new();

@@ -400,16 +400,6 @@ fn declaration_item_refs<'a>(fragments:&'a [(usize,Arc<AstFile>)])->(Vec<Declara
     for (offset,ast) in fragments {roots.extend(ast.items.iter().map(|item|DeclarationItemRef {item,source_offset:*offset}));types(&ast.items,*offset,&mut owners);}
     (roots,owners)
 }
-fn normalize_declaration_fragments(fragments:Vec<(usize,Arc<AstFile>)>,modified:&ModifiedTypes)->Vec<(usize,Arc<AstFile>)> {
-    fn needs(items:&[Item],modified:&ModifiedTypes)->bool {
-        items.iter().any(|item|modified_spans(&item.header).into_iter().any(|span|modified.aliases.contains_key(&modified_key(&item.header[span.range()])))||needs(&item.children,modified))
-    }
-    if modified.aliases.is_empty() {return fragments;}
-    fragments.into_iter().map(|(offset,ast)| {
-        if !needs(&ast.items,modified) {return (offset,ast);}
-        let mut normalized=ast.as_ref().clone();rewrite_modified_items(&mut normalized.items,modified);(offset,Arc::new(normalized))
-    }).collect()
-}
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct PendingDynamic {
@@ -3684,7 +3674,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE skeleton builtin and resources: seconds={:.3}",native_started.elapsed().as_secs_f64());}
     let skeleton_key_started=std::time::Instant::now();
     let skeleton_key = if let Some(fragments) = &shared_declarations {
-        canonical::skeleton_key_fragments(fragments, &modified, builtin_image, world_name, &resource_ids, source_debug.is_some())
+        canonical::skeleton_key_fragments(&mut session.declaration_source_receipts,fragments, &modified, builtin_image, world_name, &resource_ids, source_debug.is_some())
     } else {
         canonical::skeleton_key(&ast, &modified, builtin_image, world_name, &resource_ids, source_debug.is_some())
     };
@@ -3706,13 +3696,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     // Keep structural preparation on shared local source fragments. Alias
     // rewriting copies only fragments whose declaration headers actually read
     // a changed modified-type alias; all other AST allocations remain shared.
-    let declaration_roots=normalize_declaration_fragments(
-        shared_declarations.clone().unwrap_or_else(||vec![(0,Arc::new(ast.clone()))]),&modified);
+    let source_declaration_roots=shared_declarations.clone().unwrap_or_else(||vec![(0,Arc::new(ast.clone()))]);
+    let declaration_roots=canonical::normalize_fragments(&mut session.declaration_source_receipts,source_declaration_roots.clone(),&modified);
     let (declaration_items,declaration_types)=declaration_item_refs(&declaration_roots);
     let declaration_type_offsets:HashMap<usize,usize>=declaration_types.iter().map(|item|(item.item as *const Item as usize,item.source_offset)).collect();
     let declaration_preparation_started=std::time::Instant::now();
     let semantic_stats_before=semantic_declarations::stats();
-    let base_key=canonical::declaration_base_key_fragments(&mut session.declaration_source_receipts,&declaration_roots,&modified,builtin_image,world_name,&resource_ids,source_debug.is_some());
+    let base_key=canonical::declaration_base_key_fragments(&mut session.declaration_source_receipts,&source_declaration_roots,&modified,builtin_image,world_name,&resource_ids,source_debug.is_some());
     let base=if reusable {session.declaration_base(&base_key,lowering_cache.cache_root())} else {None};
     let semantic_declarations=if base.is_some()&&session.semantic_declarations.is_some()&&session.semantic_base_revision.as_deref()==Some(base_key.as_str()) {
         trace("symbolic declaration model reused with allocation base");

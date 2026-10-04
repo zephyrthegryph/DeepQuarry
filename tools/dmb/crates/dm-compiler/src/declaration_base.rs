@@ -60,6 +60,8 @@ pub(crate) fn declaration_base_key(items:&[Item],modified:&ModifiedTypes,builtin
 pub(crate) fn declaration_base_key_fragments(receipts:&mut Receipts,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {
  receipts.key(fragments,modified,builtins,world,resources,debug)
 }
+pub(super) fn normalize_fragments(receipts:&mut Receipts,fragments:Vec<(usize,Arc<dm_syntax::AstFile>)>,modified:&ModifiedTypes)->Vec<(usize,Arc<dm_syntax::AstFile>)>{receipts.normalize(fragments,modified)}
+pub(super) fn skeleton_fragment_key(receipts:&mut Receipts,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String{receipts.skeleton_key(fragments,modified,builtins,world,resources,debug)}
 fn declaration_base_key_roots(roots:&[&[Item]],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {
  fn field(hash:&mut Sha256,value:&str){hash.update((value.len() as u64).to_le_bytes());hash.update(value.as_bytes());}
  fn rows(hash:&mut Sha256,items:&[Item],references:&mut Vec<String>){
