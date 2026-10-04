@@ -15,6 +15,8 @@ pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub n
 /// The auxiliary sorted ordinals do not duplicate names or invent source IDs.
 pub(crate) struct NamedFields {source:Arc<Projection>,order:Vec<usize>}
 impl NamedFields {
+ pub(super) fn source_allocation(&self)->usize{if self.source.fields.is_empty(){if self.source.digest==[0;32]{0}else{1}}else{Arc::as_ptr(&self.source) as usize}}
+ pub(super) fn shares_source(&self,other:&Self)->bool{Arc::ptr_eq(&self.source,&other.source)||(self.source.fields.is_empty()&&other.source.fields.is_empty()&&self.source.digest==other.source.digest)}
  pub(super) fn directory_row(&self,list:u32)->Option<NamedDirectoryRow>{let mut rows=Vec::new();let mut bytes=0usize;for field in &self.source.fields{if rows.len()>=4096{return None;}let name=std::str::from_utf8(&field.name).ok()?.to_owned();bytes=bytes.saturating_add(name.len()+64);if name.len()>65536||bytes>1024*1024{return None;}rows.push(NamedFieldRow{name,flags:field.flags,ordinal:field.id});}rows.sort_by(|left,right|left.name.cmp(&right.name));Some(NamedDirectoryRow{list,rows})}
  pub(super) fn capture(source:Arc<Projection>)->Option<Arc<Self>>{
   if source.fields.len().saturating_mul(std::mem::size_of::<usize>())>4*1024*1024||source.fields.iter().any(|row|!row.present||std::str::from_utf8(&row.name).is_err()){return None;}

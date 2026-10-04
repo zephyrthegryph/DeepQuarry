@@ -365,7 +365,16 @@ impl<V:AddressedValue> AddressedMap<V>{
  }
  /// Returned map pins its complete root. Caller must add root to its accepted
  /// parent before releasing the supplied stage/marking its complete members.
- pub fn capture_owned(&self,store:&Store,outer:&ProducerStage)->io::Result<(Self,Key)>{if self.len>ROWS||self.overlay_bytes>OVERLAY{return Err(bad("map row/overlay bound"));}if self.address.is_some()&&self.reader.is_none(){return Err(bad("capture unbound addressed map"));}let results=QueryResults::new(store.clone(),NS)?;let mut shards=Vec::with_capacity(256);let mut metadata=0usize;
+ pub fn capture_owned(&self,store:&Store,outer:&ProducerStage)->io::Result<(Self,Key)>{if !outer.same_store(store){return Err(bad("map capture stage store mismatch"));}if self.len>ROWS||self.overlay_bytes>OVERLAY{return Err(bad("map row/overlay bound"));}if self.address.is_some()&&self.reader.is_none(){return Err(bad("capture unbound addressed map"));}// A live complete source root already owns every unchanged shard and leaf.
+ // Transfer that exact root while its reader pin is live, without re-encoding
+ // the directory or inferring ownership from an equal count or semantic hash.
+ if self.overlay.is_empty(){if let (Some(address),Some(reader))=(&self.address,&self.reader){if reader.store.same_store(store){
+  let root=address.root.locator();if reader.pin.root()!=&root{return Err(bad("map source root pin mismatch"));}
+  let witnesses=store.witness_many(std::slice::from_ref(&root),4096,None)?;
+  if witnesses.len()!=1||witnesses[0].value_digest.is_none()||outer.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map complete root carry conflict"));}
+  return Ok((self.clone(),root));
+ }}}
+ let results=QueryResults::new(store.clone(),NS)?;let mut shards=Vec::with_capacity(256);let mut metadata=0usize;
  // Complete bound roots authenticate unchanged shard dependencies. Transfer
  // their ownership in bounded windows rather than one storage transaction per
  // partition; changed shards still use their own producer handoff below.

@@ -16,9 +16,16 @@ struct ListGuard{id:u32,witness:ListWitness}
 pub(super) struct ProducerInput {pub owner:Arc<str>,pub parent:Arc<[u8]>,pub parent_terminal:bool,pub receipt:Arc<ClassBindingReceipt>}
 enum Authority {Journal{parent:u32,lists:[u32;3]},Exact(Box<ExactAuthority>)}
 struct ExactAuthority {row_license:Option<dm_output::typed_table::RowLicense>,legacy_row:Option<Box<byond_dmb::dmb::Class>>,guards:Vec<projection::DependencyGuard>,prefix:Option<dm_output::assembly::BindingPrefixLicense>,lists:Vec<ListGuard>}
-struct Entry {authority:Authority,input:Option<Arc<ProducerInput>>,receipt:Arc<ClassBindingReceipt>,names:Option<Arc<projection::NamedFields>>,_reservation:dm_output::retained_memory::AllocationReservation}
-pub(crate) type NamedDirectory=dm_store::AddressedMap<projection::NamedDirectoryRow>;
-struct BaseDirectory{map:NamedDirectory,classes:Vec<std::ops::Range<usize>>,lists:Vec<std::ops::Range<usize>>,_reservation:dm_output::retained_memory::AllocationReservation}
+struct RetainedNames{names:Arc<projection::NamedFields>,_reservation:dm_output::retained_memory::AllocationReservation}
+struct Entry {authority:Authority,input:Option<Arc<ProducerInput>>,receipt:Arc<ClassBindingReceipt>,names:Option<Arc<RetainedNames>>,_reservation:dm_output::retained_memory::AllocationReservation}
+#[derive(Clone,Default,Serialize,Deserialize)]
+pub(crate) struct NamedDirectory{lists:dm_store::AddressedMap<String>,payloads:dm_store::AddressedMap<projection::NamedDirectoryRow>}
+impl NamedDirectory{
+ pub(crate) fn bind(&mut self,store:&Store)->std::io::Result<()>{self.lists.bind(store)?;self.payloads.bind(store)}
+ fn retained_bytes(&self)->usize{self.lists.retained_bytes()+self.payloads.retained_bytes()+std::mem::size_of::<Self>()}
+ fn capture_owned(&self,store:&Store,stage:&dm_store::ProducerStage)->std::io::Result<(Self,Vec<Key>)>{let(lists,list_root)=self.lists.capture_owned(store,stage)?;let(payloads,payload_root)=self.payloads.capture_owned(store,stage)?;Ok((Self{lists,payloads},vec![list_root,payload_root]))}
+}
+struct BaseDirectory{map:NamedDirectory,lists:Vec<std::ops::Range<usize>>,_reservation:dm_output::retained_memory::AllocationReservation}
 impl Entry {
  fn dependencies(&self,class:u32)->Vec<(u8,usize)>{match &self.authority{Authority::Journal{parent,lists}=>{
   let mut keys=vec![(0,class as usize),(0,*parent as usize)];for id in lists{if *id!=0xffff{keys.push((1,*id as usize));}}keys.sort_unstable();keys.dedup();keys
@@ -27,6 +34,7 @@ impl Entry {
 #[derive(Default)]
 pub(crate) struct BindingReceiptFrontier {
  base_directory:Option<BaseDirectory>,
+ shared_names:BTreeMap<usize,std::sync::Weak<RetainedNames>>,shared_names_reservation:Option<dm_output::retained_memory::AllocationReservation>,
  rows:HashMap<u32,Entry>,projections:projection::Cache,
  dependents:BTreeMap<(u8,usize),Vec<u32>>,reverse_bytes:usize,reverse_reservation:Option<dm_output::retained_memory::AllocationReservation>,parent_names:BTreeMap<u32,Arc<[u8]>>,parent_bytes:usize,parent_reservation:Option<dm_output::retained_memory::AllocationReservation>,checkpoint:Option<(dm_output::typed_table::RowChangeCheckpoint,dm_output::typed_table::RowChangeCheckpoint)>,checkpoint_prefix:Option<dm_output::assembly::BindingPrefixLicense>,
  account:Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,derived:usize,journal_invalidated:usize,journal_resets:usize,
@@ -57,7 +65,7 @@ impl BindingReceiptFrontier {
     let mut invalid=BTreeSet::new();
     for(kind,ranges)in [(0u8,classes),(1u8,lists)]{for range in ranges{
      if kind==0{let names:Vec<_>=self.parent_names.range((range.start as u32)..).take_while(|(id,_)|(**id as usize)<range.end).map(|(id,_)|*id).collect();for id in names{if let Some(name)=self.parent_names.remove(&id){self.parent_bytes=self.parent_bytes.saturating_sub(name.len()+144);}}self.charge_parents();}
-     if let Some(base)=&mut self.base_directory{let changed=if kind==0{&mut base.classes}else{&mut base.lists};if changed.len()<4096{changed.push(range.clone());}else{self.base_directory=None;}}
+     if kind==1{if let Some(base)=&mut self.base_directory{if base.lists.len()<4096{base.lists.push(range.clone());}else{self.base_directory=None;}}}
      for(_,owners)in self.dependents.range((kind,range.start)..(kind,range.end)){invalid.extend(owners.iter().copied());}
     }}
     self.journal_invalidated+=invalid.len();for class in invalid{self.remove(class);}
@@ -125,12 +133,20 @@ impl BindingReceiptFrontier {
    Authority::Exact(Box::new(ExactAuthority{row_license,legacy_row,guards,prefix,lists}))
   };
   self.remove(class);
-  let mut entry=Entry{authority,input,receipt,names:if journal{names}else{None},_reservation:self.account.reserve(0)};let dependencies=entry.dependencies(class);
+  let mut entry=Entry{authority,input,receipt,names:None,_reservation:self.account.reserve(0)};let dependencies=entry.dependencies(class);
   // Charge actual shared key nodes and packed incidence capacity once.
   let reverse_growth=dependencies.iter().map(|dependency|match self.dependents.get(dependency){None=>112+16,Some(owners)if owners.len()==owners.capacity()=>owners.capacity().max(4)*4,Some(_)=>0}).sum::<usize>();
   let charge=std::mem::size_of::<Entry>()+std::mem::size_of::<ClassBindingReceipt>()+48+extra+parent_extra+entry.input.as_ref().map_or(0,|input|input.owner.len()+std::mem::size_of::<ProducerInput>()+64);
   if self.rows.len()>=100000||self.account.live_bytes().saturating_add(charge).saturating_add(reverse_growth)>Self::LIMIT{return Ok(());}
-  let names_charge=entry.names.as_ref().map_or(0,|names|names.charge());let charge=if self.account.live_bytes().saturating_add(charge).saturating_add(reverse_growth).saturating_add(names_charge)<=Self::LIMIT{charge+names_charge}else{entry.names=None;charge};
+  if journal{if let Some(names)=names{let key=names.source_allocation();let shared=self.shared_names.get(&key).and_then(std::sync::Weak::upgrade).filter(|shared|names.shares_source(&shared.names));
+   if let Some(shared)=shared{entry.names=Some(shared);}else{let payload_charge=names.charge()+std::mem::size_of::<RetainedNames>()+64;
+    let index_charge=if self.shared_names_reservation.is_none(){4096*96}else{0};
+    if self.account.live_bytes().saturating_add(charge).saturating_add(reverse_growth).saturating_add(payload_charge).saturating_add(index_charge)<=Self::LIMIT{
+     self.shared_names_reservation.get_or_insert_with(||self.account.reserve(4096*96));if self.shared_names.len()>=4096{self.shared_names.retain(|_,weak|weak.strong_count()>0);}
+     let shared=Arc::new(RetainedNames{names,_reservation:self.account.reserve(payload_charge)});if self.shared_names.len()<4096{self.shared_names.insert(key,Arc::downgrade(&shared));}entry.names=Some(shared);
+    }
+   }
+  }}
   for dependency in dependencies{
    if !self.dependents.contains_key(&dependency){self.reverse_bytes+=112;self.dependents.insert(dependency,Vec::new());}
    let owners=self.dependents.get_mut(&dependency).expect("admitted reverse key");let old=owners.capacity();
@@ -162,34 +178,50 @@ impl BindingReceiptFrontier {
  /// authenticated absence in that complete directory, never budget absence.
  pub(crate) fn local(&mut self,image:&impl AssemblyImage,class:u32,name:&str)->Result<Option<Option<(u32,u32)>>,String>{
   if !self.reconcile(image){return Ok(None);}
-  if let Some(entry)=self.rows.get(&class){if matches!(&entry.authority,Authority::Journal{..}){if let Some(names)=&entry.names{return Ok(Some(names.local(name)));}}}
-  let Some(base)=&self.base_directory else{return Ok(None)};if base.classes.iter().any(|range|range.contains(&(class as usize))){return Ok(None);}
-  let Some(directory)=base.map.get(&class.to_string()).map_err(|error|error.to_string())?else{return Ok(None)};
-  let temporary=dm_store::AddressedValue::retained_bytes(&directory)+base.classes.capacity()*std::mem::size_of::<std::ops::Range<usize>>()+base.lists.capacity()*std::mem::size_of::<std::ops::Range<usize>>();
+  if let Some(entry)=self.rows.get(&class){if matches!(&entry.authority,Authority::Journal{..}){if let Some(names)=&entry.names{return Ok(Some(names.names.local(name)));}}}
+  let Some(base)=&self.base_directory else{return Ok(None)};
+  // Each generic demand may acquire one bounded directory and leaf. Reserve
+  // that worst case inside the existing component envelope before reading.
+  if base.map.retained_bytes().saturating_add(8*1024*1024)>14*1024*1024{return Ok(None);}
+  let row=image.class(class as usize).map_err(|error|error.to_string())?;let list=row.defining_variable_list_id();if base.lists.iter().any(|range|range.contains(&(list as usize))){return Ok(None);}
+  let Some(payload)=base.map.lists.get(&list.to_string()).map_err(|error|error.to_string())?else{return Ok(None)};
+  if payload.len()!=64||!payload.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err("named directory payload key invalid".into());}
+  if base.map.retained_bytes().saturating_add(8*1024*1024)>14*1024*1024{return Ok(None);}
+  let Some(directory)=base.map.payloads.get(&payload).map_err(|error|error.to_string())?else{return Err("named directory payload missing".into())};
+  let temporary=dm_store::AddressedValue::retained_bytes(&directory)+base.lists.capacity()*std::mem::size_of::<std::ops::Range<usize>>();
   if base.map.retained_bytes().saturating_add(temporary)>14*1024*1024{self.base_directory=None;return Ok(None);}
-  let row=image.class(class as usize).map_err(|error|error.to_string())?;if row.defining_variable_list_id()!=directory.list||base.lists.iter().any(|range|range.contains(&(directory.list as usize))){return Ok(None);}
   Ok(Some(directory.local(name)))
  }
  /// Only the declaration-base decoder may attach this component, immediately
  /// after restoring the image owned by the same authenticated snapshot head.
- pub(crate) fn attach_base_directory(&mut self,image:&impl AssemblyImage,map:NamedDirectory)->Result<(),String>{if !self.reconcile(image)||map.retained_bytes()>14*1024*1024||self.account.live_bytes().saturating_add(14*1024*1024)>Self::LIMIT{return Ok(());}self.base_directory=Some(BaseDirectory{map,classes:Vec::new(),lists:Vec::new(),_reservation:self.account.reserve(14*1024*1024)});Ok(())}
+ pub(crate) fn attach_base_directory(&mut self,image:&impl AssemblyImage,map:NamedDirectory)->Result<(),String>{if !self.reconcile(image)||map.retained_bytes()>14*1024*1024||self.account.live_bytes().saturating_add(14*1024*1024)>Self::LIMIT{return Ok(());}self.base_directory=Some(BaseDirectory{map,lists:Vec::new(),_reservation:self.account.reserve(14*1024*1024)});Ok(())}
  /// Capture only complete actual producer exports; uncovered owners retain
  /// the exact fallback. The fixed bound includes resident builder metadata.
- pub(crate) fn capture_base_directory(&mut self,image:&impl AssemblyImage,store:&Store,stage:&dm_store::ProducerStage)->std::io::Result<Option<(NamedDirectory,Key)>>{
+ pub(crate) fn capture_base_directory(&mut self,image:&impl AssemblyImage,store:&Store,stage:&dm_store::ProducerStage)->std::io::Result<Option<(NamedDirectory,Vec<Key>)>>{
   if !self.reconcile(image){return Ok(None);}
   // Reusing an unchanged pinned component needs no payload builder. Changed
   // captures reserve the bounded map writer/row scratch before cloning rows.
-  if let Some(base)=self.base_directory.as_ref().filter(|base|base.classes.is_empty()&&base.lists.is_empty()){return base.map.capture_owned(store,stage).map(Some);}
+  if let Some(base)=self.base_directory.as_ref().filter(|base|base.lists.is_empty()){return base.map.capture_owned(store,stage).map(Some);}
   if self.account.live_bytes().saturating_add(10*1024*1024)>Self::LIMIT{return Ok(None);}let _scratch=self.account.reserve(10*1024*1024);let mut map=NamedDirectory::default();
   // A canonical roster makes optional bounded coverage history independent.
   let mut classes:Vec<_>=self.rows.keys().copied().collect();classes.sort_unstable();let roster_charge=classes.capacity()*4;
   if self.account.live_bytes().saturating_add(roster_charge)>Self::LIMIT{return Ok(None);}let mut lease=self.account.reserve(roster_charge);let mut bytes=0usize;
-  for class in classes{let entry=&self.rows[&class];let Authority::Journal{lists,..}=&entry.authority else{continue};let Some(names)=&entry.names else{continue};let Some(row)=names.directory_row(lists[0])else{continue};let mut encoded=dm_store::BoundedBytes::new(240*1024);if serde_json::to_writer(&mut encoded,&row).is_err(){continue;}drop(encoded);let key=class.to_string();let charge=dm_store::AddressedValue::retained_bytes(&row).saturating_add(key.len()+256);if bytes.saturating_add(charge)>7*1024*1024||self.account.live_bytes().saturating_add(charge)>Self::LIMIT{continue;}map.insert(key,row)?;bytes+=charge;lease.resize(roster_charge+bytes);}
-  if map.is_empty(){return Ok(None);}map.capture_owned(store,stage).map(Some)
+  // Source handles remain live throughout this immutable producer borrow.
+  // The address index merely avoids repeated encoding; emitted keys always
+  // hash the exact complete physical projection, never a runtime pointer.
+  let mut sources=BTreeMap::<usize,String>::new();
+  for class in classes{let entry=&self.rows[&class];let Authority::Journal{lists,..}=&entry.authority else{continue};let Some(names)=&entry.names else{continue};let list_key=lists[0].to_string();if map.lists.get(&list_key)?.is_some(){continue;}
+   let source=names.names.source_allocation();let mut fresh=None;let payload=if let Some(key)=sources.get(&source){key.clone()}else{let Some(row)=names.names.directory_row(0xffff)else{continue};let mut encoded=dm_store::BoundedBytes::new(240*1024);if serde_json::to_writer(&mut encoded,&row).is_err(){continue;}let key=format!("{:x}",Sha256::digest(encoded.as_slice()));fresh=Some(row);key};
+   let fresh_charge=fresh.as_ref().map_or(0,|row|dm_store::AddressedValue::retained_bytes(row)+payload.len()+512);let charge=fresh_charge+list_key.len()+payload.len()+384;
+   if bytes.saturating_add(charge)>7*1024*1024||self.account.live_bytes().saturating_add(charge)>Self::LIMIT{continue;}
+   if let Some(row)=fresh{if map.payloads.get(&payload)?.is_none(){map.payloads.insert(payload.clone(),row)?;}if sources.len()<4096{sources.insert(source,payload.clone());}}
+   map.lists.insert(list_key,payload)?;bytes+=charge;lease.resize(roster_charge+bytes);
+  }
+  if map.lists.is_empty(){return Ok(None);}map.capture_owned(store,stage).map(Some)
  }
  pub(crate) fn captured_names(&mut self,image:&impl AssemblyImage,class:u32,start:dm_output::wire_image::PhysicalRangeCursor)->Result<Option<projection::NamedFieldRecipe>,String>{
   if !self.reconcile(image){return Ok(None);}let Some(entry)=self.rows.get(&class)else{return Ok(None)};let Authority::Journal{lists,..}=&entry.authority else{return Ok(None)};
-  Ok(entry.names.as_ref().and_then(|names|names.owned_recipe(lists[0],start)))
+  Ok(entry.names.as_ref().and_then(|names|names.names.owned_recipe(lists[0],start)))
  }
  /// Called only after the existing exact range producer and class replacement
  /// have committed. Optional metadata cannot turn pressure into absence.

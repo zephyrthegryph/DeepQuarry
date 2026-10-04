@@ -2228,7 +2228,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
 }
 
 /// Exact inputs of the five invocation-private binding_fact branches. Shared
-/// namespaces hash once; field observations hash only their resolved name value.
+/// legacy namespaces hash lazily; current observations hash their resolved value.
 fn hash_private_scope<T:serde::Serialize+?Sized>(domain:&[u8],value:&T,bytes:&mut usize)->Option<[u8;32]> {
     let (digest,count)=crate::content_hash::compact_with_bytes(domain,value)?;*bytes=bytes.saturating_add(count);Some(digest)
 }
@@ -2239,47 +2239,23 @@ struct PrivateScopeHasher {
 }
 impl PrivateScopeHasher {
     fn new(shared:&Arc<SharedLowerBindings>)->Self {
-        let mut bytes=0usize;
-        let global_types:BTreeMap<_,_>=shared.global_types.iter().collect();
-        Self {shared:[
-            None,
-            hash_private_scope(b"private-global-shared-v2",&(shared.lazy_declarations.identity(),&shared.globals),&mut bytes),
-            hash_private_scope(b"private-proc-shared-v2",&(shared.lazy_declarations.identity(),&shared.global_procs),&mut bytes),
-            None,
-            hash_private_scope(b"private-globaltype-shared-v2",&(shared.lazy_declarations.identity(),&global_types),&mut bytes),
-        ],shared_model:Arc::clone(shared),calls:0,hashed_kinds:0,seconds:0.0,bytes}
+        Self {shared:[None;5],shared_model:Arc::clone(shared),calls:0,hashed_kinds:0,seconds:0.0,bytes:0}
     }
-    // Exact named producer partitions include stored physical IDs: dense ID
-    // shifts can conservatively miss even when semantic presence is unchanged.
+    // Invocation facts contain semantic Boolean/Text observations. Physical IDs
+    // belong to the later projection; they cannot invalidate this named value.
     fn fact_scope(&mut self,bindings:&LowerBindings,fact:&dm_codegen_byond::BindingFact)->Result<Option<[u8;32]>,String>{
-        use dm_codegen_byond::BindingFact as F;
-        let Some(kind)=crate::project_graph::private_fact_kind(fact)else{return Ok(None);};
+        if crate::project_graph::private_fact_kind(fact).is_none(){return Ok(None);}
         let shared=bindings.shared.as_ref();
         if let Some(shared)=shared{
             if let Some(error)=shared.lazy_owners.error().or_else(||shared.lazy_declarations.error()){return Err(error);}
             if shared.lazy_declarations.maps().is_some()&&(!shared.globals.is_empty()||!shared.global_types.is_empty()){return Err("lazy declaration domains mixed with eager rows".into());}
             if shared.lazy_declarations.procedures().is_some()&&!shared.global_procs.is_empty(){return Err("lazy procedure domain mixed with eager rows".into());}
         }
-        let producer=match fact{
-            F::Global(name)if !bindings.globals.contains(name)=>shared.and_then(|s|s.lazy_declarations.maps()).map(|(globals,_)|globals.producer_partition_identity(name)).transpose().map_err(|error|error.to_string())?,
-            F::GlobalProc(name)if !bindings.global_procs.contains(name)=>shared.and_then(|s|s.lazy_declarations.procedures()).map(|procedures|procedures.producer_partition_identity(&format!("/proc/{name}"))).transpose().map_err(|error|error.to_string())?,
-            F::GlobalType(name)if !bindings.global_types.contains_key(name)=>shared.and_then(|s|s.lazy_declarations.maps()).map(|(_,types)|types.producer_partition_identity(name)).transpose().map_err(|error|error.to_string())?,
-            _=>None,
-        };
-        let digest=match fact{
-            // These observations read an already frozen invocation frame.
-            // Hash the resolved fact rather than every sibling field or its
-            // ancestry: unrelated declarations cannot change this value.
-            F::Field(_)|F::FieldType(_)=>hash_private_scope(b"private-observed-resolved-field-v1",
-                &(fact,bindings.try_binding_fact(fact)?),&mut self.bytes),
-            F::Global(name)if bindings.globals.contains(name)=>hash_private_scope(b"private-observed-local-global-v1",&(fact,true),&mut self.bytes),
-            F::GlobalProc(name)if bindings.global_procs.contains(name)=>hash_private_scope(b"private-observed-local-procedure-v1",&(fact,true),&mut self.bytes),
-            F::GlobalType(name)if bindings.global_types.contains_key(name)=>hash_private_scope(b"private-observed-local-globaltype-v1",&(fact,bindings.global_types.get(name)),&mut self.bytes),
-            F::Global(name)if producer.is_some()=>hash_private_scope(b"private-observed-global-source-v1",&(fact,producer,bindings.globals.contains(name)),&mut self.bytes),
-            F::GlobalProc(name)if producer.is_some()=>hash_private_scope(b"private-observed-procedure-source-v1",&(fact,producer,bindings.global_procs.contains(name)),&mut self.bytes),
-            F::GlobalType(name)if producer.is_some()=>hash_private_scope(b"private-observed-globaltype-source-v1",&(fact,producer,bindings.global_types.get(name)),&mut self.bytes),
-            _=>{let mut mask=[false;5];mask[kind]=true;let scope=self.scopes(bindings,mask)[kind];scope.and_then(|scope|hash_private_scope(b"private-observed-legacy-source-v1",&(fact,scope),&mut self.bytes))},
-        };Ok(digest)
+        // This is the same fallible current fact query used by tracked lowering
+        // and dependency replay, including local shadowing and negative lookup.
+        // Mixed/unreadable sources were rejected above and are never empty facts.
+        let value=bindings.try_binding_fact(fact)?;
+        Ok(hash_private_scope(b"private-observed-resolved-fact-v2",&(fact,value),&mut self.bytes))
     }
     fn observed_scopes(&mut self,bindings:&LowerBindings,memo:&crate::ProcedureMemo)->Result<BTreeMap<dm_codegen_byond::BindingFact,[u8;32]>,String>{
         let mut scopes=BTreeMap::new();let mut charge=0usize;
@@ -2293,6 +2269,11 @@ impl PrivateScopeHasher {
         let started=std::time::Instant::now();self.calls+=1;self.hashed_kinds+=mask.iter().filter(|needed|**needed).count();
         let Some(shared)=&bindings.shared else{return [None;5];};
         if !Arc::ptr_eq(shared,&self.shared_model){return Self::new(shared).scopes(bindings,mask);}
+        // Only legacy certificates ask for whole namespace scopes. Do not
+        // build/hash them eagerly on the named semantic observation path.
+        if mask[1]&&self.shared[1].is_none(){self.shared[1]=hash_private_scope(b"private-global-shared-v2",&(shared.lazy_declarations.identity(),&shared.globals),&mut self.bytes);}
+        if mask[2]&&self.shared[2].is_none(){self.shared[2]=hash_private_scope(b"private-proc-shared-v2",&(shared.lazy_declarations.identity(),&shared.global_procs),&mut self.bytes);}
+        if mask[4]&&self.shared[4].is_none(){let types:BTreeMap<_,_>=shared.global_types.iter().collect();self.shared[4]=hash_private_scope(b"private-globaltype-shared-v2",&(shared.lazy_declarations.identity(),&types),&mut self.bytes);}
         let global_types:BTreeMap<_,_>=if mask[4]{bindings.global_types.iter().collect()}else{BTreeMap::new()};
         let result=[
             None,
@@ -6249,6 +6230,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             shared: shared_bindings.as_ref().clone(),
             symbols: symbols.into_iter().collect(),
         });
+    }
+    if let (Some(scope),Some((store,_)))=(session.producer_scope(),session.procedure_fragments.composition_store()) {
+        dmb.bind_native_wire_windows(store,scope);
     }
     Ok((dmb, emitted.materialize(), rsc_bytes))
 }

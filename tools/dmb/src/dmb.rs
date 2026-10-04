@@ -684,7 +684,16 @@ pub trait ScalarWindowIdentity:Send+Sync {
     fn matches(&self,other:&dyn ScalarWindowIdentity)->bool;
     fn resident_bytes(&self)->usize;
 }
+/// Complete native typed-window encoder policy. Typed source identities are
+/// supplied separately and must describe the exact current logical rows.
+/// Schema1 includes class presence and proc extended-flag validation, native
+/// field order, fixed integer widths, and overflow rejection.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub struct NativeWirePolicy {pub schema:u32,pub role:u8,pub object_size:usize,pub compatibility_version:u16}
 pub trait WireRecordSource {
+    fn native_wire_window(&self,_start:usize,_end:usize,_identity:&str,_policy:NativeWirePolicy)->io::Result<Option<Arc<[u8]>>>{Ok(None)}
+    fn remember_native_wire_window(&self,_start:usize,_end:usize,_identity:&str,_policy:NativeWirePolicy,_bytes:&[u8])->io::Result<()>{Ok(())}
+
     /// Exact runtime typed-row producer license. Unknown/native sources retain
     /// legacy hashing. Certificates must be revoked by every affected mutation.
     fn record_range_license(&self,_role:RecordReferenceRole,_start:usize,_end:usize)->io::Result<Option<Arc<dyn ScalarWindowIdentity>>>{Ok(None)}
@@ -2671,14 +2680,17 @@ impl Dmb {
         w.object(u32::try_from(class_count).map_err(|_|invalid("class table count exceeds u32"))?);
         for start in (0..class_count).step_by(256) {let end=(start+256).min(class_count);
             let identity=records.map(|source|source.class_range_identity(start,end)).transpose()?.flatten();
-            if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,1,end-start,identity){w.shared(&bytes);continue;}}
-            let rows=match records {Some(source)=>source.class_rows(start,end)?,None=>self.classes[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("class row window count mismatch"));}
+            if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,1,end-start,identity){if let Some(source)=records{source.remember_native_wire_window(start,end,identity,NativeWirePolicy{schema:1,role:1,object_size:w.object_size,compatibility_version:w.compatibility_version},&bytes)?;}w.shared(&bytes);continue;}}
+            let policy=NativeWirePolicy{schema:1,role:1,object_size:w.object_size,compatibility_version:w.compatibility_version};
+          if let (Some(source),Some(identity))=(records,identity.as_ref()){if let Some(bytes)=source.native_wire_window(start,end,identity,policy)?{w.shared(&bytes);if let Some(cache)=wire_cache.as_deref_mut(){cache.remember_window(&w,1,end-start,identity.clone(),bytes);}continue;}}
+          let rows=match records {Some(source)=>source.class_rows(start,end)?,None=>self.classes[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("class row window count mismatch"));}
             if identity.is_none(){for item in &rows {if (item.interface==15)!=item.extended_interface.is_some()||(item.transform_flag!=0)!=item.transform.is_some()||(item.color_matrix_flag!=0)!=item.color_matrix.is_some(){return Err(invalid("class presence flag disagrees with data"));}if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,1,WireRecord::Class(item.clone()),|w|item.write(w));}else{item.write(&mut w);}}continue;}
             let mut encoded=Writer::new(w.object_size,w.compatibility_version);
             for item in &rows {if (item.interface==15)!=item.extended_interface.is_some()||(item.transform_flag!=0)!=item.transform.is_some()||(item.color_matrix_flag!=0)!=item.color_matrix.is_some(){return Err(invalid("class presence flag disagrees with data"));}item.write(&mut encoded);}
             if encoded.object_overflow{return Err(invalid("class row window object overflow"));}
             let bytes:Arc<[u8]>=encoded.bytes.into();w.shared(&bytes);
-            if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,1,end-start,identity,bytes);}
+            if let (Some(source),Some(identity))=(records,identity.as_ref()){source.remember_native_wire_window(start,end,identity,policy,&bytes)?;}
+          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,1,end-start,identity,bytes);}
         }
         w.table(&self.mobs, |w, item| {
             if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 2, WireRecord::Mob(item.clone()), |w| item.write(w)); } else { item.write(w); }
@@ -2754,7 +2766,9 @@ impl Dmb {
         w.object(u32::try_from(proc_count).map_err(|_|invalid("proc table count exceeds u32"))?);
         for start in (0..proc_count).step_by(256) {
           let end=(start+256).min(proc_count);let identity=records.map(|source|source.proc_range_identity(start,end)).transpose()?.flatten();
-          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,4,end-start,identity){w.shared(&bytes);continue;}}
+          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,4,end-start,identity){if let Some(source)=records{source.remember_native_wire_window(start,end,identity,NativeWirePolicy{schema:1,role:4,object_size:w.object_size,compatibility_version:w.compatibility_version},&bytes)?;}w.shared(&bytes);continue;}}
+          let policy=NativeWirePolicy{schema:1,role:4,object_size:w.object_size,compatibility_version:w.compatibility_version};
+          if let (Some(source),Some(identity))=(records,identity.as_ref()){if let Some(bytes)=source.native_wire_window(start,end,identity,policy)?{w.shared(&bytes);if let Some(cache)=wire_cache.as_deref_mut(){cache.remember_window(&w,4,end-start,identity.clone(),bytes);}continue;}}
           let rows=match records {Some(source)=>source.proc_rows(start,end)?,None=>self.procs[start..end].to_vec()};
           if rows.len()!=end-start {return Err(invalid("proc row window count mismatch"));}
           if identity.is_none(){for item in rows {if (item.flags&0x80!=0)!=item.extended_flags.is_some(){return Err(invalid("proc flag disagrees with data"));}if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,4,WireRecord::Proc(item.clone()),|w|item.write(w));}else{item.write(&mut w);}w.bounded_page();}continue;}
@@ -2764,17 +2778,21 @@ impl Dmb {
             item.write(&mut encoded);
           }
           if encoded.object_overflow{return Err(invalid("proc row window object overflow"));}let bytes:Arc<[u8]>=encoded.bytes.into();w.shared(&bytes);
+          if let (Some(source),Some(identity))=(records,identity.as_ref()){source.remember_native_wire_window(start,end,identity,policy,&bytes)?;}
           if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,4,end-start,identity,bytes);}
         }
         w.object(u32::try_from(variable_count).map_err(|_|invalid("variable table count exceeds u32"))?);
         for start in (0..variable_count).step_by(256) {
           let end=(start+256).min(variable_count);let identity=records.map(|source|source.variable_range_identity(start,end)).transpose()?.flatten();
-          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,5,end-start,identity){w.shared(&bytes);continue;}}
+          if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity.as_ref()){if let Some(bytes)=cache.window(&w,5,end-start,identity){if let Some(source)=records{source.remember_native_wire_window(start,end,identity,NativeWirePolicy{schema:1,role:5,object_size:w.object_size,compatibility_version:w.compatibility_version},&bytes)?;}w.shared(&bytes);continue;}}
+          let policy=NativeWirePolicy{schema:1,role:5,object_size:w.object_size,compatibility_version:w.compatibility_version};
+          if let (Some(source),Some(identity))=(records,identity.as_ref()){if let Some(bytes)=source.native_wire_window(start,end,identity,policy)?{w.shared(&bytes);if let Some(cache)=wire_cache.as_deref_mut(){cache.remember_window(&w,5,end-start,identity.clone(),bytes);}continue;}}
           let rows=match records {Some(source)=>source.variable_rows(start,end)?,None=>self.variables[start..end].to_vec()};
           if rows.len()!=end-start {return Err(invalid("variable row window count mismatch"));}
           if identity.is_none(){for item in rows {let encode=|w:&mut Writer|{w.u8(item.kind);w.u32(item.value);w.object(item.name);};if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,5,WireRecord::Variable(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();}continue;}
           let mut encoded=Writer::new(w.object_size,w.compatibility_version);for item in rows {encoded.u8(item.kind);encoded.u32(item.value);encoded.object(item.name);}
           if encoded.object_overflow{return Err(invalid("variable row window object overflow"));}let bytes:Arc<[u8]>=encoded.bytes.into();w.shared(&bytes);
+          if let (Some(source),Some(identity))=(records,identity.as_ref()){source.remember_native_wire_window(start,end,identity,policy,&bytes)?;}
           if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,5,end-start,identity,bytes);}
         }
         w.u32(self.variable_footer);

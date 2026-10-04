@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `e5ac49e37f`. No Rust tests,
+claim. The last coherent workspace check passed at `9c927be6f3`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -25,10 +25,13 @@ visibility repair. Checked EY (`e5ac49e37f`) adds range-replayed named directori
 owned packed payload receipts, and selective dirty map-page publication. The
 compile check passed after a MutexGuard coercion repair. Page shape affects
 conservative physical cache admission, not ordered logical map contents.
-EZ is implementing cold owner descriptor restoration, declaration-base owned
-name directories, recorded procedure timeline/string observations, and actual
-leaf key extents for selective publication. These changes are awaiting the next
-coordinated compilation check. Full cold declaration-name hydration,
+Checked EZ (`9c927be6f3`) adds cold owner descriptor restoration, declaration-base
+owned name directories, recorded procedure timeline/string observations, and
+actual leaf key extents for selective publication. The first compilation check
+passed. FA is implementing exact resolved semantic private scopes, shared
+defining-list name components, direct complete map-root handoff, and persisted
+native class/procedure/variable wire windows under actual project/configuration
+output ownership. FA remains unverified until its coordinated compile check. Full cold declaration-name hydration,
 changed dense shard collisions, mandatory physical placement and binary encoding,
 and unknown/legacy conservative paths remain explicit work boundaries.
 
