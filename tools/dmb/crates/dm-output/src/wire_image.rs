@@ -1458,7 +1458,8 @@ impl WireImageBuilder {
         if let Some(store)=&self.lists.store {store.flush()?;}
         self.classes.flush_backing()?;self.procs.flush_backing()?;self.variables.flush_backing()?;
         let flush_seconds=flush_started.elapsed().as_secs_f64();let validation_started=std::time::Instant::now();
-        self.metadata.validate_physical_sources(&self.lists,&self,cache)?;
+        if let Some(source)=&self.native_windows{source.begin()?;}
+        if let Err(error)=self.metadata.validate_physical_sources(&self.lists,&self,cache){if let Some(source)=&self.native_windows{source.finish(false)?;}return Err(error);}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical finish: flush_seconds={:.3} validation_seconds={:.3}",flush_seconds,validation_started.elapsed().as_secs_f64());}
         Ok(WireImage {native_windows:self.native_windows,scalar_references:self.scalar_references,strings:self.strings,metadata:self.metadata,lists:self.lists,classes:self.classes,procs:self.procs,variables:self.variables})
     }
@@ -1505,7 +1506,7 @@ impl WireImage {
         native.classes=self.classes.materialize()?;native.lists=words.into();native.procs=self.procs.materialize()?;native.variables=self.variables.materialize()?;Ok(native)
     }
     pub fn serialize_stored(&self,root:&std::path::Path,cache:&mut DmbWireCache)->io::Result<crate::chunks::StoredDmb> {
-        if let Some(source)=&self.native_windows{source.begin()?;}
+        if let Some(source)=&self.native_windows{source.begin_encoding()?;}
         let result=self.serialize_stored_inner(root,cache);
         if let Some(source)=&self.native_windows{source.finish(result.is_ok())?;}
         result
@@ -1569,11 +1570,17 @@ impl WireImageBuilder {
 }
 impl WireImage {
     pub fn serialize_chunks(&self,cache:&mut DmbWireCache)->io::Result<ChunkedDmb> {
-        self.metadata.encode_physical_chunks(&self.lists,self,cache)
+        if let Some(source)=&self.native_windows{source.begin_encoding()?;}
+        let result=self.metadata.encode_physical_chunks(&self.lists,self,cache);
+        if let Some(source)=&self.native_windows{source.finish(result.is_ok())?;}
+        result
     }
 }
 
 impl WireRecordSource for WireImageBuilder {
+ fn reference_range_identity(&self,role:byond_dmb::dmb::RecordReferenceRole,start:usize,end:usize)->io::Result<Option<String>>{if !self.native_windows.as_ref().map(|source|source.active()).transpose()?.unwrap_or(false){return Ok(None);}match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.range_identity(start,end),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.range_identity(start,end),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.range_identity(start,end)}.map(Some)}
+ fn reference_window_certificate(&self,role:byond_dmb::dmb::RecordReferenceRole,start:usize,end:usize,identity:&str,width:usize)->io::Result<Option<byond_dmb::dmb::ReferenceWindowCertificate>>{match &self.native_windows{Some(source)=>source.reference(role,start,end,identity,width),None=>Ok(None)}}
+ fn remember_reference_window_certificate(&self,certificate:&byond_dmb::dmb::ReferenceWindowCertificate)->io::Result<()>{if let Some(source)=&self.native_windows{source.remember_reference(certificate)?;}Ok(())}
  fn record_range_license(&self,role:byond_dmb::dmb::RecordReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{
   let count=match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.len(),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.len(),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.len()};
   if start>end||end>count{return Err(invalid("record reference window out of bounds"));}
@@ -1595,6 +1602,9 @@ impl WireRecordSource for WireImageBuilder {
  fn variable_rows(&self,start:usize,end:usize)->io::Result<Vec<Variable>> {self.variables.range(start,end)}
 }
 impl WireRecordSource for WireImage {
+ fn reference_range_identity(&self,role:byond_dmb::dmb::RecordReferenceRole,start:usize,end:usize)->io::Result<Option<String>>{if !self.native_windows.as_ref().map(|source|source.active()).transpose()?.unwrap_or(false){return Ok(None);}match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.range_identity(start,end),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.range_identity(start,end),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.range_identity(start,end)}.map(Some)}
+ fn reference_window_certificate(&self,role:byond_dmb::dmb::RecordReferenceRole,start:usize,end:usize,identity:&str,width:usize)->io::Result<Option<byond_dmb::dmb::ReferenceWindowCertificate>>{match &self.native_windows{Some(source)=>source.reference(role,start,end,identity,width),None=>Ok(None)}}
+ fn remember_reference_window_certificate(&self,certificate:&byond_dmb::dmb::ReferenceWindowCertificate)->io::Result<()>{if let Some(source)=&self.native_windows{source.remember_reference(certificate)?;}Ok(())}
  fn native_wire_window(&self,start:usize,end:usize,identity:&str,policy:byond_dmb::dmb::NativeWirePolicy)->io::Result<Option<Arc<[u8]>>>{match &self.native_windows{Some(source)=>source.read(start,end,identity,policy),None=>Ok(None)}}
  fn remember_native_wire_window(&self,start:usize,end:usize,identity:&str,policy:byond_dmb::dmb::NativeWirePolicy,bytes:&[u8])->io::Result<()>{if let Some(source)=&self.native_windows{source.remember(start,end,identity,policy,bytes)?;}Ok(())}
  fn record_range_license(&self,role:byond_dmb::dmb::RecordReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{

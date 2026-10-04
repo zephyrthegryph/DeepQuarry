@@ -4923,7 +4923,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
                             .map_err(|error|format!("current procedure window admission failed: {error}"))?;keys.clear();}
                     }
-                    for (index,parameters) in helper_inventory.iter().filter(|(index,_)|*index>=progress_ordinal&&*index<end) {
+                    // Producer inventories and authenticated directories are ordered by procedure ordinal.
+                    let helper_start=helper_inventory.partition_point(|(ordinal,_)|*ordinal<progress_ordinal);
+                    let helper_end=helper_inventory.partition_point(|(ordinal,_)|*ordinal<end);
+                    for (index,parameters) in &helper_inventory[helper_start..helper_end] {
                         for parameter in parameters {
                             keys.push(canonical::argument_helper_key(&procedure_keys[*index],*parameter));
                             if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
