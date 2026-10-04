@@ -50,9 +50,37 @@ impl SummaryStats {fn snapshot(&self)->[u64;5]{use std::sync::atomic::Ordering::
 #[derive(Clone)]
 pub(crate) struct PrivateFrameRoster {order:Arc<[crate::ProcKey]>,receipts:Arc<[dm_store::Digest256]>,sorted:Arc<[usize]>,receivers:Option<Arc<[Option<String>]>>,helpers:Option<Arc<[(crate::ProcKey,usize,usize,dm_store::Digest256)]>>}
 impl PrivateFrameRoster {
+    /// Exact named transitions include additions, removals and argument helpers.
+    /// Missing legacy relations or excessive change metadata are unknown.
+    pub(crate) fn changed_keys(&self,previous:&Self)->Option<BTreeSet<crate::ProcKey>>{
+        let mut changed=BTreeSet::new();let mut bytes=0usize;
+        let current=self.sorted.iter().map(|id|(&self.order[*id],self.receipts[*id]));
+        let old=previous.sorted.iter().map(|id|(&previous.order[*id],previous.receipts[*id]));
+        merge_private_changes(current,old,&mut changed,&mut bytes)?;
+        let current=self.helpers.as_ref()?.iter().map(|row|(&row.0,row.3));
+        let old=previous.helpers.as_ref()?.iter().map(|row|(&row.0,row.3));
+        merge_private_changes(current,old,&mut changed,&mut bytes)?;Some(changed)
+    }
+
     pub(crate) fn receipt(&self,key:&crate::ProcKey)->Option<dm_store::Digest256>{if let Ok(at)=self.sorted.binary_search_by(|index|self.order[*index].cmp(key)){return self.receipts.get(self.sorted[at]).copied();}let helpers=self.helpers.as_ref()?;let at=helpers.binary_search_by(|row|row.0.cmp(key)).ok()?;Some(helpers[at].3)}
     pub(crate) fn receiver(&self,key:&crate::ProcKey)->Option<&str>{let ordinal=if let Ok(at)=self.sorted.binary_search_by(|index|self.order[*index].cmp(key)){self.sorted[at]}else{let helpers=self.helpers.as_ref()?;helpers[helpers.binary_search_by(|row|row.0.cmp(key)).ok()?].1};self.receivers.as_ref()?.get(ordinal)?.as_deref()}
     pub(crate) fn resident_bytes(&self)->usize{self.helpers.as_ref().map_or(0,|rows|rows.len()*std::mem::size_of::<(crate::ProcKey,usize,usize,dm_store::Digest256)>()+rows.iter().map(|row|row.0.path.capacity()).sum::<usize>())+self.receivers.as_ref().map_or(0,|rows|rows.len()*std::mem::size_of::<Option<String>>()+rows.iter().flatten().map(String::capacity).sum::<usize>())+self.order.iter().map(|key|std::mem::size_of::<crate::ProcKey>()+key.path.capacity()).sum::<usize>()+self.receipts.len()*32+self.sorted.len()*std::mem::size_of::<usize>()}
+}
+fn hash_private_key(hash:&mut Sha256,key:&crate::ProcKey,receipt:dm_store::Digest256){
+ hash.update((key.path.len()as u64).to_le_bytes());hash.update(key.path.as_bytes());hash.update(key.occurrence.to_le_bytes());hash.update(receipt.into_bytes());
+}
+fn merge_private_changes<'a>(current:impl Iterator<Item=(&'a crate::ProcKey,dm_store::Digest256)>,previous:impl Iterator<Item=(&'a crate::ProcKey,dm_store::Digest256)>,changed:&mut BTreeSet<crate::ProcKey>,bytes:&mut usize)->Option<()>{
+ let mut current=current.peekable();let mut previous=previous.peekable();
+ while current.peek().is_some()||previous.peek().is_some(){
+  let key=match(current.peek(),previous.peek()){
+   (Some((a,_)),Some((b,_)))if a<b=>Some(current.next()?.0),
+   (Some((a,_)),Some((b,_)))if a>b=>Some(previous.next()?.0),
+   (Some(_),Some(_))=>{let(a,left)=current.next()?;let(_,right)=previous.next()?;if left!=right{Some(a)}else{None}},
+   (Some(_),None)=>Some(current.next()?.0),(None,Some(_))=>Some(previous.next()?.0),(None,None)=>None,
+  };
+  if let Some(key)=key{if !changed.contains(key){let charge=key.path.len()+std::mem::size_of::<crate::ProcKey>()+96;let next=bytes.checked_add(charge)?;if next>8*1024*1024||changed.len()>=128000{return None;}changed.insert(key.clone());*bytes=next;}}
+ }
+ Some(())
 }
 /// Address-only lookup over the exact ordered invocation producer. It never
 /// hydrates headers or duplicates keys. Legacy/runtime indices are bounded.
@@ -78,7 +106,7 @@ fn frame_bytes(text:&str)->std::io::Result<dm_store::Digest256>{
 }
 fn frame_text(digest:dm_store::Digest256)->String{crate::content_hash::text(digest.into_bytes())}
 impl InvocationDirectory {
-    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v8-{}",env!("DM_EMISSION_FINGERPRINT")))}
+    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v9-{}",env!("DM_EMISSION_FINGERPRINT")))}
     /// Publish projected outputs before their manifest. Failed
     /// publication leaves unreachable immutable pages, never an incomplete view.
     pub(in crate::bootstrap) fn publish(root:&Path,key:&str,plans:&[InvocationPlan],groups:&[(usize,usize,String)])->std::io::Result<Self> {
@@ -143,20 +171,23 @@ impl InvocationDirectory {
         // Mint once from the complete ordered private frame producer: path/params/
         // overlays are authenticated by frame digests; static assignments also
         // participate because they supply invocation-private global bindings.
-        let mut private_statics=Vec::new();
-        for (ordinal,plan) in plans.iter().enumerate(){for (name,id) in &plan.static_ids{private_statics.push((ordinal,name,*id));}}
-        private_statics.sort_unstable_by(|a,b|(a.0,a.1).cmp(&(b.0,b.1)));
-        let private_frames_identity=crate::content_hash::compact(b"private-invocation-inputs-v1",&(&order,&frames,&private_statics)).map(Into::into);
-        drop(private_statics);
         let private_receipts:Arc<[dm_store::Digest256]>=plans.iter().enumerate().map(|(ordinal,plan)|{
-            let mut statics:Vec<_>=plan.static_ids.iter().collect();statics.sort_unstable_by(|a,b|a.0.cmp(b.0));
-            crate::content_hash::compact(b"private-invocation-row-v1",&(&order[ordinal],frames[ordinal],statics)).map(dm_store::Digest256::from).ok_or_else(||invalid("private invocation receipt encoding"))
+            let mut statics:Vec<_>=plan.static_ids.keys().collect();statics.sort_unstable();
+            crate::content_hash::compact(b"private-invocation-row-v2",&(&order[ordinal],frames[ordinal],statics)).map(dm_store::Digest256::from).ok_or_else(||invalid("private invocation receipt encoding"))
         }).collect::<std::io::Result<Vec<_>>>()?.into();
         let mut private_order:Vec<_>=(0..order.len()).collect();private_order.sort_unstable_by(|a,b|order[*a].cmp(&order[*b]));
         let mut private_helpers=Vec::new();
         for (parent,parameters) in &helper_slots{for parameter in parameters{if private_helpers.len()==2_000_000{return Err(invalid("private helper count bound"));}let key=argument_helper_key(&order[*parent],*parameter);let receipt=argument_receipt(&key,*parameter,private_receipts[*parent]).ok_or_else(||invalid("private helper receipt encoding"))?;private_helpers.push((key,*parent,*parameter,receipt));}}
         private_helpers.sort_unstable_by(|a,b|a.0.cmp(&b.0));
-        let manifest=Manifest {version:8,private_helpers:Some(private_helpers.into()),private_receivers:Some(plans.iter().map(|plan|plan.bindings.current_type_path.clone()).collect::<Vec<_>>().into()),private_receipts:Some(private_receipts),private_order:Some(private_order.into()),private_frames_identity,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,body_digests:plans.iter().map(|plan|plan.authored_body_digest().map(str::to_owned)).collect::<Option<Vec<_>>>(),static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
+        // Named semantic inputs exclude source order and dense static slots.
+        let mut private_root=Sha256::new();private_root.update(b"private-invocation-inputs-v2");
+        private_root.update((private_order.len()as u64).to_le_bytes());
+        for ordinal in &private_order{hash_private_key(&mut private_root,&order[*ordinal],private_receipts[*ordinal]);}
+        private_root.update((private_helpers.len()as u64).to_le_bytes());
+        for (key,_,_,receipt)in &private_helpers{hash_private_key(&mut private_root,key,*receipt);}
+        let private_digest:[u8;32]=private_root.finalize().into();
+        let private_frames_identity=Some(dm_store::Digest256::from(private_digest));
+        let manifest=Manifest {version:9,private_helpers:Some(private_helpers.into()),private_receivers:Some(plans.iter().map(|plan|plan.bindings.current_type_path.clone()).collect::<Vec<_>>().into()),private_receipts:Some(private_receipts),private_order:Some(private_order.into()),private_frames_identity,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,body_digests:plans.iter().map(|plan|plan.authored_body_digest().map(str::to_owned)).collect::<Option<Vec<_>>>(),static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
         let bytes=encode(&manifest)?;let identity=digest(&bytes);
         if bytes.len()>MANIFEST_BYTES {return Err(invalid("invocation manifest exceeds byte bound"));}
         let mut parts=Vec::new();
@@ -186,7 +217,7 @@ impl InvocationDirectory {
         for names in index.parts.chunks(2) {let rows=records.read_many(names,PAGE_BYTES,2*PAGE_BYTES,None)?;for (name,row) in names.iter().zip(rows) {let row=row.ok_or_else(||invalid("invocation manifest part missing"))?;if name.strip_prefix("manifest-part:")!=Some(digest(&row).as_str())||bytes.len()+row.len()>index.bytes {return Err(invalid("invocation manifest part checksum/extent"));}bytes.extend_from_slice(&row);}}
         if bytes.len()!=index.bytes||digest(&bytes)!=key {return Err(invalid("invocation manifest checksum"));}
         let manifest:Manifest=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;
-        if manifest.version!=8||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
+        if manifest.version!=9||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
         if crate::content_hash::compact(b"",&manifest.order).map(dm_store::Digest256::from)!=Some(manifest.order_digest){return Err(invalid("invocation order digest"));}
         if manifest.order.len()!=manifest.count||manifest.frames.len()!=manifest.count||manifest.helpers.len()!=manifest.count.div_ceil(8){return Err(invalid("invocation order projection extent"));}
         if let Some(rows)=&manifest.private_receivers{if rows.len()!=manifest.count||rows.iter().flatten().any(|path|path.len()>16384){return Err(invalid("private receiver inventory"));}}

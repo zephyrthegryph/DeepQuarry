@@ -80,9 +80,9 @@ impl PrivateSelection<'_>{
 }
 impl DeclarationInputs {
     /// Candidate frontier comes only from complete authenticated producers.
-    /// Private-frame changes can alter lexical shadowing, so unknown or changed
-    /// frame receipts retain all named roles even when global maps are unchanged.
-    pub(crate) fn frontier(&self,current:&Arc<SharedLowerBindings>,initializers:&Globals,private_frames_identity:Option<[u8;32]>,generated:Option<&crate::bootstrap::initializer_pipeline::InitializerReaders>)->crate::project_graph::BindingChangeFrontier{
+    /// Private-frame changes add their actual recorded readers to the candidate
+    /// frontier. Unknown receipts retain all roles, preserving lexical shadowing.
+    pub(crate) fn frontier(&self,current:&Arc<SharedLowerBindings>,initializers:&Globals,current_frames:Option<&super::invocation_directory::PrivateFrameRoster>,generated:Option<&crate::bootstrap::initializer_pipeline::InitializerReaders>)->crate::project_graph::BindingChangeFrontier{
         let mut frontier=crate::project_graph::BindingChangeFrontier::default();
         let old=&self.shared;
         let owner_equal=match(&old.lazy_owners.resolver,&current.lazy_owners.resolver){
@@ -101,9 +101,18 @@ impl DeclarationInputs {
             &&old.fields==current.fields&&old.field_types==current.field_types
             &&old.global_proc_return_types==current.global_proc_return_types
             &&old.numeric_constants==current.numeric_constants&&old.string_constants==current.string_constants);
-        let generated_equal=match(self.generated.as_ref().and_then(|rows|rows.identity()),generated.and_then(|rows|rows.identity())){(Some(left),Some(right))=>left==right,_=>false};
-        if self.private_frames_identity.is_none()||self.private_frames_identity!=private_frames_identity||!generated_equal
-            ||old.lazy_declarations.error().is_some()||current.lazy_declarations.error().is_some(){frontier.other=true;return frontier;}
+        let changed_frames=match(self.private_frames.as_ref(),current_frames){(Some(previous),Some(current))=>current.changed_keys(previous),_=>None};
+        let changed_generated=match(self.generated.as_ref(),generated){(Some(previous),Some(current))=>current.changed_keys(previous),_=>None};
+        let changed_readers=match(changed_frames,changed_generated){
+            (Some(mut changed),Some(generated))=>{
+                let mut charge=std::mem::size_of::<BTreeSet<crate::ProcKey>>()+changed.iter().map(|key|key.path.capacity()+128).sum::<usize>();
+                let mut valid=charge<=8*1024*1024&&changed.len()<=128000;
+                for key in generated{if !changed.contains(&key){charge=charge.saturating_add(key.path.capacity()+128);if charge>8*1024*1024||changed.len()>=128000{valid=false;break;}changed.insert(key);}}
+                if valid{Some(changed)}else{None}
+            },_=>None
+        };
+        if changed_readers.is_none()||old.lazy_declarations.error().is_some()||current.lazy_declarations.error().is_some(){frontier.other=true;return frontier;}
+        frontier.private_readers=changed_readers;
         if let(Some((old_globals,old_types)),Some((new_globals,new_types)))=(old.lazy_declarations.maps(),current.lazy_declarations.maps()){
             frontier.globals=match(new_globals.changed_partitions(old_globals),initializers.producer().changed_partitions(self.initializer_names.producer())){
                 (Some(left),Some(right))=>Some(std::array::from_fn(|index|left[index]|right[index])),_=>None

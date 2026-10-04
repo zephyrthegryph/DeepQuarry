@@ -29,6 +29,27 @@ impl InitializerReaders {
   rows.sort_unstable_by(|a,b|a.0.cmp(&b.0));if rows.windows(2).any(|pair|pair[0].0>=pair[1].0){return None;}let identity=if complete{crate::content_hash::compact(b"generated-initializer-roster-v1",&rows)}else{None};Some(Self(rows.into(),identity))
  }
  pub fn identity(&self)->Option<[u8;32]>{self.1}
+ pub fn changed_keys(&self,previous:&Self)->Option<BTreeSet<crate::ProcKey>>{
+  if self.identity().is_none()||previous.identity().is_none(){return None;}
+  if self.identity()==previous.identity(){return Some(BTreeSet::new());}
+  let mut changed=BTreeSet::new();let mut charge=0usize;let(mut left,mut right)=(0usize,0usize);
+  let mut add=|key:&crate::ProcKey|->Option<()>{
+   if changed.len()>=128000{return None;}charge=charge.checked_add(key.path.len()+128)?;
+   if charge>8*1024*1024{return None;}changed.insert(key.clone());Some(())
+  };
+  while left<previous.0.len()||right<self.0.len(){
+   match(previous.0.get(left),self.0.get(right)){
+    (Some(old),Some(new))=>match old.0.cmp(&new.0){
+     std::cmp::Ordering::Less=>{add(&old.0)?;left+=1;},
+     std::cmp::Ordering::Greater=>{add(&new.0)?;right+=1;},
+     std::cmp::Ordering::Equal=>{if old.1.identity!=new.1.identity{add(&new.0)?;}left+=1;right+=1;}
+    },
+    (Some(old),None)=>{add(&old.0)?;left+=1;},
+    (None,Some(new))=>{add(&new.0)?;right+=1;},
+    (None,None)=>break,
+   }
+  }Some(changed)
+ }
  pub fn get(&self,key:&crate::ProcKey)->Option<&InitializerReader>{self.0.binary_search_by(|row|row.0.cmp(key)).ok().map(|at|&self.0[at].1)}
  pub fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+self.0.len()*std::mem::size_of::<(crate::ProcKey,InitializerReader)>()+self.0.iter().map(|(key,row)|key.path.capacity()+row.receiver.as_ref().map_or(0,String::capacity)).sum::<usize>()}
 }
@@ -308,9 +329,9 @@ pub(super) fn emit_initializer_groups_with_pool(
             };
             if let Some(mut class_id) = owner {
                 loop {
-                    if let Some(path) = dmb.string(dmb.class(class_id as usize).map_err(|error|error.to_string())?.path_string_id())
+                    if let Some(path) = dmb.string_value(dmb.class(class_id as usize).map_err(|error|error.to_string())?.path_string_id()).map_err(|error|error.to_string())?
                     {
-                        let path = String::from_utf8_lossy(path);
+                        let path = String::from_utf8_lossy(path.as_ref());
                         seed_builtin_fields(&path, &mut bindings);
                         let owner_bindings=shared.owner_bindings(path.as_ref())?;
                         if let Some(fields) = owner_bindings.as_ref().map(|guard|&guard.row().types) {

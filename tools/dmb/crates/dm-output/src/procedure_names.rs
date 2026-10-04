@@ -46,14 +46,21 @@ impl Producer{
      for range in merged{for id in range{
       if id>=image.procs.len(){return Err(io::Error::other("procedure journal extent"));}
       let current=image.procs.get(id)?.strings[0];observed+=1;
-      if id<previous.procs.len(){let old=previous.procs.get(id)?.strings[0];if old==current{continue;}
-       if let Some(path)=name(image,old)?{
+      let old=if id<previous.procs.len(){Some(previous.procs.get(id)?.strings[0])}else{None};
+      if old==Some(current){continue;}
+      let current_name=name(image,current)?;
+      if let Some(old)=old{
+       let old_name=name(image,old)?;
+       // Equal bytes from distinct StringIDs preserve the exact path membership.
+       // The accepted string-prefix lease keeps both operands immutable.
+       if old_name==current_name{continue;}
+       if let Some(path)=old_name{
         let mut ids=occurrences.get(&path)?.ok_or_else(||io::Error::other("procedure occurrence membership missing"))?;
         if ids.0.remove(&(id as u32)).is_none(){return Err(io::Error::other("procedure occurrence ID missing"));}
         if let Some(&highest)=ids.0.iter().next_back(){map.insert(path.clone(),highest)?;occurrences.insert(path,ids)?;}else{map.remove(&path)?;occurrences.remove(&path)?;}
        }
       }
-      if let Some(path)=name(image,current)?{insert_occurrence(&mut occurrences,&mut map,path,id as u32)?;}
+      if let Some(path)=current_name{insert_occurrence(&mut occurrences,&mut map,path,id as u32)?;}
      }}
      trace("journal-membership",observed,map.len());return self.commit(image,map,Some(occurrences));
     }

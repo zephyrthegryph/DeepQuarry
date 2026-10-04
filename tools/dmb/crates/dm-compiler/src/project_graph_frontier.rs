@@ -1,12 +1,15 @@
 //! Address index over interned semantic facts. Partition selection is supplied
 //! by authenticated current producer differences; active readers remain graph-owned.
-use super::{BindingFact,FactId};
+use super::{BindingFact,FactId,ProcKey};
+use std::collections::BTreeSet;
 use sha2::{Digest,Sha256};
-#[derive(Clone,Copy)]
+#[derive(Clone)]
 pub(crate) struct BindingChangeFrontier {
  pub globals:Option<[u64;4]>,pub global_types:Option<[u64;4]>,pub global_procs:Option<[u64;4]>,pub other:bool,
+ /// Complete authenticated changed-reader set; None preserves full private selection.
+ pub private_readers:Option<BTreeSet<ProcKey>>,
 }
-impl Default for BindingChangeFrontier{fn default()->Self{Self{globals:None,global_types:None,global_procs:None,other:true}}}
+impl Default for BindingChangeFrontier{fn default()->Self{Self{globals:None,global_types:None,global_procs:None,other:true,private_readers:None}}}
 pub(super) struct FactSourceIndex {named:[[Vec<FactId>;256];3],other:Vec<FactId>}
 impl Default for FactSourceIndex{fn default()->Self{Self{named:std::array::from_fn(|_|std::array::from_fn(|_|Vec::new())),other:Vec::new()}}}
 impl FactSourceIndex {

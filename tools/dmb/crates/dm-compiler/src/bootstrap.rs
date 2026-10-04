@@ -4739,7 +4739,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let current_private_frames=invocations.private_frame_roster();
     let current_generated_readers=initializer_pipeline::InitializerReaders::from_recipes(&frozen.metadata.initializers,&frozen.metadata.modified_initializers);
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|{
-        let frontier=previous.frontier(&shared_bindings,initializer_globals,invocations.private_frames_identity(),current_generated_readers.as_ref());
+        let frontier=previous.frontier(&shared_bindings,initializer_globals,current_private_frames.as_ref(),current_generated_readers.as_ref());
         previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
             initializer_globals, invocations.private_frames_identity(), session.graph.observed_facts_frontier(&frontier))
     });

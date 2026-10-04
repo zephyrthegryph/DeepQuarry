@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `fadf18d08a`. No Rust tests,
+claim. The last coherent workspace check passed at `3dc16052fa`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
@@ -419,3 +419,15 @@ copy. Invocation ordinal lookups reuse the authenticated sorted producer
 directory. These are compile-checked changes, with no new performance or
 runtime evidence. Next work replaces replacement scans with occurrence indexes,
 adds live decoded-cache leases and source-frontier fact selection.
+
+EH (`3dc16052fa`) compiles exact procedure-name occurrence memberships,
+removing the admitted producer's highest-name replacement scan. Both maps are
+owned by the physical snapshot parent. Duplicate string IDs with equal bytes
+can preserve memberships. Legacy highest-only snapshots derive memberships
+once before mutation. Generic addressed-map decoded allocations have live
+accounts and leases that survive eviction; the earlier fixed cache precharge
+is removed. Fact selection can visit affected source partitions, but EH
+conservatively widens on changed private/generated frame rosters. The next
+slice removes physical static IDs from semantic receipts and unions actual
+changed private-reader dependencies with namespace candidates. No runtime or
+iteration benchmarks have been run.

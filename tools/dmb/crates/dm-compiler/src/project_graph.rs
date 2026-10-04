@@ -464,6 +464,7 @@ pub struct ProjectProcedureGraph {
     fact_ids: BTreeMap<Arc<BindingFact>, FactId>,
     fact_names: Vec<Arc<BindingFact>>,
     fact_sources:fact_frontier::FactSourceIndex,
+    frontier_account:Arc<dm_work::retained_memory::AllocationAccount>,
     values: BTreeMap<Vec<u8>, Arc<FactValue>>,
     reverse: BTreeMap<FactId, BTreeSet<u32>>,
     compact_reverse: BTreeMap<FactId, Vec<u32>>,
@@ -511,7 +512,7 @@ impl ProjectProcedureGraph {
             records: BTreeMap::new(),
             certificates: BTreeMap::new(),
             shared_facts: BTreeMap::new(),
-            fact_ids: BTreeMap::new(), fact_names: Vec::new(),fact_sources:Default::default(), values: BTreeMap::new(),
+            fact_ids: BTreeMap::new(), fact_names: Vec::new(),fact_sources:Default::default(),frontier_account:Arc::new(Default::default()), values: BTreeMap::new(),
             reverse: BTreeMap::new(), dirty: BTreeSet::new(), procedure_names: Vec::new(), readsets: BTreeMap::new(), decoded_nodes: DecodedDagNodes::default(),
             compact_reverse: BTreeMap::new(),
             pending_shared: BTreeSet::new(), pending_private: BTreeSet::new(),
@@ -593,8 +594,38 @@ impl ProjectProcedureGraph {
     pub fn observed_facts(&self)->impl Iterator<Item=&BindingFact>{
         self.fact_names.iter().enumerate().filter(|(id,_)|self.fact_has_active_readers(*id as FactId)).map(|(_,fact)|fact.as_ref())
     }
-    pub fn observed_facts_frontier<'a>(&'a self,frontier:&'a BindingChangeFrontier)->impl Iterator<Item=&'a BindingFact>+'a {
-        self.fact_sources.selected(frontier).filter(|id|self.fact_has_active_readers(*id)).filter_map(|id|self.fact_names.get(id as usize).map(AsRef::as_ref))
+    pub fn observed_facts_frontier<'a>(&'a self,frontier:&'a BindingChangeFrontier)->Box<dyn Iterator<Item=&'a BindingFact>+'a> {
+        const LIMIT:usize=8*1024*1024/std::mem::size_of::<FactId>();
+        let key_bytes=frontier.private_readers.as_ref().map_or(0,|keys|keys.iter().fold(std::mem::size_of_val(keys),|bytes,key|bytes.saturating_add(key.path.capacity()+128)));
+        let key_reservation=self.frontier_account.reserve(key_bytes);
+        if key_bytes>8*1024*1024{return Box::new(self.observed_facts().map(move|fact|{let _lease=&key_reservation;fact}));}
+        let mut reservation=self.frontier_account.reserve(8*1024*1024);
+        // One fixed bounded allocation avoids transient old+new Vec growth.
+        let mut ids=Vec::with_capacity(LIMIT);let mut complete=true;
+        for id in self.fact_sources.selected(frontier){
+            if ids.len()>=LIMIT{complete=false;break;}ids.push(id);
+        }
+        let mut all_private=frontier.private_readers.is_none();
+        if let Some(keys)=&frontier.private_readers{
+            for key in keys{
+                let facts:Option<Box<dyn Iterator<Item=FactId>+'_>>=if let Some(record)=self.records.get(key).filter(|row|row.active){Some(Box::new(record.facts.keys().copied()))}
+                    else{self.certificates.get(key).filter(|row|row.valid).map(|row|Box::new(row.facts.iter().copied())as Box<dyn Iterator<Item=FactId>>)};
+                let Some(facts)=facts else{all_private=true;break;};
+                for id in facts{
+                    if self.fact_names.get(id as usize).is_none(){all_private=true;break;}
+                    if !self.fact_names[id as usize].is_shared(){if ids.len()>=LIMIT{complete=false;break;}ids.push(id);}
+                }
+                if !complete{break;}
+            }
+        }
+        if all_private&&complete{
+            for(id,fact)in self.fact_names.iter().enumerate(){if !fact.is_shared(){if ids.len()>=LIMIT{complete=false;break;}ids.push(id as FactId);}}
+        }
+        if !complete{return Box::new(self.observed_facts().map(move|fact|{let _lease=&key_reservation;fact}));}
+        ids.sort_unstable();ids.dedup();reservation.resize(ids.capacity()*std::mem::size_of::<FactId>());
+        Box::new(ids.into_iter().filter(move|id|self.fact_has_active_readers(*id)).filter_map(move|id|{
+            let _lease=(&reservation,&key_reservation);self.fact_names.get(id as usize).map(AsRef::as_ref)
+        }))
     }
 
     /// Read nearby portable payloads in caller-supplied emission order. This
@@ -758,6 +789,7 @@ impl ProjectProcedureGraph {
         self.stats
             .resident_bytes
             .saturating_add(self.stats.metadata_bytes)
+            .saturating_add(self.frontier_account.live_bytes()+std::mem::size_of::<dm_work::retained_memory::AllocationAccount>()+32)
             .saturating_add(self.stats.snapshot_bytes)
             .saturating_add(self.persistence.as_ref().map_or(0,|p|p.context_publisher.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes()))
             .saturating_add(self.persistence.as_ref().map_or(0,|p|p.context_pages_publisher.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes()+p.admitted_context_pin.lock().unwrap_or_else(|e|e.into_inner()).as_ref().map_or(0,dm_store::RootPin::retained_bytes)))
