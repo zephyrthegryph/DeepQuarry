@@ -107,6 +107,8 @@ impl WitnessRow {
 mod dag;
 #[path = "project_graph_pages.rs"]
 mod pages;
+#[path = "project_graph_msgpack_budget.rs"]
+mod msgpack_budget;
 
 fn pending_record_bytes(key: &dm_store::Key, bytes: &Vec<u8>) -> usize {
     BUFFER_ENTRY_OVERHEAD
@@ -297,6 +299,8 @@ struct Persistence {
     bulk_read_failed: bool,
     pending: BTreeMap<dm_store::Key, Vec<u8>>,
     pending_bytes: usize,
+    pending_dependencies: BTreeMap<dm_store::Key,Vec<dm_store::Key>>,
+    pending_range_stage: Option<dm_store::ProducerStage>,
     // Exact typed identities avoid JSON serialization and hashing for every
     // reader of a shared fact. These accelerators never authorize query reuse.
     fact_rows: BTreeMap<FactId, WitnessRow>,
@@ -563,6 +567,8 @@ impl ProjectProcedureGraph {
             payload_clock: 0,
             bulk_read_failed: false,
             pending: BTreeMap::new(),
+            pending_dependencies: BTreeMap::new(),
+            pending_range_stage: None,
             pending_bytes: 0,
             fact_rows: BTreeMap::new(),
             value_rows: BTreeMap::new(),
@@ -835,7 +841,7 @@ impl ProjectProcedureGraph {
             .saturating_add(self.persistence.as_ref().map_or(0,|p|p.context_pages_publisher.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes()+p.admitted_context_pin.lock().unwrap_or_else(|e|e.into_inner()).as_ref().map_or(0,dm_store::RootPin::retained_bytes)))
             .saturating_add(self.persistence.as_ref().map_or(0,|p|p.admitted_index_pin.lock().unwrap_or_else(|e|e.into_inner()).as_ref().map_or(0,dm_store::RootPin::retained_bytes)))
             .saturating_add(self.persistence.as_ref().map_or(0,|p|p.certificate_artifacts_namespace.capacity()+p.certificate_artifacts.iter().map(|(_,receipt)|32+receipt.retained_bytes()+96).sum::<usize>()+p.certificate_reader_pins.values().map(|pin|pin.retained_bytes()+32+96).sum::<usize>()))
-            .saturating_add(self.persistence.as_ref().map_or(0, |p| p.pending_bytes.saturating_add(p.pending_certificate_bytes).saturating_add(p.witness_memo_bytes).saturating_add(p.committed_witnesses.len().saturating_mul(512))))
+            .saturating_add(self.persistence.as_ref().map_or(0, |p| p.pending_bytes.saturating_add(p.pending_range_stage.as_ref().map_or(0,dm_store::ProducerStage::retained_bytes)).saturating_add(p.pending_certificate_bytes).saturating_add(p.witness_memo_bytes).saturating_add(p.committed_witnesses.len().saturating_mul(512))))
             .saturating_add((self.pending_shared.len()+self.pending_private.len()).saturating_mul(64))
             .saturating_add(self.private_scope_bytes).saturating_add(self.range_projection_bytes).saturating_add(self.context_candidate_pages.resident_bytes())
     }
@@ -1041,6 +1047,8 @@ impl ProjectProcedureGraph {
             return match result{Err(error)=>Err(error),_=>Err(io::Error::new(io::ErrorKind::WouldBlock,"procedure graph publication conflicted"))};
         }
         persistence.pending_bytes=0;
+        persistence.pending_dependencies.clear();
+        persistence.pending_range_stage=None;
         if persistence.committed_witnesses.len().saturating_add(committed.len())
             > COMMITTED_WITNESS_ROWS {
             persistence.committed_witnesses.clear();

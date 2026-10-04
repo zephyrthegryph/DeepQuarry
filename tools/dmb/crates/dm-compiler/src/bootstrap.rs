@@ -4974,18 +4974,23 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     for(key,id)in procedure_keys[capture.start..capture.end].iter().zip(&row.emitted){overlay_bytes=overlay_bytes.saturating_add(key.path.len());if let Ok(id)=u32::try_from(*id){authored_overlay.insert(key.clone(),id);}else{overlay_available=false;authored_overlay.clear();break;}let charge=overlay_bytes.saturating_add(authored_overlay.capacity().saturating_mul(2*(std::mem::size_of::<(crate::ProcKey,u32)>()+1)));if charge>256*1024{overlay_available=false;authored_overlay.clear();authored_overlay.shrink_to_fit();break;}}
                                     certified
                                 };
+                                let mut current_descriptors=|start:usize,end:usize|->Result<Vec<crate::ProcDescriptor>,String>{
+                                    let mut descriptors=Vec::with_capacity(end-start);
+                                    for index in start..end{let span=parser_spans[index];
+                                        let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned)
+                                            .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
+                                            .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
+                                        descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
+                                    }Ok(descriptors)
+                                };
                                 let mut hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,None,&mut certify)?;
                                 if hit.is_none(){
+                                    let recorded=output_coarse::admit_recorded_current(plan,&record,&mut session.graph,&procedure_keys,&mut current_descriptors,&mut resolve_fact)?;
+                                    if let Some(current)=recorded{hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,Some(&current),&mut certify)?;}
+                                }
+                                if hit.is_none(){
                                     prepare_dependencies(&mut session.graph,&mut dependencies_prepared_until,&mut resolve_fact)?;
-                                    let current=output_coarse::admit_current(plan,&record,&mut session.graph,&skeleton_key,&procedure_keys,|start,end|{
-                                        let mut descriptors=Vec::with_capacity(end-start);
-                                        for index in start..end{let span=parser_spans[index];
-                                            let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned)
-                                                .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
-                                                .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
-                                            descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
-                                        }Ok(descriptors)
-                                    })?;
+                                    let current=output_coarse::admit_current(plan,&record,&mut session.graph,&skeleton_key,&procedure_keys,&mut current_descriptors)?;
                                     if let Some(current)=current{hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,Some(&current),&mut certify)?;}
                                 }
                                 if let Some(hit)=hit{

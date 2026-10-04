@@ -67,7 +67,7 @@ pub(super) fn publish_pending(p:&mut Persistence,changes:&mut Vec<dm_store::Chan
   charge+=size;window.push(change);
  }
  if !window.is_empty(){context::require_applied(raw_stage.write_named_owned(&window,&BTreeMap::new(),None)?,"certificate leaf stage conflicted")?;}
- if !legacy.is_empty()&&!matches!(p.store.commit(&[],&legacy,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
+ if !legacy.is_empty()&&!matches!(p.store.commit_with_dependencies(&[],&legacy,&p.pending_dependencies,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
  let results=query_results(p)?;
  // Compact selectors are published in <=1MiB windows. They retain exact arena
  // and prepared payload children, not a second witness validity database.
@@ -311,15 +311,20 @@ struct WitnessArena {page:CertificatePage,facts:Vec<BindingFact>,value_charge:Ve
 #[derive(Default)]
 pub(super) struct WitnessVisitSession {arenas:BTreeMap<String,Arc<WitnessArena>>,order:std::collections::VecDeque<String>,bytes:usize,pub hits:usize,pub reads:usize,pub wire:usize}
 impl WitnessVisitSession {
-    fn arena(&mut self,p:&Persistence,name:&str)->io::Result<Arc<WitnessArena>>{
-        if let Some(arena)=self.arenas.get(name){self.hits+=1;return Ok(Arc::clone(arena));}
+    fn arena_bounded(&mut self,p:&Persistence,name:&str,bounded:bool)->io::Result<Arc<WitnessArena>>{
+        if let Some(arena)=self.arenas.get(name){if bounded&&self.bytes>14*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range cached arena budget"));}self.hits+=1;return Ok(Arc::clone(arena));}
         let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid certificate reverse-index arena");
         let key=dm_store::Key::new(&p.certificate_pages_namespace,name);
-        let bytes=p.store.read_many_bounded(&[key],PAGE_RAW_BYTES+16,PAGE_RAW_BYTES+48,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
+        let wire_limit=if bounded{(14*1024*1024usize).saturating_sub(self.bytes).min(PAGE_RAW_BYTES+16)}else{PAGE_RAW_BYTES+16};
+        let bytes=p.store.read_many_bounded(&[key],wire_limit,wire_limit.saturating_add(32),None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
         self.reads+=1;self.wire+=bytes.len();
         if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
         if u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize>PAGE_RAW_BYTES{return Err(invalid());}
+        let raw_len=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+        let limit=14*1024*1024usize;
+        if bounded&&self.bytes.saturating_add(bytes.len()).saturating_add(raw_len)>limit{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range arena budget"));}
         let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;
+        if bounded&&!msgpack_budget::preflight(&raw,limit.saturating_sub(self.bytes).saturating_sub(bytes.len()).saturating_sub(raw.len()))?{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range decoded arena budget"));}
         let page:CertificatePage=rmp_serde::from_slice(&raw).map_err(|_|invalid())?;
         if page.version!=1||page.headers.len()>1024||page.facts.len()>64000||page.values.len()>64000{return Err(invalid());}
         let facts:Vec<BindingFact>=page.facts.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
@@ -344,6 +349,27 @@ impl WitnessVisitSession {
 pub(super) fn visit_witnesses(
     session:&mut WitnessVisitSession,p:&Persistence,keys:&[ProcKey],mut visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32])->io::Result<()>
 )->io::Result<usize> {
+    visit_recorded_range_witnesses(session,p,keys,|key,descriptor,payload,witnesses,root,_source|visit(key,descriptor,payload,witnesses,root))
+}
+
+/// Visits complete authenticated certificate pages and exposes their exact
+/// immutable source witness for transfer into the consuming producer stage.
+/// The caller must retain this witness while its current source pin is live.
+pub(super) fn visit_recorded_range_witnesses_bounded(
+    session:&mut WitnessVisitSession,p:&Persistence,keys:&[ProcKey],
+    visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>
+)->io::Result<usize>{visit_recorded_range_witnesses_inner(session,p,keys,visit,true)}
+
+pub(super) fn visit_recorded_range_witnesses(
+    session:&mut WitnessVisitSession,p:&Persistence,keys:&[ProcKey],
+    visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>
+)->io::Result<usize>{visit_recorded_range_witnesses_inner(session,p,keys,visit,false)}
+
+fn visit_recorded_range_witnesses_inner(
+    session:&mut WitnessVisitSession,p:&Persistence,keys:&[ProcKey],
+    mut visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>,bounded:bool
+)->io::Result<usize> {
+    if bounded&&keys.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range source key count"));}
     let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid certificate reverse-index source");
     let names:Vec<_>=keys.iter().map(|key|dm_store::Key::new(&p.certificate_heads_namespace,
         format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key"))))).collect();
@@ -357,11 +383,12 @@ pub(super) fn visit_witnesses(
     }
     let mut count=0;
     for (name,requested) in requests {
-        let arena=session.arena(p,&name)?;
+        let arena=session.arena_bounded(p,&name,bounded)?;
         let page=&arena.page;let facts=&arena.facts;let identities=&arena.identities;let fact_names=&arena.fact_names;let value_names=&arena.value_names;
         for (key,slot,recorded_root) in requested {
             let header=page.headers.get(slot as usize).filter(|row|row.header.key==*key).ok_or_else(invalid)?;
             if header.witnesses.len()>64000{return Err(invalid());}
+            if bounded&&header.witnesses.len()>2048{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range witness count"));}
             let dependency_charge=header.witnesses.iter().try_fold(0usize,|charge,(fact,value)| {
                 Some(charge.saturating_add(fact_heap(facts.get(*fact as usize)?)).saturating_add(*arena.value_charge.get(*value as usize)?).saturating_add(64))
             }).ok_or_else(invalid)?;
@@ -376,7 +403,8 @@ pub(super) fn visit_witnesses(
             ))).collect::<io::Result<_>>()?;
             let witness_root=crate::content_hash::compact(b"dm-recorded-readset-v1",&names).ok_or_else(invalid)?;
             if recorded_root.is_some_and(|root|root!=witness_root){return Err(invalid());}
-            visit(key,&header.header.descriptor,&header.header.payload,&witnesses,witness_root)?;count+=1;
+            let source=dm_store::ReadWitness{key:dm_store::Key::new(&p.certificate_pages_namespace,&name),value_digest:Some(name.clone())};
+            visit(key,&header.header.descriptor,&header.header.payload,&witnesses,witness_root,&source)?;count+=1;
         }
     }
     Ok(count)
@@ -393,4 +421,22 @@ pub(super) fn witness_roots(p:&Persistence,keys:&[ProcKey],expected:&[(ProcDescr
         .filter(|row|row.version==2&&row.page.len()==64&&row.slot<1024
             &&row.descriptor.as_ref().is_some_and(|saved|saved.matches(descriptor))
             &&row.payload.as_ref()==Some(&CompactIdentity::new(payload))).and_then(|row|row.witness)).collect())
+}
+
+/// Queues a bounded optional range record only after exact source ownership
+/// has transferred into the pending generation stage. Failure retains the old
+/// pending generation; the caller may omit optional oversized range unions.
+pub(super) fn queue_recorded_range(p:&mut Persistence,row:dm_store::Key,bytes:Vec<u8>,sources:&[dm_store::ReadWitness])->io::Result<bool>{
+    let children:BTreeSet<_>=sources.iter().map(|source|source.key.clone()).collect();
+    let existing:BTreeSet<_>=p.pending_dependencies.values().flatten().cloned().collect();
+    if children.len()>1024||existing.union(&children).count()>1024||bytes.len()>512*1024{return Ok(false);}
+    let edge_bytes=children.iter().map(|key|key.namespace.capacity()+key.name.capacity()+std::mem::size_of::<dm_store::Key>()+64).sum::<usize>();
+    let old=p.pending.get(&row).map_or(0,Vec::len);
+    let next=p.pending_bytes.saturating_sub(old).saturating_add(bytes.len()).saturating_add(edge_bytes);
+    if next>16*1024*1024{return Ok(false);}
+    if p.pending_range_stage.is_none(){p.pending_range_stage=Some(p.store.begin_producer_stage(None)?);}
+    let stage=p.pending_range_stage.as_ref().unwrap();
+    for window in sources.chunks(512){context::require_applied(stage.retain_named(window,None)?,"range witness retention conflicted")?;}
+    p.pending_dependencies.insert(row.clone(),children.into_iter().collect());
+    p.pending.insert(row,bytes);p.pending_bytes=next;Ok(true)
 }

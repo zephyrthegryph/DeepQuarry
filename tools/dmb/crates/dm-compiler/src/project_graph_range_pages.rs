@@ -2,6 +2,37 @@
 //! Ordinary candidate mutation revokes only the affected page license. Pages
 //! never replace dependency recording; uncertain state uses exact candidate checks.
 use super::*;
+impl ProjectProcedureGraph {
+    pub(super) fn capture_recorded_range(&self,candidates:&[(ProcKey,CompactIdentity)])->io::Result<Option<(Arc<RecordedRangeReads>,Vec<dm_store::ReadWitness>)>>{
+        let Some(p)=self.persistence.as_ref()else{return Ok(None);};
+        let keys:Vec<_>=candidates.iter().map(|(key,_)|key.clone()).collect();
+        let mut descriptors=vec![None;candidates.len()];let mut reads:BTreeMap<(Option<ProcKey>,BindingFact),[u8;32]>=BTreeMap::new();let mut sources=BTreeMap::new();let mut charge=0usize;
+        let mut session=pages::WitnessVisitSession::default();
+        let result=pages::visit_recorded_range_witnesses_bounded(&mut session,p,&keys,|key,descriptor,payload,witnesses,_,source|{
+            let Some(at)=candidates.iter().position(|(saved,_)|saved==key)else{return Err(io::Error::other("range witness key"));};
+            if descriptors[at].is_some()||CompactIdentity::new(payload)!=candidates[at].1||!witnesses.iter().any(|w|*w.fact==BindingFact::SharedPresence){return Err(io::Error::other("incomplete range witness"));}
+            let matches=self.records.get(key).is_some_and(|row|row.active&&row.descriptor==*descriptor&&current_candidate(&self.db,row.input).is_some())||self.certificates.get(key).is_some_and(|row|row.active&&row.valid&&!row.context_only&&row.descriptor.matches(descriptor)&&row.disk==candidates[at].1);
+            if !matches{return Err(io::Error::other("range witness candidate"));}
+            charge=charge.saturating_add(std::mem::size_of::<ProcDescriptor>()+descriptor.body_digest.len()+descriptor.frame_digest.len());
+            if charge>128*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"range descriptor budget"));}
+            descriptors[at]=Some(descriptor.clone());
+            for witness in witnesses{
+                let scope=(!witness.fact.is_shared()).then_some(key);
+                if let Some((_,old))=reads.iter().find(|((saved,fact),_)|saved.as_ref()==scope&&fact==witness.fact){if old!=&witness.value{return Err(io::Error::other("conflicting range witness"));}continue;}
+                charge=charge.saturating_add(128+fact_heap(witness.fact)+scope.map_or(0,|key|key.path.len()));
+                if reads.len()>=2048||charge>128*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"range witness budget"));}
+                let address=(scope.cloned(),witness.fact.clone());
+                reads.insert(address,witness.value);
+            }
+            sources.insert(source.key.clone(),source.clone());Ok(())
+        });
+        match result{Ok(count) if count==candidates.len()=>{},Ok(_)=>return Ok(None),Err(error) if error.kind()==io::ErrorKind::InvalidInput=>return Ok(None),Err(error)=>return Err(error)}
+        let Some(descriptors)=descriptors.into_iter().collect::<Option<Vec<_>>>()else{return Ok(None);};
+        let observed=Arc::new(RecordedRangeReads{version:1,descriptors,reads:reads.into_iter().map(|((key,fact),value)|(key,fact,value.into())).collect()});
+        if observed.charge()>128*1024{return Ok(None);}
+        Ok(Some((observed,sources.into_values().collect())))
+    }
+}
 #[derive(Default)]
 pub(in crate::project_graph) struct ContextCandidatePages {
     pub(in crate::project_graph) order:String,
@@ -64,8 +95,28 @@ impl ProjectProcedureGraph {
     /// after the current complete context and its pages were durably committed.
     pub(in crate::project_graph) fn refresh_range_page_proofs(&mut self){
         if !self.context_candidate_pages.complete{return;}
+        // Fresh candidate arenas may not exist until the ordinary graph flush.
+        // Mint the same optional projection again at its completed producer boundary.
+        let missing:Vec<_>=self.range_projections.iter().filter(|(_,memo)|memo.observed.is_none()&&memo.children.is_empty()&&self.accepted_context.as_ref()==Some(&memo.context)).map(|(key,_)|*key).collect();
+        for key in missing {
+            let candidates=&self.range_projections[&key].candidates;
+            let captured=match self.capture_recorded_range(candidates){Ok(value)=>value,Err(error)=>{eprintln!("recorded range source fallback: {error}");None}};let Some((reads,sources))=captured else{continue;};
+            if self.range_projection_bytes.saturating_add(reads.charge())>16*1024*1024{continue;}
+            let memo=self.range_projections.get_mut(&key).expect("current range memo");memo.observed=Some(reads);
+            let mut encoded=dm_store::BoundedBytes::new(512*1024);
+            let record=RangeProjectionRecord{version:1,key:key.into(),memo:RangeProjectionMemo{children:Vec::new(),context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone(),observed:memo.observed.clone()}};
+            let admitted=record.serialize(&mut rmp_serde::Serializer::new(&mut encoded)).is_ok()&&self.persistence.as_mut().is_some_and(|p|{
+                let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(key));
+                match pages::queue_recorded_range(p,row,encoded.into_inner(),&sources){Ok(value)=>value,Err(error)=>{eprintln!("recorded range publication fallback: {error}");false}}
+            });
+            if !admitted{self.range_projections.get_mut(&key).expect("current range memo").observed=None;}
+            else{self.range_projection_bytes=self.range_projections.values().map(range_projection_cost).sum();}
+        }
         let Some(context)=self.accepted_context.as_ref()else{return;};let Some(p)=self.persistence.as_mut()else{return;};
         for (key,memo) in &mut self.range_projections {
+            // Union-bearing records own their recorded source-page closure.
+            // Do not rewrite them through the legacy dependency-free queue.
+            if memo.observed.is_some(){continue;}
             if &memo.context!=context||!memo.children.is_empty(){continue;}
             if self.context_candidate_pages.matches(&memo.pages){continue;}
             let Some(ids)=memo.candidates.iter().map(|(key,disk)|{
@@ -79,7 +130,7 @@ impl ProjectProcedureGraph {
                 }
             }).collect::<Option<Vec<_>>>()else{memo.pages.clear();continue;};
             let Some(pages)=self.context_candidate_pages.proof(&ids)else{memo.pages.clear();continue;};memo.pages=pages;
-            let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:(*key).into(),memo:RangeProjectionMemo{children:Vec::new(),context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone()}})else{continue;};
+            let Ok(bytes)=rmp_serde::to_vec(&RangeProjectionRecord{version:1,key:(*key).into(),memo:RangeProjectionMemo{children:Vec::new(),context:memo.context.clone(),root:memo.root.clone(),candidates:memo.candidates.clone(),pages:memo.pages.clone(),observed:memo.observed.clone()}})else{continue;};
             if bytes.len()>512*1024||p.pending_bytes.saturating_add(bytes.len())>16*1024*1024{continue;}
             let byte_len=bytes.len();
             let row=dm_store::Key::new(format!("{}-range-projections-v1",p.headers_namespace),crate::content_hash::text(*key));

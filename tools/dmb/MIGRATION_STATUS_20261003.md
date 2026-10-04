@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `c3b09fbaad`. No Rust tests,
+claim. The last coherent workspace check passed at `47cf21158e`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -38,9 +38,12 @@ ancestry validation, and ordered helper-window selection. Its first compilation
 check passed. Checked FC (`c3b09fbaad`) migrates recorded timeline Salsa handles,
 declaration kind facets, warm validation-proof carry, and persisted projected-code
 rendering through the shared addressed-map ownership DAG. Its first compilation
-check passed. FD is deferring child graph preparation until aggregate proof misses,
-shared-fact reader fanout until changes, member prefetch decoding, and the string
-length prepass through producer summaries. These changes remain unverified. Full cold declaration-name hydration,
+check passed. Checked FD (`47cf21158e`) defers child graph preparation until
+aggregate proof misses and shared-fact reader fanout until changes; it carries
+member prefetch observations and exact string byte totals through producer
+summaries. Its first compilation check passed. FE is adding bounded recorded
+range-read admission across context changes and migrating native output directories
+to the shared addressed map. These changes remain unverified. Full cold declaration-name hydration,
 changed dense shard collisions, mandatory physical placement and binary encoding,
 and unknown/legacy conservative paths remain explicit work boundaries.
 

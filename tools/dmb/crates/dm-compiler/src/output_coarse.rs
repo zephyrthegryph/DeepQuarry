@@ -54,6 +54,22 @@ where F:FnMut(usize,usize)->Result<Vec<crate::ProcDescriptor>,String>{
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE current symbolic coarse admitted: children={} start={} end={} whole_context_required=false",children.len(),plan.start,plan.end);}
  Ok(Some(CurrentAdmission{probe:plan.probe,children}))
 }
+/// Admit only the exact recorded read union against current resolver answers.
+/// The result is ephemeral; individual graph readers keep their ordinary gates.
+pub(super) fn admit_recorded_current<F,R>(plan:&Plan,record:&Record,graph:&mut crate::ProjectProcedureGraph,keys:&[crate::ProcKey],mut descriptors:F,mut resolve:R)->Result<Option<CurrentAdmission>,String>
+where F:FnMut(usize,usize)->Result<Vec<crate::ProcDescriptor>,String>,R:FnMut(&crate::ProcKey,&dm_codegen_byond::BindingFact)->dm_codegen_byond::FactValue{
+ if !record.valid(plan){return Ok(None);}let mut start=plan.start;let mut children=Vec::with_capacity(record.children.len());
+ for child in &record.children{
+  let end=start.checked_add(child.length).filter(|end|*end<=plan.end).ok_or("recorded symbolic child bounds")?;
+  let current=descriptors(start,end)?;
+  let Some(root)=graph.admit_recorded_range_projection(&child.query,keys.get(start..end).ok_or("recorded symbolic key bounds")?,&current,&mut resolve)
+   .map_err(|error|format!("recorded symbolic read admission failed: {error}"))?else{return Ok(None);};
+  if root!=child.semantic{return Ok(None);}children.push((child.query,root));start=end;
+ }
+ if start!=plan.end{return Ok(None);}
+ if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE recorded symbolic coarse admitted: children={} start={} end={} child_graph_preparation=false",children.len(),plan.start,plan.end);}
+ Ok(Some(CurrentAdmission{probe:plan.probe,children}))
+}
 pub(super) struct Pending {pub plan:Arc<Plan>,pub children:Vec<Child>,pub next:usize,pub end_cursor:Option<dm_output::wire_image::PhysicalRangeCursor>}
 pub(super) struct Hit {pub children:Vec<(ProcedureRangeCapture,Arc<procedure_fragments::ProcedureRange>,Arc<[PhysicalEmittedProc]>,Option<dm_output::composition_directory::ObjectLocator>)>,pub end:usize}
 /// The caller's probe covers current source/order/header partition/origin map.
