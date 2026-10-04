@@ -24,7 +24,7 @@ impl From<&InvocationPlan> for InvocationHeader {
 #[derive(Clone,Serialize,Deserialize)]
 struct Page {start:usize,len:usize,headers:String,summaries:String}
 #[derive(Clone,Serialize,Deserialize)]
-struct Manifest {version:u32,count:usize,pages:Vec<Page>,order_digest:dm_store::Digest256,order:Arc<[crate::ProcKey]>,frames:Vec<dm_store::Digest256>,helpers:Vec<u8>,#[serde(default)] helper_slots:Option<Vec<(usize,Vec<usize>)>>,#[serde(default)] authored_owner_roots:Option<Vec<(String,[u8;32])>>,#[serde(default)] body_digests:Option<Vec<String>>,static_slots:Vec<(usize,HashMap<String,u32>)>}
+struct Manifest {version:u32,count:usize,pages:Vec<Page>,order_digest:dm_store::Digest256,order:Arc<[crate::ProcKey]>,frames:Vec<dm_store::Digest256>,#[serde(default)] private_frames_identity:Option<dm_store::Digest256>,helpers:Vec<u8>,#[serde(default)] helper_slots:Option<Vec<(usize,Vec<usize>)>>,#[serde(default)] authored_owner_roots:Option<Vec<(String,[u8;32])>>,#[serde(default)] body_digests:Option<Vec<String>>,static_slots:Vec<(usize,HashMap<String,u32>)>}
 #[derive(Serialize,Deserialize)]
 struct ManifestIndex {version:u32,bytes:usize,parts:Vec<String>}
 #[derive(Clone,Serialize,Deserialize)]
@@ -105,7 +105,15 @@ impl InvocationDirectory {
             let mut owners=BTreeMap::<String,Vec<[u8;32]>>::new();for plan in plans{let(path,owner,semantic)=plan.authored_owner().ok_or_else(||invalid("authored invocation source projection missing"))?;if path!=plan.path{return Err(invalid("authored invocation source path mismatch"));}owners.entry(owner.to_owned()).or_default().push(semantic);}
             Some(owners.into_iter().map(|(owner,rows)|Ok((owner,crate::content_hash::compact(b"authored-owner-header-partition-v1",&rows).ok_or_else(||invalid("authored owner partition encoding"))?))).collect::<std::io::Result<Vec<_>>>()?)
         }else{None};
-        let manifest=Manifest {version:8,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,body_digests:plans.iter().map(|plan|plan.authored_body_digest().map(str::to_owned)).collect::<Option<Vec<_>>>(),static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
+        // Mint once from the complete ordered private frame producer: path/params/
+        // overlays are authenticated by frame digests; static assignments also
+        // participate because they supply invocation-private global bindings.
+        let mut private_statics=Vec::new();
+        for (ordinal,plan) in plans.iter().enumerate(){for (name,id) in &plan.static_ids{private_statics.push((ordinal,name,*id));}}
+        private_statics.sort_unstable_by(|a,b|(a.0,a.1).cmp(&(b.0,b.1)));
+        let private_frames_identity=crate::content_hash::compact(b"private-invocation-inputs-v1",&(&order,&frames,&private_statics)).map(Into::into);
+        drop(private_statics);
+        let manifest=Manifest {version:8,private_frames_identity,count:plans.len(),pages,order_digest:crate::content_hash::compact(b"",&order).ok_or_else(||invalid("invocation order encoding"))?.into(),order:order.into(),frames,helpers,helper_slots:Some(helper_slots),authored_owner_roots,body_digests:plans.iter().map(|plan|plan.authored_body_digest().map(str::to_owned)).collect::<Option<Vec<_>>>(),static_slots:plans.iter().enumerate().filter(|(_,plan)|!plan.static_ids.is_empty()).map(|(ordinal,plan)|(ordinal,plan.static_ids.clone())).collect()};
         let bytes=encode(&manifest)?;let identity=digest(&bytes);
         if bytes.len()>MANIFEST_BYTES {return Err(invalid("invocation manifest exceeds byte bound"));}
         let mut parts=Vec::new();
@@ -150,6 +158,7 @@ impl InvocationDirectory {
         let mut previous=None;for (ordinal,slots) in &manifest.static_slots{if *ordinal>=manifest.count||previous.is_some_and(|old|old>=*ordinal)||slots.is_empty(){return Err(invalid("invocation static overlay"));}previous=Some(*ordinal);}
         Ok(Some(Self {records,manifest,identity:key.to_owned(),headers:Mutex::new(None),summaries:Mutex::new(None),summary_stats:SummaryStats::default(),order_leaves:Mutex::new(HashMap::new()),window:Mutex::new(None)}))
     }
+    pub(in crate::bootstrap) fn private_frames_identity(&self)->Option<[u8;32]>{self.manifest.private_frames_identity.map(|digest|digest.into_bytes())}
     pub(in crate::bootstrap) fn identity(&self)->&str {&self.identity}
     pub(super) fn ownership_key(&self,root:&Path)->std::io::Result<Key>{Ok(Self::records(root)?.locator_key(&format!("manifest:{}",self.identity)))}
     pub(in crate::bootstrap) fn order(&self)->Arc<[crate::ProcKey]>{Arc::clone(&self.manifest.order)}
@@ -297,6 +306,7 @@ impl<'a> InvocationView<'a> {
         }
     }
     pub(in crate::bootstrap) fn len(&self)->usize {self.directory.map_or(self.plans.len(),InvocationDirectory::len)}
+    pub(in crate::bootstrap) fn private_frames_identity(&self)->Option<[u8;32]>{self.directory.and_then(|directory|directory.private_frames_identity())}
     pub(in crate::bootstrap) fn order_identity(&self)->Option<[u8;32]>{self.directory.map(|directory|directory.manifest.order_digest.into_bytes())}
     pub(in crate::bootstrap) fn order(&self)->std::io::Result<Arc<[crate::ProcKey]>>{if let Some(directory)=self.directory{return Ok(directory.order());}let mut occurrences=HashMap::<String,u32>::new();let mut keys=Vec::with_capacity(self.plans.len());for plan in self.plans{let occurrence=occurrences.entry(plan.path.clone()).or_default();keys.push(crate::ProcKey{path:plan.path.clone(),occurrence:*occurrence});*occurrence=occurrence.checked_add(1).ok_or_else(||invalid("invocation occurrence overflow"))?;}Ok(keys.into())}
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if let Some(directory)=self.directory{return directory.helper(index);}self.plans.get(index).map(|plan|plan.params.iter().any(|param|param.source_expression.is_some())).ok_or_else(||invalid("invocation helper index"))}

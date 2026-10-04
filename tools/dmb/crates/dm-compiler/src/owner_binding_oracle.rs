@@ -38,8 +38,10 @@ impl Oracle{
   let started=std::time::Instant::now();let records=records(store.clone())?;
   if self.state.is_none(){self.result=None;self.result_bytes=0;self.durable=false;match restore(&records){Ok(state)=>{self.durable=state.is_some();self.state=state;},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle prior state rejected: {error}");}}}}
   self.queries.update(headers,shared,transitions,removals)?;
-  let mut proofs=BTreeMap::new();
-  for owner in headers.keys(){proofs.insert(owner.clone(),self.queries.identity(owner)?);}
+  let candidates=self.queries.candidates(headers,self.state.is_none());
+  let mut proofs=if candidates.len()==headers.len(){BTreeMap::new()}else{self.state.as_ref().map(|state|state.proofs.clone()).unwrap_or_default()};
+  for owner in removals{proofs.remove(owner);}
+  for owner in &candidates{proofs.insert(owner.clone(),self.queries.identity(owner)?);}
   let mut state=self.state.take().unwrap_or_default();let previous_proofs=std::mem::take(&mut state.proofs);let mut rebuild=false;let mut removed=0usize;let mut touched=BTreeSet::new();
   // Subtract changed contributions one at a time; a large structural change
   // cannot retain the entire old decoded field inventory as rollback storage.
@@ -103,7 +105,8 @@ impl Oracle{
    match persist(&records,descriptor,&state){Ok(())=>self.durable=true,Err(error)=>{self.durable=false;if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle state publication fallback: {error}");}}}
   }
   self.result=Some(result.clone());self.bytes=state.bytes;self.state=Some(state);
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner global oracle aggregate: unchanged={unchanged} reused={reused} derived={derived} removed={} resident_bytes={} seconds={:.3}",removed,self.bytes,started.elapsed().as_secs_f64());}
+  self.queries.accepted(removals);
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner global oracle aggregate: candidates={} unchanged={unchanged} reused={reused} derived={derived} removed={} resident_bytes={} seconds={:.3}",candidates.len(),removed,self.bytes,started.elapsed().as_secs_f64());}
   Ok(result)
  }
 }

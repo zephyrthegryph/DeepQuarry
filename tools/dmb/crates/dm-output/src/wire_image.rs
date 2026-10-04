@@ -641,6 +641,14 @@ impl ListObjectTable {
             ListObject::Addressed(handle)=>self.store.as_ref().ok_or_else(||invalid("list projection store missing"))?.list_projection(handle,schema),
         }
     }
+    /// Whole-row replacement revokes the old row license without reading it.
+    pub fn replace_resident(&mut self,index:usize,words:ListWords)->io::Result<()> {
+        if index>=self.rows.len(){return Err(invalid("list ID out of range"));}
+        self.versions.mutate(index);
+        let words=match words{ListWords::Owned(words)=>ListWords::Shared(words.into()),other=>other};
+        self.rows[index]=ListObject::Resident(words);
+        Ok(())
+    }
     pub fn materialize_mut(&mut self,index:usize)->io::Result<&mut ListWords> {
         if index>=self.len(){return Err(invalid("wire list index out of bounds"));}
         self.versions.mutate(index);

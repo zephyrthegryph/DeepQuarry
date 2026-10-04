@@ -139,6 +139,29 @@ pub(super) type OwnerMemberBytes=Arc<HashMap<String,Arc<[u8]>>>;
 struct Cache {groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_absent:HashSet<String>,group_demand_reads:usize,group_demand_hits:usize,group_store:Option<dm_store::PackedRecords>,group_pending:Vec<(String,Vec<u8>)>,group_pending_bytes:usize,group_barriers:HashMap<usize,dm_output::wire_image::CodePublicationBarrier>,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize}
 #[derive(Serialize,Deserialize)]
 struct OwnerEnvelope {members:Vec<(String,Vec<u8>)>,header:Option<dm_output::class_recipe::SymbolicClassRecipe>,#[serde(default)] output:Option<declaration_objects::OwnerOutput>}
+// Borrow current producer payloads; the positional envelope stays reader-compatible.
+#[derive(Serialize)]
+struct BorrowedOwnerEnvelope<'a> {
+ members: &'a [(&'a str, std::borrow::Cow<'a, [u8]>)],
+ header: Option<&'a dm_output::class_recipe::SymbolicClassRecipe>,
+ output: Option<&'a declaration_objects::OwnerOutput>,
+}
+struct OwnerEncoding(Vec<u8>);
+impl std::io::Write for OwnerEncoding {
+ fn write(&mut self, bytes:&[u8])->std::io::Result<usize> {
+  if self.0.len().checked_add(bytes.len()).map_or(true,|len|len>1024*1024) {
+   return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner envelope exceeds publication bound"));
+  }
+  self.0.extend_from_slice(bytes);Ok(bytes.len())
+ }
+ fn flush(&mut self)->std::io::Result<()> {Ok(())}
+}
+fn encode_owner<T:Serialize>(value:&T,named:bool)->Result<Vec<u8>,rmp_serde::encode::Error> {
+ let mut sink=OwnerEncoding(Vec::new());
+ if named {value.serialize(&mut rmp_serde::Serializer::new(&mut sink).with_struct_map())?;}
+ else {value.serialize(&mut rmp_serde::Serializer::new(&mut sink))?;}
+ Ok(sink.0)
+}
 fn cache()->&'static Mutex<Cache>{static CACHE:OnceLock<Mutex<Cache>>=OnceLock::new();CACHE.get_or_init(||Mutex::new(Cache::default()))}
 pub(super) fn key(owner:&str,source:&str)->String {let mut hash=Sha256::new();hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update((owner.len() as u64).to_le_bytes());hash.update(owner);hash.update(source);format!("{:x}",hash.finalize())}
 fn owner(dmb:&impl AssemblyImage,id:u32)->Option<&str>{std::str::from_utf8(dmb.string(dmb.class(id as usize).ok()?.path_string_id())?).ok()}
@@ -336,9 +359,21 @@ pub(super) fn owner_plans(group:&str,keys:&[String])->(HashMap<String,Arc<Plan>>
 pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>) {
  if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)&&!inherited.contains_key(key)){return;}
  let mut rows=Vec::new();let mut total=0usize;
- for key in expected {let bytes=match encoded.get(key){Some(bytes)=>bytes.clone(),None=>{if let Some(bytes)=inherited.get(key){bytes.to_vec()}else{let Ok(bytes)=rmp_serde::to_vec_named(plans[key].as_ref())else{return;};bytes}}};total=total.saturating_add(bytes.len()+key.len()+32);if total>1024*1024{return;}rows.push((key.clone(),bytes));}
- let members:OwnerMemberBytes=Arc::new(rows.iter().map(|(key,bytes)|(key.clone(),Arc::<[u8]>::from(bytes.as_slice()))).collect());
- let Ok(bytes)=rmp_serde::to_vec(&OwnerEnvelope {members:rows,header:header.as_deref().cloned(),output:output.as_deref().cloned()})else{return;};if bytes.len()>1024*1024{return;}
+ for key in expected {
+  let bytes=match encoded.get(key) {
+   Some(bytes)=>std::borrow::Cow::Borrowed(bytes.as_slice()),
+   None=>match inherited.get(key) {
+    Some(bytes)=>std::borrow::Cow::Borrowed(bytes.as_ref()),
+    None=>{let Ok(bytes)=encode_owner(plans[key].as_ref(),true)else{return;};std::borrow::Cow::Owned(bytes)}
+   }
+  };
+  total=total.saturating_add(bytes.len()).saturating_add(key.len()).saturating_add(32);
+  if total>1024*1024{return;}
+  rows.push((key.as_str(),bytes));
+ }
+ let Ok(bytes)=encode_owner(&BorrowedOwnerEnvelope {members:&rows,header:header.as_deref(),output:output.as_deref()},false)else{return;};
+ // The retained cache owns one copy; no temporary encoded/inherited Vec clone.
+ let members:OwnerMemberBytes=Arc::new(rows.iter().map(|(key,bytes)|((*key).to_owned(),Arc::<[u8]>::from(bytes.as_ref()))).collect());
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
  if cache.group_pending_bytes.saturating_add(bytes.len())>4*1024*1024 {flush_groups_locked(&mut cache);}
  if cache.group_pending_bytes.saturating_add(bytes.len())>4*1024*1024 {return;}

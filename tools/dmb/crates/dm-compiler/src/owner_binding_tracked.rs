@@ -52,12 +52,13 @@ fn named_value(db:&dyn BindingDb,name:Name)->Result<Option<String>,String>{
 }
 #[salsa::tracked(returns(copy))]
 fn named_presence(db:&dyn BindingDb,name:Name)->bool{*name.has_value(db)}
-struct LeasedContribution {row:oracle::Contribution,_lease:dm_output::retained_memory::AllocationReservation}
-impl PartialEq for LeasedContribution {fn eq(&self,other:&Self)->bool{self.row==other.row}}
+struct LeasedContribution {row:oracle::Contribution,dependencies:Vec<String>,_lease:dm_output::retained_memory::AllocationReservation}
+impl PartialEq for LeasedContribution {fn eq(&self,other:&Self)->bool{self.row==other.row&&self.dependencies==other.dependencies}}
 impl Eq for LeasedContribution {}
 #[salsa::tracked(returns(clone),lru=16)]
 fn contribution(db:&dyn BindingDb,owner:Owner)->Result<Arc<LeasedContribution>,String> {
  let mut reads=BTreeSet::from([owner.name(db).clone()]);
+ let mut dependencies=reads.clone();
  let mut row=oracle::Contribution::default();
  for name in owner.globals(db){
   let value=named_value(db,*name)?.ok_or("current global name has no value")?;
@@ -69,6 +70,9 @@ fn contribution(db:&dyn BindingDb,owner:Owner)->Result<Arc<LeasedContribution>,S
    let Some(name)=current else{break};
    if !*name.available(db){return Err("unavailable current named ancestor input".into());}
    let ancestor=*name.owner(db);
+   // Negative owner presence is a real observed dependency too. Keep it in
+   // runtime incidence even though no physical root exists to own on disk.
+   dependencies.insert(ancestor.name(db).clone());
    // Explicit absent owner inputs invalidate readers when that owner appears.
    if !*ancestor.present(db){break;}
    reads.insert(ancestor.name(db).clone());
@@ -81,7 +85,9 @@ fn contribution(db:&dyn BindingDb,owner:Owner)->Result<Arc<LeasedContribution>,S
  let bytes=256+row.globals.iter().map(|(a,b)|a.capacity()+b.capacity()+64).sum::<usize>()+row.blocked.iter().chain(row.reads.iter()).map(|s|s.capacity()+32).sum::<usize>();
  // Reservation has no effect on the semantic result. Optional admission/GC is
  // outside this pure query; source bounds limit a single transient result.
- let lease=db.result_account().reserve(bytes);Ok(Arc::new(LeasedContribution{row,_lease:lease}))
+ let dependencies:Vec<_>=dependencies.into_iter().collect();
+ let bytes=bytes+dependencies.capacity()*std::mem::size_of::<String>()+dependencies.iter().map(String::capacity).sum::<usize>();
+ let lease=db.result_account().reserve(bytes);Ok(Arc::new(LeasedContribution{row,dependencies,_lease:lease}))
 }
 #[salsa::tracked(returns(clone))]
 fn identity(db:&dyn BindingDb,owner:Owner)->Result<[u8;32],String>{
@@ -90,19 +96,72 @@ fn identity(db:&dyn BindingDb,owner:Owner)->Result<[u8;32],String>{
 #[derive(Clone,PartialEq,Eq)]
 struct SourceStamp {globals:[u8;32],fields:[u8;32],ancestor:[u8;32],alias:Option<String>}
 struct NameEntry {slot:Name,stamp:Option<[u8;32]>}
-struct OwnerEntry {slot:Owner,source:Option<SourceStamp>,input:Option<SourceInput>,names:BTreeMap<String,NameEntry>}
+struct OwnerEntry {slot:Owner,incidence:usize,source:Option<SourceStamp>,input:Option<SourceInput>,names:BTreeMap<String,NameEntry>}
+/// Incidence of actual evaluated query reads, never a semantic result license.
+/// A missing/bounded-out incidence frontier forces complete Salsa admission.
 #[derive(Default)]
-pub(super) struct Queries {db:Database,owners:BTreeMap<String,OwnerEntry>,bytes:usize,nodes:usize,initialized:bool,aliases:BTreeMap<String,String>}
+struct Consumers {
+ slots:Vec<Owner>,forward:Vec<Vec<usize>>,reverse:Vec<Vec<usize>>,
+ pending:BTreeSet<usize>,edge_bytes:usize,complete:bool,overflow:bool,
+}
+impl Consumers {
+ const LIMIT:usize=8*1024*1024;
+ fn register(&mut self,owner:Owner)->usize{
+  let id=self.slots.len();self.slots.push(owner);
+  if !self.overflow{self.forward.push(Vec::new());self.reverse.push(Vec::new());if self.bytes()>Self::LIMIT{self.disable();}}
+  id
+ }
+ fn disable(&mut self){self.forward=Vec::new();self.reverse=Vec::new();self.pending.clear();self.edge_bytes=0;self.complete=false;self.overflow=true;}
+ fn forget(&mut self,owner:usize){
+  if self.overflow{return;}
+  let reads=std::mem::take(&mut self.forward[owner]);
+  self.edge_bytes=self.edge_bytes.saturating_sub(reads.capacity()*std::mem::size_of::<usize>());
+  for source in reads{let readers=&mut self.reverse[source];if let Ok(at)=readers.binary_search(&owner){readers.remove(at);}}
+ }
+ fn observe(&mut self,owner:usize,mut reads:Vec<usize>){
+  if self.overflow{return;}
+  reads.sort_unstable();reads.dedup();if self.forward[owner]==reads{return;}self.forget(owner);
+  // Reserve the exact vector growth before retaining any new edges. This is
+  // compact incidence of stable Salsa input addresses, not duplicated paths.
+  let growth=reads.capacity()*std::mem::size_of::<usize>()+reads.iter().map(|source|{let row=&self.reverse[*source];if row.len()==row.capacity(){row.capacity().max(4)*std::mem::size_of::<usize>()}else{0}}).sum::<usize>();
+  if self.bytes().saturating_add(growth)>Self::LIMIT{self.disable();return;}
+  for source in &reads{
+   let readers=&mut self.reverse[*source];let old=readers.capacity();
+   if let Err(at)=readers.binary_search(&owner){readers.insert(at,owner);}
+   self.edge_bytes+=(readers.capacity()-old)*std::mem::size_of::<usize>();
+  }
+  self.edge_bytes+=reads.capacity()*std::mem::size_of::<usize>();self.forward[owner]=reads;
+  if self.bytes()>Self::LIMIT{self.disable();}
+ }
+ fn invalidate(&mut self,owner:usize){
+  if self.overflow{return;}
+  let growth=(self.reverse[owner].len()+1)*64;
+  if self.bytes().saturating_add(growth)>Self::LIMIT{self.pending.clear();self.complete=false;return;}
+  self.pending.insert(owner);
+  self.pending.extend(self.reverse[owner].iter().copied());
+  if self.bytes()>Self::LIMIT{
+   // Complete recomputation repairs this optional demand frontier; no result
+   // becomes absent because candidate metadata could not be retained.
+   self.pending.clear();self.complete=false;
+  }
+ }
+ fn bytes(&self)->usize{
+  self.slots.capacity()*std::mem::size_of::<Owner>()+(self.forward.capacity()+self.reverse.capacity())*std::mem::size_of::<Vec<usize>>()+self.edge_bytes+self.pending.len()*64
+ }
+}
+#[derive(Default)]
+pub(super) struct Queries {db:Database,owners:BTreeMap<String,OwnerEntry>,bytes:usize,nodes:usize,initialized:bool,aliases:BTreeMap<String,String>,consumers:Consumers}
 impl Queries {
  const INPUT_LIMIT:usize=256*1024*1024;
  pub(super) fn begin_sources(&mut self){if self.bytes>Self::INPUT_LIMIT*3/4{*self=Self::default();}}
- pub fn bytes(&self)->usize{self.bytes+self.db.results.live_bytes()+self.aliases.iter().map(|(key,value)|key.capacity()+value.capacity()+96).sum::<usize>()}
+ pub fn bytes(&self)->usize{self.bytes+self.db.results.live_bytes()+self.aliases.iter().map(|(key,value)|key.capacity()+value.capacity()+96).sum::<usize>()+self.consumers.bytes()}
  fn owner(&mut self,path:&str,headers:&BTreeMap<String,summary::SummaryHandle>)->Result<Owner,String>{
   if let Some(entry)=self.owners.get(path){return Ok(entry.slot);}
   let charge=path.len()+512;
   if self.owners.len()>=100256||self.bytes.saturating_add(charge)>Self::INPUT_LIMIT{return Err("named owner input arena bound".into());}
   let slot=Owner::new(&self.db,path.to_owned(),headers.contains_key(path),Vec::new(),Vec::new());
-  self.owners.insert(path.to_owned(),OwnerEntry{slot,source:None,input:None,names:BTreeMap::new()});self.bytes+=charge;Ok(slot)
+  let incidence=self.consumers.register(slot);
+  self.owners.insert(path.to_owned(),OwnerEntry{slot,incidence,source:None,input:None,names:BTreeMap::new()});self.bytes+=charge;Ok(slot)
  }
  pub(super) fn source_identity(&mut self,path:&str,facts:SourceFacts)->Result<Arc<str>,String>{
   let owner=self.owner(path,&BTreeMap::new())?;
@@ -172,6 +231,7 @@ impl Queries {
   // a field's ancestor route without changing the owner's Summary root.
   for (owner,value) in &shared.modified_instances{if self.aliases.get(owner)!=Some(value){demanded.insert(owner.clone());}}
   for owner in self.aliases.keys(){if !shared.modified_instances.contains_key(owner){demanded.insert(owner.clone());}}
+  if !initial{for owner in demanded.iter().chain(removals.iter()){if let Some(entry)=self.owners.get(owner){self.consumers.invalidate(entry.incidence);}}}
   let mut changed=Vec::new();let mut refreshed=0usize;let mut unchanged=0usize;
   for path in &demanded {
    let Some(header)=headers.get(path)else{continue};
@@ -219,6 +279,19 @@ impl Queries {
   }
   if self.db.results.live_bytes()>32*1024*1024{return Err("owner contribution value admission bound".into());}Ok(())
  }
- pub fn identity(&mut self,path:&str)->Result<[u8;32],String>{self.admit_result()?;let owner=self.owners.get(path).ok_or("missing current tracked owner")?.slot;identity(&self.db,owner)}
+ pub fn candidates(&self,headers:&BTreeMap<String,summary::SummaryHandle>,cold:bool)->Vec<String>{
+  if cold||!self.consumers.complete||self.consumers.overflow{headers.keys().cloned().collect()}else{self.consumers.pending.iter().map(|id|self.consumers.slots[*id].name(&self.db)).filter(|owner|headers.contains_key(*owner)).cloned().collect()}
+ }
+ pub fn accepted(&mut self,removed:&BTreeSet<String>){
+  for owner in removed{if let Some(entry)=self.owners.get(owner){self.consumers.forget(entry.incidence);}}
+  self.consumers.pending.clear();self.consumers.complete=!self.consumers.overflow;
+ }
+ pub fn identity(&mut self,path:&str)->Result<[u8;32],String>{
+  self.admit_result()?;let owner=self.owners.get(path).ok_or("missing current tracked owner")?.slot;
+  let proof=identity(&self.db,owner)?;let row=contribution(&self.db,owner)?;
+  let owner=self.owners.get(path).ok_or("missing contribution incidence owner")?.incidence;
+  let reads=row.dependencies.iter().map(|source|self.owners.get(source).map(|entry|entry.incidence)).collect::<Option<Vec<_>>>();
+  if let Some(reads)=reads{self.consumers.observe(owner,reads);}else{self.consumers.disable();}Ok(proof)
+ }
  pub fn row(&mut self,path:&str)->Result<oracle::Contribution,String>{self.admit_result()?;let owner=self.owners.get(path).ok_or("missing current tracked owner")?.slot;Ok(contribution(&self.db,owner)?.row.clone())}
 }

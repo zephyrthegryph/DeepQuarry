@@ -1,8 +1,18 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `e6395005b7` (main slice `b3e66f4c26`). No Rust tests,
+claim. The last coherent workspace check passed at `ec32722cb8`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
+
+## Current in-progress slice
+
+The next slice is not yet checked: member finalization uses the authenticated
+procedure-name facet instead of whole procedure rows, retains immutable list
+handles, and replaces an addressed row without reading its obsolete payload.
+It still scans current class member lists; this is not a claim of complete
+incremental member finalization. Parallel work narrows owner contribution queries
+using recorded reverse consumer edges and private declaration invalidation using
+current producer authority.
 
 ## Implemented boundaries
 
@@ -10,6 +20,10 @@ DM tests, DreamDaemon runs or new iteration benchmarks have run for these change
   dependency recorder. Durable ordered block results separate authenticated
   metadata admission from bounded text hydration. Macro environments share
   immutable structure; block observations include positive and negative names.
+* Accepted source delta/removal and sparse alias frontiers update named binding
+  inputs without an all-summary stamp scan on ordinary generations. Compact
+  authenticated authored source receipts drive invocation and global procedure-ID
+  planning; lazy structural resolution does not hydrate unused overlay inventories.
 * Owner summaries and declaration roots are addressed through the common query
   store. Named owner bindings have demand-created Salsa cells and explicit
   absence. Persistent oracle maps and field-type handles avoid eager full-owner
@@ -235,7 +249,7 @@ Checked at `889cc28afe`:
   cross-store bridge roots remain conservatively protected; complete cross-store
   retirement is not implemented. Unknown providers use the existing CAS path.
 
-Checked at `e6395005b7` (main slice `b3e66f4c26`):
+Checked at `ec32722cb8`:
 
 * New structural syntax shards use bounded binary query results and one
   transactional selector with exact child ownership. Readers pin the selector
@@ -246,7 +260,7 @@ Checked at `e6395005b7` (main slice `b3e66f4c26`):
 * Prepared manifest v8 positional compatibility is preserved by appending the
   new query segment field, rather than inserting it before existing fields.
 
-The same pending slice includes:
+The checked DU slice includes:
 
 * Syntax publication has moved out of parse workers and Salsa queries into the
   existing ordered coordinator. Piece writes, selectors and eligibility handoffs
@@ -268,7 +282,7 @@ The same pending slice includes:
 These changes passed the coordinated compile check. No executable, iteration
 benchmark, Rust test, DM test or DreamDaemon run has been performed.
 
-Pending next coherent check:
+Checked DV slice (`ec32722cb8`):
 
 * Named binding inputs consume the summary producer's changed-root/removal
   frontier plus sparse accepted alias changes. Full input admission remains for
@@ -280,5 +294,7 @@ Pending next coherent check:
   Existing procedures use the produced name-column facet; source order, sentinel
   handling and physical ID assignments are preserved.
 
-Remaining audited broad work includes compact owner roster/proof enumeration and
-member override finalization. No new iteration timings are available.
+Remaining audited broad work includes compact owner roster/proof composition,
+private-fact reader refresh, compact snapshot directory re-encoding, eager cold
+string hydration, and member-list scans. The pending slice narrows some of these;
+it does not eliminate all global work. No new iteration timings are available.

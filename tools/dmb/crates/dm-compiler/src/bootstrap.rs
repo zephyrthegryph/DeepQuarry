@@ -4696,7 +4696,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration overlay inventory: eager_compatibility={needs_overlay_inventory} hydrated={}",invocation_overlays.len());}
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|
         previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
-            initializer_globals, session.graph.observed_facts()));
+            initializer_globals, invocations.private_frames_identity(), session.graph.observed_facts()));
     let mut private_scope_hasher=PrivateScopeHasher::new(&shared_bindings);
     let mut resolved_scopes:[Option<[u8;32]>;5]=[None;5];
     let mut resolved_scope_ready=[false;5];
@@ -4769,7 +4769,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if let Some(error)=fact_resolve_error.borrow().as_ref() {return Err(error.clone());}
     if !context_reused&&!session.declaration_inputs.as_ref().is_some_and(|inputs|inputs.has_revision(&skeleton_key)) {
         session.declaration_inputs = Some(canonical::DeclarationInputs::snapshot(
-            &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, &invocation_overlays, initializer_globals));
+            &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, &invocation_overlays, initializer_globals, invocations.private_frames_identity()));
     }
     // Compact coordinates permit source-order parser prefetch without retaining
     // procedure text or duplicating declaration nodes.
@@ -6197,20 +6197,35 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
             else if !ambiguous[row.proc_index]{*slot=Some(row.path.as_str());}
         }
     }
+    // Names are an authenticated typed producer facet; avoid decoding full
+    // procedure rows merely to retrieve their path string IDs.
+    let needs_name_projection=sidecar.len()!=dmb.proc_count()||sidecar.iter().any(Option::is_none);
+    let mut name_ids=if needs_name_projection&&dmb.proc_count().checked_mul(std::mem::size_of::<u32>()).is_some_and(|bytes|bytes<=WINDOW_BYTES){vec![u32::MAX;dmb.proc_count()]}else{Vec::new()};
+    if !name_ids.is_empty(){dmb.visit_procedure_path_strings(&mut |index,id|{
+        let slot=name_ids.get_mut(index).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"member name projection index"))?;
+        *slot=id;Ok(())
+    }).map_err(|error|error.to_string())?;}
+    let mut projection_hits=0usize;
     let mut sidecar_hits=0usize;let mut already_ordered=0usize;let mut duplicate_paths=0usize;let mut duplicate_slots=0usize;
     for class_id in 0..dmb.class_count() {
         let class=dmb.class(class_id).map_err(|error|error.to_string())?;
+        if class.lists_and_procs[..2].iter().all(|id|*id==0xffff){continue;}
         let Some(owner)=dmb.string(class.path_string_id()).map(|path|String::from_utf8_lossy(path).into_owned()) else {continue;};
         let implicit_prefix=format!("{owner}/");
         let proc_prefix=format!("{owner}/proc/");
         let verb_prefix=format!("{owner}/verb/");
         for slot in [0,1] {
             let list_id=class.lists_and_procs[slot];if list_id==0xffff {continue;}
-            let members=dmb.list_words(list_id).map_err(|error|error.to_string())?.to_vec();
+            let members=dmb.list_words(list_id).map_err(|error|error.to_string())?;
             let mut paths=Vec::<MemberPath>::with_capacity(members.len());
-            for id in &members {
+            for id in members.iter() {
                 let index=*id as usize;if index>=dmb.proc_count(){return Err("member procedure ID out of bounds".into());}
                 if let Some(path)=sidecar.get(index).copied().flatten(){paths.push(MemberPath::Borrowed(path));sidecar_hits+=1;continue;}
+                if let Some(&id)=name_ids.get(index).filter(|id|**id!=u32::MAX){
+                    let bytes=dmb.string(id).unwrap_or_default();
+                    paths.push(match std::str::from_utf8(bytes){Ok(path)=>MemberPath::Borrowed(path),Err(_)=>MemberPath::Decoded(Arc::from(String::from_utf8_lossy(bytes).into_owned()))});
+                    projection_hits+=1;continue;
+                }
                 let page=index/1024;
                 if let Some((values,_))=windows.get(&page){
                     paths.push(MemberPath::Decoded(Arc::clone(&values[index%1024])));window_hits+=1;path_hits+=1;
@@ -6253,7 +6268,7 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
             for(index,path)in paths.iter().enumerate(){let path=path.as_ref();if let Some(&previous)=first.get(path){duplicates.entry(path).or_insert_with(||vec![previous]).push(index);}else{first.insert(path,index);}}
             let implicit:HashSet<&str>=paths.iter().filter_map(|path|path.as_ref().strip_prefix(&implicit_prefix).filter(|name|!name.contains('/'))).collect();
             if duplicates.is_empty()&&implicit.is_empty(){already_ordered+=1;continue;}
-            duplicate_paths+=duplicates.len();let mut ordered=members.clone();
+            duplicate_paths+=duplicates.len();let mut ordered=members.to_vec();
             for positions in duplicates.values(){duplicate_slots+=positions.len();for(&destination,&source)in positions.iter().zip(positions.iter().rev()){ordered[destination]=members[source];}}
             drop(first);drop(duplicates);
             let final_members=if implicit.is_empty() {ordered} else {
@@ -6266,10 +6281,12 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
                 }
                 active.extend(other);active.extend(shadowed);active
             };
-            if final_members!=members {*dmb.list_mut(list_id).map_err(|error|error.to_string())?=final_members.into();rewritten+=1;}
+            let changed=final_members.as_slice()!=members.as_slice();
+            drop(implicit);drop(paths);
+            if changed {dmb.replace_list_words(list_id,final_members.into()).map_err(|error|error.to_string())?;rewritten+=1;}
         }
     }
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: already_ordered_lists={already_ordered} duplicate_paths={duplicate_paths} duplicate_slots={duplicate_slots} path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} sidecar_hits={sidecar_hits} sidecar_index_bytes={} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",sidecar.capacity()*std::mem::size_of::<Option<&str>>()+ambiguous.capacity(),started.elapsed().as_secs_f64());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: already_ordered_lists={already_ordered} duplicate_paths={duplicate_paths} duplicate_slots={duplicate_slots} path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} projection_hits={projection_hits} sidecar_hits={sidecar_hits} sidecar_index_bytes={} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",sidecar.capacity()*std::mem::size_of::<Option<&str>>()+ambiguous.capacity(),started.elapsed().as_secs_f64());}
     Ok(())
 }
 
