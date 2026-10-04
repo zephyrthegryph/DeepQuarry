@@ -49,16 +49,16 @@ impl OwnerBindingQueries {
   // Canonical ordering and page boundaries exactly match fresh publication.
   let changed=if rebuild_pages{self.directory.values().map(|entry|entry.bucket).collect::<BTreeSet<_>>()}else{publisher.dirty.clone()};
   if rebuild_pages{current_pages.clear();}
-  let mut buckets:BTreeMap<u8,Vec<(&String,&[u8;32],&Option<(bool,Option<String>)>,&Option<[u8;32]>)>>=changed.iter().map(|bucket|(*bucket,Vec::new())).collect();
-  for(owner,entry)in &self.directory{if let Some(rows)=buckets.get_mut(&entry.bucket){rows.push((owner,&entry.root,&entry.topology,&entry.field_receipt));}}
+  let mut buckets:BTreeMap<u8,Vec<(&String,&[u8;32],&Option<(bool,Option<String>)>,&Option<[u8;32]>,&Option<[u8;32]>)>>=changed.iter().map(|bucket|(*bucket,Vec::new())).collect();
+  for(owner,entry)in &self.directory{if let Some(rows)=buckets.get_mut(&entry.bucket){rows.push((owner,&entry.root,&entry.topology,&entry.field_receipt,&entry.published));}}
   for (bucket,rows) in buckets{
    let mut names=Vec::new();serialized_owners+=rows.len();
    for chunk in rows.chunks(512){
     let bytes=rmp_serde::to_vec_named(chunk).map_err(|_|invalid())?;
     if bytes.len()>1024*1024{return Err(invalid());}
     let name=format!("page:{:x}",Sha256::digest(&bytes));
-    let children=chunk.iter().map(|(_,root,_,_)|Key::new(Self::namespace(),key_string(root))).collect();
-    for(owner,root,_,_)in chunk{
+    let children=chunk.iter().map(|(_,root,_,_,_)|Key::new(Self::namespace(),key_string(root))).collect();
+    for(owner,root,_,_,_)in chunk{
      if let Some(digest)=self.directory.get(owner.as_str()).and_then(|entry|entry.published){
       leaf_witnesses.push(dm_store::ReadWitness{key:Key::new(Self::namespace(),key_string(root)),value_digest:Some(key_string(&digest))});
      }
@@ -71,7 +71,7 @@ impl OwnerBindingQueries {
   if !pending.is_empty(){applied(records.write_many_owned(&pending,&edges,&stage,None)?)?;mark_leaves(&store,&mut leaf_witnesses)?;}
   let pages:Vec<_>=current_pages.iter().flat_map(|(bucket,names)|names.iter().map(move|name|(*bucket,name.clone()))).collect();
   let page_count=pages.len();
-  let bytes=rmp_serde::to_vec_named(&Index{version:5,count:self.directory.len(),pages:pages.clone(),summary_pages:summaries.clone()}).map_err(|_|invalid())?;
+  let bytes=rmp_serde::to_vec_named(&Index{version:6,count:self.directory.len(),pages:pages.clone(),summary_pages:summaries.clone()}).map_err(|_|invalid())?;
   if bytes.len()>512*1024||pages.len()>512{return Err(invalid());}
   let identity=format!("{:x}",Sha256::digest(&bytes));let name=format!("index:{identity}");
   if pages.len()+summaries.len()>1023{return Err(invalid());}
@@ -129,10 +129,10 @@ impl Window{
  fn insert(&mut self,owner:String,row:dm_codegen_byond::OwnerBindingGuard){let clock=self.tick();if let Some((old,_))=self.rows.insert(owner.clone(),(clock,row)){self.recent.remove(&old);}self.recent.insert(clock,owner);}
  fn evict(&mut self)->bool{let Some((_,owner))=self.recent.pop_first()else{return false};self.rows.remove(&owner);true}
 }
-struct FieldChainMemo{rows:BTreeMap<String,(Option<[u8;32]>,dm_output::retained_memory::AllocationReservation)>,bytes:usize}
+struct FieldChainMemo{rows:BTreeMap<[u8;32],(Option<dm_codegen_byond::OwnerChainIdentity>,dm_output::retained_memory::AllocationReservation)>,bytes:usize}
 impl Default for FieldChainMemo{fn default()->Self{Self{rows:BTreeMap::new(),bytes:0}}}
 struct Reader{
- identity:String,store:Store,pin:dm_store::RootPin,entries:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>)>,current:Option<im::OrdMap<String,DirectoryEntry>>,metadata_bytes:usize,
+ identity:String,store:Store,pin:dm_store::RootPin,entries:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>,Option<[u8;32]>)>,current:Option<im::OrdMap<String,DirectoryEntry>>,metadata_bytes:usize,
  field_chains:std::sync::Mutex<FieldChainMemo>,cache:std::sync::Mutex<Window>,account:Arc<dm_output::retained_memory::AllocationAccount>,transient_account:Arc<dm_output::retained_memory::AllocationAccount>,
  hits:std::sync::atomic::AtomicUsize,misses:std::sync::atomic::AtomicUsize,batches:std::sync::atomic::AtomicUsize,
 }
@@ -149,16 +149,16 @@ pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byo
  let bytes=rows.first().and_then(Option::as_ref).ok_or_else(invalid)?;
  if format!("{:x}",Sha256::digest(bytes))!=identity{return Err(invalid());}
  let index:Index=rmp_serde::from_slice(bytes).map_err(|_|invalid())?;
- if !matches!(index.version,2|3|4|5)||index.count==0||index.count>100000||index.pages.is_empty()||index.pages.len()>512||index.count>index.pages.len().saturating_mul(512)||index.summary_pages.len()>196||index.pages.len()+index.summary_pages.len()>1023||index.summary_pages.iter().any(|name|!name.strip_prefix("summary-ownership:").is_some_and(valid))||index.summary_pages.iter().collect::<BTreeSet<_>>().len()!=index.summary_pages.len()||(index.version==2&&!index.summary_pages.is_empty()){return Err(invalid());}
+ if !matches!(index.version,2|3|4|5|6)||index.count==0||index.count>100000||index.pages.is_empty()||index.pages.len()>512||index.count>index.pages.len().saturating_mul(512)||index.summary_pages.len()>196||index.pages.len()+index.summary_pages.len()>1023||index.summary_pages.iter().any(|name|!name.strip_prefix("summary-ownership:").is_some_and(valid))||index.summary_pages.iter().collect::<BTreeSet<_>>().len()!=index.summary_pages.len()||(index.version==2&&!index.summary_pages.is_empty()){return Err(invalid());}
  let page_names:Vec<_>=index.pages.iter().map(|(_,name)|name.clone()).collect();let mut unique=BTreeSet::new();let mut entries=Vec::with_capacity(index.count);let mut metadata_bytes=std::mem::size_of::<Reader>();
  for window in page_names.chunks(64){
   let rows=records.read_many(window,1024*1024,8*1024*1024,None)?;if rows.len()!=window.len(){return Err(invalid());}
   for(name,bytes)in window.iter().zip(rows){
    let Some(digest)=name.strip_prefix("page:")else{return Err(invalid())};if !valid(digest)||!unique.insert(name.clone()){return Err(invalid());}
    let bytes=bytes.ok_or_else(invalid)?;if format!("{:x}",Sha256::digest(&bytes))!=digest{return Err(invalid());}
-   let rows:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>)>=if index.version==5{rmp_serde::from_slice(&bytes).map_err(|_|invalid())?}else if index.version==4{let legacy:Vec<(String,[u8;32],Option<(bool,Option<String>)>)>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;legacy.into_iter().map(|(owner,root,topology)|(owner,root,topology,None)).collect()}else{let legacy:Vec<(String,[u8;32])>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;legacy.into_iter().map(|(owner,root)|(owner,root,None,None)).collect()};let bucket=index.pages.iter().find(|(_,candidate)|candidate==name).map(|(bucket,_)|*bucket).ok_or_else(invalid)?;
-   if rows.len()>512||rows.windows(2).any(|rows|rows[0].0>=rows[1].0)||rows.iter().any(|(owner,_,topology,_)|topology.as_ref().and_then(|(_,parent)|parent.as_ref()).is_some_and(|parent|parent.len()>16384)||owner.len()>16384||Sha256::digest(owner.as_bytes())[0]!=bucket){return Err(invalid());}
-   metadata_bytes=metadata_bytes.saturating_add(rows.iter().map(|(owner,_,topology,_)|owner.capacity()+std::mem::size_of::<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>)>()+topology.as_ref().and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>());if metadata_bytes>8*1024*1024{return Err(invalid());}entries.extend(rows);
+   let rows:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>,Option<[u8;32]>)>=if index.version==6{rmp_serde::from_slice(&bytes).map_err(|_|invalid())?}else if index.version==5{let legacy:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>)>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;legacy.into_iter().map(|(owner,root,topology,field)|(owner,root,topology,field,None)).collect()}else if index.version==4{let legacy:Vec<(String,[u8;32],Option<(bool,Option<String>)>)>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;legacy.into_iter().map(|(owner,root,topology)|(owner,root,topology,None,None)).collect()}else{let legacy:Vec<(String,[u8;32])>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;legacy.into_iter().map(|(owner,root)|(owner,root,None,None,None)).collect()};let bucket=index.pages.iter().find(|(_,candidate)|candidate==name).map(|(bucket,_)|*bucket).ok_or_else(invalid)?;
+   if rows.len()>512||rows.windows(2).any(|rows|rows[0].0>=rows[1].0)||rows.iter().any(|(owner,_,topology,_,_)|topology.as_ref().and_then(|(_,parent)|parent.as_ref()).is_some_and(|parent|parent.len()>16384)||owner.len()>16384||Sha256::digest(owner.as_bytes())[0]!=bucket){return Err(invalid());}
+   metadata_bytes=metadata_bytes.saturating_add(rows.iter().map(|(owner,_,topology,_,_)|owner.capacity()+std::mem::size_of::<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>,Option<[u8;32]>)>()+topology.as_ref().and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>());if metadata_bytes>8*1024*1024{return Err(invalid());}entries.extend(rows);
   }
  }
  entries.sort_by(|a,b|a.0.cmp(&b.0));if entries.len()!=index.count||entries.windows(2).any(|rows|rows[0].0>=rows[1].0){return Err(invalid());}
@@ -178,33 +178,24 @@ impl OwnerBindingQueries{
  }
 }
 impl dm_codegen_byond::OwnerBindingResolver for Reader{
- fn field_chain_identity(&self,owner:&str)->Result<Option<[u8;32]>,String>{
-  if owner.len()>16384{return Ok(None);}
-  {let memo=self.field_chains.lock().unwrap_or_else(|e|e.into_inner());if let Some((identity,_))=memo.rows.get(owner){return Ok(*identity);}}
-  // Serialize reservations with decoded row admission, retaining the same
-  // existing 16 MiB resident and 66 MiB transient reader budgets.
-  let _window=self.cache.lock().unwrap_or_else(|e|e.into_inner());
-  let mut memo=self.field_chains.lock().unwrap_or_else(|e|e.into_inner());
-  if let Some((identity,_))=memo.rows.get(owner){return Ok(*identity);}
-  let scratch=dm_codegen_byond::OWNER_FIELD_CHAIN_SCRATCH_BYTES;
-  if self.transient_account.live_bytes().saturating_add(scratch)>66*1024*1024{return Ok(None);}
-  let _scratch=self.transient_account.reserve(scratch);
-  let identity=dm_codegen_byond::owner_field_chain_identity(self,owner)?;
-  let charge=owner.len().saturating_add(256);
-  if memo.rows.len()<4096&&memo.bytes.saturating_add(charge)<=1024*1024&&self.account.live_bytes().saturating_add(charge)<=16*1024*1024{
-   let reservation=self.account.reserve(charge);memo.rows.insert(owner.to_owned(),(identity,reservation));memo.bytes+=charge;
-  }
-  Ok(identity)
+ fn field_chain_identity(&self,owner:&str)->Result<Option<[u8;32]>,String>{self.chain_identity(dm_codegen_byond::OwnerChainRole::Fields,owner)}
+ fn semantic_chain_identity(&self,owner:&str)->Result<Option<[u8;32]>,String>{self.chain_identity(dm_codegen_byond::OwnerChainRole::Semantic,owner)}
+ fn semantic_receipt(&self,owner:&str)->Result<Option<dm_codegen_byond::OwnerFieldReceipt>,String>{
+  if owner.len()>16384{return Err("owner semantic receipt path limit".into());}
+  let row=if let Some(current)=&self.current{current.get(owner).map(|entry|(entry.published,entry.topology.as_ref()))}else{self.entries.binary_search_by(|(path,_,_,_,_)|path.as_str().cmp(owner)).ok().map(|at|(self.entries[at].4,self.entries[at].2.as_ref()))};
+  let Some((Some(root),Some((physical,parent))))=row else{return Ok(None)};
+  let mut hash=Sha256::new();hash.update(b"owner-semantic-facet-v1");hash.update(root);hash.update([u8::from(*physical)]);let root=hash.finalize().into();
+  Ok(Some(dm_codegen_byond::OwnerFieldReceipt::Present{root,parent:parent.clone()}))
  }
  fn field_receipt(&self,owner:&str)->Result<Option<dm_codegen_byond::OwnerFieldReceipt>,String>{
   if owner.len()>16384{return Err("owner field receipt path limit".into());}
-  let row=if let Some(current)=&self.current{current.get(owner).map(|entry|(entry.field_receipt,entry.topology.as_ref()))}else{self.entries.binary_search_by(|(path,_,_,_)|path.as_str().cmp(owner)).ok().map(|at|(self.entries[at].3,self.entries[at].2.as_ref()))};
+  let row=if let Some(current)=&self.current{current.get(owner).map(|entry|(entry.field_receipt,entry.topology.as_ref()))}else{self.entries.binary_search_by(|(path,_,_,_,_)|path.as_str().cmp(owner)).ok().map(|at|(self.entries[at].3,self.entries[at].2.as_ref()))};
   let Some((facet,topology))=row else{return Ok(Some(dm_codegen_byond::OwnerFieldReceipt::Absent))};
   let (Some(root),Some((_,parent)))=(facet,topology)else{return Ok(None)};
   Ok(Some(dm_codegen_byond::OwnerFieldReceipt::Present{root,parent:parent.clone()}))
  }
  fn receipt(&self,owner:&str)->Result<Option<dm_codegen_byond::OwnerBindingReceipt>,String>{
-  let row=if let Some(current)=&self.current{current.get(owner).map(|entry|(entry.root,entry.topology.as_ref()))}else{self.entries.binary_search_by(|(path,_,_,_)|path.as_str().cmp(owner)).ok().map(|at|(self.entries[at].1,self.entries[at].2.as_ref()))};
+  let row=if let Some(current)=&self.current{current.get(owner).map(|entry|(entry.root,entry.topology.as_ref()))}else{self.entries.binary_search_by(|(path,_,_,_,_)|path.as_str().cmp(owner)).ok().map(|at|(self.entries[at].1,self.entries[at].2.as_ref()))};
   let Some((root,topology))=row else{return Ok(None)};let Some((physical,parent))=topology else{return Err("legacy owner topology unavailable".into())};
   Ok(Some(dm_codegen_byond::OwnerBindingReceipt{root,physical:*physical,parent:parent.clone()}))
  }
@@ -213,6 +204,21 @@ impl dm_codegen_byond::OwnerBindingResolver for Reader{
  fn resolve(&self,owner:&str)->Result<Option<dm_codegen_byond::OwnerBindingGuard>,String>{self.resolve_inner(owner).map_err(|error|format!("owner {owner}: {error}"))}
 }
 impl Reader{
+ fn chain_identity(&self,role:dm_codegen_byond::OwnerChainRole,owner:&str)->Result<Option<[u8;32]>,String>{
+  if owner.len()>16384{return Ok(None);}
+  let key=dm_codegen_byond::owner_chain_key(role,owner);
+  {let memo=self.field_chains.lock().unwrap_or_else(|e|e.into_inner());if let Some((identity,_))=memo.rows.get(&key){return Ok(identity.map(|identity|identity.root));}}
+  let _window=self.cache.lock().unwrap_or_else(|e|e.into_inner());let mut memo=self.field_chains.lock().unwrap_or_else(|e|e.into_inner());
+  if let Some((identity,_))=memo.rows.get(&key){return Ok(identity.map(|identity|identity.root));}
+  let scratch=dm_codegen_byond::OWNER_FIELD_CHAIN_SCRATCH_BYTES;if self.transient_account.live_bytes().saturating_add(scratch)>66*1024*1024{return Ok(None);}
+  let _scratch=self.transient_account.reserve(scratch);
+  let walk=dm_codegen_byond::owner_chain_walk(self,role,owner,|key|memo.rows.get(key).map(|(identity,_)|*identity))?;
+  let identity=walk.identity;
+  let mut admit=|key,identity|{let charge=256usize;if !memo.rows.contains_key(&key)&&memo.rows.len()<4096&&memo.bytes+charge<=1024*1024&&self.account.live_bytes().saturating_add(charge)<=16*1024*1024{let lease=self.account.reserve(charge);memo.rows.insert(key,(identity,lease));memo.bytes+=charge;}};
+  if identity.is_none(){admit(key,None);}else{for entry in walk.entries{admit(entry.key,Some(entry.identity));}}
+  Ok(identity.map(|identity|identity.root))
+ }
+
  fn decode(&self,owner:&str,key:&str,bytes:&[u8],cache:&mut Window)->io::Result<dm_codegen_byond::OwnerBindingGuard>{
   let provisional=bytes.len().saturating_mul(64).saturating_add(16384);
   if self.transient_account.live_bytes().saturating_add(provisional)>66*1024*1024{return Err(io::Error::new(io::ErrorKind::OutOfMemory,"owner binding decode exceeds bounded transient window"));}
@@ -233,9 +239,9 @@ impl Reader{
    let rows=current.range(owner.to_owned()..).take(64).filter(|(path,_)|!cache.rows.contains_key(*path)).map(|(path,entry)|(path,&entry.root)).collect::<Vec<_>>();
    (&wanted.root,rows)
   }else{
-   let Ok(index)=self.entries.binary_search_by(|(path,_,_,_)|path.as_str().cmp(owner))else{return Ok(None)};
+   let Ok(index)=self.entries.binary_search_by(|(path,_,_,_,_)|path.as_str().cmp(owner))else{return Ok(None)};
    let start=index/64*64;let end=(start+64).min(self.entries.len());
-   (&self.entries[index].1,self.entries[start..end].iter().filter(|(path,_,_,_)|!cache.rows.contains_key(path)).map(|(path,digest,_,_)|(path,digest)).collect::<Vec<_>>())
+   (&self.entries[index].1,self.entries[start..end].iter().filter(|(path,_,_,_,_)|!cache.rows.contains_key(path)).map(|(path,digest,_,_,_)|(path,digest)).collect::<Vec<_>>())
   };
   let keys:Vec<_>=entries.iter().map(|(_,digest)|Key::new(OwnerBindingQueries::namespace(),key_string(digest))).collect();
   self.batches.fetch_add(1,Ordering::Relaxed);

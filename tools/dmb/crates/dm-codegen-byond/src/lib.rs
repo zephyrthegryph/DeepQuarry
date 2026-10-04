@@ -20,7 +20,7 @@ pub mod dependencies;
 pub mod prepared_cache;
 pub mod relocatable;
 mod simple;
-pub use binding_index::{PreparedMemberGlobals,OwnerSemanticBindings,OwnerBindingGuard,OwnerBindingResolver,OwnerBindingReceipt,OwnerFieldReceipt,owner_field_chain_identity,OWNER_FIELD_CHAIN_SCRATCH_BYTES,LazyOwnerBindings,LazyDeclarationBindings};
+pub use binding_index::{PreparedMemberGlobals,OwnerSemanticBindings,OwnerBindingGuard,OwnerBindingResolver,OwnerBindingReceipt,OwnerFieldReceipt,owner_field_chain_identity,owner_chain_walk,owner_chain_key,OwnerChainRole,OwnerChainIdentity,OwnerChainMemoEntry,OwnerChainWalk,OWNER_FIELD_CHAIN_SCRATCH_BYTES,LazyOwnerBindings,LazyDeclarationBindings};
 pub use dependencies::{capture_binding_reads, BindingFact, BindingWitness, FactValue};
 pub use simple::{
     compile_simple_proc, compile_simple_proc_with_bindings, compile_simple_proc_with_params,

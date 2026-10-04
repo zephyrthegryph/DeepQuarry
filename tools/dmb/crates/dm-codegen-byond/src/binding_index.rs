@@ -27,28 +27,46 @@ pub enum OwnerFieldReceipt {Absent,Present{root:[u8;32],parent:Option<String>}}
 /// Maximum temporary storage for the bounded shared chain walk, excluding
 /// source-owned descriptor metadata. No owner payload is requested.
 pub const OWNER_FIELD_CHAIN_SCRATCH_BYTES:usize=40*1024;
-pub fn owner_field_chain_identity<R:OwnerBindingResolver+?Sized>(source:&R,owner:&str)->Result<Option<[u8;32]>,String>{
+#[derive(Clone,Copy)]
+pub enum OwnerChainRole {Fields,Semantic}
+#[derive(Clone,Copy)]
+pub struct OwnerChainIdentity {pub root:[u8;32],pub depth:u8}
+pub struct OwnerChainMemoEntry {pub key:[u8;32],pub identity:OwnerChainIdentity}
+pub struct OwnerChainWalk {pub identity:Option<OwnerChainIdentity>,pub entries:Vec<OwnerChainMemoEntry>}
+pub fn owner_chain_key(role:OwnerChainRole,owner:&str)->[u8;32]{
+ use sha2::{Digest,Sha256};let mut hash=Sha256::new();hash.update(b"owner-chain-key-v2");hash.update([match role{OwnerChainRole::Fields=>0,OwnerChainRole::Semantic=>1}]);hash.update(owner.as_bytes());hash.finalize().into()
+}
+/// One bounded source walk for both roles. Completed suffixes are independent
+/// source DAG nodes; a cached suffix retains its exact depth policy.
+pub fn owner_chain_walk<R:OwnerBindingResolver+?Sized>(source:&R,role:OwnerChainRole,owner:&str,mut lookup:impl FnMut(&[u8;32])->Option<Option<OwnerChainIdentity>>)->Result<OwnerChainWalk,String>{
  use sha2::{Digest,Sha256};
  fn text(hash:&mut Sha256,value:&str){hash.update((value.len()as u64).to_le_bytes());hash.update(value.as_bytes());}
- if owner.len()>16384{return Ok(None);}
- let mut current=owner.to_owned();let mut visited=[[0u8;32];64];
- let mut hash=Sha256::new();hash.update(b"owner-field-chain-v1");
- for depth in 0..64{
-  let path:[u8;32]=Sha256::digest(current.as_bytes()).into();
-  // A path-hash collision can only reject optional reuse, never admit a cycle.
-  if visited[..depth].contains(&path){return Ok(None);}visited[depth]=path;
-  let Some(OwnerFieldReceipt::Present{root,parent})=source.field_receipt(&current)? else{return Ok(None)};
-  text(&mut hash,&current);hash.update(root);
-  match parent{
-   Some(parent)if parent.len()<=16384=>{hash.update([1]);text(&mut hash,&parent);current=parent;},
-   None=>{hash.update([0]);return Ok(Some(hash.finalize().into()));},
-   _=>return Ok(None),
-  }
- }Ok(None)
+ let unknown=||OwnerChainWalk{identity:None,entries:Vec::new()};
+ if owner.len()>16384{return Ok(unknown());}
+ let mut current=owner.to_owned();let mut entries=Vec::<OwnerChainMemoEntry>::with_capacity(64);
+ let suffix;
+ loop{
+  let key=owner_chain_key(role,&current);
+  if entries.iter().any(|entry|entry.key==key){return Ok(unknown());}
+  if let Some(saved)=lookup(&key){match saved{Some(saved)if entries.len()+saved.depth as usize<=64=>{suffix=saved;break},_=>return Ok(unknown())}}
+  if entries.len()>=64{return Ok(unknown());}
+  let receipt=match role{OwnerChainRole::Fields=>source.field_receipt(&current)?,OwnerChainRole::Semantic=>source.semantic_receipt(&current)?};
+  let Some(OwnerFieldReceipt::Present{root,parent})=receipt else{return Ok(unknown())};
+  let mut node=Sha256::new();node.update(b"owner-chain-node-v2");node.update([match role{OwnerChainRole::Fields=>0,OwnerChainRole::Semantic=>1}]);text(&mut node,&current);node.update(root);
+  match &parent{Some(parent)if parent.len()<=16384=>{node.update([1]);text(&mut node,parent);},None=>node.update([0]),_=>return Ok(unknown())}
+  entries.push(OwnerChainMemoEntry{key,identity:OwnerChainIdentity{root:node.finalize().into(),depth:0}});
+  match parent{Some(parent)=>current=parent,None=>{suffix=OwnerChainIdentity{root:Sha256::digest(b"owner-chain-end-v2").into(),depth:0};break}}
+ }
+ let mut tail=suffix;
+ for entry in entries.iter_mut().rev(){let mut hash=Sha256::new();hash.update(b"owner-chain-link-v2");hash.update(entry.identity.root);hash.update(tail.root);tail=OwnerChainIdentity{root:hash.finalize().into(),depth:tail.depth+1};entry.identity=tail;}
+ Ok(OwnerChainWalk{identity:Some(tail),entries})
 }
+pub fn owner_field_chain_identity<R:OwnerBindingResolver+?Sized>(source:&R,owner:&str)->Result<Option<[u8;32]>,String>{Ok(owner_chain_walk(source,OwnerChainRole::Fields,owner,|_|None)?.identity.map(|identity|identity.root))}
 pub trait OwnerBindingResolver:Send+Sync {
  fn field_receipt(&self,_owner:&str)->Result<Option<OwnerFieldReceipt>,String>{Ok(None)}
  fn field_chain_identity(&self,owner:&str)->Result<Option<[u8;32]>,String>{owner_field_chain_identity(self,owner)}
+ fn semantic_receipt(&self,_owner:&str)->Result<Option<OwnerFieldReceipt>,String>{Ok(None)}
+ fn semantic_chain_identity(&self,owner:&str)->Result<Option<[u8;32]>,String>{Ok(owner_chain_walk(self,OwnerChainRole::Semantic,owner,|_|None)?.identity.map(|identity|identity.root))}
  /// Metadata is authenticated by the same pinned immutable descriptor as rows.
  /// Unknown legacy representations are errors, not negative owner facts.
  fn receipt(&self,_owner:&str)->Result<Option<OwnerBindingReceipt>,String>{Err("compact owner topology unavailable".into())}

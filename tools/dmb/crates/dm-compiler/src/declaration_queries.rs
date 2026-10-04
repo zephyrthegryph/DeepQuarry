@@ -79,7 +79,7 @@ pub(super) struct AncestryNode {pub value:(u32,u32,u32,bool),pub parent:Option<s
 pub(super) struct AncestryIter<'a>(Option<&'a AncestryNode>);
 impl<'a> Iterator for AncestryIter<'a>{type Item=&'a (u32,u32,u32,bool);fn next(&mut self)->Option<Self::Item>{let node=self.0?;self.0=node.parent.as_deref();Some(&node.value)}}
 impl AncestryNode {pub fn iter(&self)->AncestryIter<'_>{AncestryIter(Some(self))}pub fn matches(&self,rows:&[(u32,u32,u32,bool)])->bool{self.iter().eq(rows.iter())}}
-pub(super) struct InheritanceReceipt {pub row:Class,pub overrides_identity:Vec<u8>,pub override_fact:ClassFact,pub ancestry_root:[u8;32],pub ancestry_proof:std::sync::Arc<AncestryNode>,pub input:Option<LogicalClassInput>,pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}
+pub(super) struct InheritanceReceipt {pub row:Class,pub overrides_identity:Vec<u8>,pub overrides_license:Option<dm_output::typed_table::RowLicense>,pub override_fact:ClassFact,pub ancestry_root:[u8;32],pub ancestry_proof:std::sync::Arc<AncestryNode>,pub input:Option<LogicalClassInput>,pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}
 /// Optional acceleration confined to one immutable image/resource/policy borrow.
 /// Retaining each Arc prevents pointer reuse; depth is part of the guard key.
 /// Capacity pressure performs the same exact validation without remembering it.
@@ -111,11 +111,11 @@ impl ClassReceiptFrontier {
   let row=std::sync::Arc::new(SemanticListReceipt{root,guards,_reservation:self.account.reserve(bytes)});self.semantic_lists.insert(key,row);self.semantic_order.push_back(key);
  }
  pub fn get(&mut self,class:u32)->Option<std::sync::Arc<InheritanceReceipt>>{let row=self.rows.get(&class).cloned();if row.is_some(){self.hits+=1}else{self.misses+=1}row}
- pub fn retain(&mut self,class:u32,row:Class,overrides_identity:Vec<u8>,override_fact:ClassFact,ancestry_root:[u8;32],ancestry_proof:std::sync::Arc<AncestryNode>,input:Option<LogicalClassInput>,guards:SemanticGuards){
-  let bytes=std::mem::size_of::<InheritanceReceipt>()+64+guards.bytes()+overrides_identity.capacity()+input.as_ref().map_or(0,|input|input.references.capacity()*std::mem::size_of::<ClassFact>());
+ pub fn retain(&mut self,class:u32,row:Class,overrides_identity:Vec<u8>,overrides_license:Option<dm_output::typed_table::RowLicense>,override_fact:ClassFact,ancestry_root:[u8;32],ancestry_proof:std::sync::Arc<AncestryNode>,input:Option<LogicalClassInput>,guards:SemanticGuards){
+  let bytes=std::mem::size_of::<InheritanceReceipt>()+64+guards.bytes()+overrides_identity.capacity()+if overrides_license.is_some(){64}else{0}+input.as_ref().map_or(0,|input|input.references.capacity()*std::mem::size_of::<ClassFact>());
   if bytes>7*1024*1024{return;}self.rows.remove(&class);self.order.retain(|old|*old!=class);
   while self.rows.len()>=4096||self.account.live_bytes().saturating_add(bytes)>7*1024*1024{if let Some(old)=self.order.pop_front(){self.rows.remove(&old);}else if let Some(old)=self.semantic_order.pop_front(){self.semantic_lists.remove(&old);}else{return;}}
-  let receipt=std::sync::Arc::new(InheritanceReceipt{row,overrides_identity,override_fact,ancestry_root,ancestry_proof,input,guards,_reservation:self.account.reserve(bytes)});self.rows.insert(class,receipt);self.order.push_back(class);
+  let receipt=std::sync::Arc::new(InheritanceReceipt{row,overrides_identity,overrides_license,override_fact,ancestry_root,ancestry_proof,input,guards,_reservation:self.account.reserve(bytes)});self.rows.insert(class,receipt);self.order.push_back(class);
  }
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger){self.account.charge(ledger);ledger.add_owned(std::mem::size_of::<Self>()+self.rows.capacity()*(std::mem::size_of::<(u32,std::sync::Arc<InheritanceReceipt>)>()+16)+self.order.capacity()*std::mem::size_of::<u32>()+self.semantic_lists.capacity()*(std::mem::size_of::<((u32,u8,u32),std::sync::Arc<SemanticListReceipt>)>()+16)+self.semantic_order.capacity()*std::mem::size_of::<(u32,u8,u32)>());}
  pub fn stats(&self)->(usize,usize){(self.hits,self.misses)}

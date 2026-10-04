@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `b4ce7934ed`. No Rust tests,
+claim. The last coherent workspace check passed at `3051391be7`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -35,9 +35,18 @@ both source pins until the composed root owns its closure. Differing collision
 shards still visit source entries. The coordinated compile check passed; no new
 iteration timing or correctness evidence is available.
 
-The next slice is in progress: protected list row-version licenses with exact
-fallback, per-region source publication lookups, and composed-map result reuse
-keyed by exact ordered source receipts. These changes are not yet checked.
+Checked EQ (`3051391be7`) adds source row licenses for protected list capture,
+shared source key/proof publication lookups, pinned composed-map results keyed by
+ordered producer receipts, and borrowed values in the common dependency replay
+validator. Unchanged source pairs avoid the collision merge executor. The compile
+check passed; changed collision shards, cold inventory reads and native/untracked
+list digest fallback remain.
+
+The next slice is saved for coordinated checking: source semantic-output facets
+in descriptor v6, one bounded Merkle chain walker with shared suffix receipts,
+Member read admission, runtime override digest row licenses, and removal of the
+duplicate persistent flattened roster/live-proof set. No timing or runtime evidence
+exists for this pending slice.
 
 Checked EI (`c10be82cf4`) separates semantic private invocation receipts from
 physical static variable IDs and authored procedure ordinals. Exact changed

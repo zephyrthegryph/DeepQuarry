@@ -318,7 +318,12 @@ fn current_receipt_with_validation<'a,I:dm_output::assembly::AssemblyImage>(clas
  let mut local={let frontier=frontier.lock().unwrap_or_else(|error|error.into_inner());crate::declaration_queries::RequestValidation::new(image,&metadata.resource_names,&metadata.authored_texts,&frontier)};
  let validation=validation.unwrap_or(&mut local);
  if !validation.guards(&receipt)||image.class(class as usize).map_err(|error|error.to_string())?!=receipt.row{return Ok(None);}
- let id=receipt.row.overrides;let identity=if id==0xffff{Vec::new()}else{header_list_identity(image,id)?};if identity!=receipt.overrides_identity{return Ok(None);}
+ let id=receipt.row.overrides;
+ // The cached digest is owned by the exact producer row version. A changed
+ // branch or an untracked image must validate through the original identity.
+ if !receipt.overrides_license.as_ref().is_some_and(|license|image.accepts_list_row(license)){
+  let identity=if id==0xffff{Vec::new()}else{header_list_identity(image,id)?};if identity!=receipt.overrides_identity{return Ok(None);}
+ }
  if !validation.ancestry(&receipt.ancestry_proof)?{return Ok(None);}Ok(Some(receipt))
 }
 fn site_value<I:dm_output::assembly::AssemblyImage>(incoming:&mut IncomingWitness<'_,I>,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>>{
@@ -332,7 +337,9 @@ fn record_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metad
  use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
  let Some(frontier)=&metadata.class_receipts else{return Ok(());};
  let mut validation={let frontier=frontier.lock().unwrap_or_else(|error|error.into_inner());crate::declaration_queries::RequestValidation::new(image,&metadata.resource_names,&metadata.authored_texts,&frontier)};
- let previous=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class);if previous.is_none()&&!force{return Ok(());}let row=image.class(class as usize).map_err(|error|error.to_string())?;let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
+ let previous=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class);if previous.is_none()&&!force{return Ok(());}let row=image.class(class as usize).map_err(|error|error.to_string())?;
+ let overrides_identity=if row.overrides==0xffff{Vec::new()}else if let Some(old)=previous.as_ref().filter(|old|old.row.overrides==row.overrides&&old.overrides_license.as_ref().is_some_and(|license|image.accepts_list_row(license))){old.overrides_identity.clone()}else{header_list_identity(image,row.overrides)?};
+ let overrides_license=if row.overrides==0xffff{None}else{image.list_row_license(row.overrides as usize)};
  let Some(ancestry_proof)=ancestry_proof(class,image,metadata)else{return Ok(());};let ancestry_root=match previous.as_ref().filter(|old|old.ancestry_proof.matches(&ancestry_proof)&&validation.guards(old)){Some(old)=>old.ancestry_root,None=>match ancestry_receipt(&ancestry_proof,image){Some(root)=>root,None=>return Ok(())}};
  let (override_fact,mut guards)=if let Some(old)=previous.as_ref().filter(|old|old.overrides_identity==overrides_identity&&validation.guards(old)){(old.override_fact.clone(),crate::declaration_queries::SemanticGuards{complete:true,inherited:Some(Arc::clone(old)),..Default::default()})}else{
   let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
@@ -342,7 +349,7 @@ fn record_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metad
  drop(validation);
  if guards.inherited.as_ref().is_none_or(|old|!old.ancestry_proof.matches(&ancestry_proof)){for(_,_,path,_)in &ancestry_proof{if let Some(license)=image.string_value_license(*path){if guards.strings.len()+guards.values.len()+guards.classes.len()+guards.lists.len()+guards.resources.len()<4096{guards.strings.push(license);}else{guards.complete=false;}}else{guards.complete=false;}}}
  let ancestry_proof=if let Some(old)=previous.as_ref().filter(|old|old.ancestry_proof.matches(&ancestry_proof)){Arc::clone(&old.ancestry_proof)}else{let Some(proof)=frontier.lock().unwrap_or_else(|error|error.into_inner()).ancestry_chain(&ancestry_proof)else{return Ok(());};proof};
- frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,override_fact,ancestry_root,ancestry_proof,None,guards);Ok(())
+ frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,overrides_license,override_fact,ancestry_root,ancestry_proof,None,guards);Ok(())
 }
 /// Called only by the actual inherited-header copy producer. The parent receipt
 /// is checked against its current full row/protected list before reuse; copied
@@ -370,7 +377,8 @@ pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_outp
  for site in Site::ALL{site.write(&mut neutral,0);let fact=if site==Site::Overrides{parent_receipt.override_fact.clone()}else{let Some(value)=site_value(&mut incoming,site,site.read(&row))else{return Ok(());};let Some(fact)=LogicalClassInput::fact(site,&value)else{return Ok(());};fact};references.push(fact);}
  let Some(ancestry_proof)=frontier.lock().unwrap_or_else(|error|error.into_inner()).ancestry_node((class,parent,row.path_string_id(),metadata.authored_texts.contains(&class)),Some(Arc::clone(&parent_receipt.ancestry_proof)))else{return Ok(());};
  let Some(input)=LogicalClassInput::compose(&neutral,references,ancestry_root)else{return Ok(());};let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
- frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,parent_receipt.override_fact.clone(),ancestry_root,ancestry_proof,Some(input),incoming.guards);Ok(())
+ let overrides_license=if row.overrides==0xffff{None}else{image.list_row_license(row.overrides as usize)};
+ frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,overrides_license,parent_receipt.override_fact.clone(),ancestry_root,ancestry_proof,Some(input),incoming.guards);Ok(())
 }
 pub(super) fn begin_header(_item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
  begin_header_with_validation(class,image,metadata,None,false)

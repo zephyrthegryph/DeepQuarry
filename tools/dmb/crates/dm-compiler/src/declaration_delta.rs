@@ -165,7 +165,50 @@ impl DeclarationInputs {
             // legacy receipts or changed private inputs retain conservative role
             // refresh. Graph still refreshes every reader of a selected name;
             // per-instance narrowing requires keyed reverse-reader admission.
+            // Only complete source-owned semantic chains license omission of
+            // actual Member* replay. Inclusive owner chains also cover the
+            // starting owner's parent selection for ParentProcReturnType.
+            let member_controls_equal=old.modified_instances==current.modified_instances
+                &&old.parent_types.is_empty()&&current.parent_types.is_empty()
+                &&old.lazy_declarations.identity()==current.lazy_declarations.identity()
+                &&old.lazy_declarations.error().is_none()&&current.lazy_declarations.error().is_none()
+                &&old.globals==current.globals&&old.global_types==current.global_types&&old.global_procs==current.global_procs
+                &&old.fields==current.fields&&old.field_types==current.field_types
+                &&old.numeric_constants==current.numeric_constants&&old.string_constants==current.string_constants
+                &&old.global_proc_return_types==current.global_proc_return_types&&old.member_global_oracle==current.member_global_oracle
+                &&old.member_types.is_empty()&&current.member_types.is_empty()
+                &&old.member_globals.is_empty()&&current.member_globals.is_empty()
+                &&old.member_procs.is_empty()&&current.member_procs.is_empty()
+                &&old.known_member_fields.is_empty()&&current.known_member_fields.is_empty()
+                &&old.known_member_procs.is_empty()&&current.known_member_procs.is_empty()
+                &&old.member_proc_return_types.is_empty()&&current.member_proc_return_types.is_empty();
+            let mut member_chains=HashMap::<String,bool>::new();let mut member_chain_bytes=0usize;
+            let _member_chain_scratch=Arc::new(dm_output::retained_memory::AllocationAccount::default()).reserve(8*1024*1024);
             return observed.filter(|fact|{
+                if member_controls_equal {
+                    let owner=match fact {
+                        F::MemberType(owner,_)|F::MemberGlobal(owner,_)|F::MemberProc(owner,_)|F::DeclaredMemberProc(owner,_)
+                        |F::MemberProcReturnType(owner,_)|F::ParentProcReturnType(owner,_)=>Some(owner.as_str()),_=>None,
+                    };
+                    if let Some(owner)=owner {
+                        let path=old.modified_instances.get(owner).map(String::as_str).unwrap_or(owner);
+                        let same=if let Some(same)=member_chains.get(path){*same}else{
+                            let same=match (&old.lazy_owners.resolver,&current.lazy_owners.resolver){
+                                (Some(a),Some(b))if old.lazy_owners.error().is_none()&&current.lazy_owners.error().is_none()=>{
+                                    let left=a.semantic_chain_identity(path);let right=b.semantic_chain_identity(path);
+                                    match(left,right){
+                                        (Ok(Some(a)),Ok(Some(b)))=>a==b,
+                                        (left,right)=>{if let Err(error)=left{old.lazy_owners.record_error(error);}if let Err(error)=right{current.lazy_owners.record_error(error);}false},
+                                    }
+                                },_=>false,
+                            };
+                            let charge=path.len().saturating_add(256);
+                            if member_chain_bytes.saturating_add(charge)<=8*1024*1024-40*1024{member_chains.insert(path.to_owned(),same);member_chain_bytes+=charge;}
+                            same
+                        };
+                        if same&&old.lazy_owners.error().is_none()&&current.lazy_owners.error().is_none(){return false;}
+                    }
+                }
                 if !fact.is_shared(){return match fact {
                     F::Field(name)=>!frames_unchanged||!owners_unchanged||old.fields.contains(name)!=current.fields.contains(name),
                     F::FieldType(name)=>!frames_unchanged||!owners_unchanged||old.field_types.get(name)!=current.field_types.get(name),
