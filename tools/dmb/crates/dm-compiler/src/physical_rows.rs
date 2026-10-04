@@ -19,7 +19,7 @@ impl PhysicalRowsDirectory {
   let disk=(||->io::Result<Disk> {let namespace=format!("physical-rows-v1-{:x}",Sha256::digest(format!("{}\0{}",identity,env!("DM_EMISSION_FINGERPRINT"))));
    let store=dm_store::Store::open(root.join("physical-row-directory.redb"))?;
    Ok(Disk {records:dm_store::PackedRecords::new(store.clone(),namespace.clone())?,store,base_namespace:namespace.clone(),selected_namespace:namespace,
-    procs:Arc::new(Mutex::new(TypedPages::open(root,"wire-proc-v1",1024*1024,|_|0)?)),variables:Arc::new(Mutex::new(TypedPages::open(root,"wire-variable-v1",1024*1024,|_|0)?))})})();
+    procs:Arc::new(Mutex::new(TypedPages::open(root,"wire-proc-v1",1024*1024,|_|0)?)),variables:Arc::new(Mutex::new(TypedPages::open(root,"wire-variable-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_VALUES)))})})();
   Self {disk:disk.ok(),..Default::default()}
  }
  /// Context is not a physical-row dependency. This directory only locates a
@@ -103,10 +103,20 @@ impl PhysicalRowsDirectory {
   // Walk physical order so bounded page caches decode each page once, rather
   // than thrashing them in the unrelated lexical declaration-key order.
   let mut ordered:Vec<_>=self.pending.iter().collect();ordered.sort_unstable_by_key(|(_,location)|location.0);
-  for (key,(proc_index,start,count)) in ordered {if *count>1024 {continue;}
-   let digest=fingerprint(&procs.get(*proc_index)?,&variables.range(*start,start+count)?)?;
+  let mut unchanged_windows=0usize;let mut unchanged_rows=0usize;
+  for window in ordered.chunks(64) {
+  // The typed table producer already authenticates its immutable pages and
+  // exact overlays. Reuse the prior fingerprints only when both current
+  // physical extents and their complete typed representation agree. This
+  // bypasses decoding every green Proc/Variable row just to hash it again.
+  let unchanged=self.unchanged_window(&procs,&variables,window)?;
+  unchanged_windows+=usize::from(unchanged);
+  for &(key,(proc_index,start,count)) in window {if *count>1024 {continue;}
+   let variable_end=start.checked_add(*count).ok_or_else(||io::Error::other("physical variable extent overflow"))?;
+   let digest=if unchanged {unchanged_rows+=1;self.entries[key].digest}
+       else {fingerprint(&procs.get(*proc_index)?,&variables.range(*start,variable_end)?)?};
    if self.disk.is_some()&&self.known.get(key)!=Some(&digest) {
-    let saved=Durable {version:1,digest,procs:procs.export_page_slices(*proc_index,*proc_index+1)?,variables:variables.export_page_slices(*start,start+count)?};
+    let saved=Durable {version:1,digest,procs:procs.export_page_slices(*proc_index,*proc_index+1)?,variables:variables.export_page_slices(*start,variable_end)?};
     let bytes=rmp_serde::to_vec(&saved).map_err(io::Error::other)?;
     if !changed.is_empty()&&(changed.len()>=16_384||changed_bytes.saturating_add(bytes.len()+80)>8*1024*1024) {
         if let Some(disk)=&self.disk {if !matches!(disk.records.write_many(&changed,None)?,dm_store::Commit::Applied) {return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}
@@ -115,11 +125,30 @@ impl PhysicalRowsDirectory {
     changed_bytes+=bytes.len()+80;changed.push((Self::name(key),bytes));self.known.insert(key.clone(),digest);
    }
    entries.insert(key.clone(),Location {proc_index:*proc_index,variable_start:*start,variables:*count,digest});
-  }
+  }}
   if !changed.is_empty() {if let Some(disk)=&self.disk {if !matches!(disk.records.write_many(&changed,None)?,dm_store::Commit::Applied) {return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}published+=changed.len();}
   if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row directory: rows={} published={} capture_seconds={:.3} hits={} unsupported={} noentry={} variable_count={} digest={} slices={}",entries.len(),published,started.elapsed().as_secs_f64(),self.hits,self.misses.unsupported,self.misses.noentry,self.misses.variables,self.misses.digest,self.misses.slices);}
+  if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row capture reuse: unchanged_windows={unchanged_windows} unchanged_rows={unchanged_rows} window_rows=64");}
   self.procs=Some(procs);self.variables=Some(variables);self.entries=entries;self.pending.clear();
   if self.resident_bytes()>64*1024*1024 {self.clear();}Ok(())
+ }
+ fn unchanged_window(&self,procs:&TypedTable<Proc>,variables:&TypedTable<Variable>,window:&[(&crate::ProcKey,&(usize,usize,usize))])->io::Result<bool> {
+  let (Some(previous_procs),Some(previous_variables))=(&self.procs,&self.variables) else {return Ok(false);};
+  if window.is_empty(){return Ok(false);}
+  let mut proc_start=usize::MAX;let mut proc_end=0usize;let mut variable_start=usize::MAX;let mut variable_end=0usize;
+  for &(key,(index,start,count)) in window {
+   let Some(previous)=self.entries.get(key) else {return Ok(false);};
+   if previous.proc_index!=*index||previous.variable_start!=*start||previous.variables!=*count||*count>1024{return Ok(false);}
+   let Some(end)=start.checked_add(*count) else {return Ok(false);};
+   let Some(next)=index.checked_add(1) else {return Ok(false);};
+   proc_start=proc_start.min(*index);proc_end=proc_end.max(next);
+   variable_start=variable_start.min(*start);variable_end=variable_end.max(end);
+  }
+  if proc_end-proc_start>1024||variable_end-variable_start>1024
+      ||proc_end>procs.len()||proc_end>previous_procs.len()
+      ||variable_end>variables.len()||variable_end>previous_variables.len(){return Ok(false);}
+  Ok(procs.range_identity(proc_start,proc_end)?==previous_procs.range_identity(proc_start,proc_end)?
+      &&variables.range_identity(variable_start,variable_end)?==previous_variables.range_identity(variable_start,variable_end)?)
  }
  pub fn resident_bytes(&self)->usize {self.procs.as_ref().map_or(0,TypedTable::resident_bytes)+self.variables.as_ref().map_or(0,TypedTable::resident_bytes)+self.entries.iter().map(|(key,_)|key.path.capacity()+std::mem::size_of::<Location>()+96).sum::<usize>()+self.pending.keys().map(|key|key.path.capacity()+120).sum::<usize>()+self.known.keys().map(|key|key.path.capacity()+128).sum::<usize>()+self.restored.iter().map(|(key,row)|key.path.capacity()+256+(row.procs.len()+row.variables.len())*192).sum::<usize>()+self.disk.as_ref().map_or(0,|disk|disk.records.retained_index_bytes()+disk.procs.lock().unwrap_or_else(|e|e.into_inner()).resident_bytes()+disk.variables.lock().unwrap_or_else(|e|e.into_inner()).resident_bytes())}
 }

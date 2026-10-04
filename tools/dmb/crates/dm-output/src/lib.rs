@@ -12,6 +12,7 @@ pub mod chunks;
 pub mod object_directory;
 pub mod composition_directory;
 pub mod typed_pages;
+pub mod typed_projection;
 pub mod wire_image;
 pub mod retained_memory;
 pub mod shared_values;

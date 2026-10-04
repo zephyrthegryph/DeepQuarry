@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `440f7ad621`. No Rust tests,
+claim. The last coherent workspace check passed at `2adb5a346d`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -114,19 +114,24 @@ establish it.
 
 ## Active next slices
 
-* Typed canonical producer recipes now replace descendant text hashing in
-  parent identities and output effect receipts. Mixed addressed-piece
-  publication is being migrated so optional cache writes also avoid hydrating
-  unchanged pieces.
-* Compact procedure artifact lifetime metadata is checked within fixed budgets.
-  Chunked oversized prepared payload publication is written and awaiting the
-  next coherent check. Legacy unproved cache families remain protected.
-* Compact owner allocation facts are checked. Sparse initializer reference
-  facts are written and awaiting the next coherent check. Authored procedure
-  roster memory admission is being audited for duplicated identity strings.
+* Typed canonical producer recipes replace descendant text hashing in parent
+  identities and output effect receipts. Mixed addressed-piece publication now
+  preserves whole same-store source pieces without reading them. Scoped block
+  directories hand off ownership to the transition writer transactionally.
+* Compact procedure artifact lifetime metadata and chunked oversized prepared
+  payload publication are checked within fixed budgets. Legacy unproved cache
+  families remain protected. Portable link reuse defers original physical
+  backing reads; a compact producer descriptor for recipe observations is next.
+* Compact owner allocation facts, sparse initializer reference facts, and
+  operation-key facets are checked. Authored procedure rosters use binary
+  declaration identities and lazy descriptor expansion. Sparse typed row
+  projections are being implemented for constant finalization discovery.
   Normalized skeleton and alias projections, semantic declaration atoms,
   sparse annotations and borrowed serialization are checked.
   Dense output IDs still require deterministic ordered allocation.
+* Typed table identity caches now invalidate only intersecting windows for a
+  row edit and preserve unchanged append prefixes. Physical directory capture
+  reuse of exact green typed windows is written and awaiting the next check.
 
 The checked checkpoint includes authenticated per-piece layout handoff, generic
 query/file source backing, lazy initializer payload demand, scoped semantic

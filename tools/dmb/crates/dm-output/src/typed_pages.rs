@@ -25,15 +25,15 @@ impl<T> RetainedSize for DecodedPages<T>{
  fn mutation_bound(&self)->usize {self.retained_size().saturating_add(self.budget).saturating_add(TREE_ENTRY_CHARGE*4)}
 }
 #[derive(Default)]
-struct PendingPages{rows:BTreeMap<String,Vec<u8>>,bytes:usize}
+struct PendingPages{rows:BTreeMap<String,Vec<u8>>,facets:BTreeMap<String,Vec<u8>>,bytes:usize}
 impl RetainedSize for PendingPages{
- fn retained_size(&self)->usize {self.rows.len()*TREE_ENTRY_CHARGE+self.rows.iter().map(|(key,bytes)|key.capacity()+bytes.capacity()).sum::<usize>()}
+ fn retained_size(&self)->usize {(self.rows.len()+self.facets.len())*TREE_ENTRY_CHARGE+self.rows.iter().chain(self.facets.iter()).map(|(key,bytes)|key.capacity()+bytes.capacity()).sum::<usize>()}
  fn mutation_bound(&self)->usize {32*1024*1024}
 }
 pub struct TypedPages<T> {
     store:dm_store::Store,schema:String,budget:usize,
     decoded:AccountedMutex<DecodedPages<T>>,pending:AccountedMutex<PendingPages>,
-    row_charge:fn(&T)->usize,account:Arc<AllocationAccount>,_metadata:AllocationReservation,
+    projection:Option<crate::typed_projection::Projection<T>>,row_charge:fn(&T)->usize,account:Arc<AllocationAccount>,_metadata:AllocationReservation,
 }
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
 fn valid_digest(digest:&str)->bool {digest.len()==64 && digest.bytes().all(|byte|byte.is_ascii_hexdigit())}
@@ -43,7 +43,36 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         let schema=schema.to_owned();let account=Arc::new(AllocationAccount::default());
         let metadata=account.reserve(std::mem::size_of::<Self>()+64+schema.capacity());
         Ok(Self {store:dm_store::Store::open(root.join("typed-output-pages.redb"))?,schema,
-            budget,decoded:AccountedMutex::new(DecodedPages{cache:BTreeMap::new(),lru:BTreeSet::new(),bytes:0,clock:0,budget},&account),pending:AccountedMutex::new(PendingPages::default(),&account),row_charge,account,_metadata:metadata})
+            budget,projection:None,decoded:AccountedMutex::new(DecodedPages{cache:BTreeMap::new(),lru:BTreeSet::new(),bytes:0,clock:0,budget},&account),pending:AccountedMutex::new(PendingPages::default(),&account),row_charge,account,_metadata:metadata})
+    }
+    pub fn with_projection(mut self,projection:crate::typed_projection::Projection<T>)->Self{self.projection=Some(projection);self}
+    fn facet_namespace(&self,schema:&str)->String{let mut hash=Sha256::new();hash.update(b"typed-page-facet-schema-v1");hash.update((self.schema.len()as u64).to_le_bytes());hash.update(self.schema.as_bytes());hash.update((schema.len()as u64).to_le_bytes());hash.update(schema.as_bytes());format!("typed-page-facet-v1-{:x}",hash.finalize())}
+    fn facet_bytes(rows:&[T],projection:crate::typed_projection::Projection<T>)->io::Result<Vec<u8>>{
+        let entries:Vec<_>=rows.iter().enumerate().filter_map(|(at,row)|(projection.project)(row).map(|value|(at as u16,value))).collect();
+        rmp_serde::to_vec(&(1u32,projection.schema,rows.len(),entries)).map_err(io::Error::other)
+    }
+    /// Exact schema/page-addressed output. Missing facets derive one bounded
+    /// authoritative page; corrupt facets remain errors rather than absence.
+    pub fn page_projection(&mut self,page:&PageHandle,projection:crate::typed_projection::Projection<T>)->io::Result<Vec<(usize,[u32;2])>>{
+        if !valid_digest(&page.digest)||page.rows==0||page.rows>MAX_ROWS||page.encoded_bytes>MAX_ENCODED||page.resident_bytes>self.budget{return Err(invalid("invalid facet page handle"));}
+        let key=dm_store::Key::new(self.facet_namespace(projection.schema),&page.digest);
+        let pending=self.pending.lock().unwrap_or_else(|e|e.into_inner()).facets.get(&page.digest).cloned().filter(|_|self.projection.is_some_and(|p|p.schema==projection.schema));
+        let bytes=match pending {Some(bytes)=>Some(bytes),None=>self.store.read_many_bounded(std::slice::from_ref(&key),16*1024,16*1024,None)?.values.into_iter().next().flatten()};
+        let bytes=if let Some(bytes)=bytes{bytes}else{
+            let rows=self.read_page(page)?;let bytes=Self::facet_bytes(&rows,projection)?;
+            // The actual immutable page must be durable before recording the
+            // derived result's dependency, including staged cold-build pages.
+            self.flush()?;
+            let mut edges=BTreeMap::new();edges.insert(key.clone(),vec![dm_store::Key::new(self.namespace(),&page.digest)]);
+            match self.store.commit_with_dependencies(&[],&[dm_store::Change::Put(key,bytes.clone())],&edges,None)?{
+                dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet publication conflict")),
+            }bytes
+        };
+        let (version,schema,count,entries):(u32,String,usize,Vec<(u16,[u32;2])>)=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;
+        if version!=1||schema!=projection.schema||count!=page.rows||entries.len()>page.rows{return Err(invalid("typed facet schema mismatch"));}
+        let mut previous=None;let mut output=Vec::with_capacity(entries.len());
+        for(at,value)in entries{let at=at as usize;if at>=count||previous.is_some_and(|old|old>=at){return Err(invalid("typed facet ordinal mismatch"));}previous=Some(at);output.push((at,value));}
+        Ok(output)
     }
     fn namespace(&self)->String {format!("typed-page-v1-{}",format!("{:x}",Sha256::digest(self.schema.as_bytes())))}
     pub fn resident_bytes(&self)->usize {self.account.live_bytes()}
@@ -64,12 +93,13 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
     /// transaction per row. Encoding and hashing occur before DB ownership.
     pub fn stage_page(&mut self,rows:&[T])->io::Result<PageHandle> {
         let (handle,bytes)=self.encode_page(rows)?;
+        let facet=self.projection.map(|projection|Self::facet_bytes(rows,projection)).transpose()?;
         let flush={let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
             if pending.rows.contains_key(&handle.digest){return Ok(handle);}
-            pending.bytes.saturating_add(bytes.len())>8*1024*1024||pending.rows.len()>=1024};
+            pending.bytes.saturating_add(bytes.len()+facet.as_ref().map_or(0,Vec::len))>8*1024*1024||pending.rows.len()>=if self.projection.is_some(){512}else{1024}};
         if flush{self.flush()?;}
         let mut pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
-        pending.bytes+=bytes.len();pending.rows.insert(handle.digest.clone(),bytes);Ok(handle)
+        pending.bytes+=bytes.len();if let Some(facet)=facet{pending.bytes+=facet.len();pending.facets.insert(handle.digest.clone(),facet);}pending.rows.insert(handle.digest.clone(),bytes);Ok(handle)
     }
     /// Only a current authenticated snapshot admits a complete unchanged
     /// window. Cached decoded rows alone are never durable publication proof.
@@ -78,16 +108,18 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         if records.is_empty(){return Ok(());}
         let total=records.iter().try_fold(0usize,|sum,(_,bytes)|sum.checked_add(bytes.len())).ok_or_else(||invalid("typed publication charge overflow"))?;
         if records.len()>1024||total>8*1024*1024 {return Err(invalid("typed publication window exceeds bound"));}
+        let namespace=self.namespace();let mut dependencies=BTreeMap::new();
+        for(key,_)in &records{if key.namespace!=namespace{dependencies.insert(key.clone(),vec![dm_store::Key::new(&namespace,&key.name)]);}}
         let keys=records.iter().map(|(key,_)|key.clone()).collect::<Vec<_>>();
         let current=self.store.read_many_bounded(&keys,MAX_ENCODED,8*1024*1024,None)?;
-        if current.values.len()==records.len()&&current.values.iter().zip(&records).all(|(value,(_,wanted))|value.as_ref()==Some(wanted)){return Ok(());}
-        match self.store.put_many(records,None)? {dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"))}
+        if dependencies.is_empty()&&current.values.len()==records.len()&&current.values.iter().zip(&records).all(|(value,(_,wanted))|value.as_ref()==Some(wanted)){return Ok(());}
+        match self.store.commit_with_dependencies(&[],&records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>(),&dependencies,None)? {dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"))}
     }
     pub fn flush(&mut self)->io::Result<()> {
         let namespace=self.namespace();let rows={let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
             if pending.rows.is_empty(){return Ok(());}
-            pending.rows.iter().map(|(digest,bytes)|(dm_store::Key::new(&namespace,digest),bytes.clone())).collect()};
-        self.publish_window(rows)?;let mut pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());pending.rows.clear();pending.bytes=0;Ok(())
+            pending.rows.iter().map(|(digest,bytes)|(dm_store::Key::new(&namespace,digest),bytes.clone())).chain(pending.facets.iter().map(|(digest,bytes)|(dm_store::Key::new(self.facet_namespace(self.projection.expect("staged facet configuration").schema),digest),bytes.clone()))).collect()};
+        self.publish_window(rows)?;let mut pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());pending.rows.clear();pending.facets.clear();pending.bytes=0;Ok(())
     }
     pub fn write_pages(&self,pages:&[&[T]])->io::Result<Vec<PageHandle>> {
         if pages.len()>128 {return Err(invalid("typed write window exceeds page bound"));}
@@ -96,7 +128,9 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         for page in pages {
             let (handle,encoded)=self.encode_page(page)?;bytes=bytes.saturating_add(encoded.len());
             if bytes>8*1024*1024 {return Err(invalid("typed write window exceeds byte bound"));}
-            records.push((dm_store::Key::new(&namespace,&handle.digest),encoded));handles.push(handle);
+            records.push((dm_store::Key::new(&namespace,&handle.digest),encoded));
+            if let Some(projection)=self.projection{let facet=Self::facet_bytes(page,projection)?;bytes=bytes.saturating_add(facet.len());if bytes>8*1024*1024{return Err(invalid("typed facet window exceeds byte bound"));}records.push((dm_store::Key::new(self.facet_namespace(projection.schema),&handle.digest),facet));}
+            handles.push(handle);
         }
         self.publish_window(records)?;
         Ok(handles)

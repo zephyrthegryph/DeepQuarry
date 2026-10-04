@@ -71,6 +71,12 @@ pub trait AssemblyImage {
         if start>end||end>self.variable_count()||end-start>1024 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"variable row range exceeds bound"));}
         (start..end).map(|index|self.variable(index)).collect()
     }
+    fn visit_procedure_constant_variables(&self,consume:&mut dyn FnMut(usize,u32)->io::Result<()>)->io::Result<()> {
+        for start in (0..self.variable_count()).step_by(1024){for(offset,row)in self.variable_range(start,(start+1024).min(self.variable_count()))?.into_iter().enumerate(){if row.kind==38{consume(start+offset,row.value)?;}}}Ok(())
+    }
+    fn visit_class_value_lists(&self,consume:&mut dyn FnMut(u32)->io::Result<()>)->io::Result<()> {
+        for start in (0..self.class_count()).step_by(1024){for row in self.class_range(start,(start+1024).min(self.class_count()))?{for id in [row.lists_and_procs[3],row.overrides]{if id!=0xffff{consume(id)?;}}}}Ok(())
+    }
     fn append_initial_value(&mut self,class:u32,variable:u32,words:Vec<u32>)->io::Result<()> where Self:Sized {attach_initial_value(self,class,variable,words).map(|_|())}
     fn attach_variable_to_owner(&mut self,class:u32,variable:u32,flags:u32)->io::Result<()> where Self:Sized {attach_owner_variable(self,Some(class),variable,flags).map(|_|())}
     fn attach_variable_to_footer(&mut self,variable:u32,flags:u32)->io::Result<()> where Self:Sized {attach_footer_variable(self,variable,flags).map(|_|())}
@@ -236,6 +242,8 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn proc(&self,index:usize)->io::Result<Proc> {self.procs.get(index)}
     fn append_proc(&mut self,row:Proc)->io::Result<u32> {let index=self.procs.append(row)?;self.promote_object_ids();Ok(index)}
     fn replace_proc(&mut self,index:usize,row:Proc)->io::Result<()> {self.procs.replace(index,row)}
+    fn visit_procedure_constant_variables(&self,consume:&mut dyn FnMut(usize,u32)->io::Result<()>)->io::Result<()>{self.variables.visit_projection(crate::typed_projection::PROCEDURE_VALUES,&mut |at,value|consume(at,value[0]))}
+    fn visit_class_value_lists(&self,consume:&mut dyn FnMut(u32)->io::Result<()>)->io::Result<()>{self.classes.visit_projection(crate::typed_projection::CLASS_VALUE_LISTS,&mut |_,values|{for id in values{if id!=0xffff{consume(id)?;}}Ok(())})}
     fn variable_count(&self)->usize {self.variables.len()}
     fn variable(&self,index:usize)->io::Result<Variable> {self.variables.get(index)}
     fn append_variable(&mut self,row:Variable)->io::Result<u32> {let index=self.variables.append(row)?;self.promote_object_ids();Ok(index)}

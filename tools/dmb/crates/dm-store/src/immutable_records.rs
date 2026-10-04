@@ -35,6 +35,21 @@ pub(super) fn verify_payload(bytes:&[u8],expected:Option<(&str,usize)>)->io::Res
     Ok(VerifiedRecord {bytes:payload.into(),identity})
 }
 impl Store {
+    /// Observe named identities in one read snapshot without hydrating CAS payloads.
+    /// These witnesses are transient observations, not ownership or reader pins.
+    /// Legacy inline rows require bounded borrowed checksum verification because
+    /// they lack HEADs; their wire bytes count toward max_metadata.
+    pub fn witness_many(&self,keys:&[Key],max_metadata:usize,cancel:Option<&AtomicBool>)->io::Result<Vec<ReadWitness>>{
+        if keys.len()>1024||max_metadata>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"witness window exceeds bounds"));}
+        let mut encoded=Vec::with_capacity(keys.len());let mut charge=keys.len().saturating_mul(std::mem::size_of::<ReadWitness>()+128);
+        for key in keys{if key.namespace.len().saturating_add(key.name.len())>max_metadata{return Err(io::Error::new(io::ErrorKind::InvalidInput,"witness key exceeds metadata bound"));}let name=key.encode()?;charge=charge.saturating_add(name.len()).saturating_add(key.namespace.len()).saturating_add(key.name.len());if charge>max_metadata{return Err(io::Error::new(io::ErrorKind::InvalidInput,"witness metadata exceeds bound"));}encoded.push(name);}
+        self.access(cancel,|db|{let tx=db.begin_read().map_err(error)?;let heads=tx.open_table(HEADS).map_err(error)?;let legacy=tx.open_table(RECORDS).map_err(error)?;let mut witnesses=Vec::with_capacity(keys.len());
+            for(key,name)in keys.iter().zip(&encoded){if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"witness read cancelled"));}
+                let identity=if let Some(head)=heads.get(name.as_str()).map_err(error)?{Some(decode_head(head.value())?.0)}else if let Some(old)=legacy.get(name.as_str()).map_err(error)?{charge=charge.saturating_add(old.value().len());if charge>max_metadata{return Err(io::Error::new(io::ErrorKind::InvalidInput,"legacy witness verification exceeds metadata bound"));}if old.value().len()>MAX_RECORD+32{return Err(invalid_data("legacy witness row exceeds bound"));}if old.value().len()<32||Sha256::digest(&old.value()[32..]).as_slice()!=&old.value()[..32]{return Err(invalid_data("store record checksum mismatch"));}Some(hex(&old.value()[..32]))}else{None};
+                witnesses.push(ReadWitness{key:key.clone(),value_digest:identity});
+            }Ok(witnesses)
+        })
+    }
     /// Current head/checksum and absence are observed in one fresh transaction.
     /// Previously verified handles can avoid payload I/O only for exact matching
     /// SHA and length; new/legacy bytes always pass their complete checksum.

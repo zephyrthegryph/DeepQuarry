@@ -30,7 +30,7 @@ fn selector(family:[u8;32])->Key{
 }
 pub(super) struct PublishedRoots {pub descriptors:Vec<QueryResultDescriptor>,pub pin:dm_store::RootPin}
 fn publisher(store:&Store,project:&Path,family:[u8;32])->Result<dm_store::ScopedRootPublisher,String>{let scope=format!("{}:{:x}",project.to_string_lossy(),Sha256::digest(family));dm_store::ScopedRootPublisher::new(store.clone(),ALIASES,&scope).map_err(|e|e.to_string())}
-fn retain(store:&Store,stage:&dm_store::ProducerStage,keys:&[Key])->Result<(),String>{for keys in keys.chunks(256){let batch=store.read_many_bounded(keys,4096,1024*1024,None).map_err(|e|e.to_string())?;match stage.retain_named(&batch.witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered child retention conflict".into())}}Ok(())}
+fn retain(store:&Store,stage:&dm_store::ProducerStage,keys:&[Key])->Result<(),String>{for keys in keys.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered child retention conflict".into())}}Ok(())}
 pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<PublishedRoots,String>{
     if results.is_empty()||results.len()>2{return Err("ordered variant bound".into());}
     let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
@@ -39,7 +39,7 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         let published=piece_publication::publish(store,result)?;
         let piece_descriptors=published.descriptors.clone();
         let mut entry=DiskEntry::from(&result.receipt);
-        entry.recipe_transport=child_results_disk::publish(store,&result.receipt.child_recipes,&result.project)?;
+        let (recipes,recipe_keys)=child_results_disk::publish_owned(store,&result.receipt.child_recipes,&result.project,&stage)?;entry.recipe_transport=recipes;eligible.extend(recipe_keys);
         if let Some(node)=&result.receipt.dependency_node{entry.dependencies=node.flatten(&result.project,MAX_CACHED_PATHS).ok_or("current ordered readset exceeds publication bound")?;}
         let tree=match result.receipt.dependency_node.as_ref(){Some(node)=>Some(readset_transport::publish(store,node,&result.project)?),None=>None};
         let saved=if tree.is_some(){Some(std::mem::take(&mut entry.dependencies))}else{None};

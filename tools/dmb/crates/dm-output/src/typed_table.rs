@@ -240,6 +240,29 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         for (&index,row) in self.overlays.range(start..end) {output[index-start]=row.clone();}
         Ok(output)
     }
+    /// Compose bounded immutable page facets and current sparse writes. No
+    /// cached row predicate may override an overlay or a current resident tail.
+    pub fn visit_projection(&self,projection:crate::typed_projection::Projection<T>,consume:&mut dyn FnMut(usize,[u32;2])->io::Result<()>)->io::Result<()> {
+        for(segment,&base)in self.segments.iter().zip(&self.starts){
+            if !segment.valid(){return Err(invalid("typed projection segment invalid"));}
+            for lo in (0..segment.len()).step_by(256){
+                let hi=(lo+256).min(segment.len());let start=base+lo;let end=base+hi;
+                let mut values=BTreeMap::new();
+                if self.overlays.range(start..end).count()!=hi-lo {
+                    match segment{
+                        TableSegment::Resident(rows)=>for(at,row)in rows[lo..hi].iter().enumerate(){if let Some(value)=(projection.project)(row){values.insert(start+at,value);}},
+                        TableSegment::ResidentRange{rows,start:offset,..}=>for(at,row)in rows[offset+lo..offset+hi].iter().enumerate(){if let Some(value)=(projection.project)(row){values.insert(start+at,value);}},
+                        TableSegment::Addressed{store,page}=>for(at,value)in store.lock().map_err(|_|invalid("typed facet store poisoned"))?.page_projection(page,projection)?{if at>=lo&&at<hi{values.insert(base+at,value);}},
+                        TableSegment::AddressedRange{store,page,start:offset,..}=>for(at,value)in store.lock().map_err(|_|invalid("typed facet store poisoned"))?.page_projection(page,projection)?{if at>=offset+lo&&at<offset+hi{values.insert(base+at-offset,value);}},
+                    }
+                }
+                for(&at,row)in self.overlays.range(start..end){values.remove(&at);if let Some(value)=(projection.project)(row){values.insert(at,value);}}
+                for(at,value)in values{consume(at,value)?;}
+            }
+        }
+        for(at,row)in self.tail.iter().enumerate(){if let Some(value)=(projection.project)(row){consume(self.rows+at,value)?;}}
+        Ok(())
+    }
     pub fn append(&mut self,row:T)->io::Result<u32> {let index=u32::try_from(self.len()).map_err(io::Error::other)?;self.appended_rows(index as usize,index as usize+1);self.tail.push(row);if self.tail.len()>=256 {self.seal_tail()?;}Ok(index)}
     pub fn row_mut(&mut self,index:usize)->io::Result<&mut T> {
         if index>=self.len() {return Err(invalid("typed mutable row out of range"));}
@@ -369,6 +392,9 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     }
     pub fn snapshot(&mut self)->io::Result<Self> {let segments=self.segments()?;self.flush_backing()?;let mut result=Self::default().with_backing(self.backing.clone());result.append_segments(segments)?;Ok(result)}
     pub fn address_resident_segments(&mut self)->io::Result<()> {
+        if self.tail.is_empty()&&self.overlays.is_empty()&&self.segments.iter().all(|segment|matches!(segment,TableSegment::Addressed{..}|TableSegment::AddressedRange{..})){
+            return self.flush_backing();
+        }
         let Some(store)=self.backing.clone() else {return Err(io::Error::new(io::ErrorKind::Unsupported,"typed table backing missing"));};
         let segments=self.segments()?;let mut addressed=Vec::new();
         for segment in segments {match segment {

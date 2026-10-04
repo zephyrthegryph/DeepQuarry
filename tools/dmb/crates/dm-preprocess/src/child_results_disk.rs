@@ -8,21 +8,26 @@ const LIMIT:usize=2*1024*1024;
 struct Row{path:PathBuf,writes:Vec<(String,Option<Macro>)>,directories:Vec<FileDirChange>,effect:[u8;32],reads:QueryResultDescriptor,#[serde(default)] license:child_results::MacroLicense}
 #[derive(Serialize,Deserialize)]
 struct Root{version:u8,pages:Vec<QueryResultDescriptor>}
-fn addressed(query:&QueryResults,payload:Vec<u8>,dependencies:Vec<dm_store::Key>)->Result<QueryResultDescriptor,String>{
- let key=format!("{:x}",Sha256::digest(&payload));query.publish(&[QueryResultRecord{key,payload,dependencies}],None).map_err(|e|e.to_string())?.pop().ok_or("recipe publication missing descriptor".into())
+fn addressed(query:&QueryResults,payload:Vec<u8>,dependencies:Vec<dm_store::Key>,stage:Option<&dm_store::ProducerStage>)->Result<QueryResultDescriptor,String>{
+ let key=format!("{:x}",Sha256::digest(&payload));match stage{Some(stage)=>query.publish_owned(&[QueryResultRecord{key,payload,dependencies}],stage,None),None=>query.publish(&[QueryResultRecord{key,payload,dependencies}],None)}.map_err(|e|e.to_string())?.pop().ok_or("recipe publication missing descriptor".into())
 }
 pub(super) fn publish(store:&Store,recipes:&[child_results::Recipe],project:&Path)->Result<Option<QueryResultDescriptor>,String>{
- if recipes.is_empty(){return Ok(None);}if recipes.len()>1024{return Err("child recipe count bound".into());}
+ publish_inner(store,recipes,project,None).map(|(root,_)|root)
+}
+pub(super) fn publish_owned(store:&Store,recipes:&[child_results::Recipe],project:&Path,stage:&dm_store::ProducerStage)->Result<(Option<QueryResultDescriptor>,Vec<dm_store::Key>),String>{publish_inner(store,recipes,project,Some(stage))}
+fn publish_inner(store:&Store,recipes:&[child_results::Recipe],project:&Path,stage:Option<&dm_store::ProducerStage>)->Result<(Option<QueryResultDescriptor>,Vec<dm_store::Key>),String>{
+ if recipes.is_empty(){return Ok((None,Vec::new()));}if recipes.len()>1024{return Err("child recipe count bound".into());}
  let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
  let mut pages=Vec::new();let mut rows=Vec::new();let mut bytes=0usize;let mut total=0usize;let mut leases=Vec::<readset_transport::PublishedReads>::new();let mut lease_bytes=0usize;
  let flush=|rows:&mut Vec<Row>,pages:&mut Vec<QueryResultDescriptor>,leases:&mut Vec<readset_transport::PublishedReads>|->Result<(),String>{
   let payload=serde_json::to_vec(rows).map_err(|e|e.to_string())?;if payload.len()>1024*1024{return Err("recipe page payload bound".into());}
-  let dependencies=rows.iter().map(|row|row.reads.locator()).collect();pages.push(addressed(&query,payload,dependencies)?);for lease in leases.drain(..){lease.parent_published()?;}rows.clear();Ok(())
+  let dependencies=rows.iter().map(|row|row.reads.locator()).collect();pages.push(addressed(&query,payload,dependencies,stage)?);for lease in leases.drain(..){lease.parent_published()?;}rows.clear();Ok(())
  };
  for recipe in recipes{
   let reads=readset_transport::publish(store,&recipe.result.current(),project)?;
   if !rows.is_empty()&&lease_bytes.saturating_add(reads.retained_bytes())>8*1024*1024{flush(&mut rows,&mut pages,&mut leases)?;bytes=0;lease_bytes=0;}
   let descriptor=reads.descriptor.clone();
+  if let Some(stage)=stage{let witnesses=store.witness_many(&[descriptor.locator()],4096,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("recipe readset handoff conflict".into())}}
   let row=Row{path:recipe.path.strip_prefix(project).unwrap_or(&recipe.path).to_path_buf(),writes:recipe.writes.clone(),directories:recipe.directories.iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(path.strip_prefix(project).unwrap_or(path).to_path_buf(),value.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),effect:recipe.result.effect,reads:descriptor,license:recipe.result.license()};
   let size=serde_json::to_vec(&row).map_err(|e|e.to_string())?.len();total=total.saturating_add(size+2);if total>LIMIT{return Err("recipe transport exceeds2MiB".into());}
   if !rows.is_empty()&&(rows.len()>=64||bytes.saturating_add(size)>512*1024){flush(&mut rows,&mut pages,&mut leases)?;bytes=0;lease_bytes=0;}
@@ -32,7 +37,8 @@ pub(super) fn publish(store:&Store,recipes:&[child_results::Recipe],project:&Pat
  if pages.len()>1023{return Err("recipe root fanout bound".into());}
  let payload=serde_json::to_vec(&Root{version:1,pages:pages.clone()}).map_err(|e|e.to_string())?;
  if payload.len()>32*1024{return Err("recipe root metadata bound".into());}
- Ok(Some(addressed(&query,payload,pages.iter().map(QueryResultDescriptor::locator).collect())?))
+ let mut complete=pages.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
+ let root=addressed(&query,payload,complete.clone(),stage)?;complete.push(root.locator());Ok((Some(root),complete))
 }
 pub(super) fn read(store:&Store,descriptor:&QueryResultDescriptor,project:&Path,expected:&BTreeMap<PathBuf,[u8;32]>)->Result<(Arc<[child_results::Recipe]>,Arc<dependency_reads::ReadNode>),String>{
  let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;

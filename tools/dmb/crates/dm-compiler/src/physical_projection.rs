@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use salsa::Setter;
 
-#[derive(Clone,Debug,PartialEq,Eq)]
+#[derive(Clone,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
 pub(crate) struct PhysicalRead {
     pub locator:String,
     /// None records actual absence, never an uninitialized producer value.
@@ -139,7 +139,7 @@ impl Queries {
 /// list or reused across compiler generations.
 #[derive(Clone,Debug)]
 pub(crate) struct DomainReceipt {domain:String,identity:String,epoch:u64}
-#[derive(Clone,Debug,PartialEq,Eq)]
+#[derive(Clone,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
 pub(crate) enum ReadSource {
     Named {domain:String,locator:String},
     Timeline(PhysicalRead),

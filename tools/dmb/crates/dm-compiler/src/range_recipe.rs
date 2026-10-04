@@ -110,7 +110,7 @@ pub(super) struct PortableRange {
 }
 // Reject encoded count hints before reserving; unknown-length formats are
 // capped before each element decode. Derived cache corruption is a miss.
-fn bounded_vec<'de,D,T,const LIMIT:usize>(deserializer:D)->Result<Vec<T>,D::Error>
+pub(super) fn bounded_vec<'de,D,T,const LIMIT:usize>(deserializer:D)->Result<Vec<T>,D::Error>
 where D:serde::Deserializer<'de>,T:Deserialize<'de> {
     struct Visitor<T,const LIMIT:usize>(std::marker::PhantomData<T>);
     impl<'de,T:Deserialize<'de>,const LIMIT:usize> serde::de::Visitor<'de> for Visitor<T,LIMIT> {

@@ -35,6 +35,7 @@ mod persistent_strings;
 mod ordered_rows;
 #[path="output_coarse.rs"] mod output_coarse;
 #[path="procedure_linker.rs"] mod procedure_linker;
+#[path="portable_projection.rs"] mod portable_projection;
 #[path = "emission_plans.rs"]
 mod emission_plans;
 #[path = "canonical.rs"]
@@ -1951,7 +1952,11 @@ fn persist_procedure_range(
         match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
             Ok(portable)=>{
                 let artifact=fragments.retain_range_addressed(portable_proof,&portable,barrier);
-                match procedure_linker::captured_observations(&portable,&row.physical).and_then(|mut observed|{if let Some(artifact)=artifact.as_ref(){physical_queries.remember_artifact(artifact,observed.recipe_key)?;}observed.license_with_domains(&portable,physical_queries,physical_domains,&output_composition::counts(row.physical.start()).ok_or("captured base overflow")?,&keys[capture.start..capture.end])?;Ok(observed)}){Ok(observed)=>{composition.record_observed_links(&row.proof,&observed);},Err(error)=>{if fragments.stats.portable_captured<3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked producer unavailable: error={error}");}}}
+                match procedure_linker::captured_observations(&portable,&row.physical).and_then(|mut observed|{if let Some(artifact)=artifact.as_ref(){physical_queries.remember_artifact(artifact,observed.recipe_key)?;}observed.license_with_domains(&portable,physical_queries,physical_domains,&output_composition::counts(row.physical.start()).ok_or("captured base overflow")?,&keys[capture.start..capture.end])?;Ok(observed)}){Ok(observed)=>{composition.record_observed_links(&row.proof,&observed);
+                    if let Some(artifact)=artifact.as_ref(){match portable_projection::Descriptor::capture(&portable,artifact,&observed,physical_queries).and_then(|descriptor|fragments.publish_projection_descriptor(&portable,artifact,&descriptor)){
+                        Ok(key)=>{composition.record_projection_descriptor(&row.proof,&key,fragments);},Err(error)=>eprintln!("DM_STORE portable projection descriptor producer fallback: {error}")
+                    }}
+                },Err(error)=>{if fragments.stats.portable_captured<3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked producer unavailable: error={error}");}}}
                 fragments.stats.portable_captured+=1;
             }
             Err(error)=>{fragments.stats.portable_capture_misses+=1;if fragments.stats.portable_capture_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range capture miss: {error}");}}
@@ -5027,13 +5032,42 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     &&saved.emitted.first().is_some_and(|index|*index>=capture.cursor.procs)
                                     &&saved.emitted.last().is_some_and(|index|*index<saved.physical.end().procs));
                                 let membership=shape&&(transition_current||saved.as_ref().is_some_and(|saved|strings.validate_range_strings(&saved.physical).is_ok()));
-                                let mut valid=shape&&membership;let mut projected_hit=false;let mut projected_append=None;let mut projected_observation=None;let mut observed_payload_reused=false;let mut projected_carried=None;
+                                let mut valid=shape&&membership;let mut projected_hit=false;let mut projected_append=None;let mut projected_observation=None;let mut observed_payload_reused=false;let mut projected_carried=None;let mut projected_descriptor=None;
                                 if !valid&&proof.is_some() {
                                     let portable_started=std::time::Instant::now();
                                     session.procedure_fragments.stats.portable_attempts+=1;
                                     let portable_semantic=capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors));
                                     let portable_proof=portable_semantic.as_deref().and_then(|semantic|range_recipe::proof(semantic,&capture.debug));
-                                    let portable=portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range_addressed::<range_recipe::PortableRange>(key))
+                                    // The ordinary producer's compact consumed inputs can license an
+                                    // already-linked result without decoding its full relocation recipe.
+                                    if let (Some(semantic),Some(portable_proof))=(portable_semantic.as_deref(),portable_proof.as_deref()){
+                                        if let Some(block_key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text){
+                                            if let Some(object)=session.output_composition.prior_observed_object(&block_key,semantic).cloned(){
+                                                if let Some((_,name))=object.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v1"){
+                                                    let compact=(||->Result<Option<(procedure_fragments::ProcedureRange,dm_output::wire_image::PreparedRangeAppend,dm_store::Key)>,String>{
+                                                        let key=session.procedure_fragments.projection_descriptor_key(name)?;
+                                                        let Some((descriptor,_pin))=session.procedure_fragments.read_projection_descriptor(&key)?else{return Ok(None);};
+                                                        if !descriptor.valid(portable_proof,end-start){return Ok(None);}
+                                                        prefix_procedures.observe(&emitted,&procedure_keys);
+                                                        let mut plan=range_recipe::plan_strings(&descriptor.strings,&strings,capture.cursor.strings)?;
+                                                        let license=descriptor.license(&object.witness,&dmb,&strings,&plan,&mut session.physical_projection,&physical_domains,|operand,plan|range_recipe::resolve(operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,plan,&prefix_procedures))?;
+                                                        if object.witness.read_identities.last()!=Some(&license){return Ok(None);}
+                                                        let previous=session.output_composition.row(&object.pages.physical_manifest).or_else(||session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(&object.pages.physical_manifest).map(Arc::new));
+                                                        let Some(previous)=previous.filter(|row|row.version==2&&row.proof==object.pages.physical_manifest&&row.emitted.len()==end-start)else{return Ok(None);};
+                                                        if previous.physical.relocation_identity().map_err(|error|error.to_string())?!=object.witness.recipe_identity{return Err("compact linked artifact witness mismatch".into());}
+                                                        let physical=previous.physical.rebase_unchanged_payload(capture.cursor,std::mem::take(&mut plan.additions)).map_err(|error|error.to_string())?;
+                                                        strings.validate_range_strings(&physical)?;let append=dmb.prepare_range_append(&physical).map_err(|error|error.to_string())?;
+                                                        let base=output_composition::counts(capture.cursor).ok_or("compact emitted base overflow")?;
+                                                        let emitted=descriptor.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize).ok_or("compact emitted assignment overflow")).collect::<Result<Vec<_>,_>>()?;
+                                                        if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=physical.end().procs){return Err("compact emitted range shape mismatch".into());}
+                                                        Ok(Some((procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(physical),emitted},append,key)))
+                                                    })();
+                                                    match compact{Ok(Some((row,append,key)))=>{saved=Some(Arc::new(row));projected_append=Some(append);projected_carried=Some(object.witness);projected_descriptor=Some(key);observed_payload_reused=true;valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE compact projection result reused: start={start} end={end} full_recipe_decode=false");}},Ok(None)=>{},Err(error)=>{eprintln!("DM_STORE compact projection demand fallback: start={start} end={end} error={error}");}}
+                                                }
+                                            }
+                                        }
+                                    }
+                                    let portable=if valid{None}else{portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range_addressed::<range_recipe::PortableRange>(key))}
                                         .filter(|(row,_)|row.version==2&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
                                     if let Some((portable,artifact))=portable {
                                         {
@@ -5079,6 +5113,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                 let observed=procedure_linker::current_observations(&portable,&dmb,&strings,&plan,&mut resolve).and_then(|mut observed|{observed.license_with_domains(&portable,&mut session.physical_projection,&physical_domains,&output_composition::counts(capture.cursor).ok_or("current base overflow")?,&procedure_keys[start..end])?;Ok(observed)});
                                                 let observed=match observed{Ok(observed)=>Some(observed),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked certificate unavailable: start={start} end={end} error={error}");}None}};
                                                 drop(resolve);
+                                                if let Some(observed)=observed.as_ref(){
+                                                    match portable_projection::Descriptor::capture(&portable,&artifact,observed,&session.physical_projection).and_then(|descriptor|session.procedure_fragments.publish_projection_descriptor(&portable,&artifact,&descriptor)){
+                                                        Ok(key)=>projected_descriptor=Some(key),Err(error)=>eprintln!("DM_STORE compact projection migration fallback: {error}")
+                                                    }
+                                                }
                                                 if observed.is_none(){
                                                     for operand in portable.recipe.sites.iter().map(|site|&site.operand).chain(portable.recipe.owner_prefixes.iter().flat_map(|prefix|prefix.members.iter())){
                                                         if let dm_output::range_relocation::RangeOperand::External{table,key}=operand{
@@ -5169,6 +5208,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         if let Some(witness)=projected_carried.as_ref(){session.output_composition.carry_licensed_links(&saved.proof,witness);}
                                         else if let Some(observed)=projected_observation.as_ref(){session.output_composition.record_observed_links(&saved.proof,observed);}
                                         else{session.output_composition.carry_observed_links(&saved.proof);}
+                                        if let Some(key)=projected_descriptor.as_ref(){session.output_composition.record_projection_descriptor(&saved.proof,key,&session.procedure_fragments);}
                                         session.output_composition.record_string_transition(&saved.proof,capture.incoming_strings,&strings);
                                     }
                                     if observed_payload_reused&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed immutable linked range reused: start={start} end={end} site_projection_avoided=true");}
@@ -5977,22 +6017,34 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     drop(procedure_ids);
     if !resolved_procedure_values.is_empty() {
-        for start in (0..dmb.variable_count()).step_by(1024) {
-            let rows=dmb.variable_range(start,(start+1024).min(dmb.variable_count())).map_err(|error|error.to_string())?;
-            for (offset,mut variable) in rows.into_iter().enumerate() {
-                if variable.kind==38 {
-                    if let Some(id)=resolved_procedure_values.get(&variable.value) {
-                        if variable.value!=*id {
-                            variable.value=*id;
-                            dmb.replace_variable(start+offset,variable).map_err(|error|error.to_string())?;
-                        }
+        // Producer page facets discover only typed constant rows. Overlays and
+        // resident/native tables still contribute their exact current values.
+        let mut edits=Vec::new();
+        let discovery=dmb.visit_procedure_constant_variables(&mut |index,value|{
+            if let Some(&id)=resolved_procedure_values.get(&value){if id!=value{
+                if edits.len()>=65_536{return Err(std::io::Error::new(std::io::ErrorKind::Unsupported,"constant edit window exceeded"));}
+                edits.push((index,value,id));
+            }}Ok(())
+        });
+        match discovery{
+            Ok(())=>for(index,old,id)in edits{
+                let mut variable=dmb.variable(index).map_err(|error|error.to_string())?;
+                if variable.kind!=38||variable.value!=old{return Err("procedure constant variable projection mismatch".into());}
+                variable.value=id;dmb.replace_variable(index,variable).map_err(|error|error.to_string())?;
+            },
+            Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>{
+                // Oversized incidence remains a bounded exact streaming path.
+                drop(edits);
+                for start in (0..dmb.variable_count()).step_by(1024){
+                    for(offset,mut variable)in dmb.variable_range(start,(start+1024).min(dmb.variable_count())).map_err(|error|error.to_string())?.into_iter().enumerate(){
+                        if variable.kind==38{if let Some(&id)=resolved_procedure_values.get(&variable.value){if variable.value!=id{variable.value=id;dmb.replace_variable(start+offset,variable).map_err(|error|error.to_string())?;}}}
                     }
                 }
-            }
+            },
+            Err(error)=>return Err(error.to_string()),
         }
-    }
-    if !resolved_procedure_values.is_empty() {
-        let mut value_lists=HashSet::<u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;value_lists.extend([class.lists_and_procs[3],class.overrides].into_iter().filter(|id|*id!=0xffff));}
+        let mut value_lists=HashSet::<u32>::new();
+        dmb.visit_class_value_lists(&mut |id|{value_lists.insert(id);Ok(())}).map_err(|error|error.to_string())?;
         let mut value_lists:Vec<_>=value_lists.into_iter().collect();value_lists.sort_unstable();
         session.constant_closures.resolve(&mut dmb,&value_lists,&resolved_procedure_values)?;
     }

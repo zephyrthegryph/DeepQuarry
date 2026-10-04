@@ -36,6 +36,45 @@ struct Located {
     pack: PathBuf,
     entry: Entry,
 }
+/// Legacy pack metadata is a shared, demand-created compatibility view. A
+/// transactional hit neither reads these indexes nor clones them per worker.
+struct LegacyDirectory {
+    root:PathBuf,
+    entries:std::sync::OnceLock<HashMap<String,Located>>,
+}
+impl LegacyDirectory {
+    fn entries(&self)->&HashMap<String,Located> {
+        self.entries.get_or_init(|| {
+            let mut entries=HashMap::new();
+            let mut indices:Vec<_>=fs::read_dir(&self.root).into_iter().flatten()
+                .filter_map(Result::ok).filter(|entry|entry.path().extension().is_some_and(|extension|extension=="idx"))
+                .take(256).map(|entry|entry.path()).collect();
+            indices.sort();let mut budget=MAX_PACK;
+            for index in indices.into_iter().rev().take(MAX_SEGMENTS) {
+                if entries.len()>=MAX_NODES {break;}
+                let pack=index.with_extension("pack");
+                let Ok(size)=fs::metadata(&pack).map(|metadata|metadata.len()) else {continue;};
+                if size>budget||fs::metadata(&index).map_or(true,|metadata|metadata.len()>MAX_INDEX){continue;}
+                let Ok(file)=File::open(&index) else {continue;};let mut bytes=Vec::new();
+                if file.take(MAX_INDEX+1).read_to_end(&mut bytes).is_err()||bytes.len() as u64>MAX_INDEX {continue;}
+                let Ok(records)=serde_json::from_slice::<BTreeMap<String,Entry>>(&bytes) else {continue;};
+                if records.len()>MAX_NODES {continue;}
+                budget-=size;
+                for (key,entry) in records {
+                    if entries.len()>=MAX_NODES {break;}
+                    // The legacy writer used fixed SHA-256 identities. Reject
+                    // malformed keys before retaining their allocations.
+                    let digest=|text:&str|text.len()==64&&text.bytes().all(|byte|byte.is_ascii_hexdigit());
+                    if digest(&key)&&digest(&entry.checksum)&&entry.length<=MAX_ENTRY
+                        &&entry.offset.checked_add(entry.length).is_some_and(|end|end<=size) {
+                        entries.entry(key).or_insert_with(||Located{pack:pack.clone(),entry});
+                    }
+                }
+            }
+            entries
+        })
+    }
+}
 #[derive(Default, Clone, Copy, Debug)]
 pub struct ParseCacheStats {
     pub hits: u64,
@@ -51,7 +90,7 @@ struct RequestedSyntax {
 }
 pub struct ProcParseCache {
     root: Option<PathBuf>,
-    entries: HashMap<String, Located>,
+    legacy: Option<std::sync::Arc<LegacyDirectory>>,
     readers: HashMap<PathBuf, File>,
     store: Option<dm_store::Store>,
     snapshot: std::sync::Arc<std::sync::Mutex<RequestedSyntax>>,
@@ -68,7 +107,7 @@ impl ProcParseCache {
         });
         let mut cache = Self {
             root,
-            entries: HashMap::new(),
+            legacy: None,
             readers: HashMap::new(),
             store: None,
             snapshot: Default::default(),
@@ -91,61 +130,7 @@ impl ProcParseCache {
                 cache.store = Some(store);
             }
         }
-        let mut indices: Vec<_> = fs::read_dir(root)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .filter(|entry| {
-                entry
-                    .path()
-                    .extension()
-                    .is_some_and(|extension| extension == "idx")
-            })
-            .take(256)
-            .map(|entry| entry.path())
-            .collect();
-        indices.sort();
-        let mut budget = MAX_PACK;
-        for index in indices.into_iter().rev().take(MAX_SEGMENTS) {
-            if cache.entries.len() >= MAX_NODES {
-                break;
-            }
-            let pack = index.with_extension("pack");
-            let Ok(size) = fs::metadata(&pack).map(|metadata| metadata.len()) else {
-                continue;
-            };
-            if size > budget
-                || fs::metadata(&index).map_or(true, |metadata| metadata.len() > MAX_INDEX)
-            {
-                continue;
-            }
-            let Ok(bytes) = fs::read(&index) else {
-                continue;
-            };
-            let Ok(records) = serde_json::from_slice::<BTreeMap<String, Entry>>(&bytes) else {
-                continue;
-            };
-            if records.len() > MAX_NODES {
-                continue;
-            }
-            budget -= size;
-            for (key, entry) in records {
-                if cache.entries.len() >= MAX_NODES {
-                    break;
-                }
-                if entry.length <= MAX_ENTRY
-                    && entry
-                        .offset
-                        .checked_add(entry.length)
-                        .is_some_and(|end| end <= size)
-                {
-                    cache.entries.entry(key).or_insert_with(|| Located {
-                        pack: pack.clone(),
-                        entry,
-                    });
-                }
-            }
-        }
+        cache.legacy=Some(std::sync::Arc::new(LegacyDirectory{root:root.clone(),entries:std::sync::OnceLock::new()}));
         cache
     }
     fn namespace() -> String {
@@ -159,7 +144,7 @@ impl ProcParseCache {
     pub fn fork(&self) -> Self {
         Self {
             root: self.root.clone(),
-            entries: self.entries.clone(),
+            legacy: self.legacy.clone(),
             readers: HashMap::new(),
             store: self.store.clone(),
             snapshot: std::sync::Arc::clone(&self.snapshot),
@@ -208,7 +193,7 @@ impl ProcParseCache {
             }
             self.stats.corrupt += 1;
         }
-        if let Some(located) = self.entries.get(&key).cloned() {
+        if let Some(located) = self.legacy.as_ref().and_then(|legacy|legacy.entries().get(&key)).cloned() {
             let result = (|| {
                 if !self.readers.contains_key(&located.pack) {
                     self.readers
@@ -281,6 +266,7 @@ impl ProcParseCache {
         changes.push(dm_store::Change::Put(dm_store::Key::new("procedure-syntax-ready",Self::namespace()),vec![1]));
         match store.commit(&[], &changes, None)? {
             dm_store::Commit::Applied => {
+                self.disk_ready=true;
                 self.pending.clear();
                 self.pending_bytes = 0;
                 Ok(())

@@ -9,6 +9,7 @@ use dm_output::retained_memory::{RetainedMemoryLedger,RetainedRegistration,Retai
 const RETAINED_LIMIT:usize=64*1024*1024;
 const BLOCK_LIMIT:usize=4096;
 const CHECKPOINT_LIMIT:usize=1024*1024;
+const PROJECTION_INPUT_MANIFEST:&str="projection-input-v1";
 struct Region {start:usize,end:usize,root:CompositionRoot}
 struct Checkpoint{store:dm_store::Store,records:dm_store::PackedRecords,publisher:dm_store::ScopedRootPublisher,pin:Option<dm_store::RootPin>}
 impl Checkpoint{
@@ -269,8 +270,19 @@ impl OutputComposition {
   if !witness.valid(){return false;}object.witness=witness;true
  }
  pub fn carry_observed_links(&mut self,proof:&str)->bool{
-  let Some(old)=self.previous_proof(proof).find(|object|object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))).map(|object|object.witness.clone())else{return false;};
-  let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.recipe_identity==old.recipe_identity)).copied().and_then(|index|self.current.get_mut(index))else{return false;};current.witness=old;true
+  let Some((old,manifests))=self.previous_proof(proof).find(|object|object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))).map(|object|(object.witness.clone(),object.pages.typed_manifests.clone()))else{return false;};
+  let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.recipe_identity==old.recipe_identity)).copied().and_then(|index|self.current.get_mut(index))else{return false;};
+  current.witness=old;
+  current.pages.typed_manifests.extend(manifests.into_iter().filter(|(kind,_)|kind==PROJECTION_INPUT_MANIFEST));true
+ }
+ /// Descriptor locators are part of the ordinary linked object's ownership,
+ /// never a second mutable recipe selector. Only the actual fragment store's
+ /// typed namespace can authorize this attachment.
+ pub fn record_projection_descriptor(&mut self,proof:&str,key:&dm_store::Key,fragments:&super::procedure_fragments::ProcedureFragments)->bool {
+  if fragments.projection_descriptor_key(&key.name).ok().as_ref()!=Some(key){return false;}
+  let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied().and_then(|index|self.current.get_mut(index))else{return false;};
+  current.pages.typed_manifests.retain(|(kind,_)|kind!=PROJECTION_INPUT_MANIFEST);
+  current.pages.typed_manifests.push((PROJECTION_INPUT_MANIFEST.to_owned(),key.name.clone()));true
  }
  pub fn carry_licensed_links(&mut self,proof:&str,old:&ObjectWitness)->bool{
   let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.semantic_identity==old.semantic_identity)).copied().and_then(|index|self.current.get_mut(index))else{return false;};
@@ -322,7 +334,18 @@ impl OutputComposition {
   }
   let forest=ForestCheckpoint{version:1,regions:regions.iter().map(|region|RegionLocator{start:region.start,end:region.end,identity:region.root.identity()}).collect()};
   let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
-  if let Some(checkpoint)=&mut self.checkpoint{checkpoint.publish(bytes,regions.iter().map(|region|directory.root_locator(&region.root)).collect())?;}
+  if let Some(checkpoint)=&mut self.checkpoint{
+   let mut children:Vec<_>=regions.iter().map(|region|directory.root_locator(&region.root)).collect();
+   for object in &self.current {for (kind,name) in &object.pages.typed_manifests {
+    if kind==PROJECTION_INPUT_MANIFEST {children.push(fragments.projection_descriptor_key(name)?);}
+   }}
+   children.sort_unstable();children.dedup();
+   checkpoint.publish(bytes,children)?;
+   // The accepted scoped root now owns every descriptor and its immutable
+   // source closure. Only this successful handoff can release producer pins
+   // and authorize retirement of the known complete writer nodes.
+   fragments.finish_projection_publication()?;
+  }
   self.regions=regions;self.previous=std::mem::take(&mut self.current);self.current_by_proof.clear();self.index_previous();
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
   let retired:Vec<_>=self.prepared.keys().filter(|proof|!self.live_proofs.contains(*proof)).cloned().collect();

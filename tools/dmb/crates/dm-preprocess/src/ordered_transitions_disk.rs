@@ -7,6 +7,9 @@ const NODES:&str="preprocess-transition-nodes-v1";
 const DIRECTORIES:&str="preprocess-transition-directories-v1";
 const ALIASES:&str="preprocess-transition-scopes-v1";
 const MAX_NODES:usize=8191;
+// A producer stage retains both tree nodes and leaf block roots. Keep their
+// combined inventory below its existing8192-member authority bound.
+const MAX_OWNED_NODES:usize=MAX_NODES*2/3;
 const MAX_ENCODED:usize=16*1024*1024;
 #[derive(Serialize,Deserialize)]
 struct Wire {#[serde(default)] unit_emission:Option<(usize,[u8;32])>,#[serde(default)] literals:Vec<(usize,usize,[u8;32])>,#[serde(default)] flat_unit:Option<(usize,[u8;32])>,version:u8,compiler:String,effect:[u8;32],license:child_results::MacroLicense,physical_start:usize,source_lines:usize,line_sensitive:bool,conditionals:Vec<[u8;4]>,output:WireOutput}
@@ -28,9 +31,9 @@ impl Writer<'_>{
  fn flush(&mut self)->Result<(),String>{if !self.pending.is_empty(){self.query.publish_owned(&self.pending,&self.stage,None).map_err(|e|e.to_string())?;self.pending.clear();self.bytes=0;}Ok(())}
  fn node(&mut self,node:&Arc<Transition>,depth:usize)->Result<Descriptor,String>{
   let address=Arc::as_ptr(node)as usize;if let Some(value)=self.memo.get(&address){return Ok(value.clone());}
-  if depth>32||self.memo.len()>=MAX_NODES{return Err("transition DAG bound".into());}
+  if depth>32||self.memo.len()>=MAX_OWNED_NODES{return Err("transition DAG bound".into());}
   let(output,dependencies)=match &node.output{
-   Output::Leaf{family,value}=>{let mut roots=ordered_blocks_disk::publish(self.store,*family,std::slice::from_ref(value))?;let block=roots.descriptors.pop().ok_or("transition leaf root missing")?;let batch=self.store.read_many_bounded(&[block.locator()],4096,4096,None).map_err(|e|e.to_string())?;match self.stage.retain_named(&batch.witnesses,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("transition block handoff conflict".into())};drop(roots.pin);(WireOutput::Leaf{family:*family,block:block.clone()},vec![block.locator()])},
+   Output::Leaf{family,value}=>{let mut roots=ordered_blocks_disk::publish(self.store,*family,std::slice::from_ref(value))?;let block=roots.descriptors.pop().ok_or("transition leaf root missing")?;let witnesses=self.store.witness_many(&[block.locator()],4096,None).map_err(|e|e.to_string())?;match self.stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("transition block handoff conflict".into())};drop(roots.pin);(WireOutput::Leaf{family:*family,block:block.clone()},vec![block.locator()])},
    Output::Branch(left,right)=>{let l=self.node(&left.node,depth+1)?;let r=self.node(&right.node,depth+1)?;(WireOutput::Branch{left:l.clone(),right:r.clone(),left_offset:left.offset,right_offset:right.offset},vec![l.locator(),r.locator()])}
   };
   let wire=Wire{unit_emission:node.unit_emission,literals:node.literals.to_vec(),flat_unit:node.flat_unit,version:1,compiler:cache_compiler_fingerprint(),effect:node.result.effect,license:node.result.license(),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),output};
