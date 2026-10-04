@@ -1,29 +1,31 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `dfc2cd64c6`. No Rust tests,
+claim. The last coherent workspace check passed at `9ebad116f8`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
 
-Checked DX (`dfc2cd64c6`) uses a generic graph reader-selection API with exact
-authenticated per-procedure frame/static receipts. Private readers are filtered
-before certificate restoration and resolution; shared facts and unresolved
-pending observations retain complete validation. Accepted oracle proofs/counts
-are persistent maps updated from candidate/removal frontiers. Returned errors
-preserve accepted aggregate state and pending work. Global snapshot projection
-borrows the authoritative member oracle instead of cloning all owner bindings.
+Checked DY (`9ebad116f8`) uses the common partitioned persistent map for oracle
+proofs/counts. Only changed partitions encode payload pages; unchanged descriptors
+compose the bounded index. New pages stay staged until the pinned parent owns them.
+Existing authenticated contribution closures remain immutable under semantic reuse;
+historical broad source-root retention is conservative. Common bounded encoding
+is used by oracle pages, owner envelopes and procedure projection metadata.
 
-Checked DW (`3180fc7515`) uses recorded reverse consumer edges, including absent
-ancestor reads, to select owner contributions. Member finalization consumes the
-procedure-name facet and replaces addressed rows without old-payload hydration.
-Owner envelopes borrow member bytes/header recipes during bounded encoding.
+Field-reader selection has pinned owner/ancestor topology receipts. Unknown,
+legacy or ambiguous terminal metadata forces full validation. The next unchecked
+slice adds explicit terminal proof from the actual class row and argument-helper
+parent receipts, plus borrowed staged initializer-source publication. Initializer
+helpers still take conservative validation. Cold count hydration is the next
+identified disk-backed composition boundary.
 
-Remaining broad work includes changed aggregate persistence inventories,
-owner-role invalidation under global resolver changes, compact snapshot directory
-encoding, cold string hydration, and member-list scans. Next work targets exact
-producer-delta persistence and owner query receipts. No iteration-speed or runtime
-correctness evidence has been obtained for these checkpoints.
+Checked DX (`dfc2cd64c6`) filters private readers through authenticated keyed
+frame/static receipts and updates persistent oracle working state from recorded
+candidate/removal frontiers. Checked DW (`3180fc7515`) added absent-ancestor consumer
+edges and compact member finalization. Member-list scans, compact snapshot directory
+encoding and cold string hydration remain. There are no new iteration timings or
+runtime correctness results for these checkpoints.
 
 ## Implemented boundaries
 

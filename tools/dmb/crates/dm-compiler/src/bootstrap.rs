@@ -4860,7 +4860,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     for (index,parameters) in helper_inventory.iter().filter(|(index,_)|*index>=progress_ordinal&&*index<end) {
                         for parameter in parameters {
-                            keys.push(crate::ProcKey{path:format!("@argument|{}|{parameter}",procedure_keys[*index].path),occurrence:procedure_keys[*index].occurrence});
+                            keys.push(canonical::argument_helper_key(&procedure_keys[*index],*parameter));
                             if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
                                 .map_err(|error|format!("current helper window admission failed: {error}"))?;keys.clear();}
                         }
@@ -5340,10 +5340,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         for index in ordinal..prefetched_until {
                             for parameter in &invocations.helper_parameters(index).map_err(|error|error.to_string())? {
                                 {
-                                    keys.push(crate::ProcKey {
-                                        path: format!("@argument|{}|{parameter}", procedure_keys[index].path),
-                                        occurrence: procedure_keys[index].occurrence,
-                                    });
+                                    keys.push(canonical::argument_helper_key(&procedure_keys[index],*parameter));
                                 }
                             }
                         }
@@ -5699,7 +5696,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 source_bindings.parameter_defaults.clear();
                                 source_bindings.parameter_value_sources.clear();
                                 let source = format!("/proc/__argument_source()\n    return {expression}\n");
-                                let helper_key = crate::ProcKey { path: format!("@argument|{}|{index}", key.path), occurrence: key.occurrence };
+                                let helper_key = canonical::argument_helper_key(&key,*index);
                                 session.active_keys.insert(helper_key.clone());
                                 let mut frame_identity = source_bindings.clone();
                                 frame_identity.shared = None; frame_identity.owner = None;

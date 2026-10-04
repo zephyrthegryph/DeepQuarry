@@ -31,21 +31,41 @@ impl InitializerSources {
         let mut first=0usize;
         while first<recipes.len(){
             let mut end=first;let mut bytes=0usize;let mut pending=Vec::new();
+            let mut seen=HashSet::new();
             while end<recipes.len(){
                 let recipe=&recipes[end];
                 if let Some(source)=&recipe.source.resident {
                     if source.len()>8*1024*1024{return Err("initializer source exceeds archive bound".into());}
-                    if !pending.is_empty()&&bytes.saturating_add(source.len())>8*1024*1024{break;}
+                    let charge=source.len().saturating_add(recipe.source.digest.len()).saturating_add("initializer-source-v1".len()).saturating_add(128);
+                    if !seen.contains(recipe.source.digest.as_str())&&(!pending.is_empty())&&
+                        (pending.len()==1024||bytes.saturating_add(charge)>8*1024*1024){break;}
                     if source.len()!=recipe.source.bytes||crate::incremental::digest(source.as_bytes())!=recipe.source.digest {
                         return Err("initializer source producer identity mismatch".into());
                     }
-                    bytes+=source.len();
-                    pending.push(dm_store::Change::Put(dm_store::Key::new("initializer-source-v1",&recipe.source.digest),source.as_bytes().to_vec()));
+                    if seen.insert(recipe.source.digest.as_str()){
+                        bytes=bytes.saturating_add(charge);
+                        pending.push((dm_store::Key::new("initializer-source-v1",&recipe.source.digest),source.as_bytes()));
+                    }
                 }
                 end+=1;
             }
-            if !pending.is_empty()&&store.commit(&[],&pending,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied {
-                return Err("initializer source publication conflicted".into());
+            if !pending.is_empty(){
+                let commit=if bytes>8*1024*1024 {
+                    // Preserve the existing <=8MiB source contract when only
+                    // stage metadata exceeds its stricter transaction window.
+                    // This rare legacy singleton remains conservatively rooted.
+                    if pending.len()!=1{return Err("initializer archive window exceeds bounds".into());}
+                    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer archive legacy singleton: {} source bytes",pending[0].1.len());}
+                    store.commit(&[],&[dm_store::Change::Put(pending[0].0.clone(),pending[0].1.to_vec())],None)
+                }else{
+                    let stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
+                    let borrowed:Vec<_>=pending.iter().map(|(key,value)|(key,*value)).collect();
+                    stage.write_named_borrowed(&borrowed,&BTreeMap::new(),None)
+                }.map_err(|error|error.to_string())?;
+                if commit!=dm_store::Commit::Applied {return Err("initializer source publication conflicted".into());}
+                // Snapshot manifests already own these exact named source rows.
+                // Keep historical rows protected until a parent-handoff contract
+                // can establish eligibility; a local stage is not that authority.
             }
             for recipe in &mut recipes[first..end]{recipe.source.resident=None;}
             first=end;

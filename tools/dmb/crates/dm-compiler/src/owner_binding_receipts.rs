@@ -13,7 +13,7 @@ impl ListIdentity{
 }
 enum ListWitness{Row(dm_output::typed_table::RowLicense),Exact(ListIdentity)}
 struct ListGuard{id:u32,witness:ListWitness}
-pub(super) struct ProducerInput {pub owner:Arc<str>,pub parent:Arc<[u8]>,pub receipt:Arc<ClassBindingReceipt>}
+pub(super) struct ProducerInput {pub owner:Arc<str>,pub parent:Arc<[u8]>,pub parent_terminal:bool,pub receipt:Arc<ClassBindingReceipt>}
 enum Authority {Journal{parent:u32,lists:[u32;3]},Exact(Box<ExactAuthority>)}
 struct ExactAuthority {row_license:Option<dm_output::typed_table::RowLicense>,legacy_row:Option<Box<byond_dmb::dmb::Class>>,guards:Vec<projection::DependencyGuard>,prefix:Option<dm_output::assembly::BindingPrefixLicense>,lists:Vec<ListGuard>}
 struct Entry {authority:Authority,input:Option<Arc<ProducerInput>>,receipt:Arc<ClassBindingReceipt>,_reservation:dm_output::retained_memory::AllocationReservation}
@@ -105,7 +105,7 @@ impl BindingReceiptFrontier {
   let parent=journal.then(||self.parent_name(image,row.parent_class_id()));
   let parent_extra=if journal&&!self.parent_names.contains_key(&row.parent_class_id()){parent.as_ref().map_or(0,|name|name.len()+32)}else{0};
   let input=if journal{image.string(row.path_string_id()).and_then(|bytes|std::str::from_utf8(bytes).ok()).map(|owner|{
-   Arc::new(ProducerInput{owner:Arc::from(owner),parent:parent.expect("current parent producer result"),receipt:Arc::clone(&receipt)})
+   Arc::new(ProducerInput{owner:Arc::from(owner),parent_terminal:row.parent_class_id()==0xffff,parent:parent.expect("current parent producer result"),receipt:Arc::clone(&receipt)})
   })}else{None};
   let mut extra=0usize;
   let authority=if journal{Authority::Journal{parent:row.parent_class_id(),lists:ids}}else{

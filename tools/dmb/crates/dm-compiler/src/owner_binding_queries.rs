@@ -91,8 +91,8 @@ impl OwnerBindingQueries {
    };
    // An empty legacy parent-name projection is not a terminal receipt. Only
    // the actual physical sentinel licenses termination; fast ProducerInput
-   // has no sentinel flag yet, so its empty parent conservatively stays unknown.
-   let terminal=class.as_ref().is_some_and(|row|row.parent_class_id()==0xffff);
+   // supplies the same sentinel flag from its exact retained class row.
+   let terminal=produced.map_or_else(||class.as_ref().is_some_and(|row|row.parent_class_id()==0xffff),|input|input.parent_terminal);
    if !parent.is_empty(){topology.insert(owner.to_owned(),(true,Some(std::str::from_utf8(&parent).map_err(|_|"owner parent is not UTF-8")?.to_owned())));}
    else if terminal{topology.insert(owner.to_owned(),(true,None));}
    let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:true,parent,fields,native,types:types.root(owner),authored:authored_root})?;

@@ -39,13 +39,22 @@ impl ProducerStage{
     /// previous reader root is pinned; this never guesses child existence.
     pub fn write_named_owned(&self,changes:&[Change],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if changes.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named producer row window exceeds bounds"));}
+        let rows=changes.iter().map(|change|match change {
+            Change::Put(key,bytes)=>Ok((key,bytes.as_slice())),
+            Change::Delete(_)=>Err(io::Error::new(io::ErrorKind::InvalidInput,"named producer publication requires puts")),
+        }).collect::<io::Result<Vec<_>>>()?;
+        self.write_named_borrowed(&rows,dependencies,cancel)
+    }
+    /// Same bounded publication path, borrowing immutable producer payloads.
+    /// The transaction completes while the caller's source lease is live.
+    pub fn write_named_borrowed(&self,rows:&[(&Key,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        if rows.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named producer row window exceeds bounds"));}
         let mut keys=std::collections::BTreeSet::new();let mut bytes=0usize;
         let key_size=|key:&Key|->io::Result<usize>{
             let size=key.namespace.len().saturating_add(key.name.len());
             if size>16*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named producer key exceeds bounds"));}Ok(size+128)
         };
-        for change in changes {
-            let Change::Put(key,value)=change else{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named producer publication requires puts"));};
+        for &(key,value) in rows {
             if key.namespace==NAMESPACE||!keys.insert(key.clone()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"named producer key is reserved or duplicated"));}
             bytes=bytes.saturating_add(value.len()).saturating_add(key_size(key)?);
             if bytes>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named producer payload window exceeds bounds"));}
@@ -63,10 +72,7 @@ impl ProducerStage{
                 if edge_bytes>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"named producer dependency window exceeds bounds"));}
             }
         }
-        let prepared=changes.iter().map(|change|match change {
-            Change::Put(key,bytes)=>PreparedChange{key:key.clone(),payload:AuthenticatedPayload::borrowed(bytes)},
-            Change::Delete(_)=>unreachable!("put-only publication validated"),
-        }).collect::<Vec<_>>();
+        let prepared=rows.iter().map(|&(key,bytes)|PreparedChange{key:key.clone(),payload:AuthenticatedPayload::borrowed(bytes)}).collect::<Vec<_>>();
         self.commit_owned(&self.0.store,&prepared,None,dependencies,&[],&keys.into_iter().collect::<Vec<_>>(),&[],cancel)
     }
     pub fn retained_bytes(&self)->usize{let state=self.0.state.lock().unwrap_or_else(|e|e.into_inner());state.bytes+std::mem::size_of::<Stage>()+4096+state.buckets.capacity()*std::mem::size_of::<ReadWitness>()+state.buckets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()}
