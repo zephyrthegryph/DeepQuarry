@@ -4572,9 +4572,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         let mut modified_initializer_recipes=initializer_pipeline::recipes(&modified_groups,&dmb,&strings,false);
         trace(&format!("initializer source handles: primary={} modified={} addressed_bytes={}",initializer_recipes.len(),modified_initializer_recipes.len(),initializer_recipes.iter().chain(&modified_initializer_recipes).map(|recipe|recipe.source.bytes).sum::<usize>()));
         let source_backed_initializers=reusable&&session.initializer_sources.available();
+        let mut source_pins=Vec::new();
         if source_backed_initializers {
-            session.initializer_sources.archive(&mut initializer_recipes)?;
-            session.initializer_sources.archive(&mut modified_initializer_recipes)?;
+            source_pins.extend(session.initializer_sources.archive(&mut initializer_recipes)?);
+            source_pins.extend(session.initializer_sources.archive(&mut modified_initializer_recipes)?);
         }
         trace("initializer recipe planning complete; frozen composition start");
         let mut pending_owner_paths=HashMap::<&str,Arc<str>>::new();
@@ -4584,11 +4585,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             canonical::OwnedPendingProc {owner:proc.owner,owner_path:path,verb:proc.verb}
         }).collect();
         let string_recipe=canonical::StringIndexRecipe::capture(strings,&dmb)?;
-        let frozen = canonical::FrozenSkeleton::new(dmb, canonical::SkeletonMetadata {
+        let mut frozen = canonical::FrozenSkeleton::new(dmb, canonical::SkeletonMetadata {
             strings:string_recipe, proc_paths, class_paths,
             pending: frozen_pending, dynamic: if source_backed_initializers{Vec::new()}else{pending_dynamic},source_backed_initializers, initializers:initializer_recipes,modified_initializers:modified_initializer_recipes,initializer_globals, global_proc_ids,
             shared: Arc::clone(&shared_bindings), invocations: invocation_plans,invocation_groups,
         });
+        frozen.source_pins=source_pins;
         trace("frozen composition complete; snapshot publication start");
         if reusable { session.store(skeleton_key.clone(), frozen, lowering_cache.cache_root()) }
         else { Arc::new(frozen) }
@@ -4695,6 +4697,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let invocation_overlays=if !declarations_current&&!context_reused&&needs_overlay_inventory {invocations.overlays().map_err(|error|error.to_string())?}else{Vec::new()};
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration overlay inventory: eager_compatibility={needs_overlay_inventory} hydrated={}",invocation_overlays.len());}
     let current_private_frames=invocations.private_frame_roster();
+    let current_generated_readers=initializer_pipeline::InitializerReaders::from_recipes(&frozen.metadata.initializers,&frozen.metadata.modified_initializers);
     let changed_facts = session.declaration_inputs.as_ref().map(|previous|
         previous.changes(&skeleton_key, &shared_bindings, &procedure_keys, &invocation_overlays,
             initializer_globals, invocations.private_frames_identity(), session.graph.observed_facts()));
@@ -4763,7 +4766,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             .map_err(|error|format!("current dependency revision admission failed: {error}"))?;
     } else if let Some(changed) = &changed_facts {
         let previous=session.declaration_inputs.as_ref().expect("changed facts require accepted input snapshot");
-        let selection=previous.private_selection(&shared_bindings,initializer_globals,current_private_frames.as_ref());
+        let selection=previous.private_selection(&shared_bindings,initializer_globals,current_private_frames.as_ref(),current_generated_readers.as_ref());
         session.graph.refresh_changed_facts_scoped(&skeleton_key, changed,
             |key,fact|selection.select(key,fact), &mut resolve_fact);
     } else {
@@ -4773,7 +4776,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if let Some(error)=fact_resolve_error.borrow().as_ref() {return Err(error.clone());}
     if !context_reused&&!session.declaration_inputs.as_ref().is_some_and(|inputs|inputs.has_revision(&skeleton_key)) {
         session.declaration_inputs = Some(canonical::DeclarationInputs::snapshot(
-            &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, &invocation_overlays, initializer_globals, invocations.private_frames_identity(), current_private_frames));
+            &skeleton_key, Arc::clone(&shared_bindings), &procedure_keys, &invocation_overlays, initializer_globals, invocations.private_frames_identity(), current_private_frames,current_generated_readers));
     }
     // Compact coordinates permit source-order parser prefetch without retaining
     // procedure text or duplicating declaration nodes.

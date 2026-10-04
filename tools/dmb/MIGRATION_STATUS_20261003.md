@@ -1,10 +1,20 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `9ebad116f8`. No Rust tests,
+claim. The last coherent workspace check passed at `0eef63027d`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
+
+Checked DZ (`0eef63027d`) adds explicit terminal-class proof, authenticated
+argument-helper parent relations, and borrowed staged initializer publication.
+The next unchecked slice adds generated initializer reader receipts and complete
+source-window/manifest lease handoff. New source transport is versioned so legacy
+raw bodies remain protected; window roots own new bodies before eligibility,
+eager frozen values retain their leases on publication failure, and current/cold
+manifest readers pin the complete parent before fragment demand. Cold count
+facets/lazy partitions are being implemented separately.
+
 
 Checked DY (`9ebad116f8`) uses the common partitioned persistent map for oracle
 proofs/counts. Only changed partitions encode payload pages; unchanged descriptors

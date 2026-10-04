@@ -948,11 +948,13 @@ pub(super) struct FrozenSkeleton {
     resident_charge: AtomicUsize,
     pub(super) invocation_directory:Option<Arc<InvocationDirectory>>,
     pub(super) binding_artifact_identity: OnceLock<[u8;32]>,
+    pub(super) manifest_pin:Option<dm_store::RootPin>,
+    pub(super) source_pins:Vec<dm_store::RootPin>,
 }
 
 impl FrozenSkeleton {
     pub(super) fn refresh_resident_charge(&self) {self.resident_charge.store(skeleton_heap(&self.image,&self.metadata),Ordering::Relaxed);}
-    pub(super) fn directory_bytes(&self)->usize {self.invocation_directory.as_ref().map_or(0,|directory|directory.resident_bytes())+self.metadata.shared.lazy_owners.retained_bytes()}
+    pub(super) fn directory_bytes(&self)->usize {self.invocation_directory.as_ref().map_or(0,|directory|directory.resident_bytes())+self.metadata.shared.lazy_owners.retained_bytes()+self.manifest_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.source_pins.capacity()*std::mem::size_of::<dm_store::RootPin>()+self.source_pins.iter().map(dm_store::RootPin::retained_bytes).sum::<usize>()}
     pub(super) fn publish_invocations(&self,root:&Path,key:&str)->std::io::Result<InvocationDirectory> {
         InvocationDirectory::publish(root,key,&self.metadata.invocations,&self.metadata.invocation_groups)
     }
@@ -975,6 +977,8 @@ impl FrozenSkeleton {
             resident_charge: AtomicUsize::new(charge),
             invocation_directory:None,
             binding_artifact_identity: OnceLock::new(),
+            manifest_pin:None,
+            source_pins:Vec::new(),
         }
     }
 
@@ -1056,7 +1060,7 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
             .map(|p| p.name.capacity() + p.expression.capacity())
             .sum::<usize>();
     for recipes in [&metadata.initializers,&metadata.modified_initializers] {
-        bytes+=vec_heap(recipes)+recipes.iter().map(|recipe|recipe.key.path.capacity()+recipe.descriptor.body_digest.capacity()+recipe.descriptor.frame_digest.capacity()+recipe.source.digest.capacity()+64).sum::<usize>();
+        bytes+=vec_heap(recipes)+recipes.iter().map(|recipe|recipe.key.path.capacity()+recipe.descriptor.body_digest.capacity()+recipe.descriptor.frame_digest.capacity()+recipe.source.digest.capacity()+recipe.reader.as_ref().and_then(|reader|reader.receiver.as_ref()).map_or(0,String::capacity)+64).sum::<usize>();
     }
     let declaration_bytes=bytes-image_bytes;
     bytes += vec_heap(&metadata.invocations);

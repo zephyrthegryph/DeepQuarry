@@ -95,6 +95,16 @@ impl PackedRecords {
     }
     /// Exact named locator key for cross-namespace dependency publication.
     pub fn locator_key(&self,key:&str)->Key {Key::new(&self.locators,key)}
+    /// Acquire the exact locator closure before demanding its packed payload.
+    /// This is a transport lease; current producer proofs license semantic reuse.
+    /// Absence is distinct from an unreadable or concurrently changed head.
+    pub fn pin(&self,name:&str,cancel:Option<&AtomicBool>)->io::Result<Option<RootPin>> {
+        let key=self.locator_key(name);
+        let read=self.store.read_many_bounded(std::slice::from_ref(&key),64*1024,64*1024,cancel)?;
+        let Some(witness)=read.witnesses.first().filter(|row|row.value_digest.is_some())else{return Ok(None);};
+        self.store.pin_named_root(witness,cancel).map(Some)
+    }
+
     /// Locators are independent transactional Store rows. redb owns their index;
     /// there is no second whole-bucket cache to retain or merge.
     pub fn retained_index_bytes(&self)->usize {0}

@@ -7,6 +7,29 @@ pub(super) struct InitializerRecipe {
     pub key:crate::ProcKey,
     pub descriptor:crate::ProcDescriptor,
     pub source:InitializerSourceHandle,
+    #[serde(default)] pub reader:Option<InitializerReader>,
+}
+/// Exact generated-frame producer result, separate from physical owner IDs.
+#[derive(Clone,serde::Serialize,serde::Deserialize)]
+pub(super) struct InitializerReader {pub receiver:Option<String>,pub identity:[u8;32],pub attach:bool}
+fn reader_identity(source:&InitializerSourceHandle,descriptor:&crate::ProcDescriptor,receiver:Option<&str>,attach:bool)->Option<[u8;32]>{
+ if descriptor.body_digest!=source.digest||descriptor.frame_digest!="initializer-invocation-v2"||source.digest.len()!=64||!source.digest.bytes().all(|byte|byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)){return None;}
+ crate::content_hash::compact(b"generated-initializer-reader-v1",&(&source.digest,source.bytes,&descriptor.frame_digest,receiver,attach))
+}
+#[derive(Clone)]
+pub(super) struct InitializerReaders(Arc<[(crate::ProcKey,InitializerReader)]>);
+impl InitializerReaders {
+ pub fn from_recipes(primary:&[InitializerRecipe],modified:&[InitializerRecipe])->Option<Self>{
+  let mut rows=Vec::new();let mut charge=0usize;
+  for recipe in primary.iter().chain(modified){let Some(reader)=&recipe.reader else{continue};
+   if reader_identity(&recipe.source,&recipe.descriptor,reader.receiver.as_deref(),reader.attach)!=Some(reader.identity){continue;}
+   let next=recipe.key.path.len()+reader.receiver.as_ref().map_or(0,String::len)+2*std::mem::size_of::<(crate::ProcKey,InitializerReader)>()+64;
+   if rows.len()==100000||charge.saturating_add(next)>8*1024*1024{return None;}charge+=next;rows.push((recipe.key.clone(),reader.clone()));
+  }
+  rows.sort_unstable_by(|a,b|a.0.cmp(&b.0));if rows.windows(2).any(|pair|pair[0].0>=pair[1].0){return None;}Some(Self(rows.into()))
+ }
+ pub fn get(&self,key:&crate::ProcKey)->Option<&InitializerReader>{self.0.binary_search_by(|row|row.0.cmp(key)).ok().map(|at|&self.0[at].1)}
+ pub fn resident_bytes(&self)->usize{self.0.len()*std::mem::size_of::<(crate::ProcKey,InitializerReader)>()+self.0.iter().map(|(key,row)|key.path.capacity()+row.receiver.as_ref().map_or(0,String::capacity)).sum::<usize>()}
 }
 /// Portable content identity; decoded text is optional and never needed on a
 /// prepared graph hit. The generated text is an immutable declaration output;
@@ -15,8 +38,18 @@ pub(super) struct InitializerRecipe {
 pub(super) struct InitializerSourceHandle {
     pub digest:String,
     pub bytes:usize,
+    #[serde(default,deserialize_with="source_transport_version")]
+    pub transport_version:u8,
     #[serde(skip)]
     resident:Option<Arc<str>>,
+}
+fn source_transport_version<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<u8,D::Error>{
+ let value=<u8 as serde::Deserialize>::deserialize(deserializer)?;
+ if value>2{return Err(serde::de::Error::custom("unknown initializer source transport version"));}Ok(value)
+}
+impl InitializerSourceHandle{
+ pub(super) fn owned_transport(&self)->bool{self.transport_version==2}
+ pub(super) fn namespace(&self)->&'static str{if self.transport_version==2{"initializer-source-v2"}else{"initializer-source-v1"}}
 }
 #[derive(Default)]
 pub(super) struct InitializerSources {store:Option<dm_store::Store>}
@@ -26,9 +59,9 @@ impl InitializerSources {
     /// Publish exact source bodies before discarding resident producer payloads.
     /// Failure retains every handle needed by the current generation and is
     /// propagated; it must never turn an unavailable body into an empty input.
-    pub(super) fn archive(&self,recipes:&mut [InitializerRecipe])->Result<(),String> {
+    pub(super) fn archive(&self,recipes:&mut [InitializerRecipe])->Result<Vec<dm_store::RootPin>,String> {
         let store=self.store.as_ref().ok_or("initializer source store unavailable")?;
-        let mut first=0usize;
+        let mut first=0usize;let mut pins=Vec::new();
         while first<recipes.len(){
             let mut end=first;let mut bytes=0usize;let mut pending=Vec::new();
             let mut seen=HashSet::new();
@@ -36,46 +69,66 @@ impl InitializerSources {
                 let recipe=&recipes[end];
                 if let Some(source)=&recipe.source.resident {
                     if source.len()>8*1024*1024{return Err("initializer source exceeds archive bound".into());}
-                    let charge=source.len().saturating_add(recipe.source.digest.len()).saturating_add("initializer-source-v1".len()).saturating_add(128);
-                    if !seen.contains(recipe.source.digest.as_str())&&(!pending.is_empty())&&
-                        (pending.len()==1024||bytes.saturating_add(charge)>8*1024*1024){break;}
+                    let charge=source.len().saturating_add(recipe.source.digest.len()).saturating_add(recipe.source.namespace().len()).saturating_add(128);
+                    if !seen.contains(&(recipe.source.namespace(),recipe.source.digest.as_str()))&&(!pending.is_empty())&&
+                        (pending.len()==512||bytes.saturating_add(charge)>8*1024*1024){break;}
                     if source.len()!=recipe.source.bytes||crate::incremental::digest(source.as_bytes())!=recipe.source.digest {
                         return Err("initializer source producer identity mismatch".into());
                     }
-                    if seen.insert(recipe.source.digest.as_str()){
+                    if seen.insert((recipe.source.namespace(),recipe.source.digest.as_str())){
                         bytes=bytes.saturating_add(charge);
-                        pending.push((dm_store::Key::new("initializer-source-v1",&recipe.source.digest),source.as_bytes()));
+                        pending.push((dm_store::Key::new(recipe.source.namespace(),&recipe.source.digest),source.as_bytes()));
                     }
                 }
                 end+=1;
             }
             if !pending.is_empty(){
+                let stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
                 let commit=if bytes>8*1024*1024 {
                     // Preserve the existing <=8MiB source contract when only
                     // stage metadata exceeds its stricter transaction window.
-                    // This rare legacy singleton remains conservatively rooted.
                     if pending.len()!=1{return Err("initializer archive window exceeds bounds".into());}
                     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer archive legacy singleton: {} source bytes",pending[0].1.len());}
-                    store.commit(&[],&[dm_store::Change::Put(pending[0].0.clone(),pending[0].1.to_vec())],None)
+                    let commit=store.commit(&[],&[dm_store::Change::Put(pending[0].0.clone(),pending[0].1.to_vec())],None).map_err(|error|error.to_string())?;
+                    if commit!=dm_store::Commit::Applied{return Err("initializer source publication conflicted".into());}
+                    let witnesses=store.witness_many(&[pending[0].0.clone()],128*1024,None).map_err(|error|error.to_string())?;
+                    if witnesses[0].value_digest.as_deref()!=Some(crate::incremental::digest(pending[0].1).as_str()){return Err("initializer source singleton witness mismatch".into());}
+                    stage.retain_named(&witnesses,None)
                 }else{
-                    let stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
                     let borrowed:Vec<_>=pending.iter().map(|(key,value)|(key,*value)).collect();
                     stage.write_named_borrowed(&borrowed,&BTreeMap::new(),None)
                 }.map_err(|error|error.to_string())?;
-                if commit!=dm_store::Commit::Applied {return Err("initializer source publication conflicted".into());}
-                // Snapshot manifests already own these exact named source rows.
-                // Keep historical rows protected until a parent-handoff contract
-                // can establish eligibility; a local stage is not that authority.
+                if commit!=dm_store::Commit::Applied{return Err("initializer source publication conflicted".into());}
+                let mut children:Vec<_>=pending.iter().map(|(key,_)|key.clone()).collect();children.sort();
+                let mut encoded=dm_store::BoundedBytes::new(128*1024);
+                serde_json::to_writer(&mut encoded,&children).map_err(|error|error.to_string())?;
+                let encoded=encoded.into_inner();let digest=crate::incremental::digest(&encoded);
+                let root=dm_store::Key::new("initializer-source-windows-v1",&digest);
+                let edges=BTreeMap::from([(root.clone(),children)]);
+                if stage.write_named_borrowed(&[(&root,encoded.as_slice())],&edges,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("initializer source window publication conflicted".into());}
+                let witnesses=store.witness_many(&[root],128*1024,None).map_err(|error|error.to_string())?;
+                if witnesses[0].value_digest.as_deref()!=Some(digest.as_str()){return Err("initializer source window witness mismatch".into());}
+                let pin=store.pin_named_root(&witnesses[0],None).map_err(|error|error.to_string())?;
+                let body_keys:Vec<_>=pending.iter().filter(|(key,_)|key.namespace=="initializer-source-v2").map(|(key,_)|key.clone()).collect();
+                let mut complete=witnesses;
+                let body_witnesses=store.witness_many(&body_keys,128*1024,None).map_err(|error|error.to_string())?;
+                if body_witnesses.iter().any(|row|row.value_digest.as_deref()!=Some(row.key.name.as_str())){return Err("initializer source body witness mismatch".into());}
+                complete.extend(body_witnesses);
+                if store.mark_retirable_roots(&complete,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("initializer source window eligibility conflicted".into());}
+                pins.push(pin);
+                // The exact pin owns new v2 bodies before their eligibility.
+                // Legacy v1 rows remain protected; the snapshot owns these body
+                // keys before the returned window pins may be released.
             }
             for recipe in &mut recipes[first..end]{recipe.source.resident=None;}
             first=end;
         }
-        Ok(())
+        Ok(pins)
     }
     fn restore_batch(&self,plans:&[InitializerRecipe],start:usize,graph:&mut crate::ProjectProcedureGraph)->Result<HashMap<usize,Arc<str>>,String> {
         let mut restored=HashMap::new();let Some(store)=&self.store else{return Ok(restored);};
         let missing:Vec<_>=plans.iter().enumerate().filter(|(_,plan)|!matches!(graph.probe(&plan.key,&plan.descriptor),crate::ProcedureProbe::Resident(crate::ProcedureArtifact::Prepared(_)))).collect();
-        let keys:Vec<_>=missing.iter().map(|(_,plan)|dm_store::Key::new("initializer-source-v1",&plan.source.digest)).collect();
+        let keys:Vec<_>=missing.iter().map(|(_,plan)|dm_store::Key::new(plan.source.namespace(),&plan.source.digest)).collect();
         if keys.is_empty(){return Ok(restored);}
         // The composition consumer bounds the current source window before
         // requesting bodies. Absence remains distinct from corrupt/unreadable
@@ -105,8 +158,11 @@ pub(super) fn recipes(groups:&[(Option<u32>,Vec<PendingDynamic>)],dmb:&impl dm_o
         let source=initializer_source(assignments,owner.is_none(),dmb,strings);
         let owner_path=owner.and_then(|id|dmb.class(id as usize).ok()).and_then(|row|dmb.string(row.path_string_id())).map(|path|String::from_utf8_lossy(path)).unwrap_or_default();
         let digest=crate::incremental::digest(source.as_bytes());
-        InitializerRecipe {key:crate::ProcKey {path:format!("@initializer|{owner_path}|{attach}|{digest}"),occurrence:0},
-            owner:*owner,descriptor:crate::ProcDescriptor {body_digest:digest.clone(),frame_digest:"initializer-invocation-v2".into()},source:InitializerSourceHandle {digest:digest.clone(),bytes:source.len(),resident:Some(Arc::from(source))}}
+        let receiver=match owner{None=>Some(None),Some(id)=>dmb.class(*id as usize).ok().and_then(|row|dmb.string(row.path_string_id())).and_then(|path|std::str::from_utf8(path).ok()).map(|path|Some(path.to_owned()))};
+        let descriptor=crate::ProcDescriptor{body_digest:digest.clone(),frame_digest:"initializer-invocation-v2".into()};
+        let source=InitializerSourceHandle{digest:digest.clone(),bytes:source.len(),transport_version:2,resident:Some(Arc::from(source))};
+        let reader=receiver.and_then(|receiver|reader_identity(&source,&descriptor,receiver.as_deref(),attach).map(|identity|InitializerReader{receiver,identity,attach}));
+        InitializerRecipe {key:crate::ProcKey {path:format!("@initializer|{owner_path}|{attach}|{digest}"),occurrence:0},owner:*owner,descriptor,source,reader}
     }).collect()
 }
 pub(super) fn group_assignments(pending:Vec<PendingDynamic>)->Vec<(Option<u32>,Vec<PendingDynamic>)> {

@@ -257,7 +257,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     if let Some(root)=string_root{children.push(root);}
     if metadata.source_backed_initializers{
         children.extend(metadata.initializers.iter().chain(&metadata.modified_initializers)
-            .map(|recipe|Key::new("initializer-source-v1",&recipe.source.digest)));
+            .map(|recipe|Key::new(recipe.source.namespace(),&recipe.source.digest)));
     }
     if let Some(keys)=&manifest.pending_roster{children.extend(keys.iter().map(|name|Key::new(NAMESPACE,name)));}
     for groups in [&manifest.pending,&manifest.dynamic,&manifest.initializers,&manifest.modified_initializers,&manifest.invocations]{children.extend(groups.iter().flatten().map(|name|Key::new(NAMESPACE,name)));}
@@ -273,8 +273,13 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     }
     if roots.len()>512{return None;}
     let name=format!("manifest:{key}");let edges=BTreeMap::from([(packed.locator_key(&name),roots)]);
-    if packed.write_many_with_external_dependencies(&[(name,bytes)],&edges,None).ok()?!=dm_store::Commit::Applied{return None;}
+    if packed.write_many_with_external_dependencies(&[(name.clone(),bytes)],&edges,None).ok()?!=dm_store::Commit::Applied{return None;}
+    value.manifest_pin=Some(packed.pin(&name,None).ok()??);
     if let Some(stage)=string_stage{stage.mark_complete_packed_members(None).ok()?;drop(stage);}
+    // The complete pinned manifest now owns every raw initializer body. On a
+    // failed snapshot store, these temporary source leases stay with the eager
+    // frozen value instead, so its later source demand remains protected.
+    value.source_pins.clear();
     // Current-generation consumers use the same durable guards as cold-start
     // consumers. Publication failure leaves the original eager model intact.
     if let (Some(mut overlay),Some(identity))=(shared_overlay.take(),binding_descriptor.as_ref()){
@@ -289,8 +294,11 @@ pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::Cod
     let started=std::time::Instant::now();
     let current=Store::open(root.join("declaration-fragments.redb")).ok()?;
     let packed=dm_store::PackedRecords::new(current.clone(),"declaration-snapshot-manifest-v6").ok()?;
-    let rows=packed.read_many(&[format!("manifest:{key}")],2*1024*1024,2*1024*1024,None).ok()?;
-    let (store,manifest_bytes)=if let Some(bytes)=rows.into_iter().next().flatten(){(current,bytes)}else{
+    let name=format!("manifest:{key}");
+    let manifest_pin=packed.pin(&name,None).ok()?;
+    let rows=packed.read_many(&[name],2*1024*1024,2*1024*1024,None).ok()?;
+    let (store,manifest_bytes)=if let Some(bytes)=rows.into_iter().next().flatten(){if manifest_pin.is_none(){return None;}(current,bytes)}else{
+        if manifest_pin.is_some(){return None;}
         let legacy=Store::open(root.join("skeleton.redb")).ok()?;
         let mut rows=legacy.read_many_bounded(&[Key::new(MANIFESTS,key)],2*1024*1024,2*1024*1024,None).ok()?.values;
         (legacy,rows.pop()??)
@@ -319,6 +327,7 @@ pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::Cod
         eprintln!("DM_BUILD_TRACE declaration snapshot restored {fragments} binary fragments in {:.3}s",started.elapsed().as_secs_f64());
     }
     let mut frozen=FrozenSkeleton::new(image,metadata);
+    frozen.manifest_pin=manifest_pin;
     if let Some(identity)=&manifest.invocation_directory {
         let directory=InvocationDirectory::open(root,identity).ok()??;
         if directory.len()!=frozen.metadata.pending.len(){return None;}
