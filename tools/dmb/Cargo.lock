@@ -249,6 +249,7 @@ dependencies = [
  "dm-syntax",
  "dm-work",
  "im",
+ "rmp-serde",
  "salsa",
  "serde",
  "serde_json",

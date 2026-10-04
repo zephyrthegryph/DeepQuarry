@@ -24,6 +24,8 @@ mod unit_emissions;
 mod piece_publication;
 pub use output_segments::ProducerSegments;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
+mod unit_publication;
+mod unit_index_disk;
 mod query_results;
 pub use emission_identity::{SourceSemanticIdentity, EmissionEdit};
 mod origin_map;
@@ -239,6 +241,8 @@ pub struct PreprocessCache {
     // Keep session ownership across prefetch calls. The Store's bounded lease
     // reaper still closes idle databases; this handle does not pin a live DB.
     disk_store: Option<(PathBuf, dm_store::Store)>,
+    disk_pin:Option<dm_store::RootPin>,
+    disk_directories:BTreeMap<PathBuf,dm_store::Key>,
     dirty: BTreeSet<PathBuf>,
     raw_prefetch: BTreeMap<String, Option<Arc<[u8]>>>,
     raw_prefetch_bytes: usize,
@@ -320,7 +324,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
-            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("unit_emissions.rs"),include_str!("piece_publication.rs"),include_str!("emission_identity.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("unit_emissions.rs"),include_str!("piece_publication.rs"),include_str!("emission_identity.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs"),include_str!("unit_publication.rs"),include_str!("unit_index_disk.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })
@@ -598,29 +602,6 @@ struct CacheIndex {
     entries: BTreeMap<PathBuf, Vec<String>>,
 }
 
-fn write_atomic(path: &Path, bytes: &[u8], durable: bool) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    let sequence = CACHE_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let temp = path.with_extension(format!("tmp-{}-{sequence}", std::process::id()));
-    let result = (|| {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
-        file.write_all(bytes)?;
-        if durable {
-            file.sync_all()?;
-        }
-        drop(file);
-        atomic_replace_mode(&temp, path, durable)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temp);
-    }
-    result.map_err(|error: std::io::Error| error.to_string())
-}
 
 impl PreprocessCache {
     /// Advance verified source leaves for one ordered expansion. The caller
@@ -636,6 +617,8 @@ impl PreprocessCache {
     /// Load a small index, then decode expansion chunks only when their files
     /// are visited. Chunks are immutable SHA-256 addressed and shared by worktrees.
     pub fn load_incremental(path: &Path) -> Self {
+        let database=path.with_extension("parts.redb");
+        if database.exists(){if let Ok(store)=dm_store::Store::open(&database){match unit_index_disk::restore(&store,path){Ok(Some((index,directories,pin)))=>return Self{disk:Some((database.clone(),index)),disk_store:Some((database,store)),disk_pin:Some(pin),disk_directories:directories,..Default::default()},Ok(None)=>{},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scoped unit index rejected: {error}");}}}}}
         let index_path = path.with_extension("index.json");
         let Ok(metadata) = fs::metadata(&index_path) else {
             return Self::load(path);
@@ -745,12 +728,14 @@ impl PreprocessCache {
         let store = dm_store::Store::open(&directory).map_err(|error| error.to_string())?;
         self.ordered_blocks.publish_pending(&store)?;
         self.transitions.publish_pending(&store,&mut self.include_queries)?;
+        let current_disk=self.disk.as_ref().is_some_and(|(bound,_)|bound==&directory);
         let mut index = self
             .disk
             .as_ref()
+            .filter(|(bound,_)|bound==&directory)
             .map(|(_, index)| index.clone())
             .unwrap_or_default();
-        let paths: Vec<_> = if self.disk.is_some() {
+        let paths: Vec<_> = if current_disk {
             self.dirty.iter().cloned().collect()
         } else {
             self.entries.keys().cloned().collect()
@@ -759,89 +744,33 @@ impl PreprocessCache {
         // database batches. Each retains at most two MiB of serialized values;
         // the deterministic index is committed after both workers succeed.
         let entries = &self.entries;
-        let publish = |files: &[PathBuf]| -> Result<BTreeMap<PathBuf, Vec<String>>, String> {
-            let mut published = BTreeMap::new();
-            let mut records = Vec::new();
-            let mut record_edges=BTreeMap::new();
-            let mut record_bytes = 0usize;
-            let flush = |records: &mut Vec<(dm_store::Key,Vec<u8>)>,edges:&mut BTreeMap<dm_store::Key,Vec<dm_store::Key>>| -> Result<(),String> {
-                if !records.is_empty() {let changes=std::mem::take(records).into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>();match store.commit_with_dependencies(&[],&changes,edges,None).map_err(|error|error.to_string())?{dm_store::Commit::Applied=>edges.clear(),dm_store::Commit::Conflict=>return Err("include result selector publication conflict".into())};}
-                Ok(())
-            };
-            for file in files {
-                let Some(units) = entries.get(file) else {
-                    continue;
-                };
-                let mut keys = Vec::new();
-                for entry in units {
-                    let encoding_started=std::time::Instant::now();
-                    let mut disk_entry=DiskEntry::from(entry);
-                    if !entry.child_recipes.is_empty(){
-                        disk_entry.recipe_transport=child_results_disk::publish(&store,&entry.child_recipes,&entry.recipe_project)?;
-                        if let Some(node)=&entry.dependency_node{disk_entry.dependencies=node.flatten(&entry.recipe_project,MAX_CACHED_PATHS).ok_or("unit current recipe closure exceeds bound")?;}
-                    }
-                    let bytes = serde_json::to_vec(&disk_entry)
-                        .map_err(|error| error.to_string())?;
-                    encoding_ns.fetch_add(encoding_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
-                    if bytes.len() > PUBLICATION_BYTES {
-                        continue;
-                    }
-                    let publication_started=std::time::Instant::now();
-                    let (bytes,children)=query_results::publish(&store,file,&disk_entry,&bytes)?;
-                    let key = format!("{:x}", Sha256::digest(&bytes));
-                    if record_bytes + bytes.len() > PUBLICATION_BYTES {
-                        let batch_started=std::time::Instant::now();
-                        flush(&mut records,&mut record_edges)?;
-                        publication_ns.fetch_add(batch_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
-                        record_bytes = 0;
-                    }
-                    record_bytes += bytes.len();
-                    record_edges.insert(dm_store::Key::new(BLOB_NAMESPACE,key.clone()),children);
-                    records.push((dm_store::Key::new(BLOB_NAMESPACE,key.clone()),bytes));
-                    publication_ns.fetch_add(publication_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
-                    keys.push(key);
-                }
-                published.insert(file.clone(), keys);
-            }
-            let publication_started=std::time::Instant::now();
-            flush(&mut records,&mut record_edges)?;
-            publication_ns.fetch_add(publication_started.elapsed().as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
-            Ok(published)
+        let publish = |files:&[PathBuf]|->Result<(BTreeMap<PathBuf,Vec<String>>,BTreeMap<PathBuf,dm_store::Key>,Vec<dm_store::ProducerStage>),String>{
+            let mut published=BTreeMap::new();let mut directories=BTreeMap::new();let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+            for file in files{let Some(units)=entries.get(file)else{continue;};let start=std::time::Instant::now();let(keys,directory,pin)=unit_publication::publish(&store,file,units,&encoding_ns)?;publication_ns.fetch_add(start.elapsed().as_nanos().min(u64::MAX as u128)as u64,Ordering::Relaxed);
+                if let Some(pin)=pin{let witnesses=store.witness_many(&[pin.root().clone()],4096,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("unit worker directory handoff conflict".into())}drop(pin);}if let Some(directory)=directory{directories.insert(file.clone(),directory);}published.insert(file.clone(),keys);
+            }Ok((published,directories,vec![stage]))
         };
-        if paths.len() < 32 {
-            index.extend(publish(&paths)?);
-        } else {
-            let (first, second) = paths.split_at(paths.len() / 2);
-            let published = std::thread::scope(|scope| {
-                let worker = scope.spawn(|| publish(first));
-                let second = publish(second);
-                let first = worker
-                    .join()
-                    .map_err(|_| "preprocess chunk publisher panicked".to_owned())?;
-                Ok::<_, String>((first?, second?))
-            })?;
-            index.extend(published.0);
-            index.extend(published.1);
-        }
+        let mut directories=if current_disk{self.disk_directories.clone()}else{BTreeMap::new()};let mut pins=Vec::new();
+        let mut accept=|(published,new_directories,new_pins):(BTreeMap<PathBuf,Vec<String>>,BTreeMap<PathBuf,dm_store::Key>,Vec<dm_store::ProducerStage>)|{for file in published.keys(){directories.remove(file);}index.extend(published);directories.extend(new_directories);pins.extend(new_pins);};
+        if paths.len()<32{accept(publish(&paths)?);}else{let(first,second)=paths.split_at(paths.len()/2);let published=std::thread::scope(|scope|{let worker=scope.spawn(||publish(first));let second=publish(second);let first=worker.join().map_err(|_|"preprocess unit publisher panicked".to_owned())?;Ok::<_,String>((first?,second?))})?;accept(published.0);accept(published.1);}
         while index.len() > MAX_CACHED_PATHS {
             index.pop_first();
         }
-        let bytes = serde_json::to_vec(&CacheIndex {
-            version: CACHE_FORMAT_VERSION,
-            compiler_fingerprint: cache_compiler_fingerprint(),
-            entries: index.clone(),
-        })
-        .map_err(|error| error.to_string())?;
-        write_atomic(&path.with_extension("index.json"), &bytes, true)?;
+        directories.retain(|file,_|index.contains_key(file));
+        let pin=unit_index_disk::publish(&store,path,&index,&directories)?;
+        // The accepted same-store index owns directories before the worker
+        // stages or prior current index release them. Stages are bounded to
+        // 8192 members/8MiB each; no per-file pin vector remains resident.
+        self.disk_pin=Some(pin);self.disk_directories=directories;drop(pins);
         self.disk_store=Some((directory.clone(),store));
         self.disk = Some((directory, index));
         self.dirty.clear();
-        if std::env::var_os("DM_BUILD_TRACE").is_some() { eprintln!("DM_BUILD_TRACE preprocessing persistence: {} paths, encode workers {:.3}s, hash/read/write workers {:.3}s, wall {:.3}s",paths.len(),encoding_ns.load(Ordering::Relaxed) as f64/1e9,publication_ns.load(Ordering::Relaxed) as f64/1e9,started.elapsed().as_secs_f64()); }
+        if std::env::var_os("DM_BUILD_TRACE").is_some() { eprintln!("DM_BUILD_TRACE preprocessing persistence: {} paths, envelope encode workers (nested) {:.3}s, complete staged producer workers {:.3}s, wall {:.3}s",paths.len(),encoding_ns.load(Ordering::Relaxed) as f64/1e9,publication_ns.load(Ordering::Relaxed) as f64/1e9,started.elapsed().as_secs_f64()); }
         Ok(())
     }
 
     pub fn resident_bytes(&self) -> usize {
-        self.resident_bytes + self.raw_prefetch_bytes+self.include_queries.bytes()+self.ordered_blocks.bytes()+self.transitions.bytes()+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
+        self.resident_bytes + self.disk_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.disk_directories.iter().map(|(path,key)|path.as_os_str().len()*2+key.namespace.capacity()+key.name.capacity()+128).sum::<usize>()+self.raw_prefetch_bytes+self.include_queries.bytes()+self.ordered_blocks.bytes()+self.transitions.bytes()+self.disk_store.as_ref().map_or(0,|(path,_)|path.as_os_str().len()*2+std::mem::size_of::<dm_store::Store>()+128)
     }
     /// Release resident expansions while preserving the disk index for lazy
     /// replay. Coordinators budget this cache together with prepared snapshots.
@@ -938,6 +867,8 @@ impl PreprocessCache {
             resident_bytes: 0,
             disk: None,
             disk_store: None,
+            disk_pin:None,
+            disk_directories:BTreeMap::new(),
             dirty: BTreeSet::new(),
             hits: 0,
             misses: 0,
@@ -1000,7 +931,7 @@ impl PreprocessCache {
         self.include_queries=Default::default();
         self.entries.clear();
         self.disk = None;
-        self.disk_store=None;
+        self.disk_store=None;self.disk_pin=None;self.disk_directories.clear();
         self.raw_prefetch.clear();self.raw_prefetch_bytes=0;
         self.dirty.clear();
         self.resident_bytes = 0;

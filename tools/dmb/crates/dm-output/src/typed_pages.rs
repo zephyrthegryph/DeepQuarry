@@ -63,10 +63,7 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             // The actual immutable page must be durable before recording the
             // derived result's dependency, including staged cold-build pages.
             self.flush()?;
-            let mut edges=BTreeMap::new();edges.insert(key.clone(),vec![dm_store::Key::new(self.namespace(),&page.digest)]);
-            match self.store.commit_with_dependencies(&[],&[dm_store::Change::Put(key,bytes.clone())],&edges,None)?{
-                dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet publication conflict")),
-            }bytes
+            self.publish_window(vec![(key,bytes.clone())])?;bytes
         };
         let (version,schema,count,entries):(u32,String,usize,Vec<(u16,[u32;2])>)=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;
         if version!=1||schema!=projection.schema||count!=page.rows||entries.len()>page.rows{return Err(invalid("typed facet schema mismatch"));}
@@ -113,7 +110,35 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         let keys=records.iter().map(|(key,_)|key.clone()).collect::<Vec<_>>();
         let current=self.store.read_many_bounded(&keys,MAX_ENCODED,8*1024*1024,None)?;
         if dependencies.is_empty()&&current.values.len()==records.len()&&current.values.iter().zip(&records).all(|(value,(_,wanted))|value.as_ref()==Some(wanted)){return Ok(());}
-        match self.store.commit_with_dependencies(&[],&records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>(),&dependencies,None)? {dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"))}
+        if dependencies.is_empty(){
+            return match self.store.commit_with_dependencies(&[],&records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>(),&dependencies,None)?{dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"))};
+        }
+        // Optional facet nodes, unlike legacy raw typed pages, have a complete
+        // dependency closure. Stage protects exact writer heads until their
+        // eligibility is recorded. No namespace-wide source migration occurs.
+        let stage_bytes=records.iter().fold(0usize,|sum,(key,bytes)|sum.saturating_add(bytes.len()+key.namespace.len()+key.name.len()+128));
+        if stage_bytes>8*1024*1024{
+            // Large generic source pages retain ordinary exact publication;
+            // their optional facets can be derived in a smaller demand window.
+            let sources=records.into_iter().filter(|(key,_)|key.namespace==namespace).collect();
+            return self.publish_window(sources);
+        }
+        let stage=self.store.begin_producer_stage(None)?;
+        let present:std::collections::BTreeSet<_>=records.iter().map(|(key,_)|key.clone()).collect();
+        let prior:Vec<_>=dependencies.values().flatten().filter(|key|!present.contains(*key)).cloned().collect::<BTreeSet<_>>().into_iter().collect();
+        if !prior.is_empty(){
+            let witnesses=self.store.witness_many(&prior,8*1024*1024,None)?;
+            if witnesses.iter().any(|witness|witness.value_digest.is_none()){return Err(invalid("typed facet source disappeared"));}
+            if !matches!(stage.retain_named(&witnesses,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet source acquisition conflicted"));}
+        }
+        let facet_witnesses:Vec<_>=records.iter().filter(|(key,_)|key.namespace!=namespace).map(|(key,bytes)|dm_store::ReadWitness{key:key.clone(),value_digest:Some(format!("{:x}",Sha256::digest(bytes)))}).collect();
+        let changes:Vec<_>=records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
+        if !matches!(stage.write_named_owned(&changes,&dependencies,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet staged publication conflicted"));}
+        // Reader snapshots return owned bytes, then owned projection vectors.
+        // They never retain raw DB payload references; retirement after the
+        // snapshot therefore needs no extra permanent facet reader root.
+        for witnesses in facet_witnesses.chunks(512){if !matches!(self.store.mark_retirable_roots(witnesses,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet eligibility conflicted"));}}
+        drop(stage);Ok(())
     }
     pub fn flush(&mut self)->io::Result<()> {
         let namespace=self.namespace();let rows={let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());

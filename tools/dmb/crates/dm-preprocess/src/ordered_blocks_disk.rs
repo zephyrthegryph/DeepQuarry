@@ -43,7 +43,7 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         if let Some(node)=&result.receipt.dependency_node{entry.dependencies=node.flatten(&result.project,MAX_CACHED_PATHS).ok_or("current ordered readset exceeds publication bound")?;}
         let tree=match result.receipt.dependency_node.as_ref(){Some(node)=>Some(readset_transport::publish(store,node,&result.project)?),None=>None};
         let saved=if tree.is_some(){Some(std::mem::take(&mut entry.dependencies))}else{None};
-        let input=query_results::input_root(store,&result.owner,&entry)?;
+        let input_lease=query_results::input_root_owned(store,&result.owner,&entry)?;let input=input_lease.root.clone();
         if let Some(dependencies)=saved{entry.dependencies=dependencies;}
         let mut license=License::take(&mut entry);license.physical_start=result.physical_start;license.line_sensitive=result.line_sensitive;license.tree=tree.as_ref().map(|lease|lease.descriptor.clone());
         let license_bytes=serde_json::to_vec(&license).map_err(|e|e.to_string())?;
@@ -54,6 +54,7 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         retain(store,&stage,&license_children)?;
         let license_rows=license_bytes.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&license_bytes)),payload:payload.to_vec(),dependencies:license_children.clone()}).collect::<Vec<_>>();
         let licensed=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.publish_owned(&license_rows,&stage,None).map_err(|e|e.to_string())?;
+        input_lease.parent_published(store)?;
         eligible.extend(licensed.iter().map(QueryResultDescriptor::locator));
         if let Some(lease)=tree{lease.parent_published()?;}
         let block=StoredBlock{effect:result.effect.or_else(||result.receipt.effect_identity(Some(&result.pieces))),entry,layouts:published.layouts,pieces:piece_descriptors.clone(),conditionals:result.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),source_lines:result.source_lines,physical_start:0,line_sensitive:false,owner:result.owner.clone(),text_bytes:published.bytes};

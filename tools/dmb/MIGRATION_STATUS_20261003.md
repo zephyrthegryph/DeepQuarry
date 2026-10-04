@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `2adb5a346d`. No Rust tests,
+claim. The last coherent workspace check passed at `f14e9babd0`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -119,19 +119,27 @@ establish it.
   preserves whole same-store source pieces without reading them. Scoped block
   directories hand off ownership to the transition writer transactionally.
 * Compact procedure artifact lifetime metadata and chunked oversized prepared
-  payload publication are checked within fixed budgets. Legacy unproved cache
-  families remain protected. Portable link reuse defers original physical
-  backing reads; a compact producer descriptor for recipe observations is next.
+  payload publication are checked within fixed budgets. Compact portable
+  descriptors let licensed link reuse avoid full portable/physical payload
+  reads. Immutable physical range writer/reader ownership is implemented and
+  awaiting the next check; legacy aliases remain protected compatibility data.
 * Compact owner allocation facts, sparse initializer reference facts, and
   operation-key facets are checked. Authored procedure rosters use binary
   declaration identities and lazy descriptor expansion. Sparse typed row
-  projections are being implemented for constant finalization discovery.
+  projections for variable/class constant discovery are checked; procedure
+  name discovery and optional facet retirement await the next check.
   Normalized skeleton and alias projections, semantic declaration atoms,
   sparse annotations and borrowed serialization are checked.
   Dense output IDs still require deterministic ordered allocation.
-* Typed table identity caches now invalidate only intersecting windows for a
-  row edit and preserve unchanged append prefixes. Physical directory capture
-  reuse of exact green typed windows is written and awaiting the next check.
+* Typed table identity caches invalidate only intersecting windows for a row
+  edit and preserve unchanged append prefixes. Exact green physical windows
+  reuse prior fingerprints. Legacy parser metadata is demand-created and shared
+  across workers. All three boundaries are checked.
+* Ordinary preprocessing cache publication is being migrated from a file index
+  and permanent selectors to scoped paged index ownership. Source/macro input
+  staging and per-unit closure publishers are written; integration is pending.
+  New output portable aliases and cross-store typed/code ownership remain
+  separate lifecycle work, not completed retirement support.
 
 The checked checkpoint includes authenticated per-piece layout handoff, generic
 query/file source backing, lazy initializer payload demand, scoped semantic

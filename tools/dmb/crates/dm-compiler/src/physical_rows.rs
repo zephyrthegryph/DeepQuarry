@@ -19,7 +19,7 @@ impl PhysicalRowsDirectory {
   let disk=(||->io::Result<Disk> {let namespace=format!("physical-rows-v1-{:x}",Sha256::digest(format!("{}\0{}",identity,env!("DM_EMISSION_FINGERPRINT"))));
    let store=dm_store::Store::open(root.join("physical-row-directory.redb"))?;
    Ok(Disk {records:dm_store::PackedRecords::new(store.clone(),namespace.clone())?,store,base_namespace:namespace.clone(),selected_namespace:namespace,
-    procs:Arc::new(Mutex::new(TypedPages::open(root,"wire-proc-v1",1024*1024,|_|0)?)),variables:Arc::new(Mutex::new(TypedPages::open(root,"wire-variable-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_VALUES)))})})();
+    procs:Arc::new(Mutex::new(TypedPages::open(root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_NAMES))),variables:Arc::new(Mutex::new(TypedPages::open(root,"wire-variable-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_VALUES)))})})();
   Self {disk:disk.ok(),..Default::default()}
  }
  /// Context is not a physical-row dependency. This directory only locates a

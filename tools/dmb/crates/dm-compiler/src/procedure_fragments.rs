@@ -299,7 +299,8 @@ pub(super) struct FragmentStats {
 }
 struct ProjectionWriter(Vec<u8>);
 impl std::io::Write for ProjectionWriter {fn write(&mut self,bytes:&[u8])->std::io::Result<usize>{if self.0.len().saturating_add(bytes.len())>8*1024*1024{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"projection metadata exceeds bounded writer"));}self.0.extend_from_slice(bytes);Ok(bytes.len())}fn flush(&mut self)->std::io::Result<()>{Ok(())}}
-struct PendingProjection {key:dm_store::Key,bytes:Vec<u8>,artifact:String,portable_proof:String,physical_proof:String}
+struct PendingPhysical {key:dm_store::Key,proof:String,artifact:String,bytes:Vec<u8>}
+struct PendingProjection {key:dm_store::Key,bytes:Vec<u8>,artifact:String,portable_proof:String,physical_proof:String,physical_artifact:String}
 struct Resident { fragment: Arc<OutputFragment>, charge: usize, used: u64, admitted: bool, revision: u64 }
 #[derive(Default)]
 pub(super) struct ProcedureFragments {
@@ -309,6 +310,8 @@ pub(super) struct ProcedureFragments {
     recency: VecDeque<(String, u64)>,
     pending: Vec<dm_store::Change>,
     projection_pending:Vec<PendingProjection>,
+    physical_pending:Vec<PendingPhysical>,
+    physical_receipts:HashMap<String,String>,
     projection_stage:Option<dm_store::ProducerStage>,
     projection_complete:Vec<dm_store::ReadWitness>,
     pending_bytes: usize,
@@ -352,8 +355,12 @@ impl ProcedureFragments {
     pub fn resident_bytes(&self) -> usize {
         self.resident_bytes + self.pending_bytes + self.pending_metadata_bytes
             +self.projection_stage.as_ref().map_or(0,dm_store::ProducerStage::retained_bytes)
+            +self.physical_receipts.capacity()*(std::mem::size_of::<(String,String)>()+16)
+            +self.physical_receipts.iter().map(|(proof,artifact)|proof.capacity()+artifact.capacity()).sum::<usize>()
+            +self.physical_pending.capacity()*std::mem::size_of::<PendingPhysical>()
+            +self.physical_pending.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.proof.capacity()+row.artifact.capacity()+row.bytes.capacity()).sum::<usize>()
             +self.projection_pending.capacity()*std::mem::size_of::<PendingProjection>()
-            +self.projection_pending.iter().map(|row|row.bytes.capacity()+row.key.namespace.capacity()+row.key.name.capacity()+row.artifact.capacity()+row.portable_proof.capacity()+row.physical_proof.capacity()).sum::<usize>()
+            +self.projection_pending.iter().map(|row|row.bytes.capacity()+row.key.namespace.capacity()+row.key.name.capacity()+row.artifact.capacity()+row.portable_proof.capacity()+row.physical_proof.capacity()+row.physical_artifact.capacity()).sum::<usize>()
             +self.projection_complete.capacity()*std::mem::size_of::<dm_store::ReadWitness>()
             +self.projection_complete.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>() + self.recency.capacity() * 96 + self.metadata_bytes
             +self.code_store.as_ref().map_or(0,|store|store.resident_bytes())
@@ -450,16 +457,61 @@ impl ProcedureFragments {
         if self.pending_bytes.saturating_add(self.pending_metadata_bytes)>=8*1024*1024 {self.flush();}
         Some(identity)
     }
-    pub(super) fn projection_descriptor_key(&self,name:&str)->Result<dm_store::Key,String>{
-        if name.len()!=64||!name.bytes().all(|byte|byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)){return Err("projection descriptor digest invalid".into());}Ok(dm_store::Key::new(format!("{}-projection-inputs-v1",self.ranges),name))
+    pub(super) fn physical_range_key(&self,name:&str)->Result<dm_store::Key,String>{
+        self.projection_descriptor_key(name)?;Ok(dm_store::Key::new(format!("{}-physical-objects-v1",self.ranges),name))
     }
-    fn projection_source_key(&self,artifact:&str)->dm_store::Key{dm_store::Key::new(format!("{}-projection-sources-v1",self.ranges),artifact)}
-    pub(super) fn publish_projection_descriptor(&mut self,portable:&super::range_recipe::PortableRange,artifact:&str,descriptor:&super::portable_projection::Descriptor)->Result<dm_store::Key,String>{
+    pub(super) fn retain_physical_range(&mut self,row:&ProcedureRange,barrier:Option<dm_output::wire_image::CodePublicationBarrier>)->Result<dm_store::Key,String>{
+        let mut writer=RangeWriter(Vec::new());row.serialize(&mut rmp_serde::Serializer::new(&mut writer)).map_err(|error|error.to_string())?;
+        let mut bytes=b"DMORNG02".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&writer.0));
+        if bytes.len()>8*1024*1024{return Err("physical immutable writer exceeds bound".into());}
+        let artifact=format!("{:x}",Sha256::digest(&bytes));let key=self.physical_range_key(&artifact)?;
+        if self.physical_pending.len()>=4096||self.physical_pending.iter().map(|row|row.bytes.len()).sum::<usize>().saturating_add(bytes.len())>8*1024*1024{self.flush_checked().map_err(|error|error.to_string())?;}
+        if let Some(barrier)=barrier{if !self.pending_range_barriers.iter().any(|old|old.identity()==barrier.identity()){
+            if self.pending_range_barriers.len()>=8{self.flush_checked().map_err(|error|error.to_string())?;}
+            self.pending_range_barriers.push(barrier);
+        }}
+        if self.physical_receipts.len()>=4096&&!self.physical_receipts.contains_key(&row.proof){return Err("physical writer receipt directory bound".into());}
+        self.physical_receipts.insert(row.proof.clone(),artifact.clone());self.physical_pending.push(PendingPhysical{key:key.clone(),proof:row.proof.clone(),artifact,bytes});Ok(key)
+    }
+    pub(super) fn read_physical_range(&self,key:&dm_store::Key)->Result<Option<ProcedureRange>,String>{
+        if self.physical_range_key(&key.name).ok().as_ref()!=Some(key){return Ok(None);}let Some(store)=&self.store else{return Ok(None);};
+        let batch=store.read_many_bounded(std::slice::from_ref(key),8*1024*1024,8*1024*1024,None).map_err(|error|error.to_string())?;
+        let Some(bytes)=batch.values.into_iter().next().flatten()else{return Ok(None);};
+        if format!("{:x}",Sha256::digest(&bytes))!=key.name{return Err("physical immutable range checksum mismatch".into());}
+        let _pin=match store.pin_named_root(&batch.witnesses[0],None){Ok(pin)=>pin,Err(error)if error.kind()==std::io::ErrorKind::WouldBlock=>return Ok(None),Err(error)=>return Err(error.to_string())};
+        if bytes.get(..8)!=Some(b"DMORNG02".as_slice()){return Err("physical immutable range codec mismatch".into());}
+        let expanded=u32::from_le_bytes(bytes.get(8..12).ok_or("physical immutable range short header")?.try_into().map_err(|_|"physical range length")?)as usize;
+        if expanded>16*1024*1024{return Err("physical immutable range expansion bound".into());}
+        let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|error|error.to_string())?;
+        let row=rmp_serde::from_slice(&raw).map_err(|error|error.to_string())?;Ok(Some(row))
+    }
+    fn flush_physical_objects(&mut self)->std::io::Result<()>{
+        if self.physical_pending.is_empty(){return Ok(());}let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"physical object store unavailable"))?.clone();
+        if self.projection_stage.is_none(){self.projection_stage=Some(store.begin_producer_stage(None)?);}let stage=self.projection_stage.as_ref().unwrap().clone();
+        for row in &self.physical_pending{
+            let bytes=row.bytes.clone();
+            if format!("{:x}",Sha256::digest(&bytes))!=row.artifact{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"physical writer receipt changed"));}
+            // PhysicalRange's addressed typed/code backings live in other stores.
+            // Those stores currently preserve their immutable roots; there are
+            // no hidden same-store child references in this encoded row.
+            if !matches!(stage.write_named_owned(&[dm_store::Change::Put(row.key.clone(),bytes)],&std::collections::BTreeMap::from([(row.key.clone(),Vec::new())]),None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"physical object publication conflicted"));}
+            if self.projection_complete.len()>=8192{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"physical object receipt limit"));}
+            self.projection_complete.push(dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(row.artifact.clone())});
+        }self.physical_pending.clear();Ok(())
+    }
+    pub(super) fn projection_descriptor_key(&self,name:&str)->Result<dm_store::Key,String>{
+        if name.len()!=64||!name.bytes().all(|byte|byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)){return Err("projection descriptor digest invalid".into());}Ok(dm_store::Key::new(format!("{}-projection-inputs-v2",self.ranges),name))
+    }
+    fn projection_source_key(&self,artifact:&str)->dm_store::Key{dm_store::Key::new(format!("{}-projection-sources-v2",self.ranges),artifact)}
+    pub(super) fn publish_projection_descriptor(&mut self,portable:&super::range_recipe::PortableRange,artifact:&str,mut descriptor:super::portable_projection::Descriptor)->Result<dm_store::Key,String>{
+        let physical_key=dm_store::Key::new(&self.ranges,&portable.physical_proof);
+        let physical_artifact=if let Some(receipt)=self.physical_receipts.get(&portable.physical_proof){receipt.clone()}else if let Some(bytes)=self.pending.iter().find_map(|change|match change{dm_store::Change::Put(key,bytes)if *key==physical_key=>Some(bytes),_=>None}){format!("{:x}",Sha256::digest(bytes))}else{self.store.as_ref().ok_or("projection physical store unavailable")?.witness_many(&[physical_key],8*1024*1024,None).map_err(|error|error.to_string())?.into_iter().next().and_then(|witness|witness.value_digest).ok_or("projection physical receipt missing")?};
+        descriptor.set_physical(&physical_artifact)?;
         let mut writer=ProjectionWriter(Vec::new());descriptor.serialize(&mut rmp_serde::Serializer::new(&mut writer).with_struct_map()).map_err(|error|error.to_string())?;let bytes=writer.0;
         if bytes.len()>8*1024*1024{return Err("projection descriptor exceeds bounded writer".into());}
         if self.projection_pending.len()>=1024||self.projection_pending.iter().map(|row|row.bytes.len()).sum::<usize>().saturating_add(bytes.len())>8*1024*1024{self.flush_checked().map_err(|error|error.to_string())?;}
         let name=format!("{:x}",Sha256::digest(&bytes));let key=self.projection_descriptor_key(&name)?;
-        self.projection_pending.push(PendingProjection{key:key.clone(),bytes,artifact:artifact.into(),portable_proof:portable.proof.clone(),physical_proof:portable.physical_proof.clone()});Ok(key)
+        self.projection_pending.push(PendingProjection{key:key.clone(),bytes,artifact:artifact.into(),portable_proof:portable.proof.clone(),physical_proof:portable.physical_proof.clone(),physical_artifact});Ok(key)
     }
     fn flush_projection_descriptors(&mut self)->std::io::Result<()>{
         if self.projection_pending.is_empty(){return Ok(());}let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"projection store unavailable"))?.clone();
@@ -468,11 +520,18 @@ impl ProcedureFragments {
             let portable_key=dm_store::Key::new(&self.ranges,&row.portable_proof);let physical_key=dm_store::Key::new(&self.ranges,&row.physical_proof);
             let bytes=if let Some(bytes)=self.pending.iter().find_map(|change|match change{dm_store::Change::Put(key,bytes)if *key==portable_key=>Some(bytes.clone()),_=>None}){bytes}else{store.read_many_bounded(&[portable_key.clone()],8*1024*1024,8*1024*1024,None)?.values.into_iter().next().flatten().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotFound,"projection original artifact missing"))?};
             if format!("{:x}",Sha256::digest(&bytes))!=row.artifact{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"projection original artifact checksum mismatch"));}
-            let witnesses=store.witness_many(&[physical_key.clone()],64*1024,None)?;
-            if witnesses[0].value_digest.is_none(){return Err(std::io::Error::new(std::io::ErrorKind::NotFound,"projection original physical range missing"));}
-            if !matches!(stage.retain_named(&witnesses,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"projection physical owner conflicted"));}
+            let immutable_physical=self.physical_range_key(&row.physical_artifact).map_err(|error|std::io::Error::new(std::io::ErrorKind::InvalidData,error))?;
+            let witnesses=store.witness_many(&[immutable_physical.clone()],64*1024,None)?;
+            if witnesses[0].value_digest.as_deref()==Some(row.physical_artifact.as_str()){
+                if !matches!(stage.retain_named(&witnesses,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"projection physical owner conflicted"));}
+            }else{
+                let raw=if let Some(bytes)=self.pending.iter().find_map(|change|match change{dm_store::Change::Put(key,bytes)if *key==physical_key=>Some(bytes.clone()),_=>None}){bytes}else{store.read_many_bounded(&[physical_key],8*1024*1024,8*1024*1024,None)?.values.into_iter().next().flatten().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotFound,"projection physical source absent"))?};
+                if format!("{:x}",Sha256::digest(&raw))!=row.physical_artifact{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"projection physical receipt changed"));}
+                if !matches!(stage.write_named_owned(&[dm_store::Change::Put(immutable_physical.clone(),raw)],&std::collections::BTreeMap::from([(immutable_physical.clone(),Vec::new())]),None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"projection physical source publication conflicted"));}
+                self.projection_complete.push(dm_store::ReadWitness{key:immutable_physical.clone(),value_digest:Some(row.physical_artifact.clone())});
+            }
             let source=self.projection_source_key(&row.artifact);
-            let edges=std::collections::BTreeMap::from([(source.clone(),vec![physical_key])]);
+            let edges=std::collections::BTreeMap::from([(source.clone(),vec![immutable_physical])]);
             if !matches!(stage.write_named_owned(&[dm_store::Change::Put(source.clone(),bytes)],&edges,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"projection source publication conflicted"));}
             let edges=std::collections::BTreeMap::from([(row.key.clone(),vec![source.clone()])]);
             if !matches!(stage.write_named_owned(&[dm_store::Change::Put(row.key.clone(),row.bytes.clone())],&edges,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"projection input publication conflicted"));}
@@ -482,10 +541,24 @@ impl ProcedureFragments {
         }
         self.projection_pending.clear();Ok(())
     }
+    pub(super) fn read_projection_portable(&self,key:&dm_store::Key)->Result<Option<(super::range_recipe::PortableRange,String,Option<dm_store::Key>)>,String>{
+        let Some((descriptor,_pin))=self.read_projection_descriptor(key)?else{return Ok(None);};
+        let artifact=crate::content_hash::text(descriptor.artifact.into_bytes());let source=self.projection_source_key(&artifact);
+        let store=self.store.as_ref().ok_or("projection source store unavailable")?;
+        let bytes=store.read_many_bounded(&[source],8*1024*1024,8*1024*1024,None).map_err(|error|error.to_string())?.values.into_iter().next().flatten().ok_or("owned portable source missing")?;
+        if format!("{:x}",Sha256::digest(&bytes))!=artifact||bytes.get(..8)!=Some(b"DMORNG02".as_slice()){return Err("owned portable source checksum/codec mismatch".into());}
+        let expanded=u32::from_le_bytes(bytes.get(8..12).ok_or("portable source short header")?.try_into().map_err(|_|"portable source extent")?)as usize;
+        if expanded>16*1024*1024{return Err("portable source expansion bound".into());}
+        let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|error|error.to_string())?;
+        let portable:super::range_recipe::PortableRange=rmp_serde::from_slice(&raw).map_err(|error|error.to_string())?;
+        if portable.proof!=descriptor.proof{return Err("owned portable source proof mismatch".into());}
+        let physical=descriptor.physical.map(|digest|self.physical_range_key(&crate::content_hash::text(digest.into_bytes()))).transpose()?;
+        Ok(Some((portable,artifact,physical)))
+    }
     pub(super) fn finish_projection_publication(&mut self)->Result<(),String>{
         self.flush_checked().map_err(|error|error.to_string())?;
         if let Some(store)=&self.store{for rows in self.projection_complete.chunks(512){if !matches!(store.mark_retirable_roots(rows,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("projection eligibility conflicted".into());}}}
-        self.projection_complete.clear();self.projection_stage=None;Ok(())
+        self.projection_complete.clear();self.physical_receipts.clear();self.projection_stage=None;Ok(())
     }
     pub(super) fn read_projection_descriptor(&self,key:&dm_store::Key)->Result<Option<(super::portable_projection::Descriptor,dm_store::RootPin)>,String>{
         if self.projection_descriptor_key(&key.name).ok().as_ref()!=Some(key){return Ok(None);}let Some(store)=&self.store else{return Ok(None);};
@@ -925,7 +998,7 @@ impl ProcedureFragments {
             return Err(error);
         }}
         self.pending_range_barriers.clear();
-        if self.pending.is_empty()&&self.packed_pending.is_empty()&&self.projection_pending.is_empty() {return Ok(());}
+        if self.pending.is_empty()&&self.packed_pending.is_empty()&&self.projection_pending.is_empty()&&self.physical_pending.is_empty() {return Ok(());}
         if !self.pending.is_empty() {
             let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"output fragment store unavailable"))?;
             let started=std::time::Instant::now();let write=store.commit(&[],&self.pending,None);
@@ -950,6 +1023,7 @@ impl ProcedureFragments {
                 }
             }
         }
+        self.flush_physical_objects()?;
         self.flush_projection_descriptors()?;
         self.packed_pending.clear();self.pending.clear();self.pending_bytes=0;Ok(())
     }

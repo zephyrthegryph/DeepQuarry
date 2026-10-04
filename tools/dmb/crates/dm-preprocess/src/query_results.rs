@@ -6,30 +6,33 @@ const INPUTS:&str="preprocess-recorded-inputs-v1";
 const RESULTS:&str="preprocess-expansion-results-v1";
 #[derive(Serialize,Deserialize)]
 struct ResultRoot {version:u8,digest:[u8;32],length:usize,chunks:Vec<QueryResultDescriptor>}
-fn applied(store:&Store,changes:&[Change],edges:&BTreeMap<Key,Vec<Key>>)->Result<(),String>{match store.commit_with_dependencies(&[],changes,edges,None).map_err(|e|e.to_string())?{Commit::Applied=>Ok(()),Commit::Conflict=>Err("preprocess result publication conflict".into())}}
-pub(super) fn input_root(store:&Store,path:&Path,entry:&DiskEntry)->Result<Key,String>{
- let mut input_keys=Vec::new();let mut pending=Vec::new();
- for (path,digest)in std::iter::once((path,&entry.source_digest)).chain(entry.dependencies.iter().map(|(path,digest)|(path.as_path(),digest))){
-  let payload=serde_json::to_vec(&(path,digest)).map_err(|e|e.to_string())?;if payload.len()>32*1024{return Err("include source identity exceeds bound".into());}
-  let key=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));input_keys.push(key.clone());pending.push(Change::Put(key,payload));
-  if pending.len()>=64{applied(store,&pending,&BTreeMap::new())?;pending.clear();}
- }
- let key=Key::new(INPUTS,format!("{:x}",Sha256::digest(entry.input_digest)));pending.push(Change::Put(key.clone(),entry.input_digest.to_vec()));input_keys.push(key);if !pending.is_empty(){applied(store,&pending,&BTreeMap::new())?;}
- // Bounded fanout composes one consumed input root; macro-state identity is
- // already minted by the existing recorder, never rescanned independently.
- let mut roots=Vec::new();
- for group in input_keys.chunks(256){let payload=serde_json::to_vec(group).map_err(|e|e.to_string())?;let key=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));applied(store,&[Change::Put(key.clone(),payload)],&BTreeMap::from([(key.clone(),group.to_vec())]))?;roots.push(key);}
- if roots.len()>1023{return Err("include input fanout exceeds bound".into());}
- let payload=serde_json::to_vec(&roots).map_err(|e|e.to_string())?;let root=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));applied(store,&[Change::Put(root.clone(),payload)],&BTreeMap::from([(root.clone(),roots)]))?;
- Ok(root)
+pub(super) struct PublishedInput {pub root:Key,stage:dm_store::ProducerStage}
+fn eligible_stage(store:&Store,stage:&dm_store::ProducerStage)->Result<(),String>{for keys in stage.members().chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match store.mark_retirable_roots(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("input eligibility conflict".into())}}Ok(())}
+impl PublishedInput{pub fn parent_published(self,store:&Store)->Result<(),String>{eligible_stage(store,&self.stage)}}
+/// Bounded source leaves transfer to their immutable fanout before the leaf
+/// stage is released; final ownership transfers only after caller publication.
+pub(super) fn input_root_owned(store:&Store,path:&Path,entry:&DiskEntry)->Result<PublishedInput,String>{
+ if entry.dependencies.len()>MAX_CACHED_PATHS{return Err("include input source count exceeds bound".into());}
+ let outer=store.begin_producer_stage(None).map_err(|e|e.to_string())?;let mut roots=Vec::new();let mut pending=Vec::new();
+ let flush=|pending:&mut Vec<Change>,roots:&mut Vec<Key>|->Result<(),String>{if pending.is_empty(){return Ok(());}let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+  match stage.write_named_owned(pending,&BTreeMap::new(),None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("input leaf publication conflict".into())}
+  let children=pending.iter().map(|change|match change{Change::Put(key,_)=>key.clone(),_=>unreachable!()}).collect::<Vec<_>>();let payload=serde_json::to_vec(&children).map_err(|e|e.to_string())?;let key=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));
+  match stage.write_named_owned(&[Change::Put(key.clone(),payload)],&BTreeMap::from([(key.clone(),children)]),None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("input fanout publication conflict".into())}
+  let witnesses=store.witness_many(&[key.clone()],4096,None).map_err(|e|e.to_string())?;match outer.retain_named(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("input fanout retention conflict".into())}eligible_stage(store,&stage)?;roots.push(key);pending.clear();Ok(())
+ };
+ for(source_path,digest)in std::iter::once((path,&entry.source_digest)).chain(entry.dependencies.iter().filter(|(source_path,digest)|source_path.as_path()!=path||**digest!=entry.source_digest).map(|(path,digest)|(path.as_path(),digest))){let payload=serde_json::to_vec(&(source_path,digest)).map_err(|e|e.to_string())?;if payload.len()>32*1024{return Err("include source identity exceeds bound".into());}let key=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));pending.push(Change::Put(key,payload));if pending.len()>=64{flush(&mut pending,&mut roots)?;}}
+ pending.push(Change::Put(Key::new(INPUTS,format!("{:x}",Sha256::digest(entry.input_digest))),entry.input_digest.to_vec()));flush(&mut pending,&mut roots)?;
+ if roots.len()>1023{return Err("include input fanout exceeds bound".into());}let payload=serde_json::to_vec(&roots).map_err(|e|e.to_string())?;let root=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));
+ match outer.write_named_owned(&[Change::Put(root.clone(),payload)],&BTreeMap::from([(root.clone(),roots)]),None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("input root publication conflict".into())}Ok(PublishedInput{root,stage:outer})
 }
-pub(super) fn publish(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8])->Result<(Vec<u8>,Vec<Key>),String>{
+pub(super) fn publish_owned(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8],stage:&dm_store::ProducerStage)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),String>{
  if bytes.len()>PUBLICATION_BYTES{return Err("expansion result exceeds bound".into());}
- let root=input_root(store,path,entry)?;
- let digest:[u8;32]=Sha256::digest(bytes).into();let result_key=format!("{:x}",Sha256::digest(bytes));let results=QueryResults::new(store.clone(),RESULTS).map_err(|e|e.to_string())?;
- let mut dependencies=vec![root.clone()];if let Some(recipe)=&entry.recipe_transport{dependencies.push(recipe.locator());}
- let chunks=bytes.chunks(512*1024).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{result_key}:{ordinal}"),payload:payload.to_vec(),dependencies:dependencies.clone()}).collect::<Vec<_>>();
- let descriptors=results.publish(&chunks,None).map_err(|e|e.to_string())?;let children=descriptors.iter().map(QueryResultDescriptor::locator).collect();let mut header=MAGIC.to_vec();header.extend(serde_json::to_vec(&ResultRoot{version:1,digest,length:bytes.len(),chunks:descriptors}).map_err(|e|e.to_string())?);if header.len()>32*1024{return Err("include result descriptor exceeds bound".into());}Ok((header,children))
+ let input=input_root_owned(store,path,entry)?;let witnesses=store.witness_many(&[input.root.clone()],4096,None).map_err(|e|e.to_string())?;
+ match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("unit input handoff conflict".into())}
+ let digest:[u8;32]=Sha256::digest(bytes).into();let name=format!("{:x}",Sha256::digest(bytes));let query=QueryResults::new(store.clone(),RESULTS).map_err(|e|e.to_string())?;
+ let mut dependencies=vec![input.root.clone()];if let Some(recipe)=&entry.recipe_transport{dependencies.push(recipe.locator());}
+ let records=bytes.chunks(512*1024).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{name}:{ordinal}"),payload:payload.to_vec(),dependencies:dependencies.clone()}).collect::<Vec<_>>();
+ let chunks=query.publish_owned(&records,stage,None).map_err(|e|e.to_string())?;input.parent_published(store)?;let children=chunks.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();let mut header=MAGIC.to_vec();header.extend(serde_json::to_vec(&ResultRoot{version:1,digest,length:bytes.len(),chunks}).map_err(|e|e.to_string())?);if header.len()>32*1024{return Err("include result descriptor exceeds bound".into());}Ok((header,children.clone(),children))
 }
 pub(super) fn read(store:&Store,bytes:&[u8])->Result<Vec<u8>,String>{
  if !bytes.starts_with(MAGIC){return Ok(bytes.to_vec());}

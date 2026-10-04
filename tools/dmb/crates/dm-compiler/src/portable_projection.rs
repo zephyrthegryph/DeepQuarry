@@ -7,9 +7,10 @@ use dm_output::range_relocation::RangeOperand;
 use dm_output::object_directory::{ObjectWitness,OwnedReference};
 
 const MAX_READS:usize=16384;
-#[derive(Serialize,Deserialize)]
+#[derive(Clone,Serialize,Deserialize)]
 pub(super) struct Descriptor {
  pub version:u8,pub proof:String,pub artifact:dm_store::Digest256,pub recipe:dm_store::Digest256,
+ #[serde(default)]pub physical:Option<dm_store::Digest256>,
  #[serde(deserialize_with="range_recipe::bounded_vec::<_,_,65536>")]
  pub strings:Vec<range_recipe::StringRead>,
  #[serde(deserialize_with="range_recipe::bounded_vec::<_,_,1024>")]
@@ -32,10 +33,11 @@ impl Descriptor {
   for source in sources{if let ReadSource::Timeline(read)=source{if let Some(slot)=read.locator.rsplit_once(":operand:").and_then(|(_,slot)|slot.parse::<usize>().ok()){
    operands.push((read.locator.clone(),(**all.get(slot).ok_or("projection producer operand outside recipe")?).clone()));
   }}}
-  Ok(Self{version:1,proof:portable.proof.clone(),artifact:artifact.into(),recipe:observed.recipe_key.into(),strings:portable.strings.clone(),emitted:portable.emitted.clone(),sources:sources.to_vec(),operands,roots:observed.reads[..6].to_vec()})
+  Ok(Self{version:2,physical:None,proof:portable.proof.clone(),artifact:artifact.into(),recipe:observed.recipe_key.into(),strings:portable.strings.clone(),emitted:portable.emitted.clone(),sources:sources.to_vec(),operands,roots:observed.reads[..6].to_vec()})
  }
+ pub fn set_physical(&mut self,receipt:&str)->Result<(),String>{self.physical=Some(digest(receipt).ok_or("projection physical receipt invalid")?.into());Ok(())}
  pub fn valid(&self,proof:&str,count:usize)->bool{
-  self.version==1&&self.proof==proof&&proof.len()==64&&self.emitted.len()==count&&count<=1024&&self.roots.len()==6
+  self.version==2&&self.proof==proof&&proof.len()==64&&self.emitted.len()==count&&count<=1024&&self.roots.len()==6
    &&self.roots[0]==crate::incremental::digest(b"observed-physical-links-v2")&&self.roots[1]==proof&&self.roots[2]==crate::content_hash::text(self.recipe.into_bytes())
    &&self.sources.len()<=MAX_READS&&self.operands.len()<=MAX_READS
  }

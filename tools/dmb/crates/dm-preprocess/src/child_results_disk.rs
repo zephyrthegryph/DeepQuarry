@@ -11,9 +11,6 @@ struct Root{version:u8,pages:Vec<QueryResultDescriptor>}
 fn addressed(query:&QueryResults,payload:Vec<u8>,dependencies:Vec<dm_store::Key>,stage:Option<&dm_store::ProducerStage>)->Result<QueryResultDescriptor,String>{
  let key=format!("{:x}",Sha256::digest(&payload));match stage{Some(stage)=>query.publish_owned(&[QueryResultRecord{key,payload,dependencies}],stage,None),None=>query.publish(&[QueryResultRecord{key,payload,dependencies}],None)}.map_err(|e|e.to_string())?.pop().ok_or("recipe publication missing descriptor".into())
 }
-pub(super) fn publish(store:&Store,recipes:&[child_results::Recipe],project:&Path)->Result<Option<QueryResultDescriptor>,String>{
- publish_inner(store,recipes,project,None).map(|(root,_)|root)
-}
 pub(super) fn publish_owned(store:&Store,recipes:&[child_results::Recipe],project:&Path,stage:&dm_store::ProducerStage)->Result<(Option<QueryResultDescriptor>,Vec<dm_store::Key>),String>{publish_inner(store,recipes,project,Some(stage))}
 fn publish_inner(store:&Store,recipes:&[child_results::Recipe],project:&Path,stage:Option<&dm_store::ProducerStage>)->Result<(Option<QueryResultDescriptor>,Vec<dm_store::Key>),String>{
  if recipes.is_empty(){return Ok((None,Vec::new()));}if recipes.len()>1024{return Err("child recipe count bound".into());}

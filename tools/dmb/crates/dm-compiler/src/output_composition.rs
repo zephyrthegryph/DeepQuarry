@@ -9,7 +9,7 @@ use dm_output::retained_memory::{RetainedMemoryLedger,RetainedRegistration,Retai
 const RETAINED_LIMIT:usize=64*1024*1024;
 const BLOCK_LIMIT:usize=4096;
 const CHECKPOINT_LIMIT:usize=1024*1024;
-const PROJECTION_INPUT_MANIFEST:&str="projection-input-v1";
+const PROJECTION_INPUT_MANIFEST:&str="projection-input-v2";
 struct Region {start:usize,end:usize,root:CompositionRoot}
 struct Checkpoint{store:dm_store::Store,records:dm_store::PackedRecords,publisher:dm_store::ScopedRootPublisher,pin:Option<dm_store::RootPin>}
 impl Checkpoint{
@@ -273,11 +273,27 @@ impl OutputComposition {
   let Some((old,manifests))=self.previous_proof(proof).find(|object|object.witness.read_identities.first().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))).map(|object|(object.witness.clone(),object.pages.typed_manifests.clone()))else{return false;};
   let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.recipe_identity==old.recipe_identity)).copied().and_then(|index|self.current.get_mut(index))else{return false;};
   current.witness=old;
-  current.pages.typed_manifests.extend(manifests.into_iter().filter(|(kind,_)|kind==PROJECTION_INPUT_MANIFEST));true
+  current.pages.typed_manifests.extend(manifests.into_iter().filter(|(kind,_)|kind==PROJECTION_INPUT_MANIFEST||kind=="physical-range-v1"));true
  }
  /// Descriptor locators are part of the ordinary linked object's ownership,
  /// never a second mutable recipe selector. Only the actual fragment store's
  /// typed namespace can authorize this attachment.
+ pub fn record_physical_object(&mut self,proof:&str,key:&dm_store::Key,fragments:&super::procedure_fragments::ProcedureFragments)->bool{
+  if fragments.physical_range_key(&key.name).ok().as_ref()!=Some(key){return false;}
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};
+  let Some(object)=self.current.get_mut(index)else{return false;};
+  object.pages.typed_manifests.retain(|(kind,_)|kind!="physical-range-v1");object.pages.typed_manifests.push(("physical-range-v1".into(),key.name.clone()));true
+ }
+ pub fn row_or_read(&mut self,proof:&str,fragments:&mut super::procedure_fragments::ProcedureFragments)->Result<Option<Arc<super::procedure_fragments::ProcedureRange>>,String>{
+  if let Some(row)=self.row(proof){return Ok(Some(row));}
+  let name=self.previous_proof(proof).find_map(|object|object.pages.typed_manifests.iter().find(|(kind,_)|kind=="physical-range-v1").map(|(_,name)|name.clone()));
+  if let Some(name)=name{let key=fragments.physical_range_key(&name)?;
+   let row=fragments.read_physical_range(&key)?.ok_or("owned physical immutable range missing")?;
+   if row.version!=2||row.proof!=proof{return Err("owned physical immutable range proof mismatch".into());}return Ok(Some(Arc::new(row)));
+  }
+  // Legacy mutable proof aliases are read-only compatibility authority.
+  Ok(fragments.read_range::<super::procedure_fragments::ProcedureRange>(proof).map(Arc::new))
+ }
  pub fn record_projection_descriptor(&mut self,proof:&str,key:&dm_store::Key,fragments:&super::procedure_fragments::ProcedureFragments)->bool {
   if fragments.projection_descriptor_key(&key.name).ok().as_ref()!=Some(key){return false;}
   let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied().and_then(|index|self.current.get_mut(index))else{return false;};
@@ -306,6 +322,10 @@ impl OutputComposition {
   // Exact ordinary hits, including coarse replay, retain the same producer
   // certificate instead of erasing its observed IDs on each generation.
   self.carry_observed_links(&proof);
+  if !self.current.last().is_some_and(|object|object.pages.typed_manifests.iter().any(|(kind,_)|kind=="physical-range-v1")){
+   let marker=self.previous_proof(&proof).find(|object|object.witness.recipe_identity==self.current.last().unwrap().witness.recipe_identity).and_then(|object|object.pages.typed_manifests.iter().find(|(kind,_)|kind=="physical-range-v1")).cloned();
+   if let Some(marker)=marker{self.current.last_mut().unwrap().pages.typed_manifests.push(marker);}
+  }
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
   if let Some(old)=self.previous_by_key.get(&self.current.last().unwrap().key).into_iter().flatten().map(|index|&self.previous[*index]).find(|object|object.pages.physical_manifest!=proof).map(|object|object.pages.physical_manifest.clone()){self.remove_preparation(&old);}
@@ -338,6 +358,7 @@ impl OutputComposition {
    let mut children:Vec<_>=regions.iter().map(|region|directory.root_locator(&region.root)).collect();
    for object in &self.current {for (kind,name) in &object.pages.typed_manifests {
     if kind==PROJECTION_INPUT_MANIFEST {children.push(fragments.projection_descriptor_key(name)?);}
+    if kind=="physical-range-v1" {children.push(fragments.physical_range_key(name)?);}
    }}
    children.sort_unstable();children.dedup();
    checkpoint.publish(bytes,children)?;
