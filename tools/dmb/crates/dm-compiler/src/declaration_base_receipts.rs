@@ -124,10 +124,10 @@ impl Receipts{
   }
   // Flush at this semantic boundary, never at an expanded source shard edge.
   blocks.finish(&mut hash);hash.update([252]);hash.update(owner_root.finalize());
-  let modified=derive(&modified.declarations);let mut modified_blocks=SemanticBlocks::default();
-  for atom in &modified.declarations{modified_blocks.push(&mut hash,atom);}
+  let modified_receipt=derive(&modified.declarations);let mut modified_blocks=SemanticBlocks::default();
+  for atom in &modified_receipt.declarations{modified_blocks.push(&mut hash,atom);}
   modified_blocks.finish(&mut hash);
-  for value in &modified.references{absolute_names(value,&mut references);}
+  for value in &modified_receipt.references{absolute_names(value,&mut references);}
   hash.update([254]);
   if !references.is_empty(){for (_,ast) in fragments{let receipt=self.current(ast,modified);for row in &receipt.observations{if references.contains(&row.path)||references.contains(&row.explicit){hash.update(row.result);}}}}
   hash.update([253]);let mut resources:Vec<_>=resources.iter().collect();resources.sort_by(|a,b|a.0.cmp(b.0));
