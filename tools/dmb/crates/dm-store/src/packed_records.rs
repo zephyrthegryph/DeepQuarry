@@ -47,6 +47,9 @@ impl OwnedPackedReceipt{
 #[derive(Clone,Serialize,Deserialize)]
 struct Locator {page:String,slot:u32}
 impl PackedRecords {
+    /// The actual backing Store; carried records still require exact witnesses
+    /// and Applied stage retention before a new parent can own their closure.
+    pub fn store(&self)->&Store { &self.store }
     pub fn new(store:Store,namespace:impl Into<String>)->io::Result<Self> {
         let namespace=namespace.into();Key::new(&namespace,"probe").encode()?;
         Ok(Self {store,pages:format!("{namespace}-packed-pages-v2"),locators:format!("{namespace}-packed-locators-v4"),reads:std::sync::Arc::default()})

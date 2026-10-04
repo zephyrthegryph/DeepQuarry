@@ -3961,7 +3961,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers)?;
     owner_plan_time+=started.elapsed();
     let started=std::time::Instant::now();
-    declaration_operations::prefetch(&owner_plans);
+    declaration_operations::prefetch(&owner_plans)?;
     let closed_candidates=declaration_operations::closed_prefetch_candidates(&owner_plans,&resource_ids);
     operation_prefetch_time+=started.elapsed();
     let started=std::time::Instant::now();
@@ -3982,7 +3982,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     for (item,owner_plan) in group.iter().zip(plans) {
         if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths.get(item.header.trim())?.ok_or("missing allocated type")?) {
             let class=class_paths.get(item.header.trim())?.ok_or("missing allocated type")?;
-            let _scope=declaration_objects::activate(item,owner_plan);
+            let _scope=declaration_objects::activate(item,owner_plan)?;
             if let Some(input)=declaration_objects::begin_output_header(class,&dmb,&type_metadata)? {
                 if declaration_objects::replay_output(&input,class,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)? {
                     type_metadata.group_preapplied.insert(class);logical_group_reused+=1;
@@ -4006,6 +4006,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             audit.as_deref_mut(),
         );
         for proc in &mut pending[pending_start..] {proc.source_offset=declaration_type_offsets[&(*item as *const Item as usize)];}
+        declaration_operations::check_source_error()?;
         if let Err(error) = result {
             if let Some(audit) = audit.as_deref_mut() {
                 audit.record(format!("{}: {error}", item.header));
@@ -4017,6 +4018,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     group_start+=group_len;
     }
     declaration_objects::flush_output_window(&mut dmb)?;
+    declaration_operations::check_source_error()?;
     default_wire_time+=wire_started.elapsed();
     }
     {let(now_attempts,now_hits,now_owners)=declaration_objects::composition_stats();trace(&format!("declaration allocation compositions: attempts={} hits={} owners={} max_owners=64",now_attempts.saturating_sub(composed_before.0),now_hits.saturating_sub(composed_before.1),now_owners.saturating_sub(composed_before.2)));}
@@ -7104,7 +7106,7 @@ fn emit_type<'a>(
     let path = item.header.trim();
     let group_preapplied=classes.get(path)?.is_some_and(|class|metadata.group_preapplied.contains(&class));
     let has_owner_program=!owner_plan.operation_keys.is_empty();
-    let _owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan))};
+    let _owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan)?)};
     if !path.starts_with('/') || path == "/" {
         return Err(format!("type path must be absolute: {path}"));
     }

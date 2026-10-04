@@ -3,6 +3,7 @@
 //! An idle/age reaper releases OS locks for independent compiler processes.
 use fs2::FileExt;
 mod shared_artifacts;
+pub mod source_error;
 mod digest;
 mod query_results;
 mod bounded_text_list;
