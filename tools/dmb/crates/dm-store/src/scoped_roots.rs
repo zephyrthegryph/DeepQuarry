@@ -37,7 +37,14 @@ impl ScopedRootPublisher{
     pub fn publish(&mut self,root:&ReadWitness,cancel:Option<&AtomicBool>)->io::Result<RootPin>{
         let (alias,previous)=self.read_alias(cancel)?;
         let old_pin=previous.as_ref().map(|old|self.store.pin_named_root(old,cancel)).transpose()?;
-        let new_pin=if previous.as_ref().is_some_and(|old|old==root){old_pin.as_ref().expect("present previous root pinned").clone()}else{self.store.pin_named_root(root,cancel)?};
+        if previous.as_ref().is_some_and(|old|old==root){
+            // The exact alias read and immutable root pin are a valid
+            // publication point. Re-selecting this accepted generation needs
+            // no metadata rewrite; concurrent publishers may select later ones.
+            let pin=old_pin.expect("present previous root pinned");
+            self.current=Some(pin.clone());return Ok(pin);
+        }
+        let new_pin=self.store.pin_named_root(root,cancel)?;
         let payload=serde_json::to_vec(root).map_err(error)?;
         if payload.len()>ALIAS_BYTES{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer alias payload exceeds bounds"));}
         let edges=BTreeMap::from([(self.alias.clone(),vec![root.key.clone()])]);

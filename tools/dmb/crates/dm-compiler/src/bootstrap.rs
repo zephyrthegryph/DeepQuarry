@@ -44,6 +44,8 @@ pub(crate) mod canonical;
 mod initializer_pipeline;
 #[path = "constant_closures.rs"]
 mod constant_closures;
+#[path = "member_finalization.rs"]
+mod member_finalization;
 
 use byond_dmb::bytecode::opcode;
 use byond_dmb::dmb::{DmString, Dmb, Instance, MobType, Proc, Variable};
@@ -3754,7 +3756,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
         let mut metadata=base.metadata;
         metadata.resource_names=declaration_objects::resource_binding_names(&resource_ids);
-        (base.strings.decode()?,base.proc_paths,base.class_paths,metadata,pending,base.dynamic,base.globals,base.global_types,base.field_types)
+        (base.strings.decode_for(&dmb)?,base.proc_paths,base.class_paths,metadata,pending,base.dynamic,base.globals,base.global_types,base.field_types)
     } else {
     let mut strings = StringIndex::new(&dmb)?;
     dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name)?;
@@ -4003,7 +4005,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let type_order=type_items.iter().map(|item|source_handles[&(*item as *const Item as usize)]).collect::<Vec<_>>();
     if reusable {
         trace("declaration base capture start");
-        let mut base=canonical::DeclarationBase {image:dmb.snapshot().map_err(|error|error.to_string())?, strings:strings.clone().into(),proc_paths:proc_paths.clone(),class_paths:class_paths.clone(),metadata:type_metadata.clone(),dynamic:pending_dynamic.clone(),globals:globals.clone(),global_types:global_types.clone(),field_types:class_field_types.clone(),type_order};
+        let mut base=canonical::DeclarationBase {image:dmb.snapshot().map_err(|error|error.to_string())?, strings:canonical::StringIndexRecipe::capture(strings.clone(),&dmb)?,proc_paths:proc_paths.clone(),class_paths:class_paths.clone(),metadata:type_metadata.clone(),dynamic:pending_dynamic.clone(),globals:globals.clone(),global_types:global_types.clone(),field_types:class_field_types.clone(),type_order};
         trace("declaration base capture composed");
         session.store_declaration_base(base_key.clone(),&mut base,lowering_cache.cache_root());
         trace("declaration base capture stored");
@@ -6020,7 +6022,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     {
         dmb.world_mut().set_client_import_handler(true);
     }
-    reorder_member_override_lists(&mut dmb,&emitted)?;
+    reorder_member_override_lists(&mut dmb,&emitted,&mut session.member_finalization)?;
     trace("member override order finalized; argument helper linking start");
     for (reference_index, envelope, static_ids) in pending_argument_sources {
         let simple = &envelope.metadata;
@@ -6180,14 +6182,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     Ok((dmb, emitted.materialize(), rsc_bytes))
 }
 
-fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_rows::OrderedRows<PhysicalEmittedProc>) -> Result<(),String> {
+fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_rows::OrderedRows<PhysicalEmittedProc>,query:&mut member_finalization::MemberFinalization) -> Result<(),String> {
+    query.begin()?;
+    let mut accepted=BTreeMap::new();let mut accepted_bytes=0usize;
     let started=std::time::Instant::now();
     let mut path_hits=0usize;let mut unique_paths=0usize;let mut rewritten=0usize;let mut row_batches=0usize;
     // The pass only changes member lists. Procedure rows and string bindings
     // are frozen for its entire lifetime, so a bounded typed row window can be
     // shared across owners without adding another persisted semantic cache.
-    let mut windows=HashMap::<usize,(Vec<Arc<str>>,usize)>::new();
-    let mut recency=std::collections::VecDeque::<usize>::new();
+    let mut windows=HashMap::<usize,Arc<str>>::new();
     let mut window_bytes=0usize;let mut window_hits=0usize;
     const WINDOW_BYTES:usize=4*1024*1024;
     enum MemberPath<'a>{Borrowed(&'a str),Decoded(Arc<str>)}
@@ -6203,96 +6206,66 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
             else if !ambiguous[row.proc_index]{*slot=Some(row.path.as_str());}
         }
     }
-    // Names are an authenticated typed producer facet; avoid decoding full
-    // procedure rows merely to retrieve their path string IDs.
-    let needs_name_projection=sidecar.len()!=dmb.proc_count()||sidecar.iter().any(Option::is_none);
-    let mut name_ids=if needs_name_projection&&dmb.proc_count().checked_mul(std::mem::size_of::<u32>()).is_some_and(|bytes|bytes<=WINDOW_BYTES){vec![u32::MAX;dmb.proc_count()]}else{Vec::new()};
-    if !name_ids.is_empty(){dmb.visit_procedure_path_strings(&mut |index,id|{
-        let slot=name_ids.get_mut(index).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"member name projection index"))?;
-        *slot=id;Ok(())
-    }).map_err(|error|error.to_string())?;}
-    let mut projection_hits=0usize;
-    let mut sidecar_hits=0usize;let mut already_ordered=0usize;let mut duplicate_paths=0usize;let mut duplicate_slots=0usize;
+    // Discover names only for demanded members lacking an authored emission
+    // path. Avoid rebuilding the complete Proc-name facet inventory here.
+    let projection_hits=0usize;
+    let mut sidecar_hits=0usize;let mut already_ordered=0usize;
     for class_id in 0..dmb.class_count() {
         let class=dmb.class(class_id).map_err(|error|error.to_string())?;
         if class.lists_and_procs[..2].iter().all(|id|*id==0xffff){continue;}
         let Some(owner)=dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())?.map(|path|String::from_utf8_lossy(&path).into_owned()) else {continue;};
-        let implicit_prefix=format!("{owner}/");
-        let proc_prefix=format!("{owner}/proc/");
-        let verb_prefix=format!("{owner}/verb/");
+
         for slot in [0,1] {
             let list_id=class.lists_and_procs[slot];if list_id==0xffff {continue;}
             let members=dmb.list_words(list_id).map_err(|error|error.to_string())?;
+            if let Some((key,permutation))=query.hot(dmb,class_id,slot,list_id){
+                if permutation.len()!=members.len(){return Err("member runtime query shape changed".into());}
+                let final_members=permutation.iter().map(|ordinal|members[*ordinal as usize]).collect::<Vec<_>>();
+                if accepted.len()<4096&&accepted_bytes.saturating_add(permutation.len()*2+256)<=4*1024*1024{accepted_bytes+=permutation.len()*2+256;accepted.insert(key,permutation);}
+                if final_members.as_slice()!=members.as_slice(){drop(members);dmb.replace_list_words(list_id,final_members.into()).map_err(|error|error.to_string())?;rewritten+=1;}
+                continue;
+            }
             let mut paths=Vec::<MemberPath>::with_capacity(members.len());
             for id in members.iter() {
                 let index=*id as usize;if index>=dmb.proc_count(){return Err("member procedure ID out of bounds".into());}
                 if let Some(path)=sidecar.get(index).copied().flatten(){paths.push(MemberPath::Borrowed(path));sidecar_hits+=1;continue;}
-                if let Some(&id)=name_ids.get(index).filter(|id|**id!=u32::MAX){
-                    let bytes=dmb.string_value(id).map_err(|error|error.to_string())?;
-                    paths.push(MemberPath::Decoded(Arc::from(String::from_utf8_lossy(bytes.as_ref().map_or(&[][..],|value|value.as_ref())).into_owned())));
-                    projection_hits+=1;continue;
-                }
-                let page=index/1024;
-                if let Some((values,_))=windows.get(&page){
-                    paths.push(MemberPath::Decoded(Arc::clone(&values[index%1024])));window_hits+=1;path_hits+=1;
-                    if let Some(position)=recency.iter().position(|old|*old==page){recency.remove(position);}recency.push_back(page);
-                    continue;
-                }
-                let first=page*1024;let stop=(first+1024).min(dmb.proc_count());
-                let rows=dmb.proc_range(first,stop).map_err(|error|error.to_string())?;
-                if rows.len()!=stop-first{return Err("member procedure row window mismatch".into());}
-                row_batches+=1;unique_paths+=rows.len();
-                let mut values=Vec::with_capacity(rows.len());let mut charge=values.capacity()*std::mem::size_of::<Arc<str>>()+128;
-                for row in rows {
-                    let path:Arc<str>=Arc::from(dmb.string_value(row.strings[0]).map_err(|error|error.to_string())?.map(|path|String::from_utf8_lossy(&path).into_owned()).unwrap_or_default());
-                    charge=charge.saturating_add(path.len()+32);values.push(path);
-                    if charge>WINDOW_BYTES{break;}
-                }
-                if charge>WINDOW_BYTES {
-                    // A pathological window cannot inflate retained memory.
-                    // Consume the requested row through the ordinary authority.
-                    drop(values);
-                    let row=dmb.proc(index).map_err(|error|error.to_string())?;
-                    paths.push(MemberPath::Decoded(Arc::from(dmb.string_value(row.strings[0]).map_err(|error|error.to_string())?.map(|path|String::from_utf8_lossy(&path).into_owned()).unwrap_or_default())));
-                    continue;
-                }
-                paths.push(MemberPath::Decoded(Arc::clone(&values[index%1024])));
-                if charge<=WINDOW_BYTES {
-                    while windows.len()>=8||window_bytes.saturating_add(charge)>WINDOW_BYTES {
-                        let Some(old)=recency.pop_front()else{break;};
-                        if let Some((_,old_charge))=windows.remove(&old){window_bytes=window_bytes.saturating_sub(old_charge);}
-                    }
-                    window_bytes+=charge;windows.insert(page,(values,charge));recency.push_back(page);
+                if let Some(path)=windows.get(&index){paths.push(MemberPath::Decoded(Arc::clone(path)));window_hits+=1;path_hits+=1;continue;}
+                // A member observes only one Proc's path field. Do not decode
+                // all 1024 neighboring Proc rows or their strings for this read.
+                let row=dmb.proc(index).map_err(|error|error.to_string())?;
+                let path:Arc<str>=Arc::from(dmb.string_value(row.strings[0]).map_err(|error|error.to_string())?.map(|path|String::from_utf8_lossy(&path).into_owned()).unwrap_or_default());
+                row_batches+=1;unique_paths+=1;
+                let charge=path.len()+128;
+                paths.push(MemberPath::Decoded(Arc::clone(&path)));
+                if charge<=WINDOW_BYTES{
+                    if windows.len()>=65536||window_bytes.saturating_add(charge)>WINDOW_BYTES{windows.clear();window_bytes=0;}
+                    windows.insert(index,path);window_bytes+=charge;
                 }
             }
-            // Reverse only equal-path implementations at their existing source
-            // positions; the VM chooses the first matching implementation.
-            // Unique paths need no per-path payload allocation. Retain only
-            // positions for real overrides, with exact current path authority.
-            let mut first=HashMap::<&str,usize>::with_capacity(paths.len());
-            let mut duplicates=HashMap::<&str,Vec<usize>>::new();
-            for(index,path)in paths.iter().enumerate(){let path=path.as_ref();if let Some(&previous)=first.get(path){duplicates.entry(path).or_insert_with(||vec![previous]).push(index);}else{first.insert(path,index);}}
-            let implicit:HashSet<&str>=paths.iter().filter_map(|path|path.as_ref().strip_prefix(&implicit_prefix).filter(|name|!name.contains('/'))).collect();
-            if duplicates.is_empty()&&implicit.is_empty(){already_ordered+=1;continue;}
-            duplicate_paths+=duplicates.len();let mut ordered=members.to_vec();
-            for positions in duplicates.values(){duplicate_slots+=positions.len();for(&destination,&source)in positions.iter().zip(positions.iter().rev()){ordered[destination]=members[source];}}
-            drop(first);drop(duplicates);
-            let final_members=if implicit.is_empty() {ordered} else {
-                let mut active=Vec::new();let mut other=Vec::new();let mut shadowed=Vec::new();
-                for (id,path) in ordered.into_iter().zip(&paths) {
-                    if path.as_ref().strip_prefix(&implicit_prefix).is_some_and(|name|implicit.contains(name)) {active.push(id);}
-                    else if path.as_ref().strip_prefix(&proc_prefix).is_some_and(|name|implicit.contains(name))
-                        ||path.as_ref().strip_prefix(&verb_prefix).is_some_and(|name|implicit.contains(name)) {shadowed.push(id);}
-                    else {other.push(id);}
-                }
-                active.extend(other);active.extend(shadowed);active
+            let borrowed=paths.iter().map(MemberPath::as_ref).collect::<Vec<_>>();
+            let (key,permutation)=if members.len()<=u16::MAX as usize{
+                let key=member_finalization::MemberFinalization::input(dmb,list_id,&owner,&members,&borrowed)?;
+                let permutation=match query.lookup(&key,members.len())?{Some(result)=>result,None=>member_finalization::permutation(&owner,&borrowed).into_iter().map(|ordinal|ordinal as u16).collect()};
+                query.remember(dmb,class_id,slot,list_id,&members,&key,&permutation);
+                (Some(key),permutation)
+            }else{
+                // Unknown native shapes retain the original exact algorithm;
+                // only the optional persisted ordinal recipe is bounded.
+                let final_members=member_finalization::permutation(&owner,&borrowed).into_iter().map(|ordinal|members[ordinal]).collect::<Vec<_>>();
+                let changed=final_members.as_slice()!=members.as_slice();drop(borrowed);drop(paths);drop(members);
+                if changed{dmb.replace_list_words(list_id,final_members.into()).map_err(|error|error.to_string())?;rewritten+=1;}continue;
             };
+            let final_members=permutation.iter().map(|ordinal|members[*ordinal as usize]).collect::<Vec<_>>();
             let changed=final_members.as_slice()!=members.as_slice();
-            drop(implicit);drop(paths);
+            if !changed{already_ordered+=1;}
+            if let Some(key)=key{if accepted.len()<4096&&accepted_bytes.saturating_add(permutation.len()*2+256)<=4*1024*1024{accepted_bytes+=permutation.len()*2+256;accepted.insert(key,permutation);}}
+            drop(borrowed);drop(paths);drop(members);
             if changed {dmb.replace_list_words(list_id,final_members.into()).map_err(|error|error.to_string())?;rewritten+=1;}
         }
     }
-    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: already_ordered_lists={already_ordered} duplicate_paths={duplicate_paths} duplicate_slots={duplicate_slots} path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} projection_hits={projection_hits} sidecar_hits={sidecar_hits} sidecar_index_bytes={} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",sidecar.capacity()*std::mem::size_of::<Option<&str>>()+ambiguous.capacity(),started.elapsed().as_secs_f64());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member override finalization: already_ordered_lists={already_ordered} path_hits={path_hits} unique_paths={unique_paths} row_batches={row_batches} projection_hits={projection_hits} sidecar_hits={sidecar_hits} sidecar_index_bytes={} window_hits={window_hits} retained_window_bytes={window_bytes} rewritten_lists={rewritten} seconds={:.3}",sidecar.capacity()*std::mem::size_of::<Option<&str>>()+ambiguous.capacity(),started.elapsed().as_secs_f64());}
+    query.publish(accepted)?;
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE member order query: hot_hits={} result_hits={} derived={} retained_bytes={}",query.hot_hits,query.hits,query.misses,query.retained_bytes());}
     Ok(())
 }
 

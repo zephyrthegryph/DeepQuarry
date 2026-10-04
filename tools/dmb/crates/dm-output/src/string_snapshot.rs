@@ -17,7 +17,9 @@ impl AddressedStrings{pub fn ownership_key(&self)->Key{self.directory.locator()}
 #[derive(Clone,Serialize,Deserialize)]
 struct Block{key:String,count:usize,selector:Key,result:QueryResultDescriptor}
 #[derive(Clone,Serialize,Deserialize)]
-struct Part{key:String,count:usize,result:QueryResultDescriptor}
+struct Part{key:String,count:usize,result:QueryResultDescriptor,#[serde(default)]height:u8}
+#[derive(Clone,Serialize,Deserialize)]
+struct PartBranch{version:u8,count:usize,height:u8,children:[Part;2]}
 #[derive(Serialize,Deserialize)]
 struct Directory{version:u8,count:usize,#[serde(default)]lookup_identity:[u8;32],#[serde(default,deserialize_with="bounded_lookups")]lookups:Vec<crate::string_lookup::LookupRoot>,#[serde(deserialize_with="bounded_parts")] parts:Vec<Part>}
 #[derive(Serialize,Deserialize)]
@@ -71,20 +73,25 @@ pub fn publish(store:&Store,strings:&[DmString])->io::Result<(AddressedStrings,P
   let payload=rmp_serde::to_vec_named(&BlockPage{version:1,count,blocks}).map_err(io::Error::other)?;
   if payload.len()>ROW_BYTES{return Err(invalid("string ownership page byte bound"));}
   let input=format!("page:{:x}",Sha256::digest(&payload));let mut published=results.publish_owned(&[QueryResultRecord{key:input.clone(),payload,dependencies:children}],&stage,None)?;
-  let result=published.pop().ok_or_else(||invalid("string ownership page extent"))?;parts.push(Part{key:input,count,result});
+  let result=published.pop().ok_or_else(||invalid("string ownership page extent"))?;parts.push(Part{key:input,count,result,height:0});
   window_stage.mark_complete_packed_members(None)?;drop(window_stage);
  }
+ let parts=compose_parts(store,&results,&stage,parts)?;
  let lookup=crate::string_lookup::publish(store,strings,&stage)?;let mut children:Vec<_>=parts.iter().map(|part|part.result.locator()).collect();children.push(lookup.result.locator());
- let payload=rmp_serde::to_vec_named(&Directory{version:2,count:strings.len(),lookup_identity:crate::string_lookup::extend_identity([0;32],strings,0),parts,lookups:vec![lookup]}).map_err(io::Error::other)?;
+ let payload=rmp_serde::to_vec_named(&Directory{version:3,count:strings.len(),lookup_identity:crate::string_lookup::extend_identity([0;32],strings,0),parts,lookups:vec![lookup]}).map_err(io::Error::other)?;
  if payload.len()>ROW_BYTES{return Err(io::Error::new(io::ErrorKind::Unsupported,"string directory byte bound"));}
  let input=format!("directory:{:x}",Sha256::digest(&payload));
  let mut descriptors=results.publish_owned(&[QueryResultRecord{key:input,payload,dependencies:children}],&stage,None)?;
  let directory=descriptors.pop().ok_or_else(||invalid("string directory extent"))?;
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE string snapshot producer: blocks={} reused={reused} encoded_bytes={written}",plans.len());}
- Ok((AddressedStrings{version:2,count:strings.len(),directory},stage))
+ Ok((AddressedStrings{version:3,count:strings.len(),directory},stage))
+}
+fn compose_parts(store:&Store,results:&QueryResults,stage:&ProducerStage,parts:Vec<Part>)->io::Result<Vec<Part>>{
+ let keys:Vec<_>=parts.iter().map(|part|part.result.locator()).collect();for window in keys.chunks(256){retain(store,stage,window)?;}let mut frontier:Vec<Part>=Vec::new();for mut part in parts{if part.height>31{return Err(invalid("string part height"));}loop{let Some(previous)=frontier.last()else{break};if previous.height!=part.height{break;}let left=frontier.pop().expect("part frontier last");let count=left.count.checked_add(part.count).filter(|count|*count<=2_000_000).ok_or_else(||invalid("string part count"))?;let height=left.height.checked_add(1).filter(|height|*height<=31).ok_or_else(||invalid("string part carry height"))?;let children=[left,part];let dependencies=children.iter().map(|part|part.result.locator()).collect();let payload=rmp_serde::to_vec_named(&PartBranch{version:1,count,height,children}).map_err(io::Error::other)?;if payload.len()>ROW_BYTES{return Err(invalid("string part branch bytes"));}let key=format!("part-node:{:x}",Sha256::digest(&payload));let result=results.publish_owned(&[QueryResultRecord{key:key.clone(),payload,dependencies}],stage,None)?.pop().ok_or_else(||invalid("string part branch publication"))?;part=Part{key,count,result,height};}frontier.push(part);}if frontier.len()>32||frontier.windows(2).any(|pair|pair[0].height<=pair[1].height){return Err(invalid("string part frontier order"));}Ok(frontier)
 }
 pub fn hydrate(store:&Store,handle:&AddressedStrings)->io::Result<Vec<DmString>>{
- if !matches!(handle.version,1|2)||handle.count>2_000_000{return Err(invalid("string snapshot shape"));}
+ if handle.version>=3{return StringReader::open(store.clone(),handle.clone())?.hydrate();}
+ if !matches!(handle.version,1|2|3)||handle.count>2_000_000{return Err(invalid("string snapshot shape"));}
  let results=QueryResults::new(store.clone(),RESULTS)?;let selectors=dm_store::PackedRecords::new(store.clone(),SELECTORS)?;results.validate_descriptor(&handle.directory)?;
  let witnesses=store.witness_many(&[handle.directory.locator()],4096,None)?;let witness=witnesses.first().ok_or_else(||invalid("string directory witness"))?;
  let _pin=store.pin_named_root(witness,None)?;
@@ -135,10 +142,10 @@ struct PageWindow{start:usize,blocks:Vec<Block>}
 struct RowWindow{start:usize,rows:std::sync::Arc<LeasedRows>}
 /// One immutable rooted directory; pages and decoded rows are demand windows.
 /// Returned values retain their block lease even after the optional cache evicts.
-pub struct StringReader{store:Store,results:QueryResults,selectors:dm_store::PackedRecords,handle:AddressedStrings,parts:Vec<(usize,Part)>,_pin:dm_store::RootPin,page:std::sync::Mutex<Option<PageWindow>>,rows:std::sync::Mutex<Option<RowWindow>>,account:std::sync::Arc<crate::retained_memory::AllocationAccount>,lookups:Vec<(usize,crate::string_lookup::LookupRoot,crate::string_lookup::LookupIndex)>,lookup_identity:[u8;32]}
+pub struct StringReader{store:Store,results:QueryResults,selectors:dm_store::PackedRecords,handle:AddressedStrings,parts:Vec<(usize,Part)>,_pin:dm_store::RootPin,page:std::sync::Mutex<Option<PageWindow>>,rows:std::sync::Mutex<Option<RowWindow>>,account:std::sync::Arc<crate::retained_memory::AllocationAccount>,branches:std::sync::Mutex<(usize,std::collections::HashMap<String,PartBranch>)>,lookups:Vec<(usize,crate::string_lookup::LookupRoot,crate::string_lookup::LookupIndex)>,lookup_identity:[u8;32]}
 impl StringReader{
  pub fn open(store:Store,handle:AddressedStrings)->io::Result<Self>{
-  if !matches!(handle.version,1|2)||handle.count>2_000_000{return Err(invalid("string snapshot shape"));}
+  if !matches!(handle.version,1|2|3)||handle.count>2_000_000{return Err(invalid("string snapshot shape"));}
   let results=QueryResults::new(store.clone(),RESULTS)?;results.validate_descriptor(&handle.directory)?;
   let witness=store.witness_many(&[handle.directory.locator()],4096,None)?.into_iter().next().ok_or_else(||invalid("string directory witness"))?;
   let pin=store.pin_named_root(&witness,None)?;
@@ -147,44 +154,44 @@ impl StringReader{
   let directory:Directory=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;
   if directory.version!=handle.version||directory.count!=handle.count{return Err(invalid("string directory shape"));}
   let mut parts=Vec::new();let mut count=0usize;
-  for part in directory.parts{if part.count==0||part.count>BLOCK_ROWS*WINDOW||part.result.key()!=part.key{return Err(invalid("string part shape"));}parts.push((count,part));count=count.checked_add(parts.last().expect("just inserted").1.count).ok_or_else(||invalid("string part overflow"))?;}
+  for part in directory.parts{if part.count==0||part.height>31||part.count>2_000_000||(part.height==0&&part.count>BLOCK_ROWS*WINDOW)||part.result.key()!=part.key{return Err(invalid("string part shape"));}parts.push((count,part));count=count.checked_add(parts.last().expect("just inserted").1.count).ok_or_else(||invalid("string part overflow"))?;}
   if count!=handle.count{return Err(invalid("string directory coverage"));}
-  let mut lookups=Vec::new();let mut covered=0usize;let lookup_cache=std::sync::Arc::new(crate::string_lookup::LookupCache::default());for root in directory.lookups{let index=crate::string_lookup::LookupIndex::open(&store,&root,lookup_cache.clone())?;let start=covered;covered=covered.checked_add(root.count).ok_or_else(||invalid("lookup forest overflow"))?;lookups.push((start,root,index));}if handle.version==2&&(covered!=handle.count||lookups.is_empty()){return Err(invalid("lookup forest coverage"));}
-  Ok(Self{lookup_identity:directory.lookup_identity,lookups,selectors:dm_store::PackedRecords::new(store.clone(),SELECTORS)?,store,results,handle,parts,_pin:pin,page:Default::default(),rows:Default::default(),account:Default::default()})
+  let mut lookups=Vec::new();let mut covered=0usize;let lookup_cache=std::sync::Arc::new(crate::string_lookup::LookupCache::default());for root in directory.lookups{let index=crate::string_lookup::LookupIndex::open(&store,&root,lookup_cache.clone())?;let start=covered;covered=covered.checked_add(root.count).ok_or_else(||invalid("lookup forest overflow"))?;lookups.push((start,root,index));}if handle.version>=2&&(covered!=handle.count||lookups.is_empty()){return Err(invalid("lookup forest coverage"));}
+  Ok(Self{branches:Default::default(),lookup_identity:directory.lookup_identity,lookups,selectors:dm_store::PackedRecords::new(store.clone(),SELECTORS)?,store,results,handle,parts,_pin:pin,page:Default::default(),rows:Default::default(),account:Default::default()})
  }
  pub fn publish_append_in(&self,store:&Store,suffix:&[DmString])->io::Result<(AddressedStrings,ProducerStage)>{
   if !self.store.same_store(store){return Err(invalid("string prefix belongs to another store"));}
   if suffix.is_empty(){let stage=self.store.begin_producer_stage(None)?;retain(&self.store,&stage,&[self.handle.ownership_key()])?;return Ok((self.handle.clone(),stage));}
   let (added,added_stage)=publish(&self.store,suffix)?;let reader=Self::open(self.store.clone(),added)?;
-  if self.parts.len().saturating_add(reader.parts.len())>BLOCKS/WINDOW{return Err(io::Error::new(io::ErrorKind::Unsupported,"composed string directory requires legacy snapshot"));}
-  let stage=self.store.begin_producer_stage(None)?;let parts:Vec<_>=self.parts.iter().chain(reader.parts.iter()).map(|(_,part)|part.clone()).collect();
-  let mut children:Vec<_>=parts.iter().map(|part|part.result.locator()).collect();let lookups:Vec<_>=self.lookups.iter().chain(reader.lookups.iter()).map(|(_,root,_)|root.clone()).collect();if self.handle.version!=2||lookups.len()>256{return Err(io::Error::new(io::ErrorKind::Unsupported,"legacy/large string lookup composition"));}children.extend(lookups.iter().map(|root|root.result.locator()));for window in children.chunks(WINDOW){retain(&self.store,&stage,window)?;}
+  let stage=self.store.begin_producer_stage(None)?;let source_parts:Vec<_>=self.parts.iter().chain(reader.parts.iter()).map(|(_,part)|part.clone()).collect();let parts=compose_parts(&self.store,&self.results,&stage,source_parts)?;
+  let mut children:Vec<_>=parts.iter().map(|part|part.result.locator()).collect();if self.handle.version<2{return Err(io::Error::new(io::ErrorKind::Unsupported,"legacy string lookup composition"));}let previous=crate::string_lookup::compose(&self.store,self.lookups.iter().map(|(_,root,_)|root.clone()).collect(),&stage)?;let lookups=crate::string_lookup::compose(&self.store,previous.into_iter().chain(reader.lookups.iter().map(|(_,root,_)|root.clone())).collect(),&stage)?;children.extend(lookups.iter().map(|root|root.result.locator()));for window in children.chunks(WINDOW){retain(&self.store,&stage,window)?;}
   let count=self.len().checked_add(suffix.len()).filter(|count|*count<=2_000_000).ok_or_else(||invalid("composed string count"))?;
-  let payload=rmp_serde::to_vec_named(&Directory{version:2,count,lookup_identity:crate::string_lookup::extend_identity(self.lookup_identity,suffix,self.len()),parts,lookups}).map_err(io::Error::other)?;if payload.len()>ROW_BYTES{return Err(invalid("composed string directory bytes"));}
+  let payload=rmp_serde::to_vec_named(&Directory{version:3,count,lookup_identity:crate::string_lookup::extend_identity(self.lookup_identity,suffix,self.len()),parts,lookups}).map_err(io::Error::other)?;if payload.len()>ROW_BYTES{return Err(invalid("composed string directory bytes"));}
   let input=format!("directory:{:x}",Sha256::digest(&payload));let descriptor=self.results.publish_owned(&[QueryResultRecord{key:input,payload,dependencies:children}],&stage,None)?.pop().ok_or_else(||invalid("composed string publication extent"))?;
   // Newly published suffix closure is now owned by the composed directory;
   // keeping its outer stage until that transaction prevents orphan reuse races.
   added_stage.mark_complete_packed_members(None)?;drop(added_stage);
-  Ok((AddressedStrings{version:2,count,directory:descriptor},stage))
+  Ok((AddressedStrings{version:3,count,directory:descriptor},stage))
  }
- pub fn lookup_identity(&self)->io::Result<[u8;32]>{if self.handle.version!=2{return Err(io::Error::new(io::ErrorKind::Unsupported,"legacy lookup identity"));}Ok(self.lookup_identity)}
- pub fn find_first(&self,bytes:&[u8],eligible:&impl Fn(u32)->bool)->io::Result<Option<u32>>{if self.handle.version!=2{return Err(io::Error::new(io::ErrorKind::Unsupported,"legacy string snapshot has no equality directory"));}for(offset,_,index)in &self.lookups{if let Some(id)=index.find(bytes,*offset as u32,eligible,&|ordinal|self.row(offset+ordinal).map(|row|row.row().clone()))?{return Ok(Some(id));}}Ok(None)}
+ pub fn lookup_identity(&self)->io::Result<[u8;32]>{if self.handle.version<2{return Err(io::Error::new(io::ErrorKind::Unsupported,"legacy lookup identity"));}Ok(self.lookup_identity)}
+ pub fn find_first(&self,bytes:&[u8],eligible:&impl Fn(u32)->bool)->io::Result<Option<u32>>{if self.handle.version<2{return Err(io::Error::new(io::ErrorKind::Unsupported,"legacy string snapshot has no equality directory"));}for(offset,_,index)in &self.lookups{if let Some(id)=index.find(bytes,*offset as u32,eligible,&|ordinal|self.row(offset+ordinal).map(|row|row.row().clone()))?{return Ok(Some(id));}}Ok(None)}
  pub fn len(&self)->usize{self.handle.count}
  pub fn handle(&self)->&AddressedStrings{&self.handle}
  pub fn row(&self,index:usize)->io::Result<StringRow>{
   if index>=self.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"string row out of range"));}
   let mut rows=self.rows.lock().map_err(|_|invalid("string row window poisoned"))?;
   if let Some(window)=&*rows{if index>=window.start&&index-window.start<window.rows.rows.len(){return Ok(StringRow{rows:window.rows.clone(),index:index-window.start});}}
-  let at=self.parts.partition_point(|(start,_)|*start<=index).checked_sub(1).ok_or_else(||invalid("string part missing"))?;let(start,part)=&self.parts[at];
+  let at=self.parts.partition_point(|(start,_)|*start<=index).checked_sub(1).ok_or_else(||invalid("string part missing"))?;let(start,part)=&self.parts[at];let(mut start,mut part)=(*start,part.clone());
+  while part.height!=0{let branch={let mut cache=self.branches.lock().map_err(|_|invalid("string branch cache poisoned"))?;if let Some(branch)=cache.1.get(&part.key){branch.clone()}else{let bytes=self.results.read_many(&[part.result.clone()],ROW_BYTES,ROW_BYTES,None)?.pop().flatten().ok_or_else(||invalid("string part branch missing"))?;if part.key!=format!("part-node:{:x}",Sha256::digest(&bytes)){return Err(invalid("string part branch identity"));}let branch:PartBranch=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;if branch.version!=1||branch.count!=part.count||branch.height!=part.height||branch.children[0].height!=branch.children[1].height||branch.children[0].height.checked_add(1)!=Some(branch.height)||branch.children[0].count.checked_add(branch.children[1].count)!=Some(branch.count)||branch.children.iter().any(|child|child.count==0||child.result.key()!=child.key){return Err(invalid("string branch shape/coverage"));}let charge=bytes.len().saturating_mul(4).saturating_add(256);if charge>ROW_BYTES{return Err(invalid("string branch resident bound"));}if cache.0.saturating_add(charge)>ROW_BYTES{*cache=(0,Default::default());}cache.0+=charge;cache.1.insert(part.key.clone(),branch.clone());branch}};if index-start<branch.children[0].count{part=branch.children[0].clone();}else{start=start.checked_add(branch.children[0].count).ok_or_else(||invalid("string branch offset"))?;part=branch.children[1].clone();}}
   let mut page=self.page.lock().map_err(|_|invalid("string page window poisoned"))?;
-  if page.as_ref().is_none_or(|window|window.start!=*start){
+  if page.as_ref().is_none_or(|window|window.start!=start){
    let bytes=self.results.read_many(&[part.result.clone()],ROW_BYTES,ROW_BYTES,None)?.into_iter().next().flatten().ok_or_else(||invalid("string page missing"))?;
    if part.key!=format!("page:{:x}",Sha256::digest(&bytes)){return Err(invalid("string page identity"));}
    let decoded:BlockPage=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;let count=decoded.blocks.iter().try_fold(0usize,|count,block|count.checked_add(block.count).ok_or_else(||invalid("string page overflow")))?;
    if decoded.version!=1||decoded.count!=part.count||count!=part.count||decoded.blocks.iter().any(|block|block.count==0||block.count>BLOCK_ROWS||block.result.key()!=block.key||block.selector!=self.selectors.locator_key(&block.key)){return Err(invalid("string page shape"));}
-   *page=Some(PageWindow{start:*start,blocks:decoded.blocks});
+   *page=Some(PageWindow{start,blocks:decoded.blocks});
   }
-  let mut offset=*start;let mut selected=None;
+  let mut offset=start;let mut selected=None;
   for block in &page.as_ref().expect("loaded page").blocks{if index-offset<block.count{selected=Some(block.clone());break;}offset+=block.count;}
   let block=selected.ok_or_else(||invalid("string block missing"))?;drop(page);
   let bytes=self.results.read_many(&[block.result.clone()],ROW_BYTES,ROW_BYTES,None)?.into_iter().next().flatten().ok_or_else(||invalid("string block missing"))?;
@@ -198,6 +205,6 @@ impl StringReader{
   *rows=Some(RowWindow{start:offset,rows:value.clone()});Ok(StringRow{rows:value,index:index-offset})
  }
  pub fn prepare_window(&self,start:usize,max_rows:usize)->io::Result<usize>{if max_rows==0||start>=self.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"string window shape"));}let row=self.row(start)?;let window=self.rows.lock().map_err(|_|invalid("string row window poisoned"))?;let value=window.as_ref().ok_or_else(||invalid("string row window unavailable"))?;let end=(value.start+value.rows.rows.len()).min(start.saturating_add(max_rows)).min(self.len());drop(row);Ok(end)}
- pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){for(_,_,index)in &self.lookups{index.charge(ledger);}self.account.charge(ledger);ledger.add_shared(self as *const Self,self.parts.capacity()*std::mem::size_of::<(usize,Part)>()+self.parts.iter().map(|(_,part)|part.key.capacity()+512).sum::<usize>()+self._pin.retained_bytes()+ROW_BYTES+4096);}
+ pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){for(_,_,index)in &self.lookups{index.charge(ledger);}self.account.charge(ledger);ledger.add_shared(self as *const Self,self.parts.capacity()*std::mem::size_of::<(usize,Part)>()+self.parts.iter().map(|(_,part)|part.key.capacity()+512).sum::<usize>()+self._pin.retained_bytes()+2*ROW_BYTES+4096);}
  pub fn hydrate(&self)->io::Result<Vec<DmString>>{(0..self.len()).map(|index|self.row(index).map(|row|row.row().clone())).collect()}
 }

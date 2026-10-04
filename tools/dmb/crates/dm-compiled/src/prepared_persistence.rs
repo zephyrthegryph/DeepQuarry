@@ -78,6 +78,7 @@ pub(crate) struct SourceInventory {
     origins: String,
     origin_map:std::sync::Weak<dm_preprocess::OriginMap>,
     layouts:BTreeMap<[u8;32],prepared_layouts::Handle>,
+    layout_page_receipts:Vec<prepared_layouts::PageReceipt>,
     layout_pin:Option<dm_store::RootPin>,
     layout_database:Option<PathBuf>,
 }
@@ -92,7 +93,7 @@ impl SourceInventory {
     }
     pub(crate) fn resident_bytes(&self)->usize {
         self.pages.iter().map(|id|id.as_ref().map_or(0,String::capacity)+std::mem::size_of::<Option<String>>()).sum::<usize>()
-            +self.expanded.iter().map(|digest|digest.capacity()+48).sum::<usize>()+self.dirty.len()*32+self.origins.capacity()+128+self.layouts.iter().map(|(_,v)|v.retained_bytes()).sum::<usize>()+self.layout_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.layout_database.as_ref().map_or(0,|v|v.as_os_str().len()*2)
+            +self.expanded.iter().map(|digest|digest.capacity()+48).sum::<usize>()+self.dirty.len()*32+self.origins.capacity()+128+self.layouts.iter().map(|(_,v)|v.retained_bytes()).sum::<usize>()+self.layout_page_receipts.capacity()*std::mem::size_of::<prepared_layouts::PageReceipt>()+self.layout_page_receipts.iter().map(prepared_layouts::PageReceipt::retained_bytes).sum::<usize>()+self.layout_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.layout_database.as_ref().map_or(0,|v|v.as_os_str().len()*2)
     }
 }
 pub(super) struct PublishedInputs {
@@ -200,7 +201,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     let manifest_started = std::time::Instant::now();
     let mut inventory=snapshot.source_inventory.as_ref().map(|inventory|inventory.as_ref().clone()).unwrap_or_else(||SourceInventory {
         pages:previous.as_ref().map_or_else(||vec![None;256],|manifest|manifest.source_pages.clone()),
-        dirty:(0..256).collect(),expanded:BTreeSet::new(),origins:String::new(),origin_map:std::sync::Weak::new(),layouts:BTreeMap::new(),layout_pin:None,layout_database:None,
+        dirty:(0..256).collect(),expanded:BTreeSet::new(),origins:String::new(),origin_map:std::sync::Weak::new(),layouts:BTreeMap::new(),layout_page_receipts:Vec::new(),layout_pin:None,layout_database:None,
     });
     let mut buckets:BTreeMap<usize,Vec<Source>>=inventory.dirty.iter().map(|bucket|(*bucket,Vec::new())).collect();
     for (path,source) in snapshot.sources.iter().filter(|_|!inventory.dirty.is_empty()) {
@@ -318,7 +319,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     if !matches!(layout.stage.write_named_owned(&[dm_store::Change::Put(key.clone(),payload)],&BTreeMap::from([(key,layout.pages)]),None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared metadata publication conflict"));}
     let mut publisher=dm_store::ScopedRootPublisher::new(store.metadata.clone(),SCOPED_HEADS,&snapshot.context)?;
     inventory.layout_pin=Some(publisher.publish(&witness,None)?);
-    inventory.layout_database=Some(store.metadata.database_path().to_path_buf());inventory.layouts=layout.layouts;
+    inventory.layout_database=Some(store.metadata.database_path().to_path_buf());inventory.layouts=layout.layouts;inventory.layout_page_receipts=layout.page_receipts;
     let complete=store.metadata.witness_many(&layout.stage.members(),2*1024*1024,None)?;
     if !matches!(store.metadata.mark_retirable_roots(&complete,None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared metadata eligibility conflict"));}
     trace_persistence("origin and manifest publication", manifest_started);
@@ -386,7 +387,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     let mut position = 0;
     let mut expansion_segments = Vec::new();
     if manifest.segment_lines.len()!=manifest.pack.len() || manifest.segment_utf8.len()!=manifest.pack.len() {return Err(io::Error::other("invalid expanded segment indexes"));}
-    let layouts=if manifest.layout_pages.is_empty(){BTreeMap::new()}else{
+    let (layouts,layout_page_receipts)=if manifest.layout_pages.is_empty(){(BTreeMap::new(),Vec::new())}else{
         if layout_pin.is_none(){return Err(io::Error::other("prepared layout ownership missing"));}
         prepared_layouts::restore(&store.metadata,&manifest.layout_pages,&manifest.pack,&mut manifest.segment_lines,&mut manifest.segment_utf8)?
     };
@@ -507,7 +508,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     if !project.semantic_identity.as_ref().is_some_and(|identity|identity.validate(&project,expanded.len())) {
         return Err(io::Error::other("invalid prepared emission identity"));
     }
-    let source_inventory=Some(Arc::new(SourceInventory {pages:manifest.source_pages.clone(),dirty:BTreeSet::new(),expanded:manifest.pack.iter().enumerate().filter(|(index,_)|manifest.query_segments.get(*index).is_none_or(Option::is_none)).map(|(_,(digest,_))|digest.clone()).collect(),origins:manifest.origins.clone(),origin_map:project.origin_map.as_ref().map_or_else(std::sync::Weak::new,Arc::downgrade),layouts,layout_pin,layout_database:Some(store.metadata.database_path().to_path_buf())}));
+    let source_inventory=Some(Arc::new(SourceInventory {pages:manifest.source_pages.clone(),dirty:BTreeSet::new(),expanded:manifest.pack.iter().enumerate().filter(|(index,_)|manifest.query_segments.get(*index).is_none_or(Option::is_none)).map(|(_,(digest,_))|digest.clone()).collect(),origins:manifest.origins.clone(),origin_map:project.origin_map.as_ref().map_or_else(std::sync::Weak::new,Arc::downgrade),layouts,layout_page_receipts,layout_pin,layout_database:Some(store.metadata.database_path().to_path_buf())}));
     Ok(Some(PreparedProject {
         source_inventory,
         project: Arc::new(project),
@@ -533,8 +534,9 @@ fn trace_persistence(stage:&str,started:std::time::Instant) {
 }
 
 fn encode_snapshot(value:&impl Serialize)->io::Result<Vec<u8>> {
-    let bytes=rmp_serde::to_vec(value).map_err(io::Error::other)?;
-    if bytes.len()>MAX_MANIFEST {return Err(io::Error::other("prepared snapshot exceeds decoded limit"));}
+    let mut writer=dm_store::BoundedBytes::new(MAX_MANIFEST);
+    rmp_serde::encode::write(&mut writer,value).map_err(io::Error::other)?;
+    let bytes=writer.into_inner();
     Ok(lz4_flex::compress_prepend_size(&bytes))
 }
 fn decode_snapshot<T:serde::de::DeserializeOwned>(bytes:&[u8])->io::Result<T> {

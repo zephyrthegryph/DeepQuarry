@@ -18,19 +18,32 @@ fn input(digest:&[u8;32],len:usize)->String{format!("{}:{len}",digest.iter().map
 #[derive(Clone,Serialize,Deserialize)]
 pub(super) struct Handle{descriptor:QueryResultDescriptor,bytes:usize}
 impl Handle{pub(super) fn retained_bytes(&self)->usize{let key=self.descriptor.locator();self.descriptor.key().len()+key.namespace.len()+key.name.len()+256}}
+/// A page receipt is valid only under its inventory's live parent pin and Store.
+#[derive(Clone)]
+pub(super) struct PageReceipt{identity:[u8;32],root:Key}
+impl PageReceipt{pub(super) fn retained_bytes(&self)->usize{self.root.namespace.capacity()+self.root.name.capacity()+96}}
+fn page_identity(rows:&[Option<Handle>])->[u8;32]{
+ let mut hash=Sha256::new();hash.update(b"prepared-layout-page-receipt-v1");hash.update((rows.len()as u64).to_le_bytes());
+ for row in rows{match row{None=>hash.update([0]),Some(row)=>{
+  hash.update([1]);let key=row.descriptor.locator();
+  for text in [&key.namespace,&key.name]{hash.update((text.len()as u64).to_le_bytes());hash.update(text.as_bytes());}
+  hash.update(row.descriptor.digest().as_bytes());hash.update((row.bytes as u64).to_le_bytes());
+ }}}
+ hash.finalize().into()
+}
 pub(super) struct Publication{
- pub pages:Vec<Key>,pub layouts:BTreeMap<[u8;32],Handle>,
+ pub pages:Vec<Key>,pub page_receipts:Vec<PageReceipt>,pub layouts:BTreeMap<[u8;32],Handle>,
  pub inline_lines:Vec<Vec<usize>>,pub inline_utf8:Vec<Vec<usize>>,pub stage:ProducerStage,
 }
 pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],previous:Option<&SourceInventory>)->io::Result<Publication>{
  let mut reused_count=0usize;let mut authored_count=0usize;
  let query=QueryResults::new(store.clone(),LAYOUTS)?;let stage=store.begin_producer_stage(None)?;
- let mut result=Publication{pages:Vec::new(),layouts:BTreeMap::new(),inline_lines:Vec::with_capacity(pieces.len()),inline_utf8:Vec::with_capacity(pieces.len()),stage};
+ let mut result=Publication{pages:Vec::new(),page_receipts:Vec::new(),layouts:BTreeMap::new(),inline_lines:Vec::with_capacity(pieces.len()),inline_utf8:Vec::with_capacity(pieces.len()),stage};
  if pieces.len()>16384{
   result.inline_lines=pieces.iter().map(|v|v.lines.to_vec()).collect();result.inline_utf8=pieces.iter().map(|v|v.non_boundaries.to_vec()).collect();
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared layout inline fallback: segments={}",pieces.len());}return Ok(result);
  }
- for group in pieces.chunks(128){
+ for (page_index,group) in pieces.chunks(128).enumerate(){
   let local=store.begin_producer_stage(None)?;let mut descriptors:Vec<Option<Handle>>=Vec::with_capacity(group.len());
   let mut pending:Vec<QueryResultRecord>=Vec::new();let mut positions:Vec<Vec<usize>>=Vec::new();let mut reused=Vec::new();
   let flush=|pending:&mut Vec<QueryResultRecord>,positions:&mut Vec<Vec<usize>>,descriptors:&mut Vec<Option<Handle>>|->io::Result<()>{
@@ -54,15 +67,28 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
   }
   flush(&mut pending,&mut positions,&mut descriptors)?;
   if !reused.is_empty(){reused.sort();reused.dedup();let witnesses=store.witness_many(&reused,1024*1024,None)?;if !matches!(local.retain_named(&witnesses,None)?,Commit::Applied){return Err(io::Error::other("prepared layout retention conflict"));}}
-  let children=descriptors.iter().flatten().map(|v|v.descriptor.locator()).collect::<Vec<_>>();
-  let bytes=serde_json::to_vec(&descriptors).map_err(io::Error::other)?;
-  if bytes.len()>LIMIT{return Err(io::Error::other("prepared layout page bound"));}
-  let page=Key::new(PAGES,format!("{:x}",Sha256::digest(&bytes)));
-  if !matches!(local.write_named_owned(&[Change::Put(page.clone(),bytes)],&BTreeMap::from([(page.clone(),children)]),None)?,Commit::Applied){return Err(io::Error::other("prepared layout page publication conflict"));}
+  let identity=page_identity(&descriptors);
+  let prior=previous.filter(|v|v.layout_pin.is_some()&&v.layout_database.as_deref()==Some(store.database_path()))
+   .and_then(|v|v.layout_page_receipts.get(page_index)).filter(|v|v.identity==identity);
+  let page=if let Some(prior)=prior{
+   // The accepted parent owns this exact ordered descriptor page. Retain its
+   // root before releasing the old parent; no unchanged page payload is encoded.
+   prior.root.clone()
+  }else{
+   let children=descriptors.iter().flatten().map(|v|v.descriptor.locator()).collect::<Vec<_>>();
+   let mut bytes=dm_store::BoundedBytes::new(LIMIT);serde_json::to_writer(&mut bytes,&descriptors).map_err(io::Error::other)?;let bytes=bytes.into_inner();
+   let page=Key::new(PAGES,format!("{:x}",Sha256::digest(&bytes)));
+   if !matches!(local.write_named_owned(&[Change::Put(page.clone(),bytes)],&BTreeMap::from([(page.clone(),children)]),None)?,Commit::Applied){return Err(io::Error::other("prepared layout page publication conflict"));}
+   page
+  };
   let witnesses=store.witness_many(std::slice::from_ref(&page),64*1024,None)?;
+  if witnesses[0].value_digest.is_none(){return Err(io::Error::other("prepared layout accepted page missing"));}
   if !matches!(result.stage.retain_named(&witnesses,None)?,Commit::Applied){return Err(io::Error::other("prepared layout page handoff conflict"));}
-  // Every member was authored by this layout producer or carried by its exact accepted root.
-  let complete=store.witness_many(&local.members(),2*1024*1024,None)?;if !matches!(store.mark_retirable_roots(&complete,None)?,Commit::Applied){return Err(io::Error::other("prepared layout eligibility conflict"));}result.pages.push(page);
+  // Eligibility covers exact members staged by this layout producer, including
+  // authenticated carried descriptors. Carried pages remain owned by their
+  // accepted parent and the new staging lease.
+  let complete=store.witness_many(&local.members(),2*1024*1024,None)?;if !matches!(store.mark_retirable_roots(&complete,None)?,Commit::Applied){return Err(io::Error::other("prepared layout eligibility conflict"));}
+  result.page_receipts.push(PageReceipt{identity,root:page.clone()});result.pages.push(page);
   for(piece,descriptor)in group.iter().zip(descriptors){
    if let Some(descriptor)=descriptor{result.layouts.insert(piece.digest,descriptor);result.inline_lines.push(Vec::new());result.inline_utf8.push(Vec::new());}
    else{result.inline_lines.push(piece.lines.to_vec());result.inline_utf8.push(piece.non_boundaries.to_vec());}
@@ -71,15 +97,16 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared layout publication: pages={} authored={} reused={} inline={}",result.pages.len(),authored_count,reused_count,result.inline_lines.iter().zip(&result.inline_utf8).filter(|(a,b)|!a.is_empty()||!b.is_empty()).count());}
  Ok(result)
 }
-pub(super) fn restore(store:&dm_store::Store,pages:&[Key],pack:&[(String,usize)],lines:&mut[Vec<usize>],utf8:&mut[Vec<usize>])->io::Result<BTreeMap<[u8;32],Handle>>{
+pub(super) fn restore(store:&dm_store::Store,pages:&[Key],pack:&[(String,usize)],lines:&mut[Vec<usize>],utf8:&mut[Vec<usize>])->io::Result<(BTreeMap<[u8;32],Handle>,Vec<PageReceipt>)>{
  if pages.len()!=pack.len().div_ceil(128)||pages.len()>128{return Err(io::Error::other("prepared layout page count"));}
- let query=QueryResults::new(store.clone(),LAYOUTS)?;let mut inventory=BTreeMap::new();
+ let query=QueryResults::new(store.clone(),LAYOUTS)?;let mut inventory=BTreeMap::new();let mut receipts=Vec::with_capacity(pages.len());
  for(page_index,page)in pages.iter().enumerate(){
   if page.namespace!=PAGES||page.name.len()!=64{return Err(io::Error::other("prepared layout page identity"));}
   let batch=store.read_many_bounded(std::slice::from_ref(page),LIMIT,LIMIT,None)?;
   let bytes=batch.values[0].as_ref().ok_or_else(||io::Error::other("prepared layout page missing"))?;
   if format!("{:x}",Sha256::digest(bytes))!=page.name{return Err(io::Error::other("prepared layout page digest"));}
   let descriptors=serde_json::from_slice::<BoundedPage>(bytes).map_err(io::Error::other)?.0;
+  receipts.push(PageReceipt{identity:page_identity(&descriptors),root:page.clone()});
   let start=page_index*128;let end=(start+128).min(pack.len());
   if descriptors.len()!=end-start{return Err(io::Error::other("prepared layout page coverage"));}
   let requested=descriptors.into_iter().enumerate().filter_map(|(index,value)|value.map(|value|(start+index,value))).collect::<Vec<_>>();
@@ -98,7 +125,7 @@ pub(super) fn restore(store:&dm_store::Store,pages:&[Key],pack:&[(String,usize)]
    }cursor=end;
   }
  }
- Ok(inventory)
+ Ok((inventory,receipts))
 }
 struct BoundedPage(Vec<Option<Handle>>);
 impl<'de> Deserialize<'de> for BoundedPage{

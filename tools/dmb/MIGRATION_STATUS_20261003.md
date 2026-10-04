@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `133d9b93c2`. No Rust tests,
+claim. The last coherent workspace check passed at `366a33303b`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
@@ -26,12 +26,22 @@ selector families retire only exact successful writer-owned closures; legacy
 families stay protected. Historical distinct snapshot scope aliases remain
 protected; this is not complete history retirement.
 
-The next slice replaces the remaining eager literal-index reconstruction and map
-interner inventory with one complete producer-owned string lookup. Its pinned
-lookup directory must prove exact negative membership, verify digest candidates
-against actual string bytes, preserve duplicate/reserved-ID policy, and compose
-unchanged prefixes with appended rows. This slice is not yet implemented or
-checked. No new iteration timings or runtime correctness results are available.
+Checked EC (`366a33303b`) replaces cold literal-index reconstruction and map
+interner inventories with the actual string producer's shared lookup view.
+Membership candidates are indexed by byte SHA, collision-checked against leased
+bytes and filtered against the caller's physical-ID policy on each demand.
+Snapshot recipes capture exact physical extent and ordered byte identity, and
+compiler/map consumers share that producer instead of rebuilding private indexes.
+Required lookup/storage errors propagate. The workspace compile check passed;
+this does not establish runtime correctness or faster iteration.
+
+The active next slice balances append-directory composition, replaces historical
+per-input snapshot scope aliases with a stable project/configuration scope,
+and migrates member finalization and declaration-prefix cache loading to owned
+producer results. Those changes are not yet jointly checked. Compact metadata
+still re-encodes in some paths, member runtime guards conservatively include
+procedure row identity, and cross-store prepared-input bridges remain protected.
+No new iteration timings or runtime correctness results are available.
 
 
 Checked DZ (`0eef63027d`) adds explicit terminal-class proof, authenticated

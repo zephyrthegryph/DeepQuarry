@@ -1166,6 +1166,7 @@ pub(crate) struct CanonicalSession {
     pub(super) physical_rows:crate::physical_rows::PhysicalRowsDirectory,
     pub(super) physical_projection:crate::physical_projection::Queries,
     pub(super) initializer_sources:initializer_pipeline::InitializerSources,
+    pub(super) member_finalization:super::member_finalization::MemberFinalization,
     pub(super) declaration_source_receipts:declaration_base::Receipts,
     pub(super) constant_closures:super::constant_closures::ConstantClosures,
     pub(super) owner_bindings:OwnerBindingQueries,
@@ -1175,7 +1176,7 @@ pub(crate) struct CanonicalSession {
     project: Option<std::path::PathBuf>,
     configuration: Option<String>,
     skeleton: Option<(String, Arc<FrozenSkeleton>)>,
-    declaration_base: Option<(String, Arc<Vec<u8>>)>,
+    declaration_base: Option<(String, declaration_base::EncodedBase)>,
     pub(super) declaration_inputs: Option<DeclarationInputs>,
     pub(super) semantic_declarations: Option<Arc<semantic_declarations::SemanticDeclarations>>,
     pub(super) semantic_base_revision: Option<String>,
@@ -1216,15 +1217,18 @@ impl CanonicalSession {
         self.output_composition.set_parent_code_store(self.procedure_fragments.code_store());true
     }
     pub(super) fn declaration_base(&mut self,key:&str,root:Option<&Path>)->Option<DeclarationBase> {
-        let bytes=if let Some((cached,bytes))=&self.declaration_base { if cached==key {Some(Arc::clone(bytes))} else {None} } else {None};
-        let bytes=bytes.or_else(||declaration_base::load(root?,key).map(Arc::new))?;
-        let base=declaration_base::decode(&bytes,self.procedure_fragments.code_store()?)?;
-        self.declaration_base=Some((key.to_owned(),bytes));Some(base)
+        let cached=self.declaration_base.as_ref().filter(|(input,_)|input==key).map(|(_,value)|value.clone());
+        let encoded=if let Some(value)=cached {value} else {
+            declaration_base::load(root?,key,&self.producer_scope()?).ok()??
+        };
+        let base=declaration_base::decode(&encoded,self.procedure_fragments.code_store()?).ok()?;
+        self.declaration_base=Some((key.to_owned(),encoded));Some(base)
     }
     pub(super) fn store_declaration_base(&mut self,key:String,base:&mut DeclarationBase,root:Option<&Path>) {
-        if let Some(bytes)=declaration_base::encode(base) {
-            if let Some(root)=root {declaration_base::store(root,&key,&bytes);}
-            self.declaration_base=Some((key,Arc::new(bytes)));
+        let (Some(root),Some(scope))=(root,self.producer_scope()) else{return;};
+        match declaration_base::encode(base,root,&key,&scope) {
+            Ok(encoded)=>self.declaration_base=Some((key,encoded)),
+            Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE optional declaration base publication rejected: {error}");}}
         }
     }
     pub(crate) fn bind_configuration(
@@ -1262,6 +1266,7 @@ impl CanonicalSession {
         self.invocation_queries = InvocationQueries::open(&root,&project_identity);
         self.physical_rows=crate::physical_rows::PhysicalRowsDirectory::open(&root,&project_identity);
         self.initializer_sources=initializer_pipeline::InitializerSources::open(&root);
+        self.member_finalization=super::member_finalization::MemberFinalization::open(&root,&project_identity);
         self.constant_closures=super::constant_closures::ConstantClosures::open(&root);
         self.owner_bindings.bind(&root,&project_identity);
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(&root)));
@@ -1283,7 +1288,7 @@ impl CanonicalSession {
         let fragment_bytes=self.procedure_fragments.resident_bytes().saturating_sub(code_store.as_ref().map_or(0,|store|store.resident_bytes()));
         self.graph
             .resident_bytes()
-            .saturating_add(self.declaration_base.as_ref().map_or(0,|(_,bytes)|bytes.capacity()))
+            .saturating_add(self.declaration_base.as_ref().map_or(0,|(_,value)|value.resident_bytes()))
             .saturating_add(self.maps.resident_bytes())
             .saturating_add(self.declaration_inputs.as_ref().map_or(0,DeclarationInputs::resident_bytes))
             .saturating_add(self.semantic_declarations.as_ref().map_or(0,|model|model.resident_bytes().div_ceil(Arc::strong_count(model).max(1))))
@@ -1297,6 +1302,7 @@ impl CanonicalSession {
             .saturating_add(self.invocation_queries.resident_bytes())
             .saturating_add(self.declaration_source_receipts.resident_bytes())
             .saturating_add(self.physical_rows.resident_bytes())
+            .saturating_add(self.member_finalization.retained_bytes())
             .saturating_add(self.physical_projection.resident_bytes())
             .saturating_add(self.skeleton.as_ref().map_or_else(||self.owner_bindings.resident_bytes(),|(_,prefix)|self.owner_bindings.resident_bytes_excluding(&prefix.metadata.shared)))
             .saturating_add(
@@ -1357,7 +1363,7 @@ impl CanonicalSession {
         before.saturating_sub(self.resident_bytes())
     }
     pub(crate) fn release_declaration_replay_buffer(&mut self) -> usize {
-        self.declaration_base.take().map_or(0, |(_, bytes)| bytes.capacity())
+        self.declaration_base.take().map_or(0, |(_, value)| value.resident_bytes())
     }
     pub(crate) fn trim_output_recipe_bytes(&mut self, bytes: usize) -> usize {
         let target = self.procedure_fragments.decoded_bytes().saturating_sub(bytes);
@@ -1376,6 +1382,7 @@ impl CanonicalSession {
         self.emission_plans.clear();
         self.physical_rows.clear();
         self.physical_projection.clear();
+        self.member_finalization.clear();
         self.procedure_fragments.clear_decoded();
         // These are optional duplicate decoded declaration fragments; frozen
         // plans and addressed disk handles retain the authoritative inputs.
@@ -1425,6 +1432,7 @@ impl CanonicalSession {
                 cache_root,
                 env!("DM_EMISSION_FINGERPRINT"),
             ));
+        self.member_finalization=super::member_finalization::MemberFinalization::open(cache_root,&identity.to_string_lossy());
         self.invocation_fragments = InvocationFragments::open(cache_root);
         self.constant_closures=super::constant_closures::ConstantClosures::open(cache_root);
         self.owner_bindings.bind(cache_root,&identity.to_string_lossy());
@@ -1457,12 +1465,15 @@ impl CanonicalSession {
             .unwrap_or_else(|e| e.into_inner())
             .get(key)
         {
+            if let (Some(root),Some(scope))=(root,self.producer_scope()){let _=skeleton_fragments::activate(root,&scope,key,&value);}
             self.skeleton = Some((key.to_owned(), Arc::clone(&value)));
             self.skeleton_revision = key.to_owned();
             self.skeleton_hits += 1;
             return Some(value);
         }
-        let value = skeleton_fragments::load(root?, key,self.procedure_fragments.code_store()?)?;
+        let scope=self.producer_scope();
+        let value = skeleton_fragments::load(root?,scope.as_deref(),key,self.procedure_fragments.code_store()?)?;
+        if let (Some(root),Some(scope))=(root,scope.as_deref()){let _=skeleton_fragments::activate(root,scope,key,&value);}
         let value = shared_skeletons()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1488,7 +1499,7 @@ impl CanonicalSession {
         semantic_declarations::flush_cache();
         default_plans::flush_cache();
         declaration_operations::flush();
-        if let Some(root) = root { let _ = skeleton_fragments::store(root, &key, &mut value, &self.owner_bindings); }
+        if let (Some(root),Some(scope))=(root,self.producer_scope()){let _=skeleton_fragments::store(root,&scope,&key,&mut value,&self.owner_bindings);}
         let value = shared_skeletons()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
