@@ -77,7 +77,7 @@ impl std::fmt::Debug for Queries {
     }
 }
 impl Queries {
-    pub fn resident_bytes(&self)->usize {self.bytes+self.domain_bytes}
+    pub fn resident_bytes(&self)->usize {self.bytes+self.domains.values().map(Domain::retained_bytes).sum::<usize>()}
     pub fn clear(&mut self) {*self=Self::default();}
     /// Current exact observations come from the existing symbolic/physical
     /// recorder. Initially inputs are recipe-scoped: allocation and before-object
@@ -147,8 +147,18 @@ pub(crate) enum ReadSource {
     Owned {reference:dm_output::object_directory::OwnedReference,base:PhysicalRead},
 }
 struct Domain {
-    identity:String,epoch:u64,values:BTreeMap<String,Option<u32>>,
+    identity:String,epoch:u64,values:DomainValues,
     slots:BTreeMap<String,Observation>,bytes:usize,
+}
+enum DomainValues {
+    Resident(BTreeMap<String,Option<u32>>),
+    Addressed(dm_store::AddressedMap<u32>),
+}
+impl DomainValues {
+    fn get(&self,key:&str)->Result<Option<u32>,String>{match self{Self::Resident(rows)=>Ok(rows.get(key).copied().flatten()),Self::Addressed(rows)=>rows.get(key).map_err(|error|error.to_string())}}
+}
+impl Domain {
+    fn retained_bytes(&self)->usize{self.bytes+match &self.values{DomainValues::Resident(_)=>0,DomainValues::Addressed(rows)=>rows.retained_bytes()}}
 }
 impl Queries {
     /// Start before the generation's assignment producers. Values and named
@@ -159,6 +169,7 @@ impl Queries {
     }
     pub fn publish_domain<I>(&mut self,domain:&str,identity:&str,rows:I)->Result<DomainReceipt,String>
     where I:IntoIterator<Item=(String,Option<u32>)> {
+        self.domain_bytes=self.domains.values().map(Domain::retained_bytes).sum();
         if domain.len()>16384 || identity.len()>16384 {return Err("physical producer receipt exceeds bounds".into());}
         if let Some(current)=self.domains.get_mut(domain).filter(|d|d.identity==identity) {
             current.epoch=self.epoch;
@@ -172,7 +183,7 @@ impl Queries {
             }else {charge+=key.len()+128;}
             if charge>32*1024*1024 {return Err("physical producer payload exceeds bounds".into());}
         }
-        let old_bytes=self.domains.get(domain).map_or(0,|d|d.bytes);
+        let old_bytes=self.domains.get(domain).map_or(0,Domain::retained_bytes);
         if self.domain_bytes.saturating_sub(old_bytes).saturating_add(charge)>64*1024*1024 {
             return Err("physical producer domain residency exceeds bounds".into());
         }
@@ -184,7 +195,24 @@ impl Queries {
             if *slot.value(&self.db)!=value {slot.set_value(&mut self.db).to(value);self.bytes+=64;}
         }
         self.domain_bytes=self.domain_bytes.saturating_sub(old_bytes)+charge;
-        self.domains.insert(domain.into(),Domain{identity:identity.into(),epoch:self.epoch,values,slots,bytes:charge});
+        self.domains.insert(domain.into(),Domain{identity:identity.into(),epoch:self.epoch,values:DomainValues::Resident(values),slots,bytes:charge});
+        Ok(DomainReceipt{domain:domain.into(),identity:identity.into(),epoch:self.epoch})
+    }
+    /// Consume the complete producer's owned map directly. Only previously
+    /// demanded names are refreshed; absence is proved by the pinned map root.
+    pub fn publish_addressed_domain(&mut self,domain:&str,identity:&str,rows:&dm_store::AddressedMap<u32>)->Result<DomainReceipt,String>{
+        if domain.len()>16384||identity.len()>16384||rows.len()>100256{return Err("physical producer inventory exceeds bounds".into());}
+        if let Some(current)=self.domains.get_mut(domain).filter(|value|value.identity==identity){current.epoch=self.epoch;return Ok(DomainReceipt{domain:domain.into(),identity:identity.into(),epoch:self.epoch});}
+        let bytes=domain.len()+identity.len()+256;
+        let updates=self.domains.get(domain).map(|previous|previous.slots.iter().map(|(key,slot)|rows.get(key).map(|value|(*slot,value)).map_err(|error|error.to_string())).collect::<Result<Vec<_>,String>>()).transpose()?.unwrap_or_default();
+        self.domain_bytes=self.domains.values().map(Domain::retained_bytes).sum();
+        let old=self.domains.get(domain).map_or(0,Domain::retained_bytes);
+        let charge=bytes.saturating_add(rows.retained_bytes());
+        if charge>32*1024*1024||self.domain_bytes.saturating_sub(old).saturating_add(charge)>64*1024*1024{return Err("physical producer domain residency exceeds bounds".into());}
+        let slots=self.domains.remove(domain).map_or_else(BTreeMap::new,|previous|previous.slots);
+        for(slot,value)in updates{if *slot.value(&self.db)!=value{slot.set_value(&mut self.db).to(value);self.bytes+=64;}}
+        self.domains.insert(domain.into(),Domain{identity:identity.into(),epoch:self.epoch,values:DomainValues::Addressed(rows.clone()),slots,bytes});
+        self.domain_bytes=self.domain_bytes.saturating_sub(old).saturating_add(charge);
         Ok(DomainReceipt{domain:domain.into(),identity:identity.into(),epoch:self.epoch})
     }
     fn admit_domains(&self,names:&[String],receipts:&[DomainReceipt])->Result<(),String> {
@@ -263,10 +291,16 @@ impl Queries {
         identity(&self.db,input).clone().map(crate::content_hash::text)
     }
     fn named_slot(&mut self,domain:&str,locator:&str)->Result<Observation,String> {
-        let current=self.domains.get_mut(domain).ok_or("unknown physical assignment domain")?;
+        let current=self.domains.get(domain).ok_or("unknown physical assignment domain")?;
         if let Some(slot)=current.slots.get(locator).copied(){return Ok(slot);}
-        let value=current.values.get(locator).copied().flatten();let slot=Observation::new(&self.db,value);
-        current.slots.insert(locator.into(),slot);self.bytes+=locator.len()+256;Ok(slot)
+        let value=current.values.get(locator)?;
+        // Deferred map demand can grow a bounded leaf cache. Recheck the live
+        // producer residency before creating a Salsa input or admitting its read.
+        self.domain_bytes=self.domains.values().map(Domain::retained_bytes).sum();
+        if self.domain_bytes>64*1024*1024{return Err("physical producer domain residency exceeds bounds".into());}
+        let slot=Observation::new(&self.db,value);
+        self.domains.get_mut(domain).expect("validated domain").slots.insert(locator.into(),slot);
+        self.bytes+=locator.len()+256;Ok(slot)
     }
     fn timeline_slot(&mut self,recipe:[u8;32],read:&PhysicalRead)->Observation {
         let key=(recipe,read.locator.clone());
@@ -327,7 +361,7 @@ impl Queries {
         // authority or turn an unknown name into an absent one.
         let mut domains=std::mem::take(&mut self.domains);
         for domain in domains.values_mut(){domain.slots.clear();}
-        let domain_bytes=self.domain_bytes;let epoch=self.epoch;
+        let domain_bytes=domains.values().map(Domain::retained_bytes).sum();let epoch=self.epoch;
         *self=Self::default();self.domains=domains;self.domain_bytes=domain_bytes;self.epoch=epoch;
     }
 }

@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 #[path="prepared_layouts.rs"]
 mod prepared_layouts;
-const VERSION: u32 = 10;
+const VERSION: u32 = 11;
 const SCOPED_HEADS:&str="prepared-project-scopes-v1";
 const IMMUTABLE_HEADS:&str="prepared-project-metadata-v1";
 const MAX_PACK: usize = 128 * 1024 * 1024;
@@ -79,6 +79,7 @@ pub(crate) struct SourceInventory {
     origin_map:std::sync::Weak<dm_preprocess::OriginMap>,
     layouts:BTreeMap<[u8;32],prepared_layouts::Handle>,
     layout_page_receipts:Vec<prepared_layouts::PageReceipt>,
+    foreign_pins:Arc<[dm_store::RootPin]>,
     layout_pin:Option<dm_store::RootPin>,
     layout_database:Option<PathBuf>,
 }
@@ -93,7 +94,7 @@ impl SourceInventory {
     }
     pub(crate) fn resident_bytes(&self)->usize {
         self.pages.iter().map(|id|id.as_ref().map_or(0,String::capacity)+std::mem::size_of::<Option<String>>()).sum::<usize>()
-            +self.expanded.iter().map(|digest|digest.capacity()+48).sum::<usize>()+self.dirty.len()*32+self.origins.capacity()+128+self.layouts.iter().map(|(_,v)|v.retained_bytes()).sum::<usize>()+self.layout_page_receipts.capacity()*std::mem::size_of::<prepared_layouts::PageReceipt>()+self.layout_page_receipts.iter().map(prepared_layouts::PageReceipt::retained_bytes).sum::<usize>()+self.layout_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.layout_database.as_ref().map_or(0,|v|v.as_os_str().len()*2)
+            +self.expanded.iter().map(|digest|digest.capacity()+48).sum::<usize>()+self.dirty.len()*32+self.origins.capacity()+128+self.layouts.iter().map(|(_,v)|v.retained_bytes()).sum::<usize>()+self.foreign_pins.len()*std::mem::size_of::<dm_store::RootPin>()+self.foreign_pins.iter().map(dm_store::RootPin::retained_bytes).sum::<usize>()+self.layout_page_receipts.capacity()*std::mem::size_of::<prepared_layouts::PageReceipt>()+self.layout_page_receipts.iter().map(prepared_layouts::PageReceipt::retained_bytes).sum::<usize>()+self.layout_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.layout_database.as_ref().map_or(0,|v|v.as_os_str().len()*2)
     }
 }
 pub(super) struct PublishedInputs {
@@ -145,7 +146,11 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
         })
         .collect();
     let producer_segments=snapshot.expansion.segments.iter().zip(&pack).map(|(piece,(digest,_))|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),backing:if known.contains(digest){None}else{piece.provider.clone()}}).collect::<Vec<_>>();
-    let query_segments=dm_preprocess::retain_prepared_segments(&producer_segments).map_err(io::Error::other)?;
+    // Source-store ownership is prepared and pinned before the local head.
+    // Its persistent scope advances only after the local publisher accepts.
+    let mut transfer=dm_preprocess::begin_prepared_transfer(&producer_segments,&snapshot.context).map_err(io::Error::other)?;
+    transfer.reconcile_previous(snapshot.source_inventory.as_ref().map_or(&[][..],|inventory|inventory.foreign_pins.as_ref())).map_err(io::Error::other)?;
+    let query_segments=transfer.receipts().to_vec();
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared query source transfer: pieces={} bytes={}",query_segments.iter().filter(|v|v.is_some()).count(),producer_segments.iter().zip(&query_segments).filter(|(_,v)|v.is_some()).map(|(v,_)|v.len).sum::<usize>());}
     let mut scheduled = BTreeSet::new();
     let missing_chunks: Vec<_> = snapshot
@@ -201,7 +206,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     let manifest_started = std::time::Instant::now();
     let mut inventory=snapshot.source_inventory.as_ref().map(|inventory|inventory.as_ref().clone()).unwrap_or_else(||SourceInventory {
         pages:previous.as_ref().map_or_else(||vec![None;256],|manifest|manifest.source_pages.clone()),
-        dirty:(0..256).collect(),expanded:BTreeSet::new(),origins:String::new(),origin_map:std::sync::Weak::new(),layouts:BTreeMap::new(),layout_page_receipts:Vec::new(),layout_pin:None,layout_database:None,
+        dirty:(0..256).collect(),expanded:BTreeSet::new(),origins:String::new(),origin_map:std::sync::Weak::new(),layouts:BTreeMap::new(),layout_page_receipts:Vec::new(),foreign_pins:Arc::from([]),layout_pin:None,layout_database:None,
     });
     let mut buckets:BTreeMap<usize,Vec<Source>>=inventory.dirty.iter().map(|bucket|(*bucket,Vec::new())).collect();
     for (path,source) in snapshot.sources.iter().filter(|_|!inventory.dirty.is_empty()) {
@@ -319,6 +324,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     if !matches!(layout.stage.write_named_owned(&[dm_store::Change::Put(key.clone(),payload)],&BTreeMap::from([(key,layout.pages)]),None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared metadata publication conflict"));}
     let mut publisher=dm_store::ScopedRootPublisher::new(store.metadata.clone(),SCOPED_HEADS,&snapshot.context)?;
     inventory.layout_pin=Some(publisher.publish(&witness,None)?);
+    inventory.foreign_pins=transfer.accept().map_err(io::Error::other)?.into();
     inventory.layout_database=Some(store.metadata.database_path().to_path_buf());inventory.layouts=layout.layouts;inventory.layout_page_receipts=layout.page_receipts;
     let complete=store.metadata.witness_many(&layout.stage.members(),2*1024*1024,None)?;
     if !matches!(store.metadata.mark_retirable_roots(&complete,None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared metadata eligibility conflict"));}
@@ -340,7 +346,7 @@ fn load_manifest(store: &ContentStore, context: &str) -> io::Result<Option<(Mani
         let Some(bytes)=read.values[0].clone()else{return Ok(None)};bytes
     };
     let head: Head = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
-    if !matches!(head.version,8|9|VERSION) || head.context != context {
+    if !matches!(head.version,8|9|10|VERSION) || head.context != context {
         return Ok(None);
     }
     let manifest:Manifest = decode_snapshot(&store.get_bounded(
@@ -363,7 +369,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     let Some((mut manifest,layout_pin)) = load_manifest(store, context)? else {
         return Ok(None);
     };
-    if !matches!(manifest.version,8|9|VERSION)
+    if !matches!(manifest.version,8|9|10|VERSION)
         || manifest.context != context
         || manifest.paths.len() > 64_000
         || manifest.origin_count > 4_000_000
@@ -399,9 +405,10 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
         expansion_segments.push(Arc::new(ExpandedSegment {text:Arc::from(""),content_len:*len,provider:None,blob:Some(Arc::new(store.root.join("prepared-input-chunk-v2").join(&digest[..2]).join(digest))),digest:identity,lines:lines.clone().into(),non_boundaries:utf8.clone().into()}));
         position+=len;
     }
+    let mut foreign_pins=Vec::new();
     if !manifest.query_segments.is_empty(){
         let mut sources=expansion_segments.iter().map(|piece|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),backing:None}).collect::<Vec<_>>();
-        dm_preprocess::restore_prepared_segments(&manifest.query_segments,&mut sources).map_err(io::Error::other)?;
+        foreign_pins=dm_preprocess::restore_prepared_segments_owned(&manifest.query_segments,&mut sources).map_err(io::Error::other)?;
         for(piece,source)in expansion_segments.iter_mut().zip(sources){if source.backing.is_some(){let piece=Arc::make_mut(piece);piece.provider=source.backing;piece.blob=None;}}
     }
     let expansion = Arc::new(SegmentedExpansion {
@@ -508,7 +515,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     if !project.semantic_identity.as_ref().is_some_and(|identity|identity.validate(&project,expanded.len())) {
         return Err(io::Error::other("invalid prepared emission identity"));
     }
-    let source_inventory=Some(Arc::new(SourceInventory {pages:manifest.source_pages.clone(),dirty:BTreeSet::new(),expanded:manifest.pack.iter().enumerate().filter(|(index,_)|manifest.query_segments.get(*index).is_none_or(Option::is_none)).map(|(_,(digest,_))|digest.clone()).collect(),origins:manifest.origins.clone(),origin_map:project.origin_map.as_ref().map_or_else(std::sync::Weak::new,Arc::downgrade),layouts,layout_page_receipts,layout_pin,layout_database:Some(store.metadata.database_path().to_path_buf())}));
+    let source_inventory=Some(Arc::new(SourceInventory {pages:manifest.source_pages.clone(),dirty:BTreeSet::new(),expanded:manifest.pack.iter().enumerate().filter(|(index,_)|manifest.query_segments.get(*index).is_none_or(Option::is_none)).map(|(_,(digest,_))|digest.clone()).collect(),origins:manifest.origins.clone(),origin_map:project.origin_map.as_ref().map_or_else(std::sync::Weak::new,Arc::downgrade),layouts,layout_page_receipts,foreign_pins:foreign_pins.into(),layout_pin,layout_database:Some(store.metadata.database_path().to_path_buf())}));
     Ok(Some(PreparedProject {
         source_inventory,
         project: Arc::new(project),

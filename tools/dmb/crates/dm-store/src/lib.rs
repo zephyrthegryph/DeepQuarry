@@ -9,6 +9,8 @@ mod bounded_text_list;
 pub use bounded_text_list::BoundedTextListSeed;
 mod bounded_bytes;
 pub use bounded_bytes::BoundedBytes;
+mod addressed_map;
+pub use addressed_map::{AddressedMap,AddressedValue};
 mod partitioned_string_map;
 pub use partitioned_string_map::PartitionedStringMap;
 pub use query_results::{QueryResults,QueryResultRecord,QueryResultDescriptor};

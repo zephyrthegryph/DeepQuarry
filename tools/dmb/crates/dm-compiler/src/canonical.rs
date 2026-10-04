@@ -109,7 +109,7 @@ impl StringIndexRecipe {
 pub(super) struct SkeletonMetadata {
     pub strings: StringIndexRecipe,
     pub proc_paths: HashSet<Vec<u8>>,
-    pub class_paths: HashMap<String, u32>,
+    pub class_paths: ClassPaths,
     pub pending: Vec<OwnedPendingProc>,
     pub dynamic: Vec<PendingDynamic>,
     #[serde(default)] pub source_backed_initializers:bool,
@@ -965,6 +965,9 @@ impl FrozenSkeleton {
     pub(super) fn publish_invocations(&self,root:&Path,key:&str)->std::io::Result<InvocationDirectory> {
         InvocationDirectory::publish(root,key,&self.metadata.invocations,&self.metadata.invocation_groups)
     }
+    pub(super) fn publish_physical_roster(&self,store:&Store,directory:&InvocationDirectory)->std::io::Result<(dm_store::QueryResultDescriptor,dm_store::ProducerStage)>{
+        skeleton_fragments::publish_physical_roster(store,&self.metadata.pending,directory)
+    }
     pub(super) fn new(mut image: dm_output::wire_image::WireImageBuilder, mut metadata: SkeletonMetadata) -> Self {
         image.freeze_resident_lists();
         // Invocation-local overlays are often identical for every procedure on
@@ -1048,7 +1051,7 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     bytes += metadata.strings.resident_bytes();
     bytes += metadata.proc_paths.capacity() * (std::mem::size_of::<Vec<u8>>() + 16)
         + metadata.proc_paths.iter().map(Vec::capacity).sum::<usize>();
-    bytes += id_map(&metadata.class_paths)
+    bytes += metadata.class_paths.resident_bytes()
         + id_map(&metadata.initializer_globals)
         + id_map(&metadata.global_proc_ids);
     // The ordered pending roster shares producer-owned immutable path handles.

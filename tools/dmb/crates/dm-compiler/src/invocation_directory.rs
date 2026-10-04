@@ -204,6 +204,9 @@ impl InvocationDirectory {
     pub(in crate::bootstrap) fn identity(&self)->&str {&self.identity}
     pub(super) fn ownership_key(&self,root:&Path)->std::io::Result<Key>{Ok(Self::records(root)?.locator_key(&format!("manifest:{}",self.identity)))}
     pub(in crate::bootstrap) fn order(&self)->Arc<[crate::ProcKey]>{Arc::clone(&self.manifest.order)}
+    /// Compact current order receipt for physical owner/verb projections. This
+    /// observes authored keys only, not lowering frames or procedure bodies.
+    pub(in crate::bootstrap) fn physical_roster_order_identity(&self)->[u8;32]{self.manifest.order_digest.into_bytes()}
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if index>=self.len(){return Err(invalid("invocation helper index"));}Ok(self.manifest.helpers[index/8]&(1<<(index%8))!=0)}
     /// Immutable authored helper query output. Legacy manifests discover only
     /// actual helper rows; current generations never decode a summary for this.

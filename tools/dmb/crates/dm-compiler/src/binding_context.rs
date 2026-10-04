@@ -1,7 +1,7 @@
 //! Exact restart proof for binding evaluation, independent of procedure bodies.
 //! This conservative producer covers every current binding input. Owner query
 //! roots can replace the image digest once their production migration finishes.
-use super::{canonical::InvocationPlan, initializer_pipeline::InitializerRecipe};
+use super::{ClassPaths, canonical::InvocationPlan, initializer_pipeline::InitializerRecipe};
 use dm_output::wire_image::WireImageBuilder;
 use dm_codegen_byond::SharedLowerBindings;
 use serde::{Serialize, Serializer, ser::{SerializeSeq, SerializeStruct}};
@@ -48,14 +48,16 @@ fn image_identity(image:&WireImageBuilder)->Option<[u8;32]> {
 pub(crate) fn prepare(
     image:&WireImageBuilder,shared:&SharedLowerBindings,invocations:&[InvocationPlan],
     initializer_globals:&HashMap<String,u32>,global_proc_ids:&HashMap<String,u32>,
-    class_paths:&HashMap<String,u32>,initializers:&[InitializerRecipe],modified:&[InitializerRecipe],
+    class_paths:&ClassPaths,initializers:&[InitializerRecipe],modified:&[InitializerRecipe],
 )->Option<crate::project_graph::BindingContextProof> {
     let image=image_identity(image)?;
+    let mut classes=BTreeMap::new();
+    class_paths.visit(&mut |key,value|{classes.insert(key.to_owned(),value);Ok(())}).ok()?;
     crate::project_graph::BindingContextProof::from_components(&(
         "complete-physical-binding-context-v1",env!("DM_EMISSION_FINGERPRINT"),image,
         OrderedShared(shared),OrderedInvocations(invocations),
         initializer_globals.iter().collect::<BTreeMap<_,_>>(),
-        global_proc_ids.iter().collect::<BTreeMap<_,_>>(),class_paths.iter().collect::<BTreeMap<_,_>>(),
+        global_proc_ids.iter().collect::<BTreeMap<_,_>>(),classes,
         initializers,modified,
     )).ok()
 }

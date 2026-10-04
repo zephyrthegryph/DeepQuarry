@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `366a33303b`. No Rust tests,
+claim. The last coherent workspace check passed at `b3d74ac1ee`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
@@ -35,13 +35,28 @@ compiler/map consumers share that producer instead of rebuilding private indexes
 Required lookup/storage errors propagate. The workspace compile check passed;
 this does not establish runtime correctness or faster iteration.
 
-The active next slice balances append-directory composition, replaces historical
-per-input snapshot scope aliases with a stable project/configuration scope,
-and migrates member finalization and declaration-prefix cache loading to owned
-producer results. Those changes are not yet jointly checked. Compact metadata
-still re-encodes in some paths, member runtime guards conservatively include
-procedure row identity, and cross-store prepared-input bridges remain protected.
-No new iteration timings or runtime correctness results are available.
+Checked ED (`b3d74ac1ee`) balances both lookup and physical string append
+frontiers as immutable binary-carry trees. Counts, ordering and physical IDs stay
+exact; lookup and row caches retain their fixed budgets. Snapshot ownership uses
+one project/configuration scope, with collectible optional input selectors and
+pinned immutable reader roots; legacy scope families remain protected.
+
+Member finalization now persists exact input-to-ordinal recipes, uses consumed
+procedure-path fields for hot guards, and skips publication for an unchanged
+accepted result set. Authored paths are borrowed; only demanded builtin/helper
+paths read physical rows. Its compact class/member inventory still traverses.
+New declaration-base transport streams bounded compressed chunks and restores
+addressed strings under one owned head, rather than rebuilding the string index
+or buffering the full raw envelope. Metadata maps still decode eagerly.
+Prepared layout pages compose accepted unchanged roots without serialization;
+the shared scope publisher also avoids rewriting an already selected exact root.
+
+The next slice migrates protected foreign prepared-input bridges to explicit
+bounded ownership handoff across source and project stores. This cannot promise
+atomic availability across stores: retired optional historical inputs must fall
+back to fresh preparation. Compact metadata still re-encodes in some paths;
+member hot guards conservatively cover the string prefix. No new iteration
+timings or runtime correctness results are available.
 
 
 Checked DZ (`0eef63027d`) adds explicit terminal-class proof, authenticated

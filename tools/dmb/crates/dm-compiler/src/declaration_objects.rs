@@ -1,7 +1,7 @@
 //! Owner adapters over the shared typed ObjectWitness operation engine.
 //! Unsupported declarations are explicit derivation steps, preserving side effects.
 use std::{cell::{RefCell,Cell},collections::{HashMap,HashSet},sync::Arc};
-use super::declaration_operations;
+use super::{declaration_operations,ClassPaths};
 use dm_syntax::Item;
 use std::sync::atomic::{AtomicUsize,Ordering};
 static REUSED:AtomicUsize=AtomicUsize::new(0);static DERIVED:AtomicUsize=AtomicUsize::new(0);
@@ -376,14 +376,21 @@ pub(super) fn begin_header(_item:&Item,class:u32,image:&impl dm_output::assembly
  let base=dm_output::object_directory::AllocationCounts {strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
  Ok(Some(HeaderInput {key,row,identity,query,base,protected_lists}))
 }
-pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>)->Result<bool,String> {
+/// Preflight the exact named class sites before optional recipe callbacks.
+/// Storage failures must not be converted to an unresolved semantic operand.
+fn named_class_bindings(recipe:&dm_output::class_recipe::SymbolicClassRecipe,classes:&ClassPaths)->Result<HashMap<Vec<u8>,u32>,String>{
+ use byond_dmb::dmb::ClassReferenceTable as Table;
+ let mut values=HashMap::new();for(table,name)in recipe.named_sites(){if table!=Table::Class{continue;}let Ok(path)=std::str::from_utf8(name)else{continue;};if let Some(id)=classes.get(path)?{values.insert(name.to_vec(),id);}}Ok(values)
+}
+pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&ClassPaths)->Result<bool,String> {
  use byond_dmb::dmb::ClassReferenceTable as Table;
  let Some(recipe)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.header.borrow().clone()))else{HEADER_MISSED.fetch_add(1,Ordering::Relaxed);return Ok(false);};
  let current=image.class(class as usize).map_err(|error|error.to_string())?;
- let resolve=|table:Table,name:&[u8]|match table {Table::String=>Some(0),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
+ let named_classes=named_class_bindings(&recipe,classes)?;
+ let resolve=|table:Table,name:&[u8]|match table {Table::String=>Some(0),Table::Class=>named_classes.get(name).copied(),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
  if recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,resolve).is_none(){HEADER_MISSED.fetch_add(1,Ordering::Relaxed);return Ok(false);}
  let mut named_strings=HashMap::new();for(table,name)in recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.intern_bytes(image,name)?);}}
- let Some(row)=recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,|table,name|match table {Table::String=>named_strings.get(name).copied(),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None})else{return Err("preflighted class recipe rejected".into());};
+ let Some(row)=recipe.project(&input.key,&input.identity,&input.row,&current,&input.base,|table,name|match table {Table::String=>named_strings.get(name).copied(),Table::Class=>named_classes.get(name).copied(),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None})else{return Err("preflighted class recipe rejected".into());};
  image.replace_class(class as usize,row).map_err(|error|error.to_string())?;HEADER_REUSED.fetch_add(1,Ordering::Relaxed);Ok(true)
 }
 pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::dmb::Class,image:&impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>)->Result<(),String> {
@@ -437,14 +444,15 @@ fn authorize_output(input:&HeaderInput,class:u32,image:&impl dm_output::assembly
  let mut variable_resolutions=HashMap::new();for binding in &output.variable_bindings{let Some(id)=declaration_operations::resolve_owner_variable(binding,image,class)else{return Err(8);};variable_resolutions.insert(binding.key.clone(),id);}
  Ok((output,variable_resolutions))
 }
-pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<bool,String>{
+pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&ClassPaths,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<bool,String>{
  use byond_dmb::dmb::ClassReferenceTable as Table;
  let _replay_timing=timing(2);
  OUTPUT_MISSED.fetch_add(1,Ordering::Relaxed);
  let reject=|reason|{rejected(reason);Ok(false)};
  let (output,variable_resolutions)=match authorize_output(input,class,image){Ok(authorized)=>authorized,Err(reason)=>return reject(reason)};
  let Some(cursor)=image.physical_range_cursor()else{return reject(4);};
- let current_resources=|table:Table,name:&[u8]|match table{Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
+ let named_classes=named_class_bindings(&output.recipe,classes)?;
+ let current_resources=|table:Table,name:&[u8]|match table{Table::Class=>named_classes.get(name).copied(),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
  let projected;let mut prepared_append=None;
  let mut strings_current=true;for(bytes,id)in &output.strings{strings_current &= strings.0.get(bytes)?==Some(*id);}
  let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.variable_bindings.iter().all(|binding|variable_resolutions.get(&binding.key)==Some(&binding.old))&&strings_current&&strings.range_strings_match(&output.physical)?{
@@ -460,11 +468,11 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
   if output.strings.iter().any(|(bytes,old)|plan.assignments.get(old).is_none_or(|current|
    plan.by_bytes.get(bytes.as_slice())!=Some(current))){return reject(7);}
   let assignments=plan.assignments;let additions=plan.additions;drop(string_timing);
-  let footer=*image.variable_footer();let mut prefix_resolutions=HashMap::new();for site in &relocation.sites{if let dm_output::range_relocation::RangeOperand::External{table:dm_output::range_relocation::TableKind::List,key}=&site.operand{if let Some(path)=key.strip_prefix("initial-values:"){let Some(owner)=classes.get(path)else{return reject(8);};let row=image.class(*owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[3]);}else if let Some(path)=key.strip_prefix("owner:"){let Some(owner)=classes.get(path)else{return reject(8);};let row=image.class(*owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[4]);}}}
+  let footer=*image.variable_footer();let mut prefix_resolutions=HashMap::new();for site in &relocation.sites{if let dm_output::range_relocation::RangeOperand::External{table:dm_output::range_relocation::TableKind::List,key}=&site.operand{if let Some(path)=key.strip_prefix("initial-values:"){let Some(owner)=classes.get(path)?else{return reject(8);};let row=image.class(owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[3]);}else if let Some(path)=key.strip_prefix("owner:"){let Some(owner)=classes.get(path)?else{return reject(8);};let row=image.class(owner as usize).map_err(|error|error.to_string())?;prefix_resolutions.insert(key.clone(),row.lists_and_procs[4]);}}}
   let Some(builder)=image.wire_builder_mut()else{return reject(9);};
   let projection_timing=timing(4);projected=match relocation.project_prepared(&output.physical,builder,additions,|operand|{
    use dm_output::range_relocation::{RangeOperand,TableKind};
-   match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Variable,key}=>variable_resolutions.get(key).copied(),RangeOperand::External{table:TableKind::List,key} if key=="footer"=>Some(footer),RangeOperand::External{table:TableKind::List,key}=>prefix_resolutions.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).copied(),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner relocation operand unavailable"))
+   match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Variable,key}=>variable_resolutions.get(key).copied(),RangeOperand::External{table:TableKind::List,key} if key=="footer"=>Some(footer),RangeOperand::External{table:TableKind::List,key}=>prefix_resolutions.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).map_err(std::io::Error::other)?,_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner relocation operand unavailable"))
   }){Ok((projected,prepared))=>{prepared_append=Some(prepared);projected.into_range()},Err(_)=>return reject(10)};
   drop(projection_timing);&projected
  };
@@ -500,7 +508,7 @@ pub(super) fn composition_report(before:[usize;18])->String{let now=composition_
 /// Current independent headers and operation roots authorize every child.
 /// Only the allocation-only physical family may be projected ahead of the
 /// live image: footer/owner-prefix writes keep sequential replay authority.
-pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default_plans::OwnerDeclarationPlan>],image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&HashMap<String,u32>,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<usize,String>{
+pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default_plans::OwnerDeclarationPlan>],image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&ClassPaths,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<usize,String>{
  use byond_dmb::dmb::ClassReferenceTable as Table;
  use dm_output::{range_relocation::{RangeOperand,TableKind},wire_image::{PhysicalRange,VirtualRangeView}};
  if items.len()<2||items.len()>64||items.len()!=plans.len(){return Ok(0);}COMPOSED_ATTEMPTS.fetch_add(1,Ordering::Relaxed);
@@ -510,7 +518,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
  let mut overlay=HashMap::<Arc<[u8]>,u32>::new();let mut static_outputs=Vec::new();let mut charge=0usize;
  'owners: for (item,plan) in items.iter().zip(plans) {
   let cursor=view.cursor();
-  let Some(&class)=classes.get(item.header.trim())else{composition_reject(0);break 'owners;};
+  let Some(class)=classes.get(item.header.trim())?else{composition_reject(0);break 'owners;};
   let _scope=activate(item,plan);let Some(mut input)=begin_header(item,class,image,metadata)?else{composition_reject(1);break 'owners;};
   let Ok((output,variables))=authorize_output(&input,class,image)else{composition_reject(2);break 'owners;};
   if !output.physical.supports_virtual_declarations(){composition_reject(3);break 'owners;}let Some(relocation)=&output.relocation else{composition_reject(4);break 'owners;};
@@ -524,12 +532,13 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
   if charge>8*1024*1024{composition_reject(8);break 'owners;}
   let assignments=plan.assignments;let Some(builder)=image.wire_builder_mut()else{composition_reject(9);break 'owners;};
   let projected=match relocation.project_with_view(&output.physical,builder,&view,plan.additions,|operand|{
-   match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Variable,key}=>variables.get(key).copied(),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).copied(),RangeOperand::External{table:TableKind::List,key} if key=="footer"=>Some(view.footer_id()),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"virtual owner operand unavailable"))
+   match operand{RangeOperand::String{key}=>key.parse::<u32>().ok().and_then(|old|assignments.get(&old).copied()),RangeOperand::External{table:TableKind::Variable,key}=>variables.get(key).copied(),RangeOperand::External{table:TableKind::Resource,key}=>resources.get(key).copied(),RangeOperand::External{table:TableKind::Class,key}=>classes.get(key).map_err(std::io::Error::other)?,RangeOperand::External{table:TableKind::List,key} if key=="footer"=>Some(view.footer_id()),_=>None}.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"virtual owner operand unavailable"))
   }){Ok(projected)=>projected.into_range(),Err(_)=>{composition_reject(10);break 'owners}};
   charge=charge.saturating_add(projected.own_resident_bytes()+std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity());
   if charge>8*1024*1024{composition_reject(8);break 'owners;}
   let mut named_strings=HashMap::new();for(table,name)in output.recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.0.get(name)?.or_else(||overlay.get(name).copied()));}}
-  let resolve=|table:Table,name:&[u8]|match table{Table::String=>named_strings.get(name).copied().flatten(),Table::Class=>std::str::from_utf8(name).ok().and_then(|name|classes.get(name).copied()),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
+  let named_classes=named_class_bindings(&output.recipe,classes)?;
+  let resolve=|table:Table,name:&[u8]|match table{Table::String=>named_strings.get(name).copied().flatten(),Table::Class=>named_classes.get(name).copied(),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
   let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{composition_reject(11);break 'owners;};
   let mut child_statics=Vec::new();for(name,ordinal,dynamic)in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=projected.start().variables&&(*id as usize)<projected.end().variables)else{composition_reject(12);break 'owners;};charge=charge.saturating_add(name.len()+64);child_statics.push((name.clone(),id,*dynamic,class));}
   if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut dynamics=Vec::with_capacity(output.dynamic.len());charge=charge.saturating_add(output.dynamic.len()*std::mem::size_of::<crate::bootstrap::PendingDynamic>());

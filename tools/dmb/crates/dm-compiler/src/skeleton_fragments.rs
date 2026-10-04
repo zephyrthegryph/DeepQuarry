@@ -20,6 +20,7 @@ struct Manifest {
     image: Vec<String>, strings: Vec<String>, proc_paths: Vec<String>, class_paths: Vec<String>,
     pending: Vec<Vec<String>>,
     #[serde(default)] pending_roster:Option<Vec<String>>,
+    #[serde(default)] physical_roster:Option<dm_store::QueryResultDescriptor>,
     dynamic: Vec<Vec<String>>, initializer_globals: Vec<String>,
     initializers:Vec<Vec<String>>, modified_initializers:Vec<Vec<String>>,
     global_proc_ids: Vec<String>, shared: Vec<String>, invocations: Vec<Vec<String>>,
@@ -34,8 +35,104 @@ struct Manifest {
 #[derive(Serialize,Deserialize)]
 struct PendingRoster {
     version:u32,
+    #[serde(deserialize_with="bounded_roster_values")]
     paths:Vec<Arc<str>>,
+    #[serde(deserialize_with="bounded_roster_values")]
     rows:Vec<(u32,Option<u32>,bool)>,
+}
+const PHYSICAL_ROSTER_RESULTS:&str="declaration-physical-roster-results-v1";
+const PHYSICAL_ROSTER_SELECTORS:&str="declaration-physical-roster-selectors-v1";
+#[derive(Serialize,Deserialize)]
+struct PhysicalRosterPage{input:String,count:usize,result:dm_store::QueryResultDescriptor}
+#[derive(Serialize,Deserialize)]
+struct PhysicalRosterBranch{version:u8,#[serde(deserialize_with="bounded_roster_parts")]pages:Vec<PhysicalRosterPage>}
+#[derive(Serialize,Deserialize)]
+struct PhysicalRosterRoot{version:u8,count:usize,order:[u8;32],#[serde(deserialize_with="bounded_roster_parts")]branches:Vec<dm_store::QueryResultDescriptor>}
+#[derive(Deserialize)]
+struct PhysicalRosterValues{version:u32,#[serde(deserialize_with="bounded_roster_page_values")]paths:Vec<Arc<str>>,#[serde(deserialize_with="bounded_roster_page_values")]rows:Vec<(u32,Option<u32>,bool)>}
+fn bounded_roster_values<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(deserializer:D)->Result<Vec<T>,D::Error>{
+ struct Visitor<T>(std::marker::PhantomData<T>);impl<'de,T:Deserialize<'de>>serde::de::Visitor<'de>for Visitor<T>{type Value=Vec<T>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("bounded physical roster values")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while let Some(row)=seq.next_element()?{if rows.len()==MAX_ITEMS{return Err(serde::de::Error::custom("physical roster item bound"))}rows.push(row)}Ok(rows)}}deserializer.deserialize_seq(Visitor(std::marker::PhantomData))
+}
+fn bounded_roster_parts<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(deserializer:D)->Result<Vec<T>,D::Error>{
+ struct Visitor<T>(std::marker::PhantomData<T>);impl<'de,T:Deserialize<'de>>serde::de::Visitor<'de>for Visitor<T>{type Value=Vec<T>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("bounded physical roster parts")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while let Some(row)=seq.next_element()?{if rows.len()==512{return Err(serde::de::Error::custom("physical roster part bound"))}rows.push(row)}Ok(rows)}}deserializer.deserialize_seq(Visitor(std::marker::PhantomData))
+}
+fn bounded_roster_page_values<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(deserializer:D)->Result<Vec<T>,D::Error>{
+ struct Visitor<T>(std::marker::PhantomData<T>);impl<'de,T:Deserialize<'de>>serde::de::Visitor<'de>for Visitor<T>{type Value=Vec<T>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("at most1024 physical roster page values")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while let Some(row)=seq.next_element()?{if rows.len()==MAX_GROUP_ROWS{return Err(serde::de::Error::custom("physical roster page item bound"))}rows.push(row)}Ok(rows)}}deserializer.deserialize_seq(Visitor(std::marker::PhantomData))
+}
+fn roster_encode<T:Serialize+?Sized>(value:&T)->io::Result<Vec<u8>>{let mut bytes=dm_store::BoundedBytes::new(1024*1024);value.serialize(&mut rmp_serde::Serializer::new(&mut bytes).with_struct_map()).map_err(|error|io::Error::new(io::ErrorKind::Unsupported,error.to_string()))?;Ok(bytes.into_inner())}
+fn roster_text(hash:&mut Sha256,text:&str){hash.update((text.len()as u64).to_le_bytes());hash.update(text.as_bytes());}
+fn physical_roster_page_input(rows:&[OwnedPendingProc],order:&[crate::ProcKey])->io::Result<String>{
+ if rows.len()!=order.len(){return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster page order extent"))}
+ let mut hash=Sha256::new();hash.update(b"physical-roster-page-input-v1");hash.update((rows.len()as u64).to_le_bytes());
+ for(row,key)in rows.iter().zip(order){roster_text(&mut hash,&key.path);hash.update(key.occurrence.to_le_bytes());roster_text(&mut hash,&row.owner_path);hash.update([row.verb as u8,row.owner.is_some()as u8]);if let Some(owner)=row.owner{hash.update(owner.to_le_bytes());}}
+ Ok(format!("page:{:x}",hash.finalize()))
+}
+/// One output producer observes physical owner/verb rows plus actual authored
+/// key order. Local dictionaries never renumber an unrelated roster page.
+pub(super) fn publish_physical_roster(store:&Store,rows:&[OwnedPendingProc],directory:&InvocationDirectory)->io::Result<(dm_store::QueryResultDescriptor,dm_store::ProducerStage)>{
+ if rows.len()>MAX_ITEMS||rows.len()!=directory.len(){return Err(io::Error::new(io::ErrorKind::Unsupported,"physical roster extent unsupported"))}
+ let order=directory.order();let results=dm_store::QueryResults::new(store.clone(),PHYSICAL_ROSTER_RESULTS)?;let selectors=dm_store::PackedRecords::new(store.clone(),PHYSICAL_ROSTER_SELECTORS)?;
+ let outer=store.begin_producer_stage(None)?;let mut boundaries=Vec::new();let mut first=0;
+ for(ordinal,key)in order.iter().enumerate(){let count=ordinal+1-first;if count<MIN_GROUP_ROWS{continue}let anchor=crate::content_hash::compact(b"physical-roster-anchor-v1",key).ok_or_else(||io::Error::other("physical roster anchor encode"))?;if crate::content_hash::ordered_anchor_boundary(count,MIN_GROUP_ROWS,MAX_GROUP_ROWS,&anchor){boundaries.push((first,ordinal+1));first=ordinal+1;}}
+ if first<rows.len(){boundaries.push((first,rows.len()));}
+ if boundaries.len().div_ceil(128)>512{return Err(io::Error::new(io::ErrorKind::Unsupported,"physical roster branch bound"))}
+ let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
+ let _directory_reservation=account.reserve(boundaries.capacity()*std::mem::size_of::<(usize,usize)>()+512*640+128);
+ let mut branches=Vec::new();let mut reused=0usize;let mut encoded=0usize;
+ for group in boundaries.chunks(128){
+  let stage=store.begin_producer_stage(None)?;let mut inputs=Vec::with_capacity(group.len());
+  for &(start,end)in group{inputs.push(physical_roster_page_input(&rows[start..end],&order[start..end])?);}
+  // Acquire optional selectors before payload demand. Their exact producer
+  // edges protect result locators while this current generation is composed.
+  let selector_keys=inputs.iter().map(|name|selectors.locator_key(name)).collect::<Vec<_>>();let witnessed=store.witness_many(&selector_keys,128*1024,None)?;let positions=witnessed.iter().enumerate().filter_map(|(index,row)|row.value_digest.is_some().then_some(index)).collect::<Vec<_>>();let present=witnessed.into_iter().filter(|row|row.value_digest.is_some()).collect::<Vec<_>>();
+  if !present.is_empty(){applied(stage.retain_named(&present,None)?)?;}
+  let present_names=positions.iter().map(|index|inputs[*index].clone()).collect::<Vec<_>>();let observed=selectors.read_many(&present_names,16*1024,4*1024*1024,None)?;let mut known=vec![None;inputs.len()];
+  for(position,value)in positions.into_iter().zip(observed){known[position]=Some(value.ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"pinned physical roster selector disappeared"))?);}
+  // Account the bounded encoded window and its writer copy, compact selectors,
+  // local dictionaries, and descriptor planning metadata separately from the
+  // already-owned source Arc paths. No source backing is cloned into this budget.
+  let _window_reservation=account.reserve(8*1024*1024+known.iter().flatten().map(Vec::capacity).sum::<usize>()+group.len()*2048+MAX_GROUP_ROWS*128);
+  let mut pages=Vec::<Option<PhysicalRosterPage>>::with_capacity(group.len());let mut pending=Vec::<dm_store::QueryResultRecord>::new();let mut pending_positions=Vec::<usize>::new();let mut pending_bytes=0usize;
+  for(index,(&(start,end),input))in group.iter().zip(&inputs).enumerate(){
+   let descriptor=if let Some(bytes)=&known[index]{let descriptor:dm_store::QueryResultDescriptor=rmp_serde::from_slice(bytes).map_err(io::Error::other)?;results.validate_descriptor(&descriptor)?;if descriptor.key()!=input{return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster selector input mismatch"))}reused+=1;Some(descriptor)}else{None};
+   if let Some(descriptor)=descriptor{pages.push(Some(PhysicalRosterPage{input:input.clone(),count:end-start,result:descriptor}));continue}
+   let local=PendingRoster::capture(&rows[start..end]).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"physical roster page metadata bound"))?;let payload=roster_encode(&local)?;
+   if !pending.is_empty()&&pending_bytes.saturating_add(payload.len()+256)>4*1024*1024{let published=results.publish_owned(&pending,&stage,None)?;for(position,descriptor)in pending_positions.drain(..).zip(published){pages[position]=Some(PhysicalRosterPage{input:inputs[position].clone(),count:group[position].1-group[position].0,result:descriptor});}pending.clear();pending_bytes=0;}
+   pending_bytes+=payload.len()+256;pending.push(dm_store::QueryResultRecord{key:input.clone(),payload,dependencies:Vec::new()});pending_positions.push(index);pages.push(None);encoded+=1;
+  }
+  if !pending.is_empty(){let published=results.publish_owned(&pending,&stage,None)?;for(position,descriptor)in pending_positions.into_iter().zip(published){pages[position]=Some(PhysicalRosterPage{input:inputs[position].clone(),count:group[position].1-group[position].0,result:descriptor});}}
+  let pages=pages.into_iter().collect::<Option<Vec<_>>>().ok_or_else(||io::Error::other("physical roster publication incomplete"))?;
+  let existing=pages.iter().map(|page|page.result.locator()).filter(|key|!stage.owns(key)).collect::<Vec<_>>();if !existing.is_empty(){let witnessed=store.witness_many(&existing,128*1024,None)?;applied(stage.retain_named(&witnessed,None)?)?;}
+  // Selectors are producer-owned optional accelerators; the final branch owns
+  // actual result pages directly and does not rely on selector permanence.
+  let selector_rows=pages.iter().zip(&known).filter(|(_,known)|known.is_none()).map(|(page,_)|Ok((page.input.clone(),roster_encode(&page.result)?))).collect::<io::Result<Vec<_>>>()?;
+  if !selector_rows.is_empty(){let edges=pages.iter().filter(|page|selector_rows.iter().any(|(name,_)|name==&page.input)).map(|page|(selectors.locator_key(&page.input),vec![page.result.locator()])).collect();applied(selectors.write_many_owned(&selector_rows,&edges,&stage,None)?)?;}
+  let branch=PhysicalRosterBranch{version:1,pages};let payload=roster_encode(&branch)?;let key=format!("branch:{:x}",Sha256::digest(&payload));let dependencies=branch.pages.iter().map(|page|page.result.locator()).collect();let descriptor=results.publish_owned(&[dm_store::QueryResultRecord{key,payload,dependencies}],&stage,None)?.pop().ok_or_else(||io::Error::other("physical roster branch result missing"))?;
+  let witnessed=store.witness_many(&[descriptor.locator()],128*1024,None)?;applied(outer.retain_named(&witnessed,None)?)?;stage.mark_complete_packed_members(None)?;branches.push(descriptor);
+ }
+ let root=PhysicalRosterRoot{version:1,count:rows.len(),order:directory.physical_roster_order_identity(),branches};let payload=roster_encode(&root)?;let key=format!("root:{:x}",Sha256::digest(&payload));let dependencies=root.branches.iter().map(dm_store::QueryResultDescriptor::locator).collect();let descriptor=results.publish_owned(&[dm_store::QueryResultRecord{key,payload,dependencies}],&outer,None)?.pop().ok_or_else(||io::Error::other("physical roster root result missing"))?;
+ if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical pending roster: pages_reused={reused} pages_encoded={encoded} current_rows={}",rows.len());}Ok((descriptor,outer))
+}
+fn restore_physical_roster(store:&Store,descriptor:&dm_store::QueryResultDescriptor,directory:&InvocationDirectory)->io::Result<Vec<OwnedPendingProc>>{
+ let results=dm_store::QueryResults::new(store.clone(),PHYSICAL_ROSTER_RESULTS)?;results.validate_descriptor(descriptor)?;
+ let payload=results.read_many(std::slice::from_ref(descriptor),1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"physical roster root absent"))?;
+ if descriptor.key()!=format!("root:{:x}",Sha256::digest(&payload)){return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster root input mismatch"))}
+ let root:PhysicalRosterRoot=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;
+ if root.version!=1||root.count>MAX_ITEMS||root.count!=directory.len()||root.order!=directory.physical_roster_order_identity(){return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster current order mismatch"))}
+ let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut reservation=account.reserve(4*1024*1024);
+ let order=directory.order();let mut rows=Vec::new();let mut paths=BTreeMap::<Arc<str>,Arc<str>>::new();let mut charge=0usize;
+ for branch_descriptor in root.branches{results.validate_descriptor(&branch_descriptor)?;let payload=results.read_many(std::slice::from_ref(&branch_descriptor),1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"physical roster branch absent"))?;
+  if branch_descriptor.key()!=format!("branch:{:x}",Sha256::digest(&payload)){return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster branch input mismatch"))}
+  let branch:PhysicalRosterBranch=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;if branch.version!=1||branch.pages.len()>128{return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster branch shape"))}
+  for group in branch.pages.chunks(4){let descriptors=group.iter().map(|page|page.result.clone()).collect::<Vec<_>>();let values=results.read_many(&descriptors,1024*1024,4*1024*1024,None)?;
+   for(page,payload)in group.iter().zip(values){if page.count==0||page.count>MAX_GROUP_ROWS||page.result.key()!=page.input{return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster page shape"))}let payload=payload.ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"physical roster page absent"))?;let encoded:PhysicalRosterValues=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;
+    let restored=PendingRoster{version:encoded.version,paths:encoded.paths,rows:encoded.rows}.restore().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"physical roster values invalid"))?;if restored.len()!=page.count||rows.len().saturating_add(restored.len())>root.count{return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster page extent mismatch"))}
+    if physical_roster_page_input(&restored,&order[rows.len()..rows.len()+restored.len()])?!=page.input{return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster page current input mismatch"))}
+    for mut row in restored{if let Some(path)=paths.get(&row.owner_path){row.owner_path=Arc::clone(path);}else{charge=charge.saturating_add(row.owner_path.len()+80);paths.insert(Arc::clone(&row.owner_path),Arc::clone(&row.owner_path));}charge=charge.saturating_add(2*std::mem::size_of::<OwnedPendingProc>());if charge>16*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster restore metadata bound"))}reservation.resize(charge+4*1024*1024);rows.push(row);}
+   }
+  }
+ }
+ if rows.len()!=root.count{return Err(io::Error::new(io::ErrorKind::InvalidData,"physical roster total extent mismatch"))}Ok(rows)
 }
 impl PendingRoster {
     fn capture(rows:&[OwnedPendingProc])->Option<Self> {
@@ -249,7 +346,10 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let store=Store::open(root.join("declaration-fragments.redb")).ok()?;
     let binding_descriptor=match bindings.publish_descriptor(){Ok(descriptor)=>descriptor,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor fallback: {error}");}None}};
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0,pins:Vec::new(),pin_bytes:0,dependencies:BTreeMap::new(),group_roots:Vec::new()};
-    let directory=match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}};
+    let directory=if let Some(directory)=&value.invocation_directory{Some(Arc::clone(directory))}else{match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}}};
+    let (physical_roster,roster_stage)=if let Some(directory)=&directory{
+        match value.publish_physical_roster(&writes.store,directory){Ok((descriptor,stage))=>(Some(descriptor),Some(stage)),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical roster legacy fallback: {error}");}(None,None)},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical roster publication rejected: {error}");}return None;}}
+    }else{(None,None)};
     let mut snapshot=value.image.snapshot().ok()?;
     let (image,string_stage)=match snapshot.export_snapshot_addressed_strings(&writes.store){
         Ok((image,stage))=>(image,Some(stage)),
@@ -261,10 +361,12 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     // One bounded borrowed physical-to-symbolic projection. Dense class IDs
     // stay in the payload; only symbolic owner/name keys choose boundaries.
     if metadata.class_paths.len()>100000{return None;}
-    let mut owners=HashMap::<u32,&str>::with_capacity(metadata.class_paths.len());
-    for(path,id)in &metadata.class_paths{owners.entry(*id).and_modify(|old|{if path.as_str()<*old{*old=path.as_str();}}).or_insert(path.as_str());}
+    let mut owners=HashMap::<u32,String>::new();
+    if metadata.dynamic.iter().any(|row|row.owner.is_some()){metadata.class_paths.visit(&mut |path,id|{owners.entry(id).and_modify(|old|{if path<old.as_str(){*old=path.to_owned();}}).or_insert_with(||path.to_owned());Ok(())}).ok()?;}
+    let class_stage=writes.store.begin_producer_stage(None).ok()?;
+    let (class_paths,class_root)=metadata.class_paths.capture_owned(&writes.store,&class_stage).ok()?;
     let owner_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
-    let _owner_reservation=owner_account.reserve(owners.capacity()*(std::mem::size_of::<(u32,&str)>()+16)+64);
+    let _owner_reservation=owner_account.reserve(owners.capacity()*(std::mem::size_of::<(u32,String)>()+16)+owners.values().map(String::capacity).sum::<usize>()+64);
 
     if let Some(source)=&metadata.shared.lazy_owners.resolver{
         // A skipped resolver must never be serialized as an empty eager model.
@@ -274,8 +376,8 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let manifest=Manifest {fragment_version:7,input_key:key.to_owned(),
         source_backed_initializers:metadata.source_backed_initializers,
         image:put(&mut writes,&image)?, strings:put(&mut writes,&metadata.strings)?,
-        proc_paths:put(&mut writes,&metadata.proc_paths)?, class_paths:put(&mut writes,&metadata.class_paths)?,
-        pending:Vec::new(),pending_roster:Some(put(&mut writes,&PendingRoster::capture(&metadata.pending)?)?), dynamic:put_rows(&mut writes,&metadata.dynamic,|row|crate::content_hash::compact(b"snapshot-dynamic-anchor-v1",&(row.owner.and_then(|id|owners.get(&id).copied()),&row.name)))?,
+        proc_paths:put(&mut writes,&metadata.proc_paths)?, class_paths:put(&mut writes,&class_paths)?,
+        pending:Vec::new(),pending_roster:if physical_roster.is_some(){None}else{Some(put(&mut writes,&PendingRoster::capture(&metadata.pending)?)?)},physical_roster:physical_roster.clone(), dynamic:put_rows(&mut writes,&metadata.dynamic,|row|crate::content_hash::compact(b"snapshot-dynamic-anchor-v1",&(row.owner.and_then(|id|owners.get(&id).map(String::as_str)),&row.name)))?,
         initializers:put_rows(&mut writes,&metadata.initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,modified_initializers:put_rows(&mut writes,&metadata.modified_initializers,|row|crate::content_hash::compact(b"snapshot-initializer-anchor-v1",&row.key.path))?,
         initializer_globals:put(&mut writes,&metadata.initializer_globals)?,global_proc_ids:put(&mut writes,&metadata.global_proc_ids)?,
         shared:if let Some(overlay)=&shared_overlay{put(&mut writes,overlay)?}else{put(&mut writes,&metadata.shared)?},owner_bindings:binding_descriptor.clone(),invocations:if directory.is_some(){Vec::new()}else{put_invocations(&mut writes,&metadata.invocations)?},invocation_directory:directory.as_ref().map(|directory|directory.identity().to_owned()),
@@ -289,11 +391,13 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let packed=dm_store::PackedRecords::new(writes.store.clone(),CURRENT_MANIFESTS).ok()?;
     let mut children:Vec<Key>=[&manifest.image,&manifest.strings,&manifest.proc_paths,&manifest.class_paths,&manifest.initializer_globals,&manifest.global_proc_ids,&manifest.shared].into_iter().flatten().map(|name|Key::new(NAMESPACE,name)).collect();
     if let Some(root)=string_root{children.push(root);}
+    children.push(class_root);
     if metadata.source_backed_initializers{
         children.extend(metadata.initializers.iter().chain(&metadata.modified_initializers)
             .map(|recipe|Key::new(recipe.source.namespace(),&recipe.source.digest)));
     }
     if let Some(keys)=&manifest.pending_roster{children.extend(keys.iter().map(|name|Key::new(NAMESPACE,name)));}
+    if let Some(descriptor)=&physical_roster{children.push(descriptor.locator());}
     for groups in [&manifest.pending,&manifest.dynamic,&manifest.initializers,&manifest.modified_initializers,&manifest.invocations]{children.extend(groups.iter().flatten().map(|name|Key::new(NAMESPACE,name)));}
     if let Some(identity)=&binding_descriptor{children.push(owner_binding_queries::snapshot::locator(writes.store.clone(),identity).ok()?);}
     if let Some(directory)=&directory{children.push(directory.ownership_key(root).ok()?);}
@@ -325,10 +429,14 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     // live immutable reader pins independently own the accepted generation.
     if let Err(error)=publish_selector(&writes.store,key,&manifest_witness[0]){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE snapshot optional selector rejected: {error}");}}
     if let Some(stage)=string_stage{stage.mark_complete_packed_members(None).ok()?;drop(stage);}
+    class_stage.mark_complete_packed_members(None).ok()?;
+    if let Some(stage)=roster_stage{stage.mark_complete_packed_members(None).ok()?;drop(stage);}
     // The complete pinned manifest now owns every raw initializer body. On a
     // failed snapshot store, these temporary source leases stay with the eager
     // frozen value instead, so its later source demand remains protected.
     value.source_pins.clear();
+    value.metadata.class_paths=class_paths;
+    value.refresh_resident_charge();
     // Current-generation consumers use the same durable guards as cold-start
     // consumers. Publication failure leaves the original eager model intact.
     if let (Some(mut overlay),Some(identity))=(shared_overlay.take(),binding_descriptor.as_ref()){
@@ -409,11 +517,14 @@ pub(super) fn load(root:&Path,scope:Option<&str>,key:&str,code_store:Arc<dm_outp
     let binding_identity:[u8;32]=Sha256::digest(manifest_bytes).into();
     let manifest:Manifest=serde_json::from_slice(manifest_bytes).ok()?;
     let namespace=match manifest.fragment_version{0|5=>LEGACY_FRAGMENTS,6=>PRIOR_FRAGMENTS,7=>NAMESPACE,_=>return None};
+    let directory=if let Some(identity)=&manifest.invocation_directory{Some(Arc::new(InvocationDirectory::open(root,identity).ok()??))}else{None};
     let image=dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(get(&store,namespace,&manifest.image)?,code_store,&store).ok()?;
+    let mut class_paths:ClassPaths=get(&store,namespace,&manifest.class_paths)?;
+    class_paths.bind(&store).ok()?;
     let metadata=SkeletonMetadata {
         source_backed_initializers:manifest.source_backed_initializers,
-        strings:get(&store,namespace,&manifest.strings)?,proc_paths:get(&store,namespace,&manifest.proc_paths)?,class_paths:get(&store,namespace,&manifest.class_paths)?,
-        pending:if let Some(keys)=&manifest.pending_roster{get::<PendingRoster>(&store,namespace,keys)?.restore()?}else{
+        strings:get(&store,namespace,&manifest.strings)?,proc_paths:get(&store,namespace,&manifest.proc_paths)?,class_paths,
+        pending:if let Some(descriptor)=&manifest.physical_roster{restore_physical_roster(&store,descriptor,directory.as_deref()?).ok()?}else if let Some(keys)=&manifest.pending_roster{get::<PendingRoster>(&store,namespace,keys)?.restore()?}else{
             // Legacy row payloads deserialize to Arc paths; normalize their
             // ownership before retaining this current producer projection.
             let mut rows:Vec<OwnedPendingProc>=get_rows(&store,namespace,&manifest.pending)?;
@@ -431,10 +542,9 @@ pub(super) fn load(root:&Path,scope:Option<&str>,key:&str,code_store:Arc<dm_outp
     }
     let mut frozen=FrozenSkeleton::new(image,metadata);
     frozen.manifest_pin=manifest_pin;
-    if let Some(identity)=&manifest.invocation_directory {
-        let directory=InvocationDirectory::open(root,identity).ok()??;
+    if let Some(directory)=directory {
         if directory.len()!=frozen.metadata.pending.len(){return None;}
-        frozen.invocation_directory=Some(Arc::new(directory));
+        frozen.invocation_directory=Some(directory);
     }
     let _=frozen.binding_artifact_identity.set(binding_identity);
     Some(frozen)

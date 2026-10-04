@@ -180,7 +180,7 @@ pub(super) fn emit_dynamic_initializers_with_pool(
     dmb: &mut impl dm_output::assembly::AssemblyImage,
     pending: Vec<PendingDynamic>,
     strings: &mut StringIndex,
-    classes: &HashMap<String, u32>,
+    classes: &ClassPaths,
     resources: &HashMap<String, u32>,
     globals: &HashMap<String, u32>,
     global_procs: &HashMap<String, u32>,
@@ -199,7 +199,7 @@ pub(super) fn emit_initializer_groups_with_pool(
     dmb: &mut impl dm_output::assembly::AssemblyImage,
     groups: Vec<(Option<u32>,Vec<PendingDynamic>)>,
     strings: &mut StringIndex,
-    classes: &HashMap<String, u32>,
+    classes: &ClassPaths,
     resources: &HashMap<String, u32>,
     globals: &HashMap<String, u32>,
     global_procs: &HashMap<String, u32>,
@@ -618,7 +618,7 @@ where D:serde::Deserializer<'de>,T:serde::Deserialize<'de> {
 fn initializer_strings<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<range_recipe::StringRead>,D::Error>{initializer_bounded(d)}
 fn initializer_generated<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<dm_output::object_directory::OwnedReference>,D::Error>{initializer_bounded(d)}
 fn initializer_external(symbol:&Symbol,image:&dm_output::wire_image::WireImageBuilder,
-    classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
     global_procs:&HashMap<String,u32>,strings:&StringIndex)->Result<Option<u32>,String> {
     Ok(match symbol.table {
         Table::Class=>class_link_id(image,classes,&symbol.key)?,
@@ -645,7 +645,7 @@ struct InitializerPhysicalRange {
 pub(super) fn emit_initializer_composition(
     dmb:&mut dm_output::wire_image::WireImageBuilder,
     groups:Vec<(Option<u32>,Vec<PendingDynamic>)>,strings:&mut StringIndex,
-    classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
     global_procs:&HashMap<String,u32>,project_bindings:&Arc<SharedLowerBindings>,
     prepared_member_globals:&PreparedMemberGlobals,lowering_cache:&mut crate::lower_cache::ProcLoweringCache,
     attach:bool,mut pool:Option<&mut procedure_pipeline::LoweringPool>,
@@ -709,7 +709,7 @@ pub(super) fn emit_initializer_composition(
 fn emit_initializer_chunk(
     dmb:&mut dm_output::wire_image::WireImageBuilder,
     groups:Vec<(Option<u32>,Vec<PendingDynamic>)>,strings:&mut StringIndex,
-    classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
     global_procs:&HashMap<String,u32>,project_bindings:&Arc<SharedLowerBindings>,
     prepared_member_globals:&PreparedMemberGlobals,lowering_cache:&mut crate::lower_cache::ProcLoweringCache,
     attach:bool,pool:Option<&mut procedure_pipeline::LoweringPool>,

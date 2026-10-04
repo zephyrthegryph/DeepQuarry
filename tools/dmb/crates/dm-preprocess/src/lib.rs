@@ -23,7 +23,7 @@ mod literal_receipts;
 mod unit_emissions;
 mod piece_publication;
 mod unit_transport;
-pub use output_segments::{ProducerSegments,PreparedPiece,retain_prepared_segments,restore_prepared_segments};
+pub use output_segments::{ProducerSegments,PreparedPiece,PreparedTransfer,begin_prepared_transfer,restore_prepared_segments,restore_prepared_segments_owned};
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod unit_publication;
 mod unit_index_disk;

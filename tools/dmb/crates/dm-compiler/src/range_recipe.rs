@@ -246,7 +246,7 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
     Ok(PortableRange{version:2,proof,physical_proof,recipe,strings:capture.strings,emitted,physical_artifact:None})
 }
 pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
-    image:&dm_output::wire_image::WireImageBuilder,classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
+    image:&dm_output::wire_image::WireImageBuilder,classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
     index:&StringIndex,strings:&StringPlan,prefix:&PrefixProcedures)->std::io::Result<u32> {
     resolve_with_authored(operand,start,end,invocations,image,classes,resources,globals,procedures,index,strings,|key|prefix.id(key))
 }
@@ -255,7 +255,7 @@ pub(super) fn needs_virtual_owner_image(operand:&dm_output::range_relocation::Ra
  if let dm_output::range_relocation::RangeOperand::External{key,..}=operand{if let Some(key)=key.strip_prefix("schema:"){return match serde_json::from_str::<SchemaKey>(key){Ok(SchemaKey::OwnerList(_))=>true,Ok(_)=>false,Err(_)=>true};}}false
 }
 pub(super) fn resolve_with_authored(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
-    image:&dm_output::wire_image::WireImageBuilder,classes:&HashMap<String,u32>,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
+    image:&dm_output::wire_image::WireImageBuilder,classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
     index:&StringIndex,strings:&StringPlan,mut authored:impl FnMut(&crate::ProcKey)->Option<u32>)->std::io::Result<u32>{
     use dm_output::range_relocation::RangeOperand;
     match operand {
@@ -263,8 +263,8 @@ pub(super) fn resolve_with_authored(operand:&dm_output::range_relocation::RangeO
         RangeOperand::External{key,..}=> {
             let current=if let Some(key)=key.strip_prefix("schema:") {
                 match serde_json::from_str::<SchemaKey>(key).map_err(invalid)? {
-                    SchemaKey::Class(path)=>classes.get(&path).copied(),
-                    SchemaKey::OwnerList(Some((path,slot)))=>classes.get(&path).and_then(|class|image.class(*class as usize).ok()).and_then(|class|match slot{0=>Some(class.verb_list_id()),1=>Some(class.proc_list_id()),_=>None}),
+                    SchemaKey::Class(path)=>classes.get(&path).map_err(invalid)?,
+                    SchemaKey::OwnerList(Some((path,slot)))=>classes.get(&path).map_err(invalid)?.map(|class|image.class(class as usize)).transpose()?.and_then(|class|match slot{0=>Some(class.verb_list_id()),1=>Some(class.proc_list_id()),_=>None}),
                     SchemaKey::OwnerList(None)=>Some(image.world().proc_list_id()),
                     SchemaKey::Resource(key)=>resources.get(&key).copied(),SchemaKey::Variable(key)=>globals.get(&key).copied(),
                     SchemaKey::Procedure(key)=>procedures.get(&key).copied(),SchemaKey::AuthoredProcedure(key)=>authored(&key),SchemaKey::Instance(key)=>index.4.get(&key).copied(),

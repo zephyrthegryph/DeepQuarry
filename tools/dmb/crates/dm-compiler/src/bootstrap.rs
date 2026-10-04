@@ -11,6 +11,9 @@ mod native_constants;
 mod default_plans;
 #[path = "semantic_declarations.rs"]
 mod semantic_declarations;
+#[path = "class_paths.rs"]
+mod class_paths;
+pub(super) use class_paths::ClassPaths;
 #[path = "wire_declarations.rs"]
 mod wire_declarations;
 #[path = "declaration_operations.rs"]
@@ -1984,7 +1987,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
     plan: &canonical::InvocationHeader,
     dmb: &mut I,
     strings: &mut StringIndex,
-    class_paths: &HashMap<String, u32>,
+    class_paths: &ClassPaths,
     resources: &HashMap<String, u32>,
     globals: &HashMap<String, u32>,
     procedures: &HashMap<String, u32>,
@@ -3751,7 +3754,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         let mut pending=Vec::new();
         for index in &base.type_order {
             let item=source_types.get(*index).ok_or("invalid declaration base owner handle")?;
-            let path=item.header.trim();let class=*base.class_paths.get(path).ok_or("invalid declaration base class handle")?;
+            let path=item.header.trim();let class=base.class_paths.get(path)?.ok_or("invalid declaration base class handle")?;
             for child in &item.children {if matches!(child.kind,ItemKind::Proc|ItemKind::Verb) {pending.push(PendingProc {source_offset:declaration_type_offsets[&(*item as *const Item as usize)],item:child,owner:Some(class),owner_path:path.to_owned(),verb:child.kind==ItemKind::Verb});}}
         }
         let mut metadata=base.metadata;
@@ -3761,7 +3764,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut strings = StringIndex::new(&dmb)?;
     dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name)?;
     let mut proc_paths=HashSet::<Vec<u8>>::new();dmb.visit_procedure_path_strings(&mut |_,id|{if let Some(path)=dmb.string_value(id)?{proc_paths.insert(path.to_vec());}Ok(())}).map_err(|e|e.to_string())?;
-    let mut class_paths=HashMap::<String,u32>::new();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string_value(class.path_string_id()).map_err(|e|e.to_string())?{class_paths.insert(String::from_utf8_lossy(path.as_ref()).into_owned(),id as u32);}}
+    let mut class_paths=ClassPaths::default();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string_value(class.path_string_id()).map_err(|e|e.to_string())?{class_paths.insert(String::from_utf8_lossy(path.as_ref()).into_owned(),id as u32)?;}}
     let mut type_items:Vec<_>=declaration_types.iter().map(|item|item.item).collect();
     let source_types=type_items.clone();
     let mut type_metadata = TypeMetadataState {
@@ -3807,9 +3810,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     canonical::visit_allocation_policies(&mut session.declaration_source_receipts,&source_declaration_roots,&modified,&mut |policy|{
         let item=type_items.get(policy_owners).ok_or("allocation policy owner extent mismatch")?;
         if item.header.trim()!=policy.owner{return Err("allocation policy owner order mismatch".into());}
-        let class=class_paths[policy.owner.as_str()];
+        let class=class_paths.get(policy.owner.as_str())?.ok_or("missing allocated owner")?;
         for value in &policy.parents {
-            let parent=*class_paths.get(value.as_str()).ok_or_else(||format!("unresolved parent type {value}"))?;
+            let parent=class_paths.get(value.as_str())?.ok_or_else(||format!("unresolved parent type {value}"))?;
             dmb.class_mut(class as usize).map_err(|error|error.to_string())?.initial_ids[1]=parent;
         }
         if policy.authored_text{type_metadata.authored_texts.insert(class);}
@@ -3823,7 +3826,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut depths = HashMap::new();
     let mut depth_by_class = HashMap::<u32, usize>::new();
     for item in &type_items {
-        let mut class = class_paths[item.header.trim()];
+        let mut class = class_paths.get(item.header.trim())?.ok_or("missing allocated type")?;
         let mut chain = Vec::new();
         let mut visited = HashSet::new();
         let mut depth = 0;
@@ -3836,7 +3839,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             class = dmb.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
         }
         for class in chain.into_iter().rev() { depth += 1; depth_by_class.insert(class, depth); }
-        depths.insert(item.header.trim().to_owned(), depth_by_class[&class_paths[item.header.trim()]]);
+        depths.insert(item.header.trim().to_owned(), depth_by_class[&class_paths.get(item.header.trim())?.ok_or("missing allocated type")?]);
     }
     type_items.sort_by_key(|item| depths[item.header.trim()]);
     type_items = order_type_initializers(type_items, &dmb, &class_paths,&initializer_references)?;
@@ -3940,8 +3943,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let composed=if prepared_group{declaration_objects::replay_independent_group(group,plans,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)?}else{0};
     logical_group_reused+=composed;
     for (item,owner_plan) in group.iter().zip(plans) {
-        if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths[item.header.trim()]) {
-            let class=class_paths[item.header.trim()];
+        if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths.get(item.header.trim())?.ok_or("missing allocated type")?) {
+            let class=class_paths.get(item.header.trim())?.ok_or("missing allocated type")?;
             let _scope=declaration_objects::activate(item,owner_plan);
             if let Some(input)=declaration_objects::begin_header(item,class,&dmb,&type_metadata)? {
                 if declaration_objects::replay_output(&input,class,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)? {
@@ -4174,8 +4177,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 dmb.world_mut().ids[slot] = 0xffff;
                 continue;
             }
-            let class = *class_paths
-                .get(value)
+            let class = class_paths
+                .get(value)?
                 .ok_or_else(|| format!("unresolved world.{} type: {value}", name.trim()))?;
             let base: &[u8] = match slot {
                 0 => b"/mob",
@@ -4569,12 +4572,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         trace("initializer recipe planning start");
         let mut initializer_recipes=initializer_pipeline::recipes(&initializer_pipeline::group_assignments(pending_dynamic.clone()),&dmb,&strings,true)?;
         let modified_groups:Vec<_>=modified.declarations.iter().filter(|declaration|!declaration.children.is_empty()).map(|declaration| {
-            let owner=class_paths[&modified.parents[declaration.header.trim()]];
+            let owner=class_paths.get(&modified.parents[declaration.header.trim()])?.ok_or("missing modified parent")?;
             let assignments=declaration.children.iter().map(|child| {
                 let (name,expression)=child.header.split_once('=').expect("modified assignment");
                 PendingDynamic {owner:Some(owner),name:name.trim().into(),expression:expression.trim().into(),sized_array:false}
-            }).collect();(Some(owner),assignments)
-        }).collect();
+            }).collect();Ok::<_,String>((Some(owner),assignments))
+        }).collect::<Result<Vec<_>,String>>()?;
         let mut modified_initializer_recipes=initializer_pipeline::recipes(&modified_groups,&dmb,&strings,false)?;
         trace(&format!("initializer source handles: primary={} modified={} addressed_bytes={}",initializer_recipes.len(),modified_initializer_recipes.len(),initializer_recipes.iter().chain(&modified_initializer_recipes).map(|recipe|recipe.source.bytes).sum::<usize>()));
         let source_backed_initializers=reusable&&session.initializer_sources.available();
@@ -4611,7 +4614,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let initializer_globals = &state.initializer_globals;
     let global_proc_ids = &state.global_proc_ids;
     let mut physical_domains=Vec::new();
-    for(domain,rows)in [("classes",class_paths),("resources",&resource_ids),("globals",initializer_globals),("procedures",global_proc_ids),("instances",&strings.4)]{
+    match session.physical_projection.publish_addressed_domain("classes",&skeleton_key,class_paths.producer()){
+        Ok(receipt)=>physical_domains.push(receipt),
+        Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical class assignment producer unavailable: {error}");}}
+    }
+    for(domain,rows)in [("resources",&resource_ids),("globals",initializer_globals),("procedures",global_proc_ids),("instances",&strings.4)]{
         match procedure_linker::publish_assignments(&mut session.physical_projection,domain,&skeleton_key,rows){
             Ok(receipt)=>physical_domains.push(receipt),
             Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical assignment producer unavailable: domain={domain} error={error}");}}
@@ -4738,7 +4745,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 owner = pending_inventory[index].owner;
             } else if let Some(raw) = key.path.strip_prefix("@initializer|") {
                 let owner_path = raw.split('|').next().unwrap_or("");
-                owner = class_paths.get(owner_path).copied();
+                owner = class_paths.get(owner_path)?;
                 bindings = LowerBindings::default();
             } else { return (Some(dm_codegen_byond::FactValue::Absent),None); }
             bindings.shared = Some(Arc::clone(&shared_bindings));
@@ -5975,13 +5982,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             // matches. Restore their requested payloads in one bounded stage,
             // rather than reopening the database for each individual instance.
             let groups:Vec<_>=if state.source_backed_initializers{state.modified_initializers.iter().map(|recipe|(recipe.owner,Vec::new())).collect()}else{modified.declarations.iter().filter(|declaration|!declaration.children.is_empty()).map(|declaration| {
-                let owner=class_paths[&modified.parents[declaration.header.trim()]];
+                let owner=class_paths.get(&modified.parents[declaration.header.trim()])?.ok_or("missing modified parent")?;
                 let pending=declaration.children.iter().map(|child| {
                     let (name,expression)=child.header.split_once('=').expect("modified assignment");
                     PendingDynamic {owner:Some(owner),name:name.trim().into(),expression:expression.trim().into(),sized_array:false}
                 }).collect();
-                (Some(owner),pending)
-            }).collect()};
+                Ok::<_,String>((Some(owner),pending))
+            }).collect::<Result<Vec<_>,String>>()?};
             let ids=initializer_pipeline::emit_initializer_composition(
                 &mut dmb,groups,&mut strings,&class_paths,&resource_ids,&initializer_globals,
                 &global_proc_ids,&shared_bindings,&prepared_member_globals,lowering_cache,false,
@@ -6578,9 +6585,9 @@ fn ensure_class(
     path: &str,
     dmb: &mut impl AssemblyImage,
     strings: &mut StringIndex,
-    classes: &mut HashMap<String, u32>,
+    classes: &mut ClassPaths,
 ) -> Result<u32, String> {
-    if let Some(&id) = classes.get(path) {
+    if let Some(id) = classes.get(path)? {
         return Ok(id);
     }
     let parent_path = path
@@ -6605,7 +6612,7 @@ fn ensure_class(
     reserve_assembly_class_sentinel(dmb)?;
     let id = dmb.class_count() as u32;
     dmb.append_class(class).map_err(|error|error.to_string())?;
-    classes.insert(path.into(), id);
+    classes.insert(path.into(), id)?;
     strings.invalidate_range_tracking();
     strings.3.insert(path.into(), id);
     if path == "/particles" {
@@ -6657,7 +6664,7 @@ fn ensure_class(
 fn order_type_initializers<'a>(
     items: Vec<&'a Item>,
     dmb: &impl AssemblyImage,
-    classes: &HashMap<String, u32>,
+    classes: &ClassPaths,
     references:&HashMap<String,Vec<String>>,
 ) -> Result<Vec<&'a Item>, String> {
     let mut groups: HashMap<&str, Vec<&Item>> = HashMap::new();
@@ -6671,7 +6678,7 @@ fn order_type_initializers<'a>(
     let mut dependencies: HashMap<&str, Vec<String>> = HashMap::new();
     for &path in &order {
         let mut deps = Vec::new();
-        let parent = dmb.class(classes[path] as usize).map_err(|error|error.to_string())?.parent_class_id();
+        let parent = dmb.class(classes.get(path)?.ok_or("missing allocated class")? as usize).map_err(|error|error.to_string())?.parent_class_id();
         if parent != 0xffff {
             if let Some(parent) = dmb.string_value(dmb.class(parent as usize).map_err(|error|error.to_string())?.path_string_id()).map_err(|e|e.to_string())? {
                 let parent = String::from_utf8_lossy(parent.as_ref()).into_owned();
@@ -6894,17 +6901,17 @@ fn propagate_builtin_parent_defaults(
 /// Member effects are still projected and consumed in original source order.
 fn prepare_independent_owner_group(
     items:&[&Item],plans:&[Arc<default_plans::OwnerDeclarationPlan>],
-    image:&mut impl AssemblyImage,classes:&HashMap<String,u32>,metadata:&mut TypeMetadataState,
+    image:&mut impl AssemblyImage,classes:&ClassPaths,metadata:&mut TypeMetadataState,
 )->Result<usize,String>{
     if items.is_empty()||items.len()>64||items.len()!=plans.len(){return Ok(0);}
     let mut members=HashSet::new();let mut prepared=Vec::with_capacity(items.len());
     for(item,plan)in items.iter().zip(plans){
-        let path=item.header.trim();let Some(&class)=classes.get(path)else{break;};
+        let path=item.header.trim();let Some(class)=classes.get(path)?else{break;};
         if (class as usize)<metadata.first_generated_class||metadata.emitted.contains(&class)||members.contains(&class)||class_inherits(image,class,b"/mob")?{break;}
         if !item.children.iter().any(|child|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")){break;}
         if item.children.iter().any(|child|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement)&&!child.header.trim().starts_with("parent_type")&&!declaration_operations::eligible(&child.header)){break;}
         let lexical=path.rsplit_once('/').map(|(parent,_)|parent).filter(|parent|!parent.is_empty()).unwrap_or("/datum");
-        let Some(&parent)=classes.get(plan.explicit_parent.as_deref().unwrap_or(lexical))else{break;};
+        let Some(parent)=classes.get(plan.explicit_parent.as_deref().unwrap_or(lexical))?else{break;};
         let parent_row=image.class(parent as usize).map_err(|error|error.to_string())?;
         // Nonempty overrides clone an allocation: those headers must remain
         // interleaved with member allocations on the normal producer path.
@@ -6921,7 +6928,7 @@ fn emit_type<'a>(
     item: &'a Item,
     dmb: &mut impl AssemblyImage,
     strings: &mut StringIndex,
-    classes: &mut HashMap<String, u32>,
+    classes: &mut ClassPaths,
     resources: &HashMap<String, u32>,
     pending: &mut Vec<PendingProc<'a>>,
     pending_dynamic: &mut Vec<PendingDynamic>,
@@ -6930,7 +6937,7 @@ fn emit_type<'a>(
     mut audit: Option<&mut InitializerAudit>,
 ) -> Result<(), String> {
     let path = item.header.trim();
-    let group_preapplied=classes.get(path).is_some_and(|class|metadata.group_preapplied.contains(class));
+    let group_preapplied=classes.get(path)?.is_some_and(|class|metadata.group_preapplied.contains(&class));
     let has_owner_program=!owner_plan.operation_keys.is_empty();
     let _owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan))};
     if !path.starts_with('/') || path == "/" {
@@ -6950,7 +6957,7 @@ fn emit_type<'a>(
     let parent = *classes
         .get(parent_path)
         .ok_or_else(|| format!("unresolved parent type {parent_path} for {path}"))?;
-    let class_id = if let Some(&id) = classes.get(path) {
+    let class_id = if let Some(id) = classes.get(path)? {
         id
     } else {
         let mut class = dmb.class(parent as usize).map_err(|error|error.to_string())?.clone();
@@ -6965,7 +6972,7 @@ fn emit_type<'a>(
         reserve_assembly_class_sentinel(dmb)?;
         let id = dmb.class_count() as u32;
         dmb.append_class(class).map_err(|error|error.to_string())?;
-        classes.insert(path.into(), id);
+        classes.insert(path.into(), id)?;
         strings.invalidate_range_tracking();
     strings.3.insert(path.into(), id);
         id
@@ -7964,14 +7971,14 @@ fn bind_class_link(ledger: &mut Ledger, path: &str, id: u32) -> Result<(), Strin
     .map_err(|error| error.to_string())
 }
 
-fn class_link_id<I:AssemblyImage>(dmb: &I, classes: &HashMap<String, u32>, path: &str) -> Result<Option<u32>,String> {
+fn class_link_id<I:AssemblyImage>(dmb: &I, classes: &ClassPaths, path: &str) -> Result<Option<u32>,String> {
     if ["/list", "/savefile", "/file", "/client"]
         .iter()
         .any(|base| path == *base || path.starts_with(&format!("{base}/")))
     {
         Ok(Some(0))
     } else {
-        let Some(class)=classes.get(path).copied()else{return Ok(None)};
+        let Some(class)=classes.get(path)?else{return Ok(None)};
         if class_inherits(dmb, class, b"/mob")? {
             Ok(dmb.mobs()
                 .iter()

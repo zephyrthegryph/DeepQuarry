@@ -10,6 +10,8 @@ pub struct RootPin(Arc<Pin>);
 struct Pin{store:Store,root:Key,witness:ReadWitness}
 impl RootPin{
  pub fn root(&self)->&Key{&self.0.root}
+ /// Canonical store location for explicit cross-store lifetime handoffs only.
+ pub fn database_path(&self)->&std::path::Path{self.0.store.database_path()}
  /// Conservative inclusive metadata charge; clones share one backing owner.
  pub fn retained_bytes(&self)->usize{std::mem::size_of::<Pin>()+4096+self.0.root.namespace.capacity()+self.0.root.name.capacity()+self.0.witness.key.namespace.capacity()+self.0.witness.key.name.capacity()+self.0.witness.value_digest.as_ref().map_or(0,String::capacity)}
 }
