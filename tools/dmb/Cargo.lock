@@ -233,6 +233,7 @@ dependencies = [
  "dm-host",
  "dm-resources",
  "dm-store",
+ "dm-work",
  "im",
  "rmp-serde",
  "serde",
@@ -246,6 +247,7 @@ version = "0.1.0"
 dependencies = [
  "dm-store",
  "dm-syntax",
+ "dm-work",
  "im",
  "salsa",
  "serde",

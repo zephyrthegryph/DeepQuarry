@@ -92,7 +92,10 @@ impl RetainedSize for PendingWrites {
  }
  fn mutation_bound(&self)->usize {code_container_mutation_bound()}
 }
-impl RetainedSize for Vec<VerifiedCodeHandle> {
+struct VerifiedHandles(Vec<VerifiedCodeHandle>);
+impl std::ops::Deref for VerifiedHandles { type Target = Vec<VerifiedCodeHandle>; fn deref(&self)->&Self::Target { &self.0 } }
+impl std::ops::DerefMut for VerifiedHandles { fn deref_mut(&mut self)->&mut Self::Target { &mut self.0 } }
+impl RetainedSize for VerifiedHandles {
  fn retained_size(&self)->usize {self.capacity()*std::mem::size_of::<VerifiedCodeHandle>()+self.iter().map(|handle|handle.resident_bytes()+if handle.projection.is_some(){32}else{0}).sum::<usize>()}
  fn mutation_bound(&self)->usize {code_container_mutation_bound()}
 }
@@ -125,7 +128,7 @@ fn payload_arena_stats()->PayloadArenaStats {let arena=payload_arena().lock().un
 pub fn clear_authenticated_payloads() {*payload_arena().lock().unwrap_or_else(|error|error.into_inner())=PayloadArena::default();}
 #[derive(Default,Clone,Copy)]
 pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize,pub authenticated_hits:usize,pub authenticated_bytes:usize,pub durable_stage_skips:usize,pub durable_stage_skipped_bytes:usize,pub committed_objects:usize,pub committed_bytes:usize,pub committed_batches:usize,pub projected_staged:usize,pub projected_staged_bytes:usize,pub projected_rendered:usize,pub projection_render_seconds:f64}
-pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:AccountedMutex<ReadWindow>,pending:AccountedMutex<PendingWrites>,lookahead:AccountedMutex<Vec<VerifiedCodeHandle>>,account:Arc<AllocationAccount>,_metadata:AllocationReservation}
+pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:AccountedMutex<ReadWindow>,pending:AccountedMutex<PendingWrites>,lookahead:AccountedMutex<VerifiedHandles>,account:Arc<AllocationAccount>,_metadata:AllocationReservation}
 /// Pending addressed dependencies must commit before publishing any locator
 /// which references them. The same store is shared across a bounded build phase.
 #[derive(Clone)]
@@ -148,7 +151,7 @@ impl CodeObjectStore {
         let root=root.to_owned();let arena_root=Arc::new(root.clone());let account=Arc::new(AllocationAccount::default());
         let metadata=account.reserve(std::mem::size_of::<Self>()+32+root.capacity()*2+arena_root.capacity()*2+std::mem::size_of::<PathBuf>()+32);
         Ok(Arc::new(Self {
-        store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,root,arena_root,repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(Vec::new(),&account),account,_metadata:metadata}))}
+        store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,root,arena_root,repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(VerifiedHandles(Vec::new()),&account),account,_metadata:metadata}))}
     pub fn cache_root(&self)->&Path {&self.root}
     pub fn io_stats(&self)->CodeIoStats {*self.io_stats.lock().unwrap_or_else(|error|error.into_inner())}
     fn namespace()->&'static str {"wire-list-object-v1"}
@@ -165,7 +168,7 @@ impl CodeObjectStore {
         // Lookahead is an acceleration only. A certificate-heavy suffix falls
         // back to ordinary one-object reads rather than growing retained memory.
         handles.truncate(retained);handles.shrink_to_fit();
-        *self.lookahead.lock().unwrap_or_else(|e|e.into_inner())=handles;Ok(())
+        *self.lookahead.lock().unwrap_or_else(|e|e.into_inner())=VerifiedHandles(handles);Ok(())
     }
     pub fn persist_batch(&self,rows:&[(&[u32],usize)])->io::Result<Vec<VerifiedCodeHandle>> {
         let handles=self.stage_batch(rows)?;self.flush()?;Ok(handles)

@@ -14,6 +14,12 @@ struct Wire {version:u8,compiler:String,effect:[u8;32],license:child_results::Ma
 enum WireOutput {Leaf{family:[u8;32],block:Descriptor},Branch{left:Descriptor,right:Descriptor,left_offset:usize,right_offset:usize}}
 #[derive(Serialize,Deserialize)]
 struct Directory{version:u8,compiler:String,family:[u8;32],roots:Vec<Descriptor>}
+fn descriptor_bytes(descriptor:&Descriptor)->usize{let locator=descriptor.locator();descriptor.key().len()+locator.namespace.len()+locator.name.len()+512}
+fn wire_bytes(wire:&Wire)->usize{
+ let license=wire.license.names.as_ref().map_or(0,|names|names.len()*std::mem::size_of::<String>()+names.iter().map(|name|name.capacity()).sum::<usize>());
+ let output=match &wire.output{WireOutput::Leaf{block,..}=>descriptor_bytes(block),WireOutput::Branch{left,right,..}=>descriptor_bytes(left)+descriptor_bytes(right)};
+ std::mem::size_of::<Wire>()+wire.compiler.capacity()+wire.conditionals.capacity()*4+license+output+256
+}
 fn publisher(store:&Store,project:&Path,family:[u8;32])->Result<dm_store::ScopedRootPublisher,String>{
  let scope=format!("{}:{:x}",project.to_string_lossy(),Sha256::digest(family));dm_store::ScopedRootPublisher::new(store.clone(),ALIASES,&scope).map_err(|e|e.to_string())
 }
@@ -53,9 +59,9 @@ pub(super) fn read(store:&Store,project:&Path,family:[u8;32],queries:&mut includ
  let bytes=packed.read_many(&[key.name.clone()],32*1024,32*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("transition directory missing")?;
  if key.name!=format!("{:x}",Sha256::digest(&bytes)){return Err("transition directory address mismatch".into());}
  let directory:Directory=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;if directory.version!=1||directory.compiler!=cache_compiler_fingerprint()||directory.family!=family||directory.roots.len()>2{return Err("transition directory identity".into());}
- let query=QueryResults::new(store.clone(),NODES).map_err(|e|e.to_string())?;let mut frontier=directory.roots.clone();let mut wires=BTreeMap::<String,Wire>::new();let mut total=0usize;
+ let query=QueryResults::new(store.clone(),NODES).map_err(|e|e.to_string())?;let mut frontier=directory.roots.clone();let mut wires=BTreeMap::<String,Wire>::new();let mut total=0usize;let mut decoded=0usize;
  while !frontier.is_empty(){let mut next=Vec::new();for batch in frontier.chunks(8){let values=query.read_many(batch,1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?;for(descriptor,payload)in batch.iter().zip(values){if wires.contains_key(descriptor.key()){continue;}let payload=payload.ok_or("transition node missing")?;total=total.saturating_add(payload.len()+1024);if total>MAX_ENCODED||wires.len()>=MAX_NODES{return Err("transition restore bound".into());}
- if descriptor.key()!=format!("{:x}",Sha256::digest(&payload)){return Err("transition node address".into());}let wire:Wire=serde_json::from_slice(&payload).map_err(|e|e.to_string())?;if wire.version!=1||wire.compiler!=cache_compiler_fingerprint()||wire.source_lines>64*1024||wire.conditionals.len()>1024||wire.conditionals.iter().flatten().any(|v|*v>1){return Err("transition node shape".into());}
+ if descriptor.key()!=format!("{:x}",Sha256::digest(&payload)){return Err("transition node address".into());}let wire:Wire=serde_json::from_slice(&payload).map_err(|e|e.to_string())?;decoded=decoded.saturating_add(wire_bytes(&wire));if decoded>16*1024*1024||wire.license.names.as_ref().is_some_and(|names|names.len()>8192){return Err("transition decoded metadata bound".into());}if wire.version!=1||wire.compiler!=cache_compiler_fingerprint()||wire.source_lines>64*1024||wire.conditionals.len()>1024||wire.conditionals.iter().flatten().any(|v|*v>1){return Err("transition node shape".into());}
  if let WireOutput::Branch{left,right,..}=&wire.output{next.push(left.clone());next.push(right.clone());}wires.insert(descriptor.key().to_owned(),wire);
  }}next.retain(|d|!wires.contains_key(d.key()));if next.len()>MAX_NODES{return Err("transition frontier bound".into());}frontier=next;}
  fn build(descriptor:&Descriptor,wires:&BTreeMap<String,Wire>,memo:&mut BTreeMap<String,Arc<Transition>>,store:&Store,project:&Path,pin:&dm_store::RootPin,queries:&mut include_queries::IncludeQueries,live:&mut usize,depth:usize)->Result<Arc<Transition>,String>{
