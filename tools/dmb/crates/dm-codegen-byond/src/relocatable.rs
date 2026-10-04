@@ -47,9 +47,20 @@ struct ProjectionCacheState {
     words: HashMap<String, Arc<[u32]>>,
     dirty: BTreeSet<String>,
     bytes: usize,
+    demand_bytes: usize,
 }
-/// Persistent exact-content output fragments. One bounded namespace snapshot
-/// restores a session; publication batches writes rather than opening a database
+struct ProjectionDemand<'a> {
+    state: &'a Mutex<ProjectionCacheState>,
+    charge: usize,
+}
+impl Drop for ProjectionDemand<'_> {
+    fn drop(&mut self) {
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        state.demand_bytes = state.demand_bytes.saturating_sub(self.charge);
+    }
+}
+/// Persistent exact-content output fragments. Cold rows are demanded by their
+/// exact key; publication batches writes rather than opening a database
 /// for each procedure. Different table-ID assignments have different keys.
 #[derive(Default, Debug)]
 pub struct OutputProjectionCache {
@@ -73,33 +84,65 @@ impl OutputProjectionCache {
         }
     }
     pub fn resident_bytes(&self) -> usize {
-        self.state.lock().unwrap_or_else(|p| p.into_inner()).bytes
+        { let state = self.state.lock().unwrap_or_else(|p| p.into_inner()); state.bytes.saturating_add(state.demand_bytes) }
     }
     pub fn clear(&self) -> usize {
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let bytes = state.bytes;
-        *state = ProjectionCacheState::default();
+        let demand_bytes = state.demand_bytes;
+        *state = ProjectionCacheState { demand_bytes, ..ProjectionCacheState::default() };
         bytes
     }
     fn get(&self, key: &str) -> Option<Arc<[u32]>> {
-        self.state
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .words
-            .get(key)
-            .cloned()
+        if key.len() > 16 * 1024 { return None; }
+        let overhead = key.len().checked_add(256)?;
+        let (bound, demand) = {
+            let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(words) = state.words.get(key) { return Some(Arc::clone(words)); }
+            // Account for raw bytes, decoded words and Arc conversion overlap.
+            // Concurrent readers share this frontier; no lock is held over I/O.
+            let available = PROJECTION_BUDGET.checked_sub(state.bytes)?
+                .checked_sub(state.demand_bytes)?.checked_sub(overhead)?;
+            let bound = (available / 3).min(MAX_WORDS * 4);
+            if bound < 4 { return None; }
+            let charge = bound.checked_mul(3)?.checked_add(overhead)?;
+            state.demand_bytes += charge;
+            (bound, ProjectionDemand { state: &self.state, charge })
+        };
+        let store = self.store.as_ref()?;
+        let raw = match store.read_many_bounded(&[dm_store::Key::new(&self.namespace, key)], bound, bound, None) {
+            Ok(mut rows) => rows.values.pop().flatten()?,
+            Err(error) => { eprintln!("DM_STORE linked projection restore fallback: {error}"); return None; }
+        };
+        if raw.len() % 4 != 0 || raw.len() / 4 > MAX_WORDS {
+            eprintln!("DM_STORE linked projection restore fallback: invalid word extent");
+            return None;
+        }
+        let charge = raw.len().checked_add(overhead)?;
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(words) = state.words.get(key) { return Some(Arc::clone(words)); }
+        if state.bytes.checked_add(state.demand_bytes.saturating_sub(demand.charge))?
+            .checked_add(charge)? > PROJECTION_BUDGET { return None; }
+        let words: Arc<[u32]> = raw.chunks_exact(4)
+            .map(|bytes|u32::from_le_bytes(bytes.try_into().expect("checked word width")))
+            .collect::<Vec<_>>().into();
+        drop(raw);
+        state.bytes += charge;
+        state.words.insert(key.to_owned(), Arc::clone(&words));
+        // Restored exact-key bytes are already published and are never dirty.
+        Some(words)
     }
-    fn retain(&self, key: String, words: &[u32]) {
+    fn retain(&self, key: String, words: &Arc<[u32]>) {
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         if state.words.contains_key(&key) {
             return;
         }
         let charge = words.len() * 4 + key.len() + 128;
-        if state.bytes.saturating_add(charge) > PROJECTION_BUDGET {
+        if state.bytes.saturating_add(state.demand_bytes).saturating_add(charge) > PROJECTION_BUDGET {
             return;
         }
         state.bytes += charge;
-        state.words.insert(key.clone(), Arc::from(words));
+        state.words.insert(key.clone(), Arc::clone(words));
         state.dirty.insert(key);
     }
     pub fn flush(&self) -> std::io::Result<()> {
@@ -362,9 +405,9 @@ impl PreparedProc {
         if let Some(words) = self.cached_projection(&ids, &[]) {
             return Ok(words);
         }
-        let words = self.materialize_ids(&ids)?;
+        let words: Arc<[u32]> = self.materialize_ids(&ids)?.into();
         self.retain_projection(ids, Vec::new(), &words);
-        Ok(words.into())
+        Ok(words)
     }
     pub fn materialize_with_debug_shared(
         &self,
@@ -423,8 +466,9 @@ impl PreparedProc {
         }
         let words = self.materialize_ids(&ids)?;
         if debug.is_empty() {
+            let words: Arc<[u32]> = words.into();
             self.retain_projection(ids, witness, &words);
-            return Ok(words.into());
+            return Ok(words);
         }
         let extra = debug
             .len()
@@ -468,8 +512,9 @@ impl PreparedProc {
                 result.push(word);
             }
         }
+        let result: Arc<[u32]> = result.into();
         self.retain_projection(ids, witness, &result);
-        Ok(result.into())
+        Ok(result)
     }
     pub fn references_changed(&self, delta: &crate::AssignmentDelta) -> bool {
         self.symbols.iter().any(|symbol| delta.affects(symbol))
@@ -486,7 +531,9 @@ impl PreparedProc {
             return Ok(words.to_vec());
         }
         let words = self.materialize_ids(&ids)?;
-        self.retain_projection(ids, Vec::new(), &words);
+        // The Vec compatibility boundary keeps its caller-owned words; the
+        // streaming APIs above share one allocation with the projection cache.
+        self.retain_projection(ids, Vec::new(), &Arc::from(words.as_slice()));
         Ok(words)
     }
 
@@ -528,7 +575,7 @@ impl PreparedProc {
         cache.get(&self.projection_key(ids, debug))
     }
 
-    fn retain_projection(&self, ids: Vec<u32>, debug: Vec<(usize, u32, u32)>, words: &[u32]) {
+    fn retain_projection(&self, ids: Vec<u32>, debug: Vec<(usize, u32, u32)>, words: &Arc<[u32]>) {
         if let Some(cache) = self
             .projection
             .cache
@@ -577,7 +624,7 @@ impl PreparedProc {
         *guard = Some(Projection {
             ids,
             debug,
-            words: Arc::from(words),
+            words: Arc::clone(words),
             charge,
         });
     }

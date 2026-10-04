@@ -24,3 +24,18 @@ impl Facet{pub(crate) fn validate(&self,schema:Schema,words:usize)->io::Result<(
  if self.version!=1||self.schema!=schema||self.words!=words||words>MAX_WORDS||self.rows.len()>words{return Err(io::Error::other("list projection shape mismatch"));}
  match schema{Schema::VariablePairs=>{if words%2!=0||self.rows.len()!=words/2||self.rows.iter().enumerate().any(|(at,row)|row[1]as usize!=at){return Err(io::Error::other("list projection pair ordinal mismatch"));}},Schema::InitialValues=>{if (words==0)!=self.rows.is_empty()||self.rows.first().is_some_and(|row|row[1]!=0)||self.rows.iter().any(|row|row[1]as usize>=words)||self.rows.len()>words/3||self.rows.windows(2).any(|pair|pair[0][1]>=pair[1][1]||!matches!(pair[1][1]-pair[0][1],3|4))||self.rows.last().is_some_and(|row|!matches!(words-row[1]as usize,3|4)){return Err(io::Error::other("list projection value ordinal mismatch"));}}}Ok(())
 }}
+
+impl Facet {
+ /// Compose only independently complete grammar segments; otherwise the caller
+ /// must authenticate and derive the complete rendered list.
+ pub(crate) fn extend(&self,prefix:&[u32],suffix:&[u32])->io::Result<Option<Self>> {
+  self.validate(self.schema,self.words)?;
+  let words=prefix.len().checked_add(self.words).and_then(|n|n.checked_add(suffix.len())).filter(|n|*n<=MAX_WORDS).ok_or_else(||io::Error::other("extended facet extent bound"))?;
+  let (Ok(mut before),Ok(after))=(derive(prefix,self.schema),derive(suffix,self.schema)) else{return Ok(None)};
+  let shift=|n:usize|match self.schema{Schema::VariablePairs=>n/2,Schema::InitialValues=>n};
+  before.reserve(self.rows.len()+after.len());
+  before.extend(self.rows.iter().map(|row|[row[0],row[1]+shift(prefix.len()) as u32]));
+  before.extend(after.into_iter().map(|row|[row[0],row[1]+shift(prefix.len()+self.words) as u32]));
+  let value=Self{version:1,schema:self.schema,words,rows:before};value.validate(self.schema,words)?;Ok(Some(value))
+ }
+}

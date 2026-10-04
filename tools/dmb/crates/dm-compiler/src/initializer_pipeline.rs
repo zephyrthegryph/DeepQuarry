@@ -328,37 +328,10 @@ pub(super) fn emit_initializer_groups_with_pool(
                 prepared_member_globals: prepared_member_globals.clone(),
                 ..LowerBindings::default()
             };
-            if let Some(mut class_id) = owner {
-                loop {
-                    if let Some(path) = dmb.string_value(dmb.class(class_id as usize).map_err(|error|error.to_string())?.path_string_id()).map_err(|error|error.to_string())?
-                    {
-                        let path = String::from_utf8_lossy(path.as_ref());
-                        seed_builtin_fields(&path, &mut bindings);
-                        let owner_bindings=shared.owner_bindings(path.as_ref())?;
-                        if let Some(fields) = owner_bindings.as_ref().map(|guard|&guard.row().types) {
-                            for (name, ty) in fields {
-                                bindings
-                                    .field_types
-                                    .entry(name.clone())
-                                    .or_insert_with(|| ty.clone());
-                            }
-                        }
-                    }
-                    if let Some(declarations) = dmb.class_variable_declarations(class_id as usize).map_err(|error|error.to_string())? {
-                        for (id, _) in declarations {
-                            if let Some(name) = dmb.string(dmb.variable(id as usize).map_err(|error|error.to_string())?.name) {
-                                bindings
-                                    .fields
-                                    .insert(String::from_utf8_lossy(name).into_owned());
-                            }
-                        }
-                    }
-                    let parent = dmb.class(class_id as usize).map_err(|error|error.to_string())?.parent_class_id();
-                    if parent == 0xffff {
-                        break;
-                    }
-                    class_id = parent;
-                }
+            if let Some(class_id)=owner {
+                // Same exact owner source used by ordinary procedure frames:
+                // nearest type wins, complete fields union, native fallback.
+                collect_owner_fields(class_id,dmb,&shared,&mut bindings)?;
             }
             binding_time += bindings_started.elapsed();
             let lowering_started = std::time::Instant::now();

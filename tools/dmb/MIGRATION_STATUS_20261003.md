@@ -991,3 +991,30 @@ FZ is pending coherent Cargo compilation. No runtime tests, Rust tests, native
 rebuilds or iteration benchmarks establish correctness or measured speed.
 
 FZ checked: sole dm-compile binary plus iteration_bench example Cargo check passed exit 0, -j1 / CARGO_INCREMENTAL=0 / sccache on existing E: target. Cargo45.21 s / wall45.405 s; tools/dmb/target/fz-check.log. Complete current route reconciliation streams exact canonical page hashes, carries matching pinned shards without old value hydration/publication, and applies changed/removal rows only on an unpublished clone. Compact route encoding normalizes legacy heads once. Tagged required source errors cross optional capture boundaries while unsupported capacity remains explicit fallback. No tests, DM/native runs or benchmarks occurred; type-check timing is not runtime evidence.
+
+
+## GA exact projection demand and source facet composition in progress
+
+The existing linked-projections namespace now has an exact-key disk demand path,
+rather than a write-only persistent accelerator. Section/assignment/debug keys
+still select derived output only after current binding witness checks. Required
+semantic data is unaffected by a missing or invalid optional projection. Cold
+reads reserve transport, decoded words and Arc conversion overlap against the
+shared 32 MiB frontier before I/O; the cache mutex is released during the read.
+Concurrent admission and clear preserve active reservations. Restored entries
+are not dirty and are not republished. This does not add another cache namespace
+or change the existing protected retention policy.
+
+Owned base-facet composition and narrow lazy initializer-header demands are
+being implemented by separate owners. GA remains pending coherent compilation.
+No tests, runtime execution, executable rebuilds or benchmarks have run.
+
+GA streaming materializers now share one immutable linked-word Arc between the
+caller and projection cache instead of allocating a second cache word payload.
+The legacy Vec-returning boundary keeps its explicit caller-owned copy. Lazy
+initializer headers demand bounded authenticated source header pages, not full
+executable templates; changed grouping batches the same helper. Initializer
+owner frames consume the existing authenticated owner-field provider, retaining
+fallible native fallback. GA is frozen pending the sole coherent check.
+
+GA checked: sole dm-compile binary and iteration_bench example Cargo check passed exit 0 with -j1, CARGO_INCREMENTAL=0, sccache and existing E: target. Cargo41.25 s / wall41.457 s; tools/dmb/target/ga-check.log. Exact cold linked projection demand, shared output Arc retention, compact directory-header demand, existing initializer field-provider reuse and pinned parent facet composition compiled together. Cold projection reads remain per requested key; no universal timing claim. No tests, DM/native builds or benchmarks ran; check timing is compilation only.

@@ -89,7 +89,9 @@ impl VerifiedCodeHandle {
 pub enum ListObject {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 #[derive(Default)]
 struct ReadWindow {rows:HashMap<String,Arc<[u8]>>,projections:HashMap<String,Vec<Arc<SparseCodeProjection>>>,bytes:usize}
-struct PendingFacet{key:dm_store::Key,payload:Vec<u8>,base:VerifiedCodeHandle,bytes:Arc<[u8]>}
+enum FacetSource{Raw{base:VerifiedCodeHandle,bytes:Arc<[u8]>},Parent{witness:dm_store::ReadWitness,_pin:dm_store::RootPin}}
+impl FacetSource{fn retained_bytes(&self)->usize{match self{Self::Raw{base,bytes}=>base.resident_bytes()+bytes.len()+32,Self::Parent{witness,_pin}=>witness.key.namespace.capacity()+witness.key.name.capacity()+witness.value_digest.as_ref().map_or(0,String::capacity)+_pin.retained_bytes()}}}
+struct PendingFacet{key:dm_store::Key,payload:Vec<u8>,source:FacetSource}
 #[derive(Default)]
 struct PendingWrites {rows:Vec<dm_store::Change>,facets:Vec<PendingFacet>,bytes:usize,indices:HashMap<String,usize>}
 // Inclusive conservative footprint: repeated Arc aliases remain charged rather
@@ -114,7 +116,7 @@ impl RetainedSize for PendingWrites {
     dm_store::Change::Put(key,bytes)=>key.namespace.capacity()+key.name.capacity()+bytes.capacity(),
     dm_store::Change::Delete(key)=>key.namespace.capacity()+key.name.capacity(),
    }).sum::<usize>()
-   +self.facets.capacity()*std::mem::size_of::<PendingFacet>()+self.facets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.payload.capacity()+row.base.resident_bytes()+row.bytes.len()+32).sum::<usize>()
+   +self.facets.capacity()*std::mem::size_of::<PendingFacet>()+self.facets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.payload.capacity()+row.source.retained_bytes()).sum::<usize>()
    +self.indices.capacity()*(std::mem::size_of::<(String,usize)>()+16)+self.indices.keys().map(String::capacity).sum::<usize>()
  }
  fn mutation_bound(&self)->usize {code_container_mutation_bound()}
@@ -179,29 +181,53 @@ impl CodeObjectStore {
         let metadata=account.reserve(std::mem::size_of::<Self>()+32+root.capacity()*2+arena_root.capacity()*2+std::mem::size_of::<PathBuf>()+32);
         Ok(Arc::new(Self {
         store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,root,arena_root,repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(VerifiedHandles(Vec::new()),&account),account,_metadata:metadata}))}
+    fn facet_key(handle:&VerifiedCodeHandle,schema:crate::list_projection::Schema)->io::Result<dm_store::Key>{
+        let identity=rmp_serde::to_vec(&(1u8,schema,handle)).map_err(io::Error::other)?;
+        if identity.len()>crate::list_projection::MAX_BYTES{return Err(invalid("list projection identity bound"));}
+        Ok(dm_store::Key::new(format!("wire-list-facet-{}",schema.name()),format!("{:x}",Sha256::digest(&identity))))
+    }
+    fn extended_facet(&self,handle:&VerifiedCodeHandle,schema:crate::list_projection::Schema)->io::Result<Option<(crate::list_projection::Facet,FacetSource)>>{
+        let Some(recipe)=handle.projection.as_ref().filter(|recipe|recipe.version==3&&recipe.sites.is_empty())else{return Ok(None)};
+        let base=handle.base_handle();let key=Self::facet_key(&base,schema)?;
+        let witness=self.store.witness_many(std::slice::from_ref(&key),4096,None)?.remove(0);
+        if witness.value_digest.is_none(){return Ok(None);}
+        // Acquire the actual named closure before reading its payload. The pin
+        // stays in PendingFacet until the new parent edge has committed.
+        let pin=match self.store.pin_named_root(&witness,None){Ok(pin)=>pin,Err(error)if error.kind()==io::ErrorKind::WouldBlock=>return Ok(None),Err(error)=>return Err(error)};
+        let read=self.store.read_many_bounded(std::slice::from_ref(&key),crate::list_projection::MAX_BYTES,crate::list_projection::MAX_BYTES,None)?;
+        if read.witnesses.first()!=Some(&witness){return Err(invalid("pinned list facet witness changed"));}
+        let bytes=read.values.into_iter().next().flatten().ok_or_else(||invalid("pinned list facet absent"))?;
+        if witness.value_digest.as_deref()!=Some(format!("{:x}",Sha256::digest(&bytes)).as_str()){return Err(invalid("list facet payload digest mismatch"));}
+        let facet:crate::list_projection::Facet=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;facet.validate(schema,base.words)?;
+        Ok(facet.extend(&recipe.prefix,&recipe.suffix)?.map(|facet|(facet,FacetSource::Parent{witness,_pin:pin})))
+    }
     /// Optional source-owned structure facet. Projected identities include the
     /// complete immutable relocation recipe; they are never treated as byte SHA.
     fn list_projection(&self,handle:&VerifiedCodeHandle,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {
         if !handle.valid(){return Err(invalid("invalid list projection source"));}
-        let identity=rmp_serde::to_vec(&(1u8,schema,handle)).map_err(io::Error::other)?;
-        if identity.len()>1024*1024{return Err(invalid("list projection identity bound"));}
-        let key=dm_store::Key::new(format!("wire-list-facet-{}",schema.name()),format!("{:x}",Sha256::digest(&identity)));
+        // Bounded raw facet, decoded rows, composed rows and serialized copies
+        // are temporary but must remain charged before allocation/publication.
+        let _scratch=self.account.reserve(BUDGET);
+        let key=Self::facet_key(handle,schema)?;
         let staged=self.pending.lock().unwrap_or_else(|error|error.into_inner()).facets.iter().find(|row|row.key==key).map(|row|row.payload.clone());
         let bytes=if staged.is_some(){staged}else{self.store.read_many_bounded(std::slice::from_ref(&key),crate::list_projection::MAX_BYTES,crate::list_projection::MAX_BYTES,None)?.values.into_iter().next().flatten()};
         let bytes=if let Some(bytes)=bytes{bytes}else{
-            let bytes=self.restore(handle)?;
-            let words:Vec<u32>=bytes[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}).collect();
-            let facet=crate::list_projection::Facet{version:1,schema,words:handle.words,rows:crate::list_projection::derive(&words,schema)?};
+            let (facet,source)=if let Some(composed)=self.extended_facet(handle,schema)?{composed}else{
+                let bytes=self.restore(handle)?;
+                let words:Vec<u32>=bytes[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}).collect();
+                let facet=crate::list_projection::Facet{version:1,schema,words:handle.words,rows:crate::list_projection::derive(&words,schema)?};
+                let base=handle.base_handle();let bytes=self.restore(&base)?;
+                (facet,FacetSource::Raw{base,bytes})
+            };
             let payload=rmp_serde::to_vec(&facet).map_err(io::Error::other)?;
             if payload.len()>crate::list_projection::MAX_BYTES{return Err(invalid("list projection payload bound"));}
             // Share the existing bounded pending publication window. Facet
             // misses never force a transaction per declaration list.
-            let base=handle.base_handle();let base_bytes=self.restore(&base)?;
-            let charge=payload.len()+base_bytes.len()+base.resident_bytes()+key.namespace.len()+key.name.len()+256;
+            let charge=payload.capacity()+source.retained_bytes()+key.namespace.capacity()+key.name.capacity()+256;
             if charge>BUDGET{return Err(invalid("list projection staging bound"));}
             let mut pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
             if pending.bytes.saturating_add(charge)>BUDGET||pending.facets.len()+pending.rows.len()>=WINDOW{self.commit_pending(&mut pending)?;}
-            if !pending.facets.iter().any(|row|row.key==key){pending.bytes+=charge;pending.facets.push(PendingFacet{key:key.clone(),payload:payload.clone(),base,bytes:base_bytes});}
+            if !pending.facets.iter().any(|row|row.key==key){pending.bytes+=charge;pending.facets.push(PendingFacet{key:key.clone(),payload:payload.clone(),source});}
             payload
         };
         let facet:crate::list_projection::Facet=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;facet.validate(schema,handle.words)?;Ok(facet.rows)
@@ -382,15 +408,17 @@ impl CodeObjectStore {
     fn publish_list_facets(&self,facets:&[PendingFacet])->io::Result<()> {
         if facets.is_empty(){return Ok(());}
         if facets.len()>WINDOW{return Err(invalid("list facet publication window bound"));}
-        let mut bases=std::collections::BTreeMap::new();for row in facets{bases.entry(row.base.digest.as_str()).or_insert(row.bytes.as_ref());}
+        let mut bases=std::collections::BTreeMap::new();for row in facets{if let FacetSource::Raw{base,bytes}=&row.source{bases.entry(base.digest.as_str()).or_insert(bytes.as_ref());}}
         let mut hash=Sha256::new();hash.update(b"wire-list-facet-base-window-v1");for key in bases.keys(){hash.update(key.as_bytes());}
         let source=dm_store::Key::new("content-object-roots-v1",format!("wire-list-facet-window-v1/{:x}",hash.finalize()));
         let objects=bases.iter().map(|(key,bytes)|Ok((object_identity(key)?,*bytes))).collect::<io::Result<Vec<_>>>()?;
-        if !matches!(self.store.publish_objects(&source,&objects,&[],None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet base publication conflict"));}
-        let stage=self.store.begin_producer_stage(None)?;let witnesses=self.store.witness_many(std::slice::from_ref(&source),4096,None)?;
+        if !objects.is_empty()&&!matches!(self.store.publish_objects(&source,&objects,&[],None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet base publication conflict"));}
+        let stage=self.store.begin_producer_stage(None)?;let witnesses=if objects.is_empty(){Vec::new()}else{self.store.witness_many(std::slice::from_ref(&source),4096,None)?};
+        let mut parents=std::collections::BTreeMap::new();for row in facets{if let FacetSource::Parent{witness,..}=&row.source{parents.insert(witness.key.clone(),witness.clone());}}let parents=parents.into_values().collect::<Vec<_>>();
+        if !matches!(stage.retain_named(&parents,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet parent acquisition conflict"));}
         if !matches!(stage.retain_named(&witnesses,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet base acquisition conflict"));}
         let changes=facets.iter().map(|row|dm_store::Change::Put(row.key.clone(),row.payload.clone())).collect::<Vec<_>>();
-        let edges=facets.iter().map(|row|(row.key.clone(),vec![source.clone()])).collect();
+        let edges=facets.iter().map(|row|(row.key.clone(),vec![match &row.source{FacetSource::Raw{..}=>source.clone(),FacetSource::Parent{witness,..}=>witness.key.clone()}])).collect();
         if !matches!(stage.write_named_owned(&changes,&edges,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet publication conflict"));}
         let mut complete=facets.iter().map(|row|dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(format!("{:x}",Sha256::digest(&row.payload)))}).collect::<Vec<_>>();complete.extend(witnesses);
         for rows in complete.chunks(256){if !matches!(self.store.mark_retirable_roots(rows,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet eligibility conflict"));}}

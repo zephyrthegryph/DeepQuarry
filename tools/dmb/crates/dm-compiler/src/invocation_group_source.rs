@@ -50,6 +50,22 @@ impl Handle {
   if encode(&actual)?!=encode(row)?{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation source projection mismatch"));}Ok(Arc::new(template))
  }
 }
+/// Header projection consumes owned source pages, never executable templates.
+/// The current Plan remains authority for physical static slots/authored data.
+pub(crate) fn headers_required(plans:&[InvocationPlan])->io::Result<Vec<invocation_directory::InvocationHeader>>{
+ if plans.len()>128{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation header source window"));}
+ let mut headers=Vec::with_capacity(plans.len());let mut source_headers:Option<(Arc<Source>,Vec<invocation_directory::InvocationHeader>)>=None;
+ for plan in plans{let mut header=match &plan.template{
+  TemplateSource::Lazy(handle)=>{
+   if !source_headers.as_ref().is_some_and(|(source,_)|Arc::ptr_eq(source,&handle.source)){source_headers=Some((handle.source.clone(),handle.headers()?));}
+   let source=&source_headers.as_ref().unwrap().1[handle.ordinal];
+   let encoded=encode(source)?;let bound=preflight(&encoded)?;let lease=reserve(bound.saturating_add(encoded.capacity()))?;
+   let mut header=source.clone();header.source_lease=Some(Arc::new(lease));header
+  },_=>invocation_directory::InvocationHeader::required(plan)?};
+  header.static_ids=plan.static_ids.clone();header.authored_header=plan.authored_header.clone();headers.push(header);
+ }
+ Ok(headers)
+}
 pub(crate) struct Rows {pub(crate) source:Arc<Source>}
 impl Rows {
  pub(crate) fn len(&self)->usize{self.source.rows.len()}
@@ -241,15 +257,7 @@ impl Publisher {
    children.push(self.records.locator_key(&name));rows.push(Projection::from_template(&template,name.clone()));self.leaf(false,name,bytes)?;
   }
  }
- let mut headers=Vec::new();let mut source_headers:Option<(Arc<Source>,Vec<invocation_directory::InvocationHeader>)>=None;
- for plan in plans{let mut header=match &plan.template{
-  TemplateSource::Lazy(handle)=>{
-   if !source_headers.as_ref().is_some_and(|(source,_)|Arc::ptr_eq(source,&handle.source)){source_headers=Some((handle.source.clone(),handle.headers()?));}
-   let source=&source_headers.as_ref().unwrap().1[handle.ordinal];
-   let encoded=encode(source)?;let bound=preflight(&encoded)?;let lease=reserve(bound.saturating_add(encoded.capacity()))?;
-   let mut header=source.clone();header.source_lease=Some(Arc::new(lease));header
-  },_=>invocation_directory::InvocationHeader::required(plan)?};header.static_ids.clear();headers.push(header);}
- drop(source_headers);
+ let mut headers=headers_required(plans)?;for header in &mut headers{header.static_ids.clear();}
  let header_bytes=encode(&headers)?;let header_name=format!("headers:{}",crate::content_hash::text(Sha256::digest(&header_bytes).into()));
  let mut summaries:Vec<_>=plans.iter().map(invocation_directory::InvocationSummary::from).collect();for row in &mut summaries{row.static_ids.clear();}
  let summary_bytes=encode(&summaries)?;let summary_name=format!("summaries:{}",crate::content_hash::text(Sha256::digest(&summary_bytes).into()));

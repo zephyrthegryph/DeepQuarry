@@ -23,7 +23,7 @@ pub(in crate::bootstrap) struct InvocationHeader {
     #[serde(skip)] pub source_lease:Option<Arc<dm_output::retained_memory::AllocationReservation>>,
 }
 impl InvocationHeader {
-    pub(in crate::bootstrap) fn required(plan:&InvocationPlan)->std::io::Result<Self> {let template=plan.template_required()?;Ok(Self {path:plan.path.clone(),params:template.params.clone(),metadata:Arc::clone(&plan.metadata),frame_digest:plan.frame_digest.clone(),static_ids:plan.static_ids.clone(),declaration_identity:plan.declaration_identity.clone(),authored_header:plan.authored_header.clone(),bindings:Arc::clone(&template.bindings),source_lease:template.source_lease.clone()})}
+    pub(in crate::bootstrap) fn required(plan:&InvocationPlan)->std::io::Result<Self> {if matches!(&plan.template,TemplateSource::Lazy(_)){return invocation_queries::invocation_group_source::headers_required(std::slice::from_ref(plan))?.pop().ok_or_else(||invalid("invocation source header missing"));}let template=plan.template_required()?;Ok(Self {path:plan.path.clone(),params:template.params.clone(),metadata:Arc::clone(&plan.metadata),frame_digest:plan.frame_digest.clone(),static_ids:plan.static_ids.clone(),declaration_identity:plan.declaration_identity.clone(),authored_header:plan.authored_header.clone(),bindings:Arc::clone(&template.bindings),source_lease:template.source_lease.clone()})}
 }
 #[derive(Clone,Serialize,Deserialize)]
 struct Page {start:usize,len:usize,headers:String,summaries:String}
@@ -153,7 +153,7 @@ impl InvocationDirectory {
                 selector_dependencies.insert(selector.clone(),vec![page.headers.clone(),page.summaries.clone()]);
                 selectors_pending.push((selector,encode(&page)?));pages.push(page);reused+=1;continue;
             }
-            let mut headers:Vec<_>=rows.iter().map(InvocationHeader::required).collect::<std::io::Result<_>>()?;for header in &mut headers {header.static_ids.clear();}
+            let mut headers=invocation_queries::invocation_group_source::headers_required(rows)?;for header in &mut headers {header.static_ids.clear();}
             let header_bytes=encode(&headers)?;
             if header_bytes.len()>PAGE_BYTES {return Err(invalid("invocation header page exceeds byte bound"));}
             encoded+=1;encoded_bytes+=header_bytes.len();
