@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `f2f25a3e6c`. No Rust tests,
+claim. The last coherent workspace check passed at `6fcddea5e5`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -14,9 +14,19 @@ its full incoming root until complete read/write source coverage is available.
 Structural composition still scans compact placement metadata; this is not a
 claim that structural compilation is fully incremental or faster.
 
-The next slice is in progress: a shared payload-free owner field-chain capability,
-named private field-scope admission, closed default read/write recording and
-source-owned checkpoint summaries. These changes are not yet checked.
+Checked EO (`6fcddea5e5`) adds one bounded field-chain identity capability
+shared by current and cold owner sources, with source-local charged memoization.
+Private Field/FieldType witness admission includes exact local, hidden, native
+and owner name overlays instead of demanding whole owner payloads for the chain.
+Closed declaration default output recipes now consume recorded sites and named
+probes; explicit same-ID literal writes remain named values, and unsupported
+programs retain the full incoming gate. Source rosters share lazily charged
+checkpoint child summaries. The compile check passed on the first attempt;
+no runtime, determinism or performance claims follow from this check.
+
+The next slice is in progress: two-stage partial header observation with complete
+source-footprint admission and full fallback, leased source key indexes, and
+same-store declaration map shard composition. These changes are not yet checked.
 
 Checked EI (`c10be82cf4`) separates semantic private invocation receipts from
 physical static variable IDs and authored procedure ordinals. Exact changed

@@ -77,7 +77,8 @@ impl CompositionRoot {
 /// Immutable rows minted only by an authenticated tree read or its writer.
 /// Root ownership and source-store identity travel with the physical roster.
 #[derive(Clone)]
-pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>,manifests:Arc<Mutex<Option<Arc<ManifestSummary>>>>,manifest_account:Arc<crate::retained_memory::AllocationAccount>}
+pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>,manifests:Arc<Mutex<Option<Arc<ManifestSummary>>>>,manifest_account:Arc<crate::retained_memory::AllocationAccount>,key_index:Arc<Mutex<Option<Arc<RosterKeyIndex>>>>}
+struct RosterKeyIndex {keys:BTreeMap<String,Vec<usize>>,bytes:usize,_reservation:crate::retained_memory::AllocationReservation}
 pub struct ManifestSummary {rows:Arc<[(String,String)]>,_reservation:crate::retained_memory::AllocationReservation}
 impl ManifestSummary {pub fn iter(&self)->std::slice::Iter<'_ ,(String,String)>{self.rows.iter()}}
 impl CompositionRoster {
@@ -105,6 +106,25 @@ impl CompositionRoster {
         reservation.resize(bytes+std::mem::size_of::<ManifestSummary>()+32);
         let summary=Arc::new(ManifestSummary{rows,_reservation:reservation});*cached=Some(summary.clone());Ok(summary)
     }
+    fn source_key_index(&self,max_bytes:usize)->io::Result<Option<Arc<RosterKeyIndex>>> {
+        let mut cached=self.key_index.lock().map_err(|_|invalid("composition source index lock poisoned"))?;
+        if let Some(index)=cached.as_ref(){return Ok((index.bytes<=max_bytes).then(||index.clone()));}
+        if self.rows.len()>MAX_OBJECTS{return Ok(None);}
+        let mut reservation=self.manifest_account.reserve(2*ORDER_BYTES+2*PAGE_BYTES);
+        let mut keys=BTreeMap::<String,Vec<usize>>::new();let mut bytes=0usize;
+        for(slot,row)in self.rows.iter().enumerate(){
+            if row.is_legacy_inline(){return Ok(None);}
+            // Entry borrows existing keys; only first occurrences clone a name.
+            if let Some(ordinals)=keys.get_mut(row.key.as_str()) {
+                bytes=bytes.saturating_add(64);if bytes>max_bytes.min(ORDER_BYTES){return Ok(None);}ordinals.push(slot);
+            }else{
+                bytes=bytes.saturating_add(row.key.len()+256);if bytes>max_bytes.min(ORDER_BYTES){return Ok(None);}
+                keys.insert(row.key.clone(),vec![slot]);
+            }
+        }
+        reservation.resize(bytes+std::mem::size_of::<RosterKeyIndex>()+32);
+        let index=Arc::new(RosterKeyIndex{keys,bytes,_reservation:reservation});*cached=Some(index.clone());Ok(Some(index))
+    }
     pub fn edits(&self)->Option<RosterEdits>{
         if self.rows.iter().any(|row|row.is_legacy_inline())||self.rows.len()>ORDER_BYTES/128{return None;}
         Some(RosterEdits{source:self.clone(),seen:vec![false;self.rows.len()],completed:0,updates:BTreeMap::new(),bytes:0,compatible:true})
@@ -113,6 +133,7 @@ impl CompositionRoster {
         ledger.add_owned(self.root.retained_pin_bytes());
         ledger.add_shared(Arc::as_ptr(&self.manifests),std::mem::size_of::<Mutex<Option<Arc<ManifestSummary>>>>()+32);
         self.manifest_account.charge(ledger);
+        ledger.add_shared(Arc::as_ptr(&self.key_index),std::mem::size_of::<Mutex<Option<Arc<RosterKeyIndex>>>>()+32);
 
         ledger.add_shared(Arc::as_ptr(&self.rows),self.rows.len()*std::mem::size_of::<Arc<ObjectLocator>>()+32);
         for row in self.rows.iter(){ledger.add_shared(Arc::as_ptr(row),std::mem::size_of::<ObjectLocator>()+32);row.charge_retained(ledger);}
@@ -141,7 +162,7 @@ impl RosterEdits {
 /// Ordered current rows come only from the completed producer boundary. Exact
 /// source matches retain an opaque source ordinal; all other rows stay dirty.
 pub struct CompositionSequence {
-    sources:Vec<CompositionRoster>,index:BTreeMap<String,Vec<(usize,usize)>>,
+    sources:Vec<CompositionRoster>,indexes:Vec<Arc<RosterKeyIndex>>,
     rows:Vec<Option<Arc<ObjectLocator>>>,origins:Vec<Option<(usize,usize)>>,
     metadata:usize,payload_bytes:usize,completed:usize,compatible:bool,
 }
@@ -157,7 +178,7 @@ impl CompositionSequence {
             self.rows.resize_with(count,||None);self.origins.resize(count,None);
         }
         if self.rows[ordinal].is_some(){return Err(invalid("composition sequence finalized ordinal twice"));}
-        let source=self.index.get(&row.key).and_then(|candidates|candidates.iter().copied().find(|(source,slot)|same_locator(&self.sources[*source].rows[*slot],row)));
+        let source=self.indexes.iter().enumerate().find_map(|(source,index)|index.keys.get(row.key.as_str()).and_then(|slots|slots.iter().copied().find(|slot|same_locator(&self.sources[source].rows[*slot],row))).map(|slot|(source,slot)));
         let value=if let Some((source,slot))=source{Arc::clone(&self.sources[source].rows[slot])}else{
             let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();row.charge_retained(&mut ledger);
             let charge=ledger.bytes()+std::mem::size_of::<ObjectLocator>()+32;
@@ -276,20 +297,18 @@ impl CompositionDirectory {
         let mut root=self.seal(nodes.pop(),order)?;root.roster=roster_identity(&rows)?;Ok((root,rows))
     }
     pub fn begin_sequence(&self,sources:&[CompositionRoster])->io::Result<Option<CompositionSequence>>{
-        if sources.is_empty(){return Ok(None);}
-        let mut index=BTreeMap::<String,Vec<(usize,usize)>>::new();let mut metadata=sources.len()*std::mem::size_of::<CompositionRoster>();let mut count=0usize;
-        for(source,roster)in sources.iter().enumerate(){
+        if sources.is_empty()||sources.len()>ORDER_BYTES/(std::mem::size_of::<CompositionRoster>()+std::mem::size_of::<Arc<RosterKeyIndex>>()){return Ok(None);}
+        let mut indexes=Vec::with_capacity(sources.len());let mut metadata=sources.len()*(std::mem::size_of::<CompositionRoster>()+std::mem::size_of::<Arc<RosterKeyIndex>>());let mut count=0usize;
+        for roster in sources {
             if !self.store.same_store(&roster.root.source){return Err(invalid("composition sequence source store mismatch"));}
+            count=count.saturating_add(roster.rows.len());
+            if count>MAX_OBJECTS{return Ok(None);}
             metadata=metadata.saturating_add(roster.root.retained_pin_bytes());
-            for(slot,row)in roster.rows.iter().enumerate(){
-                if row.is_legacy_inline(){return Ok(None);}count+=1;
-                let added=if index.contains_key(&row.key){64}else{row.key.capacity()+256};
-                metadata=metadata.saturating_add(added);
-                if count>MAX_OBJECTS||metadata>ORDER_BYTES{return Ok(None);}
-                index.entry(row.key.clone()).or_default().push((source,slot));
-            }
+            let Some(index)=roster.source_key_index(ORDER_BYTES.saturating_sub(metadata))?else{return Ok(None);};
+            metadata=metadata.saturating_add(index.bytes);
+            if metadata>ORDER_BYTES{return Ok(None);}indexes.push(index);
         }
-        Ok(Some(CompositionSequence{sources:sources.to_vec(),index,rows:Vec::new(),origins:Vec::new(),metadata,payload_bytes:0,completed:0,compatible:true}))
+        Ok(Some(CompositionSequence{sources:sources.to_vec(),indexes,rows:Vec::new(),origins:Vec::new(),metadata,payload_bytes:0,completed:0,compatible:true}))
     }
     // Full source subtrees retain their reference without loading a node. Only
     // partial range boundaries decode; leaf slices remain compact locators.
@@ -336,7 +355,7 @@ impl CompositionDirectory {
             }
         }
         let mut node=None;for part in parts{node=Some(match node{None=>part,Some(left)=>{let mut joined=self.concat_nodes(left,part)?;if joined.len()==1{joined.pop().unwrap()}else{self.branch(joined)?}}});}
-        let root=self.seal(node,order)?;Ok(Some(CompositionRoster{root,rows:rows.into(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default())}))
+        let root=self.seal(node,order)?;Ok(Some(CompositionRoster{root,rows:rows.into(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))}))
     }
     /// Only changed boundaries load: untouched source rows were checked at
     /// their actual finalization producer, and the complete source remains pinned.
@@ -347,12 +366,12 @@ impl CompositionDirectory {
         let updates:Vec<_>=edits.updates.iter().map(|(ordinal,row)|(*ordinal,row.as_ref())).collect();
         let root=self.replace_many(&edits.source.root,&updates)?;
         let mut rows=edits.source.rows.to_vec();for(ordinal,row)in &edits.updates{rows[*ordinal]=Arc::clone(row);}
-        Ok(Some(CompositionRoster{root,rows:rows.into(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default())}))
+        Ok(Some(CompositionRoster{root,rows:rows.into(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))}))
     }
     /// Writer handoff for its exact composed rows; no independently supplied
     /// source inventory is admitted through this interface.
     pub fn compose_roster(&self,previous:Option<&CompositionRoot>,inputs:&[CompositionInput<'_>])->io::Result<CompositionRoster>{
-        let(root,rows)=self.compose(previous,inputs)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default())})
+        let(root,rows)=self.compose(previous,inputs)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))})
     }
     pub fn begin_publication(&self)->io::Result<CompositionPublication>{let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;pending.holds=pending.holds.checked_add(1).ok_or_else(||invalid("composition publication hold overflow"))?;Ok(CompositionPublication{directory:self.clone(),released:false})}
     pub fn new(store:Store)->Self{Self{nodes:dm_store::PackedRecords::new(store.clone(),NODE_NAMESPACE).expect("constant composition namespace"),store,pending:Arc::new(Mutex::new(Publication::default()))}}
@@ -521,7 +540,7 @@ impl CompositionDirectory {
         let mut rooted=root.clone();rooted.roster=roster_identity(&rows)?;Ok((rooted,rows))
     }
     pub fn read_source_roster(&self,root:&CompositionRoot)->io::Result<CompositionRoster>{
-        let(root,rows)=self.read_roster(root)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default())})
+        let(root,rows)=self.read_roster(root)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default()),key_index:Arc::new(Mutex::new(None))})
     }
     pub fn reusable_at(&self,root:&CompositionRoot,ordinal:usize,current:&ObjectWitness)->io::Result<Option<LinkedObject>>{let object=self.object_at(root,ordinal)?;Ok(object.reusable(current).then_some(object))}
     /// Stream bounded leaf slices. The callback must not retain an unbounded

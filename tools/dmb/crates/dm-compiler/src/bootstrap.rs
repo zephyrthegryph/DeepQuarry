@@ -2228,29 +2228,26 @@ fn replay_procedure_fragment<I:AssemblyImage>(
 }
 
 /// Exact inputs of the five invocation-private binding_fact branches. Shared
-/// namespaces hash once; immutable owner frames hash once while resident.
+/// namespaces hash once; field observations hash only their resolved name value.
 fn hash_private_scope<T:serde::Serialize+?Sized>(domain:&[u8],value:&T,bytes:&mut usize)->Option<[u8;32]> {
     let (digest,count)=crate::content_hash::compact_with_bytes(domain,value)?;*bytes=bytes.saturating_add(count);Some(digest)
 }
 struct PrivateScopeHasher {
     shared:[Option<[u8;32]>;5],
     shared_model:Arc<SharedLowerBindings>,
-    owner_bytes:usize,
     calls:usize,hashed_kinds:usize,seconds:f64,bytes:usize,
-    owners:Vec<(Arc<dm_codegen_byond::OwnerLowerBindings>,[Option<[u8;32]>;2])>,
 }
 impl PrivateScopeHasher {
     fn new(shared:&Arc<SharedLowerBindings>)->Self {
         let mut bytes=0usize;
-        let field_types:BTreeMap<_,_>=shared.field_types.iter().collect();
         let global_types:BTreeMap<_,_>=shared.global_types.iter().collect();
         Self {shared:[
-            hash_private_scope(b"private-field-shared-v1",&shared.fields,&mut bytes),
+            None,
             hash_private_scope(b"private-global-shared-v2",&(shared.lazy_declarations.identity(),&shared.globals),&mut bytes),
             hash_private_scope(b"private-proc-shared-v2",&(shared.lazy_declarations.identity(),&shared.global_procs),&mut bytes),
-            hash_private_scope(b"private-fieldtype-shared-v1",&field_types,&mut bytes),
+            None,
             hash_private_scope(b"private-globaltype-shared-v2",&(shared.lazy_declarations.identity(),&global_types),&mut bytes),
-        ],shared_model:Arc::clone(shared),owner_bytes:0,calls:0,hashed_kinds:0,seconds:0.0,bytes,owners:Vec::new()}
+        ],shared_model:Arc::clone(shared),calls:0,hashed_kinds:0,seconds:0.0,bytes}
     }
     // Exact named producer partitions include stored physical IDs: dense ID
     // shifts can conservatively miss even when semantic presence is unchanged.
@@ -2269,22 +2266,12 @@ impl PrivateScopeHasher {
             F::GlobalType(name)if !bindings.global_types.contains_key(name)=>shared.and_then(|s|s.lazy_declarations.maps()).map(|(_,types)|types.producer_partition_identity(name)).transpose().map_err(|error|error.to_string())?,
             _=>None,
         };
-        // The pinned owner source licenses inherited field semantics without
-        // demanding decoded owner payloads. Local/native overlays remain part
-        // of the named receipt, so a source chain never licenses another frame.
-        let field_chain=if matches!(fact,F::Field(_)|F::FieldType(_)) {
-            match (shared.and_then(|s|s.lazy_owners.resolver.as_ref()),bindings.current_type_path.as_deref()) {
-                (Some(source),Some(owner))=>source.field_chain_identity(owner)?,
-                _=>None,
-            }
-        }else{None};
         let digest=match fact{
-            F::Field(name)if field_chain.is_some()=>hash_private_scope(b"private-observed-field-chain-v1",
-                &(fact,field_chain,bindings.fields.contains(name),bindings.hidden_owner_fields.contains(name),
-                  bindings.owner.as_ref().map(|owner|owner.fields.contains(name)),shared.map(|s|s.fields.contains(name))),&mut self.bytes),
-            F::FieldType(name)if field_chain.is_some()=>hash_private_scope(b"private-observed-fieldtype-chain-v1",
-                &(fact,field_chain,bindings.field_types.get(name),bindings.hidden_owner_fields.contains(name),
-                  bindings.owner.as_ref().and_then(|owner|owner.field_types.get(name)),shared.and_then(|s|s.field_types.get(name))),&mut self.bytes),
+            // These observations read an already frozen invocation frame.
+            // Hash the resolved fact rather than every sibling field or its
+            // ancestry: unrelated declarations cannot change this value.
+            F::Field(_)|F::FieldType(_)=>hash_private_scope(b"private-observed-resolved-field-v1",
+                &(fact,bindings.try_binding_fact(fact)?),&mut self.bytes),
             F::Global(name)if bindings.globals.contains(name)=>hash_private_scope(b"private-observed-local-global-v1",&(fact,true),&mut self.bytes),
             F::GlobalProc(name)if bindings.global_procs.contains(name)=>hash_private_scope(b"private-observed-local-procedure-v1",&(fact,true),&mut self.bytes),
             F::GlobalType(name)if bindings.global_types.contains_key(name)=>hash_private_scope(b"private-observed-local-globaltype-v1",&(fact,bindings.global_types.get(name)),&mut self.bytes),
@@ -2306,26 +2293,12 @@ impl PrivateScopeHasher {
         let started=std::time::Instant::now();self.calls+=1;self.hashed_kinds+=mask.iter().filter(|needed|**needed).count();
         let Some(shared)=&bindings.shared else{return [None;5];};
         if !Arc::ptr_eq(shared,&self.shared_model){return Self::new(shared).scopes(bindings,mask);}
-        let owner=if mask[0]||mask[3] {if let Some(owner)=&bindings.owner {
-            if let Some((_,roots))=self.owners.iter_mut().find(|(saved,_)|Arc::ptr_eq(saved,owner)) {
-                if mask[0]&&roots[0].is_none(){roots[0]=hash_private_scope(b"private-owner-fields-v1",&owner.fields,&mut self.bytes);}
-                if mask[3]&&roots[1].is_none(){roots[1]=hash_private_scope(b"private-owner-types-v1",&owner.field_types,&mut self.bytes);}*roots
-            } else {
-                let roots=[if mask[0]{hash_private_scope(b"private-owner-fields-v1",&owner.fields,&mut self.bytes)}else{None},
-                    if mask[3]{hash_private_scope(b"private-owner-types-v1",&owner.field_types,&mut self.bytes)}else{None}];
-                let bytes=owner.fields.iter().map(|name|name.len()+64).sum::<usize>()+owner.field_types.iter().map(|(name,value)|name.len()+value.len()+128).sum::<usize>();
-                if self.owners.len()>=64||self.owner_bytes.saturating_add(bytes)>4*1024*1024{self.owners.clear();self.owner_bytes=0;}
-                if bytes<=4*1024*1024{self.owner_bytes+=bytes;self.owners.push((Arc::clone(owner),roots));}roots
-            }
-        } else {[if mask[0]{hash_private_scope(b"private-owner-fields-v1",&Option::<u8>::None,&mut self.bytes)}else{None},
-            if mask[3]{hash_private_scope(b"private-owner-types-v1",&Option::<u8>::None,&mut self.bytes)}else{None}]}}else{[None;2]};
-        let field_types:BTreeMap<_,_>=if mask[3]{bindings.field_types.iter().collect()}else{BTreeMap::new()};
         let global_types:BTreeMap<_,_>=if mask[4]{bindings.global_types.iter().collect()}else{BTreeMap::new()};
         let result=[
-            self.shared[0].filter(|_|mask[0]).zip(owner[0]).and_then(|roots|hash_private_scope(b"private-field-scope-v1",&(roots,&bindings.fields,&bindings.hidden_owner_fields),&mut self.bytes)),
+            None,
             self.shared[1].filter(|_|mask[1]).and_then(|root|hash_private_scope(b"private-global-scope-v1",&(root,&bindings.globals),&mut self.bytes)),
             self.shared[2].filter(|_|mask[2]).and_then(|root|hash_private_scope(b"private-proc-scope-v1",&(root,&bindings.global_procs),&mut self.bytes)),
-            self.shared[3].filter(|_|mask[3]).zip(owner[1]).and_then(|roots|hash_private_scope(b"private-fieldtype-scope-v1",&(roots,&field_types),&mut self.bytes)),
+            None,
             self.shared[4].filter(|_|mask[4]).and_then(|root|hash_private_scope(b"private-globaltype-scope-v1",&(root,&global_types),&mut self.bytes)),
         ];self.seconds+=started.elapsed().as_secs_f64();result
     }
@@ -4013,7 +3986,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths.get(item.header.trim())?.ok_or("missing allocated type")?) {
             let class=class_paths.get(item.header.trim())?.ok_or("missing allocated type")?;
             let _scope=declaration_objects::activate(item,owner_plan);
-            if let Some(input)=declaration_objects::begin_header(item,class,&dmb,&type_metadata)? {
+            if let Some(input)=declaration_objects::begin_output_header(class,&dmb,&type_metadata)? {
                 if declaration_objects::replay_output(&input,class,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)? {
                     type_metadata.group_preapplied.insert(class);logical_group_reused+=1;
                 }
@@ -7010,7 +6983,7 @@ fn prepare_independent_owner_group(
         members.insert(class);prepared.push((class,parent,path));
     }
     let count=prepared.len();
-    for(class,parent,path)in prepared{refresh_inherited_class_header(class,parent,path,image,metadata)?;declaration_objects::prepare_inherited_receipt(class,parent,image,metadata)?;}
+    for(class,parent,path)in prepared{refresh_inherited_class_header(class,parent,path,image,metadata)?;}
     Ok(count)
 }
 
@@ -7103,9 +7076,12 @@ fn emit_type<'a>(
     if !group_preapplied&&has_owner_program&&(class_id as usize)>=metadata.first_generated_class {
         declaration_objects::prepare_inherited_receipt(class_id,parent,dmb,metadata)?;
     }
-    let header_input=if !group_preapplied&&has_owner_program&&audit.is_none(){declaration_objects::begin_header(item,class_id,dmb,metadata)?}else{None};
-    let output_capture=header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic));
+    let mut header_input=if !group_preapplied&&has_owner_program&&audit.is_none(){declaration_objects::begin_output_header(class_id,dmb,metadata)?}else{None};
     let output_replayed=group_preapplied||match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic,metadata)?,None=>false};
+    // Reconstruct the complete current input before any fallback derivation or
+    // header capture; a partial receipt is only an output admission probe.
+    if !output_replayed&&has_owner_program&&audit.is_none(){header_input=declaration_objects::begin_header(item,class_id,dmb,metadata)?;}
+    let output_capture=if output_replayed{None}else{header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic))};
     let owner_replayed=output_replayed||(has_owner_program&&declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?);
     let mut unresolved:Vec<_>=if owner_replayed{Vec::new()}else{
         // The immutable plan names declaration members; current AST positions

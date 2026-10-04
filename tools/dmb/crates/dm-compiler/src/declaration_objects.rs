@@ -101,7 +101,7 @@ pub(super) fn current_plan(key:&str)->Option<Arc<declaration_operations::Plan>> 
 
 pub(super) fn recorded(key:&str,plan:Arc<declaration_operations::Plan>,bytes:&[u8]) {ACTIVE.with(|active| {if let Some(active)=active.borrow().as_ref() {if active.expected_set.contains(key)&&active.encoded_bytes.get().saturating_add(bytes.len())<=1024*1024 {active.encoded_bytes.set(active.encoded_bytes.get()+bytes.len());active.plans.borrow_mut().insert(key.to_owned(),plan);active.encoded.borrow_mut().insert(key.to_owned(),bytes.to_vec());}}});}
 
-pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:String,query:crate::declaration_queries::LogicalClassInput,base:dm_output::object_directory::AllocationCounts,
+pub(super) struct HeaderInput {key:String,row:byond_dmb::dmb::Class,identity:String,query:crate::declaration_queries::LogicalClassInput,partial:bool,base:dm_output::object_directory::AllocationCounts,
  // Fixed class schema bounds this inventory. These are authenticated incoming
  // typed sites, never historical numeric IDs admitted without their contents.
  protected_lists:Vec<(byond_dmb::dmb::ClassReferenceSite,u32,Vec<u8>)>}
@@ -336,6 +336,10 @@ fn record_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metad
 /// is checked against its current full row/protected list before reuse; copied
 /// override words are compared exactly before their typed fact root is shared.
 pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
+ // A source-selected complete output footprint can observe its own current
+ // demand without eagerly minting a complete inherited input. Full fallback
+ // still reads the authoritative image; this receipt is optional acceleration.
+ if ACTIVE.with(|active|active.borrow().as_ref().is_some_and(|object|object.output.borrow().as_ref().is_some_and(|output|output.declaration_reads.as_ref().and_then(|reads|declaration_operations::consumed_sites(reads)).is_some()))){return Ok(());}
  use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
  let Some(frontier)=&metadata.class_receipts else{return Ok(());};
  let parent_receipt=match current_receipt(parent,image,metadata)?{Some(receipt)=>Some(receipt),None=>{record_receipt(parent,image,metadata,true)?;current_receipt(parent,image,metadata)?}};
@@ -357,36 +361,41 @@ pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_outp
  frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,parent_receipt.override_fact.clone(),ancestry_root,ancestry_proof,Some(input),incoming.guards);Ok(())
 }
 pub(super) fn begin_header(_item:&Item,class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String> {
- begin_header_with_validation(class,image,metadata,None)
+ begin_header_with_validation(class,image,metadata,None,false)
 }
-fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u32,image:&'a I,metadata:&'a crate::bootstrap::TypeMetadataState,validation:Option<&mut crate::declaration_queries::RequestValidation<'a,I>>)->Result<Option<HeaderInput>,String>{
+pub(super) fn begin_output_header(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<HeaderInput>,String>{begin_header_with_validation(class,image,metadata,None,true)}
+fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u32,image:&'a I,metadata:&'a crate::bootstrap::TypeMetadataState,validation:Option<&mut crate::declaration_queries::RequestValidation<'a,I>>,selective:bool)->Result<Option<HeaderInput>,String>{
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};
  let _timing=timing(0);
  // Builtin changes propagate to descendants and are deliberately derived.
  if (class as usize)<metadata.first_generated_class||ACTIVE.with(|active|active.borrow().as_ref().is_none_or(|object|!object.closed_member_program)){return Ok(None);}
  let Some(key)=ACTIVE.with(|active|active.borrow().as_ref().filter(|object|!object.expected.is_empty()).map(|object|object.key.clone()))else{return Ok(None);};
+ let selected=if selective{ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().as_ref().and_then(|output|output.declaration_reads.as_ref().and_then(|reads|declaration_operations::consumed_sites(reads)))))}else{None};
+ let partial=selected.is_some();
  let row=image.class(class as usize).map_err(|error|error.to_string())?;
- if let Some(receipt)=current_receipt_with_validation(class,image,metadata,validation)?{if let Some(query)=&receipt.input{
+ if !partial{if let Some(receipt)=current_receipt_with_validation(class,image,metadata,validation)?{if let Some(query)=&receipt.input{
   let mut protected_lists=Vec::new();for site in Site::ALL{let id=site.read(&row);if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff{protected_lists.push((site,id,header_list_identity(image,id)?));}}
   let base=dm_output::object_directory::AllocationCounts{strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
-  return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),base,protected_lists}));
- }}
+  return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),partial:false,base,protected_lists}));
+ }}}
  let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
  let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
- for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
+ for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);
+ if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,header_list_identity(image,id)?));}
+ if selected.as_ref().is_some_and(|sites|!sites.contains(&site)){continue;}
+ let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string_value(id).map_err(|error|error.to_string())?.ok_or("class header string missing")?.to_vec(),
   Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string_value(parent.path_string_id()).map_err(|error|error.to_string())?.ok_or("class header parent path missing")?.to_vec()},
   Table::List=>{let Some(value)=incoming.list(site,id)else{return Ok(None);};value},
   Table::Resource=>{let Some(value)=incoming.resource(id)else{return Ok(None);};value},
   Table::Procedure=>{let Some(value)=incoming.procedure(id)else{return Ok(None);};value},
  }};
- if site.table()==Table::List&&site!=Site::Declarations&&id!=0xffff {protected_lists.push((site,id,header_list_identity(image,id)?));}
  reads.push((site,value));}
  let mut ancestry=Vec::new();let mut next=class;let mut seen=HashSet::new();while next!=0xffff {if !seen.insert(next){return Err("class header cyclic ancestry".into());}let ancestor=image.class(next as usize).map_err(|error|error.to_string())?;ancestry.push((image.string_value(ancestor.path_string_id()).map_err(|error|error.to_string())?.ok_or("class ancestry path missing")?.to_vec(),metadata.authored_texts.contains(&next)));next=ancestor.parent_class_id();}
- let Some(query)=crate::declaration_queries::LogicalClassInput::observe(&neutral,&reads,&ancestry)else{return Ok(None);};
+ let query=if partial{crate::declaration_queries::LogicalClassInput::observe_selected(&neutral,&reads,&ancestry)}else{crate::declaration_queries::LogicalClassInput::observe(&neutral,&reads,&ancestry)};let Some(query)=query else{return Ok(None);};
  let identity=crate::content_hash::text(query.root);
  let base=dm_output::object_directory::AllocationCounts {strings:image.string_count() as u32,variables:image.variable_count() as u32,lists:image.list_count() as u32,procedures:image.proc_count() as u32,references:image.proc_references().len() as u32,instances:image.instances().len() as u32};
- Ok(Some(HeaderInput {key,row,identity,query,base,protected_lists}))
+ Ok(Some(HeaderInput {key,row,identity,query,partial,base,protected_lists}))
 }
 /// Preflight the exact named class sites before optional recipe callbacks.
 /// Storage failures must not be converted to an unresolved semantic operand.
@@ -395,6 +404,7 @@ fn named_class_bindings(recipe:&dm_output::class_recipe::SymbolicClassRecipe,cla
  let mut values=HashMap::new();for(table,name)in recipe.named_sites(){if table!=Table::Class{continue;}let Ok(path)=std::str::from_utf8(name)else{continue;};if let Some(id)=classes.get(path)?{values.insert(name.to_vec(),id);}}Ok(values)
 }
 pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&ClassPaths)->Result<bool,String> {
+ if input.partial{return Ok(false);}
  use byond_dmb::dmb::ClassReferenceTable as Table;
  let Some(recipe)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.header.borrow().clone()))else{HEADER_MISSED.fetch_add(1,Ordering::Relaxed);return Ok(false);};
  let current=image.class(class as usize).map_err(|error|error.to_string())?;
@@ -406,6 +416,7 @@ pub(super) fn replay_header(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  image.replace_class(class as usize,row).map_err(|error|error.to_string())?;HEADER_REUSED.fetch_add(1,Ordering::Relaxed);Ok(true)
 }
 pub(super) fn record_header(input:&HeaderInput,class:u32,member_row:&byond_dmb::dmb::Class,image:&impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>)->Result<(),String> {
+ if input.partial{return Ok(());}
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};use dm_output::{class_recipe::{ClassOperand,SymbolicClassRecipe},object_directory::{OwnedReference,OwnedTable}};
  let closed=ACTIVE.with(|active|active.borrow().as_ref().is_some_and(|object|object.expected.iter().all(|key|object.plan(key).is_some_and(|plan|declaration_operations::closed_owner_plan(&plan,resources)))));if !closed{return Ok(());}
  let row=image.class(class as usize).map_err(|error|error.to_string())?;let mut operands=Vec::new();
@@ -440,6 +451,7 @@ pub(super) fn replay_members(item:&Item,plan:&super::default_plans::OwnerDeclara
 }
 
 pub(super) fn begin_output(input:&HeaderInput,image:&impl dm_output::assembly::AssemblyImage,pending:&[crate::bootstrap::PendingDynamic])->Option<OutputCapture>{
+ if input.partial{return None;}
  // Nonempty inherited proc/verb/initializer/override lists may be carried
  // through as Incoming class operands. Their exact typed identities are checked
  // after normal derivation; mutations to these families remain unsupported.
@@ -450,7 +462,7 @@ pub(super) fn begin_output(input:&HeaderInput,image:&impl dm_output::assembly::A
 }
 fn authorize_output(input:&HeaderInput,class:u32,image:&impl dm_output::assembly::AssemblyImage)->Result<(Arc<OwnerOutput>,HashMap<String,u32>),usize>{
  let Some(output)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().clone()))else{return Err(0);};
- let observed_input=output.declaration_reads.as_ref().and_then(|reads|declaration_operations::consumed_input(reads,&input.query)).unwrap_or_else(||input.query.identity());
+ let consumed=output.declaration_reads.as_ref().and_then(|reads|declaration_operations::consumed_input(reads,&input.query));if input.partial&&consumed.is_none(){return Err(1);}let observed_input=consumed.unwrap_or_else(||input.query.identity());
  if output.input!=observed_input{return Err(1);}
  if let Some(reads)=&output.declaration_reads{if reads.len()>4096||reads.iter().any(|read|!read.validate(image,class).unwrap_or(false)){return Err(1);}}
  if !output.recipe.valid(){return Err(2);}
@@ -537,7 +549,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
    let _scope=activate(item,plan);
    // Optional lookahead failures return to the normal source-ordered path,
    // which performs required reads and propagates their errors at that owner.
-   let Ok(Some(input))=begin_header_with_validation(class,&*image,metadata,validation.as_mut())else{composition_reject(1);break;};
+   let Ok(Some(input))=begin_header_with_validation(class,&*image,metadata,validation.as_mut(),true)else{composition_reject(1);break;};
    let Ok((output,_))=authorize_output(&input,class,&*image)else{composition_reject(2);break;};
    if !output.physical.supports_virtual_declarations(){composition_reject(3);break;}if output.relocation.is_none(){composition_reject(4);break;}
    let bytes=std::mem::size_of::<HeaderInput>()+input.key.capacity()+input.identity.capacity()+input.query.references.capacity()*std::mem::size_of::<crate::declaration_queries::ClassFact>()+input.protected_lists.capacity()*std::mem::size_of::<(byond_dmb::dmb::ClassReferenceSite,u32,Vec<u8>)>()+input.protected_lists.iter().map(|(_,_,identity)|identity.capacity()).sum::<usize>();
@@ -623,6 +635,7 @@ fn capture_relocations(input:&HeaderInput,cursor:dm_output::wire_image::Physical
  let _=input;if ordered.len()>65536{return Ok(None);}Ok(Some((sites,ordered)))
 }
 pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,image:&mut impl dm_output::assembly::AssemblyImage,resources:&HashMap<String,u32>,pending:&[crate::bootstrap::PendingDynamic],metadata:&crate::bootstrap::TypeMetadataState)->Result<(),String>{
+ if input.partial{return Err("partial declaration input cannot capture output".into());}
  use byond_dmb::dmb::{ClassReferenceSite as Site,ClassReferenceTable as Table};use dm_output::{class_recipe::{ClassOperand,SymbolicClassRecipe},object_directory::{OwnedReference,OwnedTable}};
  let _timing=timing(12);
  let resource_reads=ACTIVE.with(|active|{

@@ -10,6 +10,17 @@ pub(super) struct LogicalClassInput {#[serde(serialize_with="serialize_root")] p
 struct Bytes<'a>(&'a [u8]);
 impl Serialize for Bytes<'_>{fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{serializer.serialize_bytes(self.0)}}
 impl LogicalClassInput {
+ /// A demand projection is never a complete class-input identity. Consumers
+ /// must use consumed_identity and reconstruct a full observation on fallback.
+ pub fn observe_selected(neutral:&Class,references:&[(ClassReferenceSite,Vec<u8>)],ancestry:&[(Vec<u8>,bool)])->Option<Self>{
+  if references.len()>ClassReferenceSite::ALL.len()||ancestry.len()>256{return None;}
+  let scalar_root=crate::content_hash::compact(b"declaration-class-scalars-v1",neutral)?;
+  let mut facts=Vec::new();for site in ClassReferenceSite::ALL{if let Some((_,value))=references.iter().find(|(candidate,_)|*candidate==site){facts.push(Self::fact(site,value)?);}}
+  if facts.len()!=references.len(){return None;}
+  let mut ancestry_root=crate::content_hash::compact(b"declaration-ancestry-empty-v2",&())?;for(path,authored)in ancestry.iter().rev(){ancestry_root=Self::ancestry_step(path,*authored,ancestry_root)?;}
+  let root=crate::content_hash::compact(b"declaration-partial-class-input-v1",&(Bytes(&scalar_root),&facts,Bytes(&ancestry_root)))?;
+  Some(Self{scalar_root,references:facts,ancestry_root,root})
+ }
  pub fn identity(&self)->String{crate::content_hash::text(self.root)}
  /// Exact consumed references from a complete closed producer program. Scalar
  /// and ancestry policy remain whole witnesses; passthrough references do not

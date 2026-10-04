@@ -16,9 +16,15 @@ impl<V:AddressedValue> DeclarationMap<V>{
  pub(super) fn remove(&mut self,key:&str)->Result<Option<V>,String>{self.0.remove(key).map_err(|e|e.to_string())}
  pub(super) fn insert(&mut self,key:String,value:V)->Result<Option<V>,String>{self.0.insert(key,value).map_err(|e|e.to_string())}
  pub(super) fn extend<I:IntoIterator<Item=(String,V)>>(&mut self,rows:I)->Result<(),String>{for(k,v)in rows{self.insert(k,v)?;}Ok(())}
- // Combining distinct assignment domains still demands their authored entries,
- // but never clones a complete temporary map. Empty targets share the producer.
- pub(super) fn merge(&mut self, source:&Self)->Result<(),String>{if self.is_empty(){*self=source.clone();return Ok(());}source.visit(&mut|key,value|{self.insert(key.to_owned(),value.clone())?;Ok(())})}
+ // Same-store producer composition carries disjoint immutable shards and
+ // merges collisions through bounded demand. Unknown/cross-store sources keep
+ // the authored streaming path; required storage failures are propagated.
+ pub(super) fn merge(&mut self, source:&Self)->Result<(),String>{
+  if self.is_empty(){*self=source.clone();return Ok(());}
+  if self.0.merge_owned(&source.0).map_err(|error|error.to_string())?{return Ok(());}
+  source.visit(&mut|key,value|{self.insert(key.to_owned(),value.clone())?;Ok(())})
+ }
+
  pub(super) fn visit(&self,visitor:&mut dyn FnMut(&str,&V)->Result<(),String>)->Result<(),String>{self.0.visit(&mut|k,v|visitor(k,v).map_err(std::io::Error::other)).map_err(|e|e.to_string())}
  pub(super) fn from_producer(map:AddressedMap<V>)->Self{Self(map)}
  pub(super) fn producer(&self)->&AddressedMap<V>{&self.0}

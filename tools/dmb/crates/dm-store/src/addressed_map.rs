@@ -44,7 +44,7 @@ impl<K:Ord,V> Cache<K,V>{
  fn clear(&mut self){self.entries.clear();self.bytes=0;self.nodes.resize(0);}
  fn charge_nodes(&mut self){self.nodes.resize(self.entries.len().saturating_mul(std::mem::size_of::<(K,V)>()+128));}
 }
-struct Reader<V> {results:QueryResults,root:Root,pin:RootPin,metadata_bytes:usize,directory_account:Arc<AllocationAccount>,leaf_account:Arc<AllocationAccount>,directories:Mutex<Cache<u8,Arc<Leased<Shard>>>>,leaves:Mutex<Cache<String,Arc<Leased<Vec<(String,V)>> >>>}
+struct Reader<V> {store:Store,results:QueryResults,root:Root,pin:RootPin,metadata_bytes:usize,directory_account:Arc<AllocationAccount>,leaf_account:Arc<AllocationAccount>,directories:Mutex<Cache<u8,Arc<Leased<Shard>>>>,leaves:Mutex<Cache<String,Arc<Leased<Vec<(String,V)>> >>>}
 /// No dereference/iterator materialization. Keyed reads lease at most one leaf.
 pub struct AddressedMap<V:Clone>{overlay:PartitionedStringMap<Option<V>>,address:Option<Address>,reader:Option<Arc<Reader<V>>>,len:usize,overlay_bytes:usize,identity_shards:Mutex<[Option<[u8;32]>;256]>}
 impl<V:Clone> Clone for AddressedMap<V>{fn clone(&self)->Self{Self{overlay:self.overlay.clone(),address:self.address.clone(),reader:self.reader.clone(),len:self.len,overlay_bytes:self.overlay_bytes,identity_shards:Mutex::new(*self.identity_shards.lock().unwrap_or_else(|e|e.into_inner()))}}}
@@ -147,7 +147,7 @@ impl<V:AddressedValue> AddressedMap<V>{
   }
  }
  pub fn retained_registration(&self)->RetainedRegistration{let mut ledger=RetainedMemoryLedger::default();self.charge_retained(&mut ledger);ledger.into_registration()}
- pub fn bind(&mut self,store:&Store)->io::Result<()>{let Some(address)=&self.address else{return Ok(())};if self.reader.is_some(){return Ok(())}if address.version!=1||address.count>ROWS{return Err(bad("addressed map header"));}let results=QueryResults::new(store.clone(),NS)?;results.validate_descriptor(&address.root)?;let witness=store.witness_many(&[address.root.locator()],4096,None)?.pop().ok_or_else(||bad("map root witness"))?;if witness.value_digest.is_none(){return Err(bad("map root missing"));}let pin=store.pin_named_root(&witness,None)?;let raw=results.read_many(&[address.root.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||bad("map root missing"))?;let root:Root=serde_json::from_slice(&raw).map_err(error)?;if address.root.key()!=format!("root:{:x}",Sha256::digest(raw.as_slice()))||root.version!=1||root.count!=address.count||root.shards.len()!=256{return Err(bad("map complete shard directory"));}for d in root.shards.iter().flatten(){results.validate_descriptor(d)?;}*self.identity_shards.get_mut().unwrap_or_else(|e|e.into_inner())=[None;256];let directory_account=Arc::new(AllocationAccount::default());let leaf_account=Arc::new(AllocationAccount::default());self.reader=Some(Arc::new(Reader{results,root,pin,metadata_bytes:raw.capacity()*4+std::mem::size_of::<Reader<V>>()+64,directories:Mutex::new(Cache::new(&directory_account)),leaves:Mutex::new(Cache::new(&leaf_account)),directory_account,leaf_account}));Ok(())}
+ pub fn bind(&mut self,store:&Store)->io::Result<()>{let Some(address)=&self.address else{return Ok(())};if self.reader.is_some(){return Ok(())}if address.version!=1||address.count>ROWS{return Err(bad("addressed map header"));}let results=QueryResults::new(store.clone(),NS)?;results.validate_descriptor(&address.root)?;let witness=store.witness_many(&[address.root.locator()],4096,None)?.pop().ok_or_else(||bad("map root witness"))?;if witness.value_digest.is_none(){return Err(bad("map root missing"));}let pin=store.pin_named_root(&witness,None)?;let raw=results.read_many(&[address.root.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||bad("map root missing"))?;let root:Root=serde_json::from_slice(&raw).map_err(error)?;if address.root.key()!=format!("root:{:x}",Sha256::digest(raw.as_slice()))||root.version!=1||root.count!=address.count||root.shards.len()!=256{return Err(bad("map complete shard directory"));}for d in root.shards.iter().flatten(){results.validate_descriptor(d)?;}*self.identity_shards.get_mut().unwrap_or_else(|e|e.into_inner())=[None;256];let directory_account=Arc::new(AllocationAccount::default());let leaf_account=Arc::new(AllocationAccount::default());self.reader=Some(Arc::new(Reader{store:store.clone(),results,root,pin,metadata_bytes:raw.capacity()*4+std::mem::size_of::<Reader<V>>()+64,directories:Mutex::new(Cache::new(&directory_account)),leaves:Mutex::new(Cache::new(&leaf_account)),directory_account,leaf_account}));Ok(())}
  fn reader(&self)->io::Result<&Reader<V>>{self.reader.as_deref().ok_or_else(||bad("addressed map not bound"))}
  fn bytes(reader:&Reader<V>,d:&QueryResultDescriptor)->io::Result<Arc<Vec<u8>>>{Ok(Arc::new(reader.results.read_many(&[d.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||bad("map member missing"))?))}
  fn shard(&self,id:u8)->io::Result<Option<Arc<Leased<Shard>>>>{if self.address.is_none(){return Ok(None)}let reader=self.reader()?;if let Some(shard)=reader.directories.lock().unwrap_or_else(|e|e.into_inner()).entries.get(&id).cloned(){return Ok(Some(shard));}let Some(d)=&reader.root.shards[id as usize]else{return Ok(None)};let mut reservation=reader.directory_account.reserve(CACHE+1024*1024);let raw=Self::bytes(reader,d)?;if d.key()!=format!("shard:{:x}",Sha256::digest(raw.as_slice())){return Err(bad("map shard identity"));}let shard:Shard=serde_json::from_slice(&raw).map_err(error)?;if shard.count==0||shard.count>ROWS||shard.pages.is_empty()||shard.pages.len()>1023||shard.pages.iter().any(|p|p.count==0||p.count>4096||p.first.len()>16384||p.last.len()>16384||p.first>p.last)||shard.pages.windows(2).any(|w|w[0].last>=w[1].first)||shard.pages.iter().map(|p|p.count).sum::<usize>()!=shard.count{return Err(bad("map shard shape"));}for p in &shard.pages{reader.results.validate_descriptor(&p.result)?;}let charge=shard_charge(&shard);drop(raw);reservation.resize(charge);let shard=Arc::new(Leased{value:shard,_reservation:reservation});let mut cache=reader.directories.lock().unwrap_or_else(|e|e.into_inner());if cache.bytes.saturating_add(charge).saturating_add((cache.entries.len()+1)*(std::mem::size_of::<(u8,Arc<Leased<Shard>>)>()+128))>CACHE{cache.clear();}if charge.saturating_add(std::mem::size_of::<(u8,Arc<Leased<Shard>>)>()+128)<=CACHE&&!cache.entries.contains_key(&id){cache.entries.insert(id,shard.clone());cache.bytes+=charge;cache.charge_nodes();}Ok(Some(shard))}
@@ -200,6 +200,72 @@ impl<V:AddressedValue> AddressedMap<V>{
   for(k,v)in additions{if let Some(value)=v{visitor(k,value)?;}}Ok(())
  }
  pub fn visit(&self,visitor:&mut dyn FnMut(&str,&V)->io::Result<()>)->io::Result<()>{for id in 0..256{self.visit_shard(id as u8,visitor)?;}Ok(())}
+ /// Source-over-destination composition under the same live Store authority.
+ /// False leaves the destination untouched and requests the existing resident
+ /// or foreign-store path. Required storage/corruption errors never become false.
+ /// Adopted shards are licensed by actual pinned source roots, not key heuristics.
+ pub fn merge_owned(&mut self,source:&Self)->io::Result<bool>{
+  if self.len>ROWS||source.len>ROWS||self.overlay_bytes>OVERLAY||source.overlay_bytes>OVERLAY{return Err(bad("map merge extent"));}
+  if self.address.is_some(){self.reader()?;}if source.address.is_some(){source.reader()?;}
+  let(Some(left),Some(right))=(&self.reader,&source.reader)else{return Ok(false)};
+  if !left.store.same_store(&right.store){return Ok(false);}
+  if source.is_empty()||self.producer_identity()?==source.producer_identity()?{return Ok(true);}
+  let store=left.store.clone();let stage=store.begin_producer_stage(None)?;
+  // Each normalized root is pinned before its source overlay can be dropped.
+  // Its writer-authenticated root can be reclaimed on failed composition.
+  let destination=if self.overlay.is_empty(){self.clone()}else{let(map,_)=self.capture_owned(&store,&stage)?;map.mark_merge_root(&store)?;map};
+  let incoming=if source.overlay.is_empty(){source.clone()}else{let(map,_)=source.capture_owned(&store,&stage)?;map.mark_merge_root(&store)?;map};
+  let mut working=destination.clone();let mut adopted=Vec::new();let mut added=0usize;let mut collision_rows=0usize;
+  for id in 0..256u16{
+   let Some(incoming_descriptor)=incoming.reader()?.root.shards[id as usize].as_ref()else{continue};
+   match destination.reader()?.root.shards[id as usize].as_ref(){
+    None=>{
+     let shard=incoming.shard(id as u8)?.ok_or_else(||bad("map merge source shard missing"))?;
+     added=added.checked_add(shard.count).ok_or_else(||bad("map merge count overflow"))?;
+     adopted.push((id as usize,incoming_descriptor.clone()));
+    },
+    Some(previous)if previous.locator()==incoming_descriptor.locator()&&previous.key()==incoming_descriptor.key()&&previous.digest()==incoming_descriptor.digest()=>{},
+    Some(_)=>incoming.visit_shard(id as u8,&mut|key,value|{working.insert(key.to_owned(),value.clone())?;collision_rows+=1;Ok(())})?,
+   }
+  }
+  let merged_count=working.len.checked_add(added).filter(|count|*count<=ROWS).ok_or_else(||bad("map merge row bound"))?;
+  let complete=if working.overlay.is_empty(){working}else{let(map,_)=working.capture_owned(&store,&stage)?;map.mark_merge_root(&store)?;map};
+  let adopted_count=adopted.len();
+  let result=if adopted.is_empty(){complete}else{
+   let mut root=complete.reader()?.root.clone();root.count=merged_count;
+   for(id,descriptor)in adopted{if root.shards[id].is_some(){return Err(bad("map merge adoption overlap"));}root.shards[id]=Some(descriptor);}
+   // Both old pins remain live until all child witnesses have entered this
+   // stage and the exact composed root has acquired its own pin.
+   let children:Vec<_>=root.shards.iter().flatten().map(QueryResultDescriptor::locator).collect();
+   for keys in children.chunks(64){
+    let retain=|witnesses:Vec<ReadWitness>|->io::Result<()>{if witnesses.len()!=keys.len()||witnesses.iter().any(|w|w.value_digest.is_none())||stage.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map merge ownership conflict"));}Ok(())};
+    match store.witness_many(keys,64*1024,None){
+     Ok(witnesses)=>retain(witnesses)?,
+     Err(error)if error.kind()==io::ErrorKind::InvalidInput=>{for key in keys{let witnesses=store.witness_many(std::slice::from_ref(key),4096,None)?;if witnesses.len()!=1||witnesses[0].value_digest.is_none()||stage.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map merge ownership conflict"));}}},
+     Err(error)=>return Err(error),
+    }
+   }
+   let(map,_)=Self::publish_root_directory(&store,&stage,root)?;map.mark_merge_root(&store)?;map
+  };
+  if result.len!=merged_count{return Err(bad("map merge final extent"));}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed map merge: adopted_shards={adopted_count} collision_rows={collision_rows} rows={merged_count}");}
+  // Only now release the previous destination. False/error never changes it.
+  *self=result;drop(stage);Ok(true)
+ }
+ fn mark_merge_root(&self,store:&Store)->io::Result<()>{
+  let key=self.ownership_key().ok_or_else(||bad("map merge root authority"))?;
+  let witnesses=store.witness_many(std::slice::from_ref(&key),4096,None)?;
+  if witnesses.len()!=1||witnesses[0].value_digest.is_none()||store.mark_retirable_roots(&witnesses,None)?!=Commit::Applied{return Err(bad("map merge root eligibility conflict"));}Ok(())
+ }
+ fn publish_root_directory(store:&Store,outer:&ProducerStage,root:Root)->io::Result<(Self,Key)>{
+  if root.version!=1||root.count>ROWS||root.shards.len()!=256{return Err(bad("map root publication shape"));}
+  let results=QueryResults::new(store.clone(),NS)?;let count=root.count;
+  let mut bytes=BoundedBytes::new(1024*1024);serde_json::to_writer(&mut bytes,&root).map_err(error)?;
+  let payload=bytes.into_inner();let key=format!("root:{:x}",Sha256::digest(&payload));let dependencies=root.shards.iter().flatten().map(|d|d.locator()).collect();
+  let d=results.publish_owned(&[QueryResultRecord{key,payload,dependencies}],outer,None)?.pop().ok_or_else(||bad("map root publish"))?;let locator=d.locator();
+  let mut map=Self{overlay:Default::default(),address:Some(Address{version:1,count,root:d}),reader:None,len:count,overlay_bytes:0,identity_shards:Mutex::new([None;256])};
+  map.bind(store)?;Ok((map,locator))
+ }
  /// Returned map pins its complete root. Caller must add root to its accepted
  /// parent before releasing the supplied stage/marking its complete members.
  pub fn capture_owned(&self,store:&Store,outer:&ProducerStage)->io::Result<(Self,Key)>{if self.len>ROWS||self.overlay_bytes>OVERLAY{return Err(bad("map row/overlay bound"));}if self.address.is_some()&&self.reader.is_none(){return Err(bad("capture unbound addressed map"));}let results=QueryResults::new(store.clone(),NS)?;let mut shards=Vec::with_capacity(256);let mut metadata=0usize;
@@ -223,7 +289,7 @@ impl<V:AddressedValue> AddressedMap<V>{
  for id in 0..256u16{if self.overlay.partition(id as u8).is_empty(){if let Some(reader)=&self.reader{let descriptor=reader.root.shards[id as usize].clone();shards.push(descriptor);continue;}}
  let local=store.begin_producer_stage(None)?;let mut pages=Vec::new();let mut rows=Vec::<(String,V)>::new();let mut bytes=0usize;let mut total=0usize;let mut pending=Vec::new();let mut pending_bytes=0usize;let mut flush=|rows:&mut Vec<(String,V)>,pages:&mut Vec<PageRef>|->io::Result<()>{if rows.is_empty(){return Ok(())}let mut encoded=BoundedBytes::new(PAGE);serde_json::to_writer(&mut encoded,&*rows).map_err(error)?;let payload=encoded.into_inner();let first=rows.first().unwrap().0.clone();let last=rows.last().unwrap().0.clone();let count=rows.len();let key=format!("leaf:{:x}",Sha256::digest(&payload));let record=QueryResultRecord{key,payload,dependencies:Vec::new()};let result=results.planned_descriptor(&record)?;pending_bytes+=record.payload.len()+512;pending.push(record);if pending_bytes>=2*1024*1024||pending.len()>=4{results.publish_owned(&pending,&local,None)?;pending.clear();pending_bytes=0;}if pages.len()>=1023{return Err(bad("map shard page bound"));}pages.push(PageRef{first,last,count,result});rows.clear();Ok(())};
  self.visit_shard(id as u8,&mut|key,value|{let mut measure=BoundedBytes::new(PAGE/2);serde_json::to_writer(&mut measure,&(key,value)).map_err(error)?;let charge=measure.into_inner().len()+2;if !rows.is_empty()&&(bytes+charge>PAGE-16||rows.len()>=4096){flush(&mut rows,&mut pages)?;bytes=0;}bytes+=charge;rows.push((key.to_owned(),value.clone()));total+=1;Ok(())})?;flush(&mut rows,&mut pages)?;if pages.is_empty(){shards.push(None);continue;}let dependencies=pages.iter().map(|p|p.result.locator()).collect();let shard=Shard{count:total,pages};let mut encoded=BoundedBytes::new(1024*1024);serde_json::to_writer(&mut encoded,&shard).map_err(error)?;let payload=encoded.into_inner();metadata=metadata.saturating_add(payload.len());if metadata>META{return Err(bad("map directory metadata bound"));}let key=format!("shard:{:x}",Sha256::digest(&payload));pending.push(QueryResultRecord{key,payload,dependencies});let d=results.publish_owned(&pending,&local,None)?.pop().ok_or_else(||bad("map shard publish"))?;let witnesses=store.witness_many(&[d.locator()],4096,None)?;if witnesses.iter().any(|w|w.value_digest.is_none())||outer.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map shard handoff"));}local.mark_complete_packed_members(None)?;shards.push(Some(d));}
- let root=Root{version:1,count:self.len,shards};let mut bytes=BoundedBytes::new(1024*1024);serde_json::to_writer(&mut bytes,&root).map_err(error)?;let payload=bytes.into_inner();let key=format!("root:{:x}",Sha256::digest(&payload));let dependencies=root.shards.iter().flatten().map(|d|d.locator()).collect();let d=results.publish_owned(&[QueryResultRecord{key,payload,dependencies}],outer,None)?.pop().ok_or_else(||bad("map root publish"))?;let locator=d.locator();let mut map=Self{overlay:Default::default(),address:Some(Address{version:1,count:self.len,root:d}),reader:None,len:self.len,overlay_bytes:0,identity_shards:Mutex::new([None;256])};map.bind(store)?;Ok((map,locator))}
+ Self::publish_root_directory(store,outer,Root{version:1,count:self.len,shards})}
 }
 /// A constant-residency serialization sink; reject oversized values during
 /// hashing, before a buffer could be allocated. No partial digest is cached.
