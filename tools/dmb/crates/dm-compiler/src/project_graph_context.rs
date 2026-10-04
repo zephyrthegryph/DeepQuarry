@@ -269,9 +269,12 @@ impl ProjectProcedureGraph {
         let memo=&self.range_projections[key];let Some(reads)=&memo.observed else{return Ok(None);};
         if !memo.children.is_empty()||reads.version!=1||reads.charge()>128*1024||reads.descriptors.len()!=keys.len()||memo.candidates.len()!=keys.len()||memo.candidates.iter().zip(keys).any(|((saved,_),current)|saved!=current){return Ok(None);}
         if !reads.reads.iter().any(|(scope,fact,_)|scope.is_none()&&*fact==BindingFact::SharedPresence)||!reads.reads.windows(2).all(|rows|(&rows[0].0,&rows[0].1)<(&rows[1].0,&rows[1].1)){return Ok(None);}
+        // Current keys are source ordered. Build only a bounded borrowed address
+        // index so each private read does not rescan every procedure in the span.
+        let mut ordered_keys:Vec<_>=keys.iter().collect();ordered_keys.sort_unstable();
         for (scope,fact,expected) in &reads.reads {
             if scope.is_none()!=fact.is_shared(){return Ok(None);}
-            let owner=match scope {Some(owner)=>{if !keys.contains(owner){return Ok(None);}owner},None=>&keys[0]};
+            let owner=match scope {Some(owner)=>{if ordered_keys.binary_search_by(|key|(*key).cmp(owner)).is_err(){return Ok(None);}owner},None=>&keys[0]};
             let value=resolve(owner,fact);
             if let FactValue::Unavailable(error)=&value{return Err(io::Error::new(io::ErrorKind::InvalidData,error.to_string()));}
             if pages::binding_value_identity(&value)?!=expected.into_bytes(){return Ok(None);}

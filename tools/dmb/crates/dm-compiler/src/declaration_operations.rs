@@ -59,7 +59,34 @@ pub(super) fn observed_write(site:byond_dmb::dmb::ClassReferenceSite){READ_RECOR
 pub(super) fn consumed_sites(reads:&[DeclarationReadSet])->Option<Vec<byond_dmb::dmb::ClassReferenceSite>>{if reads.is_empty()||reads.len()>4096{return None;}let mut sites=Vec::new();for read in reads{if !matches!(read.version,2|3|4)||!read.closed_source||read.writes.is_none(){return None;}for site in &read.sites{if !sites.contains(site){sites.push(*site);}}}Some(sites)}
 pub(super) fn consumed_input(reads:&[DeclarationReadSet],query:&crate::declaration_queries::LogicalClassInput)->Option<String>{query.consumed_identity(&consumed_sites(reads)?)}
 pub(super) fn fragment_readsets(keys:&[String],plans:&HashMap<String,Arc<Plan>>,entry_variables:usize)->Option<Vec<DeclarationReadSet>>{
- let mut rows=Vec::new();let mut bytes=0usize;if keys.len()>4096{return None;}for key in keys{let reads=plans.get(key)?.reads.as_ref()?;if reads.locals.iter().any(|read|read.source_variable.is_some_and(|id|id as usize>=entry_variables)){return None;}bytes=bytes.saturating_add(reads.retained_bytes());if bytes>1024*1024{return None;}rows.push(reads.clone());}Some(rows)
+ if keys.len()>4096{return None;}
+ let mut inputs=Vec::with_capacity(keys.len());
+ for key in keys{let reads=plans.get(key)?.reads.as_ref()?;if reads.locals.iter().any(|read|read.source_variable.is_some_and(|id|id as usize>=entry_variables)){return None;}inputs.push(reads);}
+ // Only complete observations from actual v4 producers compose. Older or
+ // uncertain records keep their original exact read order and admission path.
+ let original=||{let mut rows=Vec::new();let mut bytes=0usize;for reads in &inputs{bytes=bytes.saturating_add(reads.retained_bytes());if bytes>1024*1024{return None;}rows.push((**reads).clone());}Some(rows)};
+ if inputs.is_empty()||inputs.iter().any(|reads|reads.version!=4||!reads.closed_source||reads.writes.is_none()){return original();}
+ let compact=(||{
+ let mut aggregate=DeclarationReadSet{version:4,sites:Vec::new(),locals:Vec::new(),writes:Some(Vec::new()),closed_source:true};
+ let mut observed:BTreeMap<(u16,&[u8],&str),usize>=BTreeMap::new();
+ let mut charge=256usize.saturating_add(inputs.capacity()*std::mem::size_of::<&DeclarationReadSet>());
+ for reads in &inputs{
+  for site in &reads.sites{if !aggregate.sites.contains(site){aggregate.sites.push(*site);}}
+  for site in reads.writes.as_ref().expect("complete producer writes"){let writes=aggregate.writes.as_mut().expect("aggregate writes");if !writes.contains(site){writes.push(*site);}}
+  for read in &reads.locals{
+   let address=(read.depth,read.owner.as_slice(),read.name.as_str());
+   if let Some(at)=observed.get(&address){let previous=&aggregate.locals[*at];if previous.result!=read.result||previous.source_variable!=read.source_variable{return None;}continue;}
+   // The shared borrowed incidence index and cloned output live together only
+   // in this bounded producer call. Admit before cloning any owned text.
+   charge=charge.saturating_add(read.owner.len()+read.name.len()+256);
+   if observed.len()>=4096||charge>1024*1024{return None;}
+   observed.insert(address,aggregate.locals.len());aggregate.locals.push(read.clone());
+  }
+ }
+ if aggregate.retained_bytes()>1024*1024{return None;}
+ Some(aggregate)
+ })();
+ compact.map(|row|vec![row]).or_else(original)
 }
 impl DeclarationReadSet{pub fn writes(&self,site:byond_dmb::dmb::ClassReferenceSite)->bool{matches!(self.version,2|3|4)&&self.writes.as_ref().is_some_and(|writes|writes.contains(&site))}pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+(self.sites.capacity()+self.writes.as_ref().map_or(0,Vec::capacity))*std::mem::size_of::<byond_dmb::dmb::ClassReferenceSite>()+self.locals.capacity()*std::mem::size_of::<LocalRead>()+self.locals.iter().map(|read|read.owner.capacity()+read.name.capacity()).sum::<usize>()}}
 #[derive(Clone,Serialize,Deserialize)]

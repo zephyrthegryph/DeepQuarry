@@ -1,6 +1,8 @@
 //! Immutable certificate pages with local fact/value arenas. Mutable addressed
 //! locators publish alongside their page in the existing graph transaction.
 use super::*;
+#[path="project_graph_certificate_source.rs"]
+mod source;
 const PAGE_MAGIC: &[u8; 8] = b"DMCERT01";
 const PAGE_RAW_BYTES: usize = 8 * 1024 * 1024;
 const PAGE_DECODED_BYTES: usize = 32 * 1024 * 1024;
@@ -57,17 +59,20 @@ pub(super) fn publish_pending(p:&mut Persistence,changes:&mut Vec<dm_store::Chan
   }
  }}
  // Oversized legacy readset/header rows remain protected through their old path.
- let owned:Vec<_>=raw.iter().filter(|change|matches!(change,dm_store::Change::Put(key,bytes)if (key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&bytes.len()+key.namespace.len()+key.name.len()+256<=7*1024*1024)).cloned().collect();
+ let mut owned:Vec<_>=raw.iter().filter(|change|matches!(change,dm_store::Change::Put(key,bytes)if (key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&bytes.len()+key.namespace.len()+key.name.len()+256<=7*1024*1024)).cloned().collect();
+ owned.sort_by_key(|change|match change{dm_store::Change::Put(_,bytes)=>bytes.starts_with(source::MAGIC),_=>false});
  let legacy:Vec<_>=raw.iter().filter(|change|!matches!(change,dm_store::Change::Put(key,bytes)if ((key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&!payload_pages::oversized(key,bytes))||key.namespace==p.payloads_namespace&&paged.contains_key(&key.name))).cloned().collect();
  let protected:BTreeSet<_>=legacy.iter().filter_map(|change|match change{dm_store::Change::Put(key,_)=>Some(key.clone()),_=>None}).collect();
  if !protected.is_empty()&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph leaf lifecycle protected fallback: rows={}",protected.len());}
  let mut window=Vec::new();let mut charge=0;
  for change in owned{let dm_store::Change::Put(key,bytes)=&change else{unreachable!()};let size=bytes.len()+key.namespace.len()+key.name.len()+256;
-  if !window.is_empty()&&(charge+size>7*1024*1024||window.len()==1024){context::require_applied(raw_stage.write_named_owned(&window,&BTreeMap::new(),None)?,"certificate leaf stage conflicted")?;window.clear();charge=0;}
+  if !window.is_empty()&&(charge+size>7*1024*1024||window.len()==1024){context::require_applied(write_source_window(p,&raw_stage,&window)?,"certificate leaf stage conflicted")?;window.clear();charge=0;}
   charge+=size;window.push(change);
  }
- if !window.is_empty(){context::require_applied(raw_stage.write_named_owned(&window,&BTreeMap::new(),None)?,"certificate leaf stage conflicted")?;}
- if !legacy.is_empty()&&!matches!(p.store.commit_with_dependencies(&[],&legacy,&p.pending_dependencies,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
+ if !window.is_empty(){context::require_applied(write_source_window(p,&raw_stage,&window)?,"certificate leaf stage conflicted")?;}
+ let legacy_keys:BTreeSet<_>=legacy.iter().map(|change|match change{dm_store::Change::Put(key,_)|dm_store::Change::Delete(key)=>key}).collect();
+ let legacy_edges=p.pending_dependencies.iter().filter(|(key,_)|legacy_keys.contains(key)).map(|(key,value)|(key.clone(),value.clone())).collect();
+ if !legacy.is_empty()&&!matches!(p.store.commit_with_dependencies(&[],&legacy,&legacy_edges,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
  let results=query_results(p)?;
  // Compact selectors are published in <=1MiB windows. They retain exact arena
  // and prepared payload children, not a second witness validity database.
@@ -84,6 +89,7 @@ pub(super) fn publish_pending(p:&mut Persistence,changes:&mut Vec<dm_store::Chan
   let leaves:Vec<_>=records.iter().flat_map(|r|r.dependencies.iter()).map(|key|paged.get(&key.name).filter(|published|published.root.key==*key).map_or_else(||dm_store::ReadWitness{key:key.clone(),value_digest:Some(key.name.clone())},|published|published.root.clone())).collect();
   context::require_applied(stage.retain_named(&leaves,None)?,"certificate child retention conflicted")?;
   let descriptors=results.publish_owned(&records,&stage,None)?;let locators:Vec<_>=descriptors.iter().map(dm_store::QueryResultDescriptor::locator).collect();let mut selectors=Vec::new();let mut edges=BTreeMap::new();let mut artifacts=Vec::new();let mut artifact_puts=Vec::new();let mut artifact_edges=BTreeMap::new();let mut complete=leaves;
+  complete.extend(raw.iter().filter_map(|change|match change{dm_store::Change::Put(key,bytes)if key.namespace==p.certificate_pages_namespace&&source::complete(bytes)=>Some(context::raw_witness(key.clone(),bytes)),_=>None}));
   for record in &records{for key in &record.dependencies{if let Some(published)=paged.get(&key.name).filter(|published|published.root.key==*key){complete.extend(published.complete.iter().cloned());}}}
   for((change,descriptor),record)in window.iter().zip(descriptors).zip(&records){let dm_store::Change::Put(key,_)=change else{unreachable!()};let bytes=rmp_serde::to_vec_named(&descriptor).map_err(|e|io::Error::other(e.to_string()))?;
    let root=artifact_key(p,dm_store::Digest256::new(Sha256::digest(&bytes).into()));
@@ -136,10 +142,11 @@ fn seal_group(p: &mut Persistence, group: &[PendingCertificate]) {
         if group.len()>1 { let middle=group.len()/2; seal_group(p,&group[..middle]); seal_group(p,&group[middle..]); }
         return;
     }
-    let mut encoded = PAGE_MAGIC.to_vec();
-    encoded.extend(lz4_flex::compress_prepend_size(&raw));
-    let digest = format!("{:x}", Sha256::digest(&encoded));
-    let mut records = vec![(dm_store::Key::new(&p.certificate_pages_namespace, &digest), encoded)];
+    let (digest,mut records)=if let Some(encoded)=source::encode(p,&page){(encoded.name,encoded.records)}else{
+        let mut encoded=PAGE_MAGIC.to_vec();encoded.extend(lz4_flex::compress_prepend_size(&raw));
+        let digest=format!("{:x}",Sha256::digest(&encoded));
+        (digest.clone(),vec![(dm_store::Key::new(&p.certificate_pages_namespace,&digest),encoded)])
+    };
     for (slot, certificate) in group.iter().enumerate() {
         let Ok(key_bytes) = serde_json::to_vec(&certificate.header.key) else { continue; };
         let name = format!("{:x}", Sha256::digest(key_bytes));
@@ -255,11 +262,15 @@ impl ProjectProcedureGraph {
         Ok(restored)
     }
     fn install_packed_page(&mut self, name: &dm_store::Key, bytes: &[u8], requests: &BTreeMap<String,Vec<(ProcKey,u32)>>, restored: &mut BTreeSet<ProcKey>) {
-        if !bytes.starts_with(PAGE_MAGIC) || bytes.len()<12 || format!("{:x}",Sha256::digest(bytes))!=name.name { return; }
-        let raw_len=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
-        if raw_len>PAGE_RAW_BYTES { return; }
-        let Ok(raw)=lz4_flex::decompress_size_prepended(&bytes[8..]) else { return; };
-        let Ok(page)=rmp_serde::from_slice::<CertificatePage>(&raw) else { return; };
+        if format!("{:x}",Sha256::digest(bytes))!=name.name{return;}
+        let page=if bytes.starts_with(source::MAGIC){
+            let Some(p)=self.persistence.as_ref()else{return;};let Ok(page)=source::full(p,bytes)else{return;};page
+        }else{
+            if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12{return;}
+            let raw_len=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;if raw_len>PAGE_RAW_BYTES{return;}
+            let Ok(raw)=lz4_flex::decompress_size_prepended(&bytes[8..])else{return;};
+            let Ok(page)=rmp_serde::from_slice::<CertificatePage>(&raw)else{return;};page
+        };
         if page.version!=1 || page.headers.len()>1024 || page.facts.len()>64_000 || page.values.len()>64_000 { return; }
         let facts: Option<Vec<BindingFact>>=page.facts.iter().map(|bytes|serde_json::from_slice(bytes).ok()).collect();
         let values: Option<Vec<FactValue>>=page.values.iter().map(|bytes|serde_json::from_slice(bytes).ok()).collect();
@@ -318,14 +329,17 @@ impl WitnessVisitSession {
         let wire_limit=if bounded{(14*1024*1024usize).saturating_sub(self.bytes).min(PAGE_RAW_BYTES+16)}else{PAGE_RAW_BYTES+16};
         let bytes=p.store.read_many_bounded(&[key],wire_limit,wire_limit.saturating_add(32),None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
         self.reads+=1;self.wire+=bytes.len();
-        if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
-        if u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize>PAGE_RAW_BYTES{return Err(invalid());}
-        let raw_len=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
-        let limit=14*1024*1024usize;
-        if bounded&&self.bytes.saturating_add(bytes.len()).saturating_add(raw_len)>limit{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range arena budget"));}
-        let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;
-        if bounded&&!msgpack_budget::preflight(&raw,limit.saturating_sub(self.bytes).saturating_sub(bytes.len()).saturating_sub(raw.len()))?{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range decoded arena budget"));}
-        let page:CertificatePage=rmp_serde::from_slice(&raw).map_err(|_|invalid())?;
+        if format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
+        let page=if bytes.starts_with(source::MAGIC){source::full(p,&bytes)?}else{
+            if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12{return Err(invalid());}
+            if u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize>PAGE_RAW_BYTES{return Err(invalid());}
+            let raw_len=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+            let limit=14*1024*1024usize;
+            if bounded&&self.bytes.saturating_add(bytes.len()).saturating_add(raw_len)>limit{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range arena budget"));}
+            let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;
+            if bounded&&!msgpack_budget::preflight(&raw,limit.saturating_sub(self.bytes).saturating_sub(bytes.len()).saturating_sub(raw.len()))?{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range decoded arena budget"));}
+            rmp_serde::from_slice::<CertificatePage>(&raw).map_err(|_|invalid())?
+        };
         if page.version!=1||page.headers.len()>1024||page.facts.len()>64000||page.values.len()>64000{return Err(invalid());}
         let facts:Vec<BindingFact>=page.facts.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
         let values:Vec<FactValue>=page.values.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
@@ -463,6 +477,12 @@ fn visit_selected_page(
     let source_key=dm_store::Key::new(&p.certificate_pages_namespace,name);
     let bytes=p.store.read_many_bounded(&[source_key.clone()],PAGE_RAW_BYTES+16,PAGE_RAW_BYTES+48,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
     session.reads+=1;session.wire+=bytes.len();
+    if bytes.starts_with(source::MAGIC){
+        if format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
+        let slots=requested.iter().map(|(_,slot,_)|*slot).collect();
+        let selected=source::selected(p,&bytes,&slots,2*1024*1024,2048)?;
+        return visit_selected_columns(source_key,name,requested,selected,visit);
+    }
     if bytes.len()<12||!bytes.starts_with(PAGE_MAGIC)||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
     let extent=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
     if extent>PAGE_RAW_BYTES{return Err(invalid());}
@@ -535,4 +555,27 @@ fn visit_selected_page(
             visit(key,&row.header.descriptor,&row.header.payload,&witnesses,root,&source)?;count+=1;
         }
     }Ok(count)
+}
+
+fn write_source_window(p:&Persistence,stage:&dm_store::ProducerStage,changes:&[dm_store::Change])->io::Result<dm_store::Commit>{
+    let mut edges=BTreeMap::new();
+    for change in changes{if let dm_store::Change::Put(key,bytes)=change{if key.namespace==p.certificate_pages_namespace{if let Some(children)=source::edges(p,key,bytes)?{edges.insert(key.clone(),children);}}}}
+    stage.write_named_owned(changes,&edges,None)
+}
+fn visit_selected_columns(
+    source_key:dm_store::Key,name:&str,requested:&[(&ProcKey,u32,Option<[u8;32]>)],selected:source::Selected,
+    visit:&mut impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>
+)->io::Result<usize>{
+    let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid selected certificate columns");
+    let facts=selected.facts.iter().map(|(id,bytes)|Ok((*id,(serde_json::from_slice::<BindingFact>(bytes).map_err(|_|invalid())?,crate::content_hash::text(Sha256::digest(bytes).into()))))).collect::<io::Result<BTreeMap<_,_>>>()?;
+    let values=selected.values.iter().map(|(id,bytes)|{let value:FactValue=serde_json::from_slice(bytes).map_err(|_|invalid())?;Ok((*id,(binding_value_identity(&value)?,crate::content_hash::text(Sha256::digest(bytes).into()))))}).collect::<io::Result<BTreeMap<_,_>>>()?;
+    let source=dm_store::ReadWitness{key:source_key,value_digest:Some(name.to_owned())};
+    for(key,slot,expected_root)in requested{
+        let row=selected.headers.get(slot).filter(|row|row.header.key==**key).ok_or_else(invalid)?;
+        let names=row.witnesses.iter().map(|(fact,value)|Ok((facts.get(fact).ok_or_else(invalid)?.1.as_str(),values.get(value).ok_or_else(invalid)?.1.as_str()))).collect::<io::Result<Vec<_>>>()?;
+        let root=crate::content_hash::compact(b"dm-recorded-readset-v1",&names).ok_or_else(invalid)?;
+        if expected_root.is_some_and(|expected|expected!=root){return Err(invalid());}
+        let witnesses=row.witnesses.iter().map(|(fact,value)|Ok(RecordedWitnessIdentity{fact:&facts.get(fact).ok_or_else(invalid)?.0,value:values.get(value).ok_or_else(invalid)?.0})).collect::<io::Result<Vec<_>>>()?;
+        visit(key,&row.header.descriptor,&row.header.payload,&witnesses,root,&source)?;
+    }Ok(requested.len())
 }

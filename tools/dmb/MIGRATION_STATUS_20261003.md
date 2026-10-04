@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `46ef2f01d7`. No Rust tests,
+claim. The last coherent workspace check passed at `2dbddd01e6`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -43,9 +43,12 @@ aggregate proof misses and shared-fact reader fanout until changes; it carries
 member prefetch observations and exact string byte totals through producer
 summaries. Its first compilation check passed. Checked FE (`46ef2f01d7`) adds bounded recorded range-read admission
 across context changes and migrates native output directories to the shared
-addressed map. Its first compilation check passed. FF is adding current producer
-descriptor-span receipts, selective source witness extraction, and shared immutable
-list backing accounting. These changes remain unverified. Recorded read unions
+addressed map. Its first compilation check passed. Checked FF (`2dbddd01e6`)
+adds current producer descriptor-span receipts, selective source witness extraction,
+and shared immutable list backing accounting. Its first compilation check passed.
+FG is migrating certificate sources to bounded owned columns, aggregating duplicate
+declaration observations, and using existing range/address indexes for demanded
+list segments and private scope membership. These changes remain unverified. Recorded read unions
 remain optional at 2048 reads/128 KiB; unknown or oversized sources retain ordinary
 child preparation. This is not a claim that every structural edit avoids it. Full cold declaration-name hydration,
 changed dense shard collisions, mandatory physical placement and binary encoding,
