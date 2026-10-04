@@ -12,19 +12,24 @@ pub struct ProducerStage(Arc<Stage>);
 #[derive(Debug)]
 struct Stage{store:Store,state:Mutex<State>}
 #[derive(Debug)]
-struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,bytes:usize}
+struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,written:BTreeMap<Key,Digest256>,written_bytes:usize,bytes:usize}
 impl ProducerStage{
     pub(crate) fn same_store(&self,store:&Store)->bool{self.0.store.same_store(store)}
     pub fn members(&self)->Vec<Key>{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.iter().cloned().collect()}
-    /// Producer assertion: every retained member is an immutable packed locator
-    /// with complete child edges, and an Applied parent (or root pin) now owns
-    /// the result. Mark exact heads eligible before this stage is released.
+    /// Producer assertion: actual written result members have complete child
+    /// edges, and an Applied parent (or root pin) now owns the results. Only the
+    /// exact successful writer frontier becomes eligible; carried roots retain
+    /// their existing eligibility policy.
     /// This does not infer completeness from namespace names or age.
     pub fn mark_complete_packed_members(&self,cancel:Option<&AtomicBool>)->io::Result<()>{
-        for group in self.members().chunks(512){
-            let observed=self.0.store.witness_many_legacy_bounded(group,2*1024*1024,4096,cancel)?;
-            if observed.iter().any(|row|row.value_digest.is_none()){return Err(invalid_data("staged packed member disappeared"));}
-            if !matches!(self.0.store.mark_retirable_roots(&observed,cancel)?,Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged member eligibility conflicted"));}
+        let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+        while !state.written.is_empty(){
+            let expected=state.written.iter().take(512).map(|(key,digest)|ReadWitness{key:key.clone(),value_digest:Some(crate::immutable_records::hex(digest.as_bytes()))}).collect::<Vec<_>>();
+            let keys=expected.iter().map(|row|row.key.clone()).collect::<Vec<_>>();
+            let observed=self.0.store.witness_many_legacy_bounded(&keys,2*1024*1024,4096,cancel)?;
+            if observed!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged writer member changed before eligibility"));}
+            if !matches!(self.0.store.mark_retirable_roots(&expected,cancel)?,Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged member eligibility conflicted"));}
+            for witness in expected{if state.written.remove(&witness.key).is_some(){state.written_bytes=state.written_bytes.saturating_sub(witness.key.namespace.len()+witness.key.name.len()+128);}}
         }Ok(())
     }
     pub fn owns(&self,key:&Key)->bool{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.contains(key)}
@@ -76,7 +81,7 @@ impl ProducerStage{
         let prepared=rows.iter().map(|&(key,bytes)|PreparedChange{key:key.clone(),payload:AuthenticatedPayload::borrowed(bytes)}).collect::<Vec<_>>();
         self.commit_owned(&self.0.store,&prepared,None,dependencies,&[],&keys.into_iter().collect::<Vec<_>>(),&[],cancel)
     }
-    pub fn retained_bytes(&self)->usize{let state=self.0.state.lock().unwrap_or_else(|e|e.into_inner());state.bytes+state.ordered.capacity()*std::mem::size_of::<Key>()+std::mem::size_of::<Stage>()+4096+state.buckets.capacity()*std::mem::size_of::<ReadWitness>()+state.buckets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()}
+    pub fn retained_bytes(&self)->usize{let state=self.0.state.lock().unwrap_or_else(|e|e.into_inner());state.bytes+state.written_bytes+state.ordered.capacity()*std::mem::size_of::<Key>()+std::mem::size_of::<Stage>()+4096+state.buckets.capacity()*std::mem::size_of::<ReadWitness>()+state.buckets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()}
     pub(super) fn commit_packed(&self,store:&Store,changes:&[PreparedChange],namespace:&str,dependencies:&BTreeMap<Key,Vec<Key>>,admissions:&[dependency_gc::PackedAdmission],members:&[Key],cancel:Option<&AtomicBool>)->io::Result<Commit>{
         self.commit_owned(store,changes,Some(namespace),dependencies,admissions,members,&[],cancel)
     }
@@ -88,11 +93,20 @@ impl ProducerStage{
         let mut additions=std::collections::BTreeSet::new();let mut bytes=state.bytes;
         for key in members{if !state.members.contains(key)&&!additions.contains(key){
             let next_bytes=bytes.saturating_add((key.namespace.len()+key.name.len()).saturating_mul(2)+320);
-            if state.members.len().saturating_add(additions.len())>=MEMBERS||next_bytes>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage ownership exceeds bounds"));}
+            if state.members.len().saturating_add(additions.len())>=MEMBERS||next_bytes.saturating_add(state.written_bytes)>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage ownership exceeds bounds"));}
             additions.insert(key.clone());bytes=next_bytes;
         }}
         if state.members.len().saturating_add(additions.len())>MEMBERS||bytes>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage ownership exceeds bounds"));}
         let additions=additions.into_iter().collect::<Vec<_>>();
+        // Only actual result-member writes issue eligibility receipts. Carried
+        // and snapshot-admitted members preserve their previous lifecycle policy.
+        let mut written=Vec::new();let mut written_bytes=state.written_bytes;
+        for change in changes{if state.members.contains(&change.key)||additions.binary_search(&change.key).is_ok(){
+            if !state.written.contains_key(&change.key){written_bytes=written_bytes.saturating_add(change.key.namespace.len()+change.key.name.len()+128);}
+            if bytes.saturating_add(written_bytes)>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer writer frontier exceeds bounds"));}
+            written.push((change.key.clone(),change.payload.identity()));
+        }}
+
         let mut bucket_changes=Vec::new();let mut changed_witnesses=Vec::new();let mut bucket_witnesses=state.buckets.clone();let mut edges=dependencies.clone();
         if !additions.is_empty(){
             let start=state.ordered.len()/512;let suffix_start=start*512;
@@ -120,6 +134,7 @@ impl ProducerStage{
         if matches!(result,Commit::Applied){
             if !additions.is_empty(){state.witness.value_digest=Some(format!("{:x}",Sha256::digest(&payload)));state.buckets=bucket_witnesses;}
             for key in additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=bytes;
+            for(key,digest)in written{state.written.insert(key,digest);}state.written_bytes=written_bytes;
         }
         Ok(result)
     }
@@ -134,7 +149,7 @@ impl Store{
             let witness=ReadWitness{key:key.clone(),value_digest:None};let edges=BTreeMap::from([(key.clone(),Vec::new())]);
             if matches!(self.commit_with_dependencies(std::slice::from_ref(&witness),&[Change::Put(key.clone(),payload.clone())],&edges,cancel)?,Commit::Applied){
                 let witness=ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(&payload)))};
-                return Ok(ProducerStage(Arc::new(Stage{store:self.clone(),state:Mutex::new(State{witness,buckets:Vec::new(),members:Default::default(),ordered:Vec::new(),bytes:0})})));
+                return Ok(ProducerStage(Arc::new(Stage{store:self.clone(),state:Mutex::new(State{witness,buckets:Vec::new(),members:Default::default(),ordered:Vec::new(),written:Default::default(),written_bytes:0,bytes:0})})));
             }
         }Err(io::Error::new(io::ErrorKind::WouldBlock,"producer stage creation conflicted"))
     }

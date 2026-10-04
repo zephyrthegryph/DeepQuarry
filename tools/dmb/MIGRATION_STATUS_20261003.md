@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `a1a78fb158`. No Rust tests,
+claim. The last coherent workspace check passed at `a7983fd9b3`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -579,7 +579,7 @@ slice removes physical static IDs from semantic receipts and unions actual
 changed private-reader dependencies with namespace candidates. No runtime or
 iteration benchmarks have been run.
 
-## FH in progress (not yet checked)
+## FH implemented and compile checked
 
 Cold declaration source shards are being split into complete ordered owner rosters
 and addressed owner-plan rows. Changed-owner composition and authored-plan windows
@@ -609,7 +609,7 @@ These additions are pending the same bounded workspace compilation check.
 
 FH coherent compilation check passed on 2026-10-04: dm-compile binary and iteration_bench example, Cargo check -j1 with the existing shared target and sccache. The first check rejected three staging API names; the exact begin_producer_stage repairs passed on retry in 18.42 seconds (18.573 seconds elapsed), exit 0. Log: tools/dmb/target/fh-check-retry.log. This checks compilation only; no tests, benchmark, or native executable rebuild ran. The FH source changes described above are now compiled; cold owner-plan demand remains bounded and required source errors propagate.
 
-## FI in progress (not yet checked)
+## FI implemented and compile checked
 
 Changed-shard publication is being migrated to carry exact prior source-owned
 plan descriptors without serializing their unchanged payloads. Certificate column
@@ -625,7 +625,7 @@ These are source migrations pending compilation, not performance measurements.
 
 FI coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example using the existing shared target and sccache, 16.23 seconds (16.429 seconds elapsed), exit 0. Log: tools/dmb/target/fi-check.log. Grouped certificate column reads use shared verified Store payloads; the live batch and one maximum-column conversion scratch stay within existing admission budgets. Source owner-plan carry, candidate epoch receipts and final snapshot accounting consolidation compile together. No tests, benchmarks or native executable rebuild ran.
 
-## FJ in progress (not yet checked)
+## FJ implemented and compile checked
 
 ProducerStage membership is append-stable: only the last/new membership groups
 are published, and already-owned retains still check current witnesses without
@@ -649,3 +649,19 @@ actual row count/bytes while writing, avoiding source-wide sizing prepasses.
 No new runtime timings, tests, or benchmarks are available for this batch.
 
 FJ coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example, existing shared target and sccache, 22.21 seconds (22.412 seconds elapsed), exit 0. Log: tools/dmb/target/fj-check-retry2.log. Earlier checks found one iterator lifetime bound and the missing actual list-root accessor; exact repairs are included. Common stages now publish append-stable ownership groups and validate eligibility with bounded current witnesses; packed owned receipts use one immutable read snapshot plus transactional retain. Lazy list transport and source-local owner-plan carry compile together. No tests, benchmarks or native executable rebuild ran.
+
+## FK in progress (not yet checked)
+
+Changed source publication derives and releases bounded owner-plan batches instead
+of collecting a complete changed-file plan vector. Modern storage and admission
+errors propagate; the no-store legacy path remains explicit. Unchanged list
+directory pages carry their authenticated roots; partial pages retain chunk roots
+in batches while source pins remain live. Common producer eligibility is being
+narrowed to exact actual applied writer members, retaining current HEAD checks.
+
+This batch is pending coordinated compilation. No new iteration timing or
+runtime correctness evidence is available. Compact source roster and placement
+walks, oversized or legacy conservative paths, and sequential new DMB emission
+remain explicit boundaries.
+
+FK coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example, existing shared target and sccache, 17.55 seconds (18.607 seconds elapsed), exit 0. Log: tools/dmb/target/fk-check.log. Source list page carry, streamed AST owner derivation and exact actual-writer eligibility frontier compile together. Eligibility now visits only actual Applied member writes and checks their exact current HEAD digest; retained old members preserve their lifecycle policy. Fixed stage ownership and metadata bounds remain unchanged. No tests, benchmarks or native executable rebuild ran.

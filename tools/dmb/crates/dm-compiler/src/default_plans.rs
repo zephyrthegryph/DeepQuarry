@@ -328,6 +328,15 @@ pub(super) fn owner_key(item:&Item)->String {
     format!("{:x}",hash.finalize())
 }
 
+/// Conservative live derivation allowance for the consumed header projection.
+/// Each member contributes at most one expression/type/name and operation key;
+/// geometric vector growth and temporary semantic encodings are included. Body
+/// subtrees are borrowed and are not part of the owner declaration result.
+pub(super) fn owner_derivation_reservation(item:&Item)->usize {
+    item.children.iter().fold(4096usize.saturating_add(item.header.len().saturating_mul(32)),|bytes,child|
+        bytes.saturating_add(2048).saturating_add(child.header.len().saturating_mul(32)))
+}
+
 pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
     let key=owner_key(item);
     if let Some(plan) = owner_cache().lock().unwrap_or_else(|e|e.into_inner()).entries.get(&key).map(|(plan,_)|Arc::clone(plan)) { return plan; }

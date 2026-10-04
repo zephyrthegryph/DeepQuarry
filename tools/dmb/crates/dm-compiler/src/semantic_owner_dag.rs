@@ -259,13 +259,12 @@ fn shard_identity(items:&[Item])->String {
     }
     let mut hash=Sha256::new();hash.update(b"semantic-source-declarations-v4\0");rows(&mut hash,items);format!("{:x}",hash.finalize())
 }
-fn derive_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Arc<SourceShard> {derive_prepared_shard(items,identity,workers,None,previous)}
-fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,prepared:Option<Vec<Arc<default_plans::OwnerDeclarationPlan>>>,previous:Option<&Arc<SemanticDeclarations>>)->Arc<SourceShard> {
+fn derive_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<Arc<SourceShard>,String> {derive_prepared_shard(items,identity,workers,previous)}
+fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<Arc<SourceShard>,String> {
     let mut types=Vec::new();collect_type_items(items,&mut types);
-    let plans=if let Some(plans)=prepared {plans} else {default_plans::prefetch(items,workers);default_plans::owner_batch(&types,workers)};
-    let owners:Vec<_>=types.into_iter().zip(plans).map(|(item,plan)|(item.header.trim().to_owned(),plan)).collect();
+    default_plans::prefetch(items,workers);
     let mut owner_slots=BTreeMap::<String,Vec<usize>>::new();
-    for (index,(path,_)) in owners.iter().enumerate() {owner_slots.entry(path.clone()).or_default().push(index);}
+    for (index,item) in types.iter().enumerate() {owner_slots.entry(item.header.trim().to_owned()).or_default().push(index);}
     let mut globals=Vec::new();
     for item in items.iter().filter(|item|item.kind==ItemKind::Var) {
         if let Ok(plan)=default_plans::declaration(item.header.trim()) {
@@ -274,14 +273,17 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,prepared:Op
             globals.push((name,Field {expression:Some(expression),constant:plan.is_const,override_only:false,imported:None}));
         }
     }
-    let mut shard=SourceShard {identity,owners,globals,owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None};
-    if let Err(error)=publish_source_plans(&mut shard,previous){eprintln!("semantic owner source publication fallback: {error}");}
+    let mut shard=SourceShard {identity,owners:Vec::new(),globals,owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None};
+    publish_source_plans(&mut shard,&types,workers,previous)?;
+    // Only unavailable modern transport uses the explicit resident legacy
+    // representation. Successful publication never accumulates a whole file's plans.
+    if shard.plan_rows.is_none(){shard.owners=types.chunks(128).flat_map(|items|items.iter().zip(default_plans::owner_batch(items,workers)).map(|(item,plan)|(item.header.trim().to_owned(),plan))).collect();}
     shard.retained_bytes=shard_charge(&shard);
     let shard=Arc::new(shard);
     if shard.plan_rows.is_none(){if let Ok(bytes)=rmp_serde::to_vec_named(shard.as_ref()){
         if bytes.len()<=8*1024*1024 {queue(&mut artifacts().lock().unwrap_or_else(|e|e.into_inner()),Key::new(shard_namespace(),&shard.identity),bytes);}
     }}
-    shard
+    Ok(shard)
 }
 fn bounded_encode<T:Serialize>(value:&T,limit:usize)->Result<Vec<u8>,String>{
  let mut bytes=dm_store::BoundedBytes::new(limit);
@@ -308,10 +310,14 @@ struct SourceCarryWindow{
 }
 impl SourceCarryWindow{
  fn new()->Self{Self{routes:None,ready:false,routing_bytes:0,routing_lease:reserve_source(0).expect("zero source reservation"),rosters:BTreeMap::new()}}
- fn routes(&mut self,index:&SourceDeclarationIndex,owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)]){
+ fn reserve_required(&mut self,bytes:usize)->Option<SourceLease>{
+  if let Some(lease)=reserve_source(bytes){return Some(lease);}
+  self.rosters.clear();reserve_source(bytes)
+ }
+ fn routes(&mut self,index:&SourceDeclarationIndex,owners:&[&Item]){
   if self.ready{return;}self.ready=true;
   let Some(_scratch)=reserve_source(owners.len().saturating_mul(96))else{return;};
-  let wanted=owners.iter().map(|row|row.0.as_str()).collect::<HashSet<_>>();
+  let wanted=owners.iter().map(|row|row.header.trim()).collect::<HashSet<_>>();
   let mut routes=BTreeMap::<String,Vec<usize>>::new();
   for(ordinal,source)in index.shards.iter().enumerate().filter(|(_,source)|source.frontier_only){
    for path in source.owner_slots.keys().filter(|path|wanted.contains(path.as_str())){
@@ -351,7 +357,7 @@ fn collect_carried_rows(source:&SourceShard,owners:&[(String,Arc<default_plans::
   if let Some(result)=accept(&rows[*slot],path,plan)?{carried[at]=Some(result);break;}
  }}}}Ok(())
 }
-fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)],previous:Option<&Arc<SemanticDeclarations>>,owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)],store:&Store,packed:&dm_store::PackedRecords,query:&dm_store::QueryResults,stage:&dm_store::ProducerStage)->Result<Vec<Option<dm_store::QueryResultDescriptor>>,String>{
+fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[&Item],previous:Option<&Arc<SemanticDeclarations>>,owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)],store:&Store,packed:&dm_store::PackedRecords,query:&dm_store::QueryResults,stage:&dm_store::ProducerStage)->Result<Vec<Option<dm_store::QueryResultDescriptor>>,String>{
  let mut carried=vec![None;owners.len()];
  let Some(model)=previous.filter(|model|model.check_source_error().is_ok())else{return Ok(carried);};
  let Some(index)=&model.source_index else{return Ok(carried);};
@@ -405,22 +411,44 @@ fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[(String,Arc<def
  }
  Ok(carried)
 }
-fn publish_source_plans(shard:&mut SourceShard,previous:Option<&Arc<SemanticDeclarations>>)->Result<(),String>{
+fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<(),String>{
  let(store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone(),cache.packed.get(&shard_namespace()).cloned())};
  let(Some(store),Some(packed))=(store,packed)else{return Ok(());};
- if shard.owners.len()>65536{return Err("source owner roster count exceeds bound".into());}
+ if types.len()>65536{return Err("source owner roster count exceeds bound".into());}
  let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+ let mut stage_bytes=stage.retained_bytes()+128;
+ let mut stage_lease=reserve_source(stage_bytes).ok_or("source ownership stage exceeds working admission")?;
  let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;
- let mut roster=Vec::with_capacity(shard.owners.len());let mut children=Vec::new();let mut reused=0usize;let mut published=0usize;let mut carry_window=SourceCarryWindow::new();
- for owner_group in shard.owners.chunks(128){
+ let mut roster_bytes=types.len().saturating_mul(std::mem::size_of::<SourcePlanRow>());
+ let mut roster_lease=reserve_source(roster_bytes).ok_or("source compact roster exceeds working admission")?;
+ let mut roster=Vec::with_capacity(types.len());let mut children=Vec::new();let mut reused=0usize;let mut published=0usize;let mut carry_window=SourceCarryWindow::new();
+ for items in types.chunks(128){
   let leaf_stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
   let first=roster.len();
-  let mut carried=carry_source_plans(&mut carry_window,&shard.owners,previous,owner_group,&store,&packed,&query,&leaf_stage)?;
+  let mut at=0;
+  while at<items.len(){
+  // Reserve before deriving. Large groups split into smaller actual producer
+  // batches; only compact result rows survive each batch.
+  let mut end=at;let mut allowance=0usize;
+  while end<items.len(){let next=allowance.saturating_add(default_plans::owner_derivation_reservation(items[end]));
+   if end>at&&next>4*1024*1024{break;}allowance=next;end+=1;
+  }
+  let mut admission=carry_window.reserve_required(allowance);
+  while admission.is_none()&&end-at>1{end=at+(end-at)/2;allowance=items[at..end].iter().map(|item|default_plans::owner_derivation_reservation(item)).fold(0usize,usize::saturating_add);admission=carry_window.reserve_required(allowance);}
+  let mut batch_lease=admission.ok_or("source owner derivation exceeds working admission")?;
+  let batch=&items[at..end];
+  let owner_group=batch.iter().zip(default_plans::owner_batch(batch,workers)).map(|(item,plan)|(item.header.trim().to_owned(),plan)).collect::<Vec<_>>();
+  let batch_bytes=owner_group.capacity()*std::mem::size_of::<(String,Arc<default_plans::OwnerDeclarationPlan>)>()+owner_group.iter().map(|(path,plan)|path.capacity()+plan_charge(plan)).sum::<usize>();
+  if !resize_source(&mut batch_lease,allowance,batch_bytes){return Err("source plan batch exceeds working admission".into());}
+  let mut carried=carry_source_plans(&mut carry_window,types,previous,&owner_group,&store,&packed,&query,&leaf_stage)?;
   reused+=carried.iter().filter(|row|row.is_some()).count();
   // Only unmatched actual current outputs need encoding. Carried descriptors
   // are already authenticated source results with staged child ownership.
   for (offset,group) in owner_group.chunks(4).enumerate(){
-   let base=offset*4;let mut records=Vec::new();let mut missing=Vec::new();
+   let base=offset*4;
+   let missing_count=group.iter().enumerate().filter(|(local,_)|carried[base+*local].is_none()).count();
+   let _encoded_lease=carry_window.reserve_required(missing_count.saturating_mul(1024*1024+1024)).ok_or("source plan encoding exceeds working admission")?;
+   let mut records=Vec::new();let mut missing=Vec::new();
    for(local,(_,plan))in group.iter().enumerate(){if carried[base+local].is_none(){
     records.push(dm_store::QueryResultRecord{key:plan.identity.clone(),payload:bounded_encode(plan.as_ref(),1024*1024)?,dependencies:Vec::new()});missing.push(base+local);
    }}
@@ -428,17 +456,36 @@ fn publish_source_plans(shard:&mut SourceShard,previous:Option<&Arc<SemanticDecl
     for(index,result)in missing.into_iter().zip(descriptors){carried[index]=Some(result);}
    }
   }
-  for((path,plan),result)in owner_group.iter().zip(carried){roster.push(SourcePlanRow{path:path.clone(),identity:plan.identity.clone(),semantic:plan.semantic_identity.clone(),result:result.ok_or("source plan publication incomplete")?});}
+  for((path,plan),result)in owner_group.iter().zip(carried){
+   let result=result.ok_or("source plan publication incomplete")?;
+   let next=roster_bytes.saturating_add(path.len()+plan.identity.len()+plan.semantic_identity.len()+512+result.key().len()+result.locator().name.len());
+   if !resize_source(&mut roster_lease,roster_bytes,next){return Err("source compact roster exceeds working admission".into());}roster_bytes=next;
+   roster.push(SourcePlanRow{path:path.clone(),identity:plan.identity.clone(),semantic:plan.semantic_identity.clone(),result});
+  }
+  at=end;
+  } // Drop all generated plan Arcs before the next producer batch.
+  let _group_lease=carry_window.reserve_required(512*1024).ok_or("source group transport exceeds working admission")?;
   let keys=roster[first..].iter().map(|row|row.result.locator()).collect::<Vec<_>>();
   let bytes=bounded_encode(&keys,128*1024)?;let name=format!("plan-group-{:x}",Sha256::digest(&bytes));
   let edges=BTreeMap::from([(packed.locator_key(&name),keys)]);
-  if packed.write_many_owned(&[(name.clone(),bytes)],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
+  // The exact ordered content-addressed group can be carried only after the
+  // common reader authenticates its current payload and retains its closure.
+  let old=packed.read_many_owned_receipts(&[name.clone()],128*1024,128*1024,&stage,None).map_err(|e|e.to_string())?;
+  if let Some((prior,_))=old.into_iter().next().flatten(){
+   if prior!=bytes{return Err("source plan group content mismatch".into());}
+  }else if packed.write_many_owned(&[(name.clone(),bytes)],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
   // The parent stage now owns the entire child closure before leaf eligibility.
   leaf_stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
   children.push(packed.locator_key(&name));
+  let next=stage.retained_bytes()+128+children.capacity()*std::mem::size_of::<Key>()+children.iter().map(|key|key.name.capacity()+key.namespace.capacity()).sum::<usize>();
+  if !resize_source(&mut stage_lease,stage_bytes,next){return Err("source ownership stage exceeds working admission".into());}stage_bytes=next;
  }
+ // Every child closure is now owned by the parent stage; optional old
+ // transport working-set leases need not compete with final head encoding.
+ drop(carry_window);
  #[derive(Serialize)]
  struct Wire<'a>{identity:&'a str,owners:&'a [(String,Arc<default_plans::OwnerDeclarationPlan>)],globals:&'a [(String,Field)],owner_slots:&'a BTreeMap<String,Vec<usize>>,frontier_only:bool,plan_rows:&'a [SourcePlanRow]}
+ let _wire_lease=reserve_source(8*1024*1024).ok_or("source roster encoding exceeds working admission")?;
  let bytes=bounded_encode(&Wire{identity:&shard.identity,owners:&[],globals:&shard.globals,owner_slots:&shard.owner_slots,frontier_only:false,plan_rows:&roster},8*1024*1024)?;
  let dependencies=BTreeMap::from([(packed.locator_key(&shard.identity),children)]);
  if packed.write_many_owned(&[(shard.identity.clone(),bytes)],&dependencies,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source shard publication conflicted".into());}
@@ -591,19 +638,11 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
             .filter(|((_,candidate),identity)|candidate.is_none()&&identity.as_ref().is_some_and(|identity|!restored.contains_key(identity)))
             .map(|((ast,_),_)|ast.items.as_slice()).collect();
         default_plans::prefetch_roots(&roots,workers);
-        let mut owner_items=Vec::new();for items in &roots {collect_type_items(items,&mut owner_items);}
-        // Compact source references may span the window, but decoded generated
-        // plans advance in bounded batches rather than pinning every plan for
-        // all128 missing source shards at once. A single large shard remains
-        // the explicit source derivation unit.
-        let mut plans=owner_items.chunks(1024).flat_map(|items|default_plans::owner_batch(items,workers));
         for ((ast,candidate),identity) in window.iter().zip(candidates.iter_mut()).zip(identities) {
             let shard=if let Some(shard)=candidate.take() {shard} else {
                 let identity=identity.expect("missing source shard identity");
                 let shard=if let Some(shard)=restored.get(&identity) {Arc::clone(shard)} else {
-                    let mut types=Vec::new();collect_type_items(&ast.items,&mut types);
-                    let prepared=plans.by_ref().take(types.len()).collect();
-                    derive_prepared_shard(&ast.items,identity,workers,Some(prepared),previous)
+                    derive_prepared_shard(&ast.items,identity,workers,previous)?
                 };
                 retain_shard(ast,&shard);shard
             };
@@ -877,7 +916,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
 }
 
 pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
-    let shard=derive_shard(items,shard_identity(items),workers,previous);
+    let shard=derive_shard(items,shard_identity(items),workers,previous)?;
     compose_shards(&[shard],modified,builtin,builtin_image,previous,workers)
 }
 pub(super) fn build_fragments(fragments:&[dm_analysis::FrontendFragment],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
@@ -929,7 +968,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut owners=previous.map(|model|model.owners.clone()).unwrap_or_else(||builtins.owners.clone());
     let mut globals=previous.map(|model|model.globals.clone()).unwrap_or_else(||builtins.globals.clone());
     let mut recipes=previous.map(|model|model.recipes.clone()).unwrap_or_default();
-    let modified_shard=derive_shard(modified,shard_identity(modified),workers,previous);
+    let modified_shard=derive_shard(modified,shard_identity(modified),workers,previous)?;
     let current:Vec<_>=shards.iter().cloned().chain(std::iter::once(modified_shard)).collect();
     let old_index=previous.and_then(|model|model.source_index.as_ref());
     // Occurrence keys preserve repeated includes and source-order overrides.
