@@ -34,7 +34,7 @@ fn changed_inventories(old:&im::OrdMap<String,dm_codegen_byond::CompactSet<Strin
         DiffItem::Add(_,members)|DiffItem::Remove(_,members)=>names.extend(members.iter().cloned()),
     }}names
 }
-pub(crate) struct PrivateSelection<'a>{previous:&'a DeclarationInputs,current:&'a Arc<SharedLowerBindings>,initializers:&'a Globals,frames:Option<&'a super::invocation_directory::PrivateFrameRoster>,generated:Option<&'a crate::bootstrap::initializer_pipeline::InitializerReaders>,owner_global_equal:bool,aliases_equal:bool,chain_equal:std::cell::RefCell<HashMap<String,bool>>,chain_bytes:std::cell::Cell<usize>,_scratch:dm_output::retained_memory::AllocationReservation}
+pub(crate) struct PrivateSelection<'a>{previous:&'a DeclarationInputs,current:&'a Arc<SharedLowerBindings>,initializers:&'a Globals,frames:Option<&'a super::invocation_directory::PrivateFrameRoster>,generated:Option<&'a crate::bootstrap::initializer_pipeline::InitializerReaders>,owner_global_equal:bool,chain_equal:std::cell::RefCell<HashMap<String,bool>>,chain_bytes:std::cell::Cell<usize>,_scratch:dm_output::retained_memory::AllocationReservation}
 fn shared_fact_changed(old:&Arc<SharedLowerBindings>,current:&Arc<SharedLowerBindings>,fact:&F)->bool{
  let left=LowerBindings{shared:Some(Arc::clone(old)),..Default::default()}.try_binding_fact(fact);
  let right=LowerBindings{shared:Some(Arc::clone(current)),..Default::default()}.try_binding_fact(fact);
@@ -48,10 +48,14 @@ impl PrivateSelection<'_>{
   let old_receiver=self.previous.private_frames.as_ref().and_then(|frames|frames.receiver(key)).or_else(||self.previous.generated.as_ref()?.get(key)?.receiver.as_deref());
   let Some(old_receiver)=old_receiver else{return false};
   let current_receiver=self.frames.and_then(|frames|frames.receiver(key)).or_else(||self.generated?.get(key)?.receiver.as_deref());
-  if current_receiver!=Some(old_receiver)||!self.aliases_equal{return false;}
+  let old=&self.previous.shared;let current=self.current;
+  // Only this receiver mapping is consumed; unrelated modified types are separate inputs.
+  if current_receiver!=Some(old_receiver)
+      ||old.modified_instances.get(old_receiver)!=current.modified_instances.get(old_receiver)
+      ||old.lazy_owners.error().is_some()||current.lazy_owners.error().is_some()
+      ||old.lazy_declarations.error().is_some()||current.lazy_declarations.error().is_some(){return false;}
   if self.owner_global_equal{return true;}
   if let Some(equal)=self.chain_equal.borrow().get(old_receiver){return *equal;}
-  let old=&self.previous.shared;let current=self.current;
   let equal=(||{
    if old.lazy_owners.error().is_some()||current.lazy_owners.error().is_some()||old.modified_instances.contains_key(old_receiver)||current.modified_instances.contains_key(old_receiver){return false;}
    let (Some(a),Some(b))=(&old.lazy_owners.resolver,&current.lazy_owners.resolver)else{return false};
@@ -294,9 +298,9 @@ impl DeclarationInputs {
         }).filter(|fact|!fact.is_shared()||old_frame.binding_fact(fact)!=new_frame.binding_fact(fact)).cloned().collect()
     }
     pub(crate) fn private_selection<'a>(&'a self,current:&'a Arc<SharedLowerBindings>,initializers:&'a Globals,frames:Option<&'a super::invocation_directory::PrivateFrameRoster>,generated:Option<&'a crate::bootstrap::initializer_pipeline::InitializerReaders>)->PrivateSelection<'a>{
-        let old=&self.shared;let aliases_equal=old.modified_instances==current.modified_instances;
-        let owner_global_equal=match (&old.lazy_owners.resolver,&current.lazy_owners.resolver){(Some(a),Some(b))=>a.identity()==b.identity()&&old.lazy_owners.error().is_none()&&current.lazy_owners.error().is_none()&&aliases_equal&&old.parent_types==current.parent_types,_=>false};
-        PrivateSelection{previous:self,current,initializers,frames,generated,owner_global_equal,aliases_equal,chain_equal:Default::default(),chain_bytes:Default::default(),_scratch:Arc::new(dm_output::retained_memory::AllocationAccount::default()).reserve(8*1024*1024+2*1024*1024)}
+        let old=&self.shared;
+        let owner_global_equal=match (&old.lazy_owners.resolver,&current.lazy_owners.resolver){(Some(a),Some(b))=>a.identity()==b.identity()&&old.lazy_owners.error().is_none()&&current.lazy_owners.error().is_none()&&old.parent_types==current.parent_types,_=>false};
+        PrivateSelection{previous:self,current,initializers,frames,generated,owner_global_equal,chain_equal:Default::default(),chain_bytes:Default::default(),_scratch:Arc::new(dm_output::retained_memory::AllocationAccount::default()).reserve(8*1024*1024+2*1024*1024)}
     }
     pub(crate) fn has_revision(&self,revision:&str)->bool {self.revision==revision}
     pub(crate) fn resident_bytes(&self)->usize {
