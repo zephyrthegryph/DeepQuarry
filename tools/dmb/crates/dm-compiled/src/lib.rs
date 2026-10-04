@@ -214,6 +214,10 @@ struct ArtifactPointer {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct CachedPairManifest {
+    #[serde(default)]
+    dmb_len:Option<usize>,
+    #[serde(default)]
+    resource_tail:Option<byond_dmb::dmb::ResourceTailReceipt>,
     version: u32,
     emitted_procs: usize,
     dmb_digest: String,
@@ -546,6 +550,10 @@ impl ContentStore {
         result
     }
 
+    fn get_dmb_file(&self,digest:&str,len:usize)->io::Result<dm_output::generation::VerifiedDmbFile>{
+        if !valid_digest(digest){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid DMB key"));}
+        dm_output::generation::VerifiedDmbFile::open(&self.root.join("project-dmb-v1").join(&digest[..2]).join(digest),digest,len as u64)
+    }
     fn put_dmb_pages(&self, image: &dm_output::chunks::StoredDmb) -> io::Result<dm_output::generation::VerifiedDmbFile> {
         use dm_output::generation::VerifiedDmbFile;
         let digest=image.digest().to_owned();
@@ -1145,6 +1153,7 @@ impl BuildInputSnapshot {
                     + 2 * std::mem::size_of::<usize>())
                 .sum::<usize>();
         self.resource_archive_inputs.as_ref().map_or(0, |inputs| inputs.resident_bytes())
+            + self.expansion.layout_workspace_bytes()
             + self.source_resource_literals.capacity() * std::mem::size_of::<String>()
             + self
                 .source_resource_literals
@@ -1157,7 +1166,7 @@ impl BuildInputSnapshot {
                 .segments
                 .iter()
                 .map(|piece| {
-                    piece.text.len() + piece.lines.len() * std::mem::size_of::<usize>() + 96
+                    piece.text.len() + piece.lines.len() * std::mem::size_of::<usize>() + 96 + piece.layout.as_ref().map_or(0,|layout|layout.resident_bytes())
                 })
                 .sum::<usize>()
             + origin_bytes
@@ -2970,6 +2979,8 @@ impl Coordinator {
             verified_archive(root, &generation).ok()
         });
         let mut cached_pair_archive = None;
+        let mut cached_file=None;
+        let mut cached_receipt=None;
         // Canonical builds require an authenticated archive handle. If the
         // output directory is new, prepare the addressed archive below and use
         // the independent bytecode receipt instead of loading the entire RSC.
@@ -2981,29 +2992,28 @@ impl Coordinator {
             })
         } else { cached_bytes };
         let mut cached_pair = match cached_bytes {
-            Some(bytes) => match decode_cached_pair_with_archive(
-                &self.blobs,
-                &bytes,
-                cached_archive_hint.as_ref(),
-            ) {
-                Ok((dmb, rsc, count, archive)) => {
-                    cached_pair_archive = archive;
-                    Some((dmb, rsc, count))
+            Some(bytes) => {
+                let modern=(||->io::Result<Option<_>>{
+                    if key.build_mode=="legacy-history"{return Ok(None);}
+                    let manifest:CachedPairManifest=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+                    if manifest.version!=PAIR_MANIFEST_VERSION{return Ok(None);}
+                    let (Some(len),Some(tail),Some(archive))=(manifest.dmb_len,manifest.resource_tail.as_ref(),cached_archive_hint.as_ref()) else{return Ok(None);};
+                    if archive.digest()!=manifest.rsc_digest{return Ok(None);}
+                    let file=self.blobs.get_dmb_file(&manifest.dmb_digest,len)?;
+                    let receipt=VerifiedBytecode::from_file_tail(&file,tail)?;
+                    Ok(Some((file,receipt,manifest.emitted_procs,archive.clone())))
+                })();
+                match modern {
+                    Ok(Some((file,receipt,count,archive)))=>{if trace{eprintln!("DM_BUILD_TRACE native cache: guarded DMB file hit, bytes={} resources={}",file.len(),receipt.resource_tail().map_or(0,|tail|tail.count));}cached_file=Some(file);cached_receipt=Some(receipt);cached_pair_archive=Some(archive);Some((Vec::new(),Vec::new(),count))},
+                    Ok(None)=>match decode_cached_pair_with_archive(&self.blobs,&bytes,cached_archive_hint.as_ref()) {
+                        Ok((dmb,rsc,count,archive))=>{cached_pair_archive=archive;Some((dmb,rsc,count))},
+                        Err(error) if matches!(error.kind(),io::ErrorKind::InvalidData|io::ErrorKind::NotFound|io::ErrorKind::Unsupported)=>{if let Err(error)=self.blobs.discard_corrupt_artifact(&artifact){return failed_internal(error);}None},
+                        Err(error)=>return failed_internal(error),
+                    },
+                    Err(error) if matches!(error.kind(),io::ErrorKind::InvalidData|io::ErrorKind::NotFound|io::ErrorKind::Unsupported)=>{if let Err(error)=self.blobs.discard_corrupt_artifact(&artifact){return failed_internal(error);}None},
+                    Err(error)=>return failed_internal(error),
                 }
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        io::ErrorKind::InvalidData | io::ErrorKind::NotFound
-                    ) =>
-                {
-                    if let Err(error) = self.blobs.discard_corrupt_artifact(&artifact) {
-                        return failed_internal(error);
-                    }
-                    None
-                }
-                Err(error) => return failed_internal(error),
-            },
-            None => None,
+            },None=>None,
         };
         trace_build(trace, "artifact CAS lookup", cache_started);
         let mut bytecode_key = None;
@@ -3025,6 +3035,8 @@ impl Coordinator {
                 .and_then(|bytes| serde_json::from_slice::<CachedBytecodeManifest>(&bytes).ok())
                 .filter(|record| record.version == 2 && record.pair.version == PAIR_MANIFEST_VERSION);
             if let Some(record) = candidate {
+                if record.pair.resource_tail.is_none() || record.pair.dmb_len.is_none() {
+                if trace{eprintln!("DM_BUILD_TRACE native cache: legacy missing tail receipt, full DMB compatibility decode");}
                 let hit = self.blobs.get("project-dmb-v1", &record.pair.dmb_digest).ok()
                     .and_then(|bytes| {
                         let mut dmb = byond_dmb::dmb::Dmb::from_bytes(&bytes).ok()?;
@@ -3036,13 +3048,46 @@ impl Coordinator {
                         Some((bytes, verified))
                     });
                 if let Some((bytes, verified)) = hit {
-                    let manifest = CachedPairManifest {version: PAIR_MANIFEST_VERSION,
+                    let manifest = CachedPairManifest {dmb_len:None,resource_tail:None,version: PAIR_MANIFEST_VERSION,
                         emitted_procs: record.pair.emitted_procs, dmb_digest: match self.blobs.put("project-dmb-v1", &bytes) {
                             Ok(digest) => digest, Err(error) => return failed_internal(error),
                         }, rsc_digest: archive.digest().to_owned()};
                     if let Ok(encoded) = serde_json::to_vec(&manifest) { let _ = self.blobs.put_artifact(&artifact, &encoded); }
                     cached_pair_archive = Some(verified);
                     cached_pair = Some((bytes, Vec::new(), record.pair.emitted_procs));
+                }
+                } else {
+                    let modern=(||->io::Result<Option<_>>{
+                        let tail=record.pair.resource_tail.as_ref().unwrap();
+                        if tail.count>100256{return Ok(None);}
+                        let file=self.blobs.get_dmb_file(&record.pair.dmb_digest,record.pair.dmb_len.unwrap())?;
+                        file.validate_resource_tail(tail)?;
+                        let mut rows=Vec::with_capacity(tail.count);
+                        for start in (0..tail.count).step_by(1024){rows.extend(file.resource_rows(tail,start,(start+1024).min(tail.count))?);}
+                        let Some(remapped)=archive.catalog().remap_resource_rows(&record.catalog,&rows) else{return Ok(None);};
+                        let verified=VerifiedArchive::from_prepared_archive_resources(&archive,&remapped)?;
+                        let (file,receipt)=if rows==remapped {
+                            let receipt=VerifiedBytecode::from_file_tail(&file,tail)?;(file,receipt)
+                        }else{
+                            let stored=file.replace_resource_tail(&self.blobs.root,tail,&remapped)?;
+                            let file=self.blobs.put_dmb_pages(&stored)?;
+                            let receipt=VerifiedBytecode::from_file_tail(&file,stored.manifest().resource_tail.as_ref().unwrap())?;(file,receipt)
+                        };
+                        Ok(Some((file,receipt,verified)))
+                    })();
+                    match modern {
+                        Ok(Some((file,receipt,verified)))=>{
+                            if trace{eprintln!("DM_BUILD_TRACE native cache: resource-tail layout reuse, bytes={} resources={}",file.len(),receipt.resource_tail().map_or(0,|tail|tail.count));}
+                            let manifest=CachedPairManifest{version:PAIR_MANIFEST_VERSION,emitted_procs:record.pair.emitted_procs,
+                                dmb_digest:file.digest().to_owned(),rsc_digest:archive.digest().to_owned(),dmb_len:Some(file.len()),resource_tail:receipt.resource_tail().cloned()};
+                            let encoded=match serde_json::to_vec(&manifest){Ok(encoded)=>encoded,Err(error)=>return failed_internal(error)};
+                            if let Err(error)=self.blobs.put_artifact(&artifact,&encoded){return failed_internal(error);}
+                            let updated=CachedBytecodeManifest{version:2,pair:manifest,catalog:archive.catalog().clone()};
+                            if let Err(error)=serde_json::to_vec(&updated).map_err(io::Error::other).and_then(|bytes|self.blobs.put_artifact(&independent,&bytes)){return failed_internal(error);}
+                            cached_file=Some(file);cached_receipt=Some(receipt);cached_pair_archive=Some(verified);
+                            cached_pair=Some((Vec::new(),Vec::new(),record.pair.emitted_procs));
+                        },Ok(None)=>{},Err(error) if matches!(error.kind(),io::ErrorKind::InvalidData|io::ErrorKind::NotFound|io::ErrorKind::Unsupported)=>{},Err(error)=>return failed_internal(error),
+                    }
                 }
             }
             // Persist catalog metadata; the addressed prepared archive cache lets
@@ -3061,9 +3106,9 @@ impl Coordinator {
             trace_build(trace, "resource archive preparation/bytecode lookup", archive_started);
         }
         let mut reused_archive = cached_pair_archive;
-        let mut verified_bytecode = None;
+        let mut verified_bytecode = cached_receipt;
         let mut stored_bytecode = None;
-        let mut verified_bytecode_file = None;
+        let mut verified_bytecode_file = cached_file;
         let (dmb_bytes, mut rsc_bytes, emitted_procs, cache_hit, lowered_procs, reused_procs) =
             if let Some((dmb, rsc, count)) = cached_pair {
                 (dmb, rsc, count, true, 0, count)
@@ -3192,6 +3237,7 @@ impl Coordinator {
                         });
                     }
                     let manifest = CachedPairManifest {
+                        dmb_len:verified_bytecode.as_ref().map(|receipt|receipt.len()),resource_tail:verified_bytecode.as_ref().and_then(|receipt|receipt.resource_tail().cloned()),
                         version: PAIR_MANIFEST_VERSION,
                         emitted_procs,
                         dmb_digest,
@@ -4414,6 +4460,7 @@ mod tests {
         let resource_directory = root.join("project-rsc-v1").join(&rsc_digest[..2]);
         assert_eq!(fs::read_dir(&resource_directory).unwrap().count(), 1);
         let manifest = CachedPairManifest {
+            dmb_len:None,resource_tail:None,
             version: PAIR_MANIFEST_VERSION,
             emitted_procs: 17,
             dmb_digest: second_dmb,

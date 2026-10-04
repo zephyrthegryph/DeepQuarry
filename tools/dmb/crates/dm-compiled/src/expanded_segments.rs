@@ -14,6 +14,7 @@ pub struct ExpandedSegment {
     pub non_boundaries: Arc<[usize]>,
     pub digest: [u8; 32],
     pub lines: Arc<[usize]>,
+    pub layout: Option<Arc<dyn dm_syntax::SegmentLayout>>,
 }
 #[derive(Clone, Debug, Default)]
 pub struct SegmentedExpansion {
@@ -22,16 +23,17 @@ pub struct SegmentedExpansion {
     pub(crate) source_view: std::sync::OnceLock<dm_syntax::SegmentedSource>,
 }
 impl SegmentedExpansion {
+    pub(crate) fn layout_workspace_bytes(&self)->usize{let mut accounts=BTreeMap::new();for piece in &self.segments{if let Some((identity,bytes))=piece.layout.as_ref().and_then(|v|v.shared_workspace()){accounts.insert(identity,bytes);}}accounts.values().copied().sum()}
     pub fn from_pieces(pieces: Vec<Arc<str>>) -> Self {
         let bytes = pieces.iter().map(|piece| piece.len()).sum();
         Self { segments: pieces.into_iter().map(|text| {
             let digest = Sha256::digest(text.as_bytes()).into();
             let lines = text.match_indices('\n').map(|(at, _)| at+1).collect::<Vec<_>>().into();
-            Arc::new(ExpandedSegment { content_len:text.len(),non_boundaries:utf8_boundaries(&text),blob:None,provider:None,text,digest,lines })
+            Arc::new(ExpandedSegment { content_len:text.len(),non_boundaries:utf8_boundaries(&text),blob:None,provider:None,layout:None,text,digest,lines })
         }).collect(), bytes,source_view:Default::default() }
     }
     pub fn source(&self) -> dm_syntax::SegmentedSource {
-        self.source_view.get_or_init(||dm_syntax::SegmentedSource::with_mixed_backings(self.segments.iter().map(|piece| (Arc::clone(&piece.text),piece.content_len,Arc::clone(&piece.lines),Arc::clone(&piece.non_boundaries),piece.blob.clone(),piece.digest,piece.provider.clone())))).clone()
+        self.source_view.get_or_init(||dm_syntax::SegmentedSource::with_layout_backings(self.segments.iter().map(|piece| (dm_syntax::SourceSegment{text:piece.text.clone(),len:piece.content_len,lines:piece.lines.clone(),non_boundaries:piece.non_boundaries.clone(),digest:piece.digest,backing:piece.provider.clone(),layout:piece.layout.clone()},piece.blob.clone()))).expect("validated expansion layout")).clone()
     }
     pub fn from_producer_segments(pieces:Vec<dm_syntax::SourceSegment>)->Result<Self,String> {
         // Validate layout without loading payloads. The producer's addressed
@@ -40,7 +42,7 @@ impl SegmentedExpansion {
         let bytes=source.len();
         let segments=pieces.into_iter().map(|piece|Arc::new(ExpandedSegment {
             text:piece.text,content_len:piece.len,blob:None,provider:piece.backing,
-            non_boundaries:piece.non_boundaries,digest:piece.digest,lines:piece.lines,
+            non_boundaries:piece.non_boundaries,digest:piece.digest,lines:piece.lines,layout:piece.layout,
         })).collect();
         Ok(Self{segments,bytes,source_view:std::sync::OnceLock::from(source)})
     }
@@ -118,6 +120,7 @@ impl SegmentedExpansion {
 }
 fn utf8_boundaries(text:&str)->Arc<[usize]> {text.bytes().enumerate().filter_map(|(at,byte)|((byte&0xc0)==0x80).then_some(at)).collect::<Vec<_>>().into()}
 impl ExpandedSegment {
+    pub fn layout_arrays(&self)->std::io::Result<Arc<dyn dm_syntax::LayoutOffsets>>{match &self.layout{Some(layout)=>layout.read().map_err(std::io::Error::other),None=>Ok(dm_syntax::resident_layout(self.lines.clone(),self.non_boundaries.clone()))}}
     pub fn content(&self)->std::io::Result<Arc<str>> {
         if self.text.len()==self.content_len {return Ok(Arc::clone(&self.text));}
         if let Some(provider)=&self.provider {
@@ -192,7 +195,7 @@ impl SegmentedExpansion {
 }
 fn segment(text: &str) -> Arc<ExpandedSegment> {
     Arc::new(ExpandedSegment {
-        text: Arc::from(text),content_len:text.len(),blob:None,provider:None,non_boundaries:utf8_boundaries(text),
+        text: Arc::from(text),content_len:text.len(),blob:None,provider:None,layout:None,non_boundaries:utf8_boundaries(text),
         digest: Sha256::digest(text.as_bytes()).into(),
         lines: text.match_indices('\n').map(|(at, _)| at+1).collect::<Vec<_>>().into(),
     })
@@ -260,7 +263,7 @@ pub(crate) fn splice_source_edits(
         return None;
     }
     let source = pieces.source();
-    let offsets = source.line_starts();
+    let offsets = source.try_line_starts().ok()?;
     let mut replacements = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for origin in previous.origin_iter() {
@@ -428,7 +431,7 @@ fn splice_raw_units(
         final_macros: previous.final_macros.clone(),
     };
     // Origins before the edit use the previous generation's shared line table.
-    let offsets = old_source.line_starts();
+    let offsets = old_source.try_line_starts().ok()?;
     let mut origin_builder = dm_preprocess::SourceMapBuilder::default();
     let mut origin_index = 0;
     let mut line_delta: i64 = 0;

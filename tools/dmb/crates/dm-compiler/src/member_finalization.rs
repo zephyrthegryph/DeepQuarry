@@ -16,7 +16,7 @@ pub(super) struct MemberFinalization {
  pub hits:usize,pub misses:usize,pub hot_hits:usize,
 }
 struct Disk{store:Store,results:QueryResults,index:PackedRecords,publisher:ScopedRootPublisher,pin:Option<RootPin>,selected:BTreeMap<String,QueryResultDescriptor>}
-struct Hot{key:String,owner:u32,list:RowLicense,strings:PrefixLicense,procs:Vec<(usize,u32)>,permutation:Vec<u16>}
+struct Hot{key:String,owner:u32,list:RowLicense,strings:PrefixLicense,procs:Vec<(usize,u32,Option<RowLicense>)>,permutation:Vec<u16>}
 #[derive(Serialize,Deserialize)]
 struct Directory{version:u8,#[serde(deserialize_with="directory_pages")]pages:Vec<String>}
 impl MemberFinalization {
@@ -58,17 +58,17 @@ impl MemberFinalization {
   let old=self.hot.get(&(class,slot))?;
   // Original-list license changes after reversal. Calling this pass twice is
   // deliberately a new query, never an idempotent replay of the first result.
-  if !image.accepts_list_row(&old.list)||!image.accepts_string_prefix(&old.strings)||old.procs.iter().any(|(id,path)|!image.proc(*id).is_ok_and(|row|row.strings[0]==*path)){return None}
+  if !image.accepts_list_row(&old.list)||!image.accepts_string_prefix(&old.strings)||old.procs.iter().any(|(id,path,license)|!license.as_ref().is_some_and(|license|image.accepts_proc_row(license))&&!image.proc(*id).is_ok_and(|row|row.strings[0]==*path)){return None}
   let current=image.class(class).ok()?;if current.lists_and_procs[slot]!=list||current.path_string_id()!=old.owner{return None}
   self.hot_hits+=1;Some((old.key.clone(),old.permutation.clone()))
  }
  pub fn remember<I:AssemblyImage>(&mut self,image:&I,class:usize,slot:usize,list:u32,members:&[u32],key:&str,permutation:&[u16]){
   let Some(list)=image.list_row_license(list as usize) else{return};let Some(strings)=image.string_prefix_license()else{return};
-  let Some(procs)=members.iter().map(|id|image.proc(*id as usize).ok().map(|row|(*id as usize,row.strings[0]))).collect::<Option<Vec<_>>>()else{return};
+  let Some(procs)=members.iter().map(|id|image.proc(*id as usize).ok().map(|row|(*id as usize,row.strings[0],image.proc_row_license(*id as usize)))).collect::<Option<Vec<_>>>()else{return};
   let Ok(owner)=image.class(class).map(|row|row.path_string_id())else{return};
-  let charge=320+procs.capacity()*std::mem::size_of::<(usize,u32)>()+permutation.len()*2;
+  let charge=320+procs.capacity()*(std::mem::size_of::<(usize,u32,Option<RowLicense>)>()+64)+permutation.len()*2;
   if charge>LIMIT{return}if self.hot_bytes.saturating_add(charge)>LIMIT{self.hot.clear();self.hot_bytes=0;}
-  if let Some(old)=self.hot.remove(&(class,slot)){self.hot_bytes=self.hot_bytes.saturating_sub(320+old.procs.capacity()*std::mem::size_of::<(usize,u32)>()+old.permutation.capacity()*2);}
+  if let Some(old)=self.hot.remove(&(class,slot)){self.hot_bytes=self.hot_bytes.saturating_sub(320+old.procs.capacity()*(std::mem::size_of::<(usize,u32,Option<RowLicense>)>()+64)+old.permutation.capacity()*2);}
   self.hot_bytes+=charge;self.hot.insert((class,slot),Hot{key:key.to_owned(),owner,list,strings,procs,permutation:permutation.to_vec()});
   if !self.decoded.contains_key(key){let bytes=encode_permutation(permutation);let charge=bytes.capacity()+256;if self.decoded_bytes.saturating_add(charge)<=LIMIT{self.decoded_bytes+=charge;self.decoded.insert(key.to_owned(),bytes);}}
  }

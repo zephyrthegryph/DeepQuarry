@@ -15,6 +15,7 @@ pub(crate) struct SourceDebugIndex<'a> {
     directory: PathBuf,
 }
 impl<'a> SourceDebugIndex<'a> {
+    pub(crate) fn check_layout_error(&self)->Result<(),String>{self.segmented.as_ref().map_or(Ok(()),|source|source.check_layout_error())}
     pub fn new(project: &'a PreprocessedProject, project_root: &Path) -> Self {
         let mut line_starts = vec![0];
         line_starts.extend(
@@ -129,8 +130,7 @@ impl<'a> SourceDebugIndex<'a> {
     }
     fn line_number(&self,offset:usize)->Option<usize> {
         if offset>=self.source_len {return None;}
-        self.segmented.as_ref().and_then(|source|source.line_number(offset))
-            .or_else(||Some(self.line_starts.partition_point(|start|*start<=offset)))
+        match &self.segmented{Some(source)=>source.line_number(offset),None=>Some(self.line_starts.partition_point(|start|*start<=offset))}
     }
     pub fn resolve(&self, offset: usize) -> Option<(String, u32)> {
         if offset >= self.source_len {

@@ -31,7 +31,7 @@ impl Serialize for OrderedInvocations<'_> {
     fn serialize<S:Serializer>(&self,serializer:S)->Result<S::Ok,S::Error> {
         let mut rows=serializer.serialize_seq(Some(self.0.len()))?;
         for plan in self.0 {
-            rows.serialize_element(&(&plan.template,plan.static_ids.iter().collect::<BTreeMap<_,_>>()))?;
+            rows.serialize_element(&(&plan.path,&plan.declaration_identity,&plan.inherited_identity,&plan.frame_digest,&plan.metadata,&plan.receiver,&plan.helpers,plan.static_count,plan.static_ids.iter().collect::<BTreeMap<_,_>>()))?;
         }rows.end()
     }
 }
@@ -56,12 +56,13 @@ pub(crate) fn prepare(
     class_paths:&ClassPaths,initializers:&[InitializerRecipe],modified:&[InitializerRecipe],
 )->Option<crate::project_graph::BindingContextProof> {
     let image=image_identity(image)?;
-    let mut classes=BTreeMap::new();
-    class_paths.visit(&mut |key,value|{classes.insert(key.to_owned(),value);Ok(())}).ok()?;
-    let mut globals=BTreeMap::new();initializer_globals.visit(&mut|key,id|{globals.insert(key.to_owned(),*id);Ok(())}).ok()?;
-    let mut procedures=BTreeMap::new();global_proc_ids.visit(&mut|key,id|{procedures.insert(key.to_owned(),*id);Ok(())}).ok()?;
+    // Complete producer roots plus sparse current overlays authenticate negative
+    // membership too. Carry the proof rather than decoding all three maps.
+    let classes=class_paths.producer().producer_identity().ok()?;
+    let globals=initializer_globals.producer().producer_identity().ok()?;
+    let procedures=global_proc_ids.producer().producer_identity().ok()?;
     crate::project_graph::BindingContextProof::from_components(&(
-        "complete-physical-binding-context-v3",env!("DM_EMISSION_FINGERPRINT"),image,
+        "complete-physical-binding-context-v5",env!("DM_EMISSION_FINGERPRINT"),image,
         OrderedShared(shared),OrderedInvocations(invocations),
         globals,
         procedures,classes,

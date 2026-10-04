@@ -20,7 +20,7 @@ mod declaration_delta;
 mod owner_binding_queries;
 #[path = "invocation_queries.rs"]
 mod invocation_queries;
-pub(super) use invocation_queries::{InvocationQueries, MetadataContext};
+pub(super) use invocation_queries::{InvocationQueries, MetadataContext, InvocationGroupRows};
 pub(super) use owner_binding_queries::{OwnerBindingQueries,OwnerFieldTypes,ClassBindingReceipt,BindingReceiptFrontier,NamedDirectory};
 pub(super) use owner_binding_queries::NamedFieldRecipe;
 pub(super) use declaration_delta::DeclarationInputs;
@@ -133,19 +133,38 @@ pub(super) struct InvocationTemplate {
     pub statics: Vec<String>,
     pub declaration_identity: String,
     pub inherited_identity: String,
+    #[serde(skip)] pub source_lease:Option<Arc<dm_output::retained_memory::AllocationReservation>>,
 }
 
 /// Only allocation-dependent static slots belong to a physical invocation.
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct InvocationPlan {
-    pub template: Arc<InvocationTemplate>,
+    pub template: TemplateSource,
     #[serde(default)] pub authored_header:Option<Arc<invocation_queries::AuthoredInvocationHeader>>,
     #[serde(default)] pub authored_receipt:Option<invocation_queries::AuthoredSourceReceipt>,
     pub static_ids: HashMap<String, u32>,
 }
 impl std::ops::Deref for InvocationPlan {
-    type Target = InvocationTemplate;
+    type Target = invocation_queries::InvocationProjection;
     fn deref(&self) -> &Self::Target { &self.template }
+}
+#[derive(Clone)]
+pub(super) enum TemplateSource {
+    Resident(Arc<InvocationTemplate>,invocation_queries::InvocationProjection),
+    Lazy(invocation_queries::invocation_group_source::Handle),
+}
+impl From<Arc<InvocationTemplate>> for TemplateSource {
+    fn from(row:Arc<InvocationTemplate>)->Self{let projection=invocation_queries::InvocationProjection::from_template(&row,String::new());Self::Resident(row,projection)}
+}
+impl std::ops::Deref for TemplateSource {
+    type Target=invocation_queries::InvocationProjection;
+    fn deref(&self)->&Self::Target{match self{Self::Resident(_,projection)=>projection,Self::Lazy(handle)=>handle.projection()}}
+}
+impl Serialize for TemplateSource {
+    fn serialize<S:serde::Serializer>(&self,s:S)->Result<S::Ok,S::Error>{match self{Self::Resident(row,_)=>row.serialize(s),Self::Lazy(_)=>Err(serde::ser::Error::custom("lazy invocation requires owned directory transport"))}}
+}
+impl<'de> Deserialize<'de> for TemplateSource {
+    fn deserialize<D:serde::Deserializer<'de>>(d:D)->Result<Self,D::Error>{Ok(Arc::<InvocationTemplate>::deserialize(d)?.into())}
 }
 
 /// Retained frames contain only authored invocation overlays. Parameter semantics
@@ -185,30 +204,32 @@ impl From<LowerBindings> for InvocationOverlay {
     }
 }
 impl InvocationPlan {
+    pub(super) fn template_required(&self)->std::io::Result<Arc<InvocationTemplate>>{match &self.template{TemplateSource::Resident(row,_)=>Ok(row.clone()),TemplateSource::Lazy(handle)=>handle.template()}}
     pub(super) fn authored_identity(&self)->Option<([u8;32],Option<&str>)>{if let Some(receipt)=&self.authored_receipt{return Some((receipt.semantic,receipt.body_digest.as_deref()));}self.authored_header.as_ref().map(|header|(header.semantic_identity(),header.body_digest.as_deref()))}
     pub(super) fn authored_owner(&self)->Option<(&str,&str,[u8;32])>{if let Some(receipt)=&self.authored_receipt{return Some((&receipt.path,&receipt.owner,receipt.semantic));}self.authored_header.as_ref().map(|header|(header.path.as_str(),header.owner.as_str(),header.semantic_identity()))}
     pub(super) fn authored_body_digest(&self)->Option<&str>{self.authored_receipt.as_ref().and_then(|receipt|receipt.body_digest.as_deref()).or_else(||self.authored_header.as_ref().and_then(|header|header.body_digest.as_deref()))}
-    pub(super) fn lower_bindings(&self) -> LowerBindings {
-        LowerBindings {
+    pub(super) fn lower_bindings(&self) -> std::io::Result<LowerBindings> {
+        let template=self.template_required()?;
+        Ok(LowerBindings {
             current_proc_path: Some(self.path.clone()),
-            current_type_path: self.bindings.current_type_path.clone(),
-            parameters: self.params.iter().map(|p| p.name.clone()).collect(),
-            parameter_type_flags: self.params.iter().map(|p| p.type_flags).collect(),
-            parameter_value_sources: self.params.iter().map(|p| p.value_source).collect(),
-            parameter_defaults: self.params.iter().map(|p| p.default.clone()).collect(),
-            parameter_types: self
+            current_type_path: template.bindings.current_type_path.clone(),
+            parameters: template.params.iter().map(|p| p.name.clone()).collect(),
+            parameter_type_flags: template.params.iter().map(|p| p.type_flags).collect(),
+            parameter_value_sources: template.params.iter().map(|p| p.value_source).collect(),
+            parameter_defaults: template.params.iter().map(|p| p.default.clone()).collect(),
+            parameter_types: template
                 .params
                 .iter()
                 .filter_map(|p| p.type_path.as_ref().map(|ty| (p.name.clone(), ty.clone())))
                 .collect(),
-            fields: self.bindings.fields.iter().cloned().collect(),
-            globals: self.bindings.globals.iter().cloned().collect(),
-            field_types: self.bindings.field_types.iter().cloned().collect(),
-            global_types: self.bindings.global_types.iter().cloned().collect(),
-            global_procs: self.bindings.global_procs.iter().cloned().collect(),
-            hidden_owner_fields: self.bindings.hidden_owner_fields.iter().cloned().collect(),
+            fields: template.bindings.fields.iter().cloned().collect(),
+            globals: template.bindings.globals.iter().cloned().collect(),
+            field_types: template.bindings.field_types.iter().cloned().collect(),
+            global_types: template.bindings.global_types.iter().cloned().collect(),
+            global_procs: template.bindings.global_procs.iter().cloned().collect(),
+            hidden_owner_fields: template.bindings.hidden_owner_fields.iter().cloned().collect(),
             ..LowerBindings::default()
-        }
+        })
     }
 }
 
@@ -977,10 +998,12 @@ impl FrozenSkeleton {
         let mut overlays=HashMap::<Arc<InvocationOverlay>,Arc<InvocationOverlay>>::new();
         let mut metadata_values=HashMap::<Arc<ProcMetadata>,Arc<ProcMetadata>>::new();
         for plan in &mut metadata.invocations {
+            let TemplateSource::Resident(template,projection)=&mut plan.template else{continue};
+            let plan=template.as_ref();
             let shared_metadata=Arc::clone(metadata_values.entry(Arc::clone(&plan.metadata)).or_insert_with(||Arc::clone(&plan.metadata)));
-            if !Arc::ptr_eq(&shared_metadata,&plan.metadata) {Arc::make_mut(&mut plan.template).metadata=shared_metadata;}
             let shared=Arc::clone(overlays.entry(Arc::clone(&plan.bindings)).or_insert_with(||Arc::clone(&plan.bindings)));
-            if !Arc::ptr_eq(&shared,&plan.bindings) { Arc::make_mut(&mut plan.template).bindings=shared; }
+            let mutable=Arc::make_mut(template);mutable.metadata=shared_metadata.clone();mutable.bindings=shared;
+            projection.metadata=shared_metadata;
         }
         let charge = skeleton_heap(&image, &metadata);
         Self {
@@ -1080,7 +1103,11 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     let mut proc_metadata_seen=HashSet::new();let mut authored_header_seen=HashSet::new();
     for plan in &metadata.invocations {
         bytes += id_map(&plan.static_ids);if let Some(receipt)=&plan.authored_receipt{bytes+=receipt.retained_bytes();}if let Some(header)=&plan.authored_header{if authored_header_seen.insert(Arc::as_ptr(header) as usize){bytes+=header.retained_bytes();}}
-        if !template_seen.insert(Arc::as_ptr(&plan.template) as usize) { continue; }
+        match &plan.template {
+            TemplateSource::Lazy(handle)=>{let pointer=Arc::as_ptr(&handle.source) as usize;if template_seen.insert(pointer){bytes+=handle.source.retained_bytes();}continue},
+            TemplateSource::Resident(template,projection)=>{bytes+=projection.retained_bytes();if !template_seen.insert(Arc::as_ptr(template) as usize){continue}},
+        }
+        let TemplateSource::Resident(plan,_)=&plan.template else{unreachable!()};
         bytes += std::mem::size_of::<InvocationTemplate>()
             + plan.declaration_identity.capacity() + plan.inherited_identity.capacity()
             + vec_heap(&plan.statics) + plan.statics.iter().map(String::capacity).sum::<usize>()

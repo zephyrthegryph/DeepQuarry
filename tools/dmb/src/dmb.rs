@@ -649,8 +649,15 @@ pub struct ReferenceValidatedImage<'a> { image: &'a Dmb }
 /// Immutable ordered physical pages. List spans refer to absolute output
 /// offsets, independent of page boundaries. Pages can be persisted/composed
 /// without allocating a second complete wire image.
+/// Metadata minted by the final native writer, not independent publication authority.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ResourceTailReceipt { pub version:u32, pub offset:usize, pub count:usize, pub width:usize, pub resources:String }
+impl ResourceTailReceipt {
+    pub fn valid(&self,len:usize)->bool {self.version==1 && matches!(self.width,2|4) && self.resources.len()==64 && self.resources.bytes().all(|b|b.is_ascii_hexdigit()) && self.count.checked_mul(5).and_then(|n|n.checked_add(self.width)).and_then(|n|n.checked_add(self.offset))==Some(len)}
+}
 pub struct ChunkedDmb {
     pub pages: Vec<Arc<[u8]>>,
+    pub resource_tail: Option<ResourceTailReceipt>,
     pub list_spans: Vec<std::ops::Range<usize>>,
     pub len: usize,
 }
@@ -2646,7 +2653,11 @@ impl Dmb {
     }
     pub fn encode_physical_to_sink(&self,lists:&dyn WireListSource,records:&dyn WireRecordSource,cache:&mut DmbWireCache,
         sink:Box<dyn FnMut(&[u8])->io::Result<()>>)->io::Result<(usize,Vec<std::ops::Range<usize>>)> {
-        let encoded=self.serialize_chunks_source(true,Some(cache),Some(lists),Some(sink),Some(records))?;Ok((encoded.len,encoded.list_spans))
+        let encoded=self.encode_physical_to_sink_receipt(lists,records,cache,sink)?;Ok((encoded.len,encoded.list_spans))
+    }
+    pub fn encode_physical_to_sink_receipt(&self,lists:&dyn WireListSource,records:&dyn WireRecordSource,cache:&mut DmbWireCache,
+        sink:Box<dyn FnMut(&[u8])->io::Result<()>>)->io::Result<ChunkedDmb> {
+        self.serialize_chunks_source(true,Some(cache),Some(lists),Some(sink),Some(records))
     }
     pub fn encode_physical_chunks(&self,lists:&dyn WireListSource,records:&dyn WireRecordSource,cache:&mut DmbWireCache)->io::Result<ChunkedDmb> {
         self.serialize_chunks_source(true,Some(cache),Some(lists),None,Some(records))
@@ -2965,8 +2976,12 @@ impl Dmb {
             if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,8,WireRecord::MapObject(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();
         }}
         if let Some(cache) = wire_cache.as_deref_mut() { cache.append(&mut w, 9, WireRecord::World(self.world.clone()), |w| self.world.write(w)); } else { self.world.write(&mut w); }
+        let resource_offset=w.at();
+        let mut resource_hash=sha2::Sha256::new();
+        use sha2::Digest;
         w.object(u32::try_from(resource_count).map_err(|_|invalid("resource count exceeds u32"))?);
-        for start in (0..resource_count).step_by(256){for item in resource_rows(start,(start+256).min(resource_count))?{
+        for start in (0..resource_count).step_by(256){let end=(start+256).min(resource_count);let rows=resource_rows(start,end)?;if rows.len()!=end-start{return Err(invalid("resource output window mismatch"));}for item in rows{
+            resource_hash.update(item.id.to_le_bytes());resource_hash.update([item.kind]);
             let encode=|w:&mut Writer|{w.u32(item.id);w.u8(item.kind);};
             if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,10,WireRecord::Resource(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();
         }}
@@ -2977,7 +2992,7 @@ impl Dmb {
         let len = w.at();
         w.seal();
         if let Some(error)=w.sink_error {return Err(error);}
-        Ok(ChunkedDmb { pages: w.pages, list_spans, len })
+        Ok(ChunkedDmb { pages: w.pages, list_spans, len, resource_tail:Some(ResourceTailReceipt {version:1,offset:resource_offset,count:resource_count,width:w.object_size,resources:format!("{:x}",resource_hash.finalize())}) })
     }
 }
 

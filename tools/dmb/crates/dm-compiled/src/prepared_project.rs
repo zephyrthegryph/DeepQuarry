@@ -185,7 +185,7 @@ impl PreparedProject {
 
     pub fn resident_bytes(&self) -> usize {
         let mut paths = BTreeSet::new();
-        self.source_inventory.as_ref().map_or(0,|inventory|inventory.resident_bytes()) + self.macro_names
+        self.expansion.layout_workspace_bytes()+self.source_inventory.as_ref().map_or(0,|inventory|inventory.resident_bytes()) + self.macro_names
             .iter()
             .map(|name| name.len() + 48)
             .sum::<usize>()
@@ -194,7 +194,7 @@ impl PreparedProject {
                 .segments
                 .iter()
                 .map(|piece| {
-                    piece.text.len() + (piece.lines.len()+piece.non_boundaries.len()) * std::mem::size_of::<usize>() + piece.blob.as_ref().map_or(0,|path|path.as_os_str().len()*2)+piece.provider.as_ref().map_or(0,|provider|provider.resident_bytes())+128
+                    piece.text.len() + (piece.lines.len()+piece.non_boundaries.len()) * std::mem::size_of::<usize>() + piece.blob.as_ref().map_or(0,|path|path.as_os_str().len()*2)+piece.provider.as_ref().map_or(0,|provider|provider.resident_bytes())+piece.layout.as_ref().map_or(0,|layout|layout.resident_bytes())+128
                 })
                 .sum::<usize>()
             + self.expansion.source_view.get().map_or(0,dm_syntax::SegmentedSource::index_resident_bytes)

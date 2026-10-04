@@ -1611,20 +1611,20 @@ impl WireImage {
                 }Ok::<(),io::Error>(())
             });
             let source=PipelinedLists {lists:&self.lists,receiver:Mutex::new(receiver),current:Mutex::new((0,0,ReadWindow::default()))};
-            let encoded=self.metadata.encode_physical_to_sink(&source,self,cache,encode_sink);
+            let encoded=self.metadata.encode_physical_to_sink_receipt(&source,self,cache,encode_sink);
             drop(source); // unblock a send before joining on encoder failure
             let joined=producer.join().map_err(|_|invalid("code source producer panicked"))?;
             let encoded=encoded?;joined?;Ok::<_,io::Error>(encoded)
         });
         if let Some(source)=projected{if let Some(source)=source.lock().map_err(|_|invalid("projected producer poisoned"))?.take(){source.finish(encoded.is_ok())?;}}
-        let (len,spans)=encoded?;
+        let encoded=encoded?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
             let after=self.lists.store.as_ref().map(|store|store.io_stats()).unwrap_or_default();
             let arena=payload_arena_stats();eprintln!("DM_BUILD_TRACE physical code source: windows={} bytes={} read_seconds={:.3} pending_objects={} pending_bytes={} authenticated_hits={} authenticated_bytes={} authenticated_resident_bytes={} durable_stage_skips={} durable_stage_skipped_bytes={} committed_objects={} committed_bytes={} committed_batches={} arena_objects={} arena_payload_bytes={} arena_evictions={} arena_rejected_small={} projected_staged={} projected_staged_bytes={} projected_rendered={} projection_render_seconds={:.3}",after.windows-before.windows,after.bytes-before.bytes,after.read_seconds-before.read_seconds,after.pending_objects-before.pending_objects,after.pending_bytes-before.pending_bytes,after.authenticated_hits-before.authenticated_hits,after.authenticated_bytes-before.authenticated_bytes,authenticated_payload_resident_bytes(),after.durable_stage_skips-before.durable_stage_skips,after.durable_stage_skipped_bytes-before.durable_stage_skipped_bytes,after.committed_objects-before.committed_objects,after.committed_bytes-before.committed_bytes,after.committed_batches-before.committed_batches,arena.objects,arena.payload_bytes,arena.evictions,arena.rejected_small,after.projected_staged-before.projected_staged,after.projected_staged_bytes-before.projected_staged_bytes,after.projected_rendered-before.projected_rendered,after.projection_render_seconds-before.projection_render_seconds);
             eprintln!("DM_BUILD_TRACE physical metadata wire windows: hits={} misses={} resident_bytes={} encode_seconds={:.3}",cache.window_hits-row_windows_before.0,cache.window_misses-row_windows_before.1,cache.resident_bytes(),encode_started.elapsed().as_secs_f64());
         }
         std::sync::Arc::try_unwrap(builder).map_err(|_|invalid("page sink still retained"))?
-            .into_inner().map_err(|_|invalid("page sink lock poisoned"))?.finish(len,spans)
+            .into_inner().map_err(|_|invalid("page sink lock poisoned"))?.finish_with_resource_tail(encoded.len,encoded.list_spans,encoded.resource_tail)
     }
 }
 impl WireImageBuilder {

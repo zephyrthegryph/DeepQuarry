@@ -9,7 +9,7 @@ use std::ops::Range;
 
 mod audit;
 mod segmented;
-pub use segmented::{SegmentedSource, SegmentedChunkSession, SegmentBacking, SourceSegment, FileSegmentBacking, read_verified_segment};
+pub use segmented::{SegmentedSource, SegmentedChunkSession, SegmentBacking, SegmentLayout, LayoutOffsets, resident_layout, SourceSegment, FileSegmentBacking, read_verified_segment};
 mod statements;
 pub use audit::{
     audit_source_streaming, for_each_parsed_chunk, for_each_source_chunk,

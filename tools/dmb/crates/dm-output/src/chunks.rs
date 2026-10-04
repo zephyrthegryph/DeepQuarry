@@ -13,6 +13,8 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 pub struct PageRef { pub digest: String, pub len: usize }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ObjectManifest {
+    #[serde(default)]
+    pub resource_tail:Option<byond_dmb::dmb::ResourceTailReceipt>,
     pub version: u32,
     pub pages: Vec<PageRef>,
     pub len: usize,
@@ -67,6 +69,7 @@ fn matches(path: &Path, bytes: &[u8]) -> bool {
     }
 }
 pub fn persist(root: &Path, image: &byond_dmb::dmb::ChunkedDmb) -> io::Result<StoredDmb> {
+    if image.resource_tail.as_ref().is_some_and(|tail|!tail.valid(image.len)){return Err(invalid("invalid written resource tail"));}
     let root = root.join("dmb-object-pages-v1");
     let mut whole = Sha256::new(); let mut pages = Vec::with_capacity(image.pages.len());
     let mut total = 0usize;
@@ -98,7 +101,7 @@ pub fn persist(root: &Path, image: &byond_dmb::dmb::ChunkedDmb) -> io::Result<St
     if total != image.len || image.list_spans.iter().any(|span|span.start>span.end || span.end>total) {
         return Err(invalid("physical image manifest mismatch"));
     }
-    let manifest = ObjectManifest {version:1,pages,len:total,
+    let manifest = ObjectManifest {resource_tail:image.resource_tail.clone(),version:1,pages,len:total,
         digest:format!("{:x}",whole.finalize()),list_spans:image.list_spans.clone()};
     let encoded = serde_json::to_vec(&manifest).map_err(io::Error::other)?;
     let manifest_digest = format!("{:x}",Sha256::digest(&encoded));
@@ -129,7 +132,7 @@ pub fn load(root: &Path, manifest_digest: &str) -> io::Result<StoredDmb> {
     if format!("{:x}",Sha256::digest(&bytes))!=manifest_digest {return Err(invalid("object manifest digest mismatch"));}
     let manifest:ObjectManifest=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
     let total=manifest.pages.iter().try_fold(0usize,|sum,page|sum.checked_add(page.len));
-    if manifest.version!=1 || !valid_digest(&manifest.digest) || total!=Some(manifest.len)
+    if manifest.resource_tail.as_ref().is_some_and(|tail|!tail.valid(manifest.len)) || manifest.version!=1 || !valid_digest(&manifest.digest) || total!=Some(manifest.len)
         || manifest.pages.iter().any(|page|!valid_digest(&page.digest) || page.len>16*1024*1024)
         || manifest.list_spans.iter().any(|span|span.start>span.end || span.end>manifest.len) {
         return Err(invalid("invalid object manifest"));
@@ -170,10 +173,12 @@ impl PageBuilder {
             self.pages.push(PageRef {digest,len:bytes.len()});
             self.pending.clear();Ok(())
     }
-    pub fn finish(mut self,len:usize,list_spans:Vec<std::ops::Range<usize>>)->io::Result<StoredDmb> {
+    pub fn finish(self,len:usize,list_spans:Vec<std::ops::Range<usize>>)->io::Result<StoredDmb> { self.finish_with_resource_tail(len,list_spans,None) }
+    pub fn finish_with_resource_tail(mut self,len:usize,list_spans:Vec<std::ops::Range<usize>>,resource_tail:Option<byond_dmb::dmb::ResourceTailReceipt>)->io::Result<StoredDmb> {
+        if resource_tail.as_ref().is_some_and(|tail|!tail.valid(len)){return Err(invalid("invalid resource tail extent"));}
         self.flush_page()?;
         if self.total!=len||list_spans.iter().any(|span|span.start>span.end||span.end>len) {return Err(invalid("streamed image manifest mismatch"));}
-        let manifest=ObjectManifest {version:1,pages:self.pages,len,digest:format!("{:x}",self.whole.finalize()),list_spans};
+        let manifest=ObjectManifest {resource_tail,version:1,pages:self.pages,len,digest:format!("{:x}",self.whole.finalize()),list_spans};
         let encoded=serde_json::to_vec(&manifest).map_err(io::Error::other)?;let manifest_digest=format!("{:x}",Sha256::digest(&encoded));
         let directory=self.root.join("manifests");fs::create_dir_all(&directory)?;let path=directory.join(&manifest_digest);
         if !matches(&path,&encoded) {

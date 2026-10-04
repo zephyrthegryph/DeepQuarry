@@ -145,7 +145,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
             (digest, piece.content_len)
         })
         .collect();
-    let producer_segments=snapshot.expansion.segments.iter().zip(&pack).map(|(piece,(digest,_))|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),backing:if known.contains(digest){None}else{piece.provider.clone()}}).collect::<Vec<_>>();
+    let producer_segments=snapshot.expansion.segments.iter().zip(&pack).map(|(piece,(digest,_))|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),layout:piece.layout.clone(),backing:if known.contains(digest){None}else{piece.provider.clone()}}).collect::<Vec<_>>();
     // Source-store ownership is prepared and pinned before the local head.
     // Its persistent scope advances only after the local publisher accepts.
     let mut transfer=dm_preprocess::begin_prepared_transfer(&producer_segments,&snapshot.context).map_err(io::Error::other)?;
@@ -393,21 +393,21 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     let mut position = 0;
     let mut expansion_segments = Vec::new();
     if manifest.segment_lines.len()!=manifest.pack.len() || manifest.segment_utf8.len()!=manifest.pack.len() {return Err(io::Error::other("invalid expanded segment indexes"));}
-    let (layouts,layout_page_receipts)=if manifest.layout_pages.is_empty(){(BTreeMap::new(),Vec::new())}else{
+    let (layouts,layout_page_receipts,layout_providers)=if manifest.layout_pages.is_empty(){(BTreeMap::new(),Vec::new(),vec![None;manifest.pack.len()])}else{
         if layout_pin.is_none(){return Err(io::Error::other("prepared layout ownership missing"));}
-        prepared_layouts::restore(&store.metadata,&manifest.layout_pages,&manifest.pack,&mut manifest.segment_lines,&mut manifest.segment_utf8)?
+        prepared_layouts::restore(&store.metadata,&manifest.layout_pages,&manifest.pack,&mut manifest.segment_lines,&mut manifest.segment_utf8,layout_pin.as_ref().expect("checked layout pin"))?
     };
     for (index,(digest,len)) in manifest.pack.iter().enumerate() {
         if digest.len()!=64 || !digest.bytes().all(|byte|byte.is_ascii_hexdigit()) || position+len>manifest.expanded_end {return Err(io::Error::other("invalid expansion disk handle"));}
         let mut identity=[0u8;32];for (at,byte) in identity.iter_mut().enumerate() {*byte=u8::from_str_radix(&digest[at*2..at*2+2],16).map_err(io::Error::other)?;}
         let lines=&manifest.segment_lines[index];let utf8=&manifest.segment_utf8[index];
         if !lines.windows(2).all(|pair|pair[0]<pair[1]) || lines.iter().any(|at|*at>*len) || !utf8.windows(2).all(|pair|pair[0]<pair[1]) || utf8.iter().any(|at|*at>=*len) {return Err(io::Error::other("invalid expansion line/UTF8 index"));}
-        expansion_segments.push(Arc::new(ExpandedSegment {text:Arc::from(""),content_len:*len,provider:None,blob:Some(Arc::new(store.root.join("prepared-input-chunk-v2").join(&digest[..2]).join(digest))),digest:identity,lines:lines.clone().into(),non_boundaries:utf8.clone().into()}));
+        expansion_segments.push(Arc::new(ExpandedSegment {text:Arc::from(""),content_len:*len,provider:None,blob:Some(Arc::new(store.root.join("prepared-input-chunk-v2").join(&digest[..2]).join(digest))),digest:identity,lines:lines.clone().into(),non_boundaries:utf8.clone().into(),layout:layout_providers[index].clone()}));
         position+=len;
     }
     let mut foreign_pins=Vec::new();
     if !manifest.query_segments.is_empty(){
-        let mut sources=expansion_segments.iter().map(|piece|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),backing:None}).collect::<Vec<_>>();
+        let mut sources=expansion_segments.iter().map(|piece|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),backing:None,layout:piece.layout.clone()}).collect::<Vec<_>>();
         foreign_pins=dm_preprocess::restore_prepared_segments_owned(&manifest.query_segments,&mut sources).map_err(io::Error::other)?;
         for(piece,source)in expansion_segments.iter_mut().zip(sources){if source.backing.is_some(){let piece=Arc::make_mut(piece);piece.provider=source.backing;piece.blob=None;}}
     }
@@ -474,8 +474,8 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
         .map(|(index, start, end, source_lines)| {
             if start > end
                 || end > expanded.len()
-                || !expanded.is_char_boundary(start)
-                || !expanded.is_char_boundary(end)
+                || !expanded.try_is_char_boundary(start).map_err(io::Error::other)?
+                || !expanded.try_is_char_boundary(end).map_err(io::Error::other)?
             {
                 return Err(io::Error::other("invalid prepared unit span"));
             }

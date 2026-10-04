@@ -797,3 +797,50 @@ No tests, benchmarks, native rebuild or runtime claims accompany this batch.
 
 
 FR compilation gate: the first coordinated single-job Cargo check for dm-compile binary and iteration_bench example passed with CARGO_INCREMENTAL=0, exit 0: 25.16 s Cargo time, 25.311 s elapsed; log tools/dmb/target/fr-check.log. No tests, DM runs, native executable rebuilds, or benchmarks were performed. These timings describe compilation only.
+
+
+## FS migration in progress (2026-10-04)
+
+Root changes replace the eager invocation-native namespace reconstruction with
+an owned frozen WireImageBuilder snapshot and current producer-owned ClassPaths.
+Parent observations demand only the named class and its parent. Native member
+observations demand that owner's immutable member-name list, and only the
+selected procedure's metadata; complete negative membership still checks the
+whole selected list. The live namespace cache is bounded to 8 MiB. Frozen source
+handles survive later physical allocation. Required backing errors are sticky,
+fail closed in observation validation, and propagate through resolution, group
+reuse, and the compilation success boundary.
+
+The complete binding-context compatibility proof now consumes actual producer
+identities for class/global/procedure assignment maps, rather than visiting and
+copying every map entry into three BTreeMaps. The proof domain is versioned;
+representation differences may conservatively miss reuse.
+
+Prepared lazy-layout errors propagate through segmented frontend snapshot,
+resource query, analysis export and final native output boundaries. Companion
+agent changes implement source-layout providers, lazy invocation-plan publication,
+and authenticated native resource-tail composition. These changes are pending a
+coherent Cargo check and are not runtime, correctness or timing evidence.
+
+
+## FS/FT coherent checked boundary
+
+The combined source slice passed the sole bounded Cargo check for the dm-compile
+binary and iteration_bench example with -j1 and CARGO_INCREMENTAL=0 on the existing
+E:/cargo-target/dmb-architecture target. The first check completed in 49.77 s
+(Cargo; coordinator stopwatch 49.969 s), exit 0; log: tools/dmb/target/fs-check.log.
+No tests, native executable builds, DM runs or benchmarks were performed.
+
+This compile boundary includes guarded modern native pair hits and authenticated
+resource-tail streaming, demand-backed invocation metadata and executable template
+groups, exact map-producer binding context proofs, and member-finalization source
+licenses. Prepared segment layouts now restore complete compact descriptor coverage
+without loading every line/UTF8 array; demanded pieces validate exact source digest,
+length, line count and offsets under the accepted parent pin. Legacy count-less
+layout rows keep explicit eager compatibility. A shared decoded-layout workspace
+has a 6 MiB live cap; immutable leases retain actual array reservations after cache
+eviction. Frozen source admission conservatively charges that complete cap once
+per shared workspace, excluding the existing common Store transport account.
+Interior unit endpoints and debug queries still demand their containing layouts;
+explicit global line-start exports still materialize all requested offsets.
+Compile success is not runtime correctness or performance evidence.

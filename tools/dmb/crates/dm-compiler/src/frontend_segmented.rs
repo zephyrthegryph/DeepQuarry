@@ -86,6 +86,7 @@ impl OutlineSession {
         let declarations=crate::declarations::lower_fragment_declarations(&fragments)?;
         let declarations=dm_semantics::DeclarationIndex::build(declarations).map_err(|errors|errors.into_iter().map(|error|format!("{error:?}")).collect::<Vec<_>>())?;
         let resolved=crate::bootstrap::analysis_resolved_model(&mut self.canonical,&fragments,source,builtin_image,self.cache_root.as_deref()).map_err(|error|vec![error])?;
+        source.check_layout_error().map_err(|error|vec![error])?;
         Ok(dm_analysis::FrontendView {fragments:fragments.into(),declarations:Arc::new(declarations),resolved:Some(resolved)})
     }
 
@@ -244,6 +245,7 @@ impl OutlineSession {
         self.last_layout = ordered;
         self.last_limit = limit;
         self.db = crate::Database::default();
+        source.check_layout_error()?;
         Ok((ast, outline))
     }
 
@@ -263,6 +265,7 @@ impl OutlineSession {
         let literals = self.resource_queries.query_ranges(source, &jobs)?;
         self.resource_queries.flush();
         self.last_resource_literals = literals.clone();
+        source.check_layout_error()?;
         Ok(literals)
     }
 }

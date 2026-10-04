@@ -12,7 +12,7 @@ impl PieceLayout{
  pub fn from_text(text:&str)->Self{Self{len:text.len(),digest:Sha256::digest(text.as_bytes()).into(),lines:text.match_indices('\n').map(|(at,_)|at+1).collect::<Vec<_>>().into(),non_boundaries:text.bytes().enumerate().filter_map(|(at,byte)|((byte&0xc0)==0x80).then_some(at)).collect::<Vec<_>>().into()}}
  pub fn valid(&self)->bool{self.lines.iter().all(|v|*v>0&&*v<=self.len)&&self.lines.windows(2).all(|v|v[0]<v[1])&&self.non_boundaries.iter().all(|v|*v<self.len)&&self.non_boundaries.windows(2).all(|v|v[0]<v[1])}
  pub fn bytes(&self)->usize{std::mem::size_of::<Self>()+(self.lines.len()+self.non_boundaries.len())*std::mem::size_of::<usize>()+64}
- pub fn segment(&self,text:Arc<str>,backing:Option<Arc<dyn dm_syntax::SegmentBacking>>)->dm_syntax::SourceSegment{dm_syntax::SourceSegment{text,len:self.len,lines:self.lines.clone(),non_boundaries:self.non_boundaries.clone(),digest:self.digest,backing}}
+ pub fn segment(&self,text:Arc<str>,backing:Option<Arc<dyn dm_syntax::SegmentBacking>>)->dm_syntax::SourceSegment{dm_syntax::SourceSegment{text,len:self.len,lines:self.lines.clone(),non_boundaries:self.non_boundaries.clone(),digest:self.digest,backing,layout:None}}
 }
 #[derive(Debug)]
 struct AddressedPiece{store:dm_store::Store,descriptor:dm_store::QueryResultDescriptor,pin:dm_store::RootPin}

@@ -218,7 +218,7 @@ impl ParsedChunk {
 fn restore_fragment_segmented(source: &dm_syntax::SegmentedSource, span: Span, digest: &str, root: &Path) -> Option<Arc<ParsedChunk>> {
     let len = span.end.checked_sub(span.start)?;
     let mut stored = read_shard(root,digest,len).ok().flatten()?;
-    let boundary = |at: usize| at <= len && source.is_char_boundary(span.start+at);
+    let boundary = |at: usize| at <= len && source.try_is_char_boundary(span.start+at).unwrap_or(false);
     let mut previous = 0;
     if !stored.descriptors.iter().all(|descriptor| {
         let valid=descriptor.start>=previous && descriptor.start<=descriptor.header_end && descriptor.header_end<=descriptor.end

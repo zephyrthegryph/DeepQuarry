@@ -33,6 +33,23 @@ pub fn read_verified_segment(backing:&dyn SegmentBacking,len:usize,digest:Option
     Ok(text)
 }
 
+/// Authenticated per-piece layout, independent of text transport. Readers bound
+/// decoding and retain the complete owning generation.
+pub trait LayoutOffsets: Send + Sync {
+    fn lines(&self)->&[usize];
+    fn non_boundaries(&self)->&[usize];
+}
+struct ResidentLayout{lines:Arc<[usize]>,utf8:Arc<[usize]>}
+impl LayoutOffsets for ResidentLayout{fn lines(&self)->&[usize]{&self.lines}fn non_boundaries(&self)->&[usize]{&self.utf8}}
+pub fn resident_layout(lines:Arc<[usize]>,utf8:Arc<[usize]>)->Arc<dyn LayoutOffsets>{Arc::new(ResidentLayout{lines,utf8})}
+pub trait SegmentLayout: Send + Sync + std::fmt::Debug {
+    fn line_count(&self) -> usize;
+    fn read(&self) -> Result<Arc<dyn LayoutOffsets>, String>;
+    fn resident_bytes(&self) -> usize;
+    /// Allocation identity is used only to deduplicate live memory charges.
+    fn shared_workspace(&self)->Option<(usize,usize)>{None}
+}
+
 /// Layout belongs to the producer's authenticated result, independently of
 /// whether the text is currently resident.
 #[derive(Clone, Debug)]
@@ -43,6 +60,7 @@ pub struct SourceSegment {
     pub non_boundaries: Arc<[usize]>,
     pub digest: [u8;32],
     pub backing: Option<Arc<dyn SegmentBacking>>,
+    pub layout: Option<Arc<dyn SegmentLayout>>,
 }
 
 #[derive(Default)]
@@ -89,6 +107,8 @@ pub struct SegmentedSource {
     digests: Arc<[Option<[u8;32]>]>,
     non_boundaries: Arc<[Arc<[usize]>]>,
     providers: Arc<[Option<Arc<dyn SegmentBacking>>]>,
+    layouts: Arc<[Option<Arc<dyn SegmentLayout>>]>,
+    layout_error: Arc<std::sync::Mutex<Option<String>>>,
 }
 impl SegmentedSource {
     /// The outer immutable index allocations, excluding shared payload and
@@ -104,6 +124,7 @@ impl SegmentedSource {
             +self.digests.len()*std::mem::size_of::<Option<[u8;32]>>()
             +self.non_boundaries.len()*std::mem::size_of::<Arc<[usize]>>()
             +self.providers.len()*std::mem::size_of::<Option<Arc<dyn SegmentBacking>>>()
+            +self.layouts.len()*std::mem::size_of::<Option<Arc<dyn SegmentLayout>>>()+64
     }
     pub fn new(pieces: impl IntoIterator<Item = Arc<str>>) -> Self {
         Self::with_lines(pieces.into_iter().map(|piece| {
@@ -126,7 +147,7 @@ impl SegmentedSource {
         let disk=vec![None;pieces.len()].into();
         let digests=vec![None;pieces.len()].into();
         let providers=vec![None;pieces.len()].into();
-        Self { pieces: pieces.into(), offsets: offsets.into(), bytes, lines: lines.into(), preceding_lines: preceding_lines.into(),disk,lengths,digests,non_boundaries,providers }
+        Self { pieces: pieces.into(), offsets: offsets.into(), bytes, lines: lines.into(), preceding_lines: preceding_lines.into(),disk,lengths,digests,non_boundaries,providers,layouts:Default::default(),layout_error:Default::default() }
     }
     /// Immutable disk handles retain source layout while decoded payloads can
     /// be evicted. Each visitor or range request loads only its bounded pieces.
@@ -140,9 +161,10 @@ impl SegmentedSource {
         source.pieces=text.into();source.offsets=offsets.into();source.lines=lines.into();source.preceding_lines=preceding.into();source.disk=disk.into();source.lengths=lengths.into();source.digests=digests.into();source.non_boundaries=non_boundaries.into();source
     }
     pub fn with_providers(pieces:impl IntoIterator<Item=SourceSegment>)->Result<Self,String> {
-        let mut rows=Vec::new();let mut providers=Vec::new();let mut total=0usize;
+        let mut rows=Vec::new();let mut providers=Vec::new();let mut layouts=Vec::new();let mut counts=Vec::new();let mut total=0usize;
         for piece in pieces {
             total=total.checked_add(piece.len).ok_or("expanded source exceeds address space")?;
+            if piece.layout.as_ref().is_some_and(|layout|layout.line_count()>piece.len){return Err("expanded layout line count".into());}
             if piece.len==0 || (piece.text.len()!=piece.len && (!piece.text.is_empty() || piece.backing.is_none()))
                 || piece.lines.iter().any(|at|*at==0||*at>piece.len)
                 || piece.lines.windows(2).any(|pair|pair[0]>=pair[1])
@@ -150,10 +172,10 @@ impl SegmentedSource {
                 || piece.non_boundaries.windows(2).any(|pair|pair[0]>=pair[1]) {
                 return Err("invalid expanded source layout".into());
             }
-            providers.push(piece.backing);
+            counts.push(piece.layout.as_ref().map_or(piece.lines.len(),|v|v.line_count()));layouts.push(piece.layout);providers.push(piece.backing);
             rows.push((piece.text,piece.len,piece.lines,piece.non_boundaries,None,piece.digest));
         }
-        let mut source=Self::with_backings(rows);source.providers=providers.into();Ok(source)
+        let mut source=Self::with_backings(rows);source.providers=providers.into();source.layouts=layouts.into();let mut total=0usize;let mut preceding=Vec::with_capacity(counts.len());for count in counts{preceding.push(total);total=total.checked_add(count).ok_or("expanded line count overflow")?;}source.preceding_lines=preceding.into();Ok(source)
     }
     /// Combine producer-validated layouts with both legacy file and query
     /// backings. The provider collection has the exact same row cardinality.
@@ -164,6 +186,17 @@ impl SegmentedSource {
         }
         let mut source=Self::with_backings(rows);source.providers=providers.into();source
     }
+    pub fn with_layout_backings(pieces:impl IntoIterator<Item=(SourceSegment,Option<Arc<std::path::PathBuf>>)>) -> Result<Self,String> {
+        let (mut pieces,files):(Vec<_>,Vec<_>)=pieces.into_iter().unzip();
+        for (piece,file) in pieces.iter_mut().zip(&files) {if piece.backing.is_none(){if let Some(path)=file{piece.backing=Some(Arc::new(FileSegmentBacking{path:path.clone()}));}}}
+        Self::with_providers(pieces)
+    }
+    fn layout(&self,index:usize)->Result<Arc<dyn LayoutOffsets>,String>{
+        if let Some(Some(provider))=self.layouts.get(index){let result=provider.read();if let Err(error)=&result{self.remember_layout_error(error.clone());}return result;}
+        Ok(resident_layout(self.lines[index].clone(),self.non_boundaries[index].clone()))
+    }
+    pub fn check_layout_error(&self)->Result<(),String>{match &*self.layout_error.lock().unwrap_or_else(|e|e.into_inner()){Some(error)=>Err(error.clone()),None=>Ok(())}}
+    fn remember_layout_error(&self,error:String){let mut slot=self.layout_error.lock().unwrap_or_else(|e|e.into_inner());if slot.is_none(){*slot=Some(error);}}
     fn content(&self,index:usize)->Result<Arc<str>,String> {
         if self.pieces[index].len()==self.lengths[index] {return Ok(Arc::clone(&self.pieces[index]));}
         if let Some(provider)=&self.providers[index] {
@@ -173,7 +206,7 @@ impl SegmentedSource {
         read_verified_segment(&FileSegmentBacking{path:Arc::clone(path)},self.lengths[index],self.digests[index])
     }
     pub fn visit_range(&self,span:Span,mut visit:impl FnMut(&str))->Result<(),String> {
-        if span.start>span.end || !self.is_char_boundary(span.start) || !self.is_char_boundary(span.end) {return Err("invalid expanded range".into());}
+        if span.start>span.end || !self.try_is_char_boundary(span.start)? || !self.try_is_char_boundary(span.end)? {return Err("invalid expanded range".into());}
         if span.start==span.end {return Ok(());}
         let first=self.offsets.partition_point(|offset|*offset<=span.start).saturating_sub(1);
         for index in first..self.pieces.len() {
@@ -193,12 +226,12 @@ impl SegmentedSource {
     }
     pub fn len(&self) -> usize { self.bytes }
     pub fn is_empty(&self) -> bool { self.bytes == 0 }
-    pub fn is_char_boundary(&self, offset: usize) -> bool {
-        if offset == self.bytes { return true; }
-        if offset > self.bytes { return false; }
-        self.offsets.partition_point(|at| *at <= offset).checked_sub(1)
-            .is_some_and(|index| self.non_boundaries[index].binary_search(&(offset-self.offsets[index])).is_err())
+    pub fn try_is_char_boundary(&self,offset:usize)->Result<bool,String>{
+        if offset==self.bytes{return Ok(true);}if offset>self.bytes{return Ok(false);}
+        let Some(index)=self.offsets.partition_point(|at|*at<=offset).checked_sub(1)else{return Ok(false)};
+        let local=offset-self.offsets[index];if local==0{return Ok(true);}Ok(self.layout(index)?.non_boundaries().binary_search(&local).is_err())
     }
+    pub fn is_char_boundary(&self,offset:usize)->bool{match self.try_is_char_boundary(offset){Ok(value)=>value,Err(error)=>{self.remember_layout_error(error);false}}}
     pub fn resident_pieces(&self) -> &[Arc<str>] { &self.pieces }
     pub fn piece_offsets(&self) -> &[usize] { &self.offsets }
     /// Compatibility range lookup. Fallible consumers must use `try_slice` so
@@ -208,7 +241,7 @@ impl SegmentedSource {
     }
     pub fn try_slice(&self, span: Span) -> Result<Cow<'_, str>, String> {
         let invalid = || "source span outside segmented expansion".to_owned();
-        if span.start > span.end || !self.is_char_boundary(span.start) || !self.is_char_boundary(span.end) { return Err(invalid()); }
+        if span.start > span.end || !self.try_is_char_boundary(span.start)? || !self.try_is_char_boundary(span.end)? { return Err(invalid()); }
         if span.start == span.end { return Ok(Cow::Borrowed("")); }
         let index = self.offsets.partition_point(|offset| *offset <= span.start).checked_sub(1).ok_or_else(invalid)?;
         let first = self.offsets[index];
@@ -231,18 +264,13 @@ impl SegmentedSource {
     pub fn materialize(&self) -> Result<String, String> {
         self.try_materialize()
     }
-    pub fn line_starts(&self) -> Vec<usize> {
-        let mut starts = vec![0];
-        for (lines, offset) in self.lines.iter().zip(self.offsets.iter()) {
-            starts.extend(lines.iter().map(|at| offset+at));
-        }
-        starts
+    pub fn try_line_starts(&self)->Result<Vec<usize>,String>{let mut starts=vec![0];for(index,offset)in self.offsets.iter().enumerate(){starts.extend(self.layout(index)?.lines().iter().map(|at|offset+at));}Ok(starts)}
+    pub fn line_starts(&self)->Vec<usize>{match self.try_line_starts(){Ok(value)=>value,Err(error)=>{self.remember_layout_error(error);Vec::new()}}}
+    pub fn try_line_number(&self,offset:usize)->Result<Option<usize>,String>{
+        if offset>=self.bytes{return Ok(None);}let Some(index)=self.offsets.partition_point(|at|*at<=offset).checked_sub(1)else{return Ok(None)};
+        Ok(Some(1+self.preceding_lines[index]+self.layout(index)?.lines().partition_point(|at|*at<=offset-self.offsets[index])))
     }
-    pub fn line_number(&self, offset: usize) -> Option<usize> {
-        if offset >= self.bytes { return None; }
-        let index = self.offsets.partition_point(|at| *at <= offset).checked_sub(1)?;
-        Some(1+self.preceding_lines[index]+self.lines[index].partition_point(|at| *at <= offset-self.offsets[index]))
-    }
+    pub fn line_number(&self,offset:usize)->Option<usize>{match self.try_line_number(offset){Ok(value)=>value,Err(error)=>{self.remember_layout_error(error);None}}}
     /// Carry the unfinished top-level declaration across piece boundaries.
     /// No scanner invocation receives the whole project. Complete declarations
     /// are emitted before the carry buffer is advanced.

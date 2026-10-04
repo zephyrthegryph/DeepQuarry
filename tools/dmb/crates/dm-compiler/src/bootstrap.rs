@@ -1019,6 +1019,8 @@ pub fn compile_preprocessed_project_with_resource_catalog_physical(
         if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row capture failed: {error}");}
     }
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row directory: reused={} capture_seconds={:.3} resident_bytes={}",physical_rows_reused,physical_capture_started.elapsed().as_secs_f64(),frontend.canonical.physical_rows.resident_bytes());}
+    if let Some(source)=&segmented {source.check_layout_error()?;}
+    if let Some(debug)=&source_debug {debug.check_layout_error()?;}
     let finish_started=std::time::Instant::now();
     let dmb=dmb.finish(&mut frontend.canonical.output_validation).map_err(|error|error.to_string())?;
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical wrapper finish: seconds={:.3}",finish_started.elapsed().as_secs_f64());}
@@ -4330,7 +4332,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     trace("procedure binding index complete; invocation plans start");
     let mut invocation_plans = Vec::with_capacity(pending.len());
-    let mut metadata_context = canonical::MetadataContext::new(&dmb,&pending,source_debug,&mut session.invocation_queries,shared_declarations.as_deref(),&authored_binding_headers)?;
+    let mut metadata_context = canonical::MetadataContext::new(&dmb,&class_paths,&pending,source_debug,&mut session.invocation_queries,shared_declarations.as_deref(),&authored_binding_headers)?;
     let mut dynamic_by_name: HashMap<String, Vec<usize>> = HashMap::new();
     for (index, assignment) in pending_dynamic.iter().enumerate() {
         dynamic_by_name.entry(assignment.name.clone()).or_default().push(index);
@@ -4343,10 +4345,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut invocation_groups=Vec::new();
     let mut semantic_prefetched_until=0usize;
     let mut semantic_group_start=0usize;let mut semantic_group_end=0usize;let mut semantic_group_key=String::new();
-    let mut semantic_group_templates:Option<Vec<Arc<canonical::InvocationTemplate>>>=None;
+    let mut semantic_group_templates:Option<canonical::InvocationGroupRows>=None;
     for (invocation_ordinal,pending) in authored_pending.iter().enumerate() {
                     if invocation_ordinal==semantic_group_end {
-                        if invocation_ordinal!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end]);invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
+                        if invocation_ordinal!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end])?;invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
                         semantic_group_start=invocation_ordinal;semantic_group_end=invocation_ordinal;
                         while semantic_group_end<invocation_total&&semantic_group_end-semantic_group_start<128&&authored_pending[semantic_group_end].source_offset==pending.source_offset {semantic_group_end+=1;}
                         semantic_group_key=canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[semantic_group_start..semantic_group_end]);
@@ -4355,7 +4357,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             while at<invocation_total&&selectors.len()<32 {let start=at;let offset=authored_pending[start].source_offset;while at<invocation_total&&at-start<128&&authored_pending[at].source_offset==offset {at+=1;}selectors.push(canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[start..at]));}
                             semantic_prefetched_until=at;session.invocation_queries.prefetch_groups(&selectors);
                         }
-                        semantic_group_templates=session.invocation_queries.group(&semantic_group_key,&mut metadata_context)
+                        semantic_group_templates=session.invocation_queries.group(&semantic_group_key,&mut metadata_context)?
                             .filter(|templates|templates.len()==semantic_group_end-semantic_group_start);
                         if semantic_group_templates.is_none(){metadata_context.begin_group();}
                     }
@@ -4387,14 +4389,20 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     generated_proc_paths.insert(path.clone());
                     let name=path.rsplit('/').next().unwrap_or("");
-                    let grouped_template=semantic_group_templates.as_ref().map(|templates|Arc::clone(&templates[invocation_ordinal-semantic_group_start]));
+                    let grouped_plan=semantic_group_templates.as_ref().map(|templates|templates.row(invocation_ordinal-semantic_group_start)).transpose()?;
+                    if let Some(mut plan)=grouped_plan.clone().filter(|plan|plan.static_count==0){
+                        metadata_context.publish(&pending.owner_path,name,pending.verb,&plan.metadata);
+                        plan.authored_receipt=Some(metadata_context.authored_receipt(item)?);
+                        invocation_plans.push(plan);continue;
+                    }
+                    let grouped_template=grouped_plan.as_ref().map(canonical::InvocationPlan::template_required).transpose().map_err(|e|e.to_string())?;
                     let (base_metadata,inherited_identity)=if let Some(template)=&grouped_template {
                         (template.metadata.as_ref().clone(),template.inherited_identity.clone())
                     }else{session.invocation_queries.base(&mut metadata_context,pending.owner.map(|_|pending.owner_path.as_str()),name,pending.verb)?};
                     if let Some(template)=grouped_template.clone().or_else(||session.invocation_queries.candidate(&declaration_identity,&inherited_identity)) {
                         if template.statics.is_empty() {
                             metadata_context.publish(&pending.owner_path,name,pending.verb,&template.metadata);
-                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids:HashMap::new()});
+                            invocation_plans.push(canonical::InvocationPlan {template:template.into(),authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids:HashMap::new()});
                             continue;
                         }
                     }
@@ -4422,9 +4430,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         if let Some((frame,digest))=&syntax.frame {
                             session.invocation_fragments.counters.frame_hits+=1;
                             let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings:Arc::clone(frame),frame_digest:digest.clone(),
-                                statics:syntax.statics.clone(),declaration_identity,inherited_identity});
+                                statics:syntax.statics.clone(),declaration_identity,inherited_identity,source_lease:None});
                             session.invocation_queries.remember(Arc::clone(&template));
-                            invocation_plans.push(canonical::InvocationPlan {template,authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids:HashMap::new()});
+                            invocation_plans.push(canonical::InvocationPlan {template:template.into(),authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids:HashMap::new()});
                             continue;
                         }
                     }
@@ -4602,11 +4610,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         let (bindings, frame_digest) = session.invocation_fragments.frame(&syntax, bindings.into());
         if query_started.elapsed().as_millis()>100&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE slow invocation query: ordinal={} path={} statics={} {:.3}s",invocation_ordinal,path,syntax.statics.len(),query_started.elapsed().as_secs_f64());}
         let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings,frame_digest,
-            statics:syntax.statics.clone(),declaration_identity,inherited_identity});
+            statics:syntax.statics.clone(),declaration_identity,inherited_identity,source_lease:None});
         session.invocation_queries.remember(Arc::clone(&template));
-        invocation_plans.push(canonical::InvocationPlan {template,authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids});
+        invocation_plans.push(canonical::InvocationPlan {template:template.into(),authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids});
     }
-    if semantic_group_end!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end]);invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
+    if semantic_group_end!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end])?;invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
+    metadata_context.check_source()?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE parameter queries: hits={} derived={} restored={} errors={} batches={} parse_seconds={:.3}",c.parameter_hits,c.parameter_derived,c.parameter_restored,c.parameter_errors,c.parameter_batches,c.parameter_parse_seconds);}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE invocation queries: signature_hits={} signature_misses={} syntax_hits={} syntax_misses={} frame_hits={} frame_misses={} point_reads={} batch_records={}",c.signature_hits,c.signature_misses,c.syntax_hits,c.syntax_misses,c.frame_hits,c.frame_misses,c.point_reads,c.batch_records);}
         trace(&format!("semantic invocation groups: reused={} derived={} rejected={}",session.invocation_queries.semantic_groups_reused,session.invocation_queries.semantic_groups_derived,session.invocation_queries.semantic_groups_rejected));
@@ -6259,6 +6268,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if let (Some(scope),Some((store,_)))=(session.producer_scope(),session.procedure_fragments.composition_store()) {
         dmb.bind_native_wire_windows(store,scope);
     }
+    if let Some(debug)=source_debug {debug.check_layout_error()?;}
     Ok((dmb, emitted.materialize(), rsc_bytes))
 }
 
@@ -6297,14 +6307,21 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
 
         for slot in [0,1] {
             let list_id=class.lists_and_procs[slot];if list_id==0xffff {continue;}
-            let members=dmb.list_words(list_id).map_err(|error|error.to_string())?;
             if let Some((key,permutation))=query.hot(dmb,class_id,slot,list_id){
+                // The accepted original-list producer license also certifies
+                // the stored permutation extent. Identity needs no payload read.
+                if permutation.iter().enumerate().all(|(index,ordinal)|index==*ordinal as usize){
+                    if accepted.len()<4096&&accepted_bytes.saturating_add(permutation.len()*2+256)<=4*1024*1024{accepted_bytes+=permutation.len()*2+256;accepted.insert(key,permutation);}
+                    already_ordered+=1;continue;
+                }
+                let members=dmb.list_words(list_id).map_err(|error|error.to_string())?;
                 if permutation.len()!=members.len(){return Err("member runtime query shape changed".into());}
                 let final_members=permutation.iter().map(|ordinal|members[*ordinal as usize]).collect::<Vec<_>>();
                 if accepted.len()<4096&&accepted_bytes.saturating_add(permutation.len()*2+256)<=4*1024*1024{accepted_bytes+=permutation.len()*2+256;accepted.insert(key,permutation);}
                 if final_members.as_slice()!=members.as_slice(){drop(members);dmb.replace_list_words(list_id,final_members.into()).map_err(|error|error.to_string())?;rewritten+=1;}
                 continue;
             }
+            let members=dmb.list_words(list_id).map_err(|error|error.to_string())?;
             let mut paths=Vec::<MemberPath>::with_capacity(members.len());
             for id in members.iter() {
                 let index=*id as usize;if index>=dmb.proc_count(){return Err("member procedure ID out of bounds".into());}

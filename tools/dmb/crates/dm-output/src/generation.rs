@@ -181,12 +181,21 @@ pub struct VerifiedBytecode {
     digest: String,
     len: usize,
     resources: String,
+    tail:Option<byond_dmb::dmb::ResourceTailReceipt>,
 }
 impl VerifiedBytecode {
+    pub fn resource_tail(&self)->Option<&byond_dmb::dmb::ResourceTailReceipt>{self.tail.as_ref()}
+    pub fn len(&self)->usize{self.len}
+    /// Rebind metadata only after actual guarded bytes and tail have been checked.
+    pub fn from_file_tail(file:&VerifiedDmbFile,tail:&byond_dmb::dmb::ResourceTailReceipt)->io::Result<Self>{
+        file.validate_resource_tail(tail)?;
+        Ok(Self {digest:file.digest.clone(),len:file.len,resources:tail.resources.clone(),tail:Some(tail.clone())})
+    }
+
     pub fn serialize_wire_stored(image:&crate::wire_image::WireImage,cache:&mut byond_dmb::dmb::DmbWireCache,root:&Path)
         ->io::Result<(crate::chunks::StoredDmb,Self)> {
         let stored=image.serialize_stored(root,cache)?;
-        let receipt=Self {digest:stored.digest().to_owned(),len:stored.len(),resources:wire_resource_digest(image)?};
+        let receipt=Self {digest:stored.digest().to_owned(),len:stored.len(),resources:match &stored.manifest().resource_tail{Some(tail)=>tail.resources.clone(),None=>wire_resource_digest(image)?},tail:stored.manifest().resource_tail.clone()};
         Ok((stored,receipt))
     }
     pub fn serialize_wire_chunks(
@@ -195,13 +204,13 @@ impl VerifiedBytecode {
         root:&Path,
     )->io::Result<(crate::chunks::StoredDmb,Self)> {
         let stored=crate::chunks::persist(root,&image.serialize_chunks(cache)?)?;
-        let receipt=Self {digest:stored.digest().to_owned(),len:stored.len(),resources:wire_resource_digest(image)?};
+        let receipt=Self {digest:stored.digest().to_owned(),len:stored.len(),resources:match &stored.manifest().resource_tail{Some(tail)=>tail.resources.clone(),None=>wire_resource_digest(image)?},tail:stored.manifest().resource_tail.clone()};
         Ok((stored,receipt))
     }
     pub fn serialize_wire_cached(image:&crate::wire_image::WireImage,cache:&mut byond_dmb::dmb::DmbWireCache)
         ->io::Result<(Vec<u8>,Vec<std::ops::Range<usize>>,Self)> {
-        let (bytes,spans)=image.serialize_chunks(cache)?.into_bytes();
-        let receipt=Self {digest:format!("{:x}",Sha256::digest(&bytes)),len:bytes.len(),resources:wire_resource_digest(image)?};
+        let chunks=image.serialize_chunks(cache)?;let tail=chunks.resource_tail.clone();let (bytes,spans)=chunks.into_bytes();
+        let receipt=Self {digest:format!("{:x}",Sha256::digest(&bytes)),len:bytes.len(),resources:match &tail{Some(tail)=>tail.resources.clone(),None=>wire_resource_digest(image)?},tail};
         Ok((bytes,spans,receipt))
     }
     pub fn serialize_chunks(
@@ -212,18 +221,18 @@ impl VerifiedBytecode {
         let pages = image.to_chunks_cached(cache)?;
         let stored = crate::chunks::persist(root, &pages)?;
         let receipt = Self { digest: stored.digest().to_owned(), len: stored.len(),
-            resources: resource_digest(image.image()) };
+            resources: resource_digest(image.image()),tail:stored.manifest().resource_tail.clone() };
         Ok((stored, receipt))
     }
     pub fn serialize_cached(
         image: &byond_dmb::dmb::ReferenceValidatedImage<'_>,
         cache: &mut byond_dmb::dmb::DmbWireCache,
     ) -> io::Result<(Vec<u8>, Vec<std::ops::Range<usize>>, Self)> {
-        let (bytes, spans) = image.to_bytes_with_list_spans_cached(cache)?;
+        let chunks=image.to_chunks_cached(cache)?;let tail=chunks.resource_tail.clone();let (bytes,spans)=chunks.into_bytes();
         let receipt = Self {
             digest: format!("{:x}", Sha256::digest(&bytes)),
             len: bytes.len(),
-            resources: resource_digest(image.image()),
+            resources: resource_digest(image.image()), tail,
         };
         Ok((bytes, spans, receipt))
     }
@@ -235,7 +244,7 @@ impl VerifiedBytecode {
         let receipt = Self {
             digest: format!("{:x}", Sha256::digest(&bytes)),
             len: bytes.len(),
-            resources: resource_digest(image),
+            resources: resource_digest(image), tail:None,
         };
         Ok((bytes, spans, receipt))
     }
@@ -1344,6 +1353,53 @@ impl VerifiedDmbFile {
         let stamp=dm_host::file_stamp::capture_file(&self.file).ok_or_else(||invalid("DMB file handle unavailable"))?;
         if dmb_stamp(path).as_ref()!=Some(&stamp) {return Err(invalid("relocated DMB is another file"));}
         self.path=path.to_owned();self.stamp=stamp;Ok(self)
+    }
+    pub fn resource_rows(&self,tail:&byond_dmb::dmb::ResourceTailReceipt,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::ResourceRef>> {
+        use std::io::{Seek,SeekFrom};
+        if !tail.valid(self.len)||start>end||end>tail.count||end-start>1024||!self.matches_guarded(&self.path)? {return Err(invalid("invalid guarded resource window"));}
+        let mut input=dmb_observer(&self.path)?;input.seek(SeekFrom::Start((tail.offset+tail.width+start*5) as u64))?;
+        let mut rows=Vec::with_capacity(end-start);let mut bytes=[0u8;5];
+        for _ in start..end{input.read_exact(&mut bytes)?;rows.push(byond_dmb::dmb::ResourceRef{id:u32::from_le_bytes(bytes[..4].try_into().unwrap()),kind:bytes[4]});}Ok(rows)
+    }
+    pub fn validate_resource_tail(&self,tail:&byond_dmb::dmb::ResourceTailReceipt)->io::Result<()> {
+        use std::io::{Seek,SeekFrom};
+        if !tail.valid(self.len)||!self.matches_guarded(&self.path)?{return Err(invalid("resource tail extent mismatch"));}
+        // The guarded source header independently binds the count field width.
+        // This is bounded metadata parsing, not a decode of any world tables.
+        let mut header=Vec::with_capacity(16*1024);dmb_observer(&self.path)?.take(16*1024).read_to_end(&mut header)?;
+        let marker=b"world bin v516\nmin compatibility v";
+        let start=if header.starts_with(b"#!") {
+            header.windows(marker.len()).enumerate().find(|(offset,bytes)|*bytes==marker.as_slice()&&(*offset==0||header[*offset-1]==b'\n')).map(|(offset,_)|offset)
+        }else{header.starts_with(marker).then_some(0)};
+        let start=start.ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"native header not available within bounded tail proof"))?;
+        let compatibility=start+b"world bin v516\n".len();
+        let flags=header[compatibility..].iter().position(|byte|*byte==b'\n').and_then(|end|compatibility.checked_add(end+1)).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"native header exceeds bounded tail proof"))?;
+        let raw=header.get(flags..flags+4).ok_or_else(||invalid("truncated native header flags"))?;
+        let flags_value=u32::from_le_bytes(raw.try_into().unwrap());
+        let width=if flags_value&0x4000_0000!=0{4}else{2};
+        let header_end=flags+4+if flags_value&0x8000_0000!=0{4}else{0};
+        if width!=tail.width||tail.offset<header_end{return Err(invalid("resource tail native header width mismatch"));}
+        let mut input=dmb_observer(&self.path)?;input.seek(SeekFrom::Start(tail.offset as u64))?;
+        let mut count=[0u8;4];input.read_exact(&mut count[..tail.width])?;
+        if u32::from_le_bytes(count) as usize!=tail.count{return Err(invalid("resource tail count mismatch"));}
+        let mut hash=Sha256::new();for start in (0..tail.count).step_by(1024){for row in self.resource_rows(tail,start,(start+1024).min(tail.count))?{hash.update(row.id.to_le_bytes());hash.update([row.kind]);}}
+        if format!("{:x}",hash.finalize())!=tail.resources{return Err(invalid("resource tail digest mismatch"));}Ok(())
+    }
+    /// Copy the authenticated immutable prefix and emit only new fixed-width resource rows.
+    pub fn replace_resource_tail(&self,root:&Path,tail:&byond_dmb::dmb::ResourceTailReceipt,rows:&[byond_dmb::dmb::ResourceRef])->io::Result<crate::chunks::StoredDmb>{
+        self.validate_resource_tail(tail)?;
+        if rows.len()!=tail.count{return Err(invalid("resource remap changes dense layout"));}
+        let mut builder=crate::chunks::PageBuilder::new(root);let mut input=dmb_observer(&self.path)?;let mut remaining=tail.offset;let mut buffer=[0u8;64*1024];let mut source_hash=Sha256::new();
+        while remaining!=0{let count=input.read(&mut buffer[..remaining.min(64*1024)])?;if count==0{return Err(invalid("truncated DMB prefix"));}source_hash.update(&buffer[..count]);builder.append(&buffer[..count])?;remaining-=count;}
+        // The copied prefix is certified by this exact observer stream, including
+        // the old suffix; checking only a later path stamp is insufficient on Unix.
+        loop{let count=input.read(&mut buffer)?;if count==0{break;}source_hash.update(&buffer[..count]);}
+        if format!("{:x}",source_hash.finalize())!=self.digest{return Err(invalid("DMB prefix copy source changed"));}
+        builder.append(&(rows.len() as u32).to_le_bytes()[..tail.width])?;
+        let mut hash=Sha256::new();for row in rows{let mut bytes=[0u8;5];bytes[..4].copy_from_slice(&row.id.to_le_bytes());bytes[4]=row.kind;hash.update(bytes);builder.append(&bytes)?;}
+        if !self.matches_guarded(&self.path)?{return Err(invalid("DMB changed during tail copy"));}
+        let updated=byond_dmb::dmb::ResourceTailReceipt{resources:format!("{:x}",hash.finalize()),..tail.clone()};
+        builder.finish_with_resource_tail(self.len,Vec::new(),Some(updated))
     }
     fn matches_guarded(&self,path:&Path)->io::Result<bool> {
         #[cfg(windows)] {let stamp=dm_host::file_stamp::capture_file(&self.file).ok_or_else(||invalid("DMB guard unavailable"))?;

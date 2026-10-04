@@ -16,7 +16,7 @@ fn indices<'de,D:serde::Deserializer<'de>>(decoder:D)->Result<Vec<usize>,D::Erro
 }
 fn input(digest:&[u8;32],len:usize)->String{format!("{}:{len}",digest.iter().map(|v|format!("{v:02x}")).collect::<String>())}
 #[derive(Clone,Serialize,Deserialize)]
-pub(super) struct Handle{descriptor:QueryResultDescriptor,bytes:usize}
+pub(super) struct Handle{descriptor:QueryResultDescriptor,bytes:usize,#[serde(default)]line_count:Option<usize>}
 impl Handle{pub(super) fn retained_bytes(&self)->usize{let key=self.descriptor.locator();self.descriptor.key().len()+key.namespace.len()+key.name.len()+256}}
 /// A page receipt is valid only under its inventory's live parent pin and Store.
 #[derive(Clone)]
@@ -27,7 +27,7 @@ fn page_identity(rows:&[Option<Handle>])->[u8;32]{
  for row in rows{match row{None=>hash.update([0]),Some(row)=>{
   hash.update([1]);let key=row.descriptor.locator();
   for text in [&key.namespace,&key.name]{hash.update((text.len()as u64).to_le_bytes());hash.update(text.as_bytes());}
-  hash.update(row.descriptor.digest().as_bytes());hash.update((row.bytes as u64).to_le_bytes());
+  hash.update(row.descriptor.digest().as_bytes());hash.update((row.bytes as u64).to_le_bytes());if let Some(count)=row.line_count{hash.update(b"line-count");hash.update((count as u64).to_le_bytes());}
  }}}
  hash.finalize().into()
 }
@@ -40,7 +40,7 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
  let query=QueryResults::new(store.clone(),LAYOUTS)?;let stage=store.begin_producer_stage(None)?;
  let mut result=Publication{pages:Vec::new(),page_receipts:Vec::new(),layouts:BTreeMap::new(),inline_lines:Vec::with_capacity(pieces.len()),inline_utf8:Vec::with_capacity(pieces.len()),stage};
  if pieces.len()>16384{
-  result.inline_lines=pieces.iter().map(|v|v.lines.to_vec()).collect();result.inline_utf8=pieces.iter().map(|v|v.non_boundaries.to_vec()).collect();
+  for piece in pieces{let layout=piece.layout_arrays()?;result.inline_lines.push(layout.lines().to_vec());result.inline_utf8.push(layout.non_boundaries().to_vec());}
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared layout inline fallback: segments={}",pieces.len());}return Ok(result);
  }
  for (page_index,group) in pieces.chunks(128).enumerate(){
@@ -49,7 +49,7 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
   let flush=|pending:&mut Vec<QueryResultRecord>,positions:&mut Vec<Vec<usize>>,descriptors:&mut Vec<Option<Handle>>|->io::Result<()>{
    if pending.is_empty(){return Ok(());}
    let sizes=pending.iter().map(|v|v.payload.len()).collect::<Vec<_>>();let published=query.publish_owned(pending,&local,None)?;
-   for((indices,descriptor),bytes)in positions.drain(..).zip(published).zip(sizes){for position in indices{descriptors[position]=Some(Handle{descriptor:descriptor.clone(),bytes});}}
+   for((indices,descriptor),bytes)in positions.drain(..).zip(published).zip(sizes){for position in indices{descriptors[position]=Some(Handle{descriptor:descriptor.clone(),bytes,line_count:Some(group[position].layout.as_ref().map_or(group[position].lines.len(),|v|v.line_count()))});}}
    pending.clear();Ok(())
   };
   for piece in group{
@@ -57,8 +57,9 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
    let prior=result.layouts.get(&piece.digest).or_else(||previous.filter(|v|v.layout_pin.is_some()&&v.layout_database.as_deref()==Some(store.database_path())).and_then(|v|v.layouts.get(&piece.digest)));
    if let Some(prior)=prior.filter(|v|v.descriptor.key()==input(&piece.digest,piece.content_len)&&v.bytes>0&&v.bytes<=LIMIT){
     reused_count+=1;query.validate_descriptor(&prior.descriptor)?;reused.push(prior.descriptor.locator());descriptors[position]=Some(prior.clone());
-   }else if piece.content_len<=512*1024&&(piece.lines.len()+piece.non_boundaries.len()).saturating_mul(8).saturating_add(512)<=LIMIT{
-    let layout=Layout{digest:piece.digest,len:piece.content_len,lines:piece.lines.to_vec(),utf8:piece.non_boundaries.to_vec()};
+   }else if piece.content_len<=512*1024{
+    let offsets=piece.layout_arrays()?;let piece_lines=offsets.lines();let piece_utf8=offsets.non_boundaries();if (piece_lines.len()+piece_utf8.len()).saturating_mul(8).saturating_add(512)>LIMIT{continue;}
+    let layout=Layout{digest:piece.digest,len:piece.content_len,lines:piece_lines.to_vec(),utf8:piece_utf8.to_vec()};
     let bytes=rmp_serde::to_vec(&layout).map_err(io::Error::other)?;
     if bytes.len()>LIMIT{return Err(io::Error::other("prepared layout payload bound"));}
     let key=input(&piece.digest,piece.content_len);if let Some(index)=pending.iter().position(|v|v.key==key){positions[index].push(position);}else{authored_count+=1;pending.push(QueryResultRecord{key,payload:bytes,dependencies:Vec::new()});positions.push(vec![position]);}
@@ -91,15 +92,51 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
   result.page_receipts.push(PageReceipt{identity,root:page.clone()});result.pages.push(page);
   for(piece,descriptor)in group.iter().zip(descriptors){
    if let Some(descriptor)=descriptor{result.layouts.insert(piece.digest,descriptor);result.inline_lines.push(Vec::new());result.inline_utf8.push(Vec::new());}
-   else{result.inline_lines.push(piece.lines.to_vec());result.inline_utf8.push(piece.non_boundaries.to_vec());}
+   else{let layout=piece.layout_arrays()?;result.inline_lines.push(layout.lines().to_vec());result.inline_utf8.push(layout.non_boundaries().to_vec());}
   }
  }
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared layout publication: pages={} authored={} reused={} inline={}",result.pages.len(),authored_count,reused_count,result.inline_lines.iter().zip(&result.inline_utf8).filter(|(a,b)|!a.is_empty()||!b.is_empty()).count());}
  Ok(result)
 }
-pub(super) fn restore(store:&dm_store::Store,pages:&[Key],pack:&[(String,usize)],lines:&mut[Vec<usize>],utf8:&mut[Vec<usize>])->io::Result<(BTreeMap<[u8;32],Handle>,Vec<PageReceipt>)>{
+const DECODE_WORKSPACE:usize=6*LIMIT;
+#[derive(Default)]
+struct LayoutWorkspace{account:Arc<dm_work::retained_memory::AllocationAccount>,cache:std::sync::Mutex<BTreeMap<Key,Arc<DecodedLayout>>>}
+struct DecodedLayout{layout:Layout,encoded_len:usize,_charge:dm_work::retained_memory::AllocationReservation}
+impl dm_syntax::LayoutOffsets for DecodedLayout{fn lines(&self)->&[usize]{&self.layout.lines}fn non_boundaries(&self)->&[usize]{&self.layout.utf8}}
+struct AddressedLayout{workspace:Arc<LayoutWorkspace>,store:dm_store::Store,handle:Handle,digest:[u8;32],len:usize,_pin:dm_store::RootPin}
+impl std::fmt::Debug for AddressedLayout{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.debug_struct("AddressedLayout").field("len",&self.len).finish()}}
+impl dm_syntax::SegmentLayout for AddressedLayout{
+ fn line_count(&self)->usize{self.handle.line_count.expect("complete layout count")}
+ fn resident_bytes(&self)->usize{self.handle.retained_bytes()+self._pin.retained_bytes()+std::mem::size_of::<Self>()+128}
+ // Frozen generation admission conservatively charges the complete window;
+ // the separate live account enforces actual cache and escaped-lease bytes.
+ fn shared_workspace(&self)->Option<(usize,usize)>{Some((Arc::as_ptr(&self.workspace.account) as usize,DECODE_WORKSPACE+128))}
+ fn read(&self)->Result<Arc<dyn dm_syntax::LayoutOffsets>,String>{
+  let key=self.handle.descriptor.locator();let mut cache=self.workspace.cache.lock().unwrap_or_else(|e|e.into_inner());
+  if let Some(value)=cache.get(&key){if value.encoded_len!=self.handle.bytes||value.layout.digest!=self.digest||value.layout.len!=self.len||value.layout.lines.len()!=self.line_count(){return Err("prepared layout cached descriptor mismatch".into());}return Ok(value.clone());}
+  // Reserve the bounded raw transport and both offset Vec capacities before
+  // reading/decoding. Escaped leases keep this account charged after eviction.
+  let scratch=3*LIMIT+4096;
+  if self.workspace.account.live_bytes().saturating_add(scratch)>DECODE_WORKSPACE{cache.clear();}
+  if self.workspace.account.live_bytes().saturating_add(scratch)>DECODE_WORKSPACE{return Err("prepared layout workspace pressure".into());}
+  let mut charge=self.workspace.account.reserve(scratch);
+  let query=QueryResults::new(self.store.clone(),LAYOUTS).map_err(|e|e.to_string())?;
+  let mut values=query.read_many(std::slice::from_ref(&self.handle.descriptor),LIMIT,LIMIT,None).map_err(|e|e.to_string())?;
+  let bytes=values.pop().flatten().ok_or("prepared layout missing")?;
+  if bytes.len()!=self.handle.bytes{return Err("prepared layout extent".into());}
+  let layout:Layout=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;
+  if layout.digest!=self.digest||layout.len!=self.len||layout.lines.len()!=self.line_count()
+   ||(layout.lines.len()+layout.utf8.len()).saturating_mul(8).saturating_add(512)>LIMIT
+   ||layout.lines.iter().any(|at|*at==0||*at>self.len)||layout.lines.windows(2).any(|v|v[0]>=v[1])
+   ||layout.utf8.iter().any(|at|*at>=self.len)||layout.utf8.windows(2).any(|v|v[0]>=v[1]){return Err("prepared layout input/offset mismatch".into());}
+  let retained=(layout.lines.capacity()+layout.utf8.capacity())*std::mem::size_of::<usize>()+std::mem::size_of::<DecodedLayout>()+key.namespace.capacity()+key.name.capacity()+256;
+  let encoded_len=bytes.len();drop(bytes);charge.resize(retained);
+  let value=Arc::new(DecodedLayout{layout,encoded_len,_charge:charge});cache.insert(key,value.clone());Ok(value)
+ }
+}
+pub(super) fn restore(store:&dm_store::Store,pages:&[Key],pack:&[(String,usize)],lines:&mut[Vec<usize>],utf8:&mut[Vec<usize>],pin:&dm_store::RootPin)->io::Result<(BTreeMap<[u8;32],Handle>,Vec<PageReceipt>,Vec<Option<Arc<dyn dm_syntax::SegmentLayout>>>)>{
  if pages.len()!=pack.len().div_ceil(128)||pages.len()>128{return Err(io::Error::other("prepared layout page count"));}
- let query=QueryResults::new(store.clone(),LAYOUTS)?;let mut inventory=BTreeMap::new();let mut receipts=Vec::with_capacity(pages.len());
+ let query=QueryResults::new(store.clone(),LAYOUTS)?;let mut inventory=BTreeMap::new();let mut receipts=Vec::with_capacity(pages.len());let mut providers:Vec<Option<Arc<dyn dm_syntax::SegmentLayout>>>=vec![None;pack.len()];let workspace=Arc::new(LayoutWorkspace::default());
  for(page_index,page)in pages.iter().enumerate(){
   if page.namespace!=PAGES||page.name.len()!=64{return Err(io::Error::other("prepared layout page identity"));}
   let batch=store.read_many_bounded(std::slice::from_ref(page),LIMIT,LIMIT,None)?;
@@ -109,7 +146,16 @@ pub(super) fn restore(store:&dm_store::Store,pages:&[Key],pack:&[(String,usize)]
   receipts.push(PageReceipt{identity:page_identity(&descriptors),root:page.clone()});
   let start=page_index*128;let end=(start+128).min(pack.len());
   if descriptors.len()!=end-start{return Err(io::Error::other("prepared layout page coverage"));}
-  let requested=descriptors.into_iter().enumerate().filter_map(|(index,value)|value.map(|value|(start+index,value))).collect::<Vec<_>>();
+  let mut requested=Vec::new();
+  for (index,value) in descriptors.into_iter().enumerate(){if let Some(handle)=value{
+   let ordinal=start+index;query.validate_descriptor(&handle.descriptor)?;let(digest,len)=&pack[ordinal];
+   if digest.len()!=64||handle.descriptor.key()!=format!("{digest}:{len}")||handle.bytes==0||handle.bytes>LIMIT{return Err(io::Error::other("prepared layout descriptor input"));}
+   if let Some(count)=handle.line_count{
+    if count>(LIMIT-512)/8||count>*len{return Err(io::Error::other("prepared layout count"));}
+    let mut identity=[0u8;32];for(at,byte)in identity.iter_mut().enumerate(){*byte=u8::from_str_radix(&digest[at*2..at*2+2],16).map_err(io::Error::other)?;}
+    inventory.insert(identity,handle.clone());providers[ordinal]=Some(Arc::new(AddressedLayout{workspace:workspace.clone(),store:store.clone(),handle,digest:identity,len:*len,_pin:pin.clone()}));
+   }else{requested.push((ordinal,handle));}
+  }}
   let mut cursor=0;
   while cursor<requested.len(){
    let mut end=cursor;let mut budget=0usize;
@@ -125,7 +171,7 @@ pub(super) fn restore(store:&dm_store::Store,pages:&[Key],pack:&[(String,usize)]
    }cursor=end;
   }
  }
- Ok((inventory,receipts))
+ Ok((inventory,receipts,providers))
 }
 struct BoundedPage(Vec<Option<Handle>>);
 impl<'de> Deserialize<'de> for BoundedPage{

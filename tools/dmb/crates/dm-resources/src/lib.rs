@@ -75,31 +75,36 @@ impl ResourceCatalog {
     /// Patch only physical content IDs when the exact dense layout is preserved.
     /// No mutation occurs on failure. An independently keyed builtin prefix is
     /// preserved only if catalog attachment cannot alias against that prefix.
-    pub fn remap_if_compatible(&self, old: &Self, dmb: &mut byond_dmb::dmb::Dmb) -> bool {
+    pub fn remap_if_compatible(&self,old:&Self,dmb:&mut byond_dmb::dmb::Dmb)->bool {
+        match self.remap_resource_rows(old,&dmb.resources){Some(rows)=>{dmb.resources=rows;true},None=>false}
+    }
+    /// The same exact dense-layout proof, independent of unrelated DMB tables.
+    pub fn remap_resource_rows(&self,old:&Self,resources:&[byond_dmb::dmb::ResourceRef])->Option<Vec<byond_dmb::dmb::ResourceRef>> {
+        if resources.len()>100256 || self.entries.len()>100256 || old.entries.len()>100256 {return None;}
         if self.validate().is_err() || old.validate().is_err()
-            || self.entries.len() != old.entries.len() { return false; }
+            || self.entries.len() != old.entries.len() { return None; }
         let mut forward = HashMap::new(); let mut reverse = HashMap::new();
         let mut old_rows = Vec::new(); let mut new_rows = Vec::new();
         for (old_entry, new_entry) in old.entries.iter().zip(&self.entries) {
-            if old_entry.archive_name != new_entry.archive_name || old_entry.kind != new_entry.kind { return false; }
+            if old_entry.archive_name != new_entry.archive_name || old_entry.kind != new_entry.kind { return None; }
             let prior = (old_entry.id, old_entry.kind);
             let current = (new_entry.id, new_entry.kind);
             if forward.get(&prior).is_some_and(|mapped| *mapped != current)
-                || reverse.get(&current).is_some_and(|mapped| *mapped != prior) { return false; }
+                || reverse.get(&current).is_some_and(|mapped| *mapped != prior) { return None; }
             if forward.insert(prior,current).is_none() {
                 old_rows.push(byond_dmb::dmb::ResourceRef {id:prior.0,kind:prior.1});
                 new_rows.push(byond_dmb::dmb::ResourceRef {id:current.0,kind:current.1});
             }
             reverse.insert(current,prior);
         }
-        let Some(prefix) = dmb.resources.len().checked_sub(old_rows.len()) else { return false; };
-        if dmb.resources[prefix..] != old_rows { return false; }
-        if dmb.resources[..prefix].iter().any(|row|
+        let Some(prefix) = resources.len().checked_sub(old_rows.len()) else { return None; };
+        if resources[prefix..] != old_rows { return None; }
+        if resources[..prefix].iter().any(|row|
             forward.contains_key(&(row.id,row.kind)) || reverse.contains_key(&(row.id,row.kind))) {
-            return false;
+            return None;
         }
-        dmb.resources[prefix..].clone_from_slice(&new_rows);
-        true
+        let mut result=resources.to_vec();result[prefix..].clone_from_slice(&new_rows);
+        Some(result)
     }
 
     /// Exact resource assignment projection consumed by bytecode generation.

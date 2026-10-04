@@ -1,6 +1,14 @@
 //! Immutable declaration templates and exact inherited metadata queries.
 //! Physical allocation is deliberately outside this semantic database.
 use super::*;
+#[path="invocation_group_source.rs"]
+pub(crate) mod invocation_group_source;
+pub(crate) use invocation_group_source::Projection as InvocationProjection;
+pub(crate) enum InvocationGroupRows {Addressed(invocation_group_source::Rows),Legacy(Vec<Arc<InvocationTemplate>>)}
+impl InvocationGroupRows {
+ pub(crate) fn len(&self)->usize{match self{Self::Addressed(rows)=>rows.len(),Self::Legacy(rows)=>rows.len()}}
+ pub(crate) fn row(&self,index:usize)->Result<InvocationPlan,String>{match self{Self::Addressed(rows)=>rows.row(index),Self::Legacy(rows)=>{let template=rows.get(index).ok_or("legacy invocation group ordinal")?.clone();Ok(InvocationPlan{template:template.into(),authored_header:None,authored_receipt:None,static_ids:HashMap::new()})}}}
+}
 use crate::frontend::OutlineSession;
 use std::collections::VecDeque;
 
@@ -15,22 +23,17 @@ struct MetadataRecord {
     identity: String,
     semantic_identity:String,
 }
-type NativeMembers=HashMap<String,Arc<ProcMetadata>>;
-#[derive(Default)]
-struct NativeNamespace {owners:HashMap<String,[Arc<NativeMembers>;2]>}
-impl NativeNamespace {
-    fn get(&self,key:&Named)->Option<&Arc<ProcMetadata>> {self.owners.get(&key.0)?.get(usize::from(!key.2))?.get(&key.1)}
-    fn contains_key(&self,key:&Named)->bool {self.get(key).is_some()}
-}
+#[path="invocation_metadata_source.rs"]
+mod metadata_source;
 struct Declaration<'a> { item: &'a Item, ordinal:usize, source_offset:usize, requires_recipe:bool }
 /// Source-order publication overlays the frozen declaration index. A previously
 /// published override has the same precedence as the original ordered resolver.
 pub(crate) struct MetadataContext<'a,'debug> {
     source_debug:Option<&'debug crate::source_debug::SourceDebugIndex<'debug>>,
-    parents: HashMap<String, Option<String>>,
+    native_source: metadata_source::Source,
+    source_error:std::cell::RefCell<Option<String>>,
     declarations: HashMap<Named, Declaration<'a>>,
     authored:&'a AuthoredHeaders,authored_ordinals:HashMap<usize,usize>,
-    native: NativeNamespace,
     observations: HashMap<MetadataRead, String>,
     current: HashMap<Named, Arc<MetadataRecord>>,
     published: HashMap<Named, Arc<MetadataRecord>>,
@@ -43,40 +46,8 @@ pub(crate) struct MetadataContext<'a,'debug> {
     program:Option<Vec<MetadataEvent>>,
 }
 impl<'a,'debug> MetadataContext<'a,'debug> {
-    pub(crate) fn new(dmb:&impl AssemblyImage,pending:&[PendingProc<'a>],source_debug:Option<&'debug crate::source_debug::SourceDebugIndex<'debug>>,_queries:&mut InvocationQueries,_fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>,authored:&'a AuthoredHeaders)->Result<Self,String> {
-        let namespace_started=std::time::Instant::now();let mut parents=HashMap::new();let mut native=NativeNamespace::default();let mut native_lists=HashMap::<u32,Arc<NativeMembers>>::new();let empty_native=Arc::new(NativeMembers::new());
-        // Inherited class lists often select the same immutable native proc row.
-        // Decode its name/metadata once per row, then share the semantic value
-        // across owner namespaces. No physical row IDs enter persisted queries.
-        let mut native_rows=HashMap::<u32,(String,Arc<ProcMetadata>)>::new();
-        let mut class_paths=Vec::with_capacity(dmb.class_count());
-        for start in (0..dmb.class_count()).step_by(1024) {class_paths.extend(dmb.class_range(start,(start+1024).min(dmb.class_count())).map_err(|error|error.to_string())?.iter().map(|class|class.path_string_id()));}
-        for start in (0..dmb.class_count()).step_by(1024) {
-        for class in dmb.class_range(start,(start+1024).min(dmb.class_count())).map_err(|error|error.to_string())? {
-            let Some(owner_bytes)=dmb.string_value(class.path_string_id()).map_err(|error|error.to_string())?else{continue;};let owner=std::str::from_utf8(&owner_bytes).map_err(|error|error.to_string())?;
-            let parent=match class_paths.get(class.parent_class_id() as usize){Some(path)=>dmb.string_value(*path).map_err(|error|error.to_string())?.map(|bytes|String::from_utf8(bytes.to_vec())).transpose().map_err(|error|error.to_string())?,None=>None};
-            parents.insert(owner.to_owned(),parent);
-            let mut roots=[Arc::clone(&empty_native),Arc::clone(&empty_native)];
-            for slot in 0..2 {
-                let list=class.lists_and_procs[slot];if list==0xffff {continue;}
-                if !native_lists.contains_key(&list){
-                    let ids=dmb.list_words(list).map_err(|error|error.to_string())?;let mut members=NativeMembers::new();
-                    for id in &ids {
-                        if !native_rows.contains_key(id){let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
-                            if let Some(path_bytes)=dmb.string_value(proc.strings[0]).map_err(|error|error.to_string())?{let path=std::str::from_utf8(&path_bytes).map_err(|error|error.to_string())?;
-                                native_rows.insert(*id,(path.rsplit('/').next().unwrap_or("").to_owned(),Arc::new(proc_metadata(&[],Some((dmb,&proc)))?.0)));
-                            }
-                        }
-                        if let Some((name,value))=native_rows.get(id){members.insert(name.clone(),Arc::clone(value));}
-                    }
-                    native_lists.insert(list,Arc::new(members));
-                }
-                roots[slot]=Arc::clone(&native_lists[&list]);
-            }
-            if roots.iter().any(|root|!root.is_empty()){native.owners.insert(owner.to_owned(),roots);}
-        }
-        }
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE invocation native namespace: owners={} list_roots={} proc_rows={} seconds={:.3}",native.owners.len(),native_lists.len(),native_rows.len(),namespace_started.elapsed().as_secs_f64());}
+    pub(crate) fn new(dmb:&dm_output::wire_image::WireImageBuilder,class_paths:&ClassPaths,pending:&[PendingProc<'a>],source_debug:Option<&'debug crate::source_debug::SourceDebugIndex<'debug>>,_queries:&mut InvocationQueries,_fragments:Option<&[(usize,Arc<dm_syntax::AstFile>)]>,authored:&'a AuthoredHeaders)->Result<Self,String> {
+        let native_source=metadata_source::Source::new(dmb.snapshot().map_err(|e|e.to_string())?,class_paths.clone());
         if authored.len()!=pending.len(){return Err("authored metadata input extent mismatch".into());}
         let mut declarations=HashMap::new();let mut authored_ordinals=HashMap::new();
         for (ordinal,proc) in pending.iter().enumerate() {
@@ -93,8 +64,12 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         let absent_identity=crate::lower_cache::shared_binding_fingerprint(&Option::<&ProcMetadata>::None);
         static NEXT_MODEL:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
         let generation=NEXT_MODEL.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
-        Ok(Self {source_debug,parents,declarations,authored,authored_ordinals,native,observations:HashMap::new(),current:HashMap::new(),published:HashMap::new(),dependents:HashMap::new(),generation,default_metadata,default_identity,default_semantic_identity,absent_identity,program:None})
+        Ok(Self {source_debug,native_source,source_error:Default::default(),declarations,authored,authored_ordinals,observations:HashMap::new(),current:HashMap::new(),published:HashMap::new(),dependents:HashMap::new(),generation,default_metadata,default_identity,default_semantic_identity,absent_identity,program:None})
     }
+    pub(crate) fn check_source(&self)->Result<(),String>{match self.source_error.borrow().as_ref(){Some(error)=>Err(error.clone()),None=>Ok(())}}
+    fn parent(&self,owner:&str)->Result<Option<Option<String>>,String>{self.native_source.parent(owner)}
+    fn native_value(&self,key:&Named)->Result<Option<Arc<ProcMetadata>>,String>{self.native_source.value(key)}
+    fn source_observation(&self,value:Result<String,String>)->String {match value {Ok(value)=>value,Err(error)=>{*self.source_error.borrow_mut()=Some(error);String::new()}}}
     fn observation_epoch(&self,key:&MetadataRead)->(u64,Option<[u8;32]>) {
         // The already authenticated semantic digest versions named outputs.
         // No duplicate project-sized publication/version inventory is needed.
@@ -111,9 +86,9 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
     fn read(&mut self,key:&MetadataRead)->String {
         if !matches!(key,MetadataRead::Resolved(_)) {if let Some(value)=self.observations.get(key){if let Some(program)=&mut self.program {program.push(MetadataEvent::Observe(key.clone(),value.clone()));}return value.clone();}}
         let value=match key {
-            MetadataRead::Parent(owner)=>crate::lower_cache::shared_binding_fingerprint(&self.parents.get(owner)),
+            MetadataRead::Parent(owner)=>self.source_observation(self.parent(owner).map(|value|crate::lower_cache::shared_binding_fingerprint(&value.as_ref()))),
             MetadataRead::Declaration(key)=>self.declarations.get(key).map(|d|self.authored.rows.fact(d.ordinal).expect("validated authored ordinal").declaration_text()).unwrap_or_else(||self.absent_identity.clone()),
-            MetadataRead::Native(key)=>self.native.get(key).map_or_else(||self.absent_identity.clone(),|value|crate::lower_cache::shared_binding_fingerprint(&Some(value))),
+            MetadataRead::Native(key)=>self.source_observation(self.native_value(key).map(|value|value.as_ref().map_or_else(||self.absent_identity.clone(),|value|crate::lower_cache::shared_binding_fingerprint(&Some(value))))),
             MetadataRead::Resolved(key)=>self.published.get(key).or_else(||self.current.get(key)).map(|record|record.semantic_identity.clone()).unwrap_or_default(),
         };
         if !matches!(key,MetadataRead::Resolved(_)){self.observations.insert(key.clone(),value.clone());}
@@ -227,7 +202,7 @@ impl InvocationQueries {
         let mut requested=BTreeMap::new();
         for (owner,name,verb) in roots {
             let Some(owner)=owner else {continue;};
-            let mut parent=context.parents.get(*owner).cloned().flatten();let mut visited=HashSet::new();
+            let mut parent=match context.parent(owner){Ok(value)=>value.flatten(),Err(error)=>{*context.source_error.borrow_mut()=Some(error);return;}};let mut visited=HashSet::new();
             while let Some(owner)=parent {
                 if !visited.insert(owner.clone()){break;}
                 let query=(owner.clone(),(*name).to_owned(),*verb);
@@ -238,8 +213,8 @@ impl InvocationQueries {
                         requested.insert(address,query.clone());
                     }
                 }
-                if !context.declarations.contains_key(&query)&&context.native.contains_key(&query){break;}
-                parent=context.parents.get(&owner).cloned().flatten();
+                if !context.declarations.contains_key(&query)&&match context.native_value(&query){Ok(value)=>value.is_some(),Err(error)=>{*context.source_error.borrow_mut()=Some(error);return;}}{break;}
+                parent=match context.parent(&owner){Ok(value)=>value.flatten(),Err(error)=>{*context.source_error.borrow_mut()=Some(error);return;}};
             }
         }
         if let Some(packed)=self.packed_metadata.clone() {
@@ -314,11 +289,11 @@ impl InvocationQueries {
     }
     pub(crate) fn base(&mut self,context:&mut MetadataContext,owner:Option<&str>,name:&str,verb:bool)->Result<(ProcMetadata,String),String> {
         let Some(owner)=owner else {return Ok((context.default_metadata.as_ref().clone(),context.default_identity.clone()));};
-        let parent=context.parents.get(owner).cloned().flatten();
+        let parent=context.parent(owner)?.flatten();
         let parent_record=if let Some(parent)=parent {Some(self.resolve(context,(parent,name.to_owned(),verb),&mut HashSet::new())?)}else{None};
         // A declared ancestor resolves against the default metadata; absent
         // ancestors can still leave an intrinsic native row on the current owner.
-        let value=parent_record.as_ref().and_then(|r|r.value.as_ref().map(Arc::clone)).or_else(||context.native.get(&(owner.to_owned(),name.to_owned(),verb)).cloned()).unwrap_or_else(||Arc::clone(&context.default_metadata));
+        let value=match parent_record.as_ref().and_then(|r|r.value.as_ref().map(Arc::clone)){Some(value)=>value,None=>context.native_value(&(owner.to_owned(),name.to_owned(),verb))?.unwrap_or_else(||Arc::clone(&context.default_metadata))};
         let mut reads=BTreeMap::new();
         let key=MetadataRead::Parent(owner.to_owned());let observation=context.read(&key);crate::observed_dependencies::record(&mut reads,key,observation);
         if parent_record.as_ref().is_none_or(|record|record.value.is_none()) {
@@ -326,9 +301,13 @@ impl InvocationQueries {
         }
         let observations:Vec<_>=reads.into_iter().collect();
         let identity=crate::lower_cache::shared_binding_fingerprint(&(observations,parent_record.as_ref().map(|r|&r.semantic_identity),value.as_ref()));
+        context.check_source()?;
         Ok((value.as_ref().clone(),identity))
     }
     fn resolve(&mut self,context:&mut MetadataContext,key:Named,active:&mut HashSet<Named>)->Result<Arc<MetadataRecord>,String> {
+        context.check_source()?;let result=self.resolve_inner(context,key,active);context.check_source()?;result
+    }
+    fn resolve_inner(&mut self,context:&mut MetadataContext,key:Named,active:&mut HashSet<Named>)->Result<Arc<MetadataRecord>,String> {
         if let Some(record)=context.published.get(&key).or_else(||context.current.get(&key)).cloned(){context.record_dependencies(&key,&record,&mut HashSet::new());return Ok(record);}
         if !active.insert(key.clone()){return Err("cyclic procedure metadata ancestry".into());}
         // Persisted recipes already contain the complete observation program.
@@ -362,11 +341,11 @@ impl InvocationQueries {
         let read=MetadataRead::Declaration(key.clone());let value=context.read(&read);crate::observed_dependencies::record(&mut reads,read,value);
         let native=if declaration.is_none(){
             let read=MetadataRead::Native(key.clone());let value=context.read(&read);crate::observed_dependencies::record(&mut reads,read,value);
-            context.native.get(&key).cloned()
+            context.native_value(&key)?
         }else{None};
         let parent=if declaration.is_some()||native.is_none() {
             let read=MetadataRead::Parent(key.0.clone());let value=context.read(&read);crate::observed_dependencies::record(&mut reads,read,value);
-            if let Some(owner)=context.parents.get(&key.0).cloned().flatten() {
+            if let Some(owner)=context.parent(&key.0)?.flatten() {
                 let parent_key=(owner,key.1.clone(),key.2);
                 context.dependents.entry(parent_key.clone()).or_default().insert(key.clone());
                 let parent=self.resolve(context,parent_key.clone(),active)?;
@@ -512,7 +491,7 @@ impl ValidityArena {
             self.bytes+=expected.iter().map(|value|value.len()+64).sum::<usize>()+identity.len()+128;
             let input=ValidityInput::new(&self.db,expected,inputs);self.candidates.insert(identity.to_owned(),input);input
         };
-        *valid(&self.db,input)
+        context.check_source().is_ok() && *valid(&self.db,input)
     }
 }
 
@@ -546,43 +525,67 @@ impl InvocationQueries {
     pub(crate) fn group_key(context:&MetadataContext,rows:&[PendingProc<'_>])->String {
         crate::lower_cache::shared_binding_fingerprint(&rows.iter().map(|row|context.declaration_identity(row.item)).collect::<Vec<_>>())
     }
-    pub(crate) fn group(&mut self,key:&str,context:&mut MetadataContext)->Option<Vec<Arc<InvocationTemplate>>> {
+    pub(crate) fn group(&mut self,key:&str,context:&mut MetadataContext)->Result<Option<InvocationGroupRows>,String> {
+        context.check_source()?;
+        if let Some(store)=&self.store {
+            match invocation_group_source::load(store,key) {
+                Ok(Some((identity,events,rows,_decode_lease)))=>{
+                    self.semantic_groups_rejected+=1;
+                    if self.validate_group(&identity,&events,context)?{self.semantic_groups_rejected-=1;self.semantic_groups_reused+=1;return Ok(Some(InvocationGroupRows::Addressed(rows)));}
+                    return Ok(None);
+                },
+                Ok(None)=>{},
+                Err(error)=>eprintln!("DM_INVOCATION_GROUP source fallback: {error}"),
+            }
+        }
+        Ok(self.legacy_group(key,context)?.map(InvocationGroupRows::Legacy))
+    }
+    fn legacy_group(&mut self,key:&str,context:&mut MetadataContext)->Result<Option<Vec<Arc<InvocationTemplate>>>,String> {
         let name=format!("semantic-group-v2:{key}");
-        let bytes=if let Some(row)=self.group_window.remove(&name){self.group_window_bytes=self.group_window_bytes.saturating_sub(name.len()+96+row.as_ref().map_or(0,Vec::capacity));row?}else{self.packed_metadata.as_ref()?.read_many(&[name],8*1024*1024,8*1024*1024,None).ok()?.pop()??};
+        let bytes=if let Some(row)=self.group_window.remove(&name){self.group_window_bytes=self.group_window_bytes.saturating_sub(name.len()+96+row.as_ref().map_or(0,Vec::capacity));row}else{self.packed_metadata.as_ref().and_then(|packed|packed.read_many(&[name],8*1024*1024,8*1024*1024,None).ok()).and_then(|mut rows|rows.pop().flatten())};
+        let Some(bytes)=bytes else{return Ok(None)};
         self.semantic_groups_rejected+=1;
-        let group:SemanticGroup=rmp_serde::from_slice(&bytes).ok()?;
-        if group.key!=key||group.templates.len()>128||Some(group.identity.as_str())!=semantic_group_identity(&group.key,&group.events,&group.templates).as_deref(){return None;}
+        let Ok(group)=rmp_serde::from_slice::<SemanticGroup>(&bytes)else{return Ok(None)};
+        if group.key!=key||group.templates.len()>128||Some(group.identity.as_str())!=semantic_group_identity(&group.key,&group.events,&group.templates).as_deref(){return Ok(None);}
+        if !self.validate_group(&group.identity,&group.events,context)?{return Ok(None)}
+        self.semantic_groups_rejected-=1;self.semantic_groups_reused+=1;
+        Ok(Some(group.templates))
+    }
+    fn validate_group(&mut self,identity:&str,events:&[MetadataEvent],context:&mut MetadataContext)->Result<bool,String>{
         let mut observed=BTreeMap::new();
-        for event in &group.events {if let MetadataEvent::Observe(read,value)=event {
-            if matches!(read,MetadataRead::Resolved(_)){return None;}
-            if observed.insert(read.clone(),value.clone()).is_some_and(|old|old!=*value){return None;}
+        for event in events {if let MetadataEvent::Observe(read,value)=event {
+            if matches!(read,MetadataRead::Resolved(_)){return Ok(false);}
+            if observed.insert(read.clone(),value.clone()).is_some_and(|old|old!=*value){return Ok(false);}
         }}
         let observations:Vec<_>=observed.into_iter().collect();
-        if !self.validity.validate_reads(&group.identity,&observations,context){return None;}
+        let valid=self.validity.validate_reads(identity,&observations,context);context.check_source()?;
+        if !valid{return Ok(false);}
         let mut speculative=HashMap::<Named,String>::new();
-        for event in &group.events {match event {
+        for event in events {match event {
             MetadataEvent::Observe(_,_)=>{},
-            MetadataEvent::Published(name,value)=>if speculative.get(name).or_else(||context.published.get(name).map(|record|&record.semantic_identity))!=Some(value){return None;},
+            MetadataEvent::Published(name,value)=>if speculative.get(name).or_else(||context.published.get(name).map(|record|&record.semantic_identity))!=Some(value){return Ok(false);},
             MetadataEvent::Publish(name,value)=>{speculative.insert(name.clone(),value.clone());},
         }}
         // Publications are replayed by the ordinary ordered compiler loop.
         // Successful validation never installs future definitions prematurely.
-        self.semantic_groups_rejected-=1;self.semantic_groups_reused+=1;
-        Some(group.templates)
+        context.check_source()?;Ok(true)
     }
-    pub(crate) fn finish_group(&mut self,key:&str,context:&mut MetadataContext,plans:&[InvocationPlan]){
-        let Some(mut events)=context.program.take()else{return;};
+    pub(crate) fn finish_group(&mut self,key:&str,context:&mut MetadataContext,plans:&[InvocationPlan])->Result<(),String>{
+        context.check_source()?;
+        let Some(mut events)=context.program.take()else{return Ok(());};
         self.semantic_groups_derived+=1;
         let mut seen=BTreeMap::new();
         // Namespace inputs are immutable within the model. Keep one recorded
         // read per key; named publication observations retain their timeline.
         events.retain(|event|match event {MetadataEvent::Observe(key,value)=>seen.insert(key.clone(),value.clone()).is_none(),_=>true});
-        let templates:Vec<_>=plans.iter().map(|plan|Arc::clone(&plan.template)).collect();
-        let Some(identity)=semantic_group_identity(key,&events,&templates)else{return;};
+        if let Some(store)=&self.store {match invocation_group_source::publish(store,key,events.clone(),plans){Ok(())=>return Ok(()),Err(error)=>eprintln!("DM_INVOCATION_GROUP publication fallback: {error}")}}
+        let templates:Vec<_>=plans.iter().map(InvocationPlan::template_required).collect::<Result<_,_>>().map_err(|e|e.to_string())?;
+        let Some(identity)=semantic_group_identity(key,&events,&templates)else{return Ok(());};
         let group=SemanticGroup {key:key.to_owned(),identity,events,templates};
-        let Ok(bytes)=rmp_serde::to_vec_named(&group)else{return;};if bytes.len()>8*1024*1024{return;}
+        let Ok(bytes)=rmp_serde::to_vec_named(&group)else{return Ok(());};if bytes.len()>8*1024*1024{return Ok(());}
         if self.pending_bytes+bytes.len()>Self::WRITE_BATCH {self.flush();}
         self.pending_bytes+=bytes.len();self.pending_metadata.push((format!("semantic-group-v2:{key}"),bytes));
+        Ok(())
     }
 }
 
@@ -762,7 +765,10 @@ impl InvocationQueries {
     }
     pub(crate) fn prefetch_groups(&mut self,keys:&[String]) {
         self.group_window.clear();self.group_window_bytes=0;let Some(packed)=self.packed_metadata.as_ref()else{return;};
-        let names:Vec<_>=keys.iter().map(|key|format!("semantic-group-v2:{key}")).collect();
+        // A modern source selection never prefetches the legacy full-template
+        // payload. Failed modern demand can still use the exact legacy reader.
+        let selected=self.store.as_ref().and_then(|store|invocation_group_source::selected(store,keys).ok());
+        let names:Vec<_>=keys.iter().enumerate().filter(|(at,_)|!selected.as_ref().and_then(|rows|rows.get(*at)).copied().unwrap_or(false)).map(|(_,key)|format!("semantic-group-v2:{key}")).collect();
         fn read(packed:&dm_store::PackedRecords,names:&[String],outputs:&mut HashMap<String,Option<Vec<u8>>>,bytes:&mut usize){
             match packed.read_many(names,8*1024*1024,8*1024*1024,None){
                 Ok(rows)=>for (name,row) in names.iter().zip(rows){let charge=name.len()+96+row.as_ref().map_or(0,Vec::capacity);if *bytes+charge<=8*1024*1024 {*bytes+=charge;outputs.insert(name.clone(),row);}},
