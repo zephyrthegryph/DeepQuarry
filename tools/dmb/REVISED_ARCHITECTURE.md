@@ -221,5 +221,11 @@ production canonical cold path.
 Raw code and externally stored typed pages still use protected producer roots at
 foreign-store boundaries. Local DAG ownership does not imply cross-store garbage
 collection. Final output publication still writes a new deterministic generation.
-Individual cache and hydration bounds are local; several bounded stages can be
-resident simultaneously, so they are not a single aggregate process memory cap.
+Individual cache and hydration admission accounts are local; several bounded
+stages can be resident simultaneously. They do not form one shared internal
+allocation budget. Separately, both the CLI and daemon install a Windows Job
+Object process memory ceiling before compiler work: 2 GiB by default, configured
+with `DM_MEMORY_LIMIT_MB` (zero disables it). This is an operating-system hard
+limit, not graceful shared cache eviction. The non-Windows guard currently has
+no operating-system enforcement, and six separate processes have six independent
+ceilings rather than one combined machine budget.

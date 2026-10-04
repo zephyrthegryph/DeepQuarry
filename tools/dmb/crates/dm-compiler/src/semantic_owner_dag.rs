@@ -1372,8 +1372,13 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut reused=0;let mut rebuilt=0;
     for (path,recipe) in next {
         if recipes.get(&path)==Some(&recipe) {reused+=1;continue;}
-        let plans=groups[&path].iter().map(OwnerPlanRoute::plan).collect::<Result<Vec<_>,_>>()?;
-        let owner=owner_fragment(&recipe,builtins.owners.get(&path),&path,&plans);owners.insert(path.clone(),owner);recipes.insert(path,recipe);rebuilt+=1;
+        // The complete current source routes minted this recipe. An exact
+        // content-addressed owner already restored above needs no plan payloads.
+        let owner=if let Some(owner)=load_owner(&recipe){owner}else{
+            let plans=groups[&path].iter().map(OwnerPlanRoute::plan).collect::<Result<Vec<_>,_>>()?;
+            owner_fragment(&recipe,builtins.owners.get(&path),&path,&plans)
+        };
+        owners.insert(path.clone(),owner);recipes.insert(path,recipe);rebuilt+=1;
     }
     let mut changed_globals=BTreeSet::new();
     for name in &affected_globals {
@@ -1402,7 +1407,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
 pub(super) fn resident_bytes()->usize {
     let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
     source_plan_window().lock().unwrap_or_else(|e|e.into_inner()).account.live_bytes()+source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.pending_bytes+cache.packed.values().map(dm_store::PackedRecords::retained_index_bytes).sum::<usize>()+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()+cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()
-        +cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()+cache.missing.len()*96
+        +cache.missing.len()*96
 }
 pub(super) fn trim_to(max_bytes:usize) {
     {let mut shards=source_shards().lock().unwrap_or_else(|e|e.into_inner());
