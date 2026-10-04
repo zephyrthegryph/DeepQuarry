@@ -275,7 +275,8 @@ pub(super) struct OwnerDeclarationPlan {
     pub semantic_identity: String,
     pub expressions: Vec<OwnerFieldExpression>,
     pub explicit_parent: Option<String>,
-    pub const_indexes: Vec<usize>,
+    /// Ordinals in declaration_members, never raw AST child positions.
+    pub const_member_ordinals: Vec<usize>,
     pub mutable_names: HashSet<String>,
     pub field_types: dm_codegen_byond::CompactMap<String, String>,
     #[serde(default)] pub field_types_root:[u8;32],
@@ -298,30 +299,28 @@ fn owner_cache() -> &'static Mutex<OwnerCache> {
     CACHE.get_or_init(|| Mutex::new(OwnerCache::default()))
 }
 fn owner_namespace() -> String {
-    format!("owner-declarations-v3-{}", env!("DM_EMISSION_FINGERPRINT"))
+    format!("owner-declarations-v4-{}", env!("DM_EMISSION_FINGERPRINT"))
+}
+pub(super) fn declaration_members(item:&Item)->impl Iterator<Item=(usize,&Item)> {
+    item.children.iter().enumerate().filter(|(_,child)|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement))
 }
 pub(super) fn owner_key(item:&Item)->String {
-    let mut hash = Sha256::new();
-    hash.update(item.header.as_bytes());
-    // Index is part of the fragment: edits which move declarations must update
-    // the allocation projection, even if their symbolic meaning is unchanged.
-    for (index, child) in item.children.iter().enumerate() {
-        if matches!(child.kind, ItemKind::Var | ItemKind::Unknown | ItemKind::Statement) {
-            hash.update((index as u64).to_le_bytes());
-            hash.update([child.kind as u8]);
-            hash.update((child.header.len() as u64).to_le_bytes());
-            hash.update(child.header.as_bytes());
-        }
+    let mut hash=Sha256::new();hash.update(b"owner-declaration-members-v4");hash.update((item.header.len()as u64).to_le_bytes());hash.update(item.header.as_bytes());
+    for(_,child)in declaration_members(item){
+        hash.update([child.kind as u8]);hash.update((child.header.len()as u64).to_le_bytes());hash.update(child.header.as_bytes());
     }
-    format!("{:x}", hash.finalize())
-
+    format!("{:x}",hash.finalize())
 }
+
 pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
     let key=owner_key(item);
     if let Some(plan) = owner_cache().lock().unwrap_or_else(|e|e.into_inner()).entries.get(&key).map(|(plan,_)|Arc::clone(plan)) { return plan; }
     if let Some(plan)=restore_owner(&key) {return plan;}
-    let mut plan = OwnerDeclarationPlan { identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_indexes: Vec::new(), mutable_names: HashSet::new(), field_types: Default::default(),field_types_root:[0;32],field_types_bytes:0 };
-    for (index, child) in item.children.iter().enumerate() {
+    let mut plan = OwnerDeclarationPlan { identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_member_ordinals: Vec::new(), mutable_names: HashSet::new(), field_types: Default::default(),field_types_root:[0;32],field_types_bytes:0 };
+    let mut member_ordinal=0;
+    for child in &item.children {
+        let ordinal=member_ordinal;
+        if matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement){member_ordinal+=1;}
         if plan.explicit_parent.is_none() {
             plan.explicit_parent = child.header.trim().strip_prefix("parent_type")
                 .and_then(|tail|tail.trim().strip_prefix('=').map(|value|value.trim().to_owned()));
@@ -344,7 +343,7 @@ pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
         }
         if let Some((name, ty)) = declared_variable_type(&child.header) { plan.field_types.insert(name, ty); }
         let is_const = child.header.split('=').next().is_some_and(|header|header.split('/').any(|part|part.trim()=="const"));
-        if is_const { plan.const_indexes.push(index); }
+        if is_const { plan.const_member_ordinals.push(ordinal); }
         else if let Some(name) = child.header.split('=').next().and_then(|header|header.trim().rsplit('/').next()) { plan.mutable_names.insert(name.to_owned()); }
     }
     let ordered:Vec<_>=plan.field_types.iter().collect();

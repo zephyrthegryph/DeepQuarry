@@ -758,6 +758,7 @@ struct SourceQueryRow { header:Arc<AuthoredInvocationHeader>,requires_recipe:boo
 #[derive(Serialize,Deserialize)]
 struct SourceQueryPartition { key:String,rows:Vec<SourceQueryRow> }
 impl SourceQueryPartition {fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+32+self.key.capacity()+self.rows.capacity()*std::mem::size_of::<SourceQueryRow>()+self.rows.iter().map(|row|row.header.retained_bytes()).sum::<usize>()}}
+struct SourceRequest{start:usize,end:usize,offset:usize,key:String,selector:String,input_name:String,input:Vec<u8>}
 struct SourcePublication {start:usize,len:usize,key:String,input_name:String,input:Vec<u8>,payload:Vec<u8>}
 /// Physical lifetime directory. Semantic authority remains the current source
 /// query input and its authenticated compact roster, never this ownership index.
@@ -767,14 +768,6 @@ impl SourceOwnership{
   Ok(Self{local:store.begin_producer_stage(None).map_err(|e|e.to_string())?,outer:store.begin_producer_stage(None).map_err(|e|e.to_string())?,store,records,names:Vec::new(),pages:Vec::new()})
  }
  fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.local.retained_bytes()+self.outer.retained_bytes()+(self.names.capacity()+self.pages.capacity())*std::mem::size_of::<String>()+self.names.iter().chain(&self.pages).map(String::capacity).sum::<usize>()}
- fn retain(&self,key:&Key)->Result<bool,String>{
-  let batch=self.store.read_many_bounded(std::slice::from_ref(key),36,36,None).map_err(|e|e.to_string())?;
-  let witness=batch.witnesses.first().ok_or("source dependency witness missing")?;
-  if witness.value_digest.is_none(){return Ok(false);}
-  if self.local.retain_named(std::slice::from_ref(witness),None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source dependency ownership acquisition conflicted".into());}
-  Ok(true)
- }
- fn accept(&mut self,name:String)->Result<(),String>{self.names.push(name);if self.names.len()>=512{self.flush()?;}Ok(())}
  fn flush(&mut self)->Result<(),String>{if self.names.is_empty(){return Ok(());}let names=std::mem::take(&mut self.names);self.handoff(&names)}
  fn handoff(&mut self,names:&[String])->Result<(),String>{
   for chunk in names.chunks(512){
@@ -862,11 +855,13 @@ impl InvocationQueries {
         let (Some(frontend),Some(fragments),Some(results),Some(selectors))=(frontend,fragments,self.source_results.clone(),self.source_selectors.clone())else{return Ok(output);};
         let sources:HashMap<_,_>=fragments.iter().map(|(offset,source)|(*offset,source)).collect();
         let mut restored=0usize;let mut derived=0usize;let mut oversized=0usize;let mut unlicensed=0usize;let mut split=0usize;
-        let mut publications=Vec::<SourcePublication>::new();let mut publication_bytes=0usize;let mut publication_windows=0usize;
+        let mut publications=Vec::<SourcePublication>::new();let mut publication_bytes=0usize;let mut publication_windows=0usize;let mut admission_windows=0usize;let mut admitted_selectors=0usize;
         // The pending inventory is already source-ordered. A partition never crosses
         // a current immutable chunk and is bounded independently of project size.
         let mut requests=VecDeque::new();let mut next=0;
         while next<pending.len()||!requests.is_empty(){
+          let mut planned=Vec::new();let mut planning_bytes=0usize;
+          while (next<pending.len()||!requests.is_empty())&&planned.len()<256&&planning_bytes<2*1024*1024{
             if requests.is_empty(){let mut end=next+1;while end<pending.len()&&pending[end].source_offset==pending[next].source_offset&&end-next<512{end+=1;}requests.push_back((next,end));next=end;}
             let (start,end)=requests.pop_front().expect("source partition request exists");
             let offset=pending[start].source_offset;
@@ -886,18 +881,48 @@ impl InvocationQueries {
             }
             let key=crate::content_hash::text(crate::content_hash::compact(b"authored-invocation-shard-v1",&(chunk,&contexts)).ok_or("source query input encoding")?);
             let selector=format!("selector:{key}");let input_name=format!("input:{key}");
-            let present=output.ownership.as_mut().ok_or("source restore ownership unavailable")?.retain(&selectors.locator_key(&selector))?;
-            let selected=if present{selectors.read_many(&[selector.clone()],1024*1024,2*1024*1024,None).map_err(|error|format!("source query selector read failed: {error}"))?.pop().flatten()}else{None};
+            planning_bytes=planning_bytes.saturating_add(input.capacity()+key.capacity()+selector.capacity()+input_name.capacity()+128);
+            planned.push(SourceRequest{start,end,offset,key,selector,input_name,input});
+          }
+          if planned.is_empty(){continue;}admission_windows+=1;
+          let store=self.store.clone().ok_or("source planning store unavailable")?;
+          let read_stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
+          let selector_keys=planned.iter().map(|request|selectors.locator_key(&request.selector)).collect::<Vec<_>>();
+          let heads=store.read_many_bounded(&selector_keys,36,1024*1024,None).map_err(|error|format!("source selector window heads: {error}"))?;
+          if heads.witnesses.len()!=planned.len(){return Err("source selector window witness extent".into());}
+          let present=heads.witnesses.iter().map(|head|head.value_digest.is_some()).collect::<Vec<_>>();
+          admitted_selectors+=present.iter().filter(|present|**present).count();
+          let retained=heads.witnesses.iter().filter(|head|head.value_digest.is_some()).cloned().collect::<Vec<_>>();
+          if !retained.is_empty()&&read_stage.retain_named(&retained,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("source selector window ownership conflicted".into());}
+          let mut accepted_names=Vec::new();let mut accepted_heads=Vec::new();let mut child_keys=Vec::new();
+          let mut planned=planned.into_iter().enumerate();
+          loop{
+            let current_requests=planned.by_ref().take(4).collect::<Vec<_>>();if current_requests.is_empty(){break;}
+            let mut selected_rows=vec![None;current_requests.len()];let mut input_rows=vec![None;current_requests.len()];
+            let wanted=current_requests.iter().enumerate().filter_map(|(position,(ordinal,_))|present[*ordinal].then_some(position)).collect::<Vec<_>>();
+            // Four1MiB compact rows are consumed immediately. Planning never
+            // retains all window payloads, and no full header result is read.
+            let names=wanted.iter().map(|position|current_requests[*position].1.selector.clone()).collect::<Vec<_>>();
+            let values=selectors.read_many(&names,1024*1024,8*1024*1024,None).map_err(|error|format!("source selector window read: {error}"))?;
+            if values.len()!=wanted.len(){return Err("source selector window extent".into());}
+            for(position,value)in wanted.iter().zip(values){selected_rows[*position]=Some(value.ok_or("retained source selector missing")?);}
+            let names=wanted.iter().map(|position|current_requests[*position].1.input_name.clone()).collect::<Vec<_>>();
+            let values=selectors.read_many(&names,1024*1024,8*1024*1024,None).map_err(|error|format!("source input window read: {error}"))?;
+            if values.len()!=wanted.len(){return Err("source input window extent".into());}
+            for(position,value)in wanted.iter().zip(values){input_rows[*position]=Some(value.ok_or("located source query input missing")?);}
+            for((ordinal,request),(selected,receipt))in current_requests.into_iter().zip(selected_rows.into_iter().zip(input_rows)){
+            let SourceRequest{start,end,offset,key,selector,input_name,input}=request;
+            let current=&pending[start..end];
             let locator=None;
             let partition=if let Some(bytes)=selected{
-                let receipt=selectors.read_many(&[input_name.clone()],1024*1024,2*1024*1024,None).map_err(|error|format!("source query input read failed: {error}"))?.pop().flatten().ok_or("located source query input missing")?;
+                let receipt=receipt.ok_or("located source query input missing")?;
                 if receipt!=input{return Err("source query producer input mismatch".into());}
                 let selected:SourceSelector=rmp_serde::from_slice(&bytes).map_err(|error|format!("invalid source query roster: {error}"))?;
                 if selected.descriptor.key()!=key||selected.facts.len()!=current.len(){return Err("source query roster identity/extent mismatch".into());}
                 for(procedure,fact)in current.iter().zip(&selected.facts){if fact.owner!=procedure.owner_path||fact.verb!=procedure.verb{return Err("source query roster current context mismatch".into());}}
-                let ownership=output.ownership.as_mut().ok_or("source restore ownership missing")?;
-                if !ownership.retain(&selectors.locator_key(&input_name))?||!ownership.retain(&selected.descriptor.locator())?{return Err("source query dependency missing".into());}
-                ownership.accept(selector)?;
+                accepted_heads.push(heads.witnesses[ordinal].clone());
+                child_keys.push(selectors.locator_key(&input_name));child_keys.push(selected.descriptor.locator());
+                accepted_names.push(selector);
                 output.insert_addressed(start,key.clone(),selected)?;restored+=current.len();continue;
             }else{
                 let mut rows=Vec::with_capacity(current.len());let mut decoded_bytes=0usize;
@@ -932,9 +957,20 @@ impl InvocationQueries {
                 self.install_source_row(procedure,shards.get(&offset).copied(),SourceQueryRow{header:Arc::clone(&row.header),requires_recipe:row.requires_recipe});
             }
             output.insert(start,Arc::new(partition),locator)?;
+            }
+          }
+          if !accepted_names.is_empty(){
+            let children=store.read_many_bounded(&child_keys,36,1024*1024,None).map_err(|error|format!("source dependency window heads: {error}"))?;
+            if children.witnesses.len()!=child_keys.len()||children.witnesses.iter().any(|head|head.value_digest.is_none()){return Err("source window dependency missing".into());}
+            accepted_heads.extend(children.witnesses);
+            let ownership=output.ownership.as_mut().ok_or("source window ownership unavailable")?;
+            if ownership.local.retain_named(&accepted_heads,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("source validated window ownership conflicted".into());}
+            ownership.handoff(&accepted_names)?;
+          }
+          drop(read_stage);
         }
         if !publications.is_empty(){publish_source_window(&selectors,&results,&mut publications,&mut output)?;publication_windows+=1;}
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE immutable source query partitions: restored_rows={restored} derived_rows={derived} oversized_partitions={oversized} unlicensed_source_rows={unlicensed} split_partitions={split} publication_windows={publication_windows}");}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE immutable source query partitions: restored_rows={restored} derived_rows={derived} oversized_partitions={oversized} unlicensed_source_rows={unlicensed} split_partitions={split} publication_windows={publication_windows} admission_windows={admission_windows} admitted_selectors={admitted_selectors}");}
         Ok(output)
     }
 }

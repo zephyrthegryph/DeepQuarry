@@ -15,6 +15,7 @@ mod child_results_disk;
 mod readset_transport;
 mod ordered_blocks;
 mod ordered_transitions;
+mod ordered_transitions_disk;
 mod stable_blocks;
 mod ordered_blocks_disk;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
@@ -310,7 +311,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
-            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })
@@ -733,7 +734,7 @@ impl PreprocessCache {
     /// Publish only changed file expansion chunks, followed by an atomic small
     /// index. A concurrent worktree can replace the index with its own valid
     /// version; source/environment fingerprints still gate every replay.
-    pub fn has_pending_publication(&self)->bool{!self.dirty.is_empty()||self.ordered_blocks.pending()}
+    pub fn has_pending_publication(&self)->bool{!self.dirty.is_empty()||self.ordered_blocks.pending()||self.transitions.pending()}
     pub fn save_incremental(&mut self, path: &Path) -> Result<(), String> {
         let started=std::time::Instant::now();
         let encoding_ns=AtomicU64::new(0);
@@ -741,6 +742,7 @@ impl PreprocessCache {
         let directory = path.with_extension("parts.redb");
         let store = dm_store::Store::open(&directory).map_err(|error| error.to_string())?;
         self.ordered_blocks.publish_pending(&store)?;
+        self.transitions.publish_pending(&store,&mut self.include_queries)?;
         let mut index = self
             .disk
             .as_ref()
@@ -1655,7 +1657,7 @@ impl<P: SourceProvider> Context<'_, P> {
             let fragment=planned.payload;
             debug_assert_eq!(line_number,planned.physical_start);
             let block_key=ordered_blocks::key(self,&path,fragment,ordinal,line_number,&conditionals);
-            if block_results && self.replay_block(block_key,&path,&mut conditionals,&mut line_number){if let Some(plan)=&program.transitions{transition_run.leaf(self,plan,ordinal,planned.physical_start);}continue;}
+            if block_results && self.replay_block(block_key,&path,&mut conditionals,&mut line_number){if let Some(plan)=&program.transitions{transition_run.leaf(self,plan,ordinal,planned.physical_start,block_key);}continue;}
             if block_results{self.expanded.commit();if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.reset_completed();}}
             let checkpoint=ordered_blocks::Checkpoint::capture(self);
             if block_results{self.recipe_frames.push(child_results::Frame::new(checkpoint.macros,checkpoint.directories));}
@@ -1939,7 +1941,7 @@ impl<P: SourceProvider> Context<'_, P> {
                 let(names,direct)=self.macro_reads.end_partitioned(macro_read_scope);
                 self.publish_block(block_key,&path,fragment,source.len(),checkpoint,&conditionals,line_number-block_line_start,incoming_macros.as_ref().expect("entry scope captured"),names,direct,block_line_start,line_sensitive);
                 self.recipe_frames.pop();
-                if let Some(plan)=&program.transitions{transition_run.leaf(self,plan,ordinal,planned.physical_start);}
+                if let Some(plan)=&program.transitions{transition_run.leaf(self,plan,ordinal,planned.physical_start,block_key);}
             }
         }
         transition_run.finish(self);

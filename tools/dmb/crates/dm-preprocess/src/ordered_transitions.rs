@@ -21,22 +21,29 @@ impl Plan{
  }
 }
 #[derive(Clone)]
-struct Placed{node:Arc<Transition>,offset:usize}
-enum Output{Leaf(Arc<ordered_blocks::BlockResult>),Branch(Placed,Placed)}
-struct Transition{certificate:[u8;32],output:Output,result:Arc<child_results::ChildResult>,physical_start:usize,source_lines:usize,line_sensitive:bool,conditionals:Vec<Conditional>,charge:usize}
+pub(super) struct Placed{pub(super) node:Arc<Transition>,pub(super) offset:usize}
+pub(super) enum Output{Leaf{family:[u8;32],value:Arc<ordered_blocks::BlockResult>},Branch(Placed,Placed)}
+pub(super) struct Transition{pub(super) certificate:[u8;32],pub(super) output:Output,pub(super) result:Arc<child_results::ChildResult>,pub(super) physical_start:usize,pub(super) source_lines:usize,pub(super) line_sensitive:bool,pub(super) conditionals:Vec<Conditional>,pub(super) charge:usize}
 #[derive(Default)]
-pub(super) struct Transitions{entries:BTreeMap<[u8;32],Vec<Arc<Transition>>>,bytes:usize,pub hits:usize,pub misses:usize}
+pub(super) struct Transitions{entries:BTreeMap<[u8;32],Vec<Arc<Transition>>>,bytes:usize,dirty:BTreeSet<[u8;32]>,attempted:BTreeSet<[u8;32]>,pub hits:usize,pub misses:usize}
 impl Transitions{
- pub fn bytes(&self)->usize{self.bytes+self.entries.len()*128}
+ pub fn bytes(&self)->usize{self.bytes+self.entries.len()*128+(self.dirty.len()+self.attempted.len())*96}
  pub fn clear(&mut self){*self=Self::default();}
+ pub fn pending(&self)->bool{!self.dirty.is_empty()}
+ pub fn publish_pending(&mut self,store:&dm_store::Store,queries:&mut include_queries::IncludeQueries)->Result<(),String>{
+  fn project(node:&Transition)->&Path{match &node.output{Output::Leaf{value,..}=>&value.project,Output::Branch(left,_)=>project(&left.node)}}
+  for key in self.dirty.iter().copied().collect::<Vec<_>>(){
+   if let Some(rows)=self.entries.get(&key){let rows=rows.iter().filter(|row|queries.license_identity(&row.result.current(),project(row))==Some(row.certificate)&&queries.current_composed(&row.result.current())==Some(true)).cloned().collect::<Vec<_>>();if let Some(first)=rows.first(){ordered_transitions_disk::publish(store,project(first),key,&rows)?;}}self.dirty.remove(&key);
+  }Ok(())
+ }
  fn insert(&mut self,key:[u8;32],value:Arc<Transition>){
-  if value.charge>LIMIT{return;}while self.bytes.saturating_add(value.charge)>LIMIT||self.entries.len()>=1024{let Some((_,old))=self.entries.pop_first()else{break;};self.bytes=self.bytes.saturating_sub(old.iter().map(|old|old.charge).sum::<usize>());}
+  if value.charge>LIMIT{return;}self.dirty.insert(key);while self.bytes.saturating_add(value.charge)>LIMIT||self.entries.len()>=1024{let Some((removed,old))=self.entries.pop_first()else{break;};self.dirty.remove(&removed);self.bytes=self.bytes.saturating_sub(old.iter().map(|old|old.charge).sum::<usize>());}
   let rows=self.entries.entry(key).or_default();if let Some(index)=rows.iter().position(|old|old.result.license().expected==value.result.license().expected){self.bytes=self.bytes.saturating_sub(rows.remove(index).charge);}self.bytes+=value.charge;rows.push(value);if rows.len()>2{self.bytes=self.bytes.saturating_sub(rows.remove(0).charge);}
  }
 }
-struct Start{id:usize,key:[u8;32],scope:Option<MacroEnvironment>,reads:Option<usize>,physical_start:usize,children:Vec<Placed>}
+struct Start{id:usize,key:[u8;32],scope:Option<MacroEnvironment>,registration:Option<dm_work::retained_memory::RetainedRegistration>,reads:Option<usize>,physical_start:usize,children:Vec<Placed>}
 #[derive(Default)]
-pub(super) struct Run{active:Vec<Start>,pub skip_until:usize,admitted:bool,scope_bytes:usize}
+pub(super) struct Run{active:Vec<Start>,pub skip_until:usize,admitted:bool,scopes:dm_work::retained_memory::RetainedRegistry}
 fn key<P:SourceProvider>(context:&Context<'_,P>,path:&Path,node:&PlanNode,conditionals:&[Conditional])->[u8;32]{
  let mut hash=Sha256::new();hash.update(b"ordered-transition-current-layout-v1");hash.update(ordered_blocks::key(context,path,node.payload,0,0,conditionals));
  for path in &context.stack{let relative=path.strip_prefix(&context.project_dir).unwrap_or(path);let name=relative.to_string_lossy();hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());}hash.finalize().into()
@@ -46,7 +53,7 @@ impl Run{
  fn complete<P:SourceProvider>(&mut self,context:&mut Context<'_,P>,plan:&Plan,id:usize,node:Option<Arc<Transition>>,physical_start:usize){
   if let Some(parent)=self.active.last_mut(){if node.as_ref().is_none_or(|node|node.charge>LIMIT){self.admitted=false;}else{parent.children.push(Placed{node:node.unwrap(),offset:physical_start.saturating_sub(parent.physical_start)});}}
   while self.active.last().is_some_and(|start|plan.nodes[start.id].end==plan.nodes[id].end){
-   let start=self.active.pop().unwrap();self.scope_bytes=self.scope_bytes.saturating_sub(start.scope.as_ref().map_or(0,MacroEnvironment::resident_bytes));let names=context.macro_reads.end(start.reads);
+   let start=self.active.pop().unwrap();if let Some(registration)=&start.registration{self.scopes.remove(registration);}let names=context.macro_reads.end(start.reads);
    let produced=if start.children.len()==2&&self.admitted&&start.scope.is_some()&&start.children[0].offset==0&&start.children[1].offset==start.children[0].node.source_lines{
     let mut children=start.children.into_iter();let left=children.next().unwrap();let right=children.next().unwrap();
     let source_lines=left.node.source_lines.checked_add(right.node.source_lines);let reads=dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Node(left.node.result.current()),dependency_reads::ReadRoot::Node(right.node.result.current())]);
@@ -64,7 +71,11 @@ impl Run{
  }
  pub fn begin<P:SourceProvider>(&mut self,context:&mut Context<'_,P>,plan:&Plan,ordinal:usize,path:&Path,conditionals:&mut Vec<Conditional>,line:&mut usize)->bool{
   for &id in &plan.starts[ordinal]{let planned=&plan.nodes[id];if planned.end-planned.first==1{continue;}
-   let key=key(context,path,planned,conditionals);let candidates=context.cache.as_ref().and_then(|cache|cache.transitions.entries.get(&key)).cloned().unwrap_or_default();
+   let key=key(context,path,planned,conditionals);
+   if let Some(cache)=context.cache.as_deref_mut(){if !cache.transitions.entries.contains_key(&key)&&cache.transitions.attempted.len()<1024&&cache.transitions.attempted.insert(key){
+    if cache.disk_store.is_none(){if let Some((database,_))=&cache.disk{if let Ok(store)=dm_store::Store::open(database){cache.disk_store=Some((database.clone(),store));}}}
+    if let Some((_,store))=&cache.disk_store{match ordered_transitions_disk::read(store,&context.project_dir,key,&mut cache.include_queries){Ok(rows)=>{for row in rows{cache.transitions.insert(key,row);}cache.transitions.dirty.remove(&key);},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered transition rejected: {error}");}}}}
+   }}let candidates=context.cache.as_ref().and_then(|cache|cache.transitions.entries.get(&key)).cloned().unwrap_or_default();
    for candidate in candidates{
     let license=candidate.result.license();let current=dependency_digest(license.names.as_deref(),&context.macros,context.macros.digest(),key);
     if context.cache.as_deref_mut().and_then(|cache|cache.include_queries.license_identity(&candidate.result.current(),&context.project_dir))!=Some(candidate.certificate){continue;}
@@ -73,31 +84,34 @@ impl Run{
     let position=*line;if context.replay_transition(&candidate,path,position){*line+=candidate.source_lines;*conditionals=candidate.conditionals.clone();self.skip_until=planned.end;if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.hits+=1;}self.complete(context,plan,id,Some(candidate),position);return true;}
    }
    if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.misses+=1;}
-   let charge=context.macros.resident_bytes();let admitted=self.scope_bytes.saturating_add(charge)<=24*1024*1024;
-   let scope=admitted.then(||{self.scope_bytes+=charge;context.macros.clone()});let reads=if admitted{context.macro_reads.begin()}else{None};
-   self.active.push(Start{id,key,scope,reads,physical_start:*line,children:Vec::with_capacity(2)});
+   let registration=context.macros.snapshot_registration();self.scopes.add(&registration);
+   let metadata=self.active.iter().filter_map(|start|start.registration.as_ref()).map(|registration|registration.metadata_bytes()).sum::<usize>();
+   let admitted=self.scopes.bytes().saturating_add(self.scopes.metadata_bytes()).saturating_add(metadata+registration.metadata_bytes())<=24*1024*1024;
+   if !admitted{self.scopes.remove(&registration);}
+   let scope=admitted.then(||context.macros.clone());let registration=admitted.then_some(registration);let reads=if admitted{context.macro_reads.begin()}else{None};
+   self.active.push(Start{id,key,scope,registration,reads,physical_start:*line,children:Vec::with_capacity(2)});
   }false
  }
- pub fn leaf<P:SourceProvider>(&mut self,context:&mut Context<'_,P>,plan:&Plan,ordinal:usize,physical_start:usize){
+ pub fn leaf<P:SourceProvider>(&mut self,context:&mut Context<'_,P>,plan:&Plan,ordinal:usize,physical_start:usize,family:[u8;32]){
   let result=context.cache.as_deref_mut().and_then(|cache|cache.ordered_blocks.take_completed());
   let leaf=result.and_then(|leaf|{
    let effect=leaf.receipt.effect_identity(Some(&leaf.pieces))?;let reads=leaf.receipt.dependency_node.clone()?;
    let certificate=context.cache.as_deref_mut()?.include_queries.license_identity(&reads,&context.project_dir)?;
    let licence=child_results::MacroLicense{names:leaf.receipt.macro_dependencies.clone(),expected:leaf.receipt.input_digest};let result=child_results::ChildResult::restore(effect,reads,licence)?;
-   Some(Arc::new(Transition{certificate,source_lines:leaf.source_lines,line_sensitive:leaf.line_sensitive,conditionals:leaf.conditionals.clone(),physical_start,charge:leaf.charge.saturating_add(512),output:Output::Leaf(leaf),result}))
+   Some(Arc::new(Transition{certificate,source_lines:leaf.source_lines,line_sensitive:leaf.line_sensitive,conditionals:leaf.conditionals.clone(),physical_start,charge:leaf.charge.saturating_add(512),output:Output::Leaf{family,value:leaf},result}))
   });
   let id=*plan.starts[ordinal].last().expect("leaf plan");self.complete(context,plan,id,leaf,physical_start);
  }
- pub fn finish<P:SourceProvider>(&mut self,context:&mut Context<'_,P>){while let Some(start)=self.active.pop(){context.macro_reads.end(start.reads);}}
+ pub fn finish<P:SourceProvider>(&mut self,context:&mut Context<'_,P>){while let Some(start)=self.active.pop(){if let Some(registration)=&start.registration{self.scopes.remove(registration);}context.macro_reads.end(start.reads);}}
 }
 impl<P:SourceProvider> Context<'_,P>{
  fn replay_transition(&mut self,node:&Arc<Transition>,path:&Path,start:usize)->bool{
-  fn collect(node:&Arc<Transition>,start:usize,leaves:&mut Vec<(Arc<ordered_blocks::BlockResult>,usize)>)->bool{if leaves.len()>=65536{return false;}match &node.output{Output::Leaf(leaf)=>leaves.push((Arc::clone(leaf),start)),Output::Branch(left,right)=>{let Some(l)=start.checked_add(left.offset)else{return false;};let Some(r)=start.checked_add(right.offset)else{return false;};if !collect(&left.node,l,leaves)||!collect(&right.node,r,leaves){return false;}}}true}
+  fn collect(node:&Arc<Transition>,start:usize,leaves:&mut Vec<(Arc<ordered_blocks::BlockResult>,usize)>)->bool{if leaves.len()>=65536{return false;}match &node.output{Output::Leaf{value:leaf,..}=>leaves.push((Arc::clone(leaf),start)),Output::Branch(left,right)=>{let Some(l)=start.checked_add(left.offset)else{return false;};let Some(r)=start.checked_add(right.offset)else{return false;};if !collect(&left.node,l,leaves)||!collect(&right.node,r,leaves){return false;}}}true}
   let mut leaves=Vec::new();if !collect(node,start,&mut leaves){return false;}let mut bytes=0usize;
   for(leaf,position)in &mut leaves{
    if leaf.line_sensitive&&leaf.physical_start!=*position{return false;}
-   if !leaf.backing.is_empty(){let Some((_,store))=self.cache.as_ref().and_then(|cache|cache.disk_store.as_ref())else{return false;};let Ok(pieces)=ordered_blocks_disk::hydrate(store,leaf)else{return false;};let mut hydrated=(**leaf).clone();hydrated.pieces=pieces;hydrated.backing.clear();hydrated.deferred_bytes=0;*leaf=Arc::new(hydrated);}
    bytes=bytes.saturating_add(leaf.charge);if bytes>LIMIT{return false;}
+   if !leaf.backing.is_empty(){let Some((_,store))=self.cache.as_ref().and_then(|cache|cache.disk_store.as_ref())else{return false;};let Ok(pieces)=ordered_blocks_disk::hydrate(store,leaf)else{return false;};let mut hydrated=(**leaf).clone();hydrated.pieces=pieces;hydrated.backing.clear();hydrated.deferred_bytes=0;*leaf=Arc::new(hydrated);}
    let Some(shift)=isize::try_from(*position).ok().and_then(|now|isize::try_from(leaf.physical_start).ok().and_then(|old|now.checked_sub(old)))else{return false;};
    if !ordered_blocks::valid_shift(&leaf.receipt,path,&self.project_dir,shift){return false;}
   }

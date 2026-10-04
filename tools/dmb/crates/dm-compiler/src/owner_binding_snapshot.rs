@@ -27,34 +27,24 @@ impl OwnerBindingQueries {
  pub(super) fn publish_descriptor_with_summaries(&self,summary_pages:Option<&[String]>)->io::Result<Option<String>>{
   let Some(store)=self.store.clone()else{return Ok(None)};
   if self.directory.is_empty(){
-   if let Some(alias)=&self.producer_alias{
-    let previous=store.read_many_bounded(std::slice::from_ref(alias),64,64,None)?;
-    if previous.witnesses[0].value_digest.is_some(){applied(store.retire_named_root(&previous.witnesses[0],None)?)?;}
-   }
+   if let Some(producer)=&self.producer{producer.lock().unwrap_or_else(|e|e.into_inner()).clear(None)?;}
    *self.publisher.lock().unwrap_or_else(|e|e.into_inner())=Publisher::default();return Ok(None);
   }
   if self.directory.len()>100000||self.directory.keys().any(|owner|owner.len()>16384){return Err(invalid());}
   let started=std::time::Instant::now();let mut publisher=self.publisher.lock().unwrap_or_else(|e|e.into_inner());
   let summaries=summary_pages.unwrap_or(&publisher.summary_pages).to_vec();
   if summaries.len()>196||summaries.iter().any(|name|!name.strip_prefix("summary-ownership:").is_some_and(valid))||summaries.iter().collect::<BTreeSet<_>>().len()!=summaries.len(){return Err(invalid());}
-  let alias=self.producer_alias.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"owner binding producer scope missing"))?;
-  let previous=store.read_many_bounded(std::slice::from_ref(alias),64,64,None)?;
-  let previous_identity=previous.values[0].as_deref().map(|bytes|std::str::from_utf8(bytes).map(str::to_owned).map_err(|_|invalid())).transpose()?;
-  if previous_identity.as_ref().is_some_and(|identity|!valid(identity)){return Err(invalid());}
-  if publisher.dirty.is_empty()&&summaries==publisher.summary_pages{if let Some(identity)=&publisher.identity{if previous_identity.as_ref()==Some(identity){return Ok(Some(identity.clone()));}}}
-  // Keep the last accepted index alive while concurrent publishers may change
-  // its alias; one transactional stage owns all fresh/reused packed locators.
-  let retained_identity=publisher.identity.as_deref().or(previous_identity.as_deref());
-  let mut rebuild_pages=false;
-  let previous_pin=if let Some(pin)=publisher.pin.as_ref(){Some(pin.clone())}else if let Some(identity)=retained_identity{match pin_descriptor(&store,identity){
-   Ok(pin)=>Some(pin),
-   // A concurrent writer may retire our old process-local descriptor. Regenerate
-   // its pages from the current producer directory, not stale locator guesses.
-   Err(error) if matches!(error.kind(),io::ErrorKind::NotFound|io::ErrorKind::WouldBlock)=>{rebuild_pages=true;None},
-   Err(error)=>return Err(error),
-  }}else{None};
+  // Current immutable index pins protect cached pages independently of the
+  // scoped selector. The common publisher performs the entire witnessed swap.
+  if publisher.dirty.is_empty()&&summaries==publisher.summary_pages{
+   if let Some(identity)=publisher.identity.clone(){
+    publisher.pin=Some(self.publish_descriptor_root(&store,&identity)?);
+    return Ok(Some(identity));
+   }
+  }
+  let rebuild_pages=publisher.pin.is_none()&&!publisher.pages.is_empty();
   let stage=store.begin_producer_stage(None)?;
-  let records=records(store.clone())?;let mut current_pages=publisher.pages.clone();let mut pending=Vec::new();let mut edges=BTreeMap::new();let mut pending_bytes=0usize;let mut serialized_owners=0usize;let mut fresh_nodes=Vec::new();let mut leaf_witnesses=Vec::new();
+  let records=records(store.clone())?;let mut current_pages=publisher.pages.clone();let mut pending=Vec::new();let mut edges=BTreeMap::new();let mut pending_bytes=0usize;let mut serialized_owners=0usize;let mut leaf_witnesses=Vec::new();
   // Only buckets whose CURRENT owner result roots changed need serialization.
   // Canonical ordering and page boundaries exactly match fresh publication.
   let changed=if rebuild_pages{self.directory.values().map(|entry|entry.bucket).collect::<BTreeSet<_>>()}else{publisher.dirty.clone()};
@@ -73,7 +63,7 @@ impl OwnerBindingQueries {
       leaf_witnesses.push(dm_store::ReadWitness{key:Key::new(Self::namespace(),key_string(root)),value_digest:Some(key_string(&digest))});
      }
     }
-    pending_bytes+=bytes.len();edges.insert(records.locator_key(&name),children);pending.push((name.clone(),bytes));fresh_nodes.push(records.locator_key(&name));names.push(name);
+    pending_bytes+=bytes.len();edges.insert(records.locator_key(&name),children);pending.push((name.clone(),bytes));names.push(name);
     if pending.len()>=16||pending_bytes>=1024*1024{applied(records.write_many_owned(&pending,&edges,&stage,None)?)?;mark_leaves(&store,&mut leaf_witnesses)?;pending.clear();edges.clear();pending_bytes=0;}
    }
    if names.is_empty(){current_pages.remove(&bucket);}else{current_pages.insert(bucket,names);}
@@ -86,27 +76,20 @@ impl OwnerBindingQueries {
   let identity=format!("{:x}",Sha256::digest(&bytes));let name=format!("index:{identity}");
   if pages.len()+summaries.len()>1023{return Err(invalid());}
   let edges=BTreeMap::from([(records.locator_key(&name),pages.iter().map(|(_,name)|records.locator_key(name)).chain(summaries.iter().map(|name|records.locator_key(name))).collect())]);
-  let index_key=records.locator_key(&name);
   applied(records.write_many_owned(&[(name,bytes)],&edges,&stage,None)?)?;
-  let new_pin=pin_descriptor(&store,&identity)?;
-  let ownership=BTreeMap::from([(alias.clone(),vec![index_key.clone()])]);
-  // Until this succeeds the old durable alias remains untouched. Process-local
-  // Publisher state is installed only after the complete immutable DAG is owned.
-  applied(store.commit_with_dependencies(&previous.witnesses,&[dm_store::Change::Put(alias.clone(),identity.as_bytes().to_vec())],&ownership,None)?)?;
-  fresh_nodes.push(index_key);
+  let new_pin=self.publish_descriptor_root(&store,&identity)?;
   stage.mark_complete_packed_members(None)?;
   drop(stage);
   publisher.pages=current_pages;publisher.summary_pages=summaries;publisher.dirty.clear();publisher.identity=Some(identity.clone());publisher.pin=Some(new_pin);
-  let old_root=previous_pin.as_ref().map(|pin|pin.root().clone());drop(previous_pin);
-  if let Some(old_root)=old_root{if old_root!=fresh_nodes[fresh_nodes.len()-1]{
-   match store.collect_retirable_roots(&[old_root],None){
-    Ok(stats)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding historical root retirement: deleted={} protected={} conflicts={}",stats.deleted,stats.protected,stats.conflicts);}},
-    Err(error)=>eprintln!("DM_STORE owner binding historical root retained: {error}"),
-   }
-  }}
 
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor: owners={} pages={} serialized_owners={serialized_owners} metadata_bytes={} publication_seconds={:.3}",self.directory.len(),page_count,self.directory_bytes,started.elapsed().as_secs_f64());}
   Ok(Some(identity))
+ }
+ fn publish_descriptor_root(&self,store:&Store,identity:&str)->io::Result<dm_store::RootPin>{
+  let key=locator(store.clone(),identity)?;
+  let observed=store.read_many_bounded(std::slice::from_ref(&key),36,36,None)?;
+  let root=observed.witnesses.first().filter(|root|root.value_digest.is_some()).ok_or_else(||io::Error::new(io::ErrorKind::NotFound,"owner descriptor root missing before publication"))?;
+  self.producer.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"owner binding producer scope missing"))?.lock().unwrap_or_else(|e|e.into_inner()).publish(root,None)
  }
 }
 // Root payloads are finite embedded semantic maps with no external handles.

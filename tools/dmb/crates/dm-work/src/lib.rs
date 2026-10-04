@@ -1,5 +1,6 @@
 //! Ordered independent work with a bounded active-byte window. Publication and
 //! mutation of shared compiler tables remain on the caller's thread.
+pub mod retained_memory;
 use std::sync::{Condvar, Mutex};
 
 struct Job<J> {

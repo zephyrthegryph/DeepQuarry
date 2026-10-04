@@ -29,15 +29,22 @@ struct Definition {
     hash: [u8; 32],
 }
 
+#[derive(Default)]
+struct SnapshotBacking;
 #[derive(Clone, Default)]
 pub(crate) struct MacroEnvironment {
     definitions: im::OrdMap<String, Arc<Definition>>,
     digest: [u8; 32],
     bytes:usize,
+    backing:Arc<SnapshotBacking>,
 }
 fn definition_bytes(name:&str,value:&Macro)->usize{512+name.len()*2+value.replacement.capacity()+value.parameters.as_ref().map_or(0,|parameters|parameters.capacity()*std::mem::size_of::<String>()+parameters.iter().map(|name|name.capacity()).sum::<usize>())}
 impl MacroEnvironment {
     pub fn set(&mut self, name: String, value: Option<Macro>) {
+        if self.definitions.get(&name).map(|definition|&definition.value)==value.as_ref(){return;}
+        // Runtime allocation ownership only: mutation starts a distinct shared
+        // snapshot backing. This token never enters semantic keys or output.
+        self.backing=Arc::new(SnapshotBacking);
         if let Some(old) = self.definitions.remove(&name) {
             xor_digest(&mut self.digest, old.hash);
             self.bytes=self.bytes.saturating_sub(definition_bytes(&old.name,&old.value));
@@ -49,7 +56,13 @@ impl MacroEnvironment {
             self.definitions.insert(name.clone(), Arc::new(Definition { name, value, hash }));
         }
     }
-    pub fn resident_bytes(&self)->usize{self.bytes+128}
+    pub fn resident_bytes(&self)->usize{self.bytes+160}
+    pub fn snapshot_registration(&self)->dm_work::retained_memory::RetainedRegistration{
+        let mut ledger=dm_work::retained_memory::RetainedMemoryLedger::new();
+        ledger.add_shared(Arc::as_ptr(&self.backing),self.resident_bytes());
+        ledger.add_owned(std::mem::size_of::<Self>()+128);
+        ledger.into_registration()
+    }
     pub fn digest(&self) -> [u8; 32] { self.digest }
     pub fn hash(&self, name: &str) -> Option<&[u8; 32]> {
         self.definitions.get(name).map(|value| &value.hash)

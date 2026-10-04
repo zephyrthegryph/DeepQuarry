@@ -363,7 +363,8 @@ pub(super) fn replay_members(item:&Item,plan:&super::default_plans::OwnerDeclara
   let mut output=Vec::new();
   // Resolve the complete closed owner program before applying any writes.
   let mut append=|index:usize|->Option<()> {let child=item.children.get(index)?;if !is_member(child){return Some(());}let key=active.keys_by_child.get(index)?.as_ref()?;let operation=active.plan(key)?;if !declaration_operations::closed_owner_plan_at(&operation,image,class,resources){return None;}output.push((key.clone(),operation.clone()));Some(())};
-  let mut constants=HashSet::new();for index in &plan.const_indexes {if !constants.insert(*index)||!is_const(item.children.get(*index)?) {return None;}append(*index)?;}
+  let members:Vec<_>=super::default_plans::declaration_members(item).collect();
+  let mut constants=HashSet::new();for ordinal in &plan.const_member_ordinals {let(index,child)=*members.get(*ordinal)?;if !constants.insert(index)||!is_const(child){return None;}append(index)?;}
   if item.children.iter().enumerate().any(|(index,child)|is_const(child)&&!constants.contains(&index)) {return None;}
   for (index,child) in item.children.iter().enumerate() {if is_const(child){continue;}append(index)?;}
   Some(output)

@@ -26,7 +26,7 @@ fn selector(family:[u8;32])->Key{
     let mut hash=Sha256::new();hash.update(cache_compiler_fingerprint());hash.update(family);
     Key::new(SELECTORS,format!("{:x}",hash.finalize()))
 }
-pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<(),String>{
+pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<Vec<QueryResultDescriptor>,String>{
     let mut roots=Vec::new();
     for result in results{
         let hydrated;
@@ -98,7 +98,7 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
     let key=selector(family);let payload=serde_json::to_vec(&roots).map_err(|e|e.to_string())?;
     if payload.len()>32*1024{return Err("ordered block selector exceeds bound".into());}
     let edges=BTreeMap::from([(key.clone(),roots.iter().map(QueryResultDescriptor::locator).collect())]);
-    match store.commit_with_dependencies(&[],&[Change::Put(key,payload)],&edges,None).map_err(|e|e.to_string())?{Commit::Applied=>Ok(()),Commit::Conflict=>Err("ordered block selector publication conflict".into())}
+    match store.commit_with_dependencies(&[],&[Change::Put(key,payload)],&edges,None).map_err(|e|e.to_string())?{Commit::Applied=>Ok(roots),Commit::Conflict=>Err("ordered block selector publication conflict".into())}
 }
 
 /// Read only compact metadata first. Text payloads hydrate after current source,
@@ -108,9 +108,16 @@ pub(super) fn read(store:&Store,family:[u8;32],project:&Path)->Result<Vec<ordere
     let Some(bytes)=values.pop().flatten() else{return Ok(Vec::new());};
     let descriptors:Vec<QueryResultDescriptor>=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
     if descriptors.len()>2{return Err("ordered selector variant bound".into());}
+    read_descriptors(store,family,&descriptors,project,None)
+}
+pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryResultDescriptor],project:&Path,parent_pin:Option<&dm_store::RootPin>)->Result<Vec<ordered_blocks::BlockResult>,String>{
+    if descriptors.len()>2{return Err("ordered descriptor variant bound".into());}
+    let pins=if let Some(pin)=parent_pin{vec![pin.clone();descriptors.len()]}else{
+        let mut pins=Vec::with_capacity(descriptors.len());for descriptor in descriptors{let batch=store.read_many_bounded(&[descriptor.locator()],4096,4096,None).map_err(|e|e.to_string())?;let witness=batch.witnesses.first().ok_or("ordered root witness missing")?;pins.push(store.pin_named_root(witness,None).map_err(|e|e.to_string())?);}pins
+    };
     let roots=QueryResults::new(store.clone(),ROOTS).map_err(|e|e.to_string())?.read_many(&descriptors,32*1024,64*1024,None).map_err(|e|e.to_string())?;
     let mut output=Vec::new();
-    for (descriptor,bytes) in descriptors.iter().zip(roots){let bytes=bytes.ok_or("ordered root missing")?;let root:Root=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
+    for ((descriptor,bytes),pin) in descriptors.iter().zip(roots).zip(pins){let bytes=bytes.ok_or("ordered root missing")?;let root:Root=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
         if descriptor.key()!=format!("{:x}:{:x}:{:x}",Sha256::digest(family),Sha256::digest(root.input),Sha256::digest(&bytes)){return Err("ordered addressed root mismatch".into());}
         if root.version!=2||root.compiler!=cache_compiler_fingerprint()||root.family!=family||root.metadata_len>PUBLICATION_BYTES||root.metadata.len()!=root.metadata_len.div_ceil(PAGE)||root.license_len>PUBLICATION_BYTES||root.license.len()!=root.license_len.div_ceil(PAGE){return Err("ordered root identity or shape mismatch".into());}
         if root.metadata.iter().enumerate().any(|(ordinal,descriptor)|descriptor.key()!=format!("{}:{ordinal}",root.metadata_sha.iter().map(|byte|format!("{byte:02x}")).collect::<String>())){return Err("ordered metadata address mismatch".into());}
@@ -134,7 +141,7 @@ pub(super) fn read(store:&Store,family:[u8;32],project:&Path)->Result<Vec<ordere
         let mut receipt=CachedUnit::from(block.entry);receipt.dependency_node=tree;receipt.recipe_project=project.to_path_buf();
         if let Some(recipe)=&receipt.recipe_transport{let(recipes,node)=child_results_disk::read(store,recipe,project,&receipt.dependencies)?;receipt.child_recipes=recipes;receipt.dependency_node=Some(node);}
         if receipt.units.len()!=receipt.unit_digests.len()||receipt.units.len()!=receipt.unit_parents.len()||!receipt.unit_parents.iter().enumerate().all(|(index,parent)|parent.is_none_or(|parent|parent>index&&parent<receipt.units.len())){return Err("ordered child inventory mismatch".into());}
-        output.push(ordered_blocks::BlockResult{receipt,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0});
+        output.push(ordered_blocks::BlockResult{receipt,pin:Some(pin),pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0});
     }
     Ok(output)
 }

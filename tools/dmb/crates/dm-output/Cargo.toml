@@ -6,6 +6,7 @@ license = "GPL-3.0-only"
 description = "Indexed BYOND output and conservative binary patch planning"
 
 [dependencies]
+dm-work = { path = "../dm-work" }
 dm-host = { path = "../dm-host" }
 dm-resources = { path = "../dm-resources" }
 dm-store = { path = "../dm-store" }

@@ -155,19 +155,20 @@ fn source_shards()->&'static Mutex<SourceShards> {
     static SHARDS:OnceLock<Mutex<SourceShards>>=OnceLock::new();
     SHARDS.get_or_init(||Mutex::new(SourceShards::default()))
 }
-fn shard_namespace()->String {format!("semantic-source-declarations-v3-{}",env!("DM_EMISSION_FINGERPRINT"))}
+fn shard_namespace()->String {format!("semantic-source-declarations-v4-{}",env!("DM_EMISSION_FINGERPRINT"))}
 fn shard_identity(items:&[Item])->String {
     fn rows(hash:&mut Sha256,items:&[Item]) {
-        for (index,item) in items.iter().enumerate() {
+        let mut index=0u64;
+        for item in items {
             if matches!(item.kind,ItemKind::Proc|ItemKind::Verb) {continue;}
-            // Authored owner plans carry child indexes for ordered allocation.
-            // A new procedure can shift those indexes even when default values
-            // remain equal; semantic owner identity still hashes plan outputs.
-            hash.update((index as u64).to_le_bytes());hash.update([item.kind as u8]);hash.update((item.header.len() as u64).to_le_bytes());hash.update(item.header.as_bytes());
+            // Ordinal belongs to the declaration projection. Procedure source
+            // positions are remapped by current consumers and do not invalidate
+            // unchanged constant/default plans.
+            hash.update(index.to_le_bytes());index+=1;hash.update([item.kind as u8]);hash.update((item.header.len() as u64).to_le_bytes());hash.update(item.header.as_bytes());
             rows(hash,&item.children);hash.update([255]);
         }
     }
-    let mut hash=Sha256::new();hash.update(b"semantic-source-declarations-v3\0");rows(&mut hash,items);format!("{:x}",hash.finalize())
+    let mut hash=Sha256::new();hash.update(b"semantic-source-declarations-v4\0");rows(&mut hash,items);format!("{:x}",hash.finalize())
 }
 fn derive_shard(items:&[Item],identity:String,workers:usize)->Arc<SourceShard> {derive_prepared_shard(items,identity,workers,None)}
 fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,prepared:Option<Vec<Arc<default_plans::OwnerDeclarationPlan>>>)->Arc<SourceShard> {
@@ -197,7 +198,7 @@ fn shard_charge(shard:&SourceShard)->usize {
         256+plan.identity.capacity()+plan.semantic_identity.capacity()+plan.explicit_parent.as_ref().map_or(0,String::capacity)
             +plan.expressions.capacity()*std::mem::size_of::<default_plans::OwnerFieldExpression>()
             +plan.expressions.iter().map(|field|field.name.capacity()+field.expression.as_ref().map_or(0,String::capacity)).sum::<usize>()
-            +plan.const_indexes.capacity()*std::mem::size_of::<usize>()
+            +plan.const_member_ordinals.capacity()*std::mem::size_of::<usize>()
             +plan.mutable_names.iter().map(|name|name.capacity()+64).sum::<usize>()
             +plan.field_types.iter().map(|(name,kind)|name.capacity()+kind.capacity()+96).sum::<usize>()
     }

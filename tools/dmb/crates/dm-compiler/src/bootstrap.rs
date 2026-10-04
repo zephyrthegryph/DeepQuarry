@@ -6912,9 +6912,15 @@ fn emit_type<'a>(
     let output_capture=header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic));
     let output_replayed=group_preapplied||match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic,metadata)?,None=>false};
     let owner_replayed=output_replayed||(has_owner_program&&declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?);
-    let mut unresolved: Vec<_> = owner_plan.const_indexes.iter()
-        .map(|index| &item.children[*index]).collect();
-    if owner_replayed {unresolved.clear();}
+    let mut unresolved:Vec<_>=if owner_replayed{Vec::new()}else{
+        // The immutable plan names declaration members; current AST positions
+        // supply emission/diagnostic spans after proc/type insertions.
+        let members:Vec<_>=default_plans::declaration_members(item).collect();
+        owner_plan.const_member_ordinals.iter().map(|ordinal|{
+            let (_,child)=members.get(*ordinal).ok_or_else(||format!("invalid current constant member ordinal in {path}"))?;
+            if !is_const(child){return Err(format!("constant member projection mismatch in {path}"));}Ok(*child)
+        }).collect::<Result<Vec<_>,String>>()?
+    };
     while !unresolved.is_empty() {
         let before = unresolved.len();
         let mut last_error = String::new();

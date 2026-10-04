@@ -83,7 +83,7 @@ impl IncludeQueries {
  }
  pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<LogicalProgram>{self.programs.program(source,digest)}
  pub fn clear_programs(&mut self){self.programs=Default::default();}
- fn current_composed(&mut self,node:&Arc<dependency_reads::ReadNode>)->Option<bool>{
+ pub(super) fn current_composed(&mut self,node:&Arc<dependency_reads::ReadNode>)->Option<bool>{
   if !self.active{return None;}
   let input=self.tree_input(node,0)?;Some(*current_tree(&self.db,input))
  }

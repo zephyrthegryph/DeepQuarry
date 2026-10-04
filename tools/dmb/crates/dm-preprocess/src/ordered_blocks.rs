@@ -23,6 +23,7 @@ impl Checkpoint {
 #[derive(Clone)]
 pub(super) struct BlockResult {
     pub receipt: CachedUnit,
+    pub pin:Option<dm_store::RootPin>,
     pub pieces: Vec<Arc<str>>,
     pub conditionals: Vec<Conditional>,
     pub source_lines: usize,
@@ -61,6 +62,7 @@ impl OrderedBlocks {
         result.charge=result.deferred_bytes+result.receipt.resident_bytes()+result.pieces.iter().map(|piece|piece.len()+64).sum::<usize>()
             +result.pieces.capacity()*std::mem::size_of::<Arc<str>>()
             +result.conditionals.capacity()*std::mem::size_of::<Conditional>()+(result.owner.as_os_str().len()+result.project.as_os_str().len())*2
+            +result.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)
             +result.backing.iter().map(|descriptor|descriptor.key().len()+descriptor.locator().name.len()+512).sum::<usize>()+512;
         if result.charge>8*1024*1024{return;}
         if let Some(existing)=self.entries.get_mut(&key){
@@ -150,7 +152,7 @@ impl<P:SourceProvider> Context<'_,P>{
         let Some(receipt)=self.capture_receipt(path,source,source_len,dependency_digest(names.as_deref(),incoming,incoming.digest(),key),names,direct,checkpoint,false) else{return;};
         if let Some(node)=&receipt.dependency_node{self.reads.collapse_since(checkpoint.reads,Arc::clone(node));}
         let pieces=self.expanded.shared_range(checkpoint.bytes,self.expanded.len());
-        let result=BlockResult{receipt,pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,physical_start,line_sensitive,charge:0};
+        let result=BlockResult{receipt,pin:None,pieces,project:self.project_dir.clone(),deferred_bytes:0,backing:Vec::new(),owner:path.strip_prefix(&self.project_dir).unwrap_or(path).to_path_buf(),conditionals:conditionals.to_vec(),source_lines,physical_start,line_sensitive,charge:0};
         if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.insert(key,result);}
     }
 }

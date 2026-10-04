@@ -18,7 +18,7 @@ type Root=dm_codegen_byond::OwnerSemanticBindings;
 pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8,published:Option<[u8;32]>}
 #[derive(Default)]
 pub(crate) struct OwnerBindingQueries {
- roots:im::OrdMap<String,(Arc<str>,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,producer_alias:Option<Key>,bytes:usize,
+ roots:im::OrdMap<String,(Arc<str>,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,producer:Option<std::sync::Mutex<dm_store::ScopedRootPublisher>>,bytes:usize,
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
  directory:im::OrdMap<String,DirectoryEntry>,directory_bytes:usize,publisher:std::sync::Mutex<snapshot::Publisher>,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
@@ -29,11 +29,11 @@ impl OwnerBindingQueries {
  const LIMIT:usize=32*1024*1024;
  fn namespace()->String {format!("owner-binding-roots-v6-{}",env!("DM_EMISSION_FINGERPRINT"))}
  pub(super) fn bind(&mut self,root:&Path,producer:&str){
-  let name=format!("{:x}",Sha256::digest(producer.as_bytes()));
-  let producer_alias=Some(Key::new(format!("owner-binding-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),name));
-  *self=Self {store:Store::open(root.join("declaration-fragments.redb")).ok(),producer_alias,..Default::default()};
+  let store=Store::open(root.join("declaration-fragments.redb")).ok();
+  let producer=store.clone().and_then(|store|dm_store::ScopedRootPublisher::new(store,format!("owner-binding-current-v2-{}",env!("DM_EMISSION_FINGERPRINT")),producer).ok()).map(std::sync::Mutex::new);
+  *self=Self {store,producer,..Default::default()};
  }
- fn producer_bytes(&self)->usize{self.producer_alias.as_ref().map_or(0,|key|key.namespace.capacity()+key.name.capacity()+std::mem::size_of::<Key>()+32)}
+ fn producer_bytes(&self)->usize{self.producer.as_ref().map_or(0,|producer|producer.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes())}
  pub(super) fn resident_bytes(&self)->usize{self.producer_bytes()+self.bytes+self.projections.bytes()+self.directory_bytes+self.publisher.lock().unwrap_or_else(|e|e.into_inner()).bytes()+self.oracle.bytes()+self.summaries.bytes()+self.field_type_outputs.bytes()}
  pub(super) fn resident_bytes_excluding(&self,shared:&Arc<SharedLowerBindings>)->usize {
   let mut cached=self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner());
