@@ -56,6 +56,8 @@ mod initializer_pipeline;
 mod constant_closures;
 #[path = "member_finalization.rs"]
 mod member_finalization;
+#[path = "bulk_mob_source.rs"]
+mod bulk_mob_source;
 
 use byond_dmb::bytecode::opcode;
 use byond_dmb::dmb::{DmString, Dmb, Instance, MobType, Proc, Variable};
@@ -4191,11 +4193,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         trace("initializer audit complete; no procedure lowering or output");
         return Ok((dmb, Vec::new(), Vec::new()));
     }
-    for class_id in 0..dmb.class_count() as u32 {
-        if class_inherits(&dmb, class_id, b"/mob")? {
-            ensure_mob_record(&mut dmb, class_id)?;
-        }
-    }
+    bulk_mob_source::initialize(&mut dmb)?;
     for world in declaration_items.iter().map(|declaration|declaration.item)
         .filter(|item| item.header.trim() == "/world")
     {
@@ -4340,6 +4338,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     session.invocation_fragments.counters=Default::default();
     session.invocation_queries.reset_counters();
     let invocation_preparation_started=std::time::Instant::now();
+    session.invocation_queries.begin_source_groups()?;
     let invocation_total = pending.len();
     let authored_pending=&pending;
     let mut invocation_groups=Vec::new();
@@ -4355,7 +4354,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         if invocation_ordinal>=semantic_prefetched_until {
                             let mut selectors=Vec::new();let mut at=invocation_ordinal;
                             while at<invocation_total&&selectors.len()<32 {let start=at;let offset=authored_pending[start].source_offset;while at<invocation_total&&at-start<128&&authored_pending[at].source_offset==offset {at+=1;}selectors.push(canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[start..at]));}
-                            semantic_prefetched_until=at;session.invocation_queries.prefetch_groups(&selectors);
+                            semantic_prefetched_until=at;session.invocation_queries.prefetch_groups(&selectors)?;
                         }
                         semantic_group_templates=session.invocation_queries.group(&semantic_group_key,&mut metadata_context)?
                             .filter(|templates|templates.len()==semantic_group_end-semantic_group_start);
@@ -4612,10 +4611,16 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         let template=Arc::new(canonical::InvocationTemplate {path,params,metadata:Arc::new(metadata),bindings,frame_digest,
             statics:syntax.statics.clone(),declaration_identity,inherited_identity,source_lease:None});
         session.invocation_queries.remember(Arc::clone(&template));
-        invocation_plans.push(canonical::InvocationPlan {template:template.into(),authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids});
+        let mut plan=canonical::InvocationPlan {template:template.into(),authored_header:None,authored_receipt:Some(metadata_context.authored_receipt(item)?),static_ids};
+        // Static allocation consumed the full source template above. Keep the
+        // accepted lazy source again only when every allocation-free fact still
+        // matches; the current physical static slot map stays on this plan.
+        if let Some(source)=grouped_plan.as_ref().filter(|source|source.path==plan.path&&source.metadata==plan.metadata&&source.frame_digest==plan.frame_digest&&source.declaration_identity==plan.declaration_identity&&source.inherited_identity==plan.inherited_identity&&source.static_count==plan.static_count&&source.receiver==plan.receiver&&source.helpers==plan.helpers){plan.template=source.template.clone();}
+        invocation_plans.push(plan);
     }
     if semantic_group_end!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end])?;invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
     metadata_context.check_source()?;
+    session.invocation_queries.finish_source_groups()?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE parameter queries: hits={} derived={} restored={} errors={} batches={} parse_seconds={:.3}",c.parameter_hits,c.parameter_derived,c.parameter_restored,c.parameter_errors,c.parameter_batches,c.parameter_parse_seconds);}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE invocation queries: signature_hits={} signature_misses={} syntax_hits={} syntax_misses={} frame_hits={} frame_misses={} point_reads={} batch_records={}",c.signature_hits,c.signature_misses,c.syntax_hits,c.syntax_misses,c.frame_hits,c.frame_misses,c.point_reads,c.batch_records);}
         trace(&format!("semantic invocation groups: reused={} derived={} rejected={}",session.invocation_queries.semantic_groups_reused,session.invocation_queries.semantic_groups_derived,session.invocation_queries.semantic_groups_rejected));

@@ -217,7 +217,7 @@ impl PackedRecords {
     }
     /// Consume immutable producer payloads synchronously without an intermediate
     /// owned record window. Admission and actual packed publication are shared.
-    pub(crate) fn write_many_borrowed_owned(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Commit>{self.write_external_borrowed(records,dependencies,Some(stage),cancel)}
+    pub fn write_many_borrowed_owned(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Commit>{self.write_external_borrowed(records,dependencies,Some(stage),cancel)}
     pub(crate) fn write_many_borrowed_with_external_dependencies(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{self.write_external_borrowed(records,dependencies,None,cancel)}
     fn write_external_borrowed(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if dependencies.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source count exceeds64000"));}

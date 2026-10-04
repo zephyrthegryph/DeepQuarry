@@ -1100,11 +1100,12 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     bytes += vec_heap(&metadata.invocations);
     let mut overlay_seen=HashSet::new();
     let mut template_seen=HashSet::new();
+    let mut source_stage_seen=HashSet::new();
     let mut proc_metadata_seen=HashSet::new();let mut authored_header_seen=HashSet::new();
     for plan in &metadata.invocations {
         bytes += id_map(&plan.static_ids);if let Some(receipt)=&plan.authored_receipt{bytes+=receipt.retained_bytes();}if let Some(header)=&plan.authored_header{if authored_header_seen.insert(Arc::as_ptr(header) as usize){bytes+=header.retained_bytes();}}
         match &plan.template {
-            TemplateSource::Lazy(handle)=>{let pointer=Arc::as_ptr(&handle.source) as usize;if template_seen.insert(pointer){bytes+=handle.source.retained_bytes();}continue},
+            TemplateSource::Lazy(handle)=>{let pointer=Arc::as_ptr(&handle.source) as usize;if template_seen.insert(pointer){bytes+=handle.source.retained_bytes(&mut source_stage_seen);}continue},
             TemplateSource::Resident(template,projection)=>{bytes+=projection.retained_bytes();if !template_seen.insert(Arc::as_ptr(template) as usize){continue}},
         }
         let TemplateSource::Resident(plan,_)=&plan.template else{unreachable!()};

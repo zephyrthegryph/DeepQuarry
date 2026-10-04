@@ -20,15 +20,9 @@ impl RelocationSite {
 /// the actual digest-bound source bytes before any mutation is performed.
 pub struct RelocationPlan {digest:String,words:usize,width:usize,sites:Vec<RelocationSite>}
 impl RelocationPlan {
- pub fn new(source:&VerifiedCodeHandle,mut sites:Vec<RelocationSite>)->io::Result<Self>{
+ pub fn new(source:&VerifiedCodeHandle,sites:Vec<RelocationSite>)->io::Result<Self>{
   let words=source.word_count();let width=source.object_width();
-  if words>u16::MAX as usize||!matches!(width,2|4)||sites.len()>words.saturating_mul(2){return Err(invalid("invalid relocation object shape"));}
-  sites.sort_by_key(RelocationSite::offset);sites.dedup();
-  let mut end=0;
-  for site in &sites {let next=site.offset().checked_add(site.count()).ok_or_else(||invalid("relocation site overflow"))?;
-   if site.offset()<end||next as usize>words{return Err(invalid("overlapping or out-of-range relocation site"));}end=next;
-   let (_,current)=site.values();if width==2 {let fits=match site{RelocationSite::Direct{..}=>current<=u16::MAX as u32,RelocationSite::Tagged{tag,..}=>u32::from(*tag)|((current>>16)<<8)<=u16::MAX as u32};if !fits{return Err(invalid("narrow relocation operand overflow"));}}
-  }
+  let sites=normalize_sites(words,width,sites)?;
   Ok(Self {digest:source.digest().to_owned(),words,width,sites})
  }
  pub(crate) fn sites(&self)->&[RelocationSite]{&self.sites}
@@ -68,4 +62,30 @@ impl RelocationPlan {
    RelocationSite::Tagged{offset,tag,current,..}=>{write(&mut output,*offset,u32::from(*tag)|((*current>>16)<<8));write(&mut output,*offset+1,*current&0xffff);},
   }}Ok(output)
  }
+}
+
+/// Common indexed word mutation for explicit resident compatibility. Addressed
+/// producers use the same checked sites as a deferred immutable projection.
+pub(crate) fn apply_word_sites(words:&[u32],width:usize,sites:Vec<RelocationSite>)->io::Result<Vec<u32>> {
+ let sites=normalize_sites(words.len(),width,sites)?;
+ for site in &sites {match *site {
+  RelocationSite::Direct{offset,expected,..}=>if words[offset as usize]!=expected{return Err(invalid("relocation word witness mismatch"));},
+  RelocationSite::Tagged{offset,tag,expected,..}=>if words[offset as usize]!=(u32::from(tag)|((expected>>16)<<8))||words[offset as usize+1]!=(expected&0xffff){return Err(invalid("tagged relocation word witness mismatch"));},
+ }}
+ let mut result=words.to_vec();
+ for site in sites {match site {
+  RelocationSite::Direct{offset,current,..}=>result[offset as usize]=current,
+  RelocationSite::Tagged{offset,tag,current,..}=>{result[offset as usize]=u32::from(tag)|((current>>16)<<8);result[offset as usize+1]=current&0xffff;},
+ }}Ok(result)
+}
+fn normalize_sites(words:usize,width:usize,mut sites:Vec<RelocationSite>)->io::Result<Vec<RelocationSite>> {
+
+  if words>u16::MAX as usize||!matches!(width,2|4)||sites.len()>words.saturating_mul(2){return Err(invalid("invalid relocation object shape"));}
+  sites.sort_by_key(RelocationSite::offset);sites.dedup();
+  let mut end=0;
+  for site in &sites {let next=site.offset().checked_add(site.count()).ok_or_else(||invalid("relocation site overflow"))?;
+   if site.offset()<end||next as usize>words{return Err(invalid("overlapping or out-of-range relocation site"));}end=next;
+   let (_,current)=site.values();if width==2 {let fits=match site{RelocationSite::Direct{..}=>current<=u16::MAX as u32,RelocationSite::Tagged{tag,..}=>u32::from(*tag)|((current>>16)<<8)<=u16::MAX as u32};if !fits{return Err(invalid("narrow relocation operand overflow"));}}
+  }
+  Ok(sites)
 }

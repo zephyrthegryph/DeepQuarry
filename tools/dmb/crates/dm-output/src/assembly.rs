@@ -170,6 +170,15 @@ pub trait AssemblyImage {
     fn list_mut(&mut self,id:u32)->io::Result<&mut ListWords>;
     /// Replace an entire row without demanding its obsolete addressed payload.
     fn replace_list_words(&mut self,id:u32,words:ListWords)->io::Result<()> {*self.list_mut(id)?=words;Ok(())}
+    /// Sparse source-bound edits. Addressed images carry an immutable patch
+    /// recipe; the decoded compatibility image preflights all witnesses first.
+    fn relocate_list_words(&mut self,id:u32,sites:Vec<crate::wire_relocation::RelocationSite>)->io::Result<()> {
+        if sites.is_empty(){return Ok(());}
+        let width=if self.header().flags&0x4000_0000!=0{4}else{2};
+        let words=self.list_words(id)?;
+        let output=crate::wire_relocation::apply_word_sites(&words,width,sites)?;
+        self.replace_list_words(id,output.into())
+    }
     fn append_list(&mut self,words:ListWords)->io::Result<u32>;
     fn append_shared_list(&mut self,words:std::sync::Arc<[u32]>)->io::Result<u32> {self.append_list(words.into())}
     fn append_code_handle(&mut self,_handle:crate::wire_image::VerifiedCodeHandle)->io::Result<u32> {
@@ -431,6 +440,10 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn resident_list(&self,id:u32)->Option<&ListWords> {self.lists.resident_words(id as usize)}
     fn list_mut(&mut self,id:u32)->io::Result<&mut ListWords> {self.lists.materialize_mut(id as usize)}
     fn replace_list_words(&mut self,id:u32,words:ListWords)->io::Result<()> {self.lists.replace_resident(id as usize,words)}
+    fn relocate_list_words(&mut self,id:u32,sites:Vec<crate::wire_relocation::RelocationSite>)->io::Result<()> {
+        let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};
+        self.lists.relocate(id as usize,width,sites)
+    }
     fn append_list_copy(&mut self,id:u32)->io::Result<u32>{
         // Validate before reserving the sentinel so invalid copies do not mutate.
         if id as usize>=self.lists.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"list copy source out of bounds"));}

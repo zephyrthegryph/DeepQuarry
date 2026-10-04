@@ -130,6 +130,9 @@ pub(crate) struct InvocationQueries {
     source_results:Option<dm_store::QueryResults>,
     source_selectors:Option<dm_store::PackedRecords>,
     source_publisher:Option<dm_store::ScopedRootPublisher>,
+    group_sources:Option<invocation_group_source::Publisher>,
+    group_source_error:Option<String>,
+    source_group_window:Option<invocation_group_source::Window>,
     pending_metadata:Vec<(String,Vec<u8>)>, pending:Vec<Change>, pending_bytes:usize,
     pub hits:usize,pub misses:usize,
     pub metadata_restored:usize,pub metadata_reused:usize,pub metadata_derived:usize,pub metadata_projected:usize,
@@ -146,16 +149,17 @@ impl InvocationQueries {
         let source_results=store.clone().and_then(|store|dm_store::QueryResults::new(store,format!("invocation-source-results-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v5-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_publisher=store.clone().and_then(|store|dm_store::ScopedRootPublisher::new(store,format!("invocation-source-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok());
-        Self {store,packed_metadata,source_results,source_selectors,source_publisher,..Default::default()}
+        let (group_sources,group_source_error)=match store.clone(){None=>(None,None),Some(store)=>match invocation_group_source::Publisher::new(store,scope){Ok(source)=>(Some(source),None),Err(error)=>(None,Some(error.to_string()))}};
+        Self {store,packed_metadata,source_results,source_selectors,source_publisher,group_sources,group_source_error,..Default::default()}
     }
     pub(crate) fn reset_counters(&mut self){self.semantic_groups_reused=0;self.semantic_groups_derived=0;self.semantic_groups_rejected=0;self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
-    pub(crate) fn clear(&mut self){if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.group_window.clear();self.group_window_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
+    pub(crate) fn clear(&mut self){self.source_group_window=None;if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.group_window.clear();self.group_window_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
     pub(crate) fn release_decoded(&mut self) {
-        self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.group_window.clear();self.group_window_bytes=0;self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
+        self.source_group_window=None;self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.group_window.clear();self.group_window_bytes=0;self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
         self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.validity.clear();
         // Weak handles continue selecting templates retained by frozen plans.
     }
-    pub(crate) fn resident_bytes(&self)->usize {self.source_publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
+    pub(crate) fn resident_bytes(&self)->usize {self.group_sources.as_ref().map_or(0,invocation_group_source::Publisher::retained_bytes)+self.source_group_window.as_ref().map_or(0,invocation_group_source::Window::retained_bytes)+self.group_source_error.as_ref().map_or(0,String::capacity)+self.source_publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
     pub(crate) fn flush(&mut self){
         if self.pending.is_empty()&&self.pending_metadata.is_empty(){return;}
         let started=std::time::Instant::now();
@@ -522,20 +526,22 @@ impl MetadataContext<'_,'_> {
     }
 }
 impl InvocationQueries {
+    pub(crate) fn begin_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;if let Some(error)=&self.group_source_error{return Err(error.clone())}if let Some(source)=&mut self.group_sources{source.begin().map_err(|error|error.to_string())?;}Ok(())}
+    pub(crate) fn finish_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;if let Some(source)=&mut self.group_sources{source.finish().map_err(|error|error.to_string())?;}Ok(())}
     pub(crate) fn group_key(context:&MetadataContext,rows:&[PendingProc<'_>])->String {
         crate::lower_cache::shared_binding_fingerprint(&rows.iter().map(|row|context.declaration_identity(row.item)).collect::<Vec<_>>())
     }
     pub(crate) fn group(&mut self,key:&str,context:&mut MetadataContext)->Result<Option<InvocationGroupRows>,String> {
         context.check_source()?;
         if let Some(store)=&self.store {
-            match invocation_group_source::load(store,key) {
-                Ok(Some((identity,events,rows,_decode_lease)))=>{
+            let loaded=if let Some(window)=&mut self.source_group_window{window.load(store,key)}else{invocation_group_source::load(store,key)}.map_err(|error|error.to_string())?;
+            match loaded {
+                Some((identity,events,rows,_decode_lease))=>{
                     self.semantic_groups_rejected+=1;
-                    if self.validate_group(&identity,&events,context)?{self.semantic_groups_rejected-=1;self.semantic_groups_reused+=1;return Ok(Some(InvocationGroupRows::Addressed(rows)));}
+                    if self.validate_group(&identity,&events,context)?{if let Some(source)=&mut self.group_sources{source.carry(&rows).map_err(|error|error.to_string())?;}self.semantic_groups_rejected-=1;self.semantic_groups_reused+=1;return Ok(Some(InvocationGroupRows::Addressed(rows)));}
                     return Ok(None);
                 },
-                Ok(None)=>{},
-                Err(error)=>eprintln!("DM_INVOCATION_GROUP source fallback: {error}"),
+                None=>{},
             }
         }
         Ok(self.legacy_group(key,context)?.map(InvocationGroupRows::Legacy))
@@ -578,7 +584,9 @@ impl InvocationQueries {
         // Namespace inputs are immutable within the model. Keep one recorded
         // read per key; named publication observations retain their timeline.
         events.retain(|event|match event {MetadataEvent::Observe(key,value)=>seen.insert(key.clone(),value.clone()).is_none(),_=>true});
-        if let Some(store)=&self.store {match invocation_group_source::publish(store,key,events.clone(),plans){Ok(())=>return Ok(()),Err(error)=>eprintln!("DM_INVOCATION_GROUP publication fallback: {error}")}}
+        // Only the explicit historical authored-header representation uses the
+        // old full group codec. Modern durability/ownership errors are required.
+        if !plans.iter().any(|plan|plan.authored_header.is_some()){if let Some(source)=&mut self.group_sources{source.publish(key,events,plans).map_err(|error|error.to_string())?;return Ok(());}}
         let templates:Vec<_>=plans.iter().map(InvocationPlan::template_required).collect::<Result<_,_>>().map_err(|e|e.to_string())?;
         let Some(identity)=semantic_group_identity(key,&events,&templates)else{return Ok(());};
         let group=SemanticGroup {key:key.to_owned(),identity,events,templates};
@@ -763,19 +771,21 @@ impl InvocationQueries {
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE authored invocation reader: rows={} pages={} owners={} retained_bytes={} optional_descriptor_cache_is_authority=false",output.len(),output.rows.pages.len(),output.owners.len(),output.retained_bytes());}
         Ok(output)
     }
-    pub(crate) fn prefetch_groups(&mut self,keys:&[String]) {
-        self.group_window.clear();self.group_window_bytes=0;let Some(packed)=self.packed_metadata.as_ref()else{return;};
+    pub(crate) fn prefetch_groups(&mut self,keys:&[String])->Result<(),String> {
+        if let Some(source)=&mut self.group_sources{source.boundary().map_err(|error|error.to_string())?;}
+        self.group_window.clear();self.group_window_bytes=0;self.source_group_window=self.store.as_ref().map(|store|invocation_group_source::prefetch(store,keys)).transpose().map_err(|error|error.to_string())?;
+        let Some(packed)=self.packed_metadata.as_ref()else{return Ok(());};
         // A modern source selection never prefetches the legacy full-template
         // payload. Failed modern demand can still use the exact legacy reader.
-        let selected=self.store.as_ref().and_then(|store|invocation_group_source::selected(store,keys).ok());
-        let names:Vec<_>=keys.iter().enumerate().filter(|(at,_)|!selected.as_ref().and_then(|rows|rows.get(*at)).copied().unwrap_or(false)).map(|(_,key)|format!("semantic-group-v2:{key}")).collect();
-        fn read(packed:&dm_store::PackedRecords,names:&[String],outputs:&mut HashMap<String,Option<Vec<u8>>>,bytes:&mut usize){
+        let names:Vec<_>=keys.iter().filter(|key|!self.source_group_window.as_ref().is_some_and(|window|window.selected(key))).map(|key|format!("semantic-group-v2:{key}")).collect();
+        let cache_limit=(8*1024*1024usize).saturating_sub(self.source_group_window.as_ref().map_or(0,invocation_group_source::Window::raw_bytes));
+        fn read(packed:&dm_store::PackedRecords,names:&[String],outputs:&mut HashMap<String,Option<Vec<u8>>>,bytes:&mut usize,cache_limit:usize){
             match packed.read_many(names,8*1024*1024,8*1024*1024,None){
-                Ok(rows)=>for (name,row) in names.iter().zip(rows){let charge=name.len()+96+row.as_ref().map_or(0,Vec::capacity);if *bytes+charge<=8*1024*1024 {*bytes+=charge;outputs.insert(name.clone(),row);}},
-                Err(error) if names.len()>1&&error.kind()==std::io::ErrorKind::InvalidInput=>{let middle=names.len()/2;read(packed,&names[..middle],outputs,bytes);read(packed,&names[middle..],outputs,bytes);},
+                Ok(rows)=>for (name,row) in names.iter().zip(rows){let charge=name.len()+96+row.as_ref().map_or(0,Vec::capacity);if *bytes+charge<=cache_limit {*bytes+=charge;outputs.insert(name.clone(),row);}},
+                Err(error) if names.len()>1&&error.kind()==std::io::ErrorKind::InvalidInput=>{let middle=names.len()/2;read(packed,&names[..middle],outputs,bytes,cache_limit);read(packed,&names[middle..],outputs,bytes,cache_limit);},
                 _=>{},
             }
-        }read(packed,&names,&mut self.group_window,&mut self.group_window_bytes);
+        }read(packed,&names,&mut self.group_window,&mut self.group_window_bytes,cache_limit);Ok(())
     }
 }
 

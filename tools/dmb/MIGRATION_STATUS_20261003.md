@@ -844,3 +844,24 @@ per shared workspace, excluding the existing common Store transport account.
 Interior unit endpoints and debug queries still demand their containing layouts;
 explicit global line-start exports still materialize all requested offsets.
 Compile success is not runtime correctness or performance evidence.
+
+
+## FU migration checked (2026-10-04)
+
+Procedure-constant list edits use AssemblyImage::relocate_list_words and the
+existing immutable sparse native relocation producer. Addressed list rows retain
+their verified base plus checked tagged operand patches; full resident-word
+mutation is explicit compatibility. Relocation site normalization and shape/
+width/overlap checks are shared with procedure relocation. Every old operand
+witness remains checked during actual authenticated rendering. Site summaries
+now retain the complete tagged procedure identity (including upper bits), with
+cache schema v3 replacing the old low-word-only summaries.
+
+Companion changes eliminate repeated bulk mob inventory/ancestry walks and
+replace prepared-layout retained-member inventories with the actual successful
+writer frontier after complete parent publication. Modern invocation groups are
+being migrated to bounded shared acquisition/publication and per-worktree scoped
+ownership, replacing new permanent history roots. Required modern source errors
+must propagate rather than hydrating an old full-group fallback.
+
+FU passed the sole Cargo check for the dm-compile binary and iteration_bench example with -j1, CARGO_INCREMENTAL=0 and sccache: exit 0, Cargo 52.55 s, wall 52.759 s. Log: tools/dmb/target/fu-check.log. The existing E: target was reused after disk space recovered externally; no cleanup or deletion occurred. No Rust/DM tests, DreamDaemon, native rebuild or benchmark ran. This establishes type compilation only, not runtime correctness or performance.

@@ -14,7 +14,7 @@ pub(super) struct ConstantClosures {
 impl ConstantClosures {
     pub(super) fn open(root: &Path) -> Self {
         let packed = dm_store::Store::open(root.join("declaration-fragments.redb")).ok()
-            .and_then(|store|dm_store::PackedRecords::new(store,"constant-list-sites-v2").ok());
+            .and_then(|store|dm_store::PackedRecords::new(store,"constant-list-sites-v3").ok());
         Self {packed,..Default::default()}
     }
     pub(super) fn resident_bytes(&self)->usize {self.bytes}
@@ -62,7 +62,7 @@ impl ConstantClosures {
                 let sites=if let Some(sites)=cached {hits+=1;sites} else {
                     scanned+=1;let words=dmb.list_words(id).map_err(|error|error.to_string())?;
                     let mut sites=Vec::new();let mut at=0;
-                    while at+2<words.len() {let kind=words[at+1]&0xff;if kind==38 {sites.push((at,words[at+2],words[at+1]));}at+=if kind==42 {4}else{3};}
+                    while at+2<words.len() {let kind=words[at+1]&0xff;if kind==38 {sites.push((at,((words[at+1]>>8)<<16)|words[at+2],words[at+1]));}at+=if kind==42 {4}else{3};}
                     let sites=Arc::new(sites);
                     if let Some(key)=key {
                         if let Some(bytes)=Self::encode(&sites) {
@@ -72,15 +72,19 @@ impl ConstantClosures {
                     }
                     sites
                 };
-                let edits:Vec<_>=sites.iter().filter_map(|&(at,value,tag)|bindings.get(&value).filter(|&&id|(id&0xffff)!=value || (38|((id>>16)<<8))!=tag).map(|&id|(at,value,tag,id))).collect();
+                let edits:Vec<_>=sites.iter().filter_map(|&(at,value,tag)|bindings.get(&value).filter(|&&id|id!=value || (38|((id>>16)<<8))!=tag).map(|&id|(at,value,tag,id))).collect();
                 if !edits.is_empty() {
-                    let words=dmb.list_mut(id).map_err(|error|error.to_string())?;
-                    for (at,old,tag,value) in edits {
-                        // Defensive shape validation also handles damaged cached
-                        // site records without writing unrelated scalar words.
-                        if at+2>=words.len()||words[at+1]!=tag||words[at+2]!=old {return Err("procedure constant site does not match authenticated source".into());}
-                        words[at+1]=38|((value>>16)<<8);words[at+2]=value&0xffff;changed+=1;
-                    }
+                    let sites=edits.into_iter().map(|(at,old,tag,value)|{
+                        // The native tagged word stores upper procedure bits
+                        // in its tag. The current slot is the full identity.
+                        if tag!=(38|((old>>16)<<8)){return Err("procedure constant tag witness mismatch".to_owned());}
+                        Ok(dm_output::wire_relocation::RelocationSite::Tagged {
+                            offset:u32::try_from(at+1).map_err(|_|"procedure constant offset overflow")?,
+                            tag:38,expected:old,current:value,
+                        })
+                    }).collect::<Result<Vec<_>,String>>()?;
+                    changed+=sites.len();
+                    dmb.relocate_list_words(id,sites).map_err(|error|error.to_string())?;
                 }
             }
             if !pending.is_empty() {if let Some(packed)=&self.packed {let _=packed.write_many(&pending,None);}}

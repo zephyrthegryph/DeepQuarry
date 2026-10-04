@@ -326,8 +326,11 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     inventory.layout_pin=Some(publisher.publish(&witness,None)?);
     inventory.foreign_pins=transfer.accept().map_err(io::Error::other)?.into();
     inventory.layout_database=Some(store.metadata.database_path().to_path_buf());inventory.layouts=layout.layouts;inventory.layout_page_receipts=layout.page_receipts;
-    let complete=store.metadata.witness_many(&layout.stage.members(),2*1024*1024,None)?;
-    if !matches!(store.metadata.mark_retirable_roots(&complete,None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared metadata eligibility conflict"));}
+    // Only Applied writes enter the stage frontier. Retained old page roots
+    // keep this producer's explicit historical eligibility policy, checked
+    // against their exact source witnesses after the current head handoff.
+    layout.stage.mark_complete_packed_members(None)?;
+    if !layout.carried_pages.is_empty()&&!matches!(store.metadata.mark_retirable_roots(&layout.carried_pages,None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared carried metadata eligibility conflict"));}
     trace_persistence("origin and manifest publication", manifest_started);
     trace_persistence("total", persist_started);
     Ok(PublishedInputs {backings,inventory})

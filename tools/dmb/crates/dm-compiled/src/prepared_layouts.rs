@@ -32,13 +32,13 @@ fn page_identity(rows:&[Option<Handle>])->[u8;32]{
  hash.finalize().into()
 }
 pub(super) struct Publication{
- pub pages:Vec<Key>,pub page_receipts:Vec<PageReceipt>,pub layouts:BTreeMap<[u8;32],Handle>,
+ pub pages:Vec<Key>,pub page_receipts:Vec<PageReceipt>,pub carried_pages:Vec<dm_store::ReadWitness>,pub layouts:BTreeMap<[u8;32],Handle>,
  pub inline_lines:Vec<Vec<usize>>,pub inline_utf8:Vec<Vec<usize>>,pub stage:ProducerStage,
 }
 pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],previous:Option<&SourceInventory>)->io::Result<Publication>{
  let mut reused_count=0usize;let mut authored_count=0usize;
  let query=QueryResults::new(store.clone(),LAYOUTS)?;let stage=store.begin_producer_stage(None)?;
- let mut result=Publication{pages:Vec::new(),page_receipts:Vec::new(),layouts:BTreeMap::new(),inline_lines:Vec::with_capacity(pieces.len()),inline_utf8:Vec::with_capacity(pieces.len()),stage};
+ let mut result=Publication{pages:Vec::new(),page_receipts:Vec::new(),carried_pages:Vec::new(),layouts:BTreeMap::new(),inline_lines:Vec::with_capacity(pieces.len()),inline_utf8:Vec::with_capacity(pieces.len()),stage};
  if pieces.len()>16384{
   for piece in pieces{let layout=piece.layout_arrays()?;result.inline_lines.push(layout.lines().to_vec());result.inline_utf8.push(layout.non_boundaries().to_vec());}
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared layout inline fallback: segments={}",pieces.len());}return Ok(result);
@@ -67,10 +67,11 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
    }
   }
   flush(&mut pending,&mut positions,&mut descriptors)?;
-  if !reused.is_empty(){reused.sort();reused.dedup();let witnesses=store.witness_many(&reused,1024*1024,None)?;if !matches!(local.retain_named(&witnesses,None)?,Commit::Applied){return Err(io::Error::other("prepared layout retention conflict"));}}
+  let carried=if reused.is_empty(){Vec::new()}else{reused.sort();reused.dedup();let witnesses=store.witness_many(&reused,1024*1024,None)?;if !matches!(local.retain_named(&witnesses,None)?,Commit::Applied){return Err(io::Error::other("prepared layout retention conflict"));}witnesses};
   let identity=page_identity(&descriptors);
   let prior=previous.filter(|v|v.layout_pin.is_some()&&v.layout_database.as_deref()==Some(store.database_path()))
    .and_then(|v|v.layout_page_receipts.get(page_index)).filter(|v|v.identity==identity);
+  let carried_page=prior.is_some();
   let page=if let Some(prior)=prior{
    // The accepted parent owns this exact ordered descriptor page. Retain its
    // root before releasing the old parent; no unchanged page payload is encoded.
@@ -85,10 +86,12 @@ pub(super) fn publish(store:&dm_store::Store,pieces:&[Arc<ExpandedSegment>],prev
   let witnesses=store.witness_many(std::slice::from_ref(&page),64*1024,None)?;
   if witnesses[0].value_digest.is_none(){return Err(io::Error::other("prepared layout accepted page missing"));}
   if !matches!(result.stage.retain_named(&witnesses,None)?,Commit::Applied){return Err(io::Error::other("prepared layout page handoff conflict"));}
-  // Eligibility covers exact members staged by this layout producer, including
-  // authenticated carried descriptors. Carried pages remain owned by their
-  // accepted parent and the new staging lease.
-  let complete=store.witness_many(&local.members(),2*1024*1024,None)?;if !matches!(store.mark_retirable_roots(&complete,None)?,Commit::Applied){return Err(io::Error::other("prepared layout eligibility conflict"));}
+  // The new parent stage owns the complete page closure before retiring
+  // actual successful writes. Explicit carried descriptor retirement preserves
+  // this producer's prior policy without re-enumerating stage membership.
+  local.mark_complete_packed_members(None)?;
+  if !carried.is_empty()&&!matches!(store.mark_retirable_roots(&carried,None)?,Commit::Applied){return Err(io::Error::other("prepared carried layout eligibility conflict"));}
+  if carried_page{result.carried_pages.extend(witnesses);}
   result.page_receipts.push(PageReceipt{identity,root:page.clone()});result.pages.push(page);
   for(piece,descriptor)in group.iter().zip(descriptors){
    if let Some(descriptor)=descriptor{result.layouts.insert(piece.digest,descriptor);result.inline_lines.push(Vec::new());result.inline_utf8.push(Vec::new());}

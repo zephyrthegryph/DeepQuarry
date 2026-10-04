@@ -731,6 +731,25 @@ impl ListObjectTable {
         self.rows.replace(index,ListObject::Resident(words))?;
         Ok(())
     }
+    /// Reuse the native relocation producer for data lists too. No addressed
+    /// base words are demanded merely to compose a checked sparse edit.
+    pub fn relocate(&mut self,index:usize,width:usize,sites:Vec<crate::wire_relocation::RelocationSite>)->io::Result<()> {
+        if sites.is_empty(){return Ok(());}
+        let source=self.rows.get_owned(index)?;
+        if let ListObject::Addressed(handle)=&source {
+            if handle.object_width()==width {
+                let plan=crate::wire_relocation::RelocationPlan::new(handle,sites)?;
+                if !plan.changed(){return Ok(());}
+                let store=self.store.as_ref().ok_or_else(||invalid("list relocation store missing"))?;
+                let output=store.stage_deferred_projection(handle,&plan)?;
+                self.rows.replace(index,ListObject::Addressed(output))?;
+                self.versions.mutate(index);return Ok(());
+            }
+        }
+        let words=self.read_words(index)?;
+        let output=crate::wire_relocation::apply_word_sites(&words,width,sites)?;
+        self.replace_resident(index,output.into())
+    }
     pub fn materialize_mut(&mut self,index:usize)->io::Result<&mut ListWords> {
         if index>=self.len(){return Err(invalid("wire list index out of bounds"));}
         self.versions.mutate(index);
