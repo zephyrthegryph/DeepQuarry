@@ -165,6 +165,8 @@ mod binding_codec_tests {
 pub struct SharedLowerBindings {
     #[serde(skip)]
     pub lazy_owners:crate::LazyOwnerBindings,
+    #[serde(skip)]
+    pub lazy_declarations:crate::LazyDeclarationBindings,
     #[serde(default)]
     pub member_global_oracle:Option<im::OrdMap<String,Option<String>>>,
     /// Stable modified-type aliases mapped to their original runtime type.
@@ -207,7 +209,7 @@ pub struct SharedLowerBindings {
 }
 
 impl LowerBindings {
-    fn owner_fact_value(&self,value:crate::FactValue)->crate::FactValue{if let Some(error)=self.shared.as_ref().and_then(|shared|shared.lazy_owners.error()){crate::FactValue::Unavailable(error)}else{value}}
+    fn owner_fact_value(&self,value:crate::FactValue)->crate::FactValue{if let Some(error)=self.shared.as_ref().and_then(|shared|shared.lazy_owners.error().or_else(||shared.lazy_declarations.error())){crate::FactValue::Unavailable(error)}else{value}}
     pub fn hide_owner_field(&mut self, name: &str) {
         self.fields.remove(name);
         self.hidden_owner_fields.insert(name.to_owned());
@@ -224,7 +226,7 @@ impl LowerBindings {
         let result = self.has_global_raw(name);
         crate::dependencies::observe(
             crate::BindingFact::Global(name.into()),
-            crate::FactValue::Boolean(result),
+            self.owner_fact_value(crate::FactValue::Boolean(result)),
         );
         result
     }
@@ -244,11 +246,11 @@ impl LowerBindings {
         );
         result
     }
-    fn global_type(&self, name: &str) -> Option<&str> {
+    fn global_type(&self, name: &str) -> Option<String> {
         let result = self.global_type_raw(name);
         crate::dependencies::observe(
             crate::BindingFact::GlobalType(name.into()),
-            crate::FactValue::text(result),
+            self.owner_fact_value(crate::FactValue::text(result.as_deref())),
         );
         result
     }
@@ -364,7 +366,7 @@ impl LowerBindings {
             F::Global(n) => V::Boolean(self.has_global_raw(n)),
             F::GlobalProc(n) => V::Boolean(self.has_global_proc_raw(n)),
             F::FieldType(n) => V::text(self.field_type_raw(n)),
-            F::GlobalType(n) => V::text(self.global_type_raw(n)),
+            F::GlobalType(n) => V::text(self.global_type_raw(n).as_deref()),
             F::MemberType(o, n) => V::text(self.member_type_raw(o, n).as_deref()),
             F::MemberGlobal(o, n) => V::text(self.member_global_raw(o, n).as_deref()),
             F::UniqueMemberGlobal(n) => V::text(self.unique_member_global_raw(n)),
@@ -393,7 +395,7 @@ impl LowerBindings {
             ),
             F::SharedPresence => V::Boolean(self.shared.is_some()),
         };
-        if let Some(error)=self.shared.as_ref().and_then(|shared|shared.lazy_owners.error()){crate::FactValue::Unavailable(error)}else{value}
+        if let Some(error)=self.shared.as_ref().and_then(|shared|shared.lazy_owners.error().or_else(||shared.lazy_declarations.error())){crate::FactValue::Unavailable(error)}else{value}
     }
     fn has_field_raw(&self, name: &str) -> bool {
         self.fields.contains(name)
@@ -408,12 +410,13 @@ impl LowerBindings {
                 .is_some_and(|shared| shared.fields.contains(name))
     }
 
-    fn has_global_raw(&self, name: &str) -> bool {
-        self.globals.contains(name)
-            || self
-                .shared
-                .as_ref()
-                .is_some_and(|shared| shared.globals.contains(name))
+    fn has_global_raw(&self,name:&str)->bool {
+        if self.globals.contains(name){return true;}
+        let Some(shared)=self.shared.as_ref()else{return false;};
+        if shared.lazy_declarations.identity().is_some(){
+            if !shared.globals.is_empty()||!shared.global_types.is_empty(){shared.lazy_declarations.record_error("lazy declaration domains mixed with eager rows".into());return false;}
+            match shared.lazy_declarations.has_global(name){Ok(value)=>value,Err(error)=>{shared.lazy_declarations.record_error(error);false}}
+        }else{shared.globals.contains(name)}
     }
 
     fn has_global_proc_raw(&self, name: &str) -> bool {
@@ -436,11 +439,13 @@ impl LowerBindings {
             .map(String::as_str)
     }
 
-    fn global_type_raw(&self, name: &str) -> Option<&str> {
-        self.global_types
-            .get(name)
-            .or_else(|| self.shared.as_ref()?.global_types.get(name))
-            .map(String::as_str)
+    fn global_type_raw(&self,name:&str)->Option<String>{
+        if let Some(value)=self.global_types.get(name){return Some(value.clone());}
+        let shared=self.shared.as_ref()?;
+        if shared.lazy_declarations.identity().is_some(){
+            if !shared.globals.is_empty()||!shared.global_types.is_empty(){shared.lazy_declarations.record_error("lazy declaration domains mixed with eager rows".into());return None;}
+            match shared.lazy_declarations.global_type(name){Ok(value)=>value,Err(error)=>{shared.lazy_declarations.record_error(error);None}}
+        }else{shared.global_types.get(name).cloned()}
     }
 
     fn owner_lookup(&self,owner:&str,name:&str,kind:u8,parent_only:bool)->Option<String>{
@@ -610,14 +615,19 @@ pub fn compile_simple_proc_with_bindings(
         breaks: Vec::new(),
         iterator_depth: 0,
     };
-    compiler.parameter_defaults().map_err(|error| vec![error])?;
+    let binding_error=|error:LowerError|{
+        if let Some(reason)=bindings.shared.as_ref().and_then(|shared|shared.lazy_owners.error().or_else(||shared.lazy_declarations.error())){
+            vec![LowerError{statement:error.statement,reason:format!("declaration binding resolution failed: {reason}"),statement_origin:error.statement_origin}]
+        }else{vec![error]}
+    };
+    compiler.parameter_defaults().map_err(binding_error)?;
     let typed = parse_body_items(body);
     if typed.diagnostics.is_empty() && typed_statements_supported(&typed.statements) {
         compiler
             .typed_statements(&typed.statements)
-            .map_err(|error| vec![error])?;
+            .map_err(binding_error)?;
     } else {
-        compiler.statements(body).map_err(|error| vec![error])?;
+        compiler.statements(body).map_err(binding_error)?;
     }
     compiler.emit(opcode::END, vec![]);
     compiler.result.local_count = compiler.locals.len() as u32;
@@ -648,7 +658,7 @@ pub fn compile_simple_proc_with_bindings(
             }
         }
     }
-    if let Some(error)=bindings.shared.as_ref().and_then(|shared|shared.lazy_owners.error()){return Err(vec![LowerError{statement:String::new(),reason:format!("owner binding resolution failed: {error}"),statement_origin:None}]);}
+    if let Some(error)=bindings.shared.as_ref().and_then(|shared|shared.lazy_owners.error().or_else(||shared.lazy_declarations.error())){return Err(vec![LowerError{statement:String::new(),reason:format!("declaration binding resolution failed: {error}"),statement_origin:None}]);}
     Ok(compiler.result)
 }
 
@@ -3048,8 +3058,8 @@ impl Compiler<'_> {
                     .map(String::as_str)
                     .or_else(|| self.bindings.parameter_types.get(name).map(String::as_str))
                     .or_else(|| self.bindings.field_type(name))
-                    .or_else(|| self.bindings.global_type(name))
                     .map(|value|value.to_owned())
+                    .or_else(|| self.bindings.global_type(name))
             }
             ExprKind::Group(inner) => self.inferred_expression_type(inner),
             ExprKind::Member {

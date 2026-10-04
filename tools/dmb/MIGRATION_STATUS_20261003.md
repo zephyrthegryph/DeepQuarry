@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `b3d74ac1ee`. No Rust tests,
+claim. The last coherent workspace check passed at `6cb429127c`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Latest checked slice and next work
@@ -365,3 +365,26 @@ Remaining audited broad work includes compact owner roster/proof composition,
 private-fact reader refresh, compact snapshot directory re-encoding, eager cold
 string hydration, and member-list scans. The pending slice narrows some of these;
 it does not eliminate all global work. No new iteration timings are available.
+
+## EE checked / following migration in progress
+
+EE (`6cb429127c`) compiles the shared, bounded, disk-backed addressed map
+producer and lazy class-path consumers. Complete shard directories establish
+negative lookup authority; readers pin the root before demand. Declaration and
+skeleton transports own the map root, then switch their accepted resident maps
+to that producer. Physical class assignment publication consumes the producer
+directly rather than materializing a second complete class inventory.
+
+Prepared source transfer v2 retains source-store directory pins across local
+publication and retires only its witnessed current-scope transfer directories
+after acceptance. Legacy bridges remain protected. Cross-store publication is
+not an atomic transaction; an unavailable optional historical receipt falls
+back to actual source preparation. Physical pending rosters use the actual
+invocation order and locally anchored pages, but still traverse compact rows.
+
+The next unverified slice restricts physical observation refresh to changed
+authenticated map shards; unsupported comparisons conservatively refresh all
+existing demands. Globals, global types and proc-path membership are currently
+being migrated to the same producer. These changes have no new runtime,
+correctness or iteration-speed measurements. Broad metadata traversal and
+remaining eager consumers are still migration work, not completed incrementalism.

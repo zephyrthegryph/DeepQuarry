@@ -11,16 +11,16 @@ mod source_receipts;
 pub(super) use source_receipts::{Receipts,OwnerAllocationPolicy};
 pub(crate) struct DeclarationBase {
  pub image:dm_output::wire_image::WireImageBuilder,pub strings:StringIndexRecipe,
- pub proc_paths:HashSet<Vec<u8>>,pub class_paths:ClassPaths,
+ pub proc_paths:ProcPaths,pub class_paths:ClassPaths,
  pub metadata:TypeMetadataState,pub dynamic:Vec<PendingDynamic>,
- pub globals:HashMap<String,u32>,pub global_types:HashMap<String,String>,
+ pub globals:Globals,pub global_types:GlobalTypes,
  pub field_types:OwnerFieldTypes,pub type_order:Vec<usize>,
 }
 #[derive(Serialize,Deserialize)]
 struct BaseWire {image:dm_output::wire_image::PhysicalSnapshot,strings:StringIndexRecipe,
- proc_paths:HashSet<Vec<u8>>,class_paths:ClassPaths,
+ proc_paths:ProcPaths,class_paths:ClassPaths,
  metadata:TypeMetadataState,dynamic:Vec<PendingDynamic>,
- globals:HashMap<String,u32>,global_types:HashMap<String,String>,
+ globals:Globals,global_types:GlobalTypes,
  field_types:OwnerFieldTypes,type_order:Vec<usize>,
 }
 /// Borrow the current producer result while encoding. The retained allocation
@@ -30,9 +30,9 @@ struct BaseWire {image:dm_output::wire_image::PhysicalSnapshot,strings:StringInd
 struct BorrowedBaseWire<'a> {
  image:dm_output::wire_image::PhysicalSnapshot,
  strings:&'a StringIndexRecipe,
- proc_paths:&'a HashSet<Vec<u8>>,class_paths:&'a ClassPaths,
+ proc_paths:&'a ProcPaths,class_paths:&'a ClassPaths,
  metadata:&'a TypeMetadataState,dynamic:&'a [PendingDynamic],
- globals:&'a HashMap<String,u32>,global_types:&'a HashMap<String,String>,
+ globals:&'a Globals,global_types:&'a GlobalTypes,
  field_types:&'a OwnerFieldTypes,type_order:&'a [usize],
 }
 const RESULTS:&str="declaration-base-results-v4";
@@ -61,9 +61,12 @@ impl std::io::Write for Sink{
 pub(super) fn encode(base:&mut DeclarationBase,cache_root:&Path,input:&str,scope:&str)->std::io::Result<EncodedBase>{
  let store=Store::open(cache_root.join("declaration-fragments.redb"))?;let results=dm_store::QueryResults::new(store.clone(),RESULTS)?;let (image,string_stage)=base.image.export_snapshot_addressed_strings(&store)?;let string_root=image.string_ownership_key().ok_or_else(||invalid("declaration string root missing"))?;let stage=store.begin_producer_stage(None)?;let string_witness=store.witness_many(std::slice::from_ref(&string_root),4096,None)?;if string_witness.iter().any(|row|row.value_digest.is_none()){return Err(invalid("declaration string root disappeared"));}applied(stage.retain_named(&string_witness,None)?)?;
  let (class_paths,class_root)=base.class_paths.capture_owned(&store,&stage)?;
- let wire=BorrowedBaseWire{image,strings:&base.strings,proc_paths:&base.proc_paths,class_paths:&class_paths,metadata:&base.metadata,dynamic:&base.dynamic,globals:&base.globals,global_types:&base.global_types,field_types:&base.field_types,type_order:&base.type_order};
+ let (globals,globals_root)=base.globals.capture_owned(&store,&stage)?;
+ let (global_types,global_types_root)=base.global_types.capture_owned(&store,&stage)?;
+ let (proc_paths,proc_root)=base.proc_paths.capture_owned(&store,&stage)?;
+ let wire=BorrowedBaseWire{image,strings:&base.strings,proc_paths:&proc_paths,class_paths:&class_paths,metadata:&base.metadata,dynamic:&base.dynamic,globals:&globals,global_types:&global_types,field_types:&base.field_types,type_order:&base.type_order};
  let mut sink=Sink{results,stage,buffer:Vec::with_capacity(CHUNK),pending:Vec::new(),lengths:Vec::new(),chunks:Vec::new(),raw:0,encoded:0,hash:Sha256::new()};wire.serialize(&mut rmp_serde::Serializer::new(&mut sink).with_struct_map()).map_err(std::io::Error::other)?;std::io::Write::flush(&mut sink)?;
- let head=Head{version:4,input:input.to_owned(),raw:sink.raw,encoded:sink.encoded,digest:sink.hash.finalize().into(),chunks:sink.chunks};let bytes=rmp_serde::to_vec_named(&head).map_err(std::io::Error::other)?;if bytes.len()>1024*1024{return Err(invalid("declaration head byte bound"));}let key=format!("head:{:x}",Sha256::digest(&bytes));let mut children:Vec<_>=head.chunks.iter().map(|chunk|chunk.result.locator()).collect();children.push(string_root);children.push(class_root);let descriptor=sink.results.publish_owned(&[dm_store::QueryResultRecord{key,payload:bytes.clone(),dependencies:children}],&sink.stage,None)?.pop().ok_or_else(||invalid("declaration head extent"))?;
+ let head=Head{version:4,input:input.to_owned(),raw:sink.raw,encoded:sink.encoded,digest:sink.hash.finalize().into(),chunks:sink.chunks};let bytes=rmp_serde::to_vec_named(&head).map_err(std::io::Error::other)?;if bytes.len()>1024*1024{return Err(invalid("declaration head byte bound"));}let key=format!("head:{:x}",Sha256::digest(&bytes));let mut children:Vec<_>=head.chunks.iter().map(|chunk|chunk.result.locator()).collect();children.push(string_root);children.push(class_root);children.push(globals_root);children.push(global_types_root);children.push(proc_root);let descriptor=sink.results.publish_owned(&[dm_store::QueryResultRecord{key,payload:bytes.clone(),dependencies:children}],&sink.stage,None)?.pop().ok_or_else(||invalid("declaration head extent"))?;
  let witness=store.witness_many(&[descriptor.locator()],4096,None)?.pop().ok_or_else(||invalid("declaration head witness"))?;let mut publisher=dm_store::ScopedRootPublisher::new(store.clone(),SCOPES,scope)?;let pin=publisher.publish(&witness,None)?;
  let selectors=dm_store::PackedRecords::new(store.clone(),SELECTORS)?;let selector=selectors.locator_key(input);let observed=store.witness_many(std::slice::from_ref(&selector),4096,None)?.pop().ok_or_else(||invalid("declaration selector observation"))?;
  // A producer input names one reusable immutable result. Preserve a prior
@@ -72,7 +75,7 @@ pub(super) fn encode(base:&mut DeclarationBase,cache_root:&Path,input:&str,scope
  if observed.value_digest.is_none(){let payload=rmp_serde::to_vec(&descriptor).map_err(std::io::Error::other)?;let dependencies=BTreeMap::from([(selector,vec![descriptor.locator()])]);applied(selectors.write_many_owned(&[(input.to_owned(),payload)],&dependencies,&sink.stage,None)?)?;}
  // Complete head and scoped pin now own both stages. Legacy cross-store code
  // and typed page roots remain explicitly protected by their existing policy.
- string_stage.mark_complete_packed_members(None)?;sink.stage.mark_complete_packed_members(None)?;base.class_paths=class_paths;
+ string_stage.mark_complete_packed_members(None)?;sink.stage.mark_complete_packed_members(None)?;base.class_paths=class_paths;base.globals=globals;base.global_types=global_types;base.proc_paths=proc_paths;
  Ok(EncodedBase{bytes:Arc::new(bytes),store:Some(store),head:Some(head),pin:Some(pin)})
 }
 struct Reader<'a>{results:dm_store::QueryResults,head:&'a Head,chunk:usize,buffer:Vec<u8>,at:usize,consumed:usize,hash:Sha256,checked:bool}
@@ -81,7 +84,7 @@ impl std::io::Read for Reader<'_>{fn read(&mut self,out:&mut[u8])->std::io::Resu
 fn validate(head:&Head,input:&str)->std::io::Result<()>{if head.version!=4||head.input!=input||head.raw>MAX_DECODED||head.encoded>MAX_ENCODED||head.chunks.is_empty()||head.chunks.len()>MAX_DECODED/CHUNK||head.chunks.iter().any(|chunk|chunk.raw==0||chunk.raw>CHUNK||chunk.encoded>1024*1024)||head.chunks.iter().fold(0usize,|sum,chunk|sum.saturating_add(chunk.raw))!=head.raw||head.chunks.iter().fold(0usize,|sum,chunk|sum.saturating_add(chunk.encoded))!=head.encoded{return Err(invalid("declaration head shape"));}Ok(())}
 pub(super) fn decode(encoded:&EncodedBase,code:Arc<dm_output::wire_image::CodeObjectStore>)->std::io::Result<DeclarationBase>{
  let mut wire:BaseWire=if let(Some(store),Some(head))=(&encoded.store,&encoded.head){validate(head,&head.input)?;let mut reader=Reader{results:dm_store::QueryResults::new(store.clone(),RESULTS)?,head,chunk:0,buffer:Vec::new(),at:0,consumed:0,hash:Sha256::new(),checked:false};let wire=BaseWire::deserialize(&mut rmp_serde::Deserializer::new(&mut reader)).map_err(std::io::Error::other)?;let mut trailing=[0;1];if std::io::Read::read(&mut reader,&mut trailing)?!=0{return Err(invalid("declaration trailing bytes"));}wire}else{let bytes=encoded.bytes.as_slice();if bytes.len()>MAX_ENCODED||bytes.len()<4||u32::from_le_bytes(bytes[..4].try_into().map_err(|_|invalid("legacy declaration prefix"))?)as usize>MAX_DECODED{return Err(invalid("legacy declaration extent"));}let raw=lz4_flex::decompress_size_prepended(bytes).map_err(std::io::Error::other)?;rmp_serde::from_slice(&raw).map_err(std::io::Error::other)?};
- if let Some(store)=&encoded.store{wire.class_paths.bind(store)?;}
+ if let Some(store)=&encoded.store{wire.class_paths.bind(store)?;wire.globals.bind(store)?;wire.global_types.bind(store)?;wire.proc_paths.bind(store)?;}
  let image=if let Some(store)=&encoded.store{dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(wire.image,code,store)?}else{dm_output::wire_image::WireImageBuilder::restore_snapshot(wire.image,code)?};Ok(DeclarationBase{image,strings:wire.strings,proc_paths:wire.proc_paths,class_paths:wire.class_paths,metadata:wire.metadata,dynamic:wire.dynamic,globals:wire.globals,global_types:wire.global_types,field_types:wire.field_types,type_order:wire.type_order})
 }
 pub(super) fn load(cache_root:&Path,input:&str,scope:&str)->std::io::Result<Option<EncodedBase>>{

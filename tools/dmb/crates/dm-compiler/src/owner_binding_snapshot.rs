@@ -107,6 +107,7 @@ pub(crate) fn global_overlay(shared:&SharedLowerBindings)->SharedLowerBindings{
   dm_codegen_byond::PreparedMemberGlobals::new(Arc::new(shared.clone())).oracle());
  SharedLowerBindings {
   member_global_oracle:Some(oracle),
+  lazy_declarations:shared.lazy_declarations.clone(),
   modified_instances:shared.modified_instances.clone(),
   global_proc_return_types:shared.global_proc_return_types.clone(),
   fields:shared.fields.clone(),globals:shared.globals.clone(),

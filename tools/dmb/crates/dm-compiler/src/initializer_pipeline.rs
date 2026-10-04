@@ -182,7 +182,7 @@ pub(super) fn emit_dynamic_initializers_with_pool(
     strings: &mut StringIndex,
     classes: &ClassPaths,
     resources: &HashMap<String, u32>,
-    globals: &HashMap<String, u32>,
+    globals: &Globals,
     global_procs: &HashMap<String, u32>,
     project_bindings: &Arc<SharedLowerBindings>,
     prepared_member_globals: &PreparedMemberGlobals,
@@ -201,7 +201,7 @@ pub(super) fn emit_initializer_groups_with_pool(
     strings: &mut StringIndex,
     classes: &ClassPaths,
     resources: &HashMap<String, u32>,
-    globals: &HashMap<String, u32>,
+    globals: &Globals,
     global_procs: &HashMap<String, u32>,
     project_bindings: &Arc<SharedLowerBindings>,
     prepared_member_globals: &PreparedMemberGlobals,
@@ -298,7 +298,7 @@ pub(super) fn emit_initializer_groups_with_pool(
             }
             parse_time += parse_started.elapsed();
             let bindings_started = std::time::Instant::now();
-            let referenced_globals=referenced_initializer_globals(&source,globals);
+            let referenced_globals=referenced_initializer_globals(&source,globals)?;
             let mut bindings = LowerBindings {
                 globals: referenced_globals,
                 shared: Some(Arc::clone(&shared)),
@@ -618,13 +618,13 @@ where D:serde::Deserializer<'de>,T:serde::Deserialize<'de> {
 fn initializer_strings<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<range_recipe::StringRead>,D::Error>{initializer_bounded(d)}
 fn initializer_generated<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<dm_output::object_directory::OwnedReference>,D::Error>{initializer_bounded(d)}
 fn initializer_external(symbol:&Symbol,image:&dm_output::wire_image::WireImageBuilder,
-    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&Globals,
     global_procs:&HashMap<String,u32>,strings:&StringIndex)->Result<Option<u32>,String> {
     Ok(match symbol.table {
         Table::Class=>class_link_id(image,classes,&symbol.key)?,
         Table::Resource=>resources.get(&symbol.key).copied(),
         Table::Variable if symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL=>strings.5,
-        Table::Variable=>globals.get(&symbol.key).copied(),
+        Table::Variable=>globals.get(&symbol.key)?,
         Table::Proc=>global_procs.get(&symbol.key).copied(),
         Table::Instance=>strings.4.get(&symbol.key).copied(),
         _=>None,
@@ -645,7 +645,7 @@ struct InitializerPhysicalRange {
 pub(super) fn emit_initializer_composition(
     dmb:&mut dm_output::wire_image::WireImageBuilder,
     groups:Vec<(Option<u32>,Vec<PendingDynamic>)>,strings:&mut StringIndex,
-    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&Globals,
     global_procs:&HashMap<String,u32>,project_bindings:&Arc<SharedLowerBindings>,
     prepared_member_globals:&PreparedMemberGlobals,lowering_cache:&mut crate::lower_cache::ProcLoweringCache,
     attach:bool,mut pool:Option<&mut procedure_pipeline::LoweringPool>,
@@ -667,8 +667,11 @@ pub(super) fn emit_initializer_composition(
     }
     // Frozen assignment maps are shared inputs to every physical chunk. Hash
     // them once; a chunk proof carries the exact digest, not another sorted map.
+    // Conservative legacy whole-assignment proof, demanded once per stage.
+    // Actual relocation and semantic reads below remain keyed/fallible.
+    let mut ordered_globals=BTreeMap::new();globals.visit(&mut|key,id|{ordered_globals.insert(key.to_owned(),*id);Ok(())})?;
     let assignments=crate::content_hash::compact(b"initializer-binding-assignments-v1",&(
-        globals.iter().collect::<BTreeMap<_,_>>(),global_procs.iter().collect::<BTreeMap<_,_>>(),
+        ordered_globals,global_procs.iter().collect::<BTreeMap<_,_>>(),
     ));
     const MAX_GROUPS:usize=32;
     const SOURCE_WINDOW:usize=1024*1024;
@@ -709,7 +712,7 @@ pub(super) fn emit_initializer_composition(
 fn emit_initializer_chunk(
     dmb:&mut dm_output::wire_image::WireImageBuilder,
     groups:Vec<(Option<u32>,Vec<PendingDynamic>)>,strings:&mut StringIndex,
-    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,
+    classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&Globals,
     global_procs:&HashMap<String,u32>,project_bindings:&Arc<SharedLowerBindings>,
     prepared_member_globals:&PreparedMemberGlobals,lowering_cache:&mut crate::lower_cache::ProcLoweringCache,
     attach:bool,pool:Option<&mut procedure_pipeline::LoweringPool>,

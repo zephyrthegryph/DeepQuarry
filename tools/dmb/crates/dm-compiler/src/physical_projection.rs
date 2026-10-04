@@ -148,7 +148,7 @@ pub(crate) enum ReadSource {
 }
 struct Domain {
     identity:String,epoch:u64,values:DomainValues,
-    slots:BTreeMap<String,Observation>,bytes:usize,
+    slots:dm_store::PartitionedStringMap<Observation>,bytes:usize,
 }
 enum DomainValues {
     Resident(BTreeMap<String,Option<u32>>),
@@ -175,7 +175,7 @@ impl Queries {
             current.epoch=self.epoch;
             return Ok(DomainReceipt{domain:domain.into(),identity:identity.into(),epoch:self.epoch});
         }
-        let mut values=BTreeMap::new();let mut charge=domain.len()+identity.len()+256;
+        let mut values=BTreeMap::new();let mut charge=domain.len()+identity.len()+256+std::mem::size_of::<dm_store::PartitionedStringMap<Observation>>();
         for(key,value)in rows {
             if key.len()>16384 || values.len()>=100256 {return Err("physical producer inventory exceeds bounds".into());}
             if let Some(old)=values.insert(key.clone(),value) {
@@ -187,10 +187,10 @@ impl Queries {
         if self.domain_bytes.saturating_sub(old_bytes).saturating_add(charge)>64*1024*1024 {
             return Err("physical producer domain residency exceeds bounds".into());
         }
-        let slots=if let Some(previous)=self.domains.remove(domain) {previous.slots}else{BTreeMap::new()};
+        let slots=if let Some(previous)=self.domains.remove(domain) {previous.slots}else{dm_store::PartitionedStringMap::default()};
         // Only demanded names have Salsa cells. Complete producer absence is an
         // explicit None; removed names update their old readers immediately.
-        for(key,slot)in &slots {
+        for(key,slot)in slots.iter() {
             let value=values.get(key).copied().flatten();
             if *slot.value(&self.db)!=value {slot.set_value(&mut self.db).to(value);self.bytes+=64;}
         }
@@ -203,13 +203,29 @@ impl Queries {
     pub fn publish_addressed_domain(&mut self,domain:&str,identity:&str,rows:&dm_store::AddressedMap<u32>)->Result<DomainReceipt,String>{
         if domain.len()>16384||identity.len()>16384||rows.len()>100256{return Err("physical producer inventory exceeds bounds".into());}
         if let Some(current)=self.domains.get_mut(domain).filter(|value|value.identity==identity){current.epoch=self.epoch;return Ok(DomainReceipt{domain:domain.into(),identity:identity.into(),epoch:self.epoch});}
-        let bytes=domain.len()+identity.len()+256;
-        let updates=self.domains.get(domain).map(|previous|previous.slots.iter().map(|(key,slot)|rows.get(key).map(|value|(*slot,value)).map_err(|error|error.to_string())).collect::<Result<Vec<_>,String>>()).transpose()?.unwrap_or_default();
+        let bytes=domain.len()+identity.len()+256+std::mem::size_of::<dm_store::PartitionedStringMap<Observation>>();
+        // Authenticated unchanged shards preserve both positive and negative
+        // observations. Unknown comparisons conservatively refresh every demand.
+        // Finish all fallible reads before changing any Salsa input or authority.
+        let mut updates=Vec::new();
+        if let Some(previous)=self.domains.get(domain){
+            let changed=match &previous.values{DomainValues::Addressed(old)=>rows.changed_partitions(old),DomainValues::Resident(_)=>None};
+            let mut refresh=|key:&String,slot:&Observation|->Result<(),String>{
+                updates.push((*slot,rows.get(key).map_err(|error|error.to_string())?));Ok(())
+            };
+            if let Some(changed)=changed{
+                for id in 0..256usize{
+                    if changed[id/64]&(1u64<<(id%64))!=0{
+                        for(key,slot)in previous.slots.partition(id as u8).iter(){refresh(key,slot)?;}
+                    }
+                }
+            }else{for(key,slot)in previous.slots.iter(){refresh(key,slot)?;}}
+        }
         self.domain_bytes=self.domains.values().map(Domain::retained_bytes).sum();
         let old=self.domains.get(domain).map_or(0,Domain::retained_bytes);
         let charge=bytes.saturating_add(rows.retained_bytes());
         if charge>32*1024*1024||self.domain_bytes.saturating_sub(old).saturating_add(charge)>64*1024*1024{return Err("physical producer domain residency exceeds bounds".into());}
-        let slots=self.domains.remove(domain).map_or_else(BTreeMap::new,|previous|previous.slots);
+        let slots=self.domains.remove(domain).map_or_else(dm_store::PartitionedStringMap::default,|previous|previous.slots);
         for(slot,value)in updates{if *slot.value(&self.db)!=value{slot.set_value(&mut self.db).to(value);self.bytes+=64;}}
         self.domains.insert(domain.into(),Domain{identity:identity.into(),epoch:self.epoch,values:DomainValues::Addressed(rows.clone()),slots,bytes});
         self.domain_bytes=self.domain_bytes.saturating_sub(old).saturating_add(charge);
@@ -360,7 +376,7 @@ impl Queries {
         // pressure reset may drop optional query residency, never assignment
         // authority or turn an unknown name into an absent one.
         let mut domains=std::mem::take(&mut self.domains);
-        for domain in domains.values_mut(){domain.slots.clear();}
+        for domain in domains.values_mut(){domain.slots=dm_store::PartitionedStringMap::default();}
         let domain_bytes=domains.values().map(Domain::retained_bytes).sum();let epoch=self.epoch;
         *self=Self::default();self.domains=domains;self.domain_bytes=domain_bytes;self.epoch=epoch;
     }

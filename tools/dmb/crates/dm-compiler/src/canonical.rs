@@ -108,14 +108,14 @@ impl StringIndexRecipe {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct SkeletonMetadata {
     pub strings: StringIndexRecipe,
-    pub proc_paths: HashSet<Vec<u8>>,
+    pub proc_paths: ProcPaths,
     pub class_paths: ClassPaths,
     pub pending: Vec<OwnedPendingProc>,
     pub dynamic: Vec<PendingDynamic>,
     #[serde(default)] pub source_backed_initializers:bool,
     pub initializers: Vec<initializer_pipeline::InitializerRecipe>,
     pub modified_initializers: Vec<initializer_pipeline::InitializerRecipe>,
-    pub initializer_globals: HashMap<String, u32>,
+    pub initializer_globals: Globals,
     pub global_proc_ids: HashMap<String, u32>,
     pub shared: Arc<SharedLowerBindings>,
     pub invocations: Vec<InvocationPlan>,
@@ -961,7 +961,7 @@ pub(super) struct FrozenSkeleton {
 
 impl FrozenSkeleton {
     pub(super) fn refresh_resident_charge(&self) {self.resident_charge.store(skeleton_heap(&self.image,&self.metadata),Ordering::Relaxed);}
-    pub(super) fn directory_bytes(&self)->usize {self.invocation_directory.as_ref().map_or(0,|directory|directory.resident_bytes())+self.metadata.shared.lazy_owners.retained_bytes()+self.manifest_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.source_pins.capacity()*std::mem::size_of::<dm_store::RootPin>()+self.source_pins.iter().map(dm_store::RootPin::retained_bytes).sum::<usize>()}
+    pub(super) fn directory_bytes(&self)->usize {self.invocation_directory.as_ref().map_or(0,|directory|directory.resident_bytes())+self.metadata.shared.lazy_owners.retained_bytes()+self.metadata.shared.lazy_declarations.retained_bytes()+self.manifest_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.source_pins.capacity()*std::mem::size_of::<dm_store::RootPin>()+self.source_pins.iter().map(dm_store::RootPin::retained_bytes).sum::<usize>()}
     pub(super) fn publish_invocations(&self,root:&Path,key:&str)->std::io::Result<InvocationDirectory> {
         InvocationDirectory::publish(root,key,&self.metadata.invocations,&self.metadata.invocation_groups)
     }
@@ -1049,10 +1049,9 @@ fn skeleton_heap(image: &dm_output::wire_image::WireImageBuilder, metadata: &Ske
     let mut bytes=std::mem::size_of::<FrozenSkeleton>()+image.resident_bytes();
     let image_bytes=bytes;
     bytes += metadata.strings.resident_bytes();
-    bytes += metadata.proc_paths.capacity() * (std::mem::size_of::<Vec<u8>>() + 16)
-        + metadata.proc_paths.iter().map(Vec::capacity).sum::<usize>();
+    bytes += metadata.proc_paths.resident_bytes();
     bytes += metadata.class_paths.resident_bytes()
-        + id_map(&metadata.initializer_globals)
+        + metadata.initializer_globals.resident_bytes()
         + id_map(&metadata.global_proc_ids);
     // The ordered pending roster shares producer-owned immutable path handles.
     // Charge each backing once; per-row Arc storage is included in vec_heap.

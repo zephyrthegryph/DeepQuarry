@@ -29,6 +29,7 @@ struct Address {version:u8,count:usize,root:QueryResultDescriptor}
 /// capacities. Interior mutation that changes this charge is unsupported.
 pub trait AddressedValue:Clone+Serialize+DeserializeOwned {fn retained_bytes(&self)->usize;}
 impl AddressedValue for u32 {fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()}}
+impl AddressedValue for String {fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.capacity()}}
 fn shard_charge(shard:&Shard)->usize{std::mem::size_of::<Shard>()+shard.pages.capacity()*std::mem::size_of::<PageRef>()+shard.pages.iter().map(|p|p.first.capacity()+p.last.capacity()+p.result.key().len()+p.result.locator().namespace.capacity()+p.result.locator().name.capacity()+512).sum::<usize>()+128}
 struct Cache<K,V>{entries:BTreeMap<K,V>,bytes:usize}
 impl<K:Ord,V> Default for Cache<K,V>{fn default()->Self{Self{entries:BTreeMap::new(),bytes:0}}}
@@ -42,6 +43,28 @@ impl<V:AddressedValue> AddressedMap<V>{
  pub fn len(&self)->usize{self.len}
  pub fn is_empty(&self)->bool{self.len==0}
  pub fn ownership_key(&self)->Option<Key>{self.address.as_ref().map(|a|a.root.locator())}
+ /// Exact producer partition difference, available only after complete root
+ /// binding and before any resident overlay mutation. Unknown is not empty.
+ /// Physical descriptor changes conservatively select a partition even when
+ /// its semantic values happen to be unchanged.
+ pub fn changed_partitions(&self,previous:&Self)->Option<[u64;4]>{
+  if !self.overlay.is_empty()||!previous.overlay.is_empty(){return None;}
+  let current_address=self.address.as_ref()?;let previous_address=previous.address.as_ref()?;
+  if current_address.version!=1||previous_address.version!=1{return None;}
+  let current=self.reader.as_ref()?;let old=previous.reader.as_ref()?;
+  if current.root.version!=1||old.root.version!=1||current.root.shards.len()!=256||old.root.shards.len()!=256{return None;}
+  let mut changed=[0u64;4];
+  for id in 0..256{
+   let same=match (&current.root.shards[id],&old.root.shards[id]){
+    (None,None)=>true,
+    (Some(a),Some(b))=>a.locator()==b.locator()&&a.key()==b.key()&&a.digest()==b.digest(),
+    _=>false,
+   };
+   if !same{changed[id/64]|=1u64<<(id%64);}
+  }
+  Some(changed)
+ }
+
  pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.overlay_bytes+1024+self.reader.as_ref().map_or(0,|reader|reader.metadata_bytes+reader.pin.retained_bytes()+reader.directories.lock().unwrap_or_else(|e|e.into_inner()).bytes+reader.leaves.lock().unwrap_or_else(|e|e.into_inner()).bytes)}
  pub fn bind(&mut self,store:&Store)->io::Result<()>{let Some(address)=&self.address else{return Ok(())};if self.reader.is_some(){return Ok(())}if address.version!=1||address.count>ROWS{return Err(bad("addressed map header"));}let results=QueryResults::new(store.clone(),NS)?;results.validate_descriptor(&address.root)?;let witness=store.witness_many(&[address.root.locator()],4096,None)?.pop().ok_or_else(||bad("map root witness"))?;if witness.value_digest.is_none(){return Err(bad("map root missing"));}let pin=store.pin_named_root(&witness,None)?;let raw=results.read_many(&[address.root.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||bad("map root missing"))?;let root:Root=serde_json::from_slice(&raw).map_err(error)?;if address.root.key()!=format!("root:{:x}",Sha256::digest(raw.as_slice()))||root.version!=1||root.count!=address.count||root.shards.len()!=256{return Err(bad("map complete shard directory"));}for d in root.shards.iter().flatten(){results.validate_descriptor(d)?;}self.reader=Some(Arc::new(Reader{results,root,pin,metadata_bytes:raw.capacity()*4+std::mem::size_of::<Reader<V>>(),directories:Mutex::new(Cache::default()),leaves:Mutex::new(Cache::default())}));Ok(())}
  fn reader(&self)->io::Result<&Reader<V>>{self.reader.as_deref().ok_or_else(||bad("addressed map not bound"))}

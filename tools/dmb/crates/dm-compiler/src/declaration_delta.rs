@@ -9,7 +9,7 @@ pub(crate) struct DeclarationInputs {
     generated:Option<crate::bootstrap::initializer_pipeline::InitializerReaders>,
     shared:Arc<SharedLowerBindings>,
     overlays:BTreeMap<crate::ProcKey,Arc<InvocationOverlay>>,
-    initializer_names:BTreeSet<String>,
+    initializer_names:Globals,
 }
 fn changed_set<T:Ord+Clone>(old:&BTreeSet<T>,new:&BTreeSet<T>)->BTreeSet<T> {old.symmetric_difference(new).cloned().collect()}
 fn changed_map<T:PartialEq>(old:&HashMap<String,T>,new:&HashMap<String,T>)->BTreeSet<String> {
@@ -34,7 +34,15 @@ fn changed_inventories(old:&im::OrdMap<String,dm_codegen_byond::CompactSet<Strin
         DiffItem::Add(_,members)|DiffItem::Remove(_,members)=>names.extend(members.iter().cloned()),
     }}names
 }
-pub(crate) struct PrivateSelection<'a>{previous:&'a DeclarationInputs,current:&'a Arc<SharedLowerBindings>,initializers:&'a HashMap<String,u32>,frames:Option<&'a super::invocation_directory::PrivateFrameRoster>,generated:Option<&'a crate::bootstrap::initializer_pipeline::InitializerReaders>,owner_global_equal:bool,aliases_equal:bool,chain_equal:std::cell::RefCell<HashMap<String,bool>>,chain_bytes:std::cell::Cell<usize>,_scratch:dm_output::retained_memory::AllocationReservation}
+pub(crate) struct PrivateSelection<'a>{previous:&'a DeclarationInputs,current:&'a Arc<SharedLowerBindings>,initializers:&'a Globals,frames:Option<&'a super::invocation_directory::PrivateFrameRoster>,generated:Option<&'a crate::bootstrap::initializer_pipeline::InitializerReaders>,owner_global_equal:bool,aliases_equal:bool,chain_equal:std::cell::RefCell<HashMap<String,bool>>,chain_bytes:std::cell::Cell<usize>,_scratch:dm_output::retained_memory::AllocationReservation}
+fn shared_fact_changed(old:&Arc<SharedLowerBindings>,current:&Arc<SharedLowerBindings>,fact:&F)->bool{
+ let left=LowerBindings{shared:Some(Arc::clone(old)),..Default::default()}.try_binding_fact(fact);
+ let right=LowerBindings{shared:Some(Arc::clone(current)),..Default::default()}.try_binding_fact(fact);
+ match(left,right){(Ok(left),Ok(right))=>left!=right,_=>true}
+}
+fn initializer_presence_changed(old:&Globals,current:&Globals,name:&str)->bool{
+ match(old.get(name),current.get(name)){(Ok(left),Ok(right))=>left.is_some()!=right.is_some(),_=>true}
+}
 impl PrivateSelection<'_>{
  fn receiver_equal(&self,key:&crate::ProcKey)->bool{
   let old_receiver=self.previous.private_frames.as_ref().and_then(|frames|frames.receiver(key)).or_else(||self.previous.generated.as_ref()?.get(key)?.receiver.as_deref());
@@ -64,9 +72,9 @@ impl PrivateSelection<'_>{
   match fact{
    F::Field(name)=>old.fields.contains(name)!=current.fields.contains(name)||!self.receiver_equal(key),
    F::FieldType(name)=>old.field_types.get(name)!=current.field_types.get(name)||!self.receiver_equal(key),
-   F::Global(name)=>old.globals.contains(name)!=current.globals.contains(name)||self.previous.initializer_names.contains(name)!=self.initializers.contains_key(name),
+   F::Global(name)=>shared_fact_changed(old,current,fact)||initializer_presence_changed(&self.previous.initializer_names,self.initializers,name),
    F::GlobalProc(name)=>old.global_procs.contains(name)!=current.global_procs.contains(name),
-   F::GlobalType(name)=>old.global_types.get(name)!=current.global_types.get(name),_=>true,
+   F::GlobalType(_)=>shared_fact_changed(old,current,fact),_=>true,
   }
  }
 }
@@ -74,13 +82,13 @@ impl DeclarationInputs {
     /// The production lazy owner resolver selects observed facts directly and
     /// never consumes legacy eager invocation overlays.
     pub(crate) fn requires_overlay_inventory(&self,current:&Arc<SharedLowerBindings>)->bool{self.shared.lazy_owners.resolver.is_none()&&current.lazy_owners.resolver.is_none()}
-    pub(crate) fn snapshot(revision:&str,shared:Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>,private_frames_identity:Option<[u8;32]>,private_frames:Option<super::invocation_directory::PrivateFrameRoster>,generated:Option<crate::bootstrap::initializer_pipeline::InitializerReaders>)->Self {
-        Self {revision:revision.to_owned(),private_frames_identity,private_frames,generated,shared,overlays:keys.iter().cloned().zip(overlays.iter().cloned()).collect(),initializer_names:initializers.keys().cloned().collect()}
+    pub(crate) fn snapshot(revision:&str,shared:Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&Globals,private_frames_identity:Option<[u8;32]>,private_frames:Option<super::invocation_directory::PrivateFrameRoster>,generated:Option<crate::bootstrap::initializer_pipeline::InitializerReaders>)->Self {
+        Self {revision:revision.to_owned(),private_frames_identity,private_frames,generated,shared,overlays:keys.iter().cloned().zip(overlays.iter().cloned()).collect(),initializer_names:initializers.clone()}
     }
-    pub(crate) fn changes<'a>(&self,revision:&str,current:&Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&HashMap<String,u32>,private_frames_identity:Option<[u8;32]>,observed:impl Iterator<Item=&'a F>)->BTreeSet<F> {
+    pub(crate) fn changes<'a>(&self,revision:&str,current:&Arc<SharedLowerBindings>,keys:&[crate::ProcKey],overlays:&[Arc<InvocationOverlay>],initializers:&Globals,private_frames_identity:Option<[u8;32]>,observed:impl Iterator<Item=&'a F>)->BTreeSet<F> {
         if self.revision==revision {return BTreeSet::new();}
         let old=&self.shared;
-        if old.lazy_owners.resolver.is_some()||current.lazy_owners.resolver.is_some(){
+        if old.lazy_owners.resolver.is_some()||current.lazy_owners.resolver.is_some()||old.lazy_declarations.identity().is_some()||current.lazy_declarations.identity().is_some(){
             let old_frame=LowerBindings{shared:Some(Arc::clone(old)),..Default::default()};
             let current_frame=LowerBindings{shared:Some(Arc::clone(current)),..Default::default()};
             // Replay the actual graph readset through the authoritative owner
@@ -99,9 +107,9 @@ impl DeclarationInputs {
                 if !fact.is_shared(){return match fact {
                     F::Field(name)=>!frames_unchanged||!owners_unchanged||old.fields.contains(name)!=current.fields.contains(name),
                     F::FieldType(name)=>!frames_unchanged||!owners_unchanged||old.field_types.get(name)!=current.field_types.get(name),
-                    F::Global(name)=>!frames_unchanged||old.globals.contains(name)!=current.globals.contains(name)||self.initializer_names.contains(name)!=initializers.contains_key(name),
+                    F::Global(name)=>!frames_unchanged||shared_fact_changed(old,current,fact)||initializer_presence_changed(&self.initializer_names,initializers,name),
                     F::GlobalProc(name)=>!frames_unchanged||old.global_procs.contains(name)!=current.global_procs.contains(name),
-                    F::GlobalType(name)=>!frames_unchanged||old.global_types.get(name)!=current.global_types.get(name),
+                    F::GlobalType(_)=>!frames_unchanged||shared_fact_changed(old,current,fact),
                     _=>true,
                 };}
                 let old=old_frame.binding_fact(fact);let new=current_frame.binding_fact(fact);
@@ -117,7 +125,9 @@ impl DeclarationInputs {
         let declared_procs=changed_inventories(&old.known_member_procs,&current.known_member_procs);
         let return_types=changed_members(&old.member_proc_return_types,&current.member_proc_return_types);
         let mut globals=changed_set(&old.globals,&current.globals);
-        let names:BTreeSet<_>=initializers.keys().cloned().collect();globals.extend(changed_set(&self.initializer_names,&names));
+        // Legacy eager shared namespaces still select initializer presence via
+        // actual observed names, rather than expanding either producer inventory.
+        let initializer_changes=|name:&str|initializer_presence_changed(&self.initializer_names,initializers,name);
         let mut global_types=changed_map(&old.global_types,&current.global_types);
         let mut global_procs=changed_set(&old.global_procs,&current.global_procs);
         let edges=changed_persistent_map(&old.parent_types,&current.parent_types);
@@ -150,7 +160,7 @@ impl DeclarationInputs {
         observed.filter(|fact|match fact {
             F::Field(name)=>fields.contains(name)||ancestry_field_change||!edges.is_empty(),
             F::FieldType(name)=>field_types.contains(name)||ancestry_field_change||!edges.is_empty(),
-            F::Global(name)=>globals.contains(name),F::GlobalType(name)=>global_types.contains(name),F::GlobalProc(name)=>global_procs.contains(name),
+            F::Global(name)=>globals.contains(name)||initializer_changes(name),F::GlobalType(name)=>global_types.contains(name),F::GlobalProc(name)=>global_procs.contains(name),
             F::MemberType(owner,name)=>member_types.contains(name)||affected_owner(owner),
             F::MemberGlobal(owner,name)=>member_globals.contains(name)||affected_owner(owner),
             F::UniqueMemberGlobal(name)=>member_globals.contains(name)||fields.contains(name)||!edges.is_empty(),
@@ -163,7 +173,7 @@ impl DeclarationInputs {
             F::ModifiedInstance(name)=>aliases.contains(name),F::SharedPresence=>false,
         }).filter(|fact|!fact.is_shared()||old_frame.binding_fact(fact)!=new_frame.binding_fact(fact)).cloned().collect()
     }
-    pub(crate) fn private_selection<'a>(&'a self,current:&'a Arc<SharedLowerBindings>,initializers:&'a HashMap<String,u32>,frames:Option<&'a super::invocation_directory::PrivateFrameRoster>,generated:Option<&'a crate::bootstrap::initializer_pipeline::InitializerReaders>)->PrivateSelection<'a>{
+    pub(crate) fn private_selection<'a>(&'a self,current:&'a Arc<SharedLowerBindings>,initializers:&'a Globals,frames:Option<&'a super::invocation_directory::PrivateFrameRoster>,generated:Option<&'a crate::bootstrap::initializer_pipeline::InitializerReaders>)->PrivateSelection<'a>{
         let old=&self.shared;let aliases_equal=old.modified_instances==current.modified_instances;
         let owner_global_equal=match (&old.lazy_owners.resolver,&current.lazy_owners.resolver){(Some(a),Some(b))=>a.identity()==b.identity()&&old.lazy_owners.error().is_none()&&current.lazy_owners.error().is_none()&&aliases_equal&&old.parent_types==current.parent_types,_=>false};
         PrivateSelection{previous:self,current,initializers,frames,generated,owner_global_equal,aliases_equal,chain_equal:Default::default(),chain_bytes:Default::default(),_scratch:Arc::new(dm_output::retained_memory::AllocationAccount::default()).reserve(8*1024*1024+2*1024*1024)}
@@ -173,6 +183,6 @@ impl DeclarationInputs {
         // Shared payloads remain one allocation even when the physical snapshot
         // has been evicted; only this compact pointer/key index is duplicated.
         self.generated.as_ref().map_or(0,|roster|roster.resident_bytes())+self.private_frames.as_ref().map_or(0,|roster|roster.resident_bytes())+self.revision.capacity()+self.overlays.iter().map(|(key,_)|key.path.capacity()+96).sum::<usize>()
-            +self.initializer_names.iter().map(|name|name.capacity()+48).sum::<usize>()
+            +self.initializer_names.resident_bytes()
     }
 }

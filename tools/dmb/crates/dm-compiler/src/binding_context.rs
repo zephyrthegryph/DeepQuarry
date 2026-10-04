@@ -1,7 +1,7 @@
 //! Exact restart proof for binding evaluation, independent of procedure bodies.
 //! This conservative producer covers every current binding input. Owner query
 //! roots can replace the image digest once their production migration finishes.
-use super::{ClassPaths, canonical::InvocationPlan, initializer_pipeline::InitializerRecipe};
+use super::{Globals,ClassPaths, canonical::InvocationPlan, initializer_pipeline::InitializerRecipe};
 use dm_output::wire_image::WireImageBuilder;
 use dm_codegen_byond::SharedLowerBindings;
 use serde::{Serialize, Serializer, ser::{SerializeSeq, SerializeStruct}};
@@ -11,7 +11,7 @@ use std::{collections::{BTreeMap, HashMap}, io, sync::{Arc,Mutex}};
 struct OrderedShared<'a>(&'a SharedLowerBindings);
 impl Serialize for OrderedShared<'_> {
     fn serialize<S:Serializer>(&self, serializer:S)->Result<S::Ok,S::Error> {
-        let value=self.0;let mut fields=serializer.serialize_struct("BindingNamespace",19)?;
+        let value=self.0;let mut fields=serializer.serialize_struct("BindingNamespace",20)?;
         macro_rules! direct {($field:ident)=>{fields.serialize_field(stringify!($field),&value.$field)?;}}
         macro_rules! sorted {($field:ident)=>{fields.serialize_field(stringify!($field),&value.$field.iter().collect::<BTreeMap<_,_>>())?;}}
         sorted!(modified_instances);sorted!(member_type_fingerprints);
@@ -22,7 +22,8 @@ impl Serialize for OrderedShared<'_> {
         sorted!(numeric_constants);sorted!(string_constants);direct!(fingerprint);
         // Explicit schema marker also prevents a future field addition being
         // confused with this complete current input model.
-        fields.serialize_field("version",&1u32)?;fields.end()
+        fields.serialize_field("lazy_declarations",&value.lazy_declarations.identity())?;
+        fields.serialize_field("version",&2u32)?;fields.end()
     }
 }
 struct OrderedInvocations<'a>(&'a [InvocationPlan]);
@@ -47,16 +48,17 @@ fn image_identity(image:&WireImageBuilder)->Option<[u8;32]> {
 }
 pub(crate) fn prepare(
     image:&WireImageBuilder,shared:&SharedLowerBindings,invocations:&[InvocationPlan],
-    initializer_globals:&HashMap<String,u32>,global_proc_ids:&HashMap<String,u32>,
+    initializer_globals:&Globals,global_proc_ids:&HashMap<String,u32>,
     class_paths:&ClassPaths,initializers:&[InitializerRecipe],modified:&[InitializerRecipe],
 )->Option<crate::project_graph::BindingContextProof> {
     let image=image_identity(image)?;
     let mut classes=BTreeMap::new();
     class_paths.visit(&mut |key,value|{classes.insert(key.to_owned(),value);Ok(())}).ok()?;
+    let mut globals=BTreeMap::new();initializer_globals.visit(&mut|key,id|{globals.insert(key.to_owned(),*id);Ok(())}).ok()?;
     crate::project_graph::BindingContextProof::from_components(&(
         "complete-physical-binding-context-v1",env!("DM_EMISSION_FINGERPRINT"),image,
         OrderedShared(shared),OrderedInvocations(invocations),
-        initializer_globals.iter().collect::<BTreeMap<_,_>>(),
+        globals,
         global_proc_ids.iter().collect::<BTreeMap<_,_>>(),classes,
         initializers,modified,
     )).ok()

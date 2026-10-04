@@ -423,3 +423,22 @@ mod tests {
         );
     }
 }
+
+/// Shared declaration domains backed by complete pinned producer maps.
+/// Local lexical bindings remain resident and take precedence at the caller.
+#[derive(Clone,Default)]
+pub struct LazyDeclarationBindings {source:Option<Arc<DeclarationDomains>>,error:Arc<std::sync::Mutex<Option<String>>>}
+struct DeclarationDomains {identity:String,globals:dm_store::AddressedMap<u32>,types:dm_store::AddressedMap<String>}
+impl LazyDeclarationBindings {
+ pub fn new(identity:String,globals:dm_store::AddressedMap<u32>,types:dm_store::AddressedMap<String>)->Self{Self{source:Some(Arc::new(DeclarationDomains{identity,globals,types})),..Default::default()}}
+ pub fn identity(&self)->Option<&str>{self.source.as_ref().map(|source|source.identity.as_str())}
+ pub fn maps(&self)->Option<(&dm_store::AddressedMap<u32>,&dm_store::AddressedMap<String>)>{self.source.as_ref().map(|source|(&source.globals,&source.types))}
+ pub fn has_global(&self,name:&str)->Result<bool,String>{self.source.as_ref().ok_or("lazy declaration domains unavailable")?.globals.get(name).map(|value|value.is_some()).map_err(|error|error.to_string())}
+ pub fn global_type(&self,name:&str)->Result<Option<String>,String>{self.source.as_ref().ok_or("lazy declaration domains unavailable")?.types.get(name).map_err(|error|error.to_string())}
+ pub fn error(&self)->Option<String>{self.error.lock().unwrap_or_else(|error|error.into_inner()).clone()}
+ pub fn record_error(&self,error:String){let mut stored=self.error.lock().unwrap_or_else(|error|error.into_inner());if stored.is_none(){*stored=Some(error);}}
+ pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.source.as_ref().map_or(0,|source|std::mem::size_of::<DeclarationDomains>()+source.identity.capacity()+source.globals.retained_bytes()+source.types.retained_bytes())+self.error().map_or(0,|error|error.capacity())}
+}
+impl std::fmt::Debug for LazyDeclarationBindings{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.debug_tuple("LazyDeclarationBindings").field(&self.identity()).finish()}}
+impl PartialEq for LazyDeclarationBindings{fn eq(&self,other:&Self)->bool{self.identity()==other.identity()}}
+impl Eq for LazyDeclarationBindings{}

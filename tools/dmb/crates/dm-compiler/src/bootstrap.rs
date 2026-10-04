@@ -12,8 +12,13 @@ mod default_plans;
 #[path = "semantic_declarations.rs"]
 mod semantic_declarations;
 #[path = "class_paths.rs"]
+mod declaration_maps;
+pub(super) use declaration_maps::{Globals,GlobalTypes};
 mod class_paths;
 pub(super) use class_paths::ClassPaths;
+#[path = "proc_paths.rs"]
+mod proc_paths;
+pub(super) use proc_paths::ProcPaths;
 #[path = "wire_declarations.rs"]
 mod wire_declarations;
 #[path = "declaration_operations.rs"]
@@ -1862,7 +1867,7 @@ fn bind_prepared_references(
     code: &dm_codegen_byond::relocatable::PreparedProc,
     strings: &StringIndex,
     ledger: &mut Ledger,
-    globals: &HashMap<String, u32>,
+    globals: &Globals,
     overrides: Option<&HashMap<String, u32>>,
     procedures: &HashMap<String, u32>,
 ) -> Result<(), String> {
@@ -1870,14 +1875,14 @@ fn bind_prepared_references(
     code.for_each_reference(|table, key| {
         if result.is_err() { return; }
         let id = match table {
-            Table::Instance => strings.4.get(key),
-            Table::Proc => procedures.get(key),
-            Table::Variable => overrides.and_then(|map| map.get(key)).or_else(|| globals.get(key)),
+            Table::Instance => strings.4.get(key).copied(),
+            Table::Proc => procedures.get(key).copied(),
+            Table::Variable => match overrides.and_then(|map|map.get(key)).copied(){Some(id)=>Some(id),None=>match globals.get(key){Ok(id)=>id,Err(error)=>{result=Err(error);return;}}},
             _ => None,
         };
         if let Some(id) = id {
             if ledger.id(&Symbol::new(table, key)).is_none() {
-                result = ledger.bind(Symbol::new(table, key), *id).map_err(|error| error.to_string());
+                result = ledger.bind(Symbol::new(table, key), id).map_err(|error| error.to_string());
             }
         } else if table == Table::Instance {
             result = Err(format!("unresolved modified type: {key}"));
@@ -1920,7 +1925,7 @@ fn persist_procedure_range(
     capture:ProcedureRangeCapture,link_context:&str,keys:&[crate::ProcKey],
     graph:&mut crate::ProjectProcedureGraph,fragments:&mut procedure_fragments::ProcedureFragments,
     image:&mut dm_output::wire_image::WireImageBuilder,emitted:&ordered_rows::OrderedRows<PhysicalEmittedProc>,argument_sources:usize,
-    strings:&StringIndex,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,prefix:&mut range_recipe::PrefixProcedures,
+    strings:&StringIndex,resources:&HashMap<String,u32>,globals:&Globals,prefix:&mut range_recipe::PrefixProcedures,
     composition:&mut output_composition::OutputComposition,physical_queries:&mut crate::physical_projection::Queries,physical_domains:&[crate::physical_projection::DomainReceipt],
 ) ->Result<(),String> {
     if argument_sources!=capture.argument_sources||emitted.len().checked_sub(capture.emitted_start)!=Some(capture.end-capture.start) {return Ok(());}
@@ -1989,7 +1994,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
     strings: &mut StringIndex,
     class_paths: &ClassPaths,
     resources: &HashMap<String, u32>,
-    globals: &HashMap<String, u32>,
+    globals: &Globals,
     procedures: &HashMap<String, u32>,
     source_debug: Option<&crate::source_debug::SourceDebugIndex<'_>>,
     graph: &mut crate::ProjectProcedureGraph,
@@ -2022,7 +2027,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
             Table::Class => class_link_id(dmb, class_paths, key)?,
             Table::Resource => resources.get(key).copied(),
             Table::Variable if key == dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL => strings.5,
-            Table::Variable => plan.static_ids.get(key).or_else(|| globals.get(key)).copied(),
+            Table::Variable => match plan.static_ids.get(key).copied(){Some(id)=>Some(id),None=>globals.get(key)?},
             Table::Proc => procedures.get(key).copied(),
             Table::Instance => strings.4.get(key).copied(),
             _ => None,
@@ -2228,10 +2233,10 @@ impl PrivateScopeHasher {
         let global_types:BTreeMap<_,_>=shared.global_types.iter().collect();
         Self {shared:[
             hash_private_scope(b"private-field-shared-v1",&shared.fields,&mut bytes),
-            hash_private_scope(b"private-global-shared-v1",&shared.globals,&mut bytes),
+            hash_private_scope(b"private-global-shared-v2",&(shared.lazy_declarations.identity(),&shared.globals),&mut bytes),
             hash_private_scope(b"private-proc-shared-v1",&shared.global_procs,&mut bytes),
             hash_private_scope(b"private-fieldtype-shared-v1",&field_types,&mut bytes),
-            hash_private_scope(b"private-globaltype-shared-v1",&global_types,&mut bytes),
+            hash_private_scope(b"private-globaltype-shared-v2",&(shared.lazy_declarations.identity(),&global_types),&mut bytes),
         ],shared_model:Arc::clone(shared),owner_bytes:0,calls:0,hashed_kinds:0,seconds:0.0,bytes,owners:Vec::new()}
     }
     fn scopes(&mut self,bindings:&LowerBindings,mask:[bool;5])->[Option<[u8;32]>;5] {
@@ -3763,7 +3768,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     } else {
     let mut strings = StringIndex::new(&dmb)?;
     dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name)?;
-    let mut proc_paths=HashSet::<Vec<u8>>::new();dmb.visit_procedure_path_strings(&mut |_,id|{if let Some(path)=dmb.string_value(id)?{proc_paths.insert(path.to_vec());}Ok(())}).map_err(|e|e.to_string())?;
+    let mut proc_paths=ProcPaths::default();dmb.visit_procedure_path_strings(&mut |_,id|{if let Some(path)=dmb.string_value(id)?{proc_paths.insert(path.as_slice()).map_err(std::io::Error::other)?;}Ok(())}).map_err(|e|e.to_string())?;
     let mut class_paths=ClassPaths::default();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string_value(class.path_string_id()).map_err(|e|e.to_string())?{class_paths.insert(String::from_utf8_lossy(path.as_ref()).into_owned(),id as u32)?;}}
     let mut type_items:Vec<_>=declaration_types.iter().map(|item|item.item).collect();
     let source_types=type_items.clone();
@@ -3862,8 +3867,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
 
     let mut pending = Vec::new();
     let mut pending_dynamic = Vec::new();
-    let mut globals = HashMap::new();
-    let global_types: HashMap<String, String> = declaration_items.iter().map(|declaration|declaration.item)
+    let mut globals = Globals::default();
+    let global_types: GlobalTypes = declaration_items.iter().map(|declaration|declaration.item)
         .filter(|item| item.kind == ItemKind::Var)
         .filter_map(|item| declared_variable_type(&item.header))
         .collect();
@@ -4237,10 +4242,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     trace(&format!("current global procedure roster: existing={} authored={} keys={} compact_headers=true",dmb.proc_count(),pending.len(),global_proc_ids.len()));
     let mut initializer_globals = globals.clone();
-    initializer_globals.extend(type_metadata.static_ids.clone());
+    initializer_globals.extend(type_metadata.static_ids.clone())?;
     let mut shared_bindings = SharedLowerBindings {
-        globals: globals.keys().cloned().collect(),
-        global_types,
         global_procs: global_proc_ids
             .keys()
             .filter_map(|path| path.strip_prefix("/proc/"))
@@ -4250,7 +4253,14 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     };
     shared_bindings.modified_instances = modified.parents.clone();
     trace("owner binding roots start");
-    initializer_globals.extend(session.owner_bindings.build_with_receipts(&dmb,class_field_types,&pending,&mut shared_bindings,source_debug,type_metadata.binding_receipts.as_ref(),Some(&authored_binding_headers))?);
+    initializer_globals.extend(session.owner_bindings.build_with_receipts(&dmb,class_field_types,&pending,&mut shared_bindings,source_debug,type_metadata.binding_receipts.as_ref(),Some(&authored_binding_headers))?)?;
+    // Only the actual generated semantic overlays are merged; the complete
+    // global declaration prefix stays addressed and is never enumerated here.
+    let mut semantic_globals=globals.clone();
+    for name in std::mem::take(&mut shared_bindings.globals){let id=initializer_globals.get(&name)?.ok_or_else(||format!("generated global allocation unavailable: {name}"))?;semantic_globals.insert(name,id)?;}
+    let mut semantic_types=global_types.clone();
+    semantic_types.extend(std::mem::take(&mut shared_bindings.global_types))?;
+    shared_bindings.lazy_declarations=dm_codegen_byond::LazyDeclarationBindings::new(skeleton_key.clone(),semantic_globals.producer().clone(),semantic_types.producer().clone());
     if let Some(frontier)=type_metadata.binding_receipts.take(){let frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();frontier.charge_retained(&mut ledger);let(hits,derived)=frontier.stats();trace(&format!("owner binding producer receipts: hits={hits} derived={derived} charged_bytes={}",ledger.bytes()));}
     trace("owner binding roots complete");
     let mut return_annotations=Vec::new();
@@ -4331,7 +4341,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let query_started=std::time::Instant::now();
                     let item = pending.item;
                     let (path,declaration_identity)=metadata_context.descriptor(item);
-                    let repeated = !proc_paths.insert(path.as_bytes().to_vec());
+                    let repeated = !proc_paths.insert(path.as_bytes())?;
                     let explicit_definition = item.header.split_once('(').is_some_and(|(header,_)|header.contains("/proc/")||header.contains("/verb/"));
                     if repeated && (explicit_definition || !generated_proc_paths.contains(&path)) {
                         return Err(format!("duplicate procedure definition: {path}"));
@@ -4505,7 +4515,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             name: name_id,
                         }).map_err(|error|error.to_string())?;
                         dmb.attach_variable_to_footer(variable_id,if is_const {3}else{1}).map_err(|error|error.to_string())?;
-                        initializer_globals.insert(initializer_name.clone(), variable_id);
+                        initializer_globals.insert(initializer_name.clone(), variable_id)?;
                         static_ids.insert(name.to_owned(), variable_id);
                         bindings.globals.insert(name.into());
                         bindings.hide_owner_field(name);
@@ -4618,7 +4628,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         Ok(receipt)=>physical_domains.push(receipt),
         Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical class assignment producer unavailable: {error}");}}
     }
-    for(domain,rows)in [("resources",&resource_ids),("globals",initializer_globals),("procedures",global_proc_ids),("instances",&strings.4)]{
+    match session.physical_projection.publish_addressed_domain("globals",&skeleton_key,initializer_globals.producer()){
+        Ok(receipt)=>physical_domains.push(receipt),
+        Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical global assignment producer unavailable: {error}");}}
+    }
+    for(domain,rows)in [("resources",&resource_ids),("procedures",global_proc_ids),("instances",&strings.4)]{
         match procedure_linker::publish_assignments(&mut session.physical_projection,domain,&skeleton_key,rows){
             Ok(receipt)=>physical_domains.push(receipt),
             Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical assignment producer unavailable: domain={domain} error={error}");}}
@@ -4726,8 +4740,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
         if key.path.starts_with("@initializer|") {
             if let dm_codegen_byond::BindingFact::Global(name) = fact {
-                return (Some(dm_codegen_byond::FactValue::Boolean(initializer_globals.contains_key(name)
-                    || shared_bindings.globals.contains(name))),None);
+                return match initializer_globals.get(name){
+                    Ok(Some(_))=>(Some(dm_codegen_byond::FactValue::Boolean(true)),None),
+                    Ok(None)=>(Some(shared_fact_frame.binding_fact(fact)),None),
+                    Err(error)=>{*fact_resolve_error.borrow_mut()=Some(error.clone());(Some(dm_codegen_byond::FactValue::Unavailable(error)),None)},
+                };
             }
         }
         if resolved_frame.as_ref().map(|(cached, _)| cached) != Some(key) {
@@ -5606,7 +5623,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     .find(|(value, _)| value.as_str() == name).map(|(_, id)| *id),
                                 Table::Class => match class_link_id(&dmb, class_paths, name){Ok(id)=>id,Err(error)=>{binding_error.get_or_insert(error);None}},
                                 Table::Variable if name == dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL => strings.5,
-                                Table::Variable => static_ids.get(name).or_else(|| initializer_globals.get(name)).copied(),
+                                Table::Variable => match static_ids.get(name).copied(){Some(id)=>Some(id),None=>match initializer_globals.get(name){Ok(id)=>id,Err(error)=>{binding_error.get_or_insert(error);None}}},
                                 Table::Proc => global_proc_ids.get(name).copied(),
                                 Table::Instance => strings.4.get(name).copied(),
                                 Table::Resource => resource_ids.get(name).copied(),
@@ -6158,9 +6175,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     trace("assembly complete");
     if let (Some(target), Some(outline)) = (capture, outline) {
         let mut symbols = BTreeMap::new();
-        for (name, id) in initializer_globals {
-            symbols.insert(Symbol::new(Table::Variable, name), *id);
-        }
+        initializer_globals.visit(&mut |name,id|{symbols.insert(Symbol::new(Table::Variable,name),*id);Ok(())})?;
         for (name, id) in &resource_ids {
             symbols.insert(Symbol::new(Table::Resource, name), *id);
         }
@@ -6278,8 +6293,8 @@ fn reorder_member_override_lists<I:AssemblyImage>(dmb: &mut I,emitted:&ordered_r
 
 fn referenced_initializer_globals(
     source: &str,
-    globals: &HashMap<String, u32>,
-) -> BTreeSet<String> {
+    globals: &Globals,
+) -> Result<BTreeSet<String>,String> {
     // Include interpolated-string words conservatively. A token-only visitor
     // would omit names evaluated within strings; harmless extra matches are
     // preferable to removing a valid binding.
@@ -6296,12 +6311,12 @@ fn referenced_initializer_globals(
             start.get_or_insert(offset);
         } else if let Some(begin) = start.take() {
             let name = &source[begin..offset];
-            if globals.contains_key(name) {
+            if globals.get(name)?.is_some() {
                 used.insert(name.to_owned());
             }
         }
     }
-    used
+    Ok(used)
 }
 
 fn is_sized_array_declaration(header: &str) -> bool {
@@ -7679,7 +7694,7 @@ fn emit_global_var(
     dmb: &mut impl AssemblyImage,
     strings: &mut StringIndex,
     resources: &HashMap<String, u32>,
-    globals: &mut HashMap<String, u32>,
+    globals: &mut Globals,
     pending_dynamic: &mut Vec<PendingDynamic>,
 ) -> Result<(), String> {
     let normalized = normalize_array_declaration(&item.header, dmb, None, strings)?;
@@ -7688,7 +7703,7 @@ fn emit_global_var(
     let name=plan.name.as_str();
     let initial=plan.initial.as_deref();
     let is_const=plan.is_const;
-    if globals.contains_key(name) {return Err(format!("unsupported or duplicate global variable: {declaration}"));}
+    if globals.get(name)?.is_some() {return Err(format!("unsupported or duplicate global variable: {declaration}"));}
     let (kind, value) = match constant_variable_value(initial, declaration, dmb, strings, resources)
     {
         Ok(value) => value,
@@ -7722,7 +7737,7 @@ fn emit_global_var(
         name: name_id,
     }).map_err(|error|error.to_string())?;
     dmb.attach_variable_to_footer(variable_id,1 | if is_const {2}else{0}).map_err(|error|error.to_string())?;
-    globals.insert(name.into(), variable_id);
+    globals.insert(name.into(), variable_id)?;
     if is_const {
         strings.invalidate_range_tracking();
         strings.1.insert(name.into(), variable_id);

@@ -205,7 +205,7 @@ pub(super) fn named_operand(operand:&dm_output::range_relocation::RangeOperand)-
 fn schema_key(key:&SchemaKey)->std::io::Result<String> {Ok(format!("schema:{}",serde_json::to_string(key).map_err(std::io::Error::other)?))}
 fn invalid(message:impl std::fmt::Display)->std::io::Error {std::io::Error::new(std::io::ErrorKind::InvalidData,message.to_string())}
 pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRange,image:&dm_output::wire_image::WireImageBuilder,
-    proof:String,physical_proof:String,emitted:&[usize],resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,strings:&StringIndex,prefix:&PrefixProcedures,keys:&[crate::ProcKey])->Result<PortableRange,String> {
+    proof:String,physical_proof:String,emitted:&[usize],resources:&HashMap<String,u32>,globals:&Globals,strings:&StringIndex,prefix:&PrefixProcedures,keys:&[crate::ProcKey])->Result<PortableRange,String> {
     use dm_output::{range_relocation::{RangeOperand,TableKind,RangeRelocationRecipe},object_directory::OwnedTable};
     if capture.failed||capture.procedures!=emitted.len(){return Err("portable range capture coverage incomplete".into());}
     let mut owners=HashMap::new();
@@ -213,17 +213,32 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
     for (owner,id) in source.owner_list_observations(){let owner=owner.map(|(class,slot)|class_path(class).map(|path|(path,slot))).transpose().map_err(|error|error.to_string())?;
         let key=schema_key(&SchemaKey::OwnerList(owner)).map_err(|error|error.to_string())?;
         if owners.insert(id,key.clone()).is_some_and(|previous|previous!=key){return Err("portable owner list has ambiguous ownership".into());}}
+    let mut requested_globals=HashSet::new();
     let mut sites=source.schema_sites(image,|table,id|{
         let key=match table {
             TableKind::Class=>SchemaKey::Class(class_path(id)?),
             TableKind::List=>return Ok(RangeOperand::External{table,key:owners.get(&id).cloned().ok_or_else(||invalid("portable prefix list has no owner slot"))?}),
             TableKind::Procedure=>SchemaKey::AuthoredProcedure(prefix.key(id,keys).cloned().ok_or_else(||invalid("portable external procedure lacks authored occurrence"))?),
             TableKind::Resource=>SchemaKey::Resource(resources.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable resource name missing"))?),
-            TableKind::Variable=>SchemaKey::Variable(globals.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable global name missing"))?),
+            TableKind::Variable=>{requested_globals.insert(id);return Ok(RangeOperand::External{table,key:format!("capture-global:{id}")});},
             TableKind::Instance=>SchemaKey::Instance(strings.4.iter().filter(|(_,value)|**value==id).map(|(key,_)|key).min().cloned().ok_or_else(||invalid("portable instance name missing"))?),
             _=>return Err(invalid("unsupported portable schema external operand")),
         };Ok(RangeOperand::External{table,key:schema_key(&key)?})
     }).map_err(|error|error.to_string())?;
+    // Reverse physical observations demand one producer traversal and retain
+    // only names for IDs actually consumed by this range, never a full map.
+    if !requested_globals.is_empty(){
+        let mut names=HashMap::<u32,String>::new();let mut bytes=0usize;
+        globals.visit(&mut|key,id|{if requested_globals.contains(id)&&names.get(id).is_none_or(|old|key<old.as_str()){
+            let previous=names.get(id).map_or(0,|name|name.len()+64);let next=bytes.saturating_sub(previous).saturating_add(key.len()+64);
+            if next>MAX_BYTES{return Err("portable reverse global observation bound".into());}
+            names.insert(*id,key.to_owned());bytes=next;
+        }Ok(())})?;
+        for site in &mut sites{if let RangeOperand::External{table:TableKind::Variable,key}=&mut site.operand{
+            let id=key.strip_prefix("capture-global:").ok_or("portable global capture locator")?.parse::<u32>().map_err(|_|"portable global capture ID")?;
+            *key=schema_key(&SchemaKey::Variable(names.get(&id).cloned().ok_or("portable global name missing")?)).map_err(|e|e.to_string())?;
+        }}
+    }
     sites.extend(capture.code_sites(source)?);
     let dictionary:HashSet<_>=capture.strings.iter().map(|read|read.old).collect();
     for site in &sites {if let RangeOperand::String{key}=&site.operand {
@@ -246,7 +261,7 @@ pub(super) fn finish(capture:Capture,source:&dm_output::wire_image::PhysicalRang
     Ok(PortableRange{version:2,proof,physical_proof,recipe,strings:capture.strings,emitted,physical_artifact:None})
 }
 pub(super) fn resolve(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
-    image:&dm_output::wire_image::WireImageBuilder,classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
+    image:&dm_output::wire_image::WireImageBuilder,classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&Globals,procedures:&HashMap<String,u32>,
     index:&StringIndex,strings:&StringPlan,prefix:&PrefixProcedures)->std::io::Result<u32> {
     resolve_with_authored(operand,start,end,invocations,image,classes,resources,globals,procedures,index,strings,|key|prefix.id(key))
 }
@@ -255,7 +270,7 @@ pub(super) fn needs_virtual_owner_image(operand:&dm_output::range_relocation::Ra
  if let dm_output::range_relocation::RangeOperand::External{key,..}=operand{if let Some(key)=key.strip_prefix("schema:"){return match serde_json::from_str::<SchemaKey>(key){Ok(SchemaKey::OwnerList(_))=>true,Ok(_)=>false,Err(_)=>true};}}false
 }
 pub(super) fn resolve_with_authored(operand:&dm_output::range_relocation::RangeOperand,start:usize,end:usize,invocations:&canonical::InvocationView<'_>,
-    image:&dm_output::wire_image::WireImageBuilder,classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&HashMap<String,u32>,procedures:&HashMap<String,u32>,
+    image:&dm_output::wire_image::WireImageBuilder,classes:&ClassPaths,resources:&HashMap<String,u32>,globals:&Globals,procedures:&HashMap<String,u32>,
     index:&StringIndex,strings:&StringPlan,mut authored:impl FnMut(&crate::ProcKey)->Option<u32>)->std::io::Result<u32>{
     use dm_output::range_relocation::RangeOperand;
     match operand {
@@ -266,7 +281,7 @@ pub(super) fn resolve_with_authored(operand:&dm_output::range_relocation::RangeO
                     SchemaKey::Class(path)=>classes.get(&path).map_err(invalid)?,
                     SchemaKey::OwnerList(Some((path,slot)))=>classes.get(&path).map_err(invalid)?.map(|class|image.class(class as usize)).transpose()?.and_then(|class|match slot{0=>Some(class.verb_list_id()),1=>Some(class.proc_list_id()),_=>None}),
                     SchemaKey::OwnerList(None)=>Some(image.world().proc_list_id()),
-                    SchemaKey::Resource(key)=>resources.get(&key).copied(),SchemaKey::Variable(key)=>globals.get(&key).copied(),
+                    SchemaKey::Resource(key)=>resources.get(&key).copied(),SchemaKey::Variable(key)=>globals.get(&key).map_err(invalid)?,
                     SchemaKey::Procedure(key)=>procedures.get(&key).copied(),SchemaKey::AuthoredProcedure(key)=>authored(&key),SchemaKey::Instance(key)=>index.4.get(&key).copied(),
                 }
             }else {
@@ -275,7 +290,7 @@ pub(super) fn resolve_with_authored(operand:&dm_output::range_relocation::RangeO
                 match symbol.table {
                     Table::Class=>class_link_id(image,classes,&symbol.key).map_err(invalid)?,Table::Resource=>resources.get(&symbol.key).copied(),
                     Table::Variable if symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL=>index.5,
-                    Table::Variable=>invocations.summary(at)?.static_ids.get(&symbol.key).or_else(||globals.get(&symbol.key)).copied(),
+                    Table::Variable=>match invocations.summary(at)?.static_ids.get(&symbol.key).copied(){Some(id)=>Some(id),None=>globals.get(&symbol.key).map_err(invalid)?},
                     Table::Proc=>procedures.get(&symbol.key).copied(),Table::Instance=>index.4.get(&symbol.key).copied(),_=>None,
                 }
             };current.ok_or_else(||invalid("portable external symbol no longer resolved"))
