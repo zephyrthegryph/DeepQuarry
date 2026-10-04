@@ -13,15 +13,36 @@ fn current_strings(image:&impl AssemblyImage,strings:&[(u32,Option<Vec<u8>>)]) -
 pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>}
 /// Complete ordered physical field projection from the actual current producer.
 /// The auxiliary sorted ordinals do not duplicate names or invent source IDs.
-pub(super) struct NamedFields {source:Arc<Projection>,order:Vec<usize>}
+pub(crate) struct NamedFields {source:Arc<Projection>,order:Vec<usize>}
 impl NamedFields {
- pub fn capture(source:Arc<Projection>)->Option<Arc<Self>>{
+ pub(super) fn capture(source:Arc<Projection>)->Option<Arc<Self>>{
   if source.fields.len().saturating_mul(std::mem::size_of::<usize>())>4*1024*1024||source.fields.iter().any(|row|!row.present||std::str::from_utf8(&row.name).is_err()){return None;}
   let mut order:Vec<_>=(0..source.fields.len()).collect();order.sort_unstable_by(|a,b|source.fields[*a].name.cmp(&source.fields[*b].name).then(a.cmp(b)));
   let row=Self{source,order};(row.charge()<=16*1024*1024).then(||Arc::new(row))
  }
  pub fn local(&self,name:&str)->Option<(u32,u32)>{let at=self.order.partition_point(|ordinal|self.source.fields[*ordinal].name.as_slice()<name.as_bytes());let field=self.source.fields.get(*self.order.get(at)?)?;(field.name.as_slice()==name.as_bytes()).then_some((field.id,field.flags))}
  pub fn charge(&self)->usize{std::mem::size_of::<Self>()+64+self.order.capacity()*std::mem::size_of::<usize>()+self.source.charge()}
+ pub fn owned_recipe(&self,list:u32,start:dm_output::wire_image::PhysicalRangeCursor)->Option<NamedFieldRecipe>{
+  let list=if list==0xffff{if !self.source.fields.is_empty(){return None;}None}else{let mut ordinal=list.checked_sub(u32::try_from(start.lists).ok()?)?;if start.lists<=0xffff&&list>0xffff{ordinal=ordinal.checked_sub(1)?;}Some(ordinal)};
+  let mut rows=Vec::new();let mut bytes=0usize;for field in &self.source.fields{if rows.len()>=4096{return None;}let ordinal=field.id.checked_sub(u32::try_from(start.variables).ok()?)?;let name=std::str::from_utf8(&field.name).ok()?.to_owned();bytes=bytes.saturating_add(name.len()+32);if name.len()>65536||bytes>1024*1024{return None;}rows.push(NamedFieldRow{name,flags:field.flags,ordinal});}
+  Some(NamedFieldRecipe{version:1,source:String::new(),fields:self.source.digest,list,rows})
+ }
+}
+#[derive(Clone,Serialize,Deserialize)]
+struct NamedFieldRow{#[serde(deserialize_with="named_field_name")]name:String,flags:u32,ordinal:u32}
+#[derive(Clone,Serialize,Deserialize)]
+pub(crate) struct NamedFieldRecipe{version:u8,#[serde(deserialize_with="named_field_source")]pub source:String,fields:[u8;32],list:Option<u32>,#[serde(deserialize_with="named_field_rows")]rows:Vec<NamedFieldRow>}
+fn named_field_source<'de,D:serde::Deserializer<'de>>(d:D)->Result<String,D::Error>{let source=named_field_name(d)?;if source.len()!=64||!source.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err(serde::de::Error::custom("field source digest"));}Ok(source)}
+fn named_field_name<'de,D:serde::Deserializer<'de>>(d:D)->Result<String,D::Error>{struct V;impl<'de>serde::de::Visitor<'de> for V{type Value=String;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("bounded field name")}fn visit_str<E:serde::de::Error>(self,s:&str)->Result<String,E>{if s.len()>65536{return Err(E::custom("field name bound"));}Ok(s.to_owned())}fn visit_string<E:serde::de::Error>(self,s:String)->Result<String,E>{if s.len()>65536{return Err(E::custom("field name bound"));}Ok(s)}}d.deserialize_string(V)}
+fn named_field_rows<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<NamedFieldRow>,D::Error>{struct V;impl<'de>serde::de::Visitor<'de> for V{type Value=Vec<NamedFieldRow>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("bounded complete field recipe")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();let mut bytes=0usize;while let Some(row)=seq.next_element::<NamedFieldRow>()?{bytes=bytes.saturating_add(row.name.len()+32);if rows.len()>=4096||bytes>1024*1024{return Err(serde::de::Error::custom("field recipe bound"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(V)}
+impl NamedFieldRecipe{
+ pub fn matches_fields(&self,root:[u8;32])->bool{self.fields==root}
+ pub fn materialize(&self,start:dm_output::wire_image::PhysicalRangeCursor,end:dm_output::wire_image::PhysicalRangeCursor,row:&byond_dmb::dmb::Class)->Option<Arc<NamedFields>>{
+  use dm_output::object_directory::{AllocationCounts,OwnedReference,OwnedTable};if self.version!=1||self.source.len()!=64||!self.source.bytes().all(|byte|byte.is_ascii_hexdigit())||self.rows.len().saturating_mul(128).saturating_add(self.rows.iter().map(|row|row.name.len()).sum::<usize>())>1024*1024{return None;}let base=AllocationCounts{strings:u32::try_from(start.strings).ok()?,variables:u32::try_from(start.variables).ok()?,lists:u32::try_from(start.lists).ok()?,procedures:u32::try_from(start.procs).ok()?,references:u32::try_from(start.references).ok()?,instances:u32::try_from(start.instances).ok()?};
+  let list=match self.list{Some(ordinal)=>{let id=(OwnedReference{table:OwnedTable::List,ordinal}).resolve(&base)?;if id as usize>=end.lists{return None;}id},None=>{if !self.rows.is_empty(){return None;}0xffff}};if row.defining_variable_list_id()!=list{return None;}
+  let mut source=Projection::default();source.digest=self.fields;for field in &self.rows{let id=(OwnedReference{table:OwnedTable::Variable,ordinal:field.ordinal}).resolve(&base)?;if id as usize>=end.variables{return None;}source.fields.push(Field{id,flags:field.flags,name:field.name.as_bytes().to_vec(),present:true});}
+  NamedFields::capture(Arc::new(source))
+ }
 }
 impl Projection {fn charge(&self)->usize {256+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
 /// Guard for a producer-issued semantic result over the existing authenticated

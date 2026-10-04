@@ -9,6 +9,7 @@
 pub(crate) use field_types::OwnerFieldTypes;
 #[path="owner_binding_receipts.rs"] mod receipts;
 pub(crate) use receipts::{ClassBindingReceipt,BindingReceiptFrontier};
+pub(crate) use projection::NamedFieldRecipe;
 use super::*;
 use serde::{Serialize,Deserialize};
 use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};

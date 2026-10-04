@@ -161,6 +161,15 @@ impl BindingReceiptFrontier {
   if !matches!(&entry.authority,Authority::Journal{..}){return Ok(None);}
   Ok(entry.names.as_ref().map(|names|names.local(name)))
  }
+ pub(crate) fn captured_names(&mut self,image:&impl AssemblyImage,class:u32,start:dm_output::wire_image::PhysicalRangeCursor)->Result<Option<projection::NamedFieldRecipe>,String>{
+  if !self.reconcile(image){return Ok(None);}let Some(entry)=self.rows.get(&class)else{return Ok(None)};let Authority::Journal{lists,..}=&entry.authority else{return Ok(None)};
+  Ok(entry.names.as_ref().and_then(|names|names.owned_recipe(lists[0],start)))
+ }
+ /// Called only after the existing exact range producer and class replacement
+ /// have committed. Optional metadata cannot turn pressure into absence.
+ pub(crate) fn accepted_names(&mut self,image:&impl AssemblyImage,class:u32,receipt:Arc<ClassBindingReceipt>,names:Arc<projection::NamedFields>)->Result<(),String>{
+  let row=image.class(class as usize).map_err(|e|e.to_string())?;self.retain(image,class,row,receipt,Vec::new(),Some(names))
+ }
  pub fn get(&mut self,image:&impl AssemblyImage,class:u32)->Result<Option<Arc<ClassBindingReceipt>>,String>{
   let journal=self.reconcile(image);let Some(entry)=self.rows.get(&class)else{return Ok(None)};
   let valid=match &entry.authority{

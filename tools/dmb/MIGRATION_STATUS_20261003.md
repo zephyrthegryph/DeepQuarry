@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `7f4d4de10a`. No Rust tests,
+claim. The last coherent workspace check passed at `0c4a275ad7`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -17,10 +17,13 @@ Both passed compilation checks; neither supplies new DeepQuarry timings.
 Checked EW (`7f4d4de10a`) adds producer-maintained owner descriptor buckets,
 source-certified declaration lookup caches, finalized current locator ownership
 accounts, and per-shard disk-backed map composition receipts. Compilation passed
-after a missing import repair. EX is awaiting its coordinated check: captured
+after a missing import repair. Checked EX (`0c4a275ad7`) adds captured
 complete field-name producer directories, current proof-index byte bookkeeping,
 exact equal source leaf skipping, and previous pinned summary-page ownership
-reuse with recorded physical witnesses. Full cold declaration-name hydration,
+reuse with recorded physical witnesses. Compilation passed after a sibling
+visibility repair. EY is implementing range-replayed named directories, generic
+owned packed payload receipts, and selective dirty map-page publication; those
+changes are not yet checked. Full cold declaration-name hydration,
 changed dense shard collisions, mandatory physical placement and binary encoding,
 and unknown/legacy conservative paths remain explicit work boundaries.
 

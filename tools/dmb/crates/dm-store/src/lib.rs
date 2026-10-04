@@ -31,7 +31,7 @@ use prepared_payload::{AuthenticatedPayload,PreparedChange,PublicationChange,Enc
 pub use dependency_gc::DependencyGcStats;
 pub use payload_gc::PayloadGcStats;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
-pub use packed_records::{PackedRecords,PackedReadStats,packed_page_resident_bytes,clear_packed_pages};
+pub use packed_records::{OwnedPackedReceipt,PackedRecords,PackedReadStats,packed_page_resident_bytes,clear_packed_pages};
 mod sessions;
 use redb::{Database, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};

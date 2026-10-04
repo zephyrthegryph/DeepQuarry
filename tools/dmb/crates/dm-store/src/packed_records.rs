@@ -35,12 +35,51 @@ pub struct PackedReadStats {pub calls:u64,pub records:u64,pub pages:u64,pub cach
 struct ReadCounters {calls:std::sync::atomic::AtomicU64,records:std::sync::atomic::AtomicU64,pages:std::sync::atomic::AtomicU64,cached_pages:std::sync::atomic::AtomicU64,decoded_hits:std::sync::atomic::AtomicU64,decoded_bytes:std::sync::atomic::AtomicU64,physical_bytes:std::sync::atomic::AtomicU64,requested_bytes:std::sync::atomic::AtomicU64,locator_ns:std::sync::atomic::AtomicU64,read_ns:std::sync::atomic::AtomicU64,verification_ns:std::sync::atomic::AtomicU64}
 #[derive(Clone,Debug)]
 pub struct PackedRecords {store:Store,pages:String,locators:String,reads:std::sync::Arc<ReadCounters>}
+/// A transport receipt minted only after an actual packed payload read and exact
+/// named-head ownership acquisition. It never licenses a semantic query result.
+#[derive(Clone,Debug)]
+pub struct OwnedPackedReceipt{store:Store,stage:ProducerStage,witness:ReadWitness,payload_digest:[u8;32]}
+impl OwnedPackedReceipt{
+ pub fn key(&self)->&Key{&self.witness.key}
+ pub fn payload_digest(&self)->[u8;32]{self.payload_digest}
+ pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.witness.key.namespace.capacity()+self.witness.key.name.capacity()+self.witness.value_digest.as_ref().map_or(0,String::capacity)}
+}
 #[derive(Clone,Serialize,Deserialize)]
 struct Locator {page:String,slot:u32}
 impl PackedRecords {
     pub fn new(store:Store,namespace:impl Into<String>)->io::Result<Self> {
         let namespace=namespace.into();Key::new(&namespace,"probe").encode()?;
         Ok(Self {store,pages:format!("{namespace}-packed-pages-v2"),locators:format!("{namespace}-packed-locators-v4"),reads:std::sync::Arc::default()})
+    }
+    /// Read and certify bounded packed payloads under the caller's producer
+    /// stage. Exact before/after heads plus transactional retain reject a raced
+    /// locator. Absence remains distinct from corruption and changed ownership.
+    pub fn read_many_owned_receipts(&self,names:&[String],max_record:usize,max_batch:usize,stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Vec<Option<(Vec<u8>,OwnedPackedReceipt)>>>{
+        if names.len()>256||max_record>PAGE_BYTES||max_batch>PAGE_BYTES||!stage.same_store(&self.store){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed receipt window or store exceeds bounds"));}
+        let keys=names.iter().map(|name|self.locator_key(name)).collect::<Vec<_>>();
+        let before=self.store.witness_many(&keys,1024*1024,cancel)?;
+        let values=self.read_many(names,max_record,max_batch,cancel)?;
+        let after=self.store.witness_many(&keys,1024*1024,cancel)?;
+        if before!=after{return Err(io::Error::new(io::ErrorKind::WouldBlock,"packed receipt head changed during read"));}
+        if values.len()!=keys.len()||after.len()!=keys.len(){return Err(invalid_data("packed receipt extent"));}
+        for ((key,witness),value) in keys.iter().zip(&after).zip(&values){if key!=&witness.key||value.is_some()!=witness.value_digest.is_some(){return Err(invalid_data("packed receipt presence or key mismatch"));}}
+        let present=after.iter().filter(|witness|witness.value_digest.is_some()).cloned().collect::<Vec<_>>();
+        if !present.is_empty()&&stage.retain_named(&present,cancel)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"packed receipt ownership changed"));}
+        Ok(values.into_iter().zip(after).map(|(value,witness)|value.map(|bytes|{let payload_digest=Sha256::digest(&bytes).into();(bytes,OwnedPackedReceipt{store:self.store.clone(),stage:stage.clone(),witness,payload_digest})})).collect())
+    }
+    /// Admit only exact owned payload receipts whose current named heads still
+    /// match. A false result demands ordinary payload validation. IO errors are
+    /// required errors, never converted to an empty or licensed result.
+    pub fn admit_owned_receipts(&self,receipts:&[&OwnedPackedReceipt],stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Vec<bool>>{
+        if receipts.len()>256||!stage.same_store(&self.store){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed admission window or store exceeds bounds"));}
+        let keys=receipts.iter().map(|receipt|receipt.witness.key.clone()).collect::<Vec<_>>();
+        if receipts.iter().any(|receipt|!self.store.same_store(&receipt.store)||receipt.witness.key.namespace!=self.locators){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed receipt belongs to another source"));}
+        let current=self.store.witness_many(&keys,1024*1024,cancel)?;
+        if current.len()!=receipts.len(){return Err(invalid_data("packed admission extent"));}
+        let accepted=current.iter().zip(receipts).map(|(witness,receipt)|witness==&receipt.witness&&receipt.stage.owns(&witness.key)).collect::<Vec<_>>();
+        let matched=current.into_iter().zip(&accepted).filter_map(|(witness,accepted)|accepted.then_some(witness)).collect::<Vec<_>>();
+        if !matched.is_empty()&&stage.retain_named(&matched,cancel)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"packed receipt admission raced"));}
+        Ok(accepted)
     }
     pub fn read_stats(&self)->PackedReadStats {
         use std::sync::atomic::Ordering::Relaxed;

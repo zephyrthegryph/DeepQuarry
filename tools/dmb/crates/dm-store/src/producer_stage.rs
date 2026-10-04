@@ -14,6 +14,7 @@ struct Stage{store:Store,state:Mutex<State>}
 #[derive(Debug)]
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,bytes:usize}
 impl ProducerStage{
+    pub(crate) fn same_store(&self,store:&Store)->bool{self.0.store.same_store(store)}
     pub fn members(&self)->Vec<Key>{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.iter().cloned().collect()}
     /// Producer assertion: every retained member is an immutable packed locator
     /// with complete child edges, and an Applied parent (or root pin) now owns

@@ -384,8 +384,36 @@ impl<V:AddressedValue> AddressedMap<V>{
   }
  }
  for id in 0..256u16{if self.overlay.partition(id as u8).is_empty(){if let Some(reader)=&self.reader{let descriptor=reader.root.shards[id as usize].clone();shards.push(descriptor);continue;}}
+ let _capture_metadata=self.reader.as_ref().map(|reader|reader.directory_account.reserve(META+2*1024*1024+PAGE));
  let local=store.begin_producer_stage(None)?;let mut pages=Vec::new();let mut rows=Vec::<(String,V)>::new();let mut bytes=0usize;let mut total=0usize;let mut pending=Vec::new();let mut pending_bytes=0usize;let mut flush=|rows:&mut Vec<(String,V)>,pages:&mut Vec<PageRef>|->io::Result<()>{if rows.is_empty(){return Ok(())}let mut encoded=BoundedBytes::new(PAGE);serde_json::to_writer(&mut encoded,&*rows).map_err(error)?;let payload=encoded.into_inner();let first=rows.first().unwrap().0.clone();let last=rows.last().unwrap().0.clone();let count=rows.len();let key=format!("leaf:{:x}",Sha256::digest(&payload));let record=QueryResultRecord{key,payload,dependencies:Vec::new()};let result=results.planned_descriptor(&record)?;pending_bytes+=record.payload.len()+512;pending.push(record);if pending_bytes>=2*1024*1024||pending.len()>=4{results.publish_owned(&pending,&local,None)?;pending.clear();pending_bytes=0;}if pages.len()>=1023{return Err(bad("map shard page bound"));}pages.push(PageRef{first,last,count,result});rows.clear();Ok(())};
- self.visit_shard(id as u8,&mut|key,value|{let mut measure=BoundedBytes::new(PAGE/2);serde_json::to_writer(&mut measure,&(key,value)).map_err(error)?;let charge=measure.into_inner().len()+2;if !rows.is_empty()&&(bytes+charge>PAGE-16||rows.len()>=4096){flush(&mut rows,&mut pages)?;bytes=0;}bytes+=charge;rows.push((key.to_owned(),value.clone()));total+=1;Ok(())})?;flush(&mut rows,&mut pages)?;if pages.is_empty(){shards.push(None);continue;}let dependencies=pages.iter().map(|p|p.result.locator()).collect();let shard=Shard{count:total,pages};let mut encoded=BoundedBytes::new(1024*1024);serde_json::to_writer(&mut encoded,&shard).map_err(error)?;let payload=encoded.into_inner();metadata=metadata.saturating_add(payload.len());if metadata>META{return Err(bad("map directory metadata bound"));}let key=format!("shard:{:x}",Sha256::digest(&payload));pending.push(QueryResultRecord{key,payload,dependencies});let d=results.publish_owned(&pending,&local,None)?.pop().ok_or_else(||bad("map shard publish"))?;let witnesses=store.witness_many(&[d.locator()],4096,None)?;if witnesses.iter().any(|w|w.value_digest.is_none())||outer.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map shard handoff"));}local.mark_complete_packed_members(None)?;shards.push(Some(d));}
+ // Physical page boundaries are transport only; logical ordered rows remain exact.
+ // Reserve worst-case escaped boundary metadata before choosing sparse capture.
+ let base=self.shard(id as u8)?;let overlay=self.overlay.partition(id as u8);
+ let sparse=self.reader.as_ref().is_some_and(|reader|reader.store.same_store(store)) && base.as_ref().is_some_and(|base|base.pages.len().saturating_add(overlay.len().saturating_mul(2))<=1023 && base.pages.iter().map(|p|p.first.len().saturating_add(p.last.len()).saturating_mul(6).saturating_add(2048)).sum::<usize>().saturating_add(overlay.len().saturating_mul(2*(2*16384*6+2048))).saturating_add(256)<= (1024*1024).min(META.saturating_sub(metadata)));
+ let mut carried=BTreeSet::new();
+ macro_rules! emit {($key:expr,$value:expr)=>{{let key:&str=$key;let value:&V=$value;let mut measure=BoundedBytes::new(PAGE/2);serde_json::to_writer(&mut measure,&(key,value)).map_err(error)?;let charge=measure.into_inner().len()+2;if !rows.is_empty()&&(bytes+charge>PAGE-16||rows.len()>=4096){flush(&mut rows,&mut pages)?;bytes=0;}bytes+=charge;rows.push((key.to_owned(),value.clone()));total+=1;}}}
+ if sparse{
+  let mut additions=overlay.iter().peekable();
+  for page in &base.as_ref().unwrap().pages{
+   while additions.peek().is_some_and(|(key,_)|key.as_str()<page.first.as_str()){let(key,value)=additions.next().unwrap();if let Some(value)=value{emit!(key,value);}}
+   if !additions.peek().is_some_and(|(key,_)|key.as_str()<=page.last.as_str()){
+    flush(&mut rows,&mut pages)?;bytes=0;total+=page.count;pages.push(page.clone());carried.insert(page.result.locator());
+   }else{
+    for(key,value)in self.leaf(id as u8,page)?.iter(){
+     while additions.peek().is_some_and(|(next,_)|next.as_str()<key.as_str()){let(next,value)=additions.next().unwrap();if let Some(value)=value{emit!(next,value);}}
+     if additions.peek().is_some_and(|(next,_)|next.as_str()==key.as_str()){let(next,value)=additions.next().unwrap();if let Some(value)=value{emit!(next,value);}}else{emit!(key,value);}
+    }
+    flush(&mut rows,&mut pages)?;bytes=0;
+   }
+  }
+  for(key,value)in additions{if let Some(value)=value{emit!(key,value);}}
+  let keys:Vec<_>=carried.iter().cloned().collect();
+  for group in keys.chunks(64){let witnesses=store.witness_many(group,64*1024,None)?;if witnesses.len()!=group.len()||witnesses.iter().any(|w|w.value_digest.is_none())||local.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map leaf carry conflict"));}}
+ }else{self.visit_shard(id as u8,&mut|key,value|{emit!(key,value);Ok(())})?;}
+ flush(&mut rows,&mut pages)?;if pages.is_empty(){shards.push(None);continue;}let dependencies=pages.iter().map(|p|p.result.locator()).collect();let shard=Shard{count:total,pages};let mut encoded=BoundedBytes::new(1024*1024);serde_json::to_writer(&mut encoded,&shard).map_err(error)?;let payload=encoded.into_inner();metadata=metadata.saturating_add(payload.len());if metadata>META{return Err(bad("map directory metadata bound"));}let key=format!("shard:{:x}",Sha256::digest(&payload));pending.push(QueryResultRecord{key,payload,dependencies});let d=results.publish_owned(&pending,&local,None)?.pop().ok_or_else(||bad("map shard publish"))?;let witnesses=store.witness_many(&[d.locator()],4096,None)?;if witnesses.iter().any(|w|w.value_digest.is_none())||outer.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map shard handoff"));}// Carried legacy leaves remain protected; only actual new writer members retire.
+ let authored:Vec<_>=local.members().into_iter().filter(|key|!carried.contains(key)).collect();
+ for group in authored.chunks(512){let observed=store.read_many_bounded(group,4096,2*1024*1024,None)?;if observed.values.iter().any(Option::is_none)||store.mark_retirable_roots(&observed.witnesses,None)?!=Commit::Applied{return Err(bad("map authored eligibility conflict"));}}
+ shards.push(Some(d));}
  Self::publish_root_directory(store,outer,Root{version:1,count:self.len,shards})}
 }
 /// A constant-residency serialization sink; reject oversized values during

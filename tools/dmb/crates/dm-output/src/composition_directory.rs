@@ -239,7 +239,7 @@ impl CompositionInput<'_>{fn key(&self)->&str{match self{Self::Locator(row)=>&ro
 #[derive(Clone)]
 pub struct CompositionDirectory {store:Store,nodes:dm_store::PackedRecords,pending:Arc<Mutex<Publication>>}
 #[derive(Default)]
-struct Publication {objects:BTreeMap<Digest256,Vec<u8>>,dependencies:BTreeMap<Digest256,Vec<Key>>,stage:Option<dm_store::ProducerStage>,bytes:usize,holds:usize}
+struct Publication {receipts:BTreeMap<Digest256,dm_store::OwnedPackedReceipt>,receipt_bytes:usize,objects:BTreeMap<Digest256,Vec<u8>>,dependencies:BTreeMap<Digest256,Vec<Key>>,stage:Option<dm_store::ProducerStage>,bytes:usize,holds:usize}
 /// Keep intermediate newly minted nodes owned until the caller publishes its
 /// complete ordered checkpoint. Failure drops only the hold, retaining stage
 /// ownership for a later retry; it never makes unfinished payloads collectible.
@@ -424,17 +424,40 @@ impl CompositionDirectory {
         // between authenticated restoration and this reader's lifetime.
         let _:RootRecord=self.read(sha)?;Ok(pin)
     }
-    pub fn resident_bytes(&self)->usize{let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());pending.bytes+pending.stage.as_ref().map_or(0,dm_store::ProducerStage::retained_bytes)}
+    pub fn resident_bytes(&self)->usize{let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());pending.bytes+pending.receipt_bytes+pending.stage.as_ref().map_or(0,dm_store::ProducerStage::retained_bytes)}
+    fn remember_receipt(pending:&mut Publication,sha:Digest256,receipt:dm_store::OwnedPackedReceipt){
+        let charge=receipt.retained_bytes()+128;
+        if pending.bytes.saturating_add(pending.receipt_bytes).saturating_add(charge)>8*1024*1024||pending.receipts.len()>=8192{pending.receipts.clear();pending.receipt_bytes=0;}
+        if let Some(old)=pending.receipts.remove(&sha){pending.receipt_bytes=pending.receipt_bytes.saturating_sub(old.retained_bytes()+128);}
+        if pending.bytes.saturating_add(pending.receipt_bytes).saturating_add(charge)<=8*1024*1024{pending.receipt_bytes+=charge;pending.receipts.insert(sha,receipt);}
+    }
+    fn admit_children(&self,children:&[Digest256])->io::Result<BTreeSet<Digest256>>{
+        let pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;
+        let mut admitted=children.iter().filter(|sha|pending.objects.contains_key(*sha)).copied().collect::<BTreeSet<_>>();
+        let Some(stage)=pending.stage.as_ref()else{return Ok(admitted)};
+        let candidates=children.iter().filter_map(|sha|pending.receipts.get(sha).map(|receipt|(*sha,receipt))).collect::<Vec<_>>();
+        if candidates.is_empty(){return Ok(admitted);}
+        let receipts=candidates.iter().map(|(_,receipt)|*receipt).collect::<Vec<_>>();
+        let accepted=self.nodes.admit_owned_receipts(&receipts,stage,None)?;
+        if accepted.len()!=candidates.len(){return Err(invalid("composition receipt admission extent"));}
+        for((sha,receipt),accepted)in candidates.into_iter().zip(accepted){if accepted&&receipt.payload_digest()==*sha.as_bytes(){admitted.insert(sha);}}
+        Ok(admitted)
+    }
     fn flush(&self,pending:&mut Publication)->io::Result<()>{
         if pending.objects.is_empty(){return Ok(());}
         let objects:Vec<_>=pending.objects.iter().map(|(sha,bytes)|(node_name(*sha),bytes.clone())).collect();
         let dependencies=pending.dependencies.iter().map(|(sha,children)|(self.nodes.locator_key(&node_name(*sha)),children.clone())).collect();
         if pending.stage.is_none(){pending.stage=Some(self.store.begin_producer_stage(None)?);}
         if !matches!(self.nodes.write_many_owned(&objects,&dependencies,pending.stage.as_ref().unwrap(),None)?,dm_store::Commit::Applied){return Err(invalid("composition publication conflict"));}
-        pending.objects.clear();pending.dependencies.clear();pending.bytes=0;Ok(())
+        let names=objects.iter().map(|(name,_)|name.clone()).collect::<Vec<_>>();
+        let read=self.nodes.read_many_owned_receipts(&names,PAGE_BYTES,8*1024*1024,pending.stage.as_ref().unwrap(),None)?;
+        if read.len()!=objects.len(){return Err(invalid("composition writer receipt extent"));}
+        pending.objects.clear();pending.dependencies.clear();pending.bytes=0;
+        for((_,expected),value)in objects.into_iter().zip(read){let Some((bytes,receipt))=value else{return Err(invalid("composition writer receipt missing"));};let sha=identity(&expected);if identity(&bytes)!=sha||receipt.payload_digest()!=*sha.as_bytes(){return Err(invalid("composition writer receipt identity mismatch"));}Self::remember_receipt(pending,sha,receipt);}
+        Ok(())
     }
     fn finish_stage(&self)->io::Result<()>{
-        let stage={let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;if pending.holds!=0{return Ok(());}pending.stage.take()};
+        let stage={let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;if pending.holds!=0{return Ok(());}pending.receipts.clear();pending.receipt_bytes=0;pending.stage.take()};
         let Some(stage)=stage else{return Ok(());};
         stage.mark_complete_packed_members(None)?;
         // Complete root pins/checkpoints now own the graph. Releasing this
@@ -444,7 +467,7 @@ impl CompositionDirectory {
     fn publish(&self,bytes:&[u8],children:&[Digest256])->io::Result<Digest256>{
         if bytes.len()>PAGE_BYTES||children.len()>FANOUT{return Err(invalid("composition publication exceeds bound"));}
         self.retain_children(children)?;
-        let mut migration_bytes=0usize;for child in children{self.ensure_node(*child,0,&mut migration_bytes)?;}
+        let admitted=self.admit_children(children)?;let mut migration_bytes=0usize;for child in children{if !admitted.contains(child){self.ensure_node(*child,0,&mut migration_bytes)?;}}
         self.stage(bytes,children)
     }
     fn retain_children(&self,children:&[Digest256])->io::Result<()>{
@@ -462,7 +485,8 @@ impl CompositionDirectory {
         if depth>MAX_DEPTH{return Err(invalid("composition migration depth exceeds bound"));}
         if self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?.objects.contains_key(&sha){return Ok(());}
         let key=node_name(sha);
-        if let Some(bytes)=self.nodes.read_many(&[key],PAGE_BYTES,PAGE_BYTES,None)?.pop().flatten(){if identity(&bytes)!=sha{return Err(invalid("composition named node identity mismatch"));}self.retain_children(&[sha])?;if self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?.stage.as_ref().is_none_or(|stage|!stage.owns(&self.nodes.locator_key(&node_name(sha)))){return Err(invalid("composition child retired during admission"));}return Ok(());}
+        let stage={let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;if pending.stage.is_none(){pending.stage=Some(self.store.begin_producer_stage(None)?);}pending.stage.as_ref().unwrap().clone()};
+        if let Some((bytes,receipt))=self.nodes.read_many_owned_receipts(&[key],PAGE_BYTES,PAGE_BYTES,&stage,None)?.pop().flatten(){if identity(&bytes)!=sha||receipt.payload_digest()!=*sha.as_bytes(){return Err(invalid("composition named node identity mismatch"));}let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;Self::remember_receipt(&mut pending,sha,receipt);return Ok(());}
         let value=self.store.read_objects(&[sha],PAGE_BYTES,PAGE_BYTES+32,None)?.pop().flatten().ok_or_else(||invalid("composition legacy child missing"))?;
         *migration_bytes=migration_bytes.saturating_add(value.bytes().len()+256);if *migration_bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"composition legacy migration exceeds64MiB"));}
         let node:Node=rmp_serde::from_slice(value.bytes()).map_err(io::Error::other)?;
@@ -476,6 +500,7 @@ impl CompositionDirectory {
         let sha=identity(bytes);let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;
         let charge=bytes.len()+256+children.len()*256;
         if pending.bytes.saturating_add(charge)>8*1024*1024||pending.objects.len()>=256{self.flush(&mut pending)?;}
+        if pending.bytes.saturating_add(pending.receipt_bytes).saturating_add(charge)>8*1024*1024{pending.receipts.clear();pending.receipt_bytes=0;}
         if let Some(previous)=pending.objects.get(&sha){if previous!=bytes{return Err(invalid("composition content identity collision"));}}
         else{pending.objects.insert(sha,bytes.to_vec());pending.dependencies.insert(sha,children.iter().map(|child|self.nodes.locator_key(&node_name(*child))).collect());pending.bytes+=charge;}
         Ok(sha)
