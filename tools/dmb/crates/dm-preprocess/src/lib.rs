@@ -21,6 +21,7 @@ mod ordered_blocks_disk;
 mod output_segments;
 mod literal_receipts;
 mod unit_emissions;
+mod piece_publication;
 pub use output_segments::ProducerSegments;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod query_results;
@@ -319,7 +320,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
-            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("unit_emissions.rs"),include_str!("emission_identity.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("unit_emissions.rs"),include_str!("piece_publication.rs"),include_str!("emission_identity.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })
@@ -1262,13 +1263,14 @@ impl ExpansionWriter {
         let backing=segment.backing.as_ref().ok_or("deferred expansion lacks owning backing")?;
         let text=backing.read(segment.len)?;if text.len()!=segment.len||<[u8;32]>::from(Sha256::digest(text.as_bytes()))!=segment.digest{return Err("deferred expansion authentication mismatch".into());}Ok(text)
     }
-    fn shared_range(&mut self,start:usize,end:usize)->Result<Vec<Arc<str>>,String> {
-        self.commit();let mut result=Vec::new();
-        if start>end||end>self.len(){return Err("invalid expansion range".into());}
-        let first=self.offsets.partition_point(|offset|*offset<=start).saturating_sub(1);
-        for index in first..self.pieces.len(){let offset=self.offsets[index];if offset>=end{break;}let piece=self.piece(index)?;let a=start.saturating_sub(offset);let b=(end-offset).min(piece.len());
-            if a<b{let text=piece.get(a..b).ok_or("invalid expansion character range")?;result.push(if a==0&&b==piece.len(){piece}else{Arc::from(text)});}
-        }Ok(result)
+    fn producer_range(&mut self,start:usize,end:usize)->Result<Vec<dm_syntax::SourceSegment>,String>{
+        self.commit();if start>end||end>self.len()||end-start>8*1024*1024{return Err("invalid or oversized expansion producer range".into());}let mut result=Vec::new();let first=self.offsets.partition_point(|offset|*offset<=start).saturating_sub(1);
+        for index in first..self.pieces.len(){let offset=self.offsets[index];if offset>=end{break;}let len=self.producer.get(&index).map_or(self.pieces[index].len(),|piece|piece.len);let a=start.saturating_sub(offset);let b=(end-offset).min(len);if a>=b{continue;}if result.len()>=1022{return Err("expansion producer fanout bound".into());}
+            if a==0&&b==len&&len<=512*1024{if let Some(segment)=self.producer.get(&index){result.push(segment.clone());continue;}let layout=output_segments::PieceLayout::from_text(&self.pieces[index]);let segment=layout.segment(Arc::clone(&self.pieces[index]),None);self.producer.insert(index,segment.clone());result.push(segment);continue;}
+            // Only boundary pieces are materialized. Whole addressed pieces retain
+            // their authenticated descriptor and owning reader pin.
+            if self.producer.contains_key(&index)&&len>512*1024{return Err("expansion boundary provider exceeds page bound".into());}let piece=self.piece(index)?;let text=piece.get(a..b).ok_or("invalid expansion producer character range")?;let mut at=0;while at<text.len(){if result.len()>=1022{return Err("expansion producer fanout bound".into());}let mut end=(at+512*1024).min(text.len());while !text.is_char_boundary(end){end-=1;}let part:Arc<str>=Arc::from(&text[at..end]);result.push(output_segments::PieceLayout::from_text(&part).segment(part,None));at=end;}
+        }if result.len()>1022{return Err("expansion producer fanout bound".into());}Ok(result)
     }
     fn visit_range(&self,start:usize,end:usize,mut visit:impl FnMut(&str))->Result<(),String>{
         if start>end||end>self.len(){return Err("invalid expansion range".into());}if start==end{return Ok(());}

@@ -132,6 +132,11 @@ impl Drop for Lock {
 }
 
 impl Store {
+    /// Runtime authority identity for transferring already-owned immutable
+    /// references. This never enters a semantic result or persisted key.
+    pub fn same_store(&self,other:&Self)->bool {
+        self.path==other.path&&std::sync::Arc::ptr_eq(&self.session,&other.session)
+    }
     /// `path` names the database, not a directory. Memory cache defaults to 16 MiB.
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         let path = sessions::canonical_path(path.as_ref())?;

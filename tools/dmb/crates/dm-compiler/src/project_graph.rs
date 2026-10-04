@@ -5,6 +5,8 @@
 //! Query hits require neither an AST nor reconstruction of LowerBindings.
 #[path="project_graph_context.rs"]
 mod context;
+#[path="project_graph_payload_pages.rs"]
+mod payload_pages;
 pub use context::BindingContextProof;
 use crate::{
     semantic_queries::{fact_heap, memo_heap, value_heap},
@@ -1516,7 +1518,18 @@ impl ProjectProcedureGraph {
                         return None;
                     }
                 };
+            let read=if read.is_some(){read}else{match payload_pages::read(p,&reference.key){Ok(bytes)=>bytes,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph paged payload unavailable: {error}");}return None;}}};
             self.retain_encoded(reference.key.clone(), read);
+        }
+        // Bulk raw prefetch deliberately leaves oversized manifests lazy. Its
+        // absence observation must not hide a demanded current paged payload.
+        let p=self.persistence.as_ref()?;
+        if !p.pending.contains_key(&key)&&p.payloads.get(&reference.key).is_some_and(|payload|payload.bytes.is_none()){
+            match payload_pages::read(p,&reference.key){
+                Ok(Some(bytes))=>self.retain_encoded(reference.key.clone(),Some(bytes)),
+                Ok(None)=>{},
+                Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph paged payload unavailable: {error}");}return None;}
+            }
         }
         let p = self.persistence.as_mut()?;
         Self::touch_encoded(p, &reference.key);

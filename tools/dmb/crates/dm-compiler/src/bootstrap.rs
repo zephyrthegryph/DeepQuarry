@@ -3791,6 +3791,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
     }
     let mut policy_owners=0usize;
+    let mut initializer_references=HashMap::<String,Vec<String>>::new();
     canonical::visit_allocation_policies(&mut session.declaration_source_receipts,&source_declaration_roots,&modified,&mut |policy|{
         let item=type_items.get(policy_owners).ok_or("allocation policy owner extent mismatch")?;
         if item.header.trim()!=policy.owner{return Err("allocation policy owner order mismatch".into());}
@@ -3801,6 +3802,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
         if policy.authored_text{type_metadata.authored_texts.insert(class);}
         if policy.authored_name{type_metadata.authored_names.insert(class);}
+        if let Some(references)=&policy.initializer_refs{initializer_references.entry(policy.owner.clone()).or_default().extend(references.iter().cloned());}
         policy_owners+=1;Ok(())
     })?;
     if policy_owners!=type_items.len(){return Err("allocation policy owner count mismatch".into());}
@@ -3825,7 +3827,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         depths.insert(item.header.trim().to_owned(), depth_by_class[&class_paths[item.header.trim()]]);
     }
     type_items.sort_by_key(|item| depths[item.header.trim()]);
-    type_items = order_type_initializers(type_items, &dmb, &class_paths)?;
+    type_items = order_type_initializers(type_items, &dmb, &class_paths,&initializer_references)?;
     for declaration in &modified.declarations {
         let alias = declaration.header.trim();
         let parent = &modified.parents[alias];
@@ -6527,6 +6529,7 @@ fn order_type_initializers<'a>(
     items: Vec<&'a Item>,
     dmb: &impl AssemblyImage,
     classes: &HashMap<String, u32>,
+    references:&HashMap<String,Vec<String>>,
 ) -> Result<Vec<&'a Item>, String> {
     let mut groups: HashMap<&str, Vec<&Item>> = HashMap::new();
     let mut order = Vec::new();
@@ -6548,33 +6551,12 @@ fn order_type_initializers<'a>(
                 }
             }
         }
-        for item in &groups[path] {
-            for child in &item.children {
-                if !child.header.contains("::") {
-                    continue;
-                }
-                let tokens = dm_syntax::lex_spans(&child.header).tokens;
-                for (index, token) in tokens.iter().enumerate() {
-                    if token.text(&child.header) == "::"
-                        || (token.text(&child.header) == ":"
-                            && tokens.get(index + 1).is_some_and(|next| {
-                                next.text(&child.header) == ":" && next.span.start == token.span.end
-                            }))
-                    {
-                        let prefix = child.header[..token.span.start].trim_end();
-                        let target = prefix
-                            .rsplit(|c: char| !(c.is_alphanumeric() || c == '_' || c == '/'))
-                            .next()
-                            .unwrap_or("")
-                            .trim_end_matches('/');
-                        if target != path
-                            && groups.contains_key(target)
-                            && !deps.iter().any(|dependency| dependency == target)
-                        {
-                            deps.push(target.to_owned());
-                        }
-                    }
-                }
+        // Lexical targets come from the exact current source producer facet.
+        // Resolve current owner presence here: additions/removals and parents
+        // still determine dependency order and cycle errors for this generation.
+        if let Some(targets)=references.get(path){
+            for target in targets {
+                if target.as_str()!=path&&groups.contains_key(target.as_str())&&!deps.iter().any(|dependency|dependency==target){deps.push(target.clone());}
             }
         }
         dependencies.insert(path, deps);

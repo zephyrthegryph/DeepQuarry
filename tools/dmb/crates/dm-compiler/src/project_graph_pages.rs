@@ -24,7 +24,7 @@ mod optional_digest_wire {
     pub fn deserialize<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<Option<[u8;32]>,D::Error>{Option::<dm_store::Digest256>::deserialize(deserializer).map(|value|value.map(dm_store::Digest256::into_bytes))}
 }
 #[derive(Serialize, Deserialize)]
-struct Locator { version: u8, page: String, slot: u32, #[serde(default,with="optional_digest_wire")] witness:Option<[u8;32]>, #[serde(default)] descriptor:Option<CompactDescriptor>, #[serde(default)] payload:Option<CompactIdentity> }
+struct Locator { version: u8, page: String, slot: u32, #[serde(default,with="optional_digest_wire")] witness:Option<[u8;32]>, #[serde(default)] descriptor:Option<CompactDescriptor>, #[serde(default)] payload:Option<CompactIdentity>, #[serde(default)] paged_payload:bool }
 #[derive(Serialize, Deserialize)]
 struct PackedHeader { header: DiskHeader, witnesses: Vec<(u32, u32)> }
 #[derive(Serialize, Deserialize)]
@@ -47,6 +47,8 @@ pub(super) fn publish_pending(p:&mut Persistence,changes:&mut Vec<dm_store::Chan
  }}
  let result=(||{
  let raw_stage=p.store.begin_producer_stage(None)?;
+ let mut paged=BTreeMap::new();
+ for change in &raw{if let dm_store::Change::Put(key,bytes)=change{if key.namespace==p.payloads_namespace&&payload_pages::oversized(key,bytes){paged.insert(key.name.clone(),payload_pages::publish(p,&raw_stage,&key.name,bytes)?);}}}
 
  for change in &raw{if let dm_store::Change::Put(key,bytes)=change{
   if key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace{
@@ -56,7 +58,7 @@ pub(super) fn publish_pending(p:&mut Persistence,changes:&mut Vec<dm_store::Chan
  }}
  // Oversized legacy readset/header rows remain protected through their old path.
  let owned:Vec<_>=raw.iter().filter(|change|matches!(change,dm_store::Change::Put(key,bytes)if (key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&bytes.len()+key.namespace.len()+key.name.len()+256<=7*1024*1024)).cloned().collect();
- let legacy:Vec<_>=raw.iter().filter(|change|!matches!(change,dm_store::Change::Put(key,bytes)if (key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&bytes.len()+key.namespace.len()+key.name.len()+256<=7*1024*1024)).cloned().collect();
+ let legacy:Vec<_>=raw.iter().filter(|change|!matches!(change,dm_store::Change::Put(key,bytes)if ((key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&!payload_pages::oversized(key,bytes))||key.namespace==p.payloads_namespace&&paged.contains_key(&key.name))).cloned().collect();
  let protected:BTreeSet<_>=legacy.iter().filter_map(|change|match change{dm_store::Change::Put(key,_)=>Some(key.clone()),_=>None}).collect();
  if !protected.is_empty()&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph leaf lifecycle protected fallback: rows={}",protected.len());}
  let mut window=Vec::new();let mut charge=0;
@@ -76,12 +78,13 @@ pub(super) fn publish_pending(p:&mut Persistence,changes:&mut Vec<dm_store::Chan
    let locator:Locator=rmp_serde::from_slice(bytes).map_err(|e|io::Error::new(io::ErrorKind::InvalidData,e.to_string()))?;
    if locator.page.len()!=64||locator.slot>=1024{return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid certificate publication locator"));}
    let payload=locator.payload.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"certificate publication payload missing"))?;
-   records.push(dm_store::QueryResultRecord{key:key.name.clone(),payload:bytes.to_vec(),dependencies:vec![dm_store::Key::new(&p.certificate_pages_namespace,&locator.page),dm_store::Key::new(&p.payloads_namespace,payload.text())]});
+   records.push(dm_store::QueryResultRecord{key:key.name.clone(),payload:bytes.to_vec(),dependencies:vec![dm_store::Key::new(&p.certificate_pages_namespace,&locator.page),if locator.paged_payload{payload_pages::key(p,&payload.text())}else{dm_store::Key::new(&p.payloads_namespace,payload.text())}]});
   }
   let stage=p.store.begin_producer_stage(None)?;
-  let leaves:Vec<_>=records.iter().flat_map(|r|r.dependencies.iter()).map(|key|dm_store::ReadWitness{key:key.clone(),value_digest:Some(key.name.clone())}).collect();
+  let leaves:Vec<_>=records.iter().flat_map(|r|r.dependencies.iter()).map(|key|paged.get(&key.name).filter(|published|published.root.key==*key).map_or_else(||dm_store::ReadWitness{key:key.clone(),value_digest:Some(key.name.clone())},|published|published.root.clone())).collect();
   context::require_applied(stage.retain_named(&leaves,None)?,"certificate child retention conflicted")?;
   let descriptors=results.publish_owned(&records,&stage,None)?;let locators:Vec<_>=descriptors.iter().map(dm_store::QueryResultDescriptor::locator).collect();let mut selectors=Vec::new();let mut edges=BTreeMap::new();let mut artifacts=Vec::new();let mut artifact_puts=Vec::new();let mut artifact_edges=BTreeMap::new();let mut complete=leaves;
+  for record in &records{for key in &record.dependencies{if let Some(published)=paged.get(&key.name).filter(|published|published.root.key==*key){complete.extend(published.complete.iter().cloned());}}}
   for((change,descriptor),record)in window.iter().zip(descriptors).zip(&records){let dm_store::Change::Put(key,_)=change else{unreachable!()};let bytes=rmp_serde::to_vec_named(&descriptor).map_err(|e|io::Error::other(e.to_string()))?;
    let root=artifact_key(p,dm_store::Digest256::new(Sha256::digest(&bytes).into()));
    let witness=context::raw_witness(root.clone(),&bytes);
@@ -142,7 +145,9 @@ fn seal_group(p: &mut Persistence, group: &[PendingCertificate]) {
         let name = format!("{:x}", Sha256::digest(key_bytes));
         let names:Vec<_>=certificate.witnesses.iter().map(|(fact,value)|(fact.name.as_str(),value.name.as_str())).collect();
         let witness=crate::content_hash::compact(b"dm-recorded-readset-v1",&names);
-        let locator = Locator { version: 2, page: digest.clone(), slot: slot as u32,witness,descriptor:Some(CompactDescriptor::new(&certificate.header.descriptor)),payload:Some(CompactIdentity::new(&certificate.header.payload)) };
+        let payload_key=dm_store::Key::new(&p.payloads_namespace,&certificate.header.payload);
+        let paged_payload=p.pending.get(&payload_key).is_some_and(|bytes|payload_pages::oversized(&payload_key,bytes));
+        let locator = Locator { paged_payload,version: 2, page: digest.clone(), slot: slot as u32,witness,descriptor:Some(CompactDescriptor::new(&certificate.header.descriptor)),payload:Some(CompactIdentity::new(&certificate.header.payload)) };
         if let Ok(bytes) = rmp_serde::to_vec(&locator) {
             records.push((dm_store::Key::new(&p.certificate_heads_namespace, name), bytes));
         }

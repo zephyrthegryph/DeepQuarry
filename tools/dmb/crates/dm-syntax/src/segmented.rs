@@ -4,7 +4,10 @@ use std::{borrow::Cow, sync::Arc, collections::HashMap, hash::{Hash, Hasher}};
 
 /// An immutable source payload provider. Implementations retain the owning
 /// generation and bound their read by the requested authenticated extent.
-pub trait SegmentBacking: Send + Sync + std::fmt::Debug {
+pub trait SegmentBacking: Send + Sync + std::fmt::Debug + std::any::Any {
+    /// Producers may recognize their own immutable transport to reuse whole
+    /// addressed pieces. Unknown providers retain the verified read fallback.
+    fn as_any(&self)->&dyn std::any::Any;
     fn read(&self, expected_len: usize) -> Result<Arc<str>, String>;
     /// Resident descriptor and lifetime metadata; excludes latent disk bytes.
     fn resident_bytes(&self) -> usize;
@@ -13,6 +16,7 @@ pub trait SegmentBacking: Send + Sync + std::fmt::Debug {
 #[derive(Clone,Debug)]
 pub struct FileSegmentBacking { pub path:Arc<std::path::PathBuf> }
 impl SegmentBacking for FileSegmentBacking {
+    fn as_any(&self)->&dyn std::any::Any {self}
     fn read(&self,expected_len:usize)->Result<Arc<str>,String> {
         let limit=u64::try_from(expected_len).ok().and_then(|len|len.checked_add(1)).ok_or("expanded source extent overflow")?;
         let mut bytes=Vec::new();use std::io::Read;

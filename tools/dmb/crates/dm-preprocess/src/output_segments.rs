@@ -17,7 +17,14 @@ impl PieceLayout{
 #[derive(Debug)]
 struct AddressedPiece{store:dm_store::Store,descriptor:dm_store::QueryResultDescriptor,pin:dm_store::RootPin}
 impl dm_syntax::SegmentBacking for AddressedPiece{
+ fn as_any(&self)->&dyn std::any::Any{self}
  fn read(&self,expected_len:usize)->Result<Arc<str>,String>{if expected_len>512*1024{return Err("expanded query piece extent bound".into());}let query=dm_store::QueryResults::new(self.store.clone(),"preprocess-ordered-pieces-v1").map_err(|e|e.to_string())?;let bytes=query.read_many(std::slice::from_ref(&self.descriptor),512*1024,512*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("expanded query piece absent")?;if bytes.len()!=expected_len{return Err("expanded query piece length mismatch".into());}String::from_utf8(bytes).map(Arc::from).map_err(|e|e.to_string())}
  fn resident_bytes(&self)->usize{let locator=self.descriptor.locator();std::mem::size_of::<Self>()+self.descriptor.key().len()+locator.namespace.len()+locator.name.len()+self.pin.retained_bytes()+512}
 }
 pub(super) fn addressed(layout:&PieceLayout,text:Arc<str>,descriptor:&dm_store::QueryResultDescriptor,store:&dm_store::Store,pin:&dm_store::RootPin)->dm_syntax::SourceSegment{layout.segment(text,Some(Arc::new(AddressedPiece{store:store.clone(),descriptor:descriptor.clone(),pin:pin.clone()})))}
+pub(super) fn owned_piece(segment:&dm_syntax::SourceSegment,store:&dm_store::Store)->Option<dm_store::QueryResultDescriptor>{
+ let backing=segment.backing.as_ref()?.as_any().downcast_ref::<AddressedPiece>()?;
+ if !backing.store.same_store(store)||segment.len>512*1024||segment.digest!=*backing.descriptor.digest().as_bytes(){return None;}
+ Some(backing.descriptor.clone())
+}
+pub(super) fn layout(segment:&dm_syntax::SourceSegment)->PieceLayout{PieceLayout{len:segment.len,digest:segment.digest,lines:Arc::clone(&segment.lines),non_boundaries:Arc::clone(&segment.non_boundaries)}}

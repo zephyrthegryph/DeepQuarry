@@ -142,10 +142,11 @@ impl<P:SourceProvider> Context<'_,P>{
    let Some(shift)=isize::try_from(*position).ok().and_then(|now|isize::try_from(leaf.physical_start).ok().and_then(|old|now.checked_sub(old)))else{return false;};
    if !ordered_blocks::valid_shift(&leaf.receipt,path,&self.project_dir,shift){return false;}
    let lazy=leaf.pieces.is_empty()&&!leaf.backing.is_empty()&&leaf.layouts.len()==leaf.backing.len()&&leaf.pin.is_some();
-   let payload=if lazy{0}else if !leaf.pieces.is_empty()||leaf.backing.is_empty(){leaf.pieces.iter().map(|piece|piece.len()).sum::<usize>()}else{leaf.deferred_bytes};
+   let payload=if !leaf.segments.is_empty(){leaf.segments.iter().map(|piece|piece.text.len()).sum::<usize>()}else if lazy{0}else if !leaf.pieces.is_empty()||leaf.backing.is_empty(){leaf.pieces.iter().map(|piece|piece.len()).sum::<usize>()}else{leaf.deferred_bytes};
    if staged_payload.saturating_add(payload).saturating_add(ranges.capacity()*std::mem::size_of::<std::ops::Range<usize>>())>LIMIT&&!lazy{return false;}
    let first=staged.pieces.len();
-   if lazy{
+   if !leaf.segments.is_empty(){for segment in &leaf.segments{producer_bytes=producer_bytes.saturating_add(output_segments::layout(segment).bytes()+std::mem::size_of::<dm_syntax::SourceSegment>()+128+segment.backing.as_ref().map_or(0,|backing|backing.resident_bytes()));staged.push_segment(segment.clone());}}
+   else if lazy{
     let Some((_,store))=self.cache.as_ref().and_then(|cache|cache.disk_store.as_ref())else{return false;};
     let Some(pin)=leaf.pin.as_ref()else{return false;};
     for(layout,descriptor)in leaf.layouts.iter().zip(&leaf.backing){let segment=output_segments::addressed(layout,Arc::from(""),descriptor,store,pin);producer_bytes=producer_bytes.saturating_add(layout.bytes()+std::mem::size_of::<dm_syntax::SourceSegment>()+128+segment.backing.as_ref().map_or(0,|backing|backing.resident_bytes()));staged.push_segment(segment);}

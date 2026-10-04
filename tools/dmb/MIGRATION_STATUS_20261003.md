@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `1e6d3184c4`. No Rust tests,
+claim. The last coherent workspace check passed at `440f7ad621`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -114,13 +114,16 @@ establish it.
 
 ## Active next slices
 
-* Defer changed-parent flat hashes and raw output effect scans using typed
-  canonical producer recipes. Complete-root literal span receipts, lazy capture
-  and certified unchanged whole-unit hashes are checked.
-* Compact procedure artifact lifetime metadata within fixed memory budgets.
-  New certificate/header/payload closure handoff is checked. Legacy and
-  explicitly oversized raw rows remain conservatively protected.
-* Finish compact owner allocation facts without repeating child header parsing.
+* Typed canonical producer recipes now replace descendant text hashing in
+  parent identities and output effect receipts. Mixed addressed-piece
+  publication is being migrated so optional cache writes also avoid hydrating
+  unchanged pieces.
+* Compact procedure artifact lifetime metadata is checked within fixed budgets.
+  Chunked oversized prepared payload publication is written and awaiting the
+  next coherent check. Legacy unproved cache families remain protected.
+* Compact owner allocation facts are checked. Sparse initializer reference
+  facts are written and awaiting the next coherent check. Authored procedure
+  roster memory admission is being audited for duplicated identity strings.
   Normalized skeleton and alias projections, semantic declaration atoms,
   sparse annotations and borrowed serialization are checked.
   Dense output IDs still require deterministic ordered allocation.

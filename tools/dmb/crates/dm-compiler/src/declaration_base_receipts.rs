@@ -6,7 +6,7 @@ const LIMIT:usize=16*1024*1024;
 #[derive(Default)]
 pub(crate) struct Receipts {rows:HashMap<usize,(Weak<dm_syntax::AstFile>,Arc<Receipt>,usize,u64)>,bytes:usize,clock:u64}
 struct Observation {path:[u8;32],explicit:[u8;32],result:[u8;32]}
-pub(crate) struct OwnerAllocationPolicy {pub owner:String,pub parents:Vec<String>,pub authored_text:bool,pub authored_name:bool}
+pub(crate) struct OwnerAllocationPolicy {pub owner:String,pub parents:Vec<String>,pub initializer_refs:Option<Box<[String]>>,pub authored_text:bool,pub authored_name:bool}
 struct Receipt {allocation:Vec<OwnerAllocationPolicy>,full_atoms:Vec<[u8;32]>,alias_reads:Vec<(String,Option<String>)>,normalized:Option<Arc<dm_syntax::AstFile>>,declarations:Vec<[u8;32]>,references:Vec<[u8;32]>,owners:Vec<String>,observations:Vec<Observation>}
 fn field(hash:&mut Sha256,text:&str){hash.update((text.len() as u64).to_le_bytes());hash.update(text.as_bytes());}
 fn declarations(hash:&mut Sha256,items:&[Item],references:&mut Vec<String>){
@@ -58,12 +58,25 @@ fn allocation_policies(items:&[Item])->Vec<OwnerAllocationPolicy>{
  fn collect(items:&[Item],output:&mut Vec<OwnerAllocationPolicy>){
   for item in items{
    if item.kind!=ItemKind::Type||item.header.trim()=="/world"{continue;}
-   let mut policy=OwnerAllocationPolicy{owner:item.header.trim().to_owned(),parents:Vec::new(),authored_text:false,authored_name:false};
+   let mut policy=OwnerAllocationPolicy{owner:item.header.trim().to_owned(),parents:Vec::new(),initializer_refs:None,authored_text:false,authored_name:false};
    // Preserve every parent write, including failures superseded by a later
    // write. Text/name policy observes exactly the original direct children.
    for child in &item.children{if let Some((name,value))=child.header.split_once('='){
     match name.trim(){"parent_type"=>policy.parents.push(value.trim().to_owned()),"text"=>policy.authored_text=true,"name" if value.trim()!="null"=>policy.authored_name=true,_=>{}}
    }}
+   let mut references=Vec::new();
+   for child in &item.children{
+    if !child.header.contains("::"){continue;}
+    let tokens=dm_syntax::lex_spans(&child.header).tokens;
+    for(index,token)in tokens.iter().enumerate(){
+     if token.text(&child.header)=="::"||(token.text(&child.header)==":"&&tokens.get(index+1).is_some_and(|next|next.text(&child.header)==":"&&next.span.start==token.span.end)){
+      let prefix=child.header[..token.span.start].trim_end();
+      let target=prefix.rsplit(|c:char|!(c.is_alphanumeric()||c=='_'||c=='/')).next().unwrap_or("").trim_end_matches('/');
+      references.push(target.to_owned());
+     }
+    }
+   }
+   if !references.is_empty(){policy.initializer_refs=Some(references.into_boxed_slice());}
    output.push(policy);collect(&item.children,output);
   }
  }
@@ -95,7 +108,7 @@ fn ast_bytes(ast:&dm_syntax::AstFile)->usize{
   +std::mem::size_of::<dm_syntax::AstFile>()+64
 }
 impl Receipt{
- fn charge(&self)->usize{std::mem::size_of::<Self>()+std::mem::size_of::<dm_syntax::AstFile>()+64+self.allocation.capacity()*std::mem::size_of::<OwnerAllocationPolicy>()+self.allocation.iter().map(|policy|policy.owner.capacity()+policy.parents.capacity()*std::mem::size_of::<String>()+policy.parents.iter().map(String::capacity).sum::<usize>()).sum::<usize>()+self.full_atoms.capacity()*32+self.alias_reads.capacity()*std::mem::size_of::<(String,Option<String>)>()+self.alias_reads.iter().map(|(key,value)|key.capacity()+value.as_ref().map_or(0,String::capacity)).sum::<usize>()+self.normalized.as_ref().map_or(0,|ast|ast_bytes(ast))+self.declarations.capacity()*32+self.references.capacity()*32+self.owners.capacity()*std::mem::size_of::<String>()+self.observations.capacity()*std::mem::size_of::<Observation>()+self.owners.iter().map(String::capacity).sum::<usize>()}
+ fn charge(&self)->usize{std::mem::size_of::<Self>()+std::mem::size_of::<dm_syntax::AstFile>()+64+self.allocation.capacity()*std::mem::size_of::<OwnerAllocationPolicy>()+self.allocation.iter().map(|policy|policy.owner.capacity()+policy.parents.capacity()*std::mem::size_of::<String>()+policy.parents.iter().map(String::capacity).sum::<usize>()+policy.initializer_refs.as_ref().map_or(0,|refs|refs.len()*std::mem::size_of::<String>()+refs.iter().map(String::capacity).sum::<usize>())).sum::<usize>()+self.full_atoms.capacity()*32+self.alias_reads.capacity()*std::mem::size_of::<(String,Option<String>)>()+self.alias_reads.iter().map(|(key,value)|key.capacity()+value.as_ref().map_or(0,String::capacity)).sum::<usize>()+self.normalized.as_ref().map_or(0,|ast|ast_bytes(ast))+self.declarations.capacity()*32+self.references.capacity()*32+self.owners.capacity()*std::mem::size_of::<String>()+self.observations.capacity()*std::mem::size_of::<Observation>()+self.owners.iter().map(String::capacity).sum::<usize>()}
 }
 impl Receipts{
  pub(crate) fn clear(&mut self){*self=Self::default();}
