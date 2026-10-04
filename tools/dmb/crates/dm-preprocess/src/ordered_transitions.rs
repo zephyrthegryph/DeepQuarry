@@ -27,6 +27,18 @@ pub(super) struct Transition{pub(super) certificate:[u8;32],pub(super) output:Ou
 #[derive(Default)]
 pub(super) struct Transitions{entries:BTreeMap<[u8;32],Vec<Arc<Transition>>>,bytes:usize,dirty:BTreeSet<[u8;32]>,attempted:BTreeSet<[u8;32]>,pub hits:usize,pub misses:usize}
 impl Transitions{
+ pub(super) fn refresh_literals(&mut self,produced:&literal_receipts::Produced){
+  fn refresh(node:&Arc<Transition>,produced:&literal_receipts::Produced,remaining:&mut usize)->Arc<Transition>{
+   if *remaining==0{return Arc::clone(node);}*remaining-=1;
+   let(output,charge)=match &node.output{
+    Output::Leaf{family,value}=>{let Some(receipt)=value.receipt.with_literal_receipts(produced)else{return Arc::clone(node);};let mut leaf=(**value).clone();leaf.charge=leaf.charge.saturating_sub(leaf.receipt.resident_bytes()).saturating_add(receipt.resident_bytes());leaf.receipt=receipt;let charge=node.charge.saturating_sub(value.charge).saturating_add(leaf.charge);(Output::Leaf{family:*family,value:Arc::new(leaf)},charge)},
+    Output::Branch(left,right)=>{let a=refresh(&left.node,produced,remaining);let b=refresh(&right.node,produced,remaining);if Arc::ptr_eq(&a,&left.node)&&Arc::ptr_eq(&b,&right.node){return Arc::clone(node);}let charge=node.charge.saturating_sub(left.node.charge).saturating_sub(right.node.charge).saturating_add(a.charge).saturating_add(b.charge);(Output::Branch(Placed{node:a,offset:left.offset},Placed{node:b,offset:right.offset}),charge)}
+   };
+   if charge>LIMIT{return Arc::clone(node);}Arc::new(Transition{certificate:node.certificate,output,result:Arc::clone(&node.result),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.clone(),charge})
+  }
+  let mut remaining=65536;
+  for(key,rows)in &mut self.entries{for row in rows{let next=refresh(row,produced,&mut remaining);if Arc::ptr_eq(row,&next)||self.bytes.saturating_sub(row.charge).saturating_add(next.charge)>LIMIT{continue;}self.bytes=self.bytes.saturating_sub(row.charge).saturating_add(next.charge);*row=next;self.dirty.insert(*key);}}
+ }
  pub fn bytes(&self)->usize{self.bytes+self.entries.len()*128+(self.dirty.len()+self.attempted.len())*96}
  pub fn clear(&mut self){*self=Self::default();}
  pub fn pending(&self)->bool{!self.dirty.is_empty()}

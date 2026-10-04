@@ -10,6 +10,25 @@ pub trait SegmentBacking: Send + Sync + std::fmt::Debug {
     fn resident_bytes(&self) -> usize;
 }
 
+#[derive(Clone,Debug)]
+pub struct FileSegmentBacking { pub path:Arc<std::path::PathBuf> }
+impl SegmentBacking for FileSegmentBacking {
+    fn read(&self,expected_len:usize)->Result<Arc<str>,String> {
+        let limit=u64::try_from(expected_len).ok().and_then(|len|len.checked_add(1)).ok_or("expanded source extent overflow")?;
+        let mut bytes=Vec::new();use std::io::Read;
+        std::fs::File::open(self.path.as_ref()).map_err(|error|format!("expanded-cache: {error}"))?.take(limit).read_to_end(&mut bytes).map_err(|error|format!("expanded-cache: {error}"))?;
+        if bytes.len()!=expected_len {return Err("expanded-cache: invalid expanded piece length".into());}
+        String::from_utf8(bytes).map(Arc::from).map_err(|error|format!("expanded-cache: {error}"))
+    }
+    fn resident_bytes(&self)->usize {std::mem::size_of::<Self>()+self.path.as_os_str().len()*2+64}
+}
+
+pub fn read_verified_segment(backing:&dyn SegmentBacking,len:usize,digest:Option<[u8;32]>)->Result<Arc<str>,String> {
+    let text=backing.read(len)?;use sha2::Digest;
+    if text.len()!=len || digest.is_some_and(|expected|<[u8;32]>::from(sha2::Sha256::digest(text.as_bytes()))!=expected) {return Err("expanded-cache: invalid backing payload".into());}
+    Ok(text)
+}
+
 /// Layout belongs to the producer's authenticated result, independently of
 /// whether the text is currently resident.
 #[derive(Clone, Debug)]
@@ -144,20 +163,10 @@ impl SegmentedSource {
     fn content(&self,index:usize)->Result<Arc<str>,String> {
         if self.pieces[index].len()==self.lengths[index] {return Ok(Arc::clone(&self.pieces[index]));}
         if let Some(provider)=&self.providers[index] {
-            let piece=provider.read(self.lengths[index])?;
-            use sha2::Digest;
-            if piece.len()!=self.lengths[index] || self.digests[index].is_some_and(|digest|<[u8;32]>::from(sha2::Sha256::digest(piece.as_bytes()))!=digest) {
-                return Err("expanded-cache: invalid provider payload".into());
-            }
-            return Ok(piece);
+            return read_verified_segment(provider.as_ref(),self.lengths[index],self.digests[index]);
         }
         let path=self.disk[index].as_ref().ok_or("source piece has no disk backing")?;
-        let mut bytes=Vec::new();use std::io::Read;
-        std::fs::File::open(path.as_ref()).map_err(|error|format!("expanded-cache: {error}"))?.take(self.lengths[index] as u64+1).read_to_end(&mut bytes).map_err(|error|format!("expanded-cache: {error}"))?;
-        if bytes.len()!=self.lengths[index] {return Err("expanded-cache: invalid expanded piece length".into());}
-        use sha2::Digest;
-        if self.digests[index].is_some_and(|expected|<[u8;32]>::from(sha2::Sha256::digest(&bytes))!=expected) {return Err("expanded-cache: invalid expanded piece digest".into());}
-        String::from_utf8(bytes).map(Arc::from).map_err(|error|format!("expanded-cache: {error}"))
+        read_verified_segment(&FileSegmentBacking{path:Arc::clone(path)},self.lengths[index],self.digests[index])
     }
     pub fn visit_range(&self,span:Span,mut visit:impl FnMut(&str))->Result<(),String> {
         if span.start>span.end || !self.is_char_boundary(span.start) || !self.is_char_boundary(span.end) {return Err("invalid expanded range".into());}

@@ -68,6 +68,9 @@ fn read_blob(store:&dm_store::Store,namespace:&str,name:&str,limit:usize)->io::R
 }
 fn named_index(p:&Persistence,namespace:&str,name:&str)->io::Result<IndexHead> {
     let bytes=p.store.read_many_bounded(&[dm_store::Key::new(namespace,name)],HEAD_BYTES,HEAD_BYTES,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
+    decode_index(&bytes)
+}
+fn decode_index(bytes:&[u8])->io::Result<IndexHead> {
     let head:IndexHead=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
     if !matches!(head.version,1|2|3|4|5|6)||head.rows>128000||head.primary>head.rows||head.pages.len()>MAX_PAGES||head.private_pages.len()>MAX_PAGES
         ||head.edges>16_000_000||(head.version>=2&&head.witness_roots.len()!=head.rows){return Err(invalid());}
@@ -75,7 +78,18 @@ fn named_index(p:&Persistence,namespace:&str,name:&str)->io::Result<IndexHead> {
         shape.name!=*name||shape.edges>head.edges||shape.readers.is_empty()||shape.readers.len()>1024
         ||shape.readers.iter().any(|id|*id as usize>=head.rows)||!shape.readers.windows(2).all(|p|p[0]<p[1]))){return Err(invalid());}Ok(head)
 }
-fn latest(p:&Persistence,namespace:&str)->io::Result<IndexHead>{named_index(p,namespace,"latest")}
+fn latest(p:&Persistence,namespace:&str)->io::Result<IndexHead>{
+    let publisher=p.context_publisher.lock().map_err(|_|io::Error::other("graph context publisher poisoned"))?;
+    if let Some(pin)=publisher.pin_current(None)? {
+        if pin.root().namespace!=namespace||!pin.root().name.starts_with("index-"){return Err(invalid_site("current index root namespace"));}
+        let bytes=p.store.read_many_bounded(std::slice::from_ref(pin.root()),HEAD_BYTES,HEAD_BYTES,None)?.values.pop().flatten().ok_or_else(invalid)?;
+        if pin.root().name!=format!("index-{}",address(&bytes)){return Err(invalid_site("current index content identity"));}
+        // The pin guards all child demand performed while decoding this head.
+        // Historical nodes remain protected until their complete DAG migration.
+        return decode_index(&bytes);
+    }
+    named_index(p,namespace,"latest")
+}
 fn optional_record<T>(result:io::Result<T>)->io::Result<Option<T>> {
     match result {
         Ok(value)=>Ok(Some(value)),
@@ -92,7 +106,7 @@ fn matching_index(p:&Persistence,namespace:&str,blobs:&str,proof:&BindingContext
     // Latest is only a compatibility hint. Another worktree's publication must
     // not displace this exact query's authenticated historical index root.
     for name in [name.as_str(),"latest"] {
-        let Some(index)=optional_record(named_index(p,namespace,name))? else{continue;};
+        let Some(index)=optional_record(if name=="latest"{latest(p,namespace)}else{named_index(p,namespace,name)})? else{continue;};
         if !matches!(index.version,4|5|6)||index.primary!=primary {continue;}
         let Some(bytes)=optional_record(read_blob(&p.store,blobs,&index.context,1024*1024))? else{continue;};
         let Ok(saved)=rmp_serde::from_slice::<ContextHead>(&bytes)else{continue;};
@@ -120,8 +134,14 @@ fn publish_index_heads(p:&Persistence,namespace:&str,blobs:&str,head:&ContextHea
     }
     let key=dm_store::Key::new(namespace,context_index_name(&head.proof,&head.keys,index.primary)?);
     changes.push(dm_store::Change::Put(key.clone(),index_bytes.clone()));dependencies.insert(key,roots.clone());
-    if hint {let key=dm_store::Key::new(namespace,"latest");changes.push(dm_store::Change::Put(key.clone(),index_bytes));dependencies.insert(key,roots);}
+    let current=hint.then(||dm_store::Key::new(namespace,format!("index-{}",address(&index_bytes))));
+    if let Some(key)=&current {changes.push(dm_store::Change::Put(key.clone(),index_bytes));dependencies.insert(key.clone(),roots);}
     if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"context index ownership publication conflicted"));}
+    if let Some(key)=current {
+        let observed=p.store.read_many_bounded(&[key],HEAD_BYTES,HEAD_BYTES,None)?;
+        let witness=observed.witnesses.first().ok_or_else(invalid)?;
+        p.context_publisher.lock().map_err(|_|io::Error::other("graph context publisher poisoned"))?.publish(witness,None)?;
+    }
     Ok(())
 }
 

@@ -19,6 +19,7 @@ mod ordered_transitions_disk;
 mod stable_blocks;
 mod ordered_blocks_disk;
 mod output_segments;
+mod literal_receipts;
 pub use output_segments::ProducerSegments;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod query_results;
@@ -245,6 +246,7 @@ pub struct PreprocessCache {
 
 #[derive(Clone)]
 struct CachedUnit {
+    literal_receipts:Arc<[literal_receipts::LiteralReceipt]>,
     recipe_transport:Option<dm_store::QueryResultDescriptor>,
     recipe_project:PathBuf,
     child_recipes:Arc<[child_results::Recipe]>,
@@ -315,7 +317,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
-            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })
@@ -332,6 +334,7 @@ struct CacheFile {
 
 #[derive(Serialize, Deserialize)]
 struct DiskEntry {
+    #[serde(default)] literal_receipts:Vec<literal_receipts::LiteralReceipt>,
     #[serde(default)]
     direct_macro_dependencies:Option<Vec<String>>,
     #[serde(default)]
@@ -436,6 +439,7 @@ struct DiskUnit {
 impl From<&CachedUnit> for DiskEntry {
     fn from(entry: &CachedUnit) -> Self {
         Self {
+            literal_receipts:entry.literal_receipts.to_vec(),
             recipe_transport:entry.recipe_transport.clone(),
             source_digest: entry.source_digest,
             source_len: entry.source_len,
@@ -470,6 +474,7 @@ impl From<&CachedUnit> for DiskEntry {
 impl From<DiskEntry> for CachedUnit {
     fn from(entry: DiskEntry) -> Self {
         Self {
+            literal_receipts:entry.literal_receipts.into(),
             recipe_transport:entry.recipe_transport,
             recipe_project:PathBuf::new(),
             child_recipes:Arc::from([]),
@@ -585,6 +590,7 @@ impl CachedUnit {
                 .iter()
                 .map(|diagnostic| diagnostic.message.len())
                 .sum::<usize>()
+            + self.literal_receipts.len()*std::mem::size_of::<literal_receipts::LiteralReceipt>()
             + std::mem::size_of::<Self>()
             +self.dependency_node.as_ref().map_or(0,|node|node.charge)
             +self.child_recipes.iter().map(|recipe|recipe.charge).sum::<usize>()
@@ -1103,6 +1109,7 @@ fn preprocess_project_inner<P: SourceProvider>(
         macro_changes: Vec::new(),
         recipe_frames:Vec::new(),
         last_unit_outcome:None,
+        literal_receipts:BTreeMap::new(),
     };
     for (name, replacement) in [
         ("EXCEPTION", "new /exception(message, __FILE__, __LINE__)"),
@@ -1175,8 +1182,12 @@ fn preprocess_project_inner<P: SourceProvider>(
             Ok(source)=>source,Err(error)=>{ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:format!("producer expansion layout: {error}")});dm_syntax::SegmentedSource::new(pieces.clone())}
         };
         ctx.output.producer_segments=Some(producer_segments);
-        match SourceSemanticIdentity::build(&ctx.output,&source,&ctx.project_dir) {
-            Ok(identity)=>ctx.output.semantic_identity=Some(Arc::new(identity)),
+        match SourceSemanticIdentity::build_with_literal_receipts(&ctx.output,&source,&ctx.project_dir,&ctx.literal_receipts) {
+            Ok(identity)=>{
+                if ctx.output.diagnostics.is_empty(){if let Some(cache)=ctx.cache.as_deref_mut(){literal_receipts::mint(cache,&ctx.output,&identity,&ctx.project_dir);}}
+                if std::env::var_os("DM_BUILD_TRACE").is_some(){let mut hits=0usize;let mut misses=0usize;let mut hashed=0usize;for recipe in identity.recipes.iter().chain(std::iter::once(&identity.root_recipe)){for part in &recipe.parts{if let emission_identity::EmissionPart::Literal{span,..}=part{if ctx.literal_receipts.contains_key(&(span.start,span.end)){hits+=1;}else{misses+=1;hashed+=span.end-span.start;}}}}eprintln!("DM_BUILD_TRACE emission literal receipts: hits={hits} misses={misses} hashed_bytes={hashed}");}
+                ctx.output.semantic_identity=Some(Arc::new(identity));
+            },
             Err(error)=>ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:error}),
         }
     }
@@ -1281,6 +1292,7 @@ impl ExpansionWriter {
 }
 
 struct Context<'a, P: SourceProvider> {
+    literal_receipts:BTreeMap<(usize,usize),[u8;32]>,
     recipe_frames:Vec<child_results::Frame>,
     last_unit_outcome:Option<child_results::Outcome>,
     provider: &'a P,
@@ -1356,6 +1368,7 @@ impl<P: SourceProvider> Context<'_, P> {
                     let macro_changes = entry.macro_changes.clone();
                     let file_dir_changes = entry.file_dir_changes.clone();
                     let byte_start = self.expanded.len();
+                    literal_receipts::replay(entry,byte_start,&mut self.literal_receipts);
                     let line_start = self.output_line;
                     let origin_path = Arc::new(path.to_owned());
                     if let Some(node)=&entry.dependency_node{self.reads.node(Arc::clone(node));}else{self.reads.child(Arc::new(self.project_dir.clone()), Arc::clone(&entry.dependencies));}
@@ -1428,6 +1441,7 @@ impl<P: SourceProvider> Context<'_, P> {
         let unit_end=self.expanded.len();
         let dependencies=self.reads.bounded_since(checkpoint.reads,&self.project_dir,MAX_CACHED_PATHS)?;
         Some(CachedUnit {
+                literal_receipts:Arc::from([]),
                 recipe_transport:None,
                 recipe_project:self.project_dir.clone(),
                 child_recipes:self.recipe_frames.last().filter(|frame|frame.supported).map_or_else(||Arc::from([]),|frame|Arc::from(frame.recipes.clone())),

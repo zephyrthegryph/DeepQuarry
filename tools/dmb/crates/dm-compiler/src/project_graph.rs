@@ -275,6 +275,8 @@ struct DecodedDagNodes {
 }
 struct Persistence {
     store: dm_store::Store,
+    // Physical producer ownership only; never part of a semantic graph key.
+    context_publisher: std::sync::Mutex<dm_store::ScopedRootPublisher>,
     headers_namespace: String,
     payloads_namespace: String,
     readsets_namespace: String,
@@ -527,8 +529,10 @@ impl ProjectProcedureGraph {
         let identity = format!("{:x}", Sha256::digest(project_identity.as_bytes()));
         let headers_namespace = format!("graph-headers-v1-{DISK_STAGE}-{identity}");
         let payloads_namespace = format!("graph-payloads-v1-{DISK_STAGE}");
+        let Ok(context_publisher)=dm_store::ScopedRootPublisher::new(store.clone(),format!("graph-context-current-v1-{DISK_STAGE}"),project_identity) else{return graph;};
         graph.persistence = Some(Persistence {
             store,
+            context_publisher:std::sync::Mutex::new(context_publisher),
             headers_namespace,
             payloads_namespace,
             readsets_namespace: format!("graph-readsets-v2-{DISK_STAGE}"),
@@ -733,6 +737,7 @@ impl ProjectProcedureGraph {
             .resident_bytes
             .saturating_add(self.stats.metadata_bytes)
             .saturating_add(self.stats.snapshot_bytes)
+            .saturating_add(self.persistence.as_ref().map_or(0,|p|p.context_publisher.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes()))
             .saturating_add(self.persistence.as_ref().map_or(0, |p| p.pending_bytes.saturating_add(p.pending_certificate_bytes).saturating_add(p.witness_memo_bytes).saturating_add(p.committed_witnesses.len().saturating_mul(512))))
             .saturating_add((self.pending_shared.len()+self.pending_private.len()).saturating_mul(64))
             .saturating_add(self.private_scope_bytes).saturating_add(self.range_projection_bytes).saturating_add(self.context_candidate_pages.resident_bytes())

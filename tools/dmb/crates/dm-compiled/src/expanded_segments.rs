@@ -121,15 +121,10 @@ impl ExpandedSegment {
     pub fn content(&self)->std::io::Result<Arc<str>> {
         if self.text.len()==self.content_len {return Ok(Arc::clone(&self.text));}
         if let Some(provider)=&self.provider {
-            let text=provider.read(self.content_len).map_err(std::io::Error::other)?;
-            if text.len()!=self.content_len || <[u8;32]>::from(Sha256::digest(text.as_bytes()))!=self.digest {return Err(std::io::Error::other("invalid expanded source provider"));}
-            return Ok(text);
+            return dm_syntax::read_verified_segment(provider.as_ref(),self.content_len,Some(self.digest)).map_err(std::io::Error::other);
         }
         let blob=self.blob.as_ref().ok_or_else(||std::io::Error::other("expanded source has no backing"))?;
-        use std::io::Read;let mut bytes=Vec::new();
-        std::fs::File::open(blob.as_ref())?.take(self.content_len as u64+1).read_to_end(&mut bytes)?;
-        if bytes.len()!=self.content_len || <[u8;32]>::from(Sha256::digest(&bytes))!=self.digest {return Err(std::io::Error::other("invalid expanded source artifact"));}
-        String::from_utf8(bytes).map(Arc::from).map_err(std::io::Error::other)
+        dm_syntax::read_verified_segment(&dm_syntax::FileSegmentBacking{path:Arc::clone(blob)},self.content_len,Some(self.digest)).map_err(std::io::Error::other)
     }
 }
 impl SegmentedExpansion {

@@ -1122,6 +1122,7 @@ pub(crate) struct CanonicalSession {
     pub(super) physical_rows:crate::physical_rows::PhysicalRowsDirectory,
     pub(super) physical_projection:crate::physical_projection::Queries,
     pub(super) initializer_sources:initializer_pipeline::InitializerSources,
+    pub(super) declaration_source_receipts:declaration_base::Receipts,
     pub(super) constant_closures:super::constant_closures::ConstantClosures,
     pub(super) owner_bindings:OwnerBindingQueries,
     pub(super) owner_frames: Arc<Mutex<OwnerFrameQueries>>,
@@ -1205,6 +1206,7 @@ impl CanonicalSession {
         self.maps = crate::maps::MapInitializerSession::open(&root, &project_identity);
         self.skeleton = None;
         self.declaration_base = None;
+        self.declaration_source_receipts.clear();
         self.output_validation = Default::default();
         self.bind_output_artifacts(&root,&project_identity);
         self.output_projections =
@@ -1249,6 +1251,7 @@ impl CanonicalSession {
             .saturating_add(output_ledger.bytes())
             .saturating_add(self.invocation_fragments.resident_bytes())
             .saturating_add(self.invocation_queries.resident_bytes())
+            .saturating_add(self.declaration_source_receipts.resident_bytes())
             .saturating_add(self.physical_rows.resident_bytes())
             .saturating_add(self.physical_projection.resident_bytes())
             .saturating_add(self.skeleton.as_ref().map_or_else(||self.owner_bindings.resident_bytes(),|(_,prefix)|self.owner_bindings.resident_bytes_excluding(&prefix.metadata.shared)))
@@ -1325,6 +1328,7 @@ impl CanonicalSession {
         self.output_validation.clear();
         self.constant_closures.clear();
         self.declaration_base = None;
+        self.declaration_source_receipts.clear();
         self.emission_plans.clear();
         self.physical_rows.clear();
         self.physical_projection.clear();
@@ -1345,6 +1349,7 @@ impl CanonicalSession {
         let before = self.resident_bytes();
         self.skeleton = None;
         self.declaration_base = None;
+        self.declaration_source_receipts.clear();
         before.saturating_sub(self.resident_bytes())
     }
     /// Both entry points bind one coherent artifact arena and retention owner.
@@ -1368,6 +1373,7 @@ impl CanonicalSession {
             crate::maps::MapInitializerSession::open(cache_root, &identity.to_string_lossy());
         self.skeleton = None;
         self.declaration_base = None;
+        self.declaration_source_receipts.clear();
         self.output_validation = Default::default();
         self.bind_output_artifacts(cache_root,&identity.to_string_lossy());
         self.output_projections =

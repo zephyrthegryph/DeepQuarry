@@ -46,6 +46,13 @@ pub(super) struct OrderedBlocks {
     pub hits:usize,pub misses:usize,pub selective_hits:usize,pub full_hits:usize,
 }
 impl OrderedBlocks {
+    pub(super) fn refresh_literals(&mut self,produced:&literal_receipts::Produced){
+        for (key,rows) in &mut self.entries {for row in rows {let Some(receipt)=row.receipt.with_literal_receipts(produced)else{continue;};
+            let charge=row.charge.saturating_sub(row.receipt.resident_bytes()).saturating_add(receipt.resident_bytes());
+            if charge>8*1024*1024||self.bytes.saturating_sub(row.charge).saturating_add(charge)>LIMIT{continue;}
+            let mut value=(**row).clone();value.receipt=receipt;value.charge=charge;self.bytes=self.bytes.saturating_sub(row.charge).saturating_add(charge);*row=Arc::new(value);self.dirty.insert(*key);
+        }}
+    }
     pub fn bytes(&self)->usize {self.bytes+(self.dirty.len()+self.attempted.len())*96}
     pub fn clear(&mut self){self.entries.clear();self.dirty.clear();self.attempted.clear();self.bytes=0;self.completed=None;}
     pub fn start(&mut self){self.attempted.clear();}

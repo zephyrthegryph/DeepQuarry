@@ -5,6 +5,9 @@ use super::*;
 const MAX_ENCODED:usize=32*1024*1024;
 const MAX_DECODED:usize=256*1024*1024;
 const NAMESPACE:&str="declaration-allocation-base-v3";
+#[path="declaration_base_receipts.rs"]
+mod source_receipts;
+pub(super) use source_receipts::Receipts;
 pub(crate) struct DeclarationBase {
  pub image:dm_output::wire_image::WireImageBuilder,pub strings:StringIndexRecipe,
  pub proc_paths:HashSet<Vec<u8>>,pub class_paths:HashMap<String,u32>,
@@ -54,9 +57,8 @@ pub(super) fn store(root:&Path,key:&str,bytes:&[u8]) {
 pub(crate) fn declaration_base_key(items:&[Item],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {
  declaration_base_key_roots(&[items],modified,builtins,world,resources,debug)
 }
-pub(crate) fn declaration_base_key_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {
- let roots:Vec<_>=fragments.iter().map(|(_,ast)|ast.items.as_slice()).collect();
- declaration_base_key_roots(&roots,modified,builtins,world,resources,debug)
+pub(crate) fn declaration_base_key_fragments(receipts:&mut Receipts,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {
+ receipts.key(fragments,modified,builtins,world,resources,debug)
 }
 fn declaration_base_key_roots(roots:&[&[Item]],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {
  fn field(hash:&mut Sha256,value:&str){hash.update((value.len() as u64).to_le_bytes());hash.update(value.as_bytes());}
