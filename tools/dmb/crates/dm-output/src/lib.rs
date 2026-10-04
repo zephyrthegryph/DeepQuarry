@@ -1125,3 +1125,5 @@ pub mod string_lookup;
 mod typed_snapshot;
 
 mod scalar_snapshot;
+
+pub mod code_artifact;

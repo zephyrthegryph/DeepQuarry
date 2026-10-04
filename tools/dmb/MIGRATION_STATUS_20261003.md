@@ -1069,3 +1069,59 @@ The template arena can retain unused definitions longer than the old per-file
 key map; this batch removes per-cell payload copies, not every map-stage cost.
 
 GC checked: sole dm-compile binary and iteration_bench example Cargo check passed exit0, -j1/CARGO_INCREMENTAL=0/sccache/existing E: target, Cargo22.48 s / wall22.677 s; tools/dmb/target/gc-check.log. Producer template-ID map cells, ordered streamed grid runs and exact current class-path source adapter compiled together. Run boundaries, copies255 split and object offset ordering preserved by static review. Unused template arena entries may remain longer than old per-file keys. No tests, DM/native runs or benchmarks occurred; type-check time is not runtime evidence.
+
+
+## GD map template lifetime and complete inventory consumers in progress
+
+Only templates actually referenced by grid text move into the compact global
+arena; unused object arrays are released with each local map dictionary. This
+closes GC's unused-definition retention caveat while retaining the existing
+instance/initializer emission for every authored definition. Map extents are
+maintained by the coordinate producer, avoiding repeated complete coordinate
+scans between files and at final dimension calculation.
+
+Default turf/area instances consume the map producer's already complete current
+instance inventory. The stage is append-only and records every new descriptor,
+so absent defaults append once without another complete prefix scan for each
+template. The legacy standalone helper keeps its fallible complete scan.
+
+A generic source-owned map-output carry and existing projection artifact receipt
+attachment are under design review by separate owners. GD remains uncompiled;
+no tests, executable rebuilds, runtime runs or benchmarks have been performed.
+
+
+## GE same-result owned artifact attachments in progress
+
+The common runtime ProducerAttachment contract lets an exact output projection
+entry own a producer-scoped artifact alongside its existing immutable words.
+Codegen uses its existing section/assignment/debug key and the same cache entry;
+no helper answer map is added. Optional factory misses preserve current words,
+and attachment metadata/source leases are admitted under the existing 32 MiB
+frontier. Factories run outside cache locks. Durable words remain unchanged;
+attachments are runtime capabilities and are not claimed to restore from disk.
+
+The output CodeArtifactReceipt is minted only by actual staging and authenticated
+raw source demand. It retains the raw payload and strong CodeStore, binds the
+source scope/width, and supplies a handle only for that same strong producer.
+Compiler helper linking downcasts and checks the capability before reuse; a
+different producer wrapper is conservatively a miss. New artifact failures
+retain the existing current-word list fallback. Foreign raw-store retention
+continues using its prior protected policy; this does not complete cross-store GC.
+
+GD/GE are pending the sole coherent check. Current performance and runtime
+correctness remain unmeasured; no tests or executable/runtime runs have occurred.
+
+GD now has a partial output carry rather than replacing the complete cached
+image. The input proof covers actual allocator cursor/header/world/dimensions,
+class/string/resource/instance/mob producers, ordered map text and resource
+bindings; ordinary procedure code/list contents are excluded. Capture verifies
+unchanged class/resource/mob/world state, actual string-prefix and scalar-prefix
+journals, and no pre-existing owner effects. Replay prepares appended range
+effects against the current prefix and installs only grid/map-object columns
+and final dimensions, then promotes output width. Unknown authority or bounded
+transport misses retain normal map production. Persistent transport uses common
+QueryResults, owned scalar roots, a scoped named head and a pin acquired before
+source opens. Source proof remains conservative and is not guaranteed to hit
+all structural changes. GD/GE are frozen pending coherent compilation.
+
+GD+GE checked: sole dm-compile binary and iteration_bench example Cargo check passed exit0 with -j1/CARGO_INCREMENTAL=0/sccache/existing E: target. Cargo42.70 s / wall43.225 s; tools/dmb/target/gd-ge-check.log. Partial current-prefix map replay and same linked-result runtime ProducerAttachment compiled together. Map head owns same-Store grid/object QueryResults DAG; PhysicalRange external typed-output-page roots and raw CodeObjectStore retain their existing protected foreign-store policy. No foreign roots retired; attachments are strong runtime source receipts, not persistent ownership certificates. Bounded borrowed map encoding and predecode admission preserved. No tests, DM/native runs or benchmarks occurred; check timing is not runtime evidence.

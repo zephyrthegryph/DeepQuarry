@@ -78,7 +78,7 @@ impl Reader{
 }
 
 // Conservative framing allocation reservation before required payload serde.
-fn allocation_bound(bytes:&[u8])->io::Result<Option<usize>> {allocation_bound_nodes(bytes,512)}
+pub(crate) fn allocation_bound(bytes:&[u8])->io::Result<Option<usize>> {allocation_bound_nodes(bytes,512)}
 // Bounded visitors reject hints before pushes: at most64 Chunk structs,
 // 256 u16 slots per chunk, and128 head PageRefs. Reserve both immutable
 // metadata copies plus their typed vector slots before serde; framing charges

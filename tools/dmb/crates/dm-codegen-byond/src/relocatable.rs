@@ -42,9 +42,21 @@ impl Drop for Projection {
 }
 
 const PROJECTION_NAMESPACE: &str = "linked-projections-v1";
+struct ProjectionEntry {
+    words: Arc<[u32]>,
+    attachment: Option<Arc<dyn dm_store::ProducerAttachment>>,
+    attachment_charge: usize,
+}
+impl std::fmt::Debug for ProjectionEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProjectionEntry").field("words", &self.words.len())
+            .field("attachment_scope", &self.attachment.as_ref().map(|value| value.producer_scope()))
+            .field("attachment_charge", &self.attachment_charge).finish()
+    }
+}
 #[derive(Default, Debug)]
 struct ProjectionCacheState {
-    words: HashMap<String, Arc<[u32]>>,
+    words: HashMap<String, ProjectionEntry>,
     dirty: BTreeSet<String>,
     bytes: usize,
     demand_bytes: usize,
@@ -98,7 +110,7 @@ impl OutputProjectionCache {
         let overhead = key.len().checked_add(256)?;
         let (bound, demand) = {
             let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-            if let Some(words) = state.words.get(key) { return Some(Arc::clone(words)); }
+            if let Some(entry) = state.words.get(key) { return Some(Arc::clone(&entry.words)); }
             // Account for raw bytes, decoded words and Arc conversion overlap.
             // Concurrent readers share this frontier; no lock is held over I/O.
             let available = PROJECTION_BUDGET.checked_sub(state.bytes)?
@@ -120,7 +132,7 @@ impl OutputProjectionCache {
         }
         let charge = raw.len().checked_add(overhead)?;
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(words) = state.words.get(key) { return Some(Arc::clone(words)); }
+        if let Some(entry) = state.words.get(key) { return Some(Arc::clone(&entry.words)); }
         if state.bytes.checked_add(state.demand_bytes.saturating_sub(demand.charge))?
             .checked_add(charge)? > PROJECTION_BUDGET { return None; }
         let words: Arc<[u32]> = raw.chunks_exact(4)
@@ -128,7 +140,7 @@ impl OutputProjectionCache {
             .collect::<Vec<_>>().into();
         drop(raw);
         state.bytes += charge;
-        state.words.insert(key.to_owned(), Arc::clone(&words));
+        state.words.insert(key.to_owned(), ProjectionEntry { words: Arc::clone(&words), attachment: None, attachment_charge: 0 });
         // Restored exact-key bytes are already published and are never dirty.
         Some(words)
     }
@@ -142,8 +154,25 @@ impl OutputProjectionCache {
             return;
         }
         state.bytes += charge;
-        state.words.insert(key.clone(), Arc::clone(words));
+        state.words.insert(key.clone(), ProjectionEntry { words: Arc::clone(words), attachment: None, attachment_charge: 0 });
         state.dirty.insert(key);
+    }
+    fn attachment(&self, key: &str, scope: &str) -> Option<Arc<dyn dm_store::ProducerAttachment>> {
+        let state = self.state.lock().unwrap_or_else(|p|p.into_inner());
+        state.words.get(key)?.attachment.as_ref()
+            .filter(|value|value.producer_scope()==scope).cloned()
+    }
+    fn retain_attachment(&self, key: &str, value: &Arc<dyn dm_store::ProducerAttachment>) {
+        let charge = value.retained_bytes().saturating_add(64);
+        let mut state = self.state.lock().unwrap_or_else(|p|p.into_inner());
+        let Some(entry) = state.words.get(key) else { return; };
+        let previous = entry.attachment_charge;
+        if state.bytes.saturating_sub(previous).saturating_add(state.demand_bytes)
+            .saturating_add(charge)>PROJECTION_BUDGET { return; }
+        state.bytes = state.bytes.saturating_sub(previous).saturating_add(charge);
+        let entry = state.words.get_mut(key).expect("entry retained under lock");
+        entry.attachment = Some(Arc::clone(value));
+        entry.attachment_charge = charge;
     }
     pub fn flush(&self) -> std::io::Result<()> {
         let Some(store) = &self.store else {
@@ -157,8 +186,8 @@ impl OutputProjectionCache {
             let changes: Vec<_> = keys
                 .iter()
                 .filter_map(|key| {
-                    state.words.get(key).map(|words| {
-                        let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+                    state.words.get(key).map(|entry| {
+                        let bytes = entry.words.iter().flat_map(|word| word.to_le_bytes()).collect();
                         dm_store::Change::Put(dm_store::Key::new(&self.namespace, key), bytes)
                     })
                 })
@@ -408,6 +437,32 @@ impl PreparedProc {
         let words: Arc<[u32]> = self.materialize_ids(&ids)?.into();
         self.retain_projection(ids, Vec::new(), &words);
         Ok(words)
+    }
+    /// Reuses a producer-owned artifact only under the exact current assignment
+    /// key and caller's output source/encoding scope. Attachments are runtime-only.
+    pub fn materialize_shared_with_attachment(
+        &self,
+        ledger: &Ledger,
+        scope: &str,
+        factory: impl FnOnce(&Arc<[u32]>) -> Option<Arc<dyn dm_store::ProducerAttachment>>,
+    ) -> Result<(Arc<[u32]>, Option<Arc<dyn dm_store::ProducerAttachment>>), LinkError> {
+        let ids = self.binding_ids(ledger)?;
+        let key = self.projection_key(&ids, &[]);
+        let words = if let Some(words) = self.cached_projection(&ids, &[]) { words }
+            else {
+                let words: Arc<[u32]> = self.materialize_ids(&ids)?.into();
+                self.retain_projection(ids, Vec::new(), &words);
+                words
+            };
+        let cache = self.projection.cache.lock().unwrap_or_else(|p|p.into_inner()).clone();
+        if let Some(value) = cache.as_ref().and_then(|cache|cache.attachment(&key, scope)) {
+            return Ok((words, Some(value)));
+        }
+        // No cache lock is held over output I/O, allocation or producer leases.
+        let Some(value) = factory(&words) else { return Ok((words, None)); };
+        if value.producer_scope()!=scope { return Err(invalid("output attachment source scope mismatch")); }
+        if let Some(cache) = cache { cache.retain_attachment(&key, &value); }
+        Ok((words, Some(value)))
     }
     pub fn materialize_with_debug_shared(
         &self,

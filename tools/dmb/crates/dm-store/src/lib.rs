@@ -21,6 +21,8 @@ mod payload_gc;
 mod dependency_gc;
 mod root_ownership;
 pub use root_ownership::{RootPin,RootRetirementStats};
+mod producer_attachment;
+pub use producer_attachment::ProducerAttachment;
 mod producer_stage;
 pub use producer_stage::ProducerStage;
 mod scoped_roots;

@@ -1789,6 +1789,84 @@ impl WireImage {
             .into_inner().map_err(|_|invalid("page sink lock poisoned"))?.finish_with_resource_tail(encoded.len,encoded.list_spans,encoded.resource_tail)
     }
 }
+/// Exact map stage result. Appended records replay against the CURRENT prefix;
+/// only the map columns/dimensions are replaced by their immutable producers.
+/// The local head owns the complete grid/object DAG. Appended PageSliceRefs and
+/// code handles keep the existing external TypedPages/CodeObjectStore protected
+/// root policy; this transport does not claim cross-store retirement authority.
+pub struct MapRangeStart{cursor:PhysicalRangeCursor,source:[u8;32],stable:[u8;32],strings:crate::typed_table::PrefixLicense,instances:crate::typed_table::RowVersions,references:crate::typed_table::RowVersions}
+impl MapRangeStart{pub fn identity(&self)->[u8;32]{self.source}}
+pub struct MapRange {source:[u8;32],input:[u8;32],range:Arc<PhysicalRange>,grid:crate::scalar_snapshot::Column<byond_dmb::dmb::GridRun>,objects:crate::scalar_snapshot::Column<byond_dmb::dmb::MapObject>,dimensions:[u16;3],pin:Option<dm_store::RootPin>,account:Arc<AllocationAccount>,_lease:AllocationReservation}
+#[derive(Serialize,Deserialize)]struct StoredMapRange {version:u8,source:[u8;32],input:[u8;32],range:PhysicalRange,grid:crate::scalar_snapshot::Handle,objects:crate::scalar_snapshot::Handle,dimensions:[u16;3]}
+#[derive(Serialize)]struct BorrowedMapRange<'a>{version:u8,source:[u8;32],input:[u8;32],range:&'a PhysicalRange,grid:&'a crate::scalar_snapshot::Handle,objects:&'a crate::scalar_snapshot::Handle,dimensions:[u16;3]}
+struct MapBytes{bytes:Vec<u8>,exceeded:bool}
+impl io::Write for MapBytes{
+ fn write(&mut self,bytes:&[u8])->io::Result<usize>{let limit=1024*1024;let Some(end)=self.bytes.len().checked_add(bytes.len()).filter(|n|*n<=limit)else{self.exceeded=true;return Err(io::Error::new(io::ErrorKind::Unsupported,"map output record bound"))};if end>self.bytes.capacity(){let capacity=end.next_power_of_two().min(limit);self.bytes.try_reserve_exact(capacity-self.bytes.len()).map_err(|_|io::Error::new(io::ErrorKind::OutOfMemory,"map output allocation"))?;}self.bytes.extend_from_slice(bytes);Ok(bytes.len())}
+ fn flush(&mut self)->io::Result<()>{Ok(())}
+}
+impl MapRange {
+ const NS:&'static str="map-output-ranges-v1";
+ pub fn resident_bytes(&self)->usize{let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();self.account.charge(&mut ledger);ledger.add_owned(self.range.own_resident_bytes()+256+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes));for row in self.range.procs.iter().chain(&self.range.variables){row.charge_source(&mut ledger);}self.grid.charge(&mut ledger);self.objects.charge(&mut ledger);ledger.bytes()}
+ pub fn persist(&mut self,store:&dm_store::Store,scope:&str)->io::Result<()> {
+  let _scratch=self.account.reserve(BUDGET);let stage=store.begin_producer_stage(None)?;
+  let width=if self.range.end.header_flags&0x4000_0000!=0{4}else{2};
+  let grid=self.grid.publish(store,&stage,width)?;let objects=self.objects.publish(store,&stage,width)?;
+  if let Some(barrier)=&self.range.publication{barrier.commit()?;}
+  let saved=BorrowedMapRange{version:1,source:self.source,input:self.input,range:self.range.as_ref(),grid:&grid,objects:&objects,dimensions:self.dimensions};
+  let mut output=MapBytes{bytes:Vec::new(),exceeded:false};let encoded=saved.serialize(&mut rmp_serde::Serializer::new(&mut output));
+  if output.exceeded{return Err(io::Error::new(io::ErrorKind::Unsupported,"map output record bound"));}encoded.map_err(io::Error::other)?;let payload=output.bytes;
+  let results=dm_store::QueryResults::new(store.clone(),Self::NS)?;
+  let descriptor=results.publish_owned(&[dm_store::QueryResultRecord{key:format!("map:{:x}",Sha256::digest(&payload)),payload,dependencies:vec![grid.key(),objects.key()]}],&stage,None)?.pop().ok_or_else(||invalid("map output result absent"))?;
+  let pointer=rmp_serde::to_vec(&descriptor).map_err(io::Error::other)?;
+  let key=dm_store::Key::new("map-output-heads-v1",format!("{:x}",Sha256::digest(&pointer)));
+  let edges=std::collections::BTreeMap::from([(key.clone(),vec![descriptor.locator()])]);
+  if !matches!(stage.write_named_owned(&[dm_store::Change::Put(key.clone(),pointer.clone())],&edges,None)?,dm_store::Commit::Applied){return Err(invalid("map output head conflict"));}
+  let witness=dm_store::ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(&pointer)))};
+  let pin=dm_store::ScopedRootPublisher::new(store.clone(),"map-output-scopes-v1",scope)?.publish(&witness,None)?;
+  stage.mark_complete_packed_members(None)?;
+  if !matches!(store.mark_retirable_root(&witness,None)?,dm_store::Commit::Applied){return Err(invalid("map output eligibility conflict"));}
+  self.grid=crate::scalar_snapshot::Column::open(store,grid,width)?;self.objects=crate::scalar_snapshot::Column::open(store,objects,width)?;self.pin=Some(pin);Ok(())
+ }
+ pub fn load(store:&dm_store::Store,scope:&str,input:[u8;32])->io::Result<Option<Self>> {
+  let account=Arc::new(AllocationAccount::default());let _scratch=account.reserve(BUDGET);
+  let publisher=dm_store::ScopedRootPublisher::new(store.clone(),"map-output-scopes-v1",scope)?;let Some(pin)=publisher.pin_current(None)?else{return Ok(None)};
+  if pin.root().namespace!="map-output-heads-v1"{return Err(invalid("map output root namespace"));}
+  let pointer=store.read_many_bounded(&[pin.root().clone()],4096,4096,None)?.values.pop().flatten().ok_or_else(||invalid("map output pointer absent"))?;
+  if pin.root().name!=format!("{:x}",Sha256::digest(&pointer)){return Err(invalid("map output pointer digest"));}
+  let descriptor:dm_store::QueryResultDescriptor=rmp_serde::from_slice(&pointer).map_err(io::Error::other)?;let results=dm_store::QueryResults::new(store.clone(),Self::NS)?;
+  let payload=results.read_many(&[descriptor.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||invalid("map output result absent"))?;
+  if descriptor.key()!=format!("map:{:x}",Sha256::digest(&payload)){return Err(invalid("map output result identity"));}
+  let allowance=crate::list_snapshot::allocation_bound(&payload)?.filter(|n|n.saturating_add(payload.len())<=BUDGET).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"map output decode bound"))?;
+  let lease=account.reserve(allowance+payload.len());
+  let saved:StoredMapRange=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;if saved.version!=1{return Err(invalid("map output schema"));}if saved.input!=input{return Ok(None);}
+  let width=if saved.range.end.header_flags&0x4000_0000!=0{4}else{2};
+  Ok(Some(Self{source:saved.source,input,range:Arc::new(saved.range),grid:crate::scalar_snapshot::Column::open(store,saved.grid,width)?,objects:crate::scalar_snapshot::Column::open(store,saved.objects,width)?,dimensions:saved.dimensions,pin:Some(pin),account,_lease:lease}))
+ }
+}
+impl WireImageBuilder {
+ pub fn map_input_identity(&self)->io::Result<[u8;32]>{
+  let mut hash=crate::source_identity::SourceHash::new(b"map-input-producers-v1");
+  hash.part(&(&self.metadata.header,&self.metadata.world,&self.metadata.dimensions,self.range_cursor()))?;
+  hash.part(&self.classes.source_identity()?)?;hash.part(&self.strings.source_identity()?)?;
+  hash.part(&self.resources.source_identity()?)?;hash.part(&self.instances.source_identity()?)?;hash.part(&self.mobs.source_identity()?)?;Ok(hash.finish())
+ }
+ fn map_stable_identity(&self)->io::Result<[u8;32]>{let mut hash=crate::source_identity::SourceHash::new(b"map-stable-prefix-v1");let mut header=self.metadata.header.clone();header.flags&=!0x4000_0000;hash.part(&(header,&self.metadata.world))?;hash.part(&self.classes.source_identity()?)?;hash.part(&self.mobs.source_identity()?)?;hash.part(&self.resources.source_identity()?)?;Ok(hash.finish())}
+ pub fn map_range_start(&self)->io::Result<MapRangeStart>{Ok(MapRangeStart{cursor:self.range_cursor(),source:self.map_input_identity()?,stable:self.map_stable_identity()?,strings:self.string_prefix.license(self.strings.len()),instances:self.scalar_references.0[ScalarReferenceVersions::index(byond_dmb::dmb::ScalarReferenceRole::Instance)].clone(),references:self.scalar_references.0[ScalarReferenceVersions::index(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference)].clone()})}
+ pub fn capture_map_range(&mut self,start:MapRangeStart,input:[u8;32])->io::Result<MapRange>{
+  if self.mutation_count!=start.cursor.mutations{return Err(io::Error::new(io::ErrorKind::Unsupported,"map stage mutates existing owners"));}
+  if self.map_stable_identity()?!=start.stable||!self.string_prefix.accepts(&start.strings,self.strings.len())||self.scalar_references.0[ScalarReferenceVersions::index(byond_dmb::dmb::ScalarReferenceRole::Instance)].prefix_unchanged_from(&start.instances,start.cursor.instances)!=Some(true)||self.scalar_references.0[ScalarReferenceVersions::index(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference)].prefix_unchanged_from(&start.references,start.cursor.references)!=Some(true){return Err(io::Error::new(io::ErrorKind::Unsupported,"map stage changes or expires incoming prefix authority"));}
+  let range=self.export_range(start.cursor)?;if range.own_resident_bytes()>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"map appended payload bound"));}
+  let account=Arc::new(AllocationAccount::default());let lease=account.reserve(std::mem::size_of::<MapRange>());
+  Ok(MapRange{source:start.source,input,range:Arc::new(range),grid:self.grid.clone(),objects:self.map_objects.clone(),dimensions:self.metadata.dimensions,pin:None,account,_lease:lease})
+ }
+ pub fn replay_map_range(&mut self,result:&MapRange,input:[u8;32])->io::Result<bool>{
+  if result.input!=input||self.range_cursor()!=result.range.start||self.map_input_identity()?!=result.source{return Ok(false);}
+  if result.range.start.mutations!=result.range.end.mutations||!result.range.attachments.is_empty()||!result.range.patches.is_empty(){return Err(invalid("map range owner effects"));}
+  let prepared=self.prepare_range_append(&result.range)?;
+  self.append_prepared_once(prepared)?;self.grid=result.grid.clone();self.map_objects=result.objects.clone();self.metadata.dimensions=result.dimensions;
+  self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::Grid);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::MapObject);crate::assembly::AssemblyImage::promote_object_ids(self);Ok(true)
+ }
+}
 impl WireImageBuilder {
     /// Complete compact physical producer identity. This may conservatively
     /// change after representation changes; it never certifies native wire bytes.

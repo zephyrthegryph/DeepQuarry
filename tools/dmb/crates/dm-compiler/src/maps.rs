@@ -22,6 +22,8 @@ pub struct MapInitializerSession {
     structures: HashMap<[u8; 32], Arc<MapStructure>>,
     structure_bytes: usize,
     structure_store: Option<dm_store::Store>,
+    output_scope: String,
+    output: Option<dm_output::wire_image::MapRange>,
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -30,6 +32,15 @@ struct MapStructure {
     blocks: Vec<([usize; 3], [usize; 2])>,
 }
 type ParsedMap<'a> = (Vec<(&'a str, &'a str)>, Vec<([usize; 3], &'a str)>);
+// The local key owns an unexpanded template. Its object payload moves into the
+// global arena only on first use; unused definitions die with the local map.
+struct MapCellTemplate {
+    turf: u32,
+    area: u32,
+    objects: Vec<u32>,
+    expanded: Option<u32>,
+}
+
 impl MapStructure {
     fn encode(&self, digest: &[u8; 32]) -> Option<Vec<u8>> {
         let body = serde_json::to_vec(self).ok()?;
@@ -127,12 +138,13 @@ impl MapInitializerSession {
             structures: HashMap::new(),
             structure_bytes: 0,
             structure_store: dm_store::Store::open(cache_root.join("map-structure.redb")).ok(),
+            output_scope:format!("map-output/{project_identity}/{}",env!("DM_EMISSION_FINGERPRINT")),output:None,
         }
     }
     pub fn resident_bytes(&self) -> usize {
         self.graph
             .resident_bytes()
-            .saturating_add(self.structure_bytes)
+            .saturating_add(self.structure_bytes).saturating_add(self.output.as_ref().map_or(0,dm_output::wire_image::MapRange::resident_bytes)).saturating_add(self.output_scope.capacity())
 
     }
     pub fn release_encoded_snapshot(&mut self) {
@@ -141,6 +153,7 @@ impl MapInitializerSession {
     /// Drop decoded semantic payloads under pool pressure, retaining witnessed
     /// queries, portable handles and the small exact-content map layout.
     pub fn trim_decoded_to(&mut self, limit: usize) -> usize {
+        if self.resident_bytes()>limit{self.output=None;}
         self.graph.trim_decoded_to(limit)
     }
     fn structure_key(digest: &[u8; 32]) -> dm_store::Key {
@@ -628,6 +641,25 @@ fn emit_maps_inner(
     if maps.files.is_empty() {
         return Ok(());
     }
+    let mut default_session = MapInitializerSession::default();
+    let session = session.unwrap_or(&mut default_session);
+    // Exact input producers and ordered map/resource operands, before any table
+    // effects. Procedure code bytes are deliberately outside map semantics.
+    let map_start=dmb.wire_builder().map(|wire|wire.map_range_start()).transpose().map_err(|e|e.to_string())?;
+    let map_key=if let Some(start)=&map_start {
+        let mut hash=Sha256::new();hash.update(b"map-stage-output-v1");hash.update(start.identity());
+        hash.update(env!("DM_EMISSION_FINGERPRINT").as_bytes());
+        hash.update((maps.files.len()as u64).to_le_bytes());for(_,source)in &maps.files{hash.update((source.len()as u64).to_le_bytes());hash.update(source.as_bytes());}
+        match &resources{None=>hash.update([0]),Some(rows)=>{hash.update([1]);hash.update((rows.len()as u64).to_le_bytes());for(name,id,kind)in rows{hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());hash.update(id.to_le_bytes());hash.update([*kind]);}}}
+        if let Some(classes)=classes{hash.update([1]);hash.update(classes.producer().producer_identity().map_err(|e|e.to_string())?);}else{hash.update([0]);}
+        Some(<[u8;32]>::from(hash.finalize()))
+    }else{None};
+    if let Some(key)=map_key {
+        if session.output.is_none(){if let Some(store)=&session.structure_store{match dm_output::wire_image::MapRange::load(store,&session.output_scope,key){Ok(value)=>session.output=value,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE map output cold miss: {error}");}}}}}
+        if let (Some(output),Some(wire))=(&session.output,dmb.wire_builder_mut()) {
+            if wire.replay_map_range(output,key).map_err(|e|e.to_string())?{return Ok(());}
+        }
+    }
     let mut class_ids = MapClasses { source: classes, fallback: None };
     let mut resource_ids = HashMap::new();
     let mut resource_table = HashMap::new();
@@ -660,8 +692,8 @@ fn emit_maps_inner(
     // stored once per template rather than cloned for every coordinate.
     let mut cell_templates = Vec::<(u32, u32, Vec<u32>)>::new();
     let mut cells = HashMap::<(usize, usize, usize), u32>::new();
-    let mut default_session = MapInitializerSession::default();
-    let session = session.unwrap_or(&mut default_session);
+    let mut cell_extents = [0usize; 3];
+
     let digests: Vec<[u8; 32]> = maps
         .files
         .iter()
@@ -750,8 +782,8 @@ fn emit_maps_inner(
     let mut string_index = MapStringIndex::new(dmb)?;
     for ((path, _source), parsed) in maps.files.iter().zip(parsed) {
         let (templates, blocks) = parsed;
-        let z_offset = cells.keys().map(|cell| cell.2).max().unwrap_or(0);
-        let mut keys = HashMap::<String, u32>::new();
+        let z_offset = cell_extents[2];
+        let mut keys = HashMap::<String, MapCellTemplate>::new();
         for (key, payload) in templates {
             let mut turf = None;
             let mut area = None;
@@ -827,14 +859,12 @@ fn emit_maps_inner(
                     objects.push(id);
                 }
             }
-            let template_id = u32::try_from(cell_templates.len())
-                .map_err(|_| "map template count exceeds 32 bits")?;
-            cell_templates.push((
-                turf.map(Ok).unwrap_or_else(|| default_map_instance(dmb, 10))?,
-                area.map(Ok).unwrap_or_else(|| default_map_instance(dmb, 11))?,
+            keys.insert(key.into(), MapCellTemplate {
+                turf: turf.map(Ok).unwrap_or_else(|| default_map_instance_indexed(dmb, &mut instance_ids, 10))?,
+                area: area.map(Ok).unwrap_or_else(|| default_map_instance_indexed(dmb, &mut instance_ids, 11))?,
                 objects,
-            ));
-            keys.insert(key.into(), template_id);
+                expanded: None,
+            });
         }
         let mut key_widths: Vec<_> = keys.keys().map(String::len).collect();
         key_widths.sort_unstable_by(|a, b| b.cmp(a));
@@ -847,26 +877,28 @@ fn emit_maps_inner(
                 while at < line.len() {
                     // Fixed-width maps use one lookup. For mixed widths choose
                     // the longest exact key deterministically, independent of hash order.
-                    let (width, cell) =
-                        grid_cell_at(&keys, &key_widths, line, at).ok_or_else(|| {
+                    let width = grid_cell_at(&keys, &key_widths, line, at)
+                        .map(|(width, _)| width).ok_or_else(|| {
                             format!("{}: unknown map key at byte {at}", path.display())
                         })?;
-                    let cell = *cell;
-                    if cells
-                        .insert(
-                            (
-                                x,
-                                axes[1] + rows.len() - 1 - row,
-                                axes[2]
-                                    .checked_add(z_offset)
-                                    .ok_or("map z coordinate overflow")?,
-                            ),
-                            cell,
-                        )
-                        .is_some()
-                    {
+                    let template = keys.get_mut(&line[at..at + width])
+                        .ok_or("validated map key disappeared")?;
+                    let cell = if let Some(id) = template.expanded { id } else {
+                        let id = u32::try_from(cell_templates.len())
+                            .map_err(|_| "map template count exceeds 32 bits")?;
+                        cell_templates.push((template.turf, template.area,
+                            std::mem::take(&mut template.objects)));
+                        template.expanded = Some(id);
+                        id
+                    };
+                    let coordinate = (x, axes[1] + rows.len() - 1 - row,
+                        axes[2].checked_add(z_offset).ok_or("map z coordinate overflow")?);
+                    if cells.insert(coordinate, cell).is_some() {
                         return Err(format!("{}: overlapping map cells", path.display()));
                     }
+                    cell_extents[0] = cell_extents[0].max(coordinate.0);
+                    cell_extents[1] = cell_extents[1].max(coordinate.1);
+                    cell_extents[2] = cell_extents[2].max(coordinate.2);
                     x += 1;
                     at += width;
                 }
@@ -876,24 +908,9 @@ fn emit_maps_inner(
     if cells.is_empty() {
         return Err("map files contain no cells".into());
     }
-    let maxx = cells
-        .keys()
-        .map(|cell| cell.0)
-        .max()
-        .unwrap()
-        .max(usize::from(dmb.dimensions()[0]));
-    let maxy = cells
-        .keys()
-        .map(|cell| cell.1)
-        .max()
-        .unwrap()
-        .max(usize::from(dmb.dimensions()[1]));
-    let maxz = cells
-        .keys()
-        .map(|cell| cell.2)
-        .max()
-        .unwrap()
-        .max(usize::from(dmb.dimensions()[2]));
+    let maxx = cell_extents[0].max(usize::from(dmb.dimensions()[0]));
+    let maxy = cell_extents[1].max(usize::from(dmb.dimensions()[1]));
+    let maxz = cell_extents[2].max(usize::from(dmb.dimensions()[2]));
     *dmb.dimensions_mut() = [maxx, maxy, maxz]
         .map(|value| u16::try_from(value).map_err(|_| "map dimension exceeds 16 bits".to_owned()))
         .into_iter()
@@ -905,8 +922,8 @@ fn emit_maps_inner(
     let mut offset = 0usize;
     let mut last_object_position = 0usize;
     let empty_cell = (
-        default_map_instance(dmb, 10)?,
-        default_map_instance(dmb, 11)?,
+        default_map_instance_indexed(dmb, &mut instance_ids, 10)?,
+        default_map_instance_indexed(dmb, &mut instance_ids, 11)?,
         Vec::new(),
     );
     // The grid was cleared above. Accumulate its current ordered run locally;
@@ -967,7 +984,17 @@ fn emit_maps_inner(
     let mut local_validation=Default::default();
     let result=dmb.validate_references_cached(validation.unwrap_or(&mut local_validation)).map_err(|error| error.to_string());
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE maps reference validation: seconds={:.3}",validation_started.elapsed().as_secs_f64());}
-    result
+    result?;
+    if let (Some(start),Some(key),Some(wire))=(map_start,map_key,dmb.wire_builder_mut()) {
+        match wire.capture_map_range(start,key) {
+            Ok(mut output)=>{
+                if let Some(store)=&session.structure_store {if let Err(error)=output.persist(store,&session.output_scope){if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE map output publication miss: {error}");}}}
+                if output.resident_bytes()<=16*1024*1024{session.output=Some(output);}else{session.output=None;}
+            },
+            Err(error)=>{if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE map output capture miss: {error}");}}
+        }
+    }
+    Ok(())
 }
 
 fn grid_cell_at<'a, T>(
@@ -1262,6 +1289,28 @@ fn checked_map_instance_id(count: usize) -> Result<u32, String> {
         return Err("instance table reaches native unsupported ID 65535".into());
     }
     Ok(count as u32)
+}
+
+// Only emit_maps_inner consumes this complete current inventory. Its instance
+// table is append-only throughout template expansion, and every append records
+// the same exact descriptor; absence therefore needs no second prefix scan.
+fn default_map_instance_indexed(
+    dmb: &mut impl dm_output::assembly::AssemblyImage,
+    inventory: &mut HashMap<(u8, u32, Option<String>), u32>,
+    kind: u8,
+) -> Result<u32, String> {
+    let class = match kind {
+        10 => dmb.world().turf_class_id(),
+        11 => dmb.world().area_class_id(),
+        _ => return Err("unsupported default map instance kind".into()),
+    };
+    let key = (kind, class, None);
+    if let Some(id) = inventory.get(&key) { return Ok(*id); }
+    let id = checked_map_instance_id(dmb.instance_count())?;
+    dmb.append_instance(Instance { kind, class, initializer: 0xffff })
+        .map_err(|error|error.to_string())?;
+    inventory.insert(key, id);
+    Ok(id)
 }
 
 pub(crate) fn default_map_instance(dmb: &mut impl dm_output::assembly::AssemblyImage, kind: u8) -> Result<u32, String> {

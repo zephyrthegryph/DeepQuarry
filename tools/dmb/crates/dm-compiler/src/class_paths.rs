@@ -11,7 +11,7 @@ impl ClassPaths {
  pub(super) fn remove(&mut self,key:&str)->Result<Option<u32>,String>{self.0.remove(key).map_err(|e|e.to_string())}
  pub(super) fn insert(&mut self,key:String,value:u32)->Result<Option<u32>,String>{self.0.insert(key,value).map_err(|e|e.to_string())}
  pub(super) fn visit(&self,visitor:&mut dyn FnMut(&str,u32)->Result<(),String>)->Result<(),String>{self.0.visit(&mut|k,v|visitor(k,*v).map_err(std::io::Error::other)).map_err(|e|e.to_string())}
- pub(super) fn producer(&self)->&dm_store::AddressedMap<u32>{&self.0}
+ pub(crate) fn producer(&self)->&dm_store::AddressedMap<u32>{&self.0}
  pub(super) fn resident_bytes(&self)->usize{self.0.retained_bytes()}
  pub(super) fn bind(&mut self,store:&Store)->std::io::Result<()>{self.0.bind(store)}
  pub(super) fn ownership_key(&self)->Option<Key>{self.0.ownership_key()}

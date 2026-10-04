@@ -6134,6 +6134,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     reorder_member_override_lists(&mut dmb,&emitted,&mut session.member_finalization)?;
     trace("member override order finalized; argument helper linking start");
+    let helper_code_store = session.procedure_fragments.code_store();
+    let helper_artifact_scope = helper_code_store.as_ref()
+        .map(|store| dm_output::code_artifact::CodeArtifactReceipt::producer_scope_for(store, 4));
     for (reference_index, envelope, static_ids) in pending_argument_sources {
         let simple = &envelope.metadata;
         let mut ledger = Ledger::default();
@@ -6160,8 +6163,30 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         bind_prepared_references(&envelope.section, &strings, &mut ledger,
             &initializer_globals, Some(&static_ids), &global_proc_ids)?;
         envelope.section.attach_projection_cache(Arc::clone(&session.output_projections));
-        let words = envelope.section.materialize_shared(&ledger).map_err(|error| error.to_string())?;
-        let helper_wire_code=session.procedure_fragments.code_store().and_then(|store|store.stage_words(&words,4).ok());
+        let (words, helper_wire_code) = if let (Some(store), Some(scope)) =
+            (helper_code_store.as_ref(), helper_artifact_scope.as_deref())
+        {
+            let (words, attachment) = envelope.section.materialize_shared_with_attachment(
+                &ledger, scope, |words| match dm_output::code_artifact::CodeArtifactReceipt::stage(
+                    Arc::clone(store), words, 4)
+                {
+                    Ok(receipt) => Some(receipt as Arc<dyn dm_store::ProducerAttachment>),
+                    Err(error) => { eprintln!("DM_STORE helper artifact staging fallback: {error}"); None }
+                },
+            ).map_err(|error|error.to_string())?;
+            let handle = attachment.as_ref()
+                .and_then(|value| value.as_any().downcast_ref::<dm_output::code_artifact::CodeArtifactReceipt>())
+                .and_then(|receipt| receipt.handle_for(store, 4));
+            // A different strong source wrapper at the same path cannot license
+            // this receipt; the current linked words remain the authoritative
+            // fallback and can be staged normally into the current producer.
+            let handle = if attachment.is_some() {
+                handle.or_else(|| store.stage_words(&words, 4).ok())
+            } else { None };
+            (words, handle)
+        } else {
+            (envelope.section.materialize_shared(&ledger).map_err(|error|error.to_string())?, None)
+        };
         let code_id=if let Some(handle)=helper_wire_code {dmb.append_code_handle(handle)}
             else {dmb.append_list(words.into())}.map_err(|error|error.to_string())?;
         let empty_id = dmb.append_list(Vec::new().into()).map_err(|error|error.to_string())?;
