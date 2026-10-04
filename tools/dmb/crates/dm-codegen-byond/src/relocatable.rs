@@ -105,34 +105,42 @@ impl OutputProjectionCache {
         *state = ProjectionCacheState { demand_bytes, ..ProjectionCacheState::default() };
         bytes
     }
-    fn get(&self, key: &str) -> Option<Arc<[u32]>> {
-        if key.len() > 16 * 1024 { return None; }
+    fn get(&self, key: &str, expected_words: usize) -> Option<Arc<[u32]>> {
+        if key.len() > 16 * 1024 || expected_words > MAX_WORDS { return None; }
+        // The validated section and debug producer determine the exact extent.
+        // Reserve this demand, rather than most of the shared cache frontier.
+        let bound = expected_words.checked_mul(4)?;
         let overhead = key.len().checked_add(256)?;
         let (bound, demand) = {
             let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-            if let Some(entry) = state.words.get(key) { return Some(Arc::clone(&entry.words)); }
+            if let Some(entry) = state.words.get(key) {
+                return (entry.words.len() == expected_words).then(|| Arc::clone(&entry.words));
+            }
             // Account for raw bytes, decoded words and Arc conversion overlap.
             // Concurrent readers share this frontier; no lock is held over I/O.
             let available = PROJECTION_BUDGET.checked_sub(state.bytes)?
                 .checked_sub(state.demand_bytes)?.checked_sub(overhead)?;
-            let bound = (available / 3).min(MAX_WORDS * 4);
-            if bound < 4 { return None; }
+            if bound.checked_mul(3)? > available { return None; }
             let charge = bound.checked_mul(3)?.checked_add(overhead)?;
             state.demand_bytes += charge;
             (bound, ProjectionDemand { state: &self.state, charge })
         };
         let store = self.store.as_ref()?;
-        let raw = match store.read_many_bounded(&[dm_store::Key::new(&self.namespace, key)], bound, bound, None) {
+        // Store batch accounting also includes the authenticated payload trailer.
+        let transport_bound = bound.checked_add(32)?;
+        let raw = match store.read_many_bounded(&[dm_store::Key::new(&self.namespace, key)], bound, transport_bound, None) {
             Ok(mut rows) => rows.values.pop().flatten()?,
             Err(error) => { eprintln!("DM_STORE linked projection restore fallback: {error}"); return None; }
         };
-        if raw.len() % 4 != 0 || raw.len() / 4 > MAX_WORDS {
+        if raw.len() != bound {
             eprintln!("DM_STORE linked projection restore fallback: invalid word extent");
             return None;
         }
         let charge = raw.len().checked_add(overhead)?;
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(entry) = state.words.get(key) { return Some(Arc::clone(&entry.words)); }
+        if let Some(entry) = state.words.get(key) {
+            return (entry.words.len() == expected_words).then(|| Arc::clone(&entry.words));
+        }
         if state.bytes.checked_add(state.demand_bytes.saturating_sub(demand.charge))?
             .checked_add(charge)? > PROJECTION_BUDGET { return None; }
         let words: Arc<[u32]> = raw.chunks_exact(4)
@@ -627,7 +635,8 @@ impl PreparedProc {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone()?;
-        cache.get(&self.projection_key(ids, debug))
+        let expected_words = self.words.len().checked_add(debug.len().checked_mul(4)?)?;
+        cache.get(&self.projection_key(ids, debug), expected_words)
     }
 
     fn retain_projection(&self, ids: Vec<u32>, debug: Vec<(usize, u32, u32)>, words: &Arc<[u32]>) {
