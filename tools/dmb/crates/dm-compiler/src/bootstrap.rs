@@ -11,9 +11,10 @@ mod native_constants;
 mod default_plans;
 #[path = "semantic_declarations.rs"]
 mod semantic_declarations;
-#[path = "class_paths.rs"]
+#[path = "declaration_maps.rs"]
 mod declaration_maps;
 pub(super) use declaration_maps::{Globals,GlobalTypes};
+#[path = "class_paths.rs"]
 mod class_paths;
 pub(super) use class_paths::ClassPaths;
 #[path = "proc_paths.rs"]
@@ -3768,7 +3769,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     } else {
     let mut strings = StringIndex::new(&dmb)?;
     dmb.world_mut().ids[6] = strings.intern(&mut dmb, world_name)?;
-    let mut proc_paths=ProcPaths::default();dmb.visit_procedure_path_strings(&mut |_,id|{if let Some(path)=dmb.string_value(id)?{proc_paths.insert(path.as_slice()).map_err(std::io::Error::other)?;}Ok(())}).map_err(|e|e.to_string())?;
+    let mut proc_paths=ProcPaths::default();dmb.visit_procedure_path_strings(&mut |_,id|{if let Some(path)=dmb.string_value(id)?{proc_paths.insert(&path[..]).map_err(std::io::Error::other)?;}Ok(())}).map_err(|e|e.to_string())?;
     let mut class_paths=ClassPaths::default();for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;if let Some(path)=dmb.string_value(class.path_string_id()).map_err(|e|e.to_string())?{class_paths.insert(String::from_utf8_lossy(path.as_ref()).into_owned(),id as u32)?;}}
     let mut type_items:Vec<_>=declaration_types.iter().map(|item|item.item).collect();
     let source_types=type_items.clone();

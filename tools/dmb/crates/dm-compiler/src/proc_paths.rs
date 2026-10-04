@@ -1,6 +1,6 @@
 //! Procedure-path presence owned by the declaration producer.
 use dm_store::{Key,Store};
-use serde::{Deserialize,Serialize};
+use serde::Deserialize;
 struct LegacyPath(Vec<u8>);
 impl<'de> Deserialize<'de> for LegacyPath {
  fn deserialize<D:serde::Deserializer<'de>>(d:D)->Result<Self,D::Error>{
