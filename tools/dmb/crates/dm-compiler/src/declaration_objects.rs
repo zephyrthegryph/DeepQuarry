@@ -300,9 +300,10 @@ fn ancestry_receipt(proof:&[(u32,u32,u32,bool)],image:&impl dm_output::assembly:
 }
 fn current_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState)->Result<Option<Arc<crate::declaration_queries::InheritanceReceipt>>,String>{
  let Some(frontier)=&metadata.class_receipts else{return Ok(None);};let Some(receipt)=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class)else{return Ok(None);};
- if !receipt.guards.valid(image,&metadata.resource_names)||image.class(class as usize).map_err(|error|error.to_string())?!=receipt.row{return Ok(None);}
+ let mut validation={let frontier=frontier.lock().unwrap_or_else(|error|error.into_inner());crate::declaration_queries::RequestValidation::new(image,&metadata.resource_names,&metadata.authored_texts,&frontier)};
+ if !validation.guards(&receipt)||image.class(class as usize).map_err(|error|error.to_string())?!=receipt.row{return Ok(None);}
  let id=receipt.row.overrides;let identity=if id==0xffff{Vec::new()}else{header_list_identity(image,id)?};if identity!=receipt.overrides_identity{return Ok(None);}
- for(id,parent,path,authored)in receipt.ancestry_proof.iter(){let row=image.class(*id as usize).map_err(|error|error.to_string())?;if row.parent_class_id()!=*parent||row.path_string_id()!=*path||metadata.authored_texts.contains(id)!=*authored{return Ok(None);}}Ok(Some(receipt))
+ if !validation.ancestry(&receipt.ancestry_proof)?{return Ok(None);}Ok(Some(receipt))
 }
 fn site_value<I:dm_output::assembly::AssemblyImage>(incoming:&mut IncomingWitness<'_,I>,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>>{
  use byond_dmb::dmb::ClassReferenceTable as Table;if id==0xffff{return Some(Vec::new());}match site.table(){Table::String=>incoming.string(id),Table::Class=>{incoming.guard_class(id);let row=incoming.image.class(id as usize).ok()?;incoming.string(row.path_string_id())},Table::List=>incoming.list(site,id),Table::Resource=>incoming.resource(id),Table::Procedure=>incoming.procedure(id)}
@@ -314,12 +315,15 @@ pub(super) fn record_final_receipt(class:u32,image:&impl dm_output::assembly::As
 fn record_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metadata:&crate::bootstrap::TypeMetadataState,force:bool)->Result<(),String>{
  use byond_dmb::dmb::ClassReferenceSite as Site;use crate::declaration_queries::LogicalClassInput;
  let Some(frontier)=&metadata.class_receipts else{return Ok(());};
+ let mut validation={let frontier=frontier.lock().unwrap_or_else(|error|error.into_inner());crate::declaration_queries::RequestValidation::new(image,&metadata.resource_names,&metadata.authored_texts,&frontier)};
  let previous=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class);if previous.is_none()&&!force{return Ok(());}let row=image.class(class as usize).map_err(|error|error.to_string())?;let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
- let Some(ancestry_proof)=ancestry_proof(class,image,metadata)else{return Ok(());};let ancestry_root=match previous.as_ref().filter(|old|old.ancestry_proof.matches(&ancestry_proof)&&old.guards.valid(image,&metadata.resource_names)){Some(old)=>old.ancestry_root,None=>match ancestry_receipt(&ancestry_proof,image){Some(root)=>root,None=>return Ok(())}};
- let (override_fact,mut guards)=if let Some(old)=previous.as_ref().filter(|old|old.overrides_identity==overrides_identity&&old.guards.valid(image,&metadata.resource_names)){(old.override_fact.clone(),crate::declaration_queries::SemanticGuards{complete:true,inherited:Some(Arc::clone(old)),..Default::default()})}else{
+ let Some(ancestry_proof)=ancestry_proof(class,image,metadata)else{return Ok(());};let ancestry_root=match previous.as_ref().filter(|old|old.ancestry_proof.matches(&ancestry_proof)&&validation.guards(old)){Some(old)=>old.ancestry_root,None=>match ancestry_receipt(&ancestry_proof,image){Some(root)=>root,None=>return Ok(())}};
+ let (override_fact,mut guards)=if let Some(old)=previous.as_ref().filter(|old|old.overrides_identity==overrides_identity&&validation.guards(old)){(old.override_fact.clone(),crate::declaration_queries::SemanticGuards{complete:true,inherited:Some(Arc::clone(old)),..Default::default()})}else{
   let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
   let Some(value)=site_value(&mut incoming,Site::Overrides,row.overrides)else{return Ok(());};let Some(fact)=LogicalClassInput::fact(Site::Overrides,&value)else{return Ok(());};(fact,incoming.guards)
  };
+ // Release optional request metadata before admitting the newly produced node.
+ drop(validation);
  if guards.inherited.as_ref().is_none_or(|old|!old.ancestry_proof.matches(&ancestry_proof)){for(_,_,path,_)in &ancestry_proof{if let Some(license)=image.string_value_license(*path){if guards.strings.len()+guards.values.len()+guards.classes.len()+guards.lists.len()+guards.resources.len()<4096{guards.strings.push(license);}else{guards.complete=false;}}else{guards.complete=false;}}}
  let ancestry_proof=if let Some(old)=previous.as_ref().filter(|old|old.ancestry_proof.matches(&ancestry_proof)){Arc::clone(&old.ancestry_proof)}else{let Some(proof)=frontier.lock().unwrap_or_else(|error|error.into_inner()).ancestry_chain(&ancestry_proof)else{return Ok(());};proof};
  frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,override_fact,ancestry_root,ancestry_proof,None,guards);Ok(())

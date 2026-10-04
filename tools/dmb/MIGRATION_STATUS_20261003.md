@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `84343b176b`. No Rust tests,
+claim. The last coherent workspace check passed at `9a4a1a2ec8`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -19,9 +19,15 @@ cache. The coordinated Cargo check passed. Partition receipts can conservatively
 miss reuse when physical IDs shift; ancestry validation still traverses current
 proofs and class observations remain broad.
 
-In progress: addressed static variable/scope producers, role-typed list validation
-certificates, and carried output composition regions. These next prototypes are
-not yet jointly checked. Conservative legacy fallbacks and full traversals still
+Checked EK (`9a4a1a2ec8`) migrates static-variable and dynamic-static-scope maps
+onto the existing addressed producer with owned cold transport, adds exact
+role-specific list grammar/reference proofs on the existing validator cache,
+and carries unchanged pinned composition trees by complete compact-roster proof.
+Current roster hashing and nonempty static map merging still traverse inventories.
+
+In progress: request-local shared-proof validation, sparse composition source
+receipts, and bounded batched ownership handoff for unchanged map shards.
+These next prototypes are not yet jointly checked. Conservative legacy fallbacks and full traversals still
 exist; complete migration and measured speed improvements are not claimed.
 
 ## Latest checked slice and next work

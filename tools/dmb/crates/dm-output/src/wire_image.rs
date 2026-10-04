@@ -1015,19 +1015,30 @@ impl RangeCaptureToken {
         Ok(ranges)
     }
 }
-// Runtime producer licenses, excluded from wire identity. Every mutable scalar
-// section borrow revokes its role; exact snapshot clones retain the same license.
+// Runtime producer licenses, excluded from wire identity. Exact shared row
+// provenance preserves old windows through append while distinguishing branches.
 #[derive(Clone)]
-struct ScalarReferenceVersions([Option<u64>;5]);
-impl Default for ScalarReferenceVersions{fn default()->Self{Self(std::array::from_fn(|_|Self::fresh()))}}
-impl ScalarReferenceVersions{
- fn fresh()->Option<u64>{static NEXT:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);NEXT.fetch_update(std::sync::atomic::Ordering::Relaxed,std::sync::atomic::Ordering::Relaxed,|next|next.checked_add(1)).ok()}
+struct ScalarReferenceVersions([crate::typed_table::RowVersions;5]);
+impl Default for ScalarReferenceVersions{fn default()->Self{Self(std::array::from_fn(|_|Default::default()))}}
+struct ScalarReferenceWindow {role:byond_dmb::dmb::ScalarReferenceRole,license:crate::typed_table::RowRangeLicense}
+impl byond_dmb::dmb::ScalarWindowIdentity for ScalarReferenceWindow {
+ fn as_any(&self)->&dyn std::any::Any{self}
+ fn matches(&self,other:&dyn byond_dmb::dmb::ScalarWindowIdentity)->bool{other.as_any().downcast_ref::<Self>().is_some_and(|other|self.role==other.role&&self.license.matches(&other.license))}
+ fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+32+self.license.resident_bytes()}
+}
+impl ScalarReferenceVersions {
  fn index(role:byond_dmb::dmb::ScalarReferenceRole)->usize{use byond_dmb::dmb::ScalarReferenceRole::*;match role{Mob=>0,Instance=>1,Grid=>2,MapObject=>3,ProcedureReference=>4}}
- fn revoke(&mut self,role:byond_dmb::dmb::ScalarReferenceRole){self.0[Self::index(role)]=Self::fresh();}
- fn identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<String>>{
+ fn revoke(&mut self,role:byond_dmb::dmb::ScalarReferenceRole){self.0[Self::index(role)].revoke();}
+ fn append(&mut self,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,added:usize){let versions=&mut self.0[Self::index(role)];if let Some(end)=start.checked_add(added){versions.append(start,end);}else{versions.revoke();}
+  // Optional provenance shares the existing bounded metadata window. Pressure
+  // mints fresh baselines; it never rejects or drops actual scalar rows.
+  if self.bytes()>BUDGET/2{for versions in &mut self.0{versions.revoke();}}
+ }
+ fn bytes(&self)->usize{self.0.iter().map(crate::typed_table::RowVersions::bytes).sum()}
+ fn identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{
   use byond_dmb::dmb::ScalarReferenceRole::*;let count=match role{Mob=>metadata.mobs.len(),Instance=>metadata.instances.len(),Grid=>metadata.grid.len(),MapObject=>metadata.map_objects.len(),ProcedureReference=>metadata.proc_references.len()};
   if start>end||end>count||end-start>256{return Err(invalid("scalar reference window extent"));}
-  Ok(self.0[Self::index(role)].map(|generation|format!("scalar-reference-v1-{}-{generation}-{start}-{end}",Self::index(role))))
+  Ok(self.0[Self::index(role)].range_license(start,end,count).map(|license|Arc::new(ScalarReferenceWindow{role,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
  }
 }
 pub struct WireImage {scalar_references:ScalarReferenceVersions,strings:crate::string_table::StringObjectTable,metadata:Dmb,lists:ListObjectTable,classes:crate::typed_table::TypedTable<Class>,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
@@ -1200,7 +1211,7 @@ impl WireImageBuilder {
         match self.preflight_prepared_range(prepared){Ok(true)=>{},Ok(false)=>return Ok(false),Err(error)=>{prepared_observation(|stats|stats.errors=stats.errors.saturating_add(1));return Err(error);}}
         let range=&prepared.range;
         self.procs.append_segments(prepared.procs.clone())?;self.variables.append_segments(prepared.variables.clone())?;self.lists.append_source_segments(prepared.lists.clone())?;
-        self.strings.extend(&range.strings);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference);self.metadata.proc_references.extend_from_slice(&range.references);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::Instance);self.metadata.instances.extend_from_slice(&range.instances);
+        self.strings.extend(&range.strings);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference,self.metadata.proc_references.len(),range.references.len());self.metadata.proc_references.extend_from_slice(&range.references);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::Instance,self.metadata.instances.len(),range.instances.len());self.metadata.instances.extend_from_slice(&range.instances);
         for (id,_,after) in &prepared.owners{self.lists.versions.mutate(*id as usize);self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
         for &(target,_,after) in &prepared.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=range.end.mutations;self.attachments.clear();self.metadata.header.flags=range.end.header_flags;
@@ -1230,7 +1241,7 @@ impl WireImageBuilder {
         self.procs.prepare_append_segments(&procs)?;self.variables.prepare_append_segments(&variables)?;self.lists.prepare_append_source_segments(&lists)?;
         for &(target,_,_)in &subtree.pointers{if let OwnerTarget::Class{class,..}=target{self.classes.row_mut(class as usize)?;}}
         self.procs.append_segments(procs)?;self.variables.append_segments(variables)?;self.lists.append_source_segments(lists)?;
-        for child in &subtree.children{self.strings.extend(&child.range.strings);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference);self.metadata.proc_references.extend_from_slice(&child.range.references);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::Instance);self.metadata.instances.extend_from_slice(&child.range.instances);}
+        for child in &subtree.children{self.strings.extend(&child.range.strings);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference,self.metadata.proc_references.len(),child.range.references.len());self.metadata.proc_references.extend_from_slice(&child.range.references);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::Instance,self.metadata.instances.len(),child.range.instances.len());self.metadata.instances.extend_from_slice(&child.range.instances);}
         for(id,_,after)in &subtree.owners{self.lists.versions.mutate(*id as usize);self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
         for &(target,_,after)in &subtree.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=subtree.end.mutations;self.metadata.header.flags=subtree.end.header_flags;self.attachments.clear();
@@ -1313,7 +1324,7 @@ impl WireImageBuilder {
         // All fallible target/source preparation has already completed. The
         // exact cursor/store/prefix guards preserve its original entry state.
         self.procs.append_segments(prepared.procs)?;self.variables.append_segments(prepared.variables)?;self.lists.append_source_segments(prepared.lists)?;
-        self.strings.extend(&range.strings);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference);self.metadata.proc_references.extend_from_slice(&range.references);self.scalar_references.revoke(byond_dmb::dmb::ScalarReferenceRole::Instance);self.metadata.instances.extend_from_slice(&range.instances);
+        self.strings.extend(&range.strings);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference,self.metadata.proc_references.len(),range.references.len());self.metadata.proc_references.extend_from_slice(&range.references);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::Instance,self.metadata.instances.len(),range.instances.len());self.metadata.instances.extend_from_slice(&range.instances);
         // All fallible source reads completed during preflight. These slots
         // remain resident and all pointer indices were checked above.
         for (id,words) in prepared.replacements {*self.lists.materialize_mut(id as usize)?=words.into();}
@@ -1327,7 +1338,7 @@ impl WireImageBuilder {
     /// Consumers use the same ledger before charging optional shared effects,
     /// so their incremental allocation budget never exempts a different store.
     pub fn charge_backing_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
-        self.strings.charge_retained(ledger);self.named_procedures.charge_retained(ledger);
+        self.strings.charge_retained(ledger);self.named_procedures.charge_retained(ledger);ledger.add_owned(self.scalar_references.bytes());
         if let Some(store)=&self.lists.store{store.charge_retained(ledger);}
         if let Some(store)=self.classes.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}
         if let Some(store)=self.procs.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}
@@ -1338,7 +1349,7 @@ impl WireImageBuilder {
     }
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
-        self.named_procedures.retained_bytes()+self.strings.resident_bytes()+std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()
+        self.scalar_references.bytes()+self.named_procedures.retained_bytes()+self.strings.resident_bytes()+std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()
         +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
@@ -1516,7 +1527,7 @@ impl WireImage {
 }
 
 impl WireRecordSource for WireImageBuilder {
- fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<String>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
+ fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
  fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}
  fn string_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::DmString>>{self.strings.range(start,end)}
@@ -1531,7 +1542,7 @@ impl WireRecordSource for WireImageBuilder {
  fn variable_rows(&self,start:usize,end:usize)->io::Result<Vec<Variable>> {self.variables.range(start,end)}
 }
 impl WireRecordSource for WireImage {
- fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<String>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
+ fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
  fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}
  fn string_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::DmString>>{self.strings.range(start,end)}

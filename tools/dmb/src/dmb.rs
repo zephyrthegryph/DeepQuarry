@@ -673,10 +673,17 @@ pub enum ScalarReferenceRole {Mob,Instance,Grid,MapObject,ProcedureReference}
 impl ScalarReferenceRole {
     fn bounds(self,current:[usize;7])->[usize;7]{let mut bounds=[0;7];let slots:&[usize]=match self{Self::Mob=>&[0,1],Self::Instance=>&[1,2,4],Self::Grid=>&[3,5],Self::MapObject=>&[5],Self::ProcedureReference=>&[4]};for &slot in slots{bounds[slot]=current[slot];}bounds}
 }
+/// Opaque exact producer window license, retained by the existing validation
+/// cache. It is runtime authority, never a serialized content identity.
+pub trait ScalarWindowIdentity:Send+Sync {
+    fn as_any(&self)->&dyn std::any::Any;
+    fn matches(&self,other:&dyn ScalarWindowIdentity)->bool;
+    fn resident_bytes(&self)->usize;
+}
 pub trait WireRecordSource {
     /// Runtime producer license over every field in this exact scalar window.
-    /// Return None unless every mutation revokes the issuing producer license.
-    fn scalar_range_identity(&self,_metadata:&Dmb,_role:ScalarReferenceRole,_start:usize,_end:usize)->io::Result<Option<String>>{Ok(None)}
+    /// Return None unless every mutation updates the exact affected row licenses.
+    fn scalar_range_identity(&self,_metadata:&Dmb,_role:ScalarReferenceRole,_start:usize,_end:usize)->io::Result<Option<Arc<dyn ScalarWindowIdentity>>>{Ok(None)}
     /// None keeps the native metadata vector as the string authority. An
     /// addressed source supplies its full logical count and fallible rows.
     fn string_count(&self)->Option<usize>{None}
@@ -912,8 +919,8 @@ fn validate_role_list(role:ReferenceListRole,id:u32,bounds:[usize;2],source:Opti
  if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){let key=(role,id);if let Some(old)=cache.role_lists.remove(&key){cache.bytes=cache.bytes.saturating_sub(old.charge());}let proof=ReferenceListProof{identity,bounds};let charge=proof.charge();if cache.bytes.saturating_add(charge)<=32*1024*1024{cache.bytes+=charge;cache.role_lists.insert(key,proof);}}
  Ok(())
 }
-struct ScalarWindowProof {identity:String,bounds:[usize;7]}
-impl ScalarWindowProof {fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.capacity()}}
+struct ScalarWindowProof {identity:Arc<dyn ScalarWindowIdentity>,bounds:[usize;7]}
+impl ScalarWindowProof {fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.resident_bytes()}}
 struct ClassReferenceProof {
     record: Class,
     lists: Vec<(u32, ClassListProof)>,
@@ -935,10 +942,10 @@ struct ProcedureReferenceProof {
     bounds: [usize; 4],
 }
 impl ReferenceValidationCache {
-    fn accepts_scalar_window(&self,role:ScalarReferenceRole,start:usize,end:usize,identity:&str,bounds:[usize;7])->bool{
-        self.scalar_windows.get(&(role,start,end)).is_some_and(|proof|proof.identity==identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current))
+    fn accepts_scalar_window(&self,role:ScalarReferenceRole,start:usize,end:usize,identity:&dyn ScalarWindowIdentity,bounds:[usize;7])->bool{
+        self.scalar_windows.get(&(role,start,end)).is_some_and(|proof|proof.identity.matches(identity)&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current))
     }
-    fn remember_scalar_window(&mut self,role:ScalarReferenceRole,start:usize,end:usize,identity:String,bounds:[usize;7]){
+    fn remember_scalar_window(&mut self,role:ScalarReferenceRole,start:usize,end:usize,identity:Arc<dyn ScalarWindowIdentity>,bounds:[usize;7]){
         if let Some(old)=self.scalar_windows.remove(&(role,start,end)){self.bytes=self.bytes.saturating_sub(old.charge());}
         let proof=ScalarWindowProof{identity,bounds};let charge=proof.charge();if self.bytes.saturating_add(charge)>32*1024*1024{return;}self.bytes+=charge;self.scalar_windows.insert((role,start,end),proof);
     }
@@ -1875,7 +1882,7 @@ impl Dmb {
         let scalar_started=std::time::Instant::now();let mut scalar_hits=0usize;let mut scalar_rows=0usize;
         for start in (0..self.mobs.len()).step_by(256) {let end=(start+256).min(self.mobs.len());let role=ScalarReferenceRole::Mob;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
-            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
             scalar_rows+=end-start;for mob in &self.mobs[start..end] {
             let proof_record = WireRecord::Mob(mob.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
@@ -1985,7 +1992,7 @@ impl Dmb {
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE variable reference certificates: windows_reused={} rows_checked={} total_seconds={:.3}",variable_window_hits,variable_rows_checked,variable_started.elapsed().as_secs_f64());}
         for start in (0..self.instances.len()).step_by(256) {let end=(start+256).min(self.instances.len());let role=ScalarReferenceRole::Instance;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
-            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
             scalar_rows+=end-start;for instance in &self.instances[start..end] {
             let proof_record = WireRecord::Instance(instance.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
@@ -2006,7 +2013,7 @@ impl Dmb {
         }
         for start in (0..self.grid.len()).step_by(256) {let end=(start+256).min(self.grid.len());let role=ScalarReferenceRole::Grid;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
-            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
             scalar_rows+=end-start;for run in &self.grid[start..end] {
             let proof_record = WireRecord::Grid(run.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
@@ -2023,7 +2030,7 @@ impl Dmb {
         }
         for start in (0..self.map_objects.len()).step_by(256) {let end=(start+256).min(self.map_objects.len());let role=ScalarReferenceRole::MapObject;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
-            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
             scalar_rows+=end-start;for object in &self.map_objects[start..end] {
             let proof_record = WireRecord::MapObject(object.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
@@ -2037,7 +2044,7 @@ impl Dmb {
         }
         for start in (0..self.proc_references.len()).step_by(256) {let end=(start+256).min(self.proc_references.len());let role=ScalarReferenceRole::ProcedureReference;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
-            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity,scalar_bounds){scalar_hits+=1;continue;}}
+            if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
             scalar_rows+=end-start;for &id in &self.proc_references[start..end] {
             let proof_record = WireRecord::Reference(id);
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }

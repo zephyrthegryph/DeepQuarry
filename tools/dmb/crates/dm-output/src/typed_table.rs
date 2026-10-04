@@ -72,6 +72,14 @@ impl<'a,T> IdentitySpan<'a,T> {
 pub struct PrefixVersion(Arc<()>);
 #[derive(Clone)]
 pub struct RowLicense {origin:PrefixVersion,version:RowVersion,index:usize}
+/// Exact bounded window of producer row provenance. Retained row handles
+/// prevent allocation reuse from aliasing a previously issued license.
+#[derive(Clone)]
+pub struct RowRangeLicense {rows:Arc<[RowLicense]>}
+impl RowRangeLicense {
+ pub fn matches(&self,other:&Self)->bool{self.rows.len()==other.rows.len()&&self.rows.iter().zip(other.rows.iter()).all(|(a,b)|a.index==b.index&&Arc::ptr_eq(&a.origin.0,&b.origin.0)&&a.version.matches(&b.version))}
+ pub fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+32+self.rows.len()*(std::mem::size_of::<RowLicense>()+64)}
+}
 #[derive(Clone)]
 enum RowVersion {Initial,Append(u64),Changed(PrefixVersion)}
 impl RowVersion {fn matches(&self,other:&Self)->bool{match(self,other){(Self::Initial,Self::Initial)=>true,(Self::Append(a),Self::Append(b))=>a==b,(Self::Changed(a),Self::Changed(b))=>Arc::ptr_eq(&a.0,&b.0),_=>false}}}
@@ -109,6 +117,7 @@ pub struct RowVersions {
  issuer:Arc<std::sync::atomic::AtomicU64>,journal:MutationJournal,
 }
 impl RowVersions {
+ pub fn range_license(&self,start:usize,end:usize,len:usize)->Option<RowRangeLicense>{if start>end||end>len||end-start>256{return None;}Some(RowRangeLicense{rows:(start..end).map(|index|RowLicense{origin:self.origin.clone(),version:self.version(index),index}).collect::<Vec<_>>().into()})}
  pub fn license(&self,index:usize,len:usize)->Option<RowLicense>{(index<len).then(||RowLicense{origin:self.origin.clone(),version:self.version(index),index})}
  pub fn accepts(&self,license:&RowLicense,len:usize)->bool{license.index<len&&Arc::ptr_eq(&self.origin.0,&license.origin.0)&&self.version(license.index).matches(&license.version)}
  fn version(&self,index:usize)->RowVersion{

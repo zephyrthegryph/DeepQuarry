@@ -74,6 +74,46 @@ impl CompositionRoot {
     pub fn summary(&self)->Option<&PrefixSummary>{self.record.node.as_ref().map(|node|&node.summary)}
     pub fn retained_pin_bytes(&self)->usize{self.pin.retained_bytes()+std::mem::size_of::<Store>()+self.source.database_path().as_os_str().len()*4}
 }
+/// Immutable rows minted only by an authenticated tree read or its writer.
+/// Root ownership and source-store identity travel with the physical roster.
+#[derive(Clone)]
+pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>}
+impl CompositionRoster {
+    pub fn root(&self)->&CompositionRoot{&self.root}
+    pub fn rows(&self)->&[Arc<ObjectLocator>]{&self.rows}
+    pub fn edits(&self)->Option<RosterEdits>{
+        if self.rows.iter().any(|row|row.is_legacy_inline())||self.rows.len()>ORDER_BYTES/128{return None;}
+        Some(RosterEdits{source:self.clone(),seen:vec![false;self.rows.len()],completed:0,updates:BTreeMap::new(),bytes:0,compatible:true})
+    }
+    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
+        ledger.add_owned(self.root.retained_pin_bytes());
+        ledger.add_shared(Arc::as_ptr(&self.rows),self.rows.len()*std::mem::size_of::<Arc<ObjectLocator>>()+32);
+        for row in self.rows.iter(){ledger.add_shared(Arc::as_ptr(row),std::mem::size_of::<ObjectLocator>()+32);row.charge_retained(ledger);}
+    }
+}
+/// Actual finalized producer rows are the only input. No caller-supplied
+/// unchanged flags are accepted; complete ordinal coverage is required.
+pub struct RosterEdits {source:CompositionRoster,seen:Vec<bool>,completed:usize,updates:BTreeMap<usize,Arc<ObjectLocator>>,bytes:usize,compatible:bool}
+impl RosterEdits {
+    pub fn set(&mut self,ordinal:usize,row:&ObjectLocator)->io::Result<()> {
+        let previous=self.source.rows.get(ordinal).ok_or_else(||invalid("composition finalized ordinal exceeds source"))?;
+        if self.seen[ordinal]{return Err(invalid("composition producer finalized ordinal twice"));}
+        self.seen[ordinal]=true;self.completed+=1;
+        if !self.compatible{return Ok(());}
+        if row.is_legacy_inline()||!row.valid_ranges()||row.key!=previous.key{self.compatible=false;return Ok(());}
+        if !same_locator(previous,row){
+            let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();row.charge_retained(&mut ledger);
+            let charge=ledger.bytes()+std::mem::size_of::<ObjectLocator>()+160;
+            if self.bytes.saturating_add(charge)>ORDER_BYTES{self.compatible=false;self.updates.clear();self.bytes=0;return Ok(());}
+            self.bytes+=charge;self.updates.insert(ordinal,Arc::new(row.clone()));
+        }Ok(())
+    }
+    pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.source.root.retained_pin_bytes()+self.seen.capacity()+self.bytes}
+    pub fn changed_count(&self)->usize{self.updates.len()}
+}
+fn same_locator(a:&ObjectLocator,b:&ObjectLocator)->bool{
+    !a.is_legacy_inline()&&!b.is_legacy_inline()&&a.payload==b.payload&&a.key==b.key&&a.semantic_identity==b.semantic_identity&&a.recipe_identity==b.recipe_identity&&a.start==b.start&&a.end==b.end&&a.pages==b.pages&&a.read_marker==b.read_marker
+}
 /// The caller already owns these ordered keys from its authoritative graph.
 /// They certify only structural order; no body/lookup proof is duplicated here.
 pub struct OrderSplice<'a> {pub previous:&'a [&'a str],pub current:&'a [&'a str]}
@@ -177,6 +217,22 @@ impl CompositionDirectory {
         while nodes.len()>1{let mut next=Vec::new();for children in nodes.chunks(FANOUT){next.push(self.branch(children.to_vec())?);}nodes=next;}
         if let Some(root)=old{if nodes.first()==root.record.node.as_ref(){let mut root=root.clone();root.roster=roster_identity(&rows)?;return Ok((root,rows));}}
         let mut root=self.seal(nodes.pop(),order)?;root.roster=roster_identity(&rows)?;Ok((root,rows))
+    }
+    /// Only changed boundaries load: untouched source rows were checked at
+    /// their actual finalization producer, and the complete source remains pinned.
+    pub fn compose_edits(&self,edits:&RosterEdits)->io::Result<Option<CompositionRoster>>{
+        if !self.store.same_store(&edits.source.root.source){return Err(invalid("composition edit source store mismatch"));}
+        if !edits.compatible||edits.completed!=edits.source.rows.len(){return Ok(None);}
+        if edits.updates.is_empty(){return Ok(Some(edits.source.clone()));}
+        let updates:Vec<_>=edits.updates.iter().map(|(ordinal,row)|(*ordinal,row.as_ref())).collect();
+        let root=self.replace_many(&edits.source.root,&updates)?;
+        let mut rows=edits.source.rows.to_vec();for(ordinal,row)in &edits.updates{rows[*ordinal]=Arc::clone(row);}
+        Ok(Some(CompositionRoster{root,rows:rows.into()}))
+    }
+    /// Writer handoff for its exact composed rows; no independently supplied
+    /// source inventory is admitted through this interface.
+    pub fn compose_roster(&self,previous:Option<&CompositionRoot>,inputs:&[CompositionInput<'_>])->io::Result<CompositionRoster>{
+        let(root,rows)=self.compose(previous,inputs)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect()})
     }
     pub fn begin_publication(&self)->io::Result<CompositionPublication>{let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;pending.holds=pending.holds.checked_add(1).ok_or_else(||invalid("composition publication hold overflow"))?;Ok(CompositionPublication{directory:self.clone(),released:false})}
     pub fn new(store:Store)->Self{Self{nodes:dm_store::PackedRecords::new(store.clone(),NODE_NAMESPACE).expect("constant composition namespace"),store,pending:Arc::new(Mutex::new(Publication::default()))}}
@@ -343,6 +399,9 @@ impl CompositionDirectory {
         let mut rows=Vec::with_capacity(root.len());self.visit_locators(root,0..root.len(),|_,values|{rows.extend_from_slice(values);Ok(())})?;
         if rows.len()!=root.len()||order_identity(&rows.iter().map(|row|row.key.as_str()).collect::<Vec<_>>())?!=root.record.order{return Err(invalid("composition complete roster order mismatch"));}
         let mut rooted=root.clone();rooted.roster=roster_identity(&rows)?;Ok((rooted,rows))
+    }
+    pub fn read_source_roster(&self,root:&CompositionRoot)->io::Result<CompositionRoster>{
+        let(root,rows)=self.read_roster(root)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect()})
     }
     pub fn reusable_at(&self,root:&CompositionRoot,ordinal:usize,current:&ObjectWitness)->io::Result<Option<LinkedObject>>{let object=self.object_at(root,ordinal)?;Ok(object.reusable(current).then_some(object))}
     /// Stream bounded leaf slices. The callback must not retain an unbounded
