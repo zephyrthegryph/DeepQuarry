@@ -464,7 +464,7 @@ impl OutputComposition {
   let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
   if let Some(checkpoint)=&mut self.checkpoint{
    let mut children:Vec<_>=regions.iter().map(|region|directory.root_locator(&region.root)).collect();
-   for object in &self.current {for (kind,name) in &object.pages().typed_manifests {
+   for region in &regions {let manifests=region.source.typed_manifest_names().map_err(|error|error.to_string())?;for (kind,name) in manifests.iter() {
     if kind==PROJECTION_INPUT_MANIFEST {children.push(fragments.projection_descriptor_key(name)?);}
     if kind=="physical-range-v1" {children.push(fragments.physical_range_key(name)?);}
     if kind=="portable-range-v2" {children.push(fragments.portable_source_key(name)?);}

@@ -450,7 +450,8 @@ pub(super) fn begin_output(input:&HeaderInput,image:&impl dm_output::assembly::A
 }
 fn authorize_output(input:&HeaderInput,class:u32,image:&impl dm_output::assembly::AssemblyImage)->Result<(Arc<OwnerOutput>,HashMap<String,u32>),usize>{
  let Some(output)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|object.output.borrow().clone()))else{return Err(0);};
- if output.input!=input.query.identity(){return Err(1);}
+ let observed_input=output.declaration_reads.as_ref().and_then(|reads|declaration_operations::consumed_input(reads,&input.query)).unwrap_or_else(||input.query.identity());
+ if output.input!=observed_input{return Err(1);}
  if let Some(reads)=&output.declaration_reads{if reads.len()>4096||reads.iter().any(|read|!read.validate(image,class).unwrap_or(false)){return Err(1);}}
  if !output.recipe.valid(){return Err(2);}
  if output.dynamic.iter().any(|assignment|assignment.owner.is_some()&&assignment.owner!=Some(output.class)){return Err(3);}
@@ -496,7 +497,7 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  drop(preflight_timing);let class_timing=timing(6);
  let mut named_strings=HashMap::new();for(table,name)in output.recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.0.get(name)?.or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)));}}
  let resolve=|table:Table,name:&[u8]|match table{Table::String=>named_strings.get(name).copied().flatten(),_=>current_resources(table,name)};
- let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{return reject(13);};drop(class_timing);
+ let Some(row)=output.recipe.project(&input.key,&output.input,&input.row,&input.row,&input.base,resolve)else{return reject(13);};drop(class_timing);
  let mut static_outputs=Vec::new();for (name,ordinal,dynamic) in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=physical.start().variables&&(*id as usize)<physical.end().variables)else{return reject(14);};static_outputs.push((name.clone(),id,*dynamic));}
  let replacement=match dm_output::class_effects::PreparedClassReplacement::prepare(image,physical,class,row){Ok(replacement)=>replacement,Err(_)=>return reject(13)};
  let append_timing=timing(7);
@@ -570,7 +571,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
   let mut named_strings=HashMap::new();for(table,name)in output.recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.0.get(name)?.or_else(||overlay.get(name).copied()));}}
   let named_classes=named_class_bindings(&output.recipe,classes)?;
   let resolve=|table:Table,name:&[u8]|match table{Table::String=>named_strings.get(name).copied().flatten(),Table::Class=>named_classes.get(name).copied(),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
-  let Some(row)=output.recipe.project(&input.key,&input.identity,&input.row,&input.row,&input.base,resolve)else{composition_reject(11);break 'owners;};
+  let Some(row)=output.recipe.project(&input.key,&output.input,&input.row,&input.row,&input.base,resolve)else{composition_reject(11);break 'owners;};
   let mut child_statics=Vec::new();for(name,ordinal,dynamic)in &output.statics{let Some(id)=(dm_output::object_directory::OwnedReference{table:dm_output::object_directory::OwnedTable::Variable,ordinal:*ordinal}).resolve(&input.base).filter(|id|(*id as usize)>=projected.start().variables&&(*id as usize)<projected.end().variables)else{composition_reject(12);break 'owners;};charge=charge.saturating_add(name.len()+64);child_statics.push((name.clone(),id,*dynamic,class));}
   if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut dynamics=Vec::with_capacity(output.dynamic.len());charge=charge.saturating_add(output.dynamic.len()*std::mem::size_of::<crate::bootstrap::PendingDynamic>());
   for assignment in &output.dynamic{charge=charge.saturating_add(assignment.name.len()+assignment.expression.len());if charge>8*1024*1024{composition_reject(8);break 'owners;}let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}dynamics.push(assignment);}
@@ -654,15 +655,16 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  // Closed variables use null, number, string or resource values only. Every
  // external string used by the typed rows is checked against current interning.
  for start in (capture.cursor.variables..image.variable_count()).step_by(1024){for row in image.variable_range(start,(start+1024).min(image.variable_count())).map_err(|error|error.to_string())?{for id in std::iter::once(row.name).chain((row.kind==6).then_some(row.value)){if (id as usize)<capture.cursor.strings{let Some(bytes)=image.string_value(id).map_err(|error|error.to_string())?else{return Ok(());};external_strings.insert(bytes.to_vec(),id);}}}}
- for site in Site::ALL{let id=site.read(&final_row);let operand=if id==site.read(&input.row){ClassOperand::Incoming(site)}else if id==0xffff{ClassOperand::Absent}else{match site.table(){
+ let declaration_reads=ACTIVE.with(|active|{let active=active.borrow();let object=active.as_ref()?;let reads=declaration_operations::fragment_readsets(&object.expected,&object.plans.borrow(),capture.cursor.variables);reads});
+ let observed_input=declaration_reads.as_ref().and_then(|reads|declaration_operations::consumed_input(reads,&input.query)).unwrap_or_else(||input.identity.clone());
+ for site in Site::ALL{let id=site.read(&final_row);let explicit_literal_write=matches!(site.table(),Table::String|Table::Resource)&&declaration_reads.as_ref().is_some_and(|reads|reads.iter().any(|read|read.writes(site)));let operand=if id==site.read(&input.row)&&!explicit_literal_write{ClassOperand::Incoming(site)}else if id==0xffff{ClassOperand::Absent}else{match site.table(){
   Table::String=>{let Some(name)=image.string_value(id).map_err(|error|error.to_string())?else{return Ok(());};ClassOperand::Named{table:Table::String,name:name.to_vec()}},
   Table::Class=>{let row=image.class(id as usize).map_err(|error|error.to_string())?;let Some(name)=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?else{return Ok(());};ClassOperand::Named{table:Table::Class,name:name.to_vec()}},
   Table::Resource=>{let Some(name)=member_resources.iter().filter(|(_,value)|**value==id).map(|(name,_)|name).min()else{return Ok(());};ClassOperand::Named{table:Table::Resource,name:name.as_bytes().to_vec()}},
   Table::List if (id as usize)>=capture.cursor.lists&&(id as usize)<image.list_count()=>{let Some(mut ordinal)=id.checked_sub(input.base.lists)else{return Ok(());};if input.base.lists<=0xffff&&id>0xffff{ordinal=match ordinal.checked_sub(1){Some(value)=>value,None=>return Ok(())};}ClassOperand::Owned(OwnedReference{table:OwnedTable::List,ordinal})},_=>return Ok(()),}};operands.push(operand);}
  let Some((sites,string_reads))=capture_relocations(input,capture.cursor,&final_row,image,&member_resources)?else{rejected(21);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
- let recipe=SymbolicClassRecipe::capture(&input.key,&input.identity,final_row,operands).map_err(|error|error.to_string())?;
+ let recipe=SymbolicClassRecipe::capture(&input.key,&observed_input,final_row,operands).map_err(|error|error.to_string())?;
  let Some(statics)=ACTIVE.with(|active|match active.borrow().as_ref(){Some(object)=>declaration_operations::fragment_statics(&object.plans.borrow(),metadata,class,capture.cursor.variables,image.variable_count()),None=>Ok(None)})?else{rejected(22);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
- let declaration_reads=ACTIVE.with(|active|{let active=active.borrow();let object=active.as_ref()?;let reads=declaration_operations::fragment_readsets(&object.expected,&object.plans.borrow(),capture.cursor.variables);reads});
  let strings:Vec<(Vec<u8>,u32)>=external_strings.into_iter().collect();let dynamic=pending[capture.dynamic_start..].to_vec();
  let owner_charge=ACTIVE.with(|active|active.borrow().as_ref().map(|object|object.encoded_bytes.get().saturating_add(object.expected.iter().map(|key|key.capacity()*2+128).sum::<usize>()).saturating_add(object.keys_by_child.capacity()*std::mem::size_of::<Option<usize>>()).saturating_add(object.plans.borrow().capacity()*64).saturating_add(object.members.capacity()*(std::mem::size_of::<(String,Arc<[u8]>)>()+16)+object.members.iter().map(|(key,bytes)|key.capacity()+bytes.len()).sum::<usize>())).unwrap_or(0));
  let mut semantic_encoded=dm_store::BoundedBytes::new(8*1024*1024);
@@ -675,6 +677,6 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  if full {flush_output_window(image)?;}
  let binding_receipt=if let Some(frontier)=&metadata.binding_receipts{frontier.lock().unwrap_or_else(|e|e.into_inner()).capture(image,class)?}else{None};
  let Some(object)=ACTIVE.with(|active|active.borrow().clone())else{return Ok(());};object.output_pending.set(true);
- OUTPUT_WINDOW.with(|window|{let mut window=window.borrow_mut();window.bytes+=charge;window.pending.push(PendingOutput{token,object,recipe,input:input.identity.clone(),class,strings,resources:resource_reads,dynamic,sites,string_reads,statics,prefix_lists:capture.prefix_lists,variable_bindings,binding_receipt,declaration_reads});});
+ OUTPUT_WINDOW.with(|window|{let mut window=window.borrow_mut();window.bytes+=charge;window.pending.push(PendingOutput{token,object,recipe,input:observed_input,class,strings,resources:resource_reads,dynamic,sites,string_reads,statics,prefix_lists:capture.prefix_lists,variable_bindings,binding_receipt,declaration_reads});});
  Ok(())
 }

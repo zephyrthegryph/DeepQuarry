@@ -1,10 +1,22 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `3cf423af8b`. No Rust tests,
+claim. The last coherent workspace check passed at `f2f25a3e6c`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
+
+Checked EN (`f2f25a3e6c`) adds source-owned structural composition across
+insertions, removals and reorderings, typed owner field facets, Field-only graph
+reader selection, and actual declaration-default lookup recording. The coordinated
+check passed after a borrow lifetime repair. Declaration admission still retains
+its full incoming root until complete read/write source coverage is available.
+Structural composition still scans compact placement metadata; this is not a
+claim that structural compilation is fully incremental or faster.
+
+The next slice is in progress: a shared payload-free owner field-chain capability,
+named private field-scope admission, closed default read/write recording and
+source-owned checkpoint summaries. These changes are not yet checked.
 
 Checked EI (`c10be82cf4`) separates semantic private invocation receipts from
 physical static variable IDs and authored procedure ordinals. Exact changed

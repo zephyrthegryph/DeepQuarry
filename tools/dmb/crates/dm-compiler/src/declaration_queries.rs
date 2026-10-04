@@ -11,6 +11,13 @@ struct Bytes<'a>(&'a [u8]);
 impl Serialize for Bytes<'_>{fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{serializer.serialize_bytes(self.0)}}
 impl LogicalClassInput {
  pub fn identity(&self)->String{crate::content_hash::text(self.root)}
+ /// Exact consumed references from a complete closed producer program. Scalar
+ /// and ancestry policy remain whole witnesses; passthrough references do not
+ /// become derivation dependencies merely because the class row copies them.
+ pub fn consumed_identity(&self,sites:&[ClassReferenceSite])->Option<String>{
+  if sites.len()>ClassReferenceSite::ALL.len(){return None;}let mut references=Vec::new();for site in ClassReferenceSite::ALL{if sites.contains(&site){references.push(self.references.iter().find(|fact|fact.site==site)?);}}
+  Some(crate::content_hash::text(crate::content_hash::compact(b"declaration-consumed-class-input-v3",&(Bytes(&self.scalar_root),references,Bytes(&self.ancestry_root)))?))
+ }
  pub fn ancestry_step(path:&[u8],authored:bool,parent:[u8;32])->Option<[u8;32]>{crate::content_hash::compact(b"declaration-ancestry-node-v2",&(Bytes(path),authored,Bytes(&parent)))}
  pub fn fact(site:ClassReferenceSite,value:&[u8])->Option<ClassFact>{Some(ClassFact{site,root:crate::content_hash::compact(b"declaration-class-fact-v1",&(site,Bytes(value)))?})}
  pub fn compose(neutral:&Class,references:Vec<ClassFact>,ancestry_root:[u8;32])->Option<Self>{

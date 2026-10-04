@@ -19,11 +19,12 @@ struct LocalRead {depth:u16,#[serde(deserialize_with="bounded_owner_bytes")]owne
 /// Observations from the actual closed declaration producer, in authored read
 /// order. Unknown/legacy programs retain the full incoming-header gate.
 #[derive(Clone,Serialize,Deserialize)]
-pub(super) struct DeclarationReadSet {version:u8,#[serde(deserialize_with="bounded_sites")]sites:Vec<byond_dmb::dmb::ClassReferenceSite>,#[serde(deserialize_with="bounded_local_reads")]locals:Vec<LocalRead>}
+pub(super) struct DeclarationReadSet {version:u8,#[serde(deserialize_with="bounded_sites")]sites:Vec<byond_dmb::dmb::ClassReferenceSite>,#[serde(deserialize_with="bounded_local_reads")]locals:Vec<LocalRead>,#[serde(default,deserialize_with="bounded_optional_sites")]writes:Option<Vec<byond_dmb::dmb::ClassReferenceSite>>,#[serde(default)]closed_source:bool}
 fn bounded_rows<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(d:D,limit:usize)->Result<Vec<T>,D::Error>{struct Rows<T>{limit:usize,_type:std::marker::PhantomData<T>}impl<'de,T:Deserialize<'de>>serde::de::Visitor<'de> for Rows<T>{type Value=Vec<T>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded declaration observations")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while let Some(row)=seq.next_element()?{if rows.len()>=self.limit{return Err(serde::de::Error::custom("declaration observation count"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(Rows{limit,_type:std::marker::PhantomData})}
 fn bounded_owner_bytes<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<u8>,D::Error>{bounded_rows(d,65536)}
 fn bounded_sites<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<byond_dmb::dmb::ClassReferenceSite>,D::Error>{bounded_rows(d,15)}
 fn bounded_name<'de,D:serde::Deserializer<'de>>(d:D)->Result<String,D::Error>{struct Name;impl<'de>serde::de::Visitor<'de> for Name{type Value=String;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded declaration name")}fn visit_str<E:serde::de::Error>(self,value:&str)->Result<String,E>{if value.len()>65536{return Err(E::custom("declaration name bound"));}Ok(value.to_owned())}}d.deserialize_str(Name)}
+fn bounded_optional_sites<'de,D:serde::Deserializer<'de>>(d:D)->Result<Option<Vec<byond_dmb::dmb::ClassReferenceSite>>,D::Error>{struct Sites;impl<'de>serde::de::Visitor<'de> for Sites{type Value=Option<Vec<byond_dmb::dmb::ClassReferenceSite>>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"optional declaration written sites")}fn visit_none<E:serde::de::Error>(self)->Result<Self::Value,E>{Ok(None)}fn visit_unit<E:serde::de::Error>(self)->Result<Self::Value,E>{Ok(None)}fn visit_some<D:serde::Deserializer<'de>>(self,d:D)->Result<Self::Value,D::Error>{Ok(Some(bounded_sites(d)?))}}d.deserialize_option(Sites)}
 fn bounded_local_reads<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<LocalRead>,D::Error>{struct Rows;impl<'de>serde::de::Visitor<'de> for Rows{type Value=Vec<LocalRead>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded declaration local reads")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();let mut bytes=256usize;while let Some(row)=seq.next_element::<LocalRead>()?{bytes=bytes.saturating_add(row.owner.len()+row.name.len()+192);if rows.len()>=4096||bytes>1024*1024{return Err(serde::de::Error::custom("declaration observation bound"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(Rows)}
 pub(super) fn bounded_readsets<'de,D:serde::Deserializer<'de>>(d:D)->Result<Option<Vec<DeclarationReadSet>>,D::Error>{struct Optional;impl<'de>serde::de::Visitor<'de> for Optional{type Value=Option<Vec<DeclarationReadSet>>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"optional bounded declaration readsets")}fn visit_none<E:serde::de::Error>(self)->Result<Self::Value,E>{Ok(None)}fn visit_unit<E:serde::de::Error>(self)->Result<Self::Value,E>{Ok(None)}fn visit_some<D:serde::Deserializer<'de>>(self,d:D)->Result<Self::Value,D::Error>{struct Rows;impl<'de>serde::de::Visitor<'de> for Rows{type Value=Vec<DeclarationReadSet>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded declaration readset rows")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();let mut bytes=0usize;while let Some(row)=seq.next_element::<DeclarationReadSet>()?{bytes=bytes.saturating_add(row.retained_bytes());if rows.len()>=4096||bytes>1024*1024{return Err(serde::de::Error::custom("declaration readset byte bound"));}rows.push(row);}Ok(rows)}}Ok(Some(d.deserialize_seq(Rows)?))}}d.deserialize_option(Optional)}
 struct ReadRecording {class:u32,reads:DeclarationReadSet,bytes:usize,complete:bool}
@@ -31,12 +32,12 @@ thread_local!{static READ_RECORDING:std::cell::RefCell<Option<std::rc::Weak<std:
 struct ReadScope {recording:std::rc::Rc<std::cell::RefCell<ReadRecording>>,previous:Option<std::rc::Weak<std::cell::RefCell<ReadRecording>>>}
 impl Drop for ReadScope{fn drop(&mut self){READ_RECORDING.with(|active|{let mut active=active.borrow_mut();if active.as_ref().is_some_and(|value|value.ptr_eq(&std::rc::Rc::downgrade(&self.recording))){*active=self.previous.take();}});}}
 impl ReadScope {
- fn new(class:u32)->Self{let recording=std::rc::Rc::new(std::cell::RefCell::new(ReadRecording{class,reads:DeclarationReadSet{version:1,sites:vec![byond_dmb::dmb::ClassReferenceSite::Declarations,byond_dmb::dmb::ClassReferenceSite::InitialValues],locals:Vec::new()},bytes:256,complete:true}));let previous=READ_RECORDING.with(|active|active.replace(Some(std::rc::Rc::downgrade(&recording))));Self{recording,previous}}
- fn finish(&mut self)->Option<DeclarationReadSet>{let reads={let mut recording=self.recording.borrow_mut();if recording.complete{Some(std::mem::replace(&mut recording.reads,DeclarationReadSet{version:1,sites:Vec::new(),locals:Vec::new()}))}else{None}};READ_RECORDING.with(|active|{let mut active=active.borrow_mut();if active.as_ref().is_some_and(|value|value.ptr_eq(&std::rc::Rc::downgrade(&self.recording))){*active=self.previous.take();}});reads}
+ fn new(class:u32,source:&str)->Self{let recording=std::rc::Rc::new(std::cell::RefCell::new(ReadRecording{class,reads:DeclarationReadSet{version:2,sites:vec![byond_dmb::dmb::ClassReferenceSite::Declarations,byond_dmb::dmb::ClassReferenceSite::InitialValues],locals:Vec::new(),writes:Some(Vec::new()),closed_source:closed_producer_source(source)},bytes:256,complete:true}));let previous=READ_RECORDING.with(|active|active.replace(Some(std::rc::Rc::downgrade(&recording))));Self{recording,previous}}
+ fn finish(&mut self)->Option<DeclarationReadSet>{let reads={let mut recording=self.recording.borrow_mut();if recording.complete{Some(std::mem::replace(&mut recording.reads,DeclarationReadSet{version:2,sites:Vec::new(),locals:Vec::new(),writes:Some(Vec::new()),closed_source:false}))}else{None}};READ_RECORDING.with(|active|{let mut active=active.borrow_mut();if active.as_ref().is_some_and(|value|value.ptr_eq(&std::rc::Rc::downgrade(&self.recording))){*active=self.previous.take();}});reads}
 }
 impl DeclarationReadSet {
  pub fn validate(&self,image:&impl AssemblyImage,class:u32)->Result<bool,String>{
-  if self.version!=1||self.locals.len()>4096||self.sites.iter().any(|site|!matches!(site,byond_dmb::dmb::ClassReferenceSite::Declarations|byond_dmb::dmb::ClassReferenceSite::InitialValues|byond_dmb::dmb::ClassReferenceSite::Overrides)){return Ok(false);}
+  if !matches!(self.version,1|2)||self.writes.as_ref().is_some_and(|writes|writes.len()>15)||self.locals.len()>4096||self.sites.iter().any(|site|!matches!(site,byond_dmb::dmb::ClassReferenceSite::Declarations|byond_dmb::dmb::ClassReferenceSite::InitialValues|byond_dmb::dmb::ClassReferenceSite::Overrides)){return Ok(false);}
   let mut bytes=256usize;for read in &self.locals{bytes=bytes.saturating_add(read.owner.len()+read.name.len()+192);if bytes>1024*1024||read.depth>=256{return Ok(false);}let mut current=class;for _ in 0..read.depth{if current==0xffff{return Ok(false);}current=image.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();}if current==0xffff{return Ok(false);}let row=image.class(current as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("declaration read owner path missing")?;if path.as_ref()!=read.owner.as_slice(){return Ok(false);}let found=wire_declarations::local(image,current,&read.name)?;let result=match found{Some((id,flags))=>Some((flags,image.variable(id as usize).map_err(|error|error.to_string())?.kind)),None=>None};if result!=read.result{return Ok(false);}}
   Ok(true)
  }
@@ -49,10 +50,12 @@ pub(super) fn observed_local(image:&impl AssemblyImage,class:u32,name:&str)->Res
  Ok(found)
 }
 pub(super) fn observed_site(site:byond_dmb::dmb::ClassReferenceSite){READ_RECORDING.with(|active|{if let Some(recording)=active.borrow().as_ref().and_then(std::rc::Weak::upgrade){let mut recording=recording.borrow_mut();if !recording.reads.sites.contains(&site){recording.reads.sites.push(site);}}});}
+pub(super) fn observed_write(site:byond_dmb::dmb::ClassReferenceSite){READ_RECORDING.with(|active|{if let Some(recording)=active.borrow().as_ref().and_then(std::rc::Weak::upgrade){let mut recording=recording.borrow_mut();if let Some(writes)=&mut recording.reads.writes{if !writes.contains(&site){writes.push(site);}}}});}
+pub(super) fn consumed_input(reads:&[DeclarationReadSet],query:&crate::declaration_queries::LogicalClassInput)->Option<String>{if reads.is_empty()||reads.len()>4096{return None;}let mut sites=Vec::new();for read in reads{if read.version!=2||!read.closed_source||read.writes.is_none(){return None;}for site in &read.sites{if !sites.contains(site){sites.push(*site);}}}query.consumed_identity(&sites)}
 pub(super) fn fragment_readsets(keys:&[String],plans:&HashMap<String,Arc<Plan>>,entry_variables:usize)->Option<Vec<DeclarationReadSet>>{
  let mut rows=Vec::new();let mut bytes=0usize;if keys.len()>4096{return None;}for key in keys{let reads=plans.get(key)?.reads.as_ref()?;if reads.locals.iter().any(|read|read.source_variable.is_some_and(|id|id as usize>=entry_variables)){return None;}bytes=bytes.saturating_add(reads.retained_bytes());if bytes>1024*1024{return None;}rows.push(reads.clone());}Some(rows)
 }
-impl DeclarationReadSet{pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.sites.capacity()*std::mem::size_of::<byond_dmb::dmb::ClassReferenceSite>()+self.locals.capacity()*std::mem::size_of::<LocalRead>()+self.locals.iter().map(|read|read.owner.capacity()+read.name.capacity()).sum::<usize>()}}
+impl DeclarationReadSet{pub fn writes(&self,site:byond_dmb::dmb::ClassReferenceSite)->bool{self.version==2&&self.writes.as_ref().is_some_and(|writes|writes.contains(&site))}pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+(self.sites.capacity()+self.writes.as_ref().map_or(0,Vec::capacity))*std::mem::size_of::<byond_dmb::dmb::ClassReferenceSite>()+self.locals.capacity()*std::mem::size_of::<LocalRead>()+self.locals.iter().map(|read|read.owner.capacity()+read.name.capacity()).sum::<usize>()}}
 #[derive(Clone,Serialize,Deserialize)]
 enum ClassProperty {Initial(u8),Text,Maptext,Suffix,Direction,Layer,Geometry(u8),Flags(u64),DefiningList}
 impl ClassProperty {
@@ -210,7 +213,7 @@ fn closed_arithmetic(value:&str)->bool {
  }}
  const_eval::parsed_expression(value).is_some_and(|expr|closed(&expr))
 }
-fn closed_list(source:&str)->bool {
+fn closed_expression(source:&str)->bool {
  fn closed(expr:&dm_syntax::Expr,depth:usize)->bool {
   if depth>64{return false;}use dm_syntax::ExprKind;
   match &expr.kind {
@@ -221,9 +224,10 @@ fn closed_list(source:&str)->bool {
    ExprKind::Call {callee,args}=>matches!(&callee.kind,ExprKind::Ident(name) if name=="list")&&args.iter().all(|arg|closed(arg,depth+1)),_=>false,
   }
  }
- if !source.trim_start().starts_with("list("){return false;}
  const_eval::parsed_expression(source).is_some_and(|expr|closed(&expr,0))
 }
+fn closed_list(source:&str)->bool{source.trim_start().starts_with("list(")&&closed_expression(source)}
+fn closed_producer_source(source:&str)->bool{eligible(source)&&closed_expression(source.split_once('=').map_or("null",|(_,value)|value.trim()))}
 fn literal_scalar(value:&str)->bool {value=="null"||numeric(value)||(value.len()>=2&&value.starts_with('"')&&value.ends_with('"')&&!value[1..value.len()-1].contains(['[',']','\\','"']))||(value.len()>=2&&value.starts_with('\'')&&value.ends_with('\''))}
 fn literal(value:&str)->bool {value=="null"||numeric(value)||closed_arithmetic(value)||(value.len()>=2&&value.starts_with('"')&&value.ends_with('"')&&!value[1..value.len()-1].contains(['[',']','\\','"']))||(value.len()>=2&&value.starts_with('\'')&&value.ends_with('\''))}
 pub(super) fn eligible_variable(source:&str)->bool {let (name,value)=source.split_once('=').unwrap_or((source,"null"));name.trim().starts_with("var/")&&!name.contains(['[',']'])&&(literal(value.trim())||closed_list(value.trim()))}
@@ -467,10 +471,10 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
 pub(super) fn begin(source:&str,class:u32,dmb:&impl AssemblyImage,resources:&HashMap<String,u32>)->Result<Snapshot,String> {
  let defining_list=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[4];let mut list_lengths=Vec::new();
  for id in [defining_list,*dmb.variable_footer()] {if id!=0xffff&&!list_lengths.iter().any(|(other,_)|*other==id) {if let Ok(length)=dmb.list_len(id){list_lengths.push((id,length));}}}
- Ok(Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources),initial_values:Some({let id=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];(id,if id==0xffff{0}else{dmb.list_len(id).map_err(|error|error.to_string())?})})},reads:ReadScope::new(class)})
+ Ok(Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources),initial_values:Some({let id=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];(id,if id==0xffff{0}else{dmb.list_len(id).map_err(|error|error.to_string())?})})},reads:ReadScope::new(class,source)})
 }
 pub(super) fn record(source:&str,class:u32,mut snapshot:Snapshot,dmb:&impl AssemblyImage,strings:Vec<procedure_fragments::StringRecipe>,metadata:Option<&TypeMetadataState>){
- let reads=snapshot.reads.finish();
+ let mut reads=snapshot.reads.finish();
  let Some(owner)=owner(dmb,class)else{return;};let key=key(&owner,source);
  let mut operations=Vec::new();for operation in strings {match operation {procedure_fragments::StringRecipe::Bytes {old_id,bytes}=>operations.push(Operation::Intern {bytes:bytes.to_vec(),id:old_id}),procedure_fragments::StringRecipe::Debug {..}=>return,}}
  for (id,length) in &snapshot.witness.list_lengths {let Ok(end)=dmb.list_len(*id)else{return;};if end<*length{return;}if end>*length {let Ok(words)=dmb.list_range(*id,*length,end)else{return;};operations.push(Operation::ExtendList {id:*id,words});}}
@@ -506,6 +510,7 @@ pub(super) fn record(source:&str,class:u32,mut snapshot:Snapshot,dmb:&impl Assem
  let Ok(scalar_reads)=scalars(&snapshot.witness,None,class,snapshot.witness.resource.as_ref())else{return;};
  let string_ids=operations.iter().filter_map(|operation|if let Operation::Intern {id,..}=operation{Some(*id)}else{None}).collect();
  let object=ObjectWitness {semantic_identity:key.clone(),recipe_identity:recipe,start:snapshot.start,allocation_mask:if snapshot.witness.allocation {AllocationMask::VARIABLES.union(AllocationMask::LISTS)}else{AllocationMask::NONE},symbol_ids:vec![class].into(),string_ids,debug_ids:Vec::new().into(),read_identities:Vec::new().into(),scalar_reads:scalar_reads.into(),unresolved_debug:Vec::new().into()};
+ if let Some(reads)=&mut reads{reads.closed_source&=variable.is_some()||property.is_some()||override_value.is_some();}
  let plan=Arc::new(Plan {witness:snapshot.witness,object,operations,variable,property,override_value,reads});let mut encoded=dm_store::BoundedBytes::new(64*1024);if plan.serialize(&mut rmp_serde::Serializer::new(&mut encoded).with_struct_map()).is_err(){return;}let bytes=encoded.into_inner();
  super::declaration_objects::recorded(&key,plan.clone(),&bytes);
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());retain(&mut cache,key.clone(),plan,bytes.len()*2+key.len()+128);

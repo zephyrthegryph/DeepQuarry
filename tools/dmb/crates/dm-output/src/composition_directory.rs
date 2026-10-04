@@ -77,16 +77,43 @@ impl CompositionRoot {
 /// Immutable rows minted only by an authenticated tree read or its writer.
 /// Root ownership and source-store identity travel with the physical roster.
 #[derive(Clone)]
-pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>}
+pub struct CompositionRoster {root:CompositionRoot,rows:Arc<[Arc<ObjectLocator>]>,manifests:Arc<Mutex<Option<Arc<ManifestSummary>>>>,manifest_account:Arc<crate::retained_memory::AllocationAccount>}
+pub struct ManifestSummary {rows:Arc<[(String,String)]>,_reservation:crate::retained_memory::AllocationReservation}
+impl ManifestSummary {pub fn iter(&self)->std::slice::Iter<'_ ,(String,String)>{self.rows.iter()}}
 impl CompositionRoster {
     pub fn root(&self)->&CompositionRoot{&self.root}
     pub fn rows(&self)->&[Arc<ObjectLocator>]{&self.rows}
+    /// Exact compact ownership names from this authenticated immutable roster.
+    /// Shared clones of an untouched source reuse this producer summary; it
+    /// grants no semantic license and contains no decoded witness payload.
+    pub fn typed_manifest_names(&self)->io::Result<Arc<ManifestSummary>> {
+        let mut cached=self.manifests.lock().map_err(|_|invalid("composition manifest summary lock poisoned"))?;
+        if let Some(summary)=cached.as_ref(){return Ok(summary.clone());}
+        let mut reservation=self.manifest_account.reserve(2*ORDER_BYTES+2*PAGE_BYTES);
+        let mut names=BTreeSet::new();let mut bytes=0usize;
+        for row in self.rows.iter(){for (kind,name) in &row.pages.typed_manifests {
+            // Only these producer-owned artifact roles are checkpoint children.
+            if !matches!(kind.as_str(),"projection-input-v3"|"physical-range-v1"|"portable-range-v2"){continue;}
+            if !names.contains(&(kind.clone(),name.clone())) {
+                if names.len()>=4096{return Err(invalid("composition manifest children exceed bound"));}
+                let charge=kind.len().saturating_add(name.len()).saturating_add(128);
+                bytes=bytes.checked_add(charge).filter(|bytes|*bytes<=ORDER_BYTES).ok_or_else(||invalid("composition manifest summary exceeds bound"))?;
+                names.insert((kind.clone(),name.clone()));
+            }
+        }}
+        let rows:Arc<[(String,String)]>=names.into_iter().collect();
+        reservation.resize(bytes+std::mem::size_of::<ManifestSummary>()+32);
+        let summary=Arc::new(ManifestSummary{rows,_reservation:reservation});*cached=Some(summary.clone());Ok(summary)
+    }
     pub fn edits(&self)->Option<RosterEdits>{
         if self.rows.iter().any(|row|row.is_legacy_inline())||self.rows.len()>ORDER_BYTES/128{return None;}
         Some(RosterEdits{source:self.clone(),seen:vec![false;self.rows.len()],completed:0,updates:BTreeMap::new(),bytes:0,compatible:true})
     }
     pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
         ledger.add_owned(self.root.retained_pin_bytes());
+        ledger.add_shared(Arc::as_ptr(&self.manifests),std::mem::size_of::<Mutex<Option<Arc<ManifestSummary>>>>()+32);
+        self.manifest_account.charge(ledger);
+
         ledger.add_shared(Arc::as_ptr(&self.rows),self.rows.len()*std::mem::size_of::<Arc<ObjectLocator>>()+32);
         for row in self.rows.iter(){ledger.add_shared(Arc::as_ptr(row),std::mem::size_of::<ObjectLocator>()+32);row.charge_retained(ledger);}
     }
@@ -309,7 +336,7 @@ impl CompositionDirectory {
             }
         }
         let mut node=None;for part in parts{node=Some(match node{None=>part,Some(left)=>{let mut joined=self.concat_nodes(left,part)?;if joined.len()==1{joined.pop().unwrap()}else{self.branch(joined)?}}});}
-        let root=self.seal(node,order)?;Ok(Some(CompositionRoster{root,rows:rows.into()}))
+        let root=self.seal(node,order)?;Ok(Some(CompositionRoster{root,rows:rows.into(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default())}))
     }
     /// Only changed boundaries load: untouched source rows were checked at
     /// their actual finalization producer, and the complete source remains pinned.
@@ -320,12 +347,12 @@ impl CompositionDirectory {
         let updates:Vec<_>=edits.updates.iter().map(|(ordinal,row)|(*ordinal,row.as_ref())).collect();
         let root=self.replace_many(&edits.source.root,&updates)?;
         let mut rows=edits.source.rows.to_vec();for(ordinal,row)in &edits.updates{rows[*ordinal]=Arc::clone(row);}
-        Ok(Some(CompositionRoster{root,rows:rows.into()}))
+        Ok(Some(CompositionRoster{root,rows:rows.into(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default())}))
     }
     /// Writer handoff for its exact composed rows; no independently supplied
     /// source inventory is admitted through this interface.
     pub fn compose_roster(&self,previous:Option<&CompositionRoot>,inputs:&[CompositionInput<'_>])->io::Result<CompositionRoster>{
-        let(root,rows)=self.compose(previous,inputs)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect()})
+        let(root,rows)=self.compose(previous,inputs)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default())})
     }
     pub fn begin_publication(&self)->io::Result<CompositionPublication>{let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;pending.holds=pending.holds.checked_add(1).ok_or_else(||invalid("composition publication hold overflow"))?;Ok(CompositionPublication{directory:self.clone(),released:false})}
     pub fn new(store:Store)->Self{Self{nodes:dm_store::PackedRecords::new(store.clone(),NODE_NAMESPACE).expect("constant composition namespace"),store,pending:Arc::new(Mutex::new(Publication::default()))}}
@@ -494,7 +521,7 @@ impl CompositionDirectory {
         let mut rooted=root.clone();rooted.roster=roster_identity(&rows)?;Ok((rooted,rows))
     }
     pub fn read_source_roster(&self,root:&CompositionRoot)->io::Result<CompositionRoster>{
-        let(root,rows)=self.read_roster(root)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect()})
+        let(root,rows)=self.read_roster(root)?;Ok(CompositionRoster{root,rows:rows.into_iter().map(Arc::new).collect(),manifests:Arc::new(Mutex::new(None)),manifest_account:Arc::new(crate::retained_memory::AllocationAccount::default())})
     }
     pub fn reusable_at(&self,root:&CompositionRoot,ordinal:usize,current:&ObjectWitness)->io::Result<Option<LinkedObject>>{let object=self.object_at(root,ordinal)?;Ok(object.reusable(current).then_some(object))}
     /// Stream bounded leaf slices. The callback must not retain an unbounded

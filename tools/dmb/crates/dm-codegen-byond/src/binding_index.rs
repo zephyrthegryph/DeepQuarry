@@ -24,8 +24,31 @@ pub struct OwnerBindingReceipt {pub root:[u8;32],pub physical:bool,pub parent:Op
 /// Complete pinned owner-directory facts; unknown legacy receipts remain None.
 #[derive(Clone,Debug,PartialEq,Eq)]
 pub enum OwnerFieldReceipt {Absent,Present{root:[u8;32],parent:Option<String>}}
+/// Maximum temporary storage for the bounded shared chain walk, excluding
+/// source-owned descriptor metadata. No owner payload is requested.
+pub const OWNER_FIELD_CHAIN_SCRATCH_BYTES:usize=40*1024;
+pub fn owner_field_chain_identity<R:OwnerBindingResolver+?Sized>(source:&R,owner:&str)->Result<Option<[u8;32]>,String>{
+ use sha2::{Digest,Sha256};
+ fn text(hash:&mut Sha256,value:&str){hash.update((value.len()as u64).to_le_bytes());hash.update(value.as_bytes());}
+ if owner.len()>16384{return Ok(None);}
+ let mut current=owner.to_owned();let mut visited=[[0u8;32];64];
+ let mut hash=Sha256::new();hash.update(b"owner-field-chain-v1");
+ for depth in 0..64{
+  let path:[u8;32]=Sha256::digest(current.as_bytes()).into();
+  // A path-hash collision can only reject optional reuse, never admit a cycle.
+  if visited[..depth].contains(&path){return Ok(None);}visited[depth]=path;
+  let Some(OwnerFieldReceipt::Present{root,parent})=source.field_receipt(&current)? else{return Ok(None)};
+  text(&mut hash,&current);hash.update(root);
+  match parent{
+   Some(parent)if parent.len()<=16384=>{hash.update([1]);text(&mut hash,&parent);current=parent;},
+   None=>{hash.update([0]);return Ok(Some(hash.finalize().into()));},
+   _=>return Ok(None),
+  }
+ }Ok(None)
+}
 pub trait OwnerBindingResolver:Send+Sync {
  fn field_receipt(&self,_owner:&str)->Result<Option<OwnerFieldReceipt>,String>{Ok(None)}
+ fn field_chain_identity(&self,owner:&str)->Result<Option<[u8;32]>,String>{owner_field_chain_identity(self,owner)}
  /// Metadata is authenticated by the same pinned immutable descriptor as rows.
  /// Unknown legacy representations are errors, not negative owner facts.
  fn receipt(&self,_owner:&str)->Result<Option<OwnerBindingReceipt>,String>{Err("compact owner topology unavailable".into())}

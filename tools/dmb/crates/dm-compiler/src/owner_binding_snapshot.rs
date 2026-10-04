@@ -129,9 +129,11 @@ impl Window{
  fn insert(&mut self,owner:String,row:dm_codegen_byond::OwnerBindingGuard){let clock=self.tick();if let Some((old,_))=self.rows.insert(owner.clone(),(clock,row)){self.recent.remove(&old);}self.recent.insert(clock,owner);}
  fn evict(&mut self)->bool{let Some((_,owner))=self.recent.pop_first()else{return false};self.rows.remove(&owner);true}
 }
+struct FieldChainMemo{rows:BTreeMap<String,(Option<[u8;32]>,dm_output::retained_memory::AllocationReservation)>,bytes:usize}
+impl Default for FieldChainMemo{fn default()->Self{Self{rows:BTreeMap::new(),bytes:0}}}
 struct Reader{
  identity:String,store:Store,pin:dm_store::RootPin,entries:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>)>,current:Option<im::OrdMap<String,DirectoryEntry>>,metadata_bytes:usize,
- cache:std::sync::Mutex<Window>,account:Arc<dm_output::retained_memory::AllocationAccount>,transient_account:Arc<dm_output::retained_memory::AllocationAccount>,
+ field_chains:std::sync::Mutex<FieldChainMemo>,cache:std::sync::Mutex<Window>,account:Arc<dm_output::retained_memory::AllocationAccount>,transient_account:Arc<dm_output::retained_memory::AllocationAccount>,
  hits:std::sync::atomic::AtomicUsize,misses:std::sync::atomic::AtomicUsize,batches:std::sync::atomic::AtomicUsize,
 }
 fn pin_descriptor(store:&Store,identity:&str)->io::Result<dm_store::RootPin>{
@@ -161,7 +163,7 @@ pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byo
  }
  entries.sort_by(|a,b|a.0.cmp(&b.0));if entries.len()!=index.count||entries.windows(2).any(|rows|rows[0].0>=rows[1].0){return Err(invalid());}
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding lazy frontier restored: owners={} descriptor_pages={} eager_owner_payloads=0 metadata_bytes={metadata_bytes}",index.count,unique.len());}
- Ok(Arc::new(Reader{identity:identity.to_owned(),store,pin,entries,current:None,metadata_bytes,cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
+ Ok(Arc::new(Reader{identity:identity.to_owned(),store,pin,entries,current:None,metadata_bytes,field_chains:Default::default(),cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
 }
 
 impl OwnerBindingQueries{
@@ -172,10 +174,28 @@ impl OwnerBindingQueries{
   // This metadata is the exact CURRENT query roster whose descriptor and
   // dependency closure were successfully published. Share those input handles
   // directly; cold/external descriptors still take the authenticated read path.
-  Ok(Arc::new(Reader{identity:identity.to_owned(),store,pin,entries:Vec::new(),current:Some(self.directory.clone()),metadata_bytes:self.directory_bytes+std::mem::size_of::<Reader>(),cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
+  Ok(Arc::new(Reader{identity:identity.to_owned(),store,pin,entries:Vec::new(),current:Some(self.directory.clone()),metadata_bytes:self.directory_bytes+std::mem::size_of::<Reader>(),field_chains:Default::default(),cache:Default::default(),account:Default::default(),transient_account:Default::default(),hits:Default::default(),misses:Default::default(),batches:Default::default()}))
  }
 }
 impl dm_codegen_byond::OwnerBindingResolver for Reader{
+ fn field_chain_identity(&self,owner:&str)->Result<Option<[u8;32]>,String>{
+  if owner.len()>16384{return Ok(None);}
+  {let memo=self.field_chains.lock().unwrap_or_else(|e|e.into_inner());if let Some((identity,_))=memo.rows.get(owner){return Ok(*identity);}}
+  // Serialize reservations with decoded row admission, retaining the same
+  // existing 16 MiB resident and 66 MiB transient reader budgets.
+  let _window=self.cache.lock().unwrap_or_else(|e|e.into_inner());
+  let mut memo=self.field_chains.lock().unwrap_or_else(|e|e.into_inner());
+  if let Some((identity,_))=memo.rows.get(owner){return Ok(*identity);}
+  let scratch=dm_codegen_byond::OWNER_FIELD_CHAIN_SCRATCH_BYTES;
+  if self.transient_account.live_bytes().saturating_add(scratch)>66*1024*1024{return Ok(None);}
+  let _scratch=self.transient_account.reserve(scratch);
+  let identity=dm_codegen_byond::owner_field_chain_identity(self,owner)?;
+  let charge=owner.len().saturating_add(256);
+  if memo.rows.len()<4096&&memo.bytes.saturating_add(charge)<=1024*1024&&self.account.live_bytes().saturating_add(charge)<=16*1024*1024{
+   let reservation=self.account.reserve(charge);memo.rows.insert(owner.to_owned(),(identity,reservation));memo.bytes+=charge;
+  }
+  Ok(identity)
+ }
  fn field_receipt(&self,owner:&str)->Result<Option<dm_codegen_byond::OwnerFieldReceipt>,String>{
   if owner.len()>16384{return Err("owner field receipt path limit".into());}
   let row=if let Some(current)=&self.current{current.get(owner).map(|entry|(entry.field_receipt,entry.topology.as_ref()))}else{self.entries.binary_search_by(|(path,_,_,_)|path.as_str().cmp(owner)).ok().map(|at|(self.entries[at].3,self.entries[at].2.as_ref()))};
@@ -197,6 +217,9 @@ impl Reader{
   let provisional=bytes.len().saturating_mul(64).saturating_add(16384);
   if self.transient_account.live_bytes().saturating_add(provisional)>66*1024*1024{return Err(io::Error::new(io::ErrorKind::OutOfMemory,"owner binding decode exceeds bounded transient window"));}
   let reservation=self.transient_account.reserve(provisional);let data:Root=rmp_serde::from_slice(bytes).map_err(|_|invalid())?;let charge=root_charge(owner,key,&data).saturating_add(owner.len()).saturating_add(256);
+  // Optional chain memoization cannot consume admission needed by an actual
+  // required owner row. Lock order is row window then chain memo everywhere.
+  if self.account.live_bytes().saturating_add(charge)>16*1024*1024{*self.field_chains.lock().unwrap_or_else(|e|e.into_inner())=FieldChainMemo::default();}
   while cache.rows.len()>=2048||self.account.live_bytes().saturating_add(charge)>16*1024*1024{if !cache.evict(){break;}}
   if self.account.live_bytes().saturating_add(charge)>16*1024*1024{return Err(io::Error::new(io::ErrorKind::OutOfMemory,"decoded owner binding exceeds bounded window"));}
   let lease=Arc::new(Lease{_reservation:self.account.reserve(charge)});let guard=dm_codegen_byond::OwnerBindingGuard::new(data,lease);drop(reservation);Ok(guard)

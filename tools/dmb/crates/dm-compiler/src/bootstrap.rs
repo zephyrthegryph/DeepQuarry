@@ -2269,7 +2269,22 @@ impl PrivateScopeHasher {
             F::GlobalType(name)if !bindings.global_types.contains_key(name)=>shared.and_then(|s|s.lazy_declarations.maps()).map(|(_,types)|types.producer_partition_identity(name)).transpose().map_err(|error|error.to_string())?,
             _=>None,
         };
+        // The pinned owner source licenses inherited field semantics without
+        // demanding decoded owner payloads. Local/native overlays remain part
+        // of the named receipt, so a source chain never licenses another frame.
+        let field_chain=if matches!(fact,F::Field(_)|F::FieldType(_)) {
+            match (shared.and_then(|s|s.lazy_owners.resolver.as_ref()),bindings.current_type_path.as_deref()) {
+                (Some(source),Some(owner))=>source.field_chain_identity(owner)?,
+                _=>None,
+            }
+        }else{None};
         let digest=match fact{
+            F::Field(name)if field_chain.is_some()=>hash_private_scope(b"private-observed-field-chain-v1",
+                &(fact,field_chain,bindings.fields.contains(name),bindings.hidden_owner_fields.contains(name),
+                  bindings.owner.as_ref().map(|owner|owner.fields.contains(name)),shared.map(|s|s.fields.contains(name))),&mut self.bytes),
+            F::FieldType(name)if field_chain.is_some()=>hash_private_scope(b"private-observed-fieldtype-chain-v1",
+                &(fact,field_chain,bindings.field_types.get(name),bindings.hidden_owner_fields.contains(name),
+                  bindings.owner.as_ref().and_then(|owner|owner.field_types.get(name)),shared.and_then(|s|s.field_types.get(name))),&mut self.bytes),
             F::Global(name)if bindings.globals.contains(name)=>hash_private_scope(b"private-observed-local-global-v1",&(fact,true),&mut self.bytes),
             F::GlobalProc(name)if bindings.global_procs.contains(name)=>hash_private_scope(b"private-observed-local-procedure-v1",&(fact,true),&mut self.bytes),
             F::GlobalType(name)if bindings.global_types.contains_key(name)=>hash_private_scope(b"private-observed-local-globaltype-v1",&(fact,bindings.global_types.get(name)),&mut self.bytes),
@@ -7489,6 +7504,15 @@ fn emit_class_default_uncached(
                 }
             };
             let class = dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?;
+            declaration_operations::observed_write(match key {
+                "name"=>byond_dmb::dmb::ClassReferenceSite::Name,
+                "desc"=>byond_dmb::dmb::ClassReferenceSite::Description,
+                "icon_state"=>byond_dmb::dmb::ClassReferenceSite::IconState,
+                "maptext"=>byond_dmb::dmb::ClassReferenceSite::MapText,
+                "text"=>byond_dmb::dmb::ClassReferenceSite::Text,
+                "suffix"=>byond_dmb::dmb::ClassReferenceSite::Suffix,
+                _=>unreachable!(),
+            });
             match key {
                 "name" => class.initial_ids[2] = id,
                 "desc" => class.initial_ids[3] = id,
@@ -7512,6 +7536,7 @@ fn emit_class_default_uncached(
                     .get(&path)
                     .ok_or_else(|| format!("resource was not loaded: {path}"))?
             };
+            declaration_operations::observed_write(byond_dmb::dmb::ClassReferenceSite::Icon);
             class.initial_ids[4] = id;
         }
         "density" | "opacity" => {

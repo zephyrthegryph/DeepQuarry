@@ -55,17 +55,11 @@ impl PrivateSelection<'_>{
   let equal=(||{
    if old.lazy_owners.error().is_some()||current.lazy_owners.error().is_some()||old.modified_instances.contains_key(old_receiver)||current.modified_instances.contains_key(old_receiver){return false;}
    let (Some(a),Some(b))=(&old.lazy_owners.resolver,&current.lazy_owners.resolver)else{return false};
-   let mut owner=old_receiver.to_owned();let mut visited=HashSet::new();
-   for _ in 0..64{
-    if !visited.insert(owner.clone()){return false;}
-    let (Ok(Some(left)),Ok(Some(right)))=(a.field_receipt(&owner),b.field_receipt(&owner))else{return false};
-    match(left,right){
-     (dm_codegen_byond::OwnerFieldReceipt::Present{root:left,parent:a},dm_codegen_byond::OwnerFieldReceipt::Present{root:right,parent:b})if left==right&&a==b=>match a{Some(parent)if parent.len()<=16384=>owner=parent,None=>return true,_=>return false},
-     // A missing local directory row does not by itself license the resolver's
-     // complete inherited/native field behavior. Keep the conservative path.
-     _=>return false,
-    }
-   }false
+   match(a.field_chain_identity(old_receiver),b.field_chain_identity(old_receiver)){
+    (Ok(Some(left)),Ok(Some(right)))=>left==right,
+    // Unknown/legacy/failed source proofs select the conservative demand path.
+    _=>false,
+   }
   })();
   let charge=old_receiver.len()+96;let bytes=self.chain_bytes.get();if bytes.saturating_add(charge)<=8*1024*1024{self.chain_equal.borrow_mut().insert(old_receiver.to_owned(),equal);self.chain_bytes.set(bytes+charge);}equal
  }
