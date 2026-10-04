@@ -17,6 +17,8 @@ pub(super) struct ProducerInput {pub owner:Arc<str>,pub parent:Arc<[u8]>,pub par
 enum Authority {Journal{parent:u32,lists:[u32;3]},Exact(Box<ExactAuthority>)}
 struct ExactAuthority {row_license:Option<dm_output::typed_table::RowLicense>,legacy_row:Option<Box<byond_dmb::dmb::Class>>,guards:Vec<projection::DependencyGuard>,prefix:Option<dm_output::assembly::BindingPrefixLicense>,lists:Vec<ListGuard>}
 struct Entry {authority:Authority,input:Option<Arc<ProducerInput>>,receipt:Arc<ClassBindingReceipt>,names:Option<Arc<projection::NamedFields>>,_reservation:dm_output::retained_memory::AllocationReservation}
+pub(crate) type NamedDirectory=dm_store::AddressedMap<projection::NamedDirectoryRow>;
+struct BaseDirectory{map:NamedDirectory,classes:Vec<std::ops::Range<usize>>,lists:Vec<std::ops::Range<usize>>,_reservation:dm_output::retained_memory::AllocationReservation}
 impl Entry {
  fn dependencies(&self,class:u32)->Vec<(u8,usize)>{match &self.authority{Authority::Journal{parent,lists}=>{
   let mut keys=vec![(0,class as usize),(0,*parent as usize)];for id in lists{if *id!=0xffff{keys.push((1,*id as usize));}}keys.sort_unstable();keys.dedup();keys
@@ -24,6 +26,7 @@ impl Entry {
 }
 #[derive(Default)]
 pub(crate) struct BindingReceiptFrontier {
+ base_directory:Option<BaseDirectory>,
  rows:HashMap<u32,Entry>,projections:projection::Cache,
  dependents:BTreeMap<(u8,usize),Vec<u32>>,reverse_bytes:usize,reverse_reservation:Option<dm_output::retained_memory::AllocationReservation>,parent_names:BTreeMap<u32,Arc<[u8]>>,parent_bytes:usize,parent_reservation:Option<dm_output::retained_memory::AllocationReservation>,checkpoint:Option<(dm_output::typed_table::RowChangeCheckpoint,dm_output::typed_table::RowChangeCheckpoint)>,checkpoint_prefix:Option<dm_output::assembly::BindingPrefixLicense>,
  account:Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,derived:usize,journal_invalidated:usize,journal_resets:usize,
@@ -42,7 +45,7 @@ impl BindingReceiptFrontier {
   }Ok(name)
  }
  fn remove(&mut self,class:u32){if let Some(entry)=self.rows.remove(&class){for dependency in entry.dependencies(class){if let Some(owners)=self.dependents.get_mut(&dependency){if let Ok(at)=owners.binary_search(&class){owners.remove(at);}if owners.is_empty(){self.reverse_bytes=self.reverse_bytes.saturating_sub(112+owners.capacity()*4);self.dependents.remove(&dependency);}}}self.charge_reverse();}}
- fn invalidate_all(&mut self){self.journal_invalidated+=self.rows.len();self.journal_resets+=1;self.rows.clear();self.dependents.clear();self.reverse_bytes=0;self.charge_reverse();self.parent_names.clear();self.parent_bytes=0;self.charge_parents();}
+ fn invalidate_all(&mut self){self.base_directory=None;self.journal_invalidated+=self.rows.len();self.journal_resets+=1;self.rows.clear();self.dependents.clear();self.reverse_bytes=0;self.charge_reverse();self.parent_names.clear();self.parent_bytes=0;self.charge_parents();}
  /// Producer-boundary reconciliation, using the same row mutation authority as
  /// individual licenses. Unknown/overflowed history revokes optional receipts.
  fn reconcile(&mut self,image:&impl AssemblyImage)->bool{
@@ -54,6 +57,7 @@ impl BindingReceiptFrontier {
     let mut invalid=BTreeSet::new();
     for(kind,ranges)in [(0u8,classes),(1u8,lists)]{for range in ranges{
      if kind==0{let names:Vec<_>=self.parent_names.range((range.start as u32)..).take_while(|(id,_)|(**id as usize)<range.end).map(|(id,_)|*id).collect();for id in names{if let Some(name)=self.parent_names.remove(&id){self.parent_bytes=self.parent_bytes.saturating_sub(name.len()+144);}}self.charge_parents();}
+     if let Some(base)=&mut self.base_directory{let changed=if kind==0{&mut base.classes}else{&mut base.lists};if changed.len()<4096{changed.push(range.clone());}else{self.base_directory=None;}}
      for(_,owners)in self.dependents.range((kind,range.start)..(kind,range.end)){invalid.extend(owners.iter().copied());}
     }}
     self.journal_invalidated+=invalid.len();for class in invalid{self.remove(class);}
@@ -157,9 +161,31 @@ impl BindingReceiptFrontier {
  /// Outer None means no current complete producer projection. Inner None is
  /// authenticated absence in that complete directory, never budget absence.
  pub(crate) fn local(&mut self,image:&impl AssemblyImage,class:u32,name:&str)->Result<Option<Option<(u32,u32)>>,String>{
-  if !self.reconcile(image){return Ok(None);}let Some(entry)=self.rows.get(&class)else{return Ok(None)};
-  if !matches!(&entry.authority,Authority::Journal{..}){return Ok(None);}
-  Ok(entry.names.as_ref().map(|names|names.local(name)))
+  if !self.reconcile(image){return Ok(None);}
+  if let Some(entry)=self.rows.get(&class){if matches!(&entry.authority,Authority::Journal{..}){if let Some(names)=&entry.names{return Ok(Some(names.local(name)));}}}
+  let Some(base)=&self.base_directory else{return Ok(None)};if base.classes.iter().any(|range|range.contains(&(class as usize))){return Ok(None);}
+  let Some(directory)=base.map.get(&class.to_string()).map_err(|error|error.to_string())?else{return Ok(None)};
+  let temporary=dm_store::AddressedValue::retained_bytes(&directory)+base.classes.capacity()*std::mem::size_of::<std::ops::Range<usize>>()+base.lists.capacity()*std::mem::size_of::<std::ops::Range<usize>>();
+  if base.map.retained_bytes().saturating_add(temporary)>14*1024*1024{self.base_directory=None;return Ok(None);}
+  let row=image.class(class as usize).map_err(|error|error.to_string())?;if row.defining_variable_list_id()!=directory.list||base.lists.iter().any(|range|range.contains(&(directory.list as usize))){return Ok(None);}
+  Ok(Some(directory.local(name)))
+ }
+ /// Only the declaration-base decoder may attach this component, immediately
+ /// after restoring the image owned by the same authenticated snapshot head.
+ pub(crate) fn attach_base_directory(&mut self,image:&impl AssemblyImage,map:NamedDirectory)->Result<(),String>{if !self.reconcile(image)||map.retained_bytes()>14*1024*1024||self.account.live_bytes().saturating_add(14*1024*1024)>Self::LIMIT{return Ok(());}self.base_directory=Some(BaseDirectory{map,classes:Vec::new(),lists:Vec::new(),_reservation:self.account.reserve(14*1024*1024)});Ok(())}
+ /// Capture only complete actual producer exports; uncovered owners retain
+ /// the exact fallback. The fixed bound includes resident builder metadata.
+ pub(crate) fn capture_base_directory(&mut self,image:&impl AssemblyImage,store:&Store,stage:&dm_store::ProducerStage)->std::io::Result<Option<(NamedDirectory,Key)>>{
+  if !self.reconcile(image){return Ok(None);}
+  // Reusing an unchanged pinned component needs no payload builder. Changed
+  // captures reserve the bounded map writer/row scratch before cloning rows.
+  if let Some(base)=self.base_directory.as_ref().filter(|base|base.classes.is_empty()&&base.lists.is_empty()){return base.map.capture_owned(store,stage).map(Some);}
+  if self.account.live_bytes().saturating_add(10*1024*1024)>Self::LIMIT{return Ok(None);}let _scratch=self.account.reserve(10*1024*1024);let mut map=NamedDirectory::default();
+  // A canonical roster makes optional bounded coverage history independent.
+  let mut classes:Vec<_>=self.rows.keys().copied().collect();classes.sort_unstable();let roster_charge=classes.capacity()*4;
+  if self.account.live_bytes().saturating_add(roster_charge)>Self::LIMIT{return Ok(None);}let mut lease=self.account.reserve(roster_charge);let mut bytes=0usize;
+  for class in classes{let entry=&self.rows[&class];let Authority::Journal{lists,..}=&entry.authority else{continue};let Some(names)=&entry.names else{continue};let Some(row)=names.directory_row(lists[0])else{continue};let mut encoded=dm_store::BoundedBytes::new(240*1024);if serde_json::to_writer(&mut encoded,&row).is_err(){continue;}drop(encoded);let key=class.to_string();let charge=dm_store::AddressedValue::retained_bytes(&row).saturating_add(key.len()+256);if bytes.saturating_add(charge)>7*1024*1024||self.account.live_bytes().saturating_add(charge)>Self::LIMIT{continue;}map.insert(key,row)?;bytes+=charge;lease.resize(roster_charge+bytes);}
+  if map.is_empty(){return Ok(None);}map.capture_owned(store,stage).map(Some)
  }
  pub(crate) fn captured_names(&mut self,image:&impl AssemblyImage,class:u32,start:dm_output::wire_image::PhysicalRangeCursor)->Result<Option<projection::NamedFieldRecipe>,String>{
   if !self.reconcile(image){return Ok(None);}let Some(entry)=self.rows.get(&class)else{return Ok(None)};let Authority::Journal{lists,..}=&entry.authority else{return Ok(None)};

@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `0c4a275ad7`. No Rust tests,
+claim. The last coherent workspace check passed at `e5ac49e37f`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -21,9 +21,14 @@ after a missing import repair. Checked EX (`0c4a275ad7`) adds captured
 complete field-name producer directories, current proof-index byte bookkeeping,
 exact equal source leaf skipping, and previous pinned summary-page ownership
 reuse with recorded physical witnesses. Compilation passed after a sibling
-visibility repair. EY is implementing range-replayed named directories, generic
-owned packed payload receipts, and selective dirty map-page publication; those
-changes are not yet checked. Full cold declaration-name hydration,
+visibility repair. Checked EY (`e5ac49e37f`) adds range-replayed named directories, generic
+owned packed payload receipts, and selective dirty map-page publication. The
+compile check passed after a MutexGuard coercion repair. Page shape affects
+conservative physical cache admission, not ordered logical map contents.
+EZ is implementing cold owner descriptor restoration, declaration-base owned
+name directories, recorded procedure timeline/string observations, and actual
+leaf key extents for selective publication. These changes are awaiting the next
+coordinated compilation check. Full cold declaration-name hydration,
 changed dense shard collisions, mandatory physical placement and binary encoding,
 and unknown/legacy conservative paths remain explicit work boundaries.
 

@@ -15,6 +15,7 @@ pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub n
 /// The auxiliary sorted ordinals do not duplicate names or invent source IDs.
 pub(crate) struct NamedFields {source:Arc<Projection>,order:Vec<usize>}
 impl NamedFields {
+ pub(super) fn directory_row(&self,list:u32)->Option<NamedDirectoryRow>{let mut rows=Vec::new();let mut bytes=0usize;for field in &self.source.fields{if rows.len()>=4096{return None;}let name=std::str::from_utf8(&field.name).ok()?.to_owned();bytes=bytes.saturating_add(name.len()+64);if name.len()>65536||bytes>1024*1024{return None;}rows.push(NamedFieldRow{name,flags:field.flags,ordinal:field.id});}rows.sort_by(|left,right|left.name.cmp(&right.name));Some(NamedDirectoryRow{list,rows})}
  pub(super) fn capture(source:Arc<Projection>)->Option<Arc<Self>>{
   if source.fields.len().saturating_mul(std::mem::size_of::<usize>())>4*1024*1024||source.fields.iter().any(|row|!row.present||std::str::from_utf8(&row.name).is_err()){return None;}
   let mut order:Vec<_>=(0..source.fields.len()).collect();order.sort_unstable_by(|a,b|source.fields[*a].name.cmp(&source.fields[*b].name).then(a.cmp(b)));
@@ -28,8 +29,15 @@ impl NamedFields {
   Some(NamedFieldRecipe{version:1,source:String::new(),fields:self.source.digest,list,rows})
  }
 }
-#[derive(Clone,Serialize,Deserialize)]
+#[derive(Clone,PartialEq,Serialize,Deserialize)]
 struct NamedFieldRow{#[serde(deserialize_with="named_field_name")]name:String,flags:u32,ordinal:u32}
+/// Complete physical directory owned by the exact declaration-base image.
+/// These IDs are never used as historical semantic or relocated identities.
+#[derive(Clone,PartialEq,Serialize,Deserialize)]
+pub(crate) struct NamedDirectoryRow{pub list:u32,#[serde(deserialize_with="named_directory_rows")]rows:Vec<NamedFieldRow>}
+impl dm_store::AddressedValue for NamedDirectoryRow{fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.rows.capacity()*std::mem::size_of::<NamedFieldRow>()+self.rows.iter().map(|row|row.name.capacity()).sum::<usize>()}}
+fn named_directory_rows<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<NamedFieldRow>,D::Error>{let rows=named_field_rows(d)?;if rows.windows(2).any(|pair|pair[0].name>pair[1].name){return Err(serde::de::Error::custom("field directory order"));}Ok(rows)}
+impl NamedDirectoryRow{pub(super) fn local(&self,name:&str)->Option<(u32,u32)>{let at=self.rows.partition_point(|row|row.name.as_str()<name);self.rows.get(at).filter(|row|row.name==name).map(|row|(row.ordinal,row.flags))}}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) struct NamedFieldRecipe{version:u8,#[serde(deserialize_with="named_field_source")]pub source:String,fields:[u8;32],list:Option<u32>,#[serde(deserialize_with="named_field_rows")]rows:Vec<NamedFieldRow>}
 fn named_field_source<'de,D:serde::Deserializer<'de>>(d:D)->Result<String,D::Error>{let source=named_field_name(d)?;if source.len()!=64||!source.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err(serde::de::Error::custom("field source digest"));}Ok(source)}

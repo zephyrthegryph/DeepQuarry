@@ -71,25 +71,39 @@ impl PrefixProcedures {
     pub fn key<'a>(&self,id:u32,keys:&'a[crate::ProcKey])->Option<&'a crate::ProcKey>{if self.failed{return None;}keys.get(*self.by_id.get(&id)?)}
     pub fn id(&self,key:&crate::ProcKey)->Option<u32>{if self.failed{return None;}self.by_key.get(key).copied()}
 }
-pub(super) struct StringPlan {pub assignments:HashMap<u32,u32>,pub additions:Vec<DmString>,pub by_bytes:HashMap<Arc<[u8]>,u32>}
+pub(super) struct StringPlan {pub assignments:HashMap<u32,u32>,pub additions:Vec<DmString>,pub by_bytes:HashMap<Arc<[u8]>,u32>,before:HashMap<u32,Option<u32>>,before_rows:Vec<(u32,Arc<[u8]>)>,entry_start:usize,lookup_identity:Option<[u8;32]>}
+impl StringPlan {
+    pub fn bind_lookup(&mut self,identity:[u8;32]){self.lookup_identity=Some(identity);}
+    pub fn before_membership(&self,reads:&[StringRead],start:usize,identity:Option<[u8;32]>)->Result<Option<&HashMap<u32,Option<u32>>>,String>{
+        if self.entry_start!=start{return Err("string plan allocation entry changed".into());}
+        let Some(expected)=self.lookup_identity else{return Ok(None);};
+        if identity!=Some(expected){return Err("string plan lookup producer changed".into());}
+        if reads.len()!=self.before_rows.len()||!reads.iter().zip(&self.before_rows).all(|(read,(old,bytes))|read.old==*old&&(Arc::ptr_eq(&read.bytes,bytes)||read.bytes==*bytes)){return Err("string plan source inventory changed".into());}
+        Ok(Some(&self.before))
+    }
+}
 /// Simulate exactly the normal interner's first-ID and reserved-slot rules.
 /// The live StringIndex and output image remain unchanged until all relocation
 /// operands and owner mutations have passed physical preflight.
 pub(super) fn plan_strings(reads:&[StringRead],index:&StringIndex,start:usize)->Result<StringPlan,String> {
-    plan_strings_with_lookup(reads,start,|bytes|index.0.get(bytes))
+    let mut plan=plan_strings_with_lookup(reads,start,|bytes|index.0.get(bytes))?;plan.bind_lookup(index.0.identity());Ok(plan)
 }
 /// The same interning program against a bounded virtual overlay. Callers may
 /// supply earlier licensed additions without cloning the global string index.
 pub(super) fn plan_strings_with_lookup(reads:&[StringRead],start:usize,mut lookup:impl FnMut(&[u8])->Result<Option<u32>,String>)->Result<StringPlan,String> {
     if reads.len()>65536{return Err("portable range string read budget".into());}
-    let mut by_bytes=HashMap::<Arc<[u8]>,u32>::new();let mut assignments=HashMap::new();let mut additions=Vec::new();let mut bytes=0usize;
+    let mut by_bytes=HashMap::<Arc<[u8]>,u32>::new();let mut assignments=HashMap::new();let mut additions=Vec::new();let mut before=HashMap::new();let mut before_rows=Vec::new();let mut bytes=0usize;let mut added_bytes=0usize;
     for read in reads {
-        bytes=bytes.saturating_add(read.bytes.len()+96);
+        bytes=bytes.saturating_add(read.bytes.len()+160);
         if bytes>MAX_BYTES{return Err("portable range string byte budget".into());}
-        let current=if let Some(id)=lookup(read.bytes.as_ref())?{id}else if let Some(id)=by_bytes.get(&read.bytes){*id}else {
+        let observed=lookup(read.bytes.as_ref())?;
+        if before.insert(read.old,observed).is_some_and(|old|old!=observed){return Err("portable range conflicting before membership".into());}
+        before_rows.push((read.old,Arc::clone(&read.bytes)));
+        let current=if let Some(id)=observed{id}else if let Some(id)=by_bytes.get(&read.bytes){*id}else {
             loop {
                 let id=u32::try_from(start.checked_add(additions.len()).ok_or("portable range string overflow")?).map_err(|_|"portable range string overflow")?;
                 if crate::native_reserved_string_id(id){additions.push(DmString{data:(Vec::new()).into(),long_chunks:0});continue;}
+                added_bytes=added_bytes.saturating_add(read.bytes.len());
                 additions.push(DmString{long_chunks:u16::try_from(read.bytes.len()/u16::MAX as usize).unwrap_or(u16::MAX),data:read.bytes.to_vec().into()});
                 break id;
             }
@@ -97,7 +111,16 @@ pub(super) fn plan_strings_with_lookup(reads:&[StringRead],start:usize,mut looku
         by_bytes.insert(Arc::clone(&read.bytes),current);
         if assignments.insert(read.old,current).is_some_and(|old|old!=current){return Err("portable range ambiguous old string ID".into());}
     }
-    Ok(StringPlan{assignments,additions,by_bytes})
+    // Charge all retained map buckets/vector capacity and copied addition bytes,
+    // including the shared source byte leases conservatively.
+    let retained=bytes.saturating_add(added_bytes)
+        .saturating_add(assignments.capacity().saturating_mul(32))
+        .saturating_add(by_bytes.capacity().saturating_mul(48))
+        .saturating_add(before.capacity().saturating_mul(32))
+        .saturating_add(before_rows.capacity().saturating_mul(std::mem::size_of::<(u32,Arc<[u8]>)>()))
+        .saturating_add(additions.capacity().saturating_mul(std::mem::size_of::<DmString>()));
+    if retained>MAX_BYTES{return Err("portable range retained string plan budget".into());}
+    Ok(StringPlan{assignments,additions,by_bytes,before,before_rows,entry_start:start,lookup_identity:None})
 }
 #[derive(Serialize,Deserialize)]
 pub(super) struct PortableRange {

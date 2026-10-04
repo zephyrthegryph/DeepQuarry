@@ -8,7 +8,7 @@
 #[path="owner_binding_field_types.rs"] mod field_types;
 pub(crate) use field_types::OwnerFieldTypes;
 #[path="owner_binding_receipts.rs"] mod receipts;
-pub(crate) use receipts::{ClassBindingReceipt,BindingReceiptFrontier};
+pub(crate) use receipts::{ClassBindingReceipt,BindingReceiptFrontier,NamedDirectory};
 pub(crate) use projection::NamedFieldRecipe;
 use super::*;
 use serde::{Serialize,Deserialize};
@@ -22,7 +22,7 @@ pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(Arc<str>,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,producer:Option<std::sync::Mutex<dm_store::ScopedRootPublisher>>,bytes:usize,
  projections:projection::Cache,snapshot_ready:bool,recency:HashMap<String,u64>,clock:u64,
  overlap_cache:std::sync::Mutex<Option<(std::sync::Weak<SharedLowerBindings>,usize)>>,
- directory:im::OrdMap<String,DirectoryEntry>,directory_buckets:im::OrdMap<u8,im::OrdSet<String>>,directory_bytes:usize,publisher:std::sync::Mutex<snapshot::Publisher>,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
+ directory:im::OrdMap<String,DirectoryEntry>,directory_buckets:im::OrdMap<u8,im::OrdSet<String>>,directory_bytes:usize,restore_attempted:bool,publisher:std::sync::Mutex<snapshot::Publisher>,oracle:oracle::Oracle,summaries:summary::SummaryMemo,field_type_outputs:OwnerFieldTypes,
  owner_transitions:BTreeSet<String>,owner_removals:BTreeSet<String>,
 }
 impl OwnerBindingQueries {
@@ -45,12 +45,13 @@ impl OwnerBindingQueries {
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding allocation census: standalone_bytes={} unique_after_frozen_bytes={} shared_bytes={}",self.bytes,bytes,self.bytes.saturating_sub(bytes));}
   *cached=Some((Arc::downgrade(shared),bytes));bytes.saturating_add(live)
  }
- pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_buckets.clear();self.directory_bytes=0;*self.publisher.lock().unwrap_or_else(|e|e.into_inner())=Default::default();self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
+ pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_buckets.clear();self.directory_bytes=0;self.restore_attempted=false;*self.publisher.lock().unwrap_or_else(|e|e.into_inner())=Default::default();self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
   self.build_with_receipts(dmb,OwnerFieldTypes::legacy(types)?,pending,shared,source_debug,None,None)
  }
  pub(crate) fn build_with_receipts(&mut self,dmb:&impl AssemblyImage,mut types:OwnerFieldTypes,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,receipts:Option<&Arc<std::sync::Mutex<BindingReceiptFrontier>>>,headers:Option<&super::invocation_queries::AuthoredHeaders>)->Result<HashMap<String,u32>,String>{
   let started=std::time::Instant::now();let mut restore_seconds=0.0;
+  self.restore_previous_descriptor().map_err(|error|error.to_string())?;
   shared.lazy_owners=Default::default();shared.member_global_oracle=None;
   shared.member_types=self.snapshot.member_types.clone();shared.member_globals=self.snapshot.member_globals.clone();
   shared.known_member_fields=self.snapshot.known_member_fields.clone();shared.member_procs=self.snapshot.member_procs.clone();

@@ -18,6 +18,7 @@ pub(crate) struct DeclarationBase {
 }
 #[derive(Serialize,Deserialize)]
 struct BaseWire {image:dm_output::wire_image::PhysicalSnapshot,strings:StringIndexRecipe,
+ #[serde(default)] named_directory:Option<NamedDirectory>,
  proc_paths:ProcPaths,class_paths:ClassPaths,
  metadata:TypeMetadataState,dynamic:Vec<PendingDynamic>,
  globals:Globals,global_types:GlobalTypes,
@@ -28,6 +29,7 @@ struct BaseWire {image:dm_output::wire_image::PhysicalSnapshot,strings:StringInd
 /// Field names/order match BaseWire, retaining its existing on-disk schema.
 #[derive(Serialize)]
 struct BorrowedBaseWire<'a> {
+ named_directory:&'a Option<NamedDirectory>,
  image:dm_output::wire_image::PhysicalSnapshot,
  strings:&'a StringIndexRecipe,
  proc_paths:&'a ProcPaths,class_paths:&'a ClassPaths,
@@ -65,14 +67,16 @@ pub(super) fn encode(base:&mut DeclarationBase,cache_root:&Path,input:&str,scope
  let (global_types,global_types_root)=base.global_types.capture_owned(&store,&stage)?;
  let (proc_paths,proc_root)=base.proc_paths.capture_owned(&store,&stage)?;
  let metadata_roots=base.metadata.capture_maps(&store,&stage)?;
+ let captured_names=if let Some(frontier)=&base.metadata.binding_receipts{frontier.lock().unwrap_or_else(|error|error.into_inner()).capture_base_directory(&base.image,&store,&stage)?}else{None};
+ let (named_directory,named_root)=match captured_names{Some((map,key))=>(Some(map),Some(key)),None=>(None,None)};
  // Each captured map independently pins its authenticated root. Retain these
  // safe live producers even if a later head publication fails; no eligible
  // declaration head is published until it owns both roots below. Borrowing
  // metadata avoids cloning its unrelated per-class phase inventories.
 
- let wire=BorrowedBaseWire{image,strings:&base.strings,proc_paths:&proc_paths,class_paths:&class_paths,metadata:&base.metadata,dynamic:&base.dynamic,globals:&globals,global_types:&global_types,field_types:&base.field_types,type_order:&base.type_order};
+ let wire=BorrowedBaseWire{named_directory:&named_directory,image,strings:&base.strings,proc_paths:&proc_paths,class_paths:&class_paths,metadata:&base.metadata,dynamic:&base.dynamic,globals:&globals,global_types:&global_types,field_types:&base.field_types,type_order:&base.type_order};
  let mut sink=Sink{results,stage,buffer:Vec::with_capacity(CHUNK),pending:Vec::new(),lengths:Vec::new(),chunks:Vec::new(),raw:0,encoded:0,hash:Sha256::new()};wire.serialize(&mut rmp_serde::Serializer::new(&mut sink).with_struct_map()).map_err(std::io::Error::other)?;std::io::Write::flush(&mut sink)?;
- let head=Head{version:4,input:input.to_owned(),raw:sink.raw,encoded:sink.encoded,digest:sink.hash.finalize().into(),chunks:sink.chunks};let bytes=rmp_serde::to_vec_named(&head).map_err(std::io::Error::other)?;if bytes.len()>1024*1024{return Err(invalid("declaration head byte bound"));}let key=format!("head:{:x}",Sha256::digest(&bytes));let mut children:Vec<_>=head.chunks.iter().map(|chunk|chunk.result.locator()).collect();children.push(string_root);children.extend(named_procedure_roots);children.push(class_root);children.push(globals_root);children.push(global_types_root);children.push(proc_root);children.extend(metadata_roots);let descriptor=sink.results.publish_owned(&[dm_store::QueryResultRecord{key,payload:bytes.clone(),dependencies:children}],&sink.stage,None)?.pop().ok_or_else(||invalid("declaration head extent"))?;
+ let head=Head{version:4,input:input.to_owned(),raw:sink.raw,encoded:sink.encoded,digest:sink.hash.finalize().into(),chunks:sink.chunks};let bytes=rmp_serde::to_vec_named(&head).map_err(std::io::Error::other)?;if bytes.len()>1024*1024{return Err(invalid("declaration head byte bound"));}let key=format!("head:{:x}",Sha256::digest(&bytes));let mut children:Vec<_>=head.chunks.iter().map(|chunk|chunk.result.locator()).collect();children.push(string_root);children.extend(named_procedure_roots);children.push(class_root);children.push(globals_root);children.push(global_types_root);children.push(proc_root);children.extend(metadata_roots);children.extend(named_root);let descriptor=sink.results.publish_owned(&[dm_store::QueryResultRecord{key,payload:bytes.clone(),dependencies:children}],&sink.stage,None)?.pop().ok_or_else(||invalid("declaration head extent"))?;
  let witness=store.witness_many(&[descriptor.locator()],4096,None)?.pop().ok_or_else(||invalid("declaration head witness"))?;let mut publisher=dm_store::ScopedRootPublisher::new(store.clone(),SCOPES,scope)?;let pin=publisher.publish(&witness,None)?;
  let selectors=dm_store::PackedRecords::new(store.clone(),SELECTORS)?;let selector=selectors.locator_key(input);let observed=store.witness_many(std::slice::from_ref(&selector),4096,None)?.pop().ok_or_else(||invalid("declaration selector observation"))?;
  // A producer input names one reusable immutable result. Preserve a prior
@@ -91,7 +95,7 @@ fn validate(head:&Head,input:&str)->std::io::Result<()>{if head.version!=4||head
 pub(super) fn decode(encoded:&EncodedBase,code:Arc<dm_output::wire_image::CodeObjectStore>)->std::io::Result<DeclarationBase>{
  let mut wire:BaseWire=if let(Some(store),Some(head))=(&encoded.store,&encoded.head){validate(head,&head.input)?;let mut reader=Reader{results:dm_store::QueryResults::new(store.clone(),RESULTS)?,head,chunk:0,buffer:Vec::new(),at:0,consumed:0,hash:Sha256::new(),checked:false};let wire=BaseWire::deserialize(&mut rmp_serde::Deserializer::new(&mut reader)).map_err(std::io::Error::other)?;let mut trailing=[0;1];if std::io::Read::read(&mut reader,&mut trailing)?!=0{return Err(invalid("declaration trailing bytes"));}wire}else{let bytes=encoded.bytes.as_slice();if bytes.len()>MAX_ENCODED||bytes.len()<4||u32::from_le_bytes(bytes[..4].try_into().map_err(|_|invalid("legacy declaration prefix"))?)as usize>MAX_DECODED{return Err(invalid("legacy declaration extent"));}let raw=lz4_flex::decompress_size_prepended(bytes).map_err(std::io::Error::other)?;rmp_serde::from_slice(&raw).map_err(std::io::Error::other)?};
  if let Some(store)=&encoded.store{wire.class_paths.bind(store)?;wire.globals.bind(store)?;wire.global_types.bind(store)?;wire.proc_paths.bind(store)?;wire.metadata.bind_maps(store)?;}
- let image=if let Some(store)=&encoded.store{dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(wire.image,code,store)?}else{dm_output::wire_image::WireImageBuilder::restore_snapshot(wire.image,code)?};Ok(DeclarationBase{image,strings:wire.strings,proc_paths:wire.proc_paths,class_paths:wire.class_paths,metadata:wire.metadata,dynamic:wire.dynamic,globals:wire.globals,global_types:wire.global_types,field_types:wire.field_types,type_order:wire.type_order})
+ let image=if let Some(store)=&encoded.store{dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(wire.image,code,store)?}else{dm_output::wire_image::WireImageBuilder::restore_snapshot(wire.image,code)?};if let (Some(store),Some(mut directory))=(&encoded.store,wire.named_directory){directory.bind(store)?;let mut frontier=BindingReceiptFrontier::default();frontier.attach_base_directory(&image,directory).map_err(std::io::Error::other)?;wire.metadata.binding_receipts=Some(Arc::new(std::sync::Mutex::new(frontier)));}Ok(DeclarationBase{image,strings:wire.strings,proc_paths:wire.proc_paths,class_paths:wire.class_paths,metadata:wire.metadata,dynamic:wire.dynamic,globals:wire.globals,global_types:wire.global_types,field_types:wire.field_types,type_order:wire.type_order})
 }
 pub(super) fn load(cache_root:&Path,input:&str,scope:&str)->std::io::Result<Option<EncodedBase>>{
  let store=Store::open(cache_root.join("declaration-fragments.redb"))?;

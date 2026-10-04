@@ -21,7 +21,7 @@ mod owner_binding_queries;
 #[path = "invocation_queries.rs"]
 mod invocation_queries;
 pub(super) use invocation_queries::{InvocationQueries, MetadataContext};
-pub(super) use owner_binding_queries::{OwnerBindingQueries,OwnerFieldTypes,ClassBindingReceipt,BindingReceiptFrontier};
+pub(super) use owner_binding_queries::{OwnerBindingQueries,OwnerFieldTypes,ClassBindingReceipt,BindingReceiptFrontier,NamedDirectory};
 pub(super) use owner_binding_queries::NamedFieldRecipe;
 pub(super) use declaration_delta::DeclarationInputs;
 

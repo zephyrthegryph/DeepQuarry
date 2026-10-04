@@ -25,6 +25,46 @@ impl Publisher{
  pub fn bytes(&self)->usize{128+self.summary_witnesses.iter().map(|(name,witness)|name.capacity()+256+witness.key.namespace.capacity()+witness.key.name.capacity()+witness.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()+self.summary_pages.capacity()*std::mem::size_of::<String>()+self.summary_pages.iter().map(String::capacity).sum::<usize>()+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.pages.values().map(|names|64+names.capacity()*std::mem::size_of::<String>()+names.iter().map(String::capacity).sum::<usize>()).sum::<usize>()+self.dirty.len()*32+self.identity.as_ref().map_or(0,String::capacity)}
 }
 impl OwnerBindingQueries {
+ /// Restore only the actual scoped producer's pinned completed directory. The
+ /// current input roster still revalidates every root/topology before demand;
+ /// this restores transport ownership, never marks current semantic facts valid.
+ pub(super) fn restore_previous_descriptor(&mut self)->io::Result<bool>{
+  if self.restore_attempted{return Ok(false);}self.restore_attempted=true;
+  let Some(store)=self.store.clone()else{return Ok(false)};
+  let Some(producer)=&self.producer else{return Ok(false)};
+  let Some(pin)=producer.lock().unwrap_or_else(|error|error.into_inner()).pin_current(None)?else{return Ok(false)};
+  let identity=pin.root().name.strip_prefix("index:").ok_or_else(invalid)?.to_owned();
+  if locator(store.clone(),&identity)?!=*pin.root(){return Err(invalid());}
+  let reader=open_reader(store.clone(),&identity)?;
+  let charge=reader.entries.iter().map(|(owner,_,topology,_,_)|owner.len()*2+336+topology.as_ref().and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>();
+  if charge>8*1024*1024{return Ok(false);}
+  let records=records(store.clone())?;
+  let bytes=records.read_many(&[format!("index:{identity}")],512*1024,512*1024,None)?.pop().flatten().ok_or_else(invalid)?;
+  if format!("{:x}",Sha256::digest(&bytes))!=identity{return Err(invalid());}
+  let index:Index=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
+  let mut summary_witnesses=BTreeMap::new();
+  for group in index.summary_pages.chunks(64){
+   let values=records.read_many(group,512*1024,8*1024*1024,None)?;
+   let keys=group.iter().map(|name|records.locator_key(name)).collect::<Vec<_>>();
+   let witnesses=store.witness_many(&keys,64*1024,None)?;
+   if values.len()!=group.len()||witnesses.len()!=group.len(){return Err(invalid());}
+   for((name,value),witness)in group.iter().zip(values).zip(witnesses){
+    let value=value.ok_or_else(invalid)?;let digest=name.strip_prefix("summary-ownership:").ok_or_else(invalid)?;
+    if format!("{:x}",Sha256::digest(&value))!=digest||witness.value_digest.is_none(){return Err(invalid());}
+    summary_witnesses.insert(name.clone(),witness);
+   }
+  }
+  let mut directory=im::OrdMap::new();let mut buckets=im::OrdMap::<u8,im::OrdSet<String>>::new();
+  for(owner,root,topology,field,published)in &reader.entries{
+   let bucket=Sha256::digest(owner.as_bytes())[0];let mut members=buckets.get(&bucket).cloned().unwrap_or_default();members.insert(owner.clone());buckets.insert(bucket,members);
+   directory.insert(owner.clone(),DirectoryEntry{root:*root,bucket,published:*published,topology:topology.clone(),field_receipt:*field});
+  }
+  let mut pages=BTreeMap::<u8,Vec<String>>::new();for(bucket,name)in index.pages{pages.entry(bucket).or_default().push(name);}
+  self.directory=directory;self.directory_buckets=buckets;self.directory_bytes=charge;
+  *self.publisher.get_mut().unwrap_or_else(|error|error.into_inner())=Publisher{pages,summary_pages:index.summary_pages,summary_witnesses,dirty:BTreeSet::new(),identity:Some(identity),pin:Some(pin)};
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner producer cold descriptor restored: owners={} metadata_bytes={charge} current_inputs_unvalidated=true",self.directory.len());}
+  Ok(true)
+ }
  pub(crate) fn publish_descriptor(&self)->io::Result<Option<String>>{
   self.publish_descriptor_with_summaries(None)
  }
@@ -151,7 +191,8 @@ fn pin_descriptor(store:&Store,identity:&str)->io::Result<dm_store::RootPin>{
  let witness=row.witnesses.first().filter(|w|w.value_digest.is_some()).ok_or_else(||io::Error::new(io::ErrorKind::NotFound,"owner binding descriptor root missing"))?;
  store.pin_named_root(witness,None)
 }
-pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byond::OwnerBindingResolver>>{
+pub(crate) fn open(store:Store,identity:&str)->io::Result<Arc<dyn dm_codegen_byond::OwnerBindingResolver>>{Ok(open_reader(store,identity)?)}
+fn open_reader(store:Store,identity:&str)->io::Result<Arc<Reader>>{
  if !valid(identity){return Err(invalid());}
  let pin=pin_descriptor(&store,identity)?;let records=records(store.clone())?;
  let rows=records.read_many(&[format!("index:{identity}")],512*1024,512*1024,None)?;
