@@ -173,18 +173,19 @@ impl CompositionRoster {
 /// unchanged flags are accepted; complete ordinal coverage is required.
 pub struct RosterEdits {source:CompositionRoster,seen:Vec<bool>,completed:usize,updates:BTreeMap<usize,Arc<ObjectLocator>>,bytes:usize,compatible:bool}
 impl RosterEdits {
-    pub fn set(&mut self,ordinal:usize,row:&ObjectLocator)->io::Result<()> {
+    pub fn set(&mut self,ordinal:usize,row:&ObjectLocator)->io::Result<Option<Arc<ObjectLocator>>> {
         let previous=self.source.rows.get(ordinal).ok_or_else(||invalid("composition finalized ordinal exceeds source"))?;
         if self.seen[ordinal]{return Err(invalid("composition producer finalized ordinal twice"));}
         self.seen[ordinal]=true;self.completed+=1;
-        if !self.compatible{return Ok(());}
-        if row.is_legacy_inline()||!row.valid_ranges()||row.key!=previous.key{self.compatible=false;return Ok(());}
-        if !same_locator(previous,row){
+        if !self.compatible{return Ok(None);}
+        if row.is_legacy_inline()||!row.valid_ranges()||row.key!=previous.key{self.compatible=false;return Ok(None);}
+        if same_locator(previous,row){return Ok(Some(Arc::clone(previous)));}
+        {
             let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();row.charge_retained(&mut ledger);
             let charge=ledger.bytes()+std::mem::size_of::<ObjectLocator>()+160;
-            if self.bytes.saturating_add(charge)>ORDER_BYTES{self.compatible=false;self.updates.clear();self.bytes=0;return Ok(());}
+            if self.bytes.saturating_add(charge)>ORDER_BYTES{self.compatible=false;self.updates.clear();self.bytes=0;return Ok(None);}
             self.bytes+=charge;self.updates.insert(ordinal,Arc::new(row.clone()));
-        }Ok(())
+        }Ok(None)
     }
     pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.source.root.retained_pin_bytes()+self.seen.capacity()+self.bytes}
     pub fn changed_count(&self)->usize{self.updates.len()}
@@ -199,12 +200,12 @@ pub struct CompositionSequence {
 impl CompositionSequence {
     pub fn is_supported(&self)->bool{self.compatible}
     pub fn carried_count(&self,range:Range<usize>)->usize{self.origins.get(range).map_or(0,|rows|rows.iter().filter(|row|row.is_some()).count())}
-    pub fn set(&mut self,ordinal:usize,row:&ObjectLocator)->io::Result<()> {
-        if !self.compatible{return Ok(());}
-        if ordinal>=MAX_OBJECTS||row.is_legacy_inline()||!row.valid_ranges(){self.compatible=false;return Ok(());}
+    pub fn set(&mut self,ordinal:usize,row:&ObjectLocator)->io::Result<Option<Arc<ObjectLocator>>> {
+        if !self.compatible{return Ok(None);}
+        if ordinal>=MAX_OBJECTS||row.is_legacy_inline()||!row.valid_ranges(){self.compatible=false;return Ok(None);}
         if ordinal>=self.rows.len(){
             let count=ordinal+1;
-            if self.metadata.saturating_add(self.payload_bytes).saturating_add(count*128)>ORDER_BYTES{self.compatible=false;return Ok(());}
+            if self.metadata.saturating_add(self.payload_bytes).saturating_add(count*128)>ORDER_BYTES{self.compatible=false;return Ok(None);}
             self.rows.resize_with(count,||None);self.origins.resize(count,None);
         }
         if self.rows[ordinal].is_some(){return Err(invalid("composition sequence finalized ordinal twice"));}
@@ -212,10 +213,10 @@ impl CompositionSequence {
         let value=if let Some((source,slot))=source{Arc::clone(&self.sources[source].rows[slot])}else{
             let mut ledger=crate::retained_memory::RetainedMemoryLedger::new();row.charge_retained(&mut ledger);
             let charge=ledger.bytes()+std::mem::size_of::<ObjectLocator>()+32;
-            if self.metadata.saturating_add(self.payload_bytes).saturating_add(charge).saturating_add(self.rows.capacity()*128)>ORDER_BYTES{self.compatible=false;return Ok(());}
+            if self.metadata.saturating_add(self.payload_bytes).saturating_add(charge).saturating_add(self.rows.capacity()*128)>ORDER_BYTES{self.compatible=false;return Ok(None);}
             self.payload_bytes+=charge;Arc::new(row.clone())
         };
-        self.rows[ordinal]=Some(value);self.origins[ordinal]=source;self.completed+=1;Ok(())
+        let carried=source.map(|_|value.clone());self.rows[ordinal]=Some(value);self.origins[ordinal]=source;self.completed+=1;Ok(carried)
     }
     pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.metadata+self.payload_bytes+self.rows.capacity()*std::mem::size_of::<Option<Arc<ObjectLocator>>>()+self.origins.capacity()*std::mem::size_of::<Option<(usize,usize)>>()}
 }

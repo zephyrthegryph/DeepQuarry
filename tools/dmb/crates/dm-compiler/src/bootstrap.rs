@@ -7332,6 +7332,7 @@ fn emit_class_default_uncached(
             } else {
                 encode_tagged_constant(kind, data)
             };
+            declaration_operations::observed_site(byond_dmb::dmb::ClassReferenceSite::InitialValues);
             dmb.append_initial_value(class_id,variable,encoded).map_err(|error|error.to_string())?;
             return Ok(());
         }
@@ -7605,6 +7606,7 @@ fn emit_class_default_uncached(
                 vec![42, bits >> 16, bits & 0xffff]
             };
             let name_id = strings.intern(dmb, key)?;
+            declaration_operations::observed_site(byond_dmb::dmb::ClassReferenceSite::Overrides);
             let list_id = dmb.class(class_id as usize).map_err(|error|error.to_string())?.overrides;
             let list_id = if list_id == 0xffff {
                 let id = dmb.append_list((Vec::new()).into()).map_err(|error|error.to_string())?;
@@ -7633,6 +7635,7 @@ fn emit_class_default_uncached(
             } else {
                 encode_tagged_constant(kind, data)
             };
+            declaration_operations::observed_site(byond_dmb::dmb::ClassReferenceSite::InitialValues);
             dmb.append_initial_value(class_id,variable,encoded).map_err(|error|error.to_string())?;
         }
     }
@@ -7689,6 +7692,7 @@ fn emit_class_var_uncached(
     blocked_constants: &HashSet<String>,
     metadata: &mut TypeMetadataState,
 ) -> Result<(), String> {
+    declaration_operations::observed_site(byond_dmb::dmb::ClassReferenceSite::Declarations);
     let normalized = normalize_array_declaration(&item.header, dmb, Some(class_id), strings)?;
     let declaration = normalized.as_deref().unwrap_or(item.header.trim());
     if !declaration.starts_with("var/") { return Err(format!("unsupported class variable: {declaration}")); }

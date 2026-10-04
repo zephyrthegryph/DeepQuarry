@@ -675,6 +675,19 @@ impl ListObjectTable {
 impl WireListSource for ListObjectTable {
     fn len(&self)->usize {self.len()}
     fn resident_words(&self,index:usize)->Option<&ListWords> {match self.rows.get(index)? {ListObject::Resident(words)=>Some(words),_=>None}}
+    fn reference_license(&self,index:usize,width:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{
+        if !matches!(width,2|4){return Err(invalid("wire list reference width"));}
+        match self.rows.get(index).ok_or_else(||invalid("wire list reference index out of bounds"))?{
+            ListObject::Resident(words)=>{
+                if words.len()>u16::MAX as usize{return Err(invalid("wire list reference shape exceeds bound"));}
+                // Narrow encodability requires checking every operand; keep the
+                // exact encoder path rather than weakening that shape gate.
+                if width==2{return Ok(None);}
+            },
+            ListObject::Addressed(handle)=>if !handle.valid()||handle.width!=width||self.store.is_none(){return Err(invalid("wire list reference source mismatch"));},
+        }
+        Ok(self.versions.range_license(index,index+1,self.len()).map(|license|Arc::new(ListReferenceWindow{width,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
+    }
     fn reference_identity(&self,index:usize,width:usize)->io::Result<Option<ListReferenceIdentity>> {
         let identity=match self.rows.get(index).ok_or_else(||invalid("wire list index out of bounds"))? {
             ListObject::Resident(words)=>ListReferenceIdentity {kind:ListReferenceIdentityKind::RawBytesSHA,digest:format!("{:x}",Sha256::digest(encode(words,width)?)),words:words.len(),width},
@@ -1034,6 +1047,12 @@ impl RangeCaptureToken {
 #[derive(Clone)]
 struct ScalarReferenceVersions([crate::typed_table::RowVersions;5]);
 impl Default for ScalarReferenceVersions{fn default()->Self{Self(std::array::from_fn(|_|Default::default()))}}
+struct ListReferenceWindow {width:usize,license:crate::typed_table::RowRangeLicense}
+impl byond_dmb::dmb::ScalarWindowIdentity for ListReferenceWindow {
+ fn as_any(&self)->&dyn std::any::Any{self}
+ fn matches(&self,other:&dyn byond_dmb::dmb::ScalarWindowIdentity)->bool{other.as_any().downcast_ref::<Self>().is_some_and(|other|self.width==other.width&&self.license.matches(&other.license))}
+ fn resident_bytes(&self)->usize{std::mem::size_of::<Self>()+self.license.resident_bytes()+32}
+}
 struct RecordReferenceWindow {role:byond_dmb::dmb::RecordReferenceRole,license:crate::typed_table::RowRangeLicense}
 impl byond_dmb::dmb::ScalarWindowIdentity for RecordReferenceWindow {
  fn as_any(&self)->&dyn std::any::Any{self}

@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `6f7ee43dab`. No Rust tests,
+claim. The last coherent workspace check passed at `a75241d20d`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -54,10 +54,17 @@ individual replay, reuses immutable source-roster capability summaries, and adds
 one immediate list-source equality API for exact fresh-ID copy proofs. Unknown
 sources retain the complete prior path. The coordinated compile check passed.
 
-The next slice is saved for coordinated checking: opaque row-version certificates
-for typed metadata windows, producer-maintained output completion/region summaries,
-and scalar/ancestry receipt reuse. No timing or runtime evidence exists for this
-pending slice.
+Checked ET (`a75241d20d`) reuses opaque typed row-window certificates for
+class/procedure/variable validation, retaining exact list dependencies and bounds.
+Output completion and contiguous physical regions now come from actual finalized
+producer hooks; licensed declaration receipts reuse scalar and ancestry roots.
+The coordinated compile check passed. Unknown producer windows and declarations
+still take their original full paths.
+
+The next slice is saved for coordinated checking: list dependency row-version
+certificates, sharing exact original source locator allocations after finalization,
+and actual default-operation read-site refinement. Narrow resident lists retain
+encoder validation. No timing or runtime evidence exists for this pending slice.
 
 Checked EI (`c10be82cf4`) separates semantic private invocation receipts from
 physical static variable IDs and authored procedure ordinals. Exact changed

@@ -742,6 +742,9 @@ pub trait WireListSource {
     fn word_count(&self,index:usize)->io::Result<usize>;
     fn read_wire(&self,index:usize,object_width:usize)->io::Result<Arc<[u8]>>;
     fn resident_words(&self,_index:usize)->Option<&ListWords> {None}
+    /// Runtime exact list producer license, including object width. It owns
+    /// provenance markers without cloning or retaining decoded list words.
+    fn reference_license(&self,_index:usize,_width:usize)->io::Result<Option<Arc<dyn ScalarWindowIdentity>>>{Ok(None)}
     fn reference_identity(&self,_index:usize,_width:usize)->io::Result<Option<ListReferenceIdentity>> {Ok(None)}
     fn read_words(&self,index:usize,width:usize)->io::Result<ListWords> {
         if let Some(words)=self.resident_words(index) {return Ok(words.clone());}
@@ -905,13 +908,23 @@ pub struct ReferenceValidationCache {
 }
 #[derive(Clone,Copy,Eq,PartialEq,Hash)]
 enum ReferenceListRole {ProcedureIDs,VariablePairs,TaggedVariables,TaggedStrings,Locals,Arguments}
-struct ReferenceListProof {identity:ListReferenceIdentity,bounds:[usize;2]}
-impl ReferenceListProof{fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.digest.capacity()}}
+enum ListValidationIdentity {Source(Arc<dyn ScalarWindowIdentity>),Legacy(ListReferenceIdentity)}
+impl ListValidationIdentity {
+ fn capture(source:&dyn WireListSource,index:usize,width:usize)->io::Result<Option<Self>>{
+  if let Some(source)=source.reference_license(index,width)?{return Ok(Some(Self::Source(source)));}
+  Ok(source.reference_identity(index,width)?.map(Self::Legacy))
+ }
+ fn same(&self,current:&Self)->bool{match(self,current){(Self::Source(old),Self::Source(current))=>old.matches(current.as_ref()),(Self::Legacy(old),Self::Legacy(current))=>old==current,_=>false}}
+ fn accepts(&self,source:&dyn WireListSource,index:usize,width:usize)->io::Result<bool>{Ok(Self::capture(source,index,width)?.is_some_and(|current|self.same(&current)))}
+ fn charge(&self)->usize{match self{Self::Source(source)=>source.resident_bytes(),Self::Legacy(identity)=>identity.digest.capacity()}}
+}
+struct ReferenceListProof {identity:ListValidationIdentity,bounds:[usize;2]}
+impl ReferenceListProof{fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.charge()}}
 /// A list identity authenticates words, while its role authenticates how those
 /// words are interpreted. A successful grammar check cannot cross roles.
 fn validate_role_list(role:ReferenceListRole,id:u32,bounds:[usize;2],source:Option<&dyn WireListSource>,width:usize,get_words:&impl Fn(usize)->io::Result<Option<ListWords>>,cache:&mut Option<&mut ReferenceValidationCache>)->io::Result<()> {
- let identity=source.map(|source|source.reference_identity(id as usize,width)).transpose()?.flatten();
- if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_deref_mut()){if cache.role_lists.get(&(role,id)).is_some_and(|proof|proof.identity==*identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)){cache.role_list_hits+=1;return Ok(());}}
+ let identity=source.map(|source|ListValidationIdentity::capture(source,id as usize,width)).transpose()?.flatten();
+ if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_deref_mut()){if cache.role_lists.get(&(role,id)).is_some_and(|proof|proof.identity.same(identity)&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)){cache.role_list_hits+=1;return Ok(());}}
  let words=get_words(id as usize)?.ok_or_else(||invalid(match role{ReferenceListRole::ProcedureIDs=>"class procedure list missing",ReferenceListRole::VariablePairs=>"class declaration list missing",ReferenceListRole::TaggedVariables=>"class initial value list missing",ReferenceListRole::TaggedStrings=>"class builtin override list missing",ReferenceListRole::Locals=>"proc locals list missing",ReferenceListRole::Arguments=>"proc argument list missing"}))?;
  if let Some(cache)=cache.as_deref_mut(){cache.role_list_words=cache.role_list_words.saturating_add(words.len());}
  let valid=|id:u32,bound:usize|id==NONE||(id as usize)<bound;
@@ -933,17 +946,17 @@ struct ClassReferenceProof {
     lists: Vec<(u32, ClassListProof)>,
     bounds: [usize; 6],
 }
-struct TypedWindowProof {identity:String,source:Option<Arc<dyn ScalarWindowIdentity>>,lists:Vec<(u32,ListReferenceIdentity)>,bounds:[usize;6]}
+struct TypedWindowProof {identity:String,source:Option<Arc<dyn ScalarWindowIdentity>>,lists:Vec<(u32,ListValidationIdentity)>,bounds:[usize;6]}
 impl TypedWindowProof {
  fn matches(&self,identity:Option<&String>,source:Option<&Arc<dyn ScalarWindowIdentity>>)->bool{
   match (&self.source,source){(Some(old),Some(current))=>old.matches(current.as_ref()),(None,None)=>identity.is_some_and(|identity|self.identity==*identity),_=>false}
  }
- fn charge(&self)->usize {std::mem::size_of::<Self>()+96+self.source.as_ref().map_or(0,|source|source.resident_bytes())+self.identity.capacity()+self.lists.capacity()*std::mem::size_of::<(u32,ListReferenceIdentity)>()+self.lists.iter().map(|(_,identity)|identity.digest.capacity()).sum::<usize>()}}
-enum ClassListProof {Words(Vec<u32>),Identity(ListReferenceIdentity)}
+ fn charge(&self)->usize {std::mem::size_of::<Self>()+96+self.source.as_ref().map_or(0,|source|source.resident_bytes())+self.identity.capacity()+self.lists.capacity()*std::mem::size_of::<(u32,ListValidationIdentity)>()+self.lists.iter().map(|(_,identity)|identity.charge()).sum::<usize>()}}
+enum ClassListProof {Words(Vec<u32>),Identity(ListValidationIdentity)}
 impl ClassReferenceProof {
     fn charge(&self) -> usize {
         std::mem::size_of::<Self>() + 64 + self.lists.capacity() * std::mem::size_of::<(u32, ClassListProof)>()
-            + self.lists.iter().map(|(_, proof)|match proof {ClassListProof::Words(words)=>words.capacity()*4,ClassListProof::Identity(identity)=>identity.digest.capacity()}).sum::<usize>()
+            + self.lists.iter().map(|(_, proof)|match proof {ClassListProof::Words(words)=>words.capacity()*4,ClassListProof::Identity(identity)=>identity.charge()}).sum::<usize>()
     }
 }
 struct ProcedureReferenceProof {
@@ -1841,7 +1854,7 @@ impl Dmb {
         let certificate_started=std::time::Instant::now();if let (Some(source),Some(cache))=(source,cache.as_ref()) {
             if cache.class_windows.get(&(class_start,class_end)).is_some_and(|proof|proof.matches(window_identity.as_ref(),record_certificate.as_ref())
                 &&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)
-                &&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))) {certificate_seconds+=certificate_started.elapsed().as_secs_f64();windows_reused+=1;continue;}
+                &&proof.lists.iter().all(|(id,identity)|identity.accepts(source,*id as usize,width).unwrap_or(false))) {certificate_seconds+=certificate_started.elapsed().as_secs_f64();windows_reused+=1;continue;}
         }
         certificate_seconds+=certificate_started.elapsed().as_secs_f64();let class_read_started=std::time::Instant::now();let rows=match records {Some(source)=>source.class_rows(class_start,class_end)?,None=>self.classes[class_start..class_end].to_vec()};class_read_seconds+=class_read_started.elapsed().as_secs_f64();if rows.len()!=class_end-class_start{return Err(invalid("class validation window count mismatch"));}
         // The same bounded reference preparation used for procedure metadata
@@ -1861,7 +1874,7 @@ impl Dmb {
                 && proof.bounds.iter().zip(bounds).all(|(old, current)| *old <= current)
                 && proof.lists.iter().all(|(id, proof)| match proof {
                     ClassListProof::Words(words)=>get_words(*id as usize).ok().flatten().is_some_and(|actual|actual.as_slice()==words.as_slice()),
-                    ClassListProof::Identity(identity)=>source.and_then(|source|source.reference_identity(*id as usize,width).ok().flatten()).as_ref()==Some(identity),
+                    ClassListProof::Identity(identity)=>source.is_some_and(|source|identity.accepts(source,*id as usize,width).unwrap_or(false)),
                 })) {
                 continue;
             }
@@ -1877,7 +1890,7 @@ impl Dmb {
                 let mut ids=vec![class.lists_and_procs[0],class.lists_and_procs[1],class.lists_and_procs[3],class.lists_and_procs[4],class.overrides];
                 ids.sort_unstable();ids.dedup();
                 let mut rows=Vec::new();for id in ids.into_iter().filter(|&id|id!=NONE) {
-                    if let Some(identity)=source.map(|source|source.reference_identity(id as usize,width)).transpose()?.flatten() {
+                    if let Some(identity)=source.map(|source|ListValidationIdentity::capture(source,id as usize,width)).transpose()?.flatten() {
                         rows.push((id,ClassListProof::Identity(identity)));
                     } else if let Some(words)=get_words(id as usize)? {rows.push((id,ClassListProof::Words(words.to_vec())));}
                 }
@@ -1887,7 +1900,7 @@ impl Dmb {
         if let (Some(source),Some(cache))=(source,cache.as_deref_mut()){if window_identity.is_some()||record_certificate.is_some(){
             let mut ids=Vec::new();for class in &rows {ids.extend([class.lists_and_procs[0],class.lists_and_procs[1],class.lists_and_procs[3],class.lists_and_procs[4],class.overrides].into_iter().filter(|id|*id!=NONE));}ids.sort_unstable();ids.dedup();
             let mut lists=Vec::with_capacity(ids.len());let mut complete=true;
-            for id in ids {match source.reference_identity(id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
+            for id in ids {match ListValidationIdentity::capture(source,id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
             if complete {cache.remember_class_window(class_start,class_end,TypedWindowProof {identity:window_identity.unwrap_or_default(),source:record_certificate,lists,bounds});}
         }}
         }
@@ -1912,7 +1925,7 @@ impl Dmb {
             let bounds=[string_count,list_count,variable_count,self.proc_references.len(),0,0];
             let record_certificate=records.map(|records|records.record_range_license(RecordReferenceRole::Procedure,start,end)).transpose()?.flatten();
             let identity=if record_certificate.is_none(){records.map(|records|records.proc_range_identity(start,end)).transpose()?.flatten()}else{None};
-            if let (Some(source),Some(cache))=(source,cache.as_ref()) {if cache.proc_windows.get(&(start,end)).is_some_and(|proof|proof.matches(identity.as_ref(),record_certificate.as_ref())&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)&&proof.lists.iter().all(|(id,identity)|source.reference_identity(*id as usize,width).ok().flatten().as_ref()==Some(identity))){proc_window_hits+=1;continue;}}
+            if let (Some(source),Some(cache))=(source,cache.as_ref()) {if cache.proc_windows.get(&(start,end)).is_some_and(|proof|proof.matches(identity.as_ref(),record_certificate.as_ref())&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)&&proof.lists.iter().all(|(id,identity)|identity.accepts(source,*id as usize,width).unwrap_or(false))){proc_window_hits+=1;continue;}}
             let rows=match records {Some(records)=>records.proc_rows(start,end)?,None=>self.procs[start..end].to_vec()};if rows.len()!=end-start{return Err(invalid("proc validation window count mismatch"));}proc_rows_checked+=rows.len();
             if let Some(source)=source {
                 let ids:Vec<_>=rows.iter().enumerate().filter(|(relative,proc)|!reserved_proc_record(start+*relative,proc))
@@ -1984,7 +1997,7 @@ impl Dmb {
         }
             if let (Some(source),Some(cache))=(source,cache.as_deref_mut()){if identity.is_some()||record_certificate.is_some(){
                 let mut ids=Vec::new();for (relative,proc) in rows.iter().enumerate(){if !reserved_proc_record(start+relative,proc){ids.extend([proc.code_locals_args[1],proc.code_locals_args[2]]);}}ids.sort_unstable();ids.dedup();
-                let mut lists=Vec::with_capacity(ids.len());let mut complete=true;for id in ids {match source.reference_identity(id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
+                let mut lists=Vec::with_capacity(ids.len());let mut complete=true;for id in ids {match ListValidationIdentity::capture(source,id as usize,width)? {Some(identity)=>lists.push((id,identity)),None=>{complete=false;break;}}}
                 if complete {cache.remember_typed_window(start,end,TypedWindowProof {identity:identity.unwrap_or_default(),source:record_certificate,lists,bounds},true);}
             }}
         }
