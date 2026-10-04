@@ -23,6 +23,36 @@ impl BindingContextProof {
 pub(super) struct ContextHead {version:u8,proof:BindingContextProof,keys:String,pages:Vec<String>,count:usize}
 #[derive(Serialize,Deserialize)]
 struct ContextRow {key:ProcKey,descriptor:CompactDescriptor,disk:CompactIdentity}
+fn raw_witness(key:dm_store::Key,bytes:&[u8])->dm_store::ReadWitness {dm_store::ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(bytes)))}}
+fn context_page_witnesses(head:&ContextHead)->Vec<dm_store::ReadWitness>{head.pages.iter().map(|name|dm_store::ReadWitness{key:dm_store::Key::new(format!("graph-context-pages-v1-{DISK_STAGE}"),name),value_digest:Some(name.clone())}).collect()}
+fn require_applied(result:dm_store::Commit,site:&str)->io::Result<()>{if result==dm_store::Commit::Applied{Ok(())}else{Err(io::Error::new(io::ErrorKind::WouldBlock,site.to_owned()))}}
+/// Known inline candidate pages and their immutable head use one bounded stage.
+/// The head pin remains on the graph while its candidate page directory is live.
+fn publish_context_head(p:&Persistence,head:&ContextHead,writes:Vec<(dm_store::Key,Vec<u8>)>)->io::Result<()> {
+    let stage=p.store.begin_producer_stage(None)?;
+    stage_raw_writes(&stage,writes)?;
+    let leaves=context_page_witnesses(head);
+    require_applied(stage.retain_named(&leaves,None)?,"context page retention conflicted")?;
+    let bytes=rmp_serde::to_vec(head).map_err(io::Error::other)?;
+    let key=dm_store::Key::new(format!("{}-context-roots-v2",p.headers_namespace),format!("{:x}",Sha256::digest(&bytes)));
+    let witness=raw_witness(key.clone(),&bytes);
+    let edges=BTreeMap::from([(key.clone(),leaves.iter().map(|w|w.key.clone()).collect())]);
+    require_applied(stage.write_named_owned(&[dm_store::Change::Put(key,bytes)],&edges,None)?,"context head stage conflicted")?;
+    let pin=p.context_pages_publisher.lock().map_err(|_|io::Error::other("context page publisher poisoned"))?.publish(&witness,None)?;
+    *p.admitted_context_pin.lock().map_err(|_|io::Error::other("context reader pin poisoned"))?=Some(pin);
+    let mut complete=leaves;complete.push(witness);
+    require_applied(p.store.mark_retirable_roots(&complete,None)?,"context eligibility conflicted")
+}
+fn stage_raw_writes(stage:&dm_store::ProducerStage,writes:Vec<(dm_store::Key,Vec<u8>)>)->io::Result<()> {
+    let mut changes=Vec::new();let mut charge=0usize;
+    for (key,bytes) in writes {
+        let size=bytes.len()+key.namespace.len()+key.name.len()+256;
+        if size>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"graph staged raw row exceeds bound"));}
+        if !changes.is_empty()&&(changes.len()==1024||charge+size>7*1024*1024){require_applied(stage.write_named_owned(&changes,&BTreeMap::new(),None)?,"graph raw page stage conflicted")?;changes.clear();charge=0;}
+        charge+=size;changes.push(dm_store::Change::Put(key,bytes));
+    }
+    if !changes.is_empty(){require_applied(stage.write_named_owned(&changes,&BTreeMap::new(),None)?,"graph raw page stage conflicted")?;}Ok(())
+}
 fn keys_digest(keys:&[ProcKey])->io::Result<String> {
     crate::content_hash::compact(b"",keys).map(crate::content_hash::text)
         .ok_or_else(||io::Error::other("context key serialization failed"))
@@ -367,8 +397,20 @@ impl ProjectProcedureGraph {
         if !self.records.is_empty()||self.certificates.values().any(|c|!c.context_only) {return Ok(false);}
         let Some(p)=self.persistence.as_ref() else {return Ok(false);};
         let namespace=format!("{}-contexts-v1",p.headers_namespace);
-        let head=p.store.read_many_bounded(&[dm_store::Key::new(&namespace,&proof.identity)],1024*1024,1024*1024,None)?;
-        let Some(bytes)=head.values.into_iter().next().flatten() else {return Ok(false);};
+        let mut admitted_pin=p.context_pages_publisher.lock().map_err(|_|io::Error::other("context page publisher poisoned"))?.pin_current(None)?;
+        let mut current_bytes=None;
+        if let Some(pin)=&admitted_pin {
+            if pin.root().namespace!=format!("{}-context-roots-v2",p.headers_namespace){return Err(io::Error::new(io::ErrorKind::InvalidData,"context root namespace mismatch"));}
+            let read=p.store.read_many_bounded(std::slice::from_ref(pin.root()),1024*1024,1024*1024,None)?;
+            let bytes=read.values.into_iter().next().flatten().ok_or_else(||io::Error::new(io::ErrorKind::NotFound,"pinned context root missing"))?;
+            if pin.root().name!=format!("{:x}",Sha256::digest(&bytes)){return Err(io::Error::new(io::ErrorKind::InvalidData,"context root SHA mismatch"));}
+            if rmp_serde::from_slice::<ContextHead>(&bytes).is_ok_and(|head|head.proof==*proof){current_bytes=Some(bytes);}
+        }
+        let bytes=if let Some(bytes)=current_bytes{bytes}else{
+            admitted_pin=None;
+            let head=p.store.read_many_bounded(&[dm_store::Key::new(&namespace,&proof.identity)],1024*1024,1024*1024,None)?;
+            let Some(bytes)=head.values.into_iter().next().flatten()else{return Ok(false)};bytes
+        };
         let head:ContextHead=match rmp_serde::from_slice(&bytes){Ok(head)=>head,Err(_)=>return Ok(false)};
         if head.version!=1||head.proof!=*proof||head.keys!=keys_digest(keys)?||head.count<keys.len()||head.count>128000||head.pages.len()>256{return Ok(false);}
         let page_namespace=format!("graph-context-pages-v1-{DISK_STAGE}");
@@ -387,6 +429,7 @@ impl ProjectProcedureGraph {
         if rows.len()!=head.count||rows.iter().take(keys.len()).zip(keys).any(|(row,key)|row.key!=*key||row.disk.text().len()!=64||row.key.path.len()>16384){return Ok(false);}
         if rows.iter().any(|row|!matches!(row.disk,CompactIdentity::Sha256(_))||row.key.path.len()>16384
             ||row.descriptor.body.heap_bytes()>256||row.descriptor.frame.heap_bytes()>256){return Ok(false);}
+        *p.admitted_context_pin.lock().map_err(|_|io::Error::other("context reader pin poisoned"))?=admitted_pin;
         let mut restored_ids=Vec::with_capacity(rows.len());
         for row in rows {
             if let Some(record)=self.records.get(&row.key){
@@ -479,11 +522,7 @@ impl ProjectProcedureGraph {
         }
         let head=ContextHead{version:1,proof:proof.clone(),keys:order,pages,count:self.context_candidate_pages.row_ids.len()};
         let p=self.persistence.as_ref().unwrap();
-        let head_key=dm_store::Key::new(format!("{}-contexts-v1",p.headers_namespace),&proof.identity);
-        let dependencies=BTreeMap::from([(head_key.clone(),head.pages.iter().map(|name|dm_store::Key::new(&namespace,name)).collect())]);
-        writes.push((head_key,rmp_serde::to_vec(&head).map_err(io::Error::other)?));
-        let changes:Vec<_>=writes.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
-        if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied {return Err(io::Error::new(io::ErrorKind::WouldBlock,"context ownership publication conflicted"));}
+        publish_context_head(p,&head,writes)?;
         // Exact candidate IDs survive generation publication. The unchanged
         // query frontier must continue observing the same Salsa inputs, rather
         // than becoming dependent on one whole-program context certificate.
@@ -541,11 +580,7 @@ impl ProjectProcedureGraph {
             let name=format!("{:x}",Sha256::digest(&bytes));pages.push(name.clone());writes.push((dm_store::Key::new(&page_namespace,name),bytes));
         }
         let head=ContextHead {version:1,proof:proof.clone(),keys:keys_digest(keys)?,pages,count:rows.len()};
-        let head_key=dm_store::Key::new(namespace,&proof.identity);
-        let dependencies=BTreeMap::from([(head_key.clone(),head.pages.iter().map(|name|dm_store::Key::new(&page_namespace,name)).collect())]);
-        writes.push((head_key,rmp_serde::to_vec(&head).map_err(io::Error::other)?));
-        let changes:Vec<_>=writes.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
-        if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied {return Err(io::Error::new(io::ErrorKind::WouldBlock,"context ownership publication conflicted"));}
+        publish_context_head(p,&head,writes)?;
         // Optional reverse inventory is derived from the same durable witness
         // arenas. Publication failure preserves the ordinary restoration path.
         if let Err(error)=self.publish_context_index(&head,&rows,keys.len()) {

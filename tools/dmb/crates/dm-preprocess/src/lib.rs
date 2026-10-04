@@ -1972,7 +1972,10 @@ impl<P: SourceProvider> Context<'_, P> {
             );
         }
         let unit_end = self.expanded.len();
-        let digest=match self.expanded.digest(unit_start,unit_end){Ok(digest)=>digest,Err(error)=>{self.error_as(&path,line_number,DiagnosticKind::Io,format!("expanded unit read: {error}"));return;}};
+        let reused=transition_run.flat_digest(unit_end-unit_start,line_number);
+        let digest=match reused.map(Ok).unwrap_or_else(||self.expanded.digest(unit_start,unit_end)){Ok(digest)=>digest,Err(error)=>{self.error_as(&path,line_number,DiagnosticKind::Io,format!("expanded unit read: {error}"));return;}};
+        if self.output.diagnostics.len()==diagnostic_start{transition_run.certify_flat(self,unit_end-unit_start,line_number,digest);}
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE emitted unit flat receipt: reused={} bytes={}",reused.is_some(),unit_end-unit_start);}
         self.output.unit_digests.push(digest);
         let parent=self.output.units.len();
         for ancestor in &mut self.output.unit_parents[unit_start_index..] {

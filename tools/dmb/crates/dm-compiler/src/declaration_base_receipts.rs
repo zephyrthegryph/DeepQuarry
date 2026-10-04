@@ -6,7 +6,7 @@ const LIMIT:usize=16*1024*1024;
 #[derive(Default)]
 pub(crate) struct Receipts {rows:HashMap<usize,(Weak<dm_syntax::AstFile>,Arc<Receipt>,usize,u64)>,bytes:usize,clock:u64}
 struct Observation {path:String,explicit:String,result:[u8;32]}
-struct Receipt {declarations:[u8;32],references:Vec<String>,owners:Vec<String>,observations:Vec<Observation>}
+struct Receipt {declarations:Vec<[u8;32]>,references:Vec<String>,owners:Vec<String>,observations:Vec<Observation>}
 fn field(hash:&mut Sha256,text:&str){hash.update((text.len() as u64).to_le_bytes());hash.update(text.as_bytes());}
 fn declarations(hash:&mut Sha256,items:&[Item],references:&mut Vec<String>){
  for item in items{
@@ -31,8 +31,11 @@ fn observe(items:&[Item],owner:&str,rows:&mut Vec<Observation>){
  }
 }
 fn derive(items:&[Item])->Receipt{
- let mut hash=Sha256::new();hash.update(b"declaration-source-fields-v1");let mut references=Vec::new();
- declarations(&mut hash,items,&mut references);
+ let mut atoms=Vec::new();let mut references=Vec::new();
+ for item in items.iter().filter(|item|!matches!(item.kind,ItemKind::Proc|ItemKind::Verb)){
+  let mut hash=Sha256::new();hash.update(b"declaration-semantic-atom-v1");
+  declarations(&mut hash,std::slice::from_ref(item),&mut references);atoms.push(hash.finalize().into());
+ }
  let mut owners=Vec::new();let mut seen=HashSet::new();
  for item in items.iter().filter(|item|matches!(item.kind,ItemKind::Proc|ItemKind::Verb)){
   let raw=item.header.split('(').next().unwrap_or("").trim().trim_end_matches('/');
@@ -40,10 +43,10 @@ fn derive(items:&[Item])->Receipt{
   if !owner.is_empty()&&!matches!(owner,"/proc"|"/verb"|"/world")&&seen.insert(owner){owners.push(owner.to_owned());}
  }
  let mut observations=Vec::new();observe(items,"",&mut observations);
- Receipt{declarations:hash.finalize().into(),references,owners,observations}
+ Receipt{declarations:atoms,references,owners,observations}
 }
 impl Receipt{
- fn charge(&self)->usize{std::mem::size_of::<Self>()+std::mem::size_of::<dm_syntax::AstFile>()+64+self.references.capacity()*std::mem::size_of::<String>()+self.owners.capacity()*std::mem::size_of::<String>()+self.observations.capacity()*std::mem::size_of::<Observation>()+self.references.iter().chain(&self.owners).map(String::capacity).sum::<usize>()+self.observations.iter().map(|row|row.path.capacity()+row.explicit.capacity()).sum::<usize>()}
+ fn charge(&self)->usize{std::mem::size_of::<Self>()+std::mem::size_of::<dm_syntax::AstFile>()+64+self.declarations.capacity()*32+self.references.capacity()*std::mem::size_of::<String>()+self.owners.capacity()*std::mem::size_of::<String>()+self.observations.capacity()*std::mem::size_of::<Observation>()+self.references.iter().chain(&self.owners).map(String::capacity).sum::<usize>()+self.observations.iter().map(|row|row.path.capacity()+row.explicit.capacity()).sum::<usize>()}
 }
 impl Receipts{
  pub(crate) fn clear(&mut self){*self=Self::default();}
@@ -70,16 +73,23 @@ impl Receipts{
   receipt
  }
  pub(super) fn key(&mut self,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String{
-  let mut hash=Sha256::new();hash.update(b"declaration-allocation-fragment-inputs-v4");hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update(Sha256::digest(builtins));field(&mut hash,world);hash.update([u8::from(debug)]);
+  let mut hash=Sha256::new();hash.update(b"declaration-allocation-semantic-block-inputs-v5");hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update(Sha256::digest(builtins));field(&mut hash,world);hash.update([u8::from(debug)]);
   // First compose declaration fields and reference names without retaining all
   // source projections. A second demand pass selects exact named observations.
   let mut references=HashSet::new();let mut seen_owners=HashSet::new();
+  let mut owner_root=Sha256::new();owner_root.update(b"declaration-implicit-owner-order-v1");
+  let mut blocks=SemanticBlocks::default();
   for (_,ast) in fragments{
-   let receipt=self.current(ast);hash.update(receipt.declarations);
-   for owner in &receipt.owners{if seen_owners.insert(owner.clone()){field(&mut hash,owner);}}
+   let receipt=self.current(ast);
+   for atom in &receipt.declarations{blocks.push(&mut hash,atom);}
+   for owner in &receipt.owners{if seen_owners.insert(owner.clone()){field(&mut owner_root,owner);}}
    for value in &receipt.references{absolute_names(value,&mut references);}
   }
-  let modified=derive(&modified.declarations);hash.update(modified.declarations);
+  // Flush at this semantic boundary, never at an expanded source shard edge.
+  blocks.finish(&mut hash);hash.update([252]);hash.update(owner_root.finalize());
+  let modified=derive(&modified.declarations);let mut modified_blocks=SemanticBlocks::default();
+  for atom in &modified.declarations{modified_blocks.push(&mut hash,atom);}
+  modified_blocks.finish(&mut hash);
   for value in &modified.references{absolute_names(value,&mut references);}
   hash.update([254]);
   if !references.is_empty(){for (_,ast) in fragments{let receipt=self.current(ast);for row in &receipt.observations{if references.contains(&row.path)||references.contains(&row.explicit){hash.update(row.result);}}}}
@@ -91,4 +101,21 @@ impl Receipts{
 fn absolute_names(value:&str,result:&mut HashSet<String>){
  let bytes=value.as_bytes();let mut at=0;
  while at<bytes.len(){if bytes[at]!=b'/'{at+=1;continue;}let first=at;at+=1;while at<bytes.len()&&(bytes[at].is_ascii_alphanumeric()||matches!(bytes[at],b'/'|b'_')){at+=1;}result.insert(value[first..at].to_owned());}
+}
+
+/// One streaming block accumulator for the current ordered semantic atoms.
+/// Empty source fragments produce no atom/block and therefore no input edge.
+#[derive(Default)]
+struct SemanticBlocks {count:usize,hash:Sha256}
+impl SemanticBlocks {
+ fn push(&mut self,output:&mut Sha256,atom:&[u8;32]){
+  if self.count==0{self.hash.update(b"declaration-semantic-block-v1");}
+  self.hash.update(atom);self.count+=1;
+  if crate::content_hash::ordered_anchor_boundary(self.count,64,1024,atom){self.finish(output);}
+ }
+ fn finish(&mut self,output:&mut Sha256){
+  if self.count==0{return;}
+  output.update((self.count as u64).to_le_bytes());
+  output.update(std::mem::take(&mut self.hash).finalize());self.count=0;
+ }
 }

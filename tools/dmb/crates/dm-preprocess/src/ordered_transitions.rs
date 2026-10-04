@@ -22,8 +22,10 @@ impl Plan{
 }
 #[derive(Clone)]
 pub(super) struct Placed{pub(super) node:Arc<Transition>,pub(super) offset:usize}
+#[derive(Clone)]
 pub(super) enum Output{Leaf{family:[u8;32],value:Arc<ordered_blocks::BlockResult>},Branch(Placed,Placed)}
-pub(super) struct Transition{pub(super) certificate:[u8;32],pub(super) output:Output,pub(super) result:Arc<child_results::ChildResult>,pub(super) physical_start:usize,pub(super) source_lines:usize,pub(super) line_sensitive:bool,pub(super) conditionals:Vec<Conditional>,pub(super) charge:usize}
+#[derive(Clone)]
+pub(super) struct Transition{pub(super) flat_unit:Option<(usize,[u8;32])>,pub(super) certificate:[u8;32],pub(super) output:Output,pub(super) result:Arc<child_results::ChildResult>,pub(super) physical_start:usize,pub(super) source_lines:usize,pub(super) line_sensitive:bool,pub(super) conditionals:Vec<Conditional>,pub(super) charge:usize}
 #[derive(Default)]
 pub(super) struct Transitions{entries:BTreeMap<[u8;32],Vec<Arc<Transition>>>,bytes:usize,dirty:BTreeSet<[u8;32]>,attempted:BTreeSet<[u8;32]>,pub hits:usize,pub misses:usize}
 impl Transitions{
@@ -34,7 +36,7 @@ impl Transitions{
     Output::Leaf{family,value}=>{let Some(receipt)=value.receipt.with_literal_receipts(produced)else{return Arc::clone(node);};let mut leaf=(**value).clone();leaf.charge=leaf.charge.saturating_sub(leaf.receipt.resident_bytes()).saturating_add(receipt.resident_bytes());leaf.receipt=receipt;let charge=node.charge.saturating_sub(value.charge).saturating_add(leaf.charge);(Output::Leaf{family:*family,value:Arc::new(leaf)},charge)},
     Output::Branch(left,right)=>{let a=refresh(&left.node,produced,remaining);let b=refresh(&right.node,produced,remaining);if Arc::ptr_eq(&a,&left.node)&&Arc::ptr_eq(&b,&right.node){return Arc::clone(node);}let charge=node.charge.saturating_sub(left.node.charge).saturating_sub(right.node.charge).saturating_add(a.charge).saturating_add(b.charge);(Output::Branch(Placed{node:a,offset:left.offset},Placed{node:b,offset:right.offset}),charge)}
    };
-   if charge>LIMIT{return Arc::clone(node);}Arc::new(Transition{certificate:node.certificate,output,result:Arc::clone(&node.result),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.clone(),charge})
+   if charge>LIMIT{return Arc::clone(node);}Arc::new(Transition{flat_unit:node.flat_unit,certificate:node.certificate,output,result:Arc::clone(&node.result),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.clone(),charge})
   }
   let mut remaining=65536;
   for(key,rows)in &mut self.entries{for row in rows{let next=refresh(row,produced,&mut remaining);if Arc::ptr_eq(row,&next)||self.bytes.saturating_sub(row.charge).saturating_add(next.charge)>LIMIT{continue;}self.bytes=self.bytes.saturating_sub(row.charge).saturating_add(next.charge);*row=next;self.dirty.insert(*key);}}
@@ -55,14 +57,17 @@ impl Transitions{
 }
 struct Start{id:usize,key:[u8;32],scope:Option<MacroEnvironment>,registration:Option<dm_work::retained_memory::RetainedRegistration>,reads:Option<usize>,physical_start:usize,children:Vec<Placed>}
 #[derive(Default)]
-pub(super) struct Run{active:Vec<Start>,pub skip_until:usize,admitted:bool,scopes:dm_work::retained_memory::RetainedRegistry}
+pub(super) struct Run{root:Option<([u8;32],Arc<Transition>)>,active:Vec<Start>,pub skip_until:usize,admitted:bool,scopes:dm_work::retained_memory::RetainedRegistry}
 fn key<P:SourceProvider>(context:&Context<'_,P>,path:&Path,node:&PlanNode,conditionals:&[Conditional])->[u8;32]{
  let mut hash=Sha256::new();hash.update(b"ordered-transition-current-layout-v1");hash.update(ordered_blocks::key(context,path,node.payload,0,0,conditionals));
  for path in &context.stack{let relative=path.strip_prefix(&context.project_dir).unwrap_or(path);let name=relative.to_string_lossy();hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());}hash.finalize().into()
 }
 impl Run{
+ pub fn flat_digest(&self,bytes:usize,lines:usize)->Option<[u8;32]>{let (_,root)=self.root.as_ref()?;if root.physical_start!=0||root.source_lines!=lines{return None;}root.flat_unit.filter(|(extent,_)|*extent==bytes).map(|(_,digest)|digest)}
+ pub fn certify_flat<P:SourceProvider>(&mut self,context:&mut Context<'_,P>,bytes:usize,lines:usize,digest:[u8;32]){let Some((key,root))=&self.root else{return;};if root.physical_start!=0||root.source_lines!=lines||root.flat_unit==Some((bytes,digest)){return;}let mut value=(**root).clone();value.flat_unit=Some((bytes,digest));if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.insert(*key,Arc::new(value));}}
  pub fn new()->Self{Self{admitted:true,..Default::default()}}
  fn complete<P:SourceProvider>(&mut self,context:&mut Context<'_,P>,plan:&Plan,id:usize,node:Option<Arc<Transition>>,physical_start:usize){
+
   if let Some(parent)=self.active.last_mut(){if node.as_ref().is_none_or(|node|node.charge>LIMIT){self.admitted=false;}else{parent.children.push(Placed{node:node.unwrap(),offset:physical_start.saturating_sub(parent.physical_start)});}}
   while self.active.last().is_some_and(|start|plan.nodes[start.id].end==plan.nodes[id].end){
    let start=self.active.pop().unwrap();if let Some(registration)=&start.registration{self.scopes.remove(registration);}let names=context.macro_reads.end(start.reads);
@@ -74,9 +79,10 @@ impl Run{
     let certificate=context.cache.as_deref_mut().and_then(|cache|cache.include_queries.license_identity(&reads,&context.project_dir));
     source_lines.zip(certificate).and_then(|(source_lines,certificate)|child_results::ChildResult::restore(effect.finalize().into(),reads,license).map(|result|{
      let charge=left.node.charge.saturating_add(right.node.charge).saturating_add(result.license_budget).saturating_add(512+right.node.conditionals.len()*std::mem::size_of::<Conditional>());
-     Arc::new(Transition{certificate,line_sensitive:left.node.line_sensitive||right.node.line_sensitive,conditionals:right.node.conditionals.clone(),output:Output::Branch(left,right),result,physical_start:start.physical_start,source_lines,charge})
+     Arc::new(Transition{flat_unit:None,certificate,line_sensitive:left.node.line_sensitive||right.node.line_sensitive,conditionals:right.node.conditionals.clone(),output:Output::Branch(left,right),result,physical_start:start.physical_start,source_lines,charge})
     }))
    }else{None};
+   if start.id+1==plan.nodes.len(){self.root=produced.as_ref().map(|node|(start.key,Arc::clone(node)));}
    if let Some(node)=&produced{if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.insert(start.key,Arc::clone(node));}}
    if let Some(parent)=self.active.last_mut(){if let Some(node)=produced{parent.children.push(Placed{offset:start.physical_start.saturating_sub(parent.physical_start),node});}else{self.admitted=false;}}
   }
@@ -93,7 +99,7 @@ impl Run{
     if context.cache.as_deref_mut().and_then(|cache|cache.include_queries.license_identity(&candidate.result.current(),&context.project_dir))!=Some(candidate.certificate){continue;}
     if candidate.line_sensitive&&candidate.physical_start!=*line{continue;}
     if context.cache.as_deref_mut().and_then(|cache|cache.include_queries.result_green(&candidate.result,current))!=Some(true){continue;}
-    let position=*line;if context.replay_transition(&candidate,path,position){*line+=candidate.source_lines;*conditionals=candidate.conditionals.clone();self.skip_until=planned.end;if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.hits+=1;}self.complete(context,plan,id,Some(candidate),position);return true;}
+    let position=*line;if context.replay_transition(&candidate,path,position){if id+1==plan.nodes.len(){self.root=Some((key,Arc::clone(&candidate)));}*line+=candidate.source_lines;*conditionals=candidate.conditionals.clone();self.skip_until=planned.end;if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.hits+=1;}self.complete(context,plan,id,Some(candidate),position);return true;}
    }
    if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.misses+=1;}
    let registration=context.macros.snapshot_registration();self.scopes.add(&registration);
@@ -110,7 +116,7 @@ impl Run{
    let effect=leaf.effect.or_else(||(!leaf.pieces.is_empty()||leaf.backing.is_empty()).then(||leaf.receipt.effect_identity(Some(&leaf.pieces))).flatten())?;let reads=leaf.receipt.dependency_node.clone()?;
    let certificate=context.cache.as_deref_mut()?.include_queries.license_identity(&reads,&context.project_dir)?;
    let licence=child_results::MacroLicense{names:leaf.receipt.macro_dependencies.clone(),expected:leaf.receipt.input_digest};let result=child_results::ChildResult::restore(effect,reads,licence)?;
-   Some(Arc::new(Transition{certificate,source_lines:leaf.source_lines,line_sensitive:leaf.line_sensitive,conditionals:leaf.conditionals.clone(),physical_start,charge:leaf.charge.saturating_add(512),output:Output::Leaf{family,value:leaf},result}))
+   Some(Arc::new(Transition{flat_unit:None,certificate,source_lines:leaf.source_lines,line_sensitive:leaf.line_sensitive,conditionals:leaf.conditionals.clone(),physical_start,charge:leaf.charge.saturating_add(512),output:Output::Leaf{family,value:leaf},result}))
   });
   let id=*plan.starts[ordinal].last().expect("leaf plan");self.complete(context,plan,id,leaf,physical_start);
  }

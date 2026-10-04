@@ -107,8 +107,7 @@ fn structural_groups<T>(rows:&[T],mut anchor:impl FnMut(&T)->Option<[u8;32]>)->O
   let count=ordinal+1-first;
   if count<MIN_GROUP_ROWS{continue;}
   let identity=anchor(row)?;
-  let fingerprint=u64::from_le_bytes(identity[..8].try_into().ok()?);
-  if fingerprint&255==0||count==MAX_GROUP_ROWS{result.push(&rows[first..ordinal+1]);first=ordinal+1;}
+  if crate::content_hash::ordered_anchor_boundary(count,MIN_GROUP_ROWS,MAX_GROUP_ROWS,&identity){result.push(&rows[first..ordinal+1]);first=ordinal+1;}
  }
  if first<rows.len(){result.push(&rows[first..]);}
  Some(result)

@@ -47,3 +47,10 @@ pub(crate) fn compact_with_bytes<T:Serialize+?Sized>(domain:&[u8],value:&T)->Opt
     value.serialize(&mut rmp_serde::Serializer::new(&mut sink)).ok()?;
     Some((sink.hash.finalize().into(),sink.bytes))
 }
+
+/// Shared deterministic transport/query partition boundary. Identities are
+/// content roots; source positions and occurrence ordinals never choose cuts.
+/// Callers retain their exact semantic encoding and separate provenance gates.
+pub(crate) fn ordered_anchor_boundary(count:usize,min:usize,max:usize,identity:&[u8;32])->bool {
+    count>=max||(count>=min&&u64::from_le_bytes(identity[..8].try_into().expect("fixed content root"))&255==0)
+}

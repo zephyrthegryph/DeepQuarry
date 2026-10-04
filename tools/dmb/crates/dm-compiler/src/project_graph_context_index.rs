@@ -52,6 +52,7 @@ type Inventory=BTreeMap<[u8;32],(BindingFact,BTreeMap<ValueIdentity,Vec<u32>>) >
 struct PrivatePage {name:String,readers:Vec<u32>,edges:usize}
 #[derive(Serialize,Deserialize)]
 struct IndexHead {version:u8,context:String,pages:Vec<String>,rows:usize,primary:usize,edges:usize,
+    #[serde(skip)] reader_pin:Option<dm_store::RootPin>,
     #[serde(default,with="witness_wire")] witness_roots:Vec<Option<[u8;32]>>,#[serde(default)] private_pages:Vec<String>,#[serde(default)] private_shapes:Vec<PrivatePage>}
 #[derive(Serialize,Deserialize)]
 struct EdgeRow {fact:BindingFact,value:ValueIdentity,readers:Vec<u32>}
@@ -86,7 +87,9 @@ fn latest(p:&Persistence,namespace:&str)->io::Result<IndexHead>{
         if pin.root().name!=format!("index-{}",address(&bytes)){return Err(invalid_site("current index content identity"));}
         // The pin guards all child demand performed while decoding this head.
         // Historical nodes remain protected until their complete DAG migration.
-        return decode_index(&bytes);
+        let mut index=decode_index(&bytes)?;
+        *p.admitted_index_pin.lock().map_err(|_|io::Error::other("graph index reader pin poisoned"))?=Some(pin.clone());
+        index.reader_pin=Some(pin);return Ok(index);
     }
     named_index(p,namespace,"latest")
 }
@@ -121,26 +124,42 @@ fn matching_index(p:&Persistence,namespace:&str,blobs:&str,proof:&BindingContext
 /// publication. Fanout bounds preserve the Store's shared edge limit; context
 /// and readset pages remain reachable even when another worktree replaces latest.
 fn publish_index_heads(p:&Persistence,namespace:&str,blobs:&str,head:&ContextHead,index:&IndexHead,context_bytes:Vec<u8>,index_bytes:Vec<u8>,hint:bool)->io::Result<()> {
-    let mut changes=Vec::new();let mut dependencies=BTreeMap::new();
+    let root_stage=p.store.begin_producer_stage(None)?;
+    let context_stage=p.store.begin_producer_stage(None)?;
     let context_key=dm_store::Key::new(blobs,&index.context);
-    changes.push(dm_store::Change::Put(context_key.clone(),context_bytes));
-    dependencies.insert(context_key.clone(),head.pages.iter().map(|name|dm_store::Key::new(format!("graph-context-pages-v1-{DISK_STAGE}"),name)).collect());
+    let context_leaves=context_page_witnesses(head);
+    require_applied(context_stage.retain_named(&context_leaves,None)?,"reverse context page retention conflicted")?;
+    let context_witness=raw_witness(context_key.clone(),&context_bytes);
+    let dependencies=BTreeMap::from([(context_key.clone(),context_leaves.iter().map(|w|w.key.clone()).collect())]);
+    require_applied(context_stage.write_named_owned(&[dm_store::Change::Put(context_key.clone(),context_bytes)],&dependencies,None)?,"reverse context stage conflicted")?;
     let children:Vec<_>=std::iter::once(context_key).chain(index.pages.iter().chain(&index.private_pages).map(|name|dm_store::Key::new(blobs,name))).collect();
-    let mut roots=Vec::new();
+    let mut roots=Vec::new();let mut stages=Vec::new();let mut complete=context_leaves;complete.push(context_witness.clone());
     for group in children.chunks(512) {
+        let stage=p.store.begin_producer_stage(None)?;
+        let observed:Vec<_>=group.iter().map(|key|if key==&context_witness.key{context_witness.clone()}else{dm_store::ReadWitness{key:key.clone(),value_digest:Some(key.name.clone())}}).collect();
+        require_applied(stage.retain_named(&observed,None)?,"reverse page retention conflicted")?;
         let bytes=rmp_serde::to_vec(group).map_err(io::Error::other)?;
         let key=dm_store::Key::new(namespace,format!("fanout-{}",address(&bytes)));
-        changes.push(dm_store::Change::Put(key.clone(),bytes));dependencies.insert(key.clone(),group.to_vec());roots.push(key);
+        let witness=raw_witness(key.clone(),&bytes);
+        require_applied(stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&BTreeMap::from([(key.clone(),group.to_vec())]),None)?,"reverse fanout stage conflicted")?;
+        require_applied(root_stage.retain_named(std::slice::from_ref(&witness),None)?,"reverse fanout handoff conflicted")?;
+        complete.extend(observed);complete.push(witness);roots.push(key);stages.push(stage);
     }
-    let key=dm_store::Key::new(namespace,context_index_name(&head.proof,&head.keys,index.primary)?);
-    changes.push(dm_store::Change::Put(key.clone(),index_bytes.clone()));dependencies.insert(key,roots.clone());
-    let current=hint.then(||dm_store::Key::new(namespace,format!("index-{}",address(&index_bytes))));
-    if let Some(key)=&current {changes.push(dm_store::Change::Put(key.clone(),index_bytes));dependencies.insert(key.clone(),roots);}
-    if p.store.commit_with_dependencies(&[],&changes,&dependencies,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"context index ownership publication conflicted"));}
-    if let Some(key)=current {
-        let observed=p.store.read_many_bounded(&[key],HEAD_BYTES,HEAD_BYTES,None)?;
-        let witness=observed.witnesses.first().ok_or_else(invalid)?;
-        p.context_publisher.lock().map_err(|_|io::Error::other("graph context publisher poisoned"))?.publish(witness,None)?;
+    let key=dm_store::Key::new(namespace,format!("index-{}",address(&index_bytes)));
+    let witness=raw_witness(key.clone(),&index_bytes);
+    require_applied(root_stage.write_named_owned(&[dm_store::Change::Put(key.clone(),index_bytes)],&BTreeMap::from([(key,roots)]),None)?,"reverse index stage conflicted")?;
+    if hint {
+        p.context_publisher.lock().map_err(|_|io::Error::other("graph context publisher poisoned"))?.publish(&witness,None)?;
+        complete.push(witness);
+        let complete:BTreeMap<_,_>=complete.into_iter().map(|w|(w.key.clone(),w)).collect();
+        let complete:Vec<_>=complete.into_values().collect();
+        for group in complete.chunks(512){require_applied(p.store.mark_retirable_roots(group,None)?,"reverse eligibility conflicted")?;}
+    }else{
+        // Legacy promotion remains a protected historical selector, not an
+        // eligible root without a current scoped owner.
+        let bytes=rmp_serde::to_vec(index).map_err(io::Error::other)?;
+        let key=dm_store::Key::new(namespace,context_index_name(&head.proof,&head.keys,index.primary)?);
+        require_applied(p.store.commit_with_dependencies(&[],&[dm_store::Change::Put(key.clone(),bytes)],&BTreeMap::from([(key,vec![witness.key.clone()])]),None)?,"legacy reverse promotion conflicted")?;
     }
     Ok(())
 }
@@ -165,9 +184,9 @@ fn context_rows(p:&Persistence,blobs:&str,index:&IndexHead)->io::Result<(Context
 }
 /// Immutable pages publish in bounded transactions; only the final locator
 /// makes the complete generation visible. Failed publication leaves no head.
-struct PageSink<T> {store:dm_store::Store,namespace:String,rows:Vec<T>,charge:usize,ids:Vec<String>,wire:usize,pending:Vec<(dm_store::Key,Vec<u8>)>,pending_bytes:usize,shapes:Vec<PrivatePage>,summarize:fn(&[T])->Option<(Vec<u32>,usize)>}
+struct PageSink<T> {stage:dm_store::ProducerStage,namespace:String,rows:Vec<T>,charge:usize,ids:Vec<String>,wire:usize,pending:Vec<(dm_store::Key,Vec<u8>)>,pending_bytes:usize,shapes:Vec<PrivatePage>,summarize:fn(&[T])->Option<(Vec<u32>,usize)>}
 impl<T:Serialize> PageSink<T> {
-    fn new(p:&Persistence,namespace:&str,summarize:fn(&[T])->Option<(Vec<u32>,usize)>)->Self {Self{store:p.store.clone(),namespace:namespace.into(),rows:Vec::new(),charge:0,ids:Vec::new(),wire:0,pending:Vec::new(),pending_bytes:0,shapes:Vec::new(),summarize}}
+    fn new(p:&Persistence,namespace:&str,summarize:fn(&[T])->Option<(Vec<u32>,usize)>)->io::Result<Self> {Ok(Self{stage:p.store.begin_producer_stage(None)?,namespace:namespace.into(),rows:Vec::new(),charge:0,ids:Vec::new(),wire:0,pending:Vec::new(),pending_bytes:0,shapes:Vec::new(),summarize})}
     fn push(&mut self,row:T,charge:usize)->io::Result<()> {
         if !self.rows.is_empty()&&(self.rows.len()>=1024||self.charge.saturating_add(charge)>PAGE_BYTES/2){self.flush()?;}
         if charge>16*1024*1024{return Err(limited("single page decoded charge"));}self.rows.push(row);self.charge+=charge;Ok(())
@@ -185,7 +204,7 @@ impl<T:Serialize> PageSink<T> {
         self.ids.push(name);self.rows.clear();self.charge=0;Ok(())
     }
     fn commit_pages(&mut self)->io::Result<()> {
-        if !self.pending.is_empty(){self.store.put_many(std::mem::take(&mut self.pending),None)?;self.pending_bytes=0;}Ok(())
+        if !self.pending.is_empty(){stage_raw_writes(&self.stage,std::mem::take(&mut self.pending))?;self.pending_bytes=0;}Ok(())
     }
     fn finish(&mut self)->io::Result<()> {self.flush()?;self.commit_pages()}
 }
@@ -287,7 +306,7 @@ impl ProjectProcedureGraph {
             }
             root_seconds=roots_started.elapsed().as_secs_f64();
         }
-        let mut arena=Inventory::new();let mut charge=0;let mut edge_count=0usize;let mut retained=BTreeSet::new();let mut reused_private_pages=0usize;let mut reread_private_pages=0usize;let mut private=PageSink::<PrivateRow>::new(p,&blobs,private_shape);let mut shared=PageSink::<EdgeRow>::new(p,&blobs,|_|None);
+        let mut arena=Inventory::new();let mut charge=0;let mut edge_count=0usize;let mut retained=BTreeSet::new();let mut reused_private_pages=0usize;let mut reread_private_pages=0usize;let mut private=PageSink::<PrivateRow>::new(p,&blobs,private_shape)?;let mut shared=PageSink::<EdgeRow>::new(p,&blobs,|_|None)?;
         let mut shared_read=PageReadStats::default();let mut private_read=PageReadStats::default();
         let mut witness_seconds=0.0f64;
         // Carry historical witnesses only when their exact current producer root
@@ -321,7 +340,7 @@ impl ProjectProcedureGraph {
                 if result.is_err()||old_edges!=index.edges||retained!=covered {
                     // Derived-page failure is a full fresh index rebuild. Any
                     // already published immutable pages remain unreachable.
-                    arena.clear();charge=0;edge_count=0;retained.clear();reused_private_pages=0;reread_private_pages=0;private=PageSink::new(p,&blobs,private_shape);shared=PageSink::new(p,&blobs,|_|None);
+                    arena.clear();charge=0;edge_count=0;retained.clear();reused_private_pages=0;reread_private_pages=0;private=PageSink::new(p,&blobs,private_shape)?;shared=PageSink::new(p,&blobs,|_|None)?;
                 }
             }
         }
@@ -347,7 +366,7 @@ impl ProjectProcedureGraph {
         private.finish()?;
         drain_arena(&mut arena,&mut charge,&mut shared)?;shared.finish()?;
         let bytes=rmp_serde::to_vec(head).map_err(io::Error::other)?;let context=address(&bytes);
-        let index=IndexHead{version:6,context:context.clone(),pages:shared.ids,rows:rows.len(),primary,edges:edge_count,witness_roots:roots,private_pages:private.ids,private_shapes:private.shapes};
+        let index=IndexHead{version:6,reader_pin:None,context:context.clone(),pages:shared.ids,rows:rows.len(),primary,edges:edge_count,witness_roots:roots,private_pages:private.ids,private_shapes:private.shapes};
         let head_started=std::time::Instant::now();let index_bytes=rmp_serde::to_vec(&index).map_err(io::Error::other)?;if index_bytes.len()>HEAD_BYTES{return Err(limited("index head wire"));}
         publish_index_heads(p,&namespace,&blobs,head,&index,bytes,index_bytes,true)?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph reverse index seal components: current_root_seconds={root_seconds:.3} historical_candidate_roots={historical_candidate_roots} certificate_seconds={witness_seconds:.3} carried_shared_bytes={} carried_shared_read_seconds={:.3} carried_shared_decode_seconds={:.3} carried_private_bytes={} carried_private_read_seconds={:.3} carried_private_decode_seconds={:.3} head_seconds={:.3}",shared_read.wire,shared_read.read_seconds,shared_read.decode_seconds,private_read.wire,private_read.read_seconds,private_read.decode_seconds,head_started.elapsed().as_secs_f64());}
