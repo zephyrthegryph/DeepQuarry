@@ -454,6 +454,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
             .collect::<io::Result<Vec<_>>>()
     };
     let mut project = PreprocessedProject {
+        producer_segments: None,
         text: String::new(),
         origins: Vec::new(),
         origin_map: Some(Arc::new(origins)),

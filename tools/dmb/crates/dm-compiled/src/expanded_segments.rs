@@ -295,6 +295,7 @@ pub(crate) fn splice_source_edits(
     if replacements.iter().any(|replacement|replacement.0.start==replacement.0.end) {return None;}
     let pieces = pieces.splice(&replacements)?;
     let mut project = PreprocessedProject {
+        producer_segments: None,
         text: String::new(),
         units: previous.units.clone(),
         unit_digests: previous.unit_digests.clone(),
@@ -410,6 +411,7 @@ fn splice_raw_units(
     if replacements.iter().any(|replacement|replacement.0.start==replacement.0.end) {return None;}
     let pieces = pieces.splice(&edits)?;
     let mut project = PreprocessedProject {
+        producer_segments: None,
         text: String::new(),
         units: previous.units.clone(),
         unit_digests: previous.unit_digests.clone(),
