@@ -3933,12 +3933,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let group=&window[group_start..group_start+group_len];let plans=&owner_plans[group_start..group_start+group_len];
     let prepared_group=prepared_count>0;
     if prepared_group{logical_groups+=1;logical_group_owners+=group.len();}
-    let composed=if prepared_group{declaration_objects::replay_independent_group(group,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)?}else{0};
+    let composed=if prepared_group{declaration_objects::replay_independent_group(group,plans,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)?}else{0};
     logical_group_reused+=composed;
     for (item,owner_plan) in group.iter().zip(plans) {
         if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths[item.header.trim()]) {
             let class=class_paths[item.header.trim()];
-            let _scope=declaration_objects::activate(item);
+            let _scope=declaration_objects::activate(item,owner_plan);
             if let Some(input)=declaration_objects::begin_header(item,class,&dmb,&type_metadata)? {
                 if declaration_objects::replay_output(&input,class,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)? {
                     type_metadata.group_preapplied.insert(class);logical_group_reused+=1;
@@ -5045,7 +5045,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     // already-linked result without decoding its full relocation recipe.
                                     if let (Some(semantic),Some(portable_proof))=(portable_semantic.as_deref(),portable_proof.as_deref()){
                                         if let Some(block_key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text){
-                                            if let Some(object)=session.output_composition.prior_observed_object(&block_key,semantic).cloned(){
+                                            if let Some(object)=session.output_composition.prior_observed_object(&block_key,semantic)?{
                                                 if let Some((_,name))=object.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v3"){
                                                     let compact=(||->Result<Option<(procedure_fragments::ProcedureRange,dm_output::wire_image::PreparedRangeAppend,dm_store::Key)>,String>{
                                                         let key=session.procedure_fragments.projection_descriptor_key(name)?;
@@ -5065,7 +5065,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                         if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=physical.end().procs){return Err("compact emitted range shape mismatch".into());}
                                                         Ok(Some((procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(physical),emitted},append,key)))
                                                     })();
-                                                    match compact{Ok(Some((row,append,key)))=>{saved=Some(Arc::new(row));projected_append=Some(append);projected_carried=Some(object.witness);projected_descriptor=Some(key);observed_payload_reused=true;valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE compact projection result reused: start={start} end={end} full_recipe_decode=false");}},Ok(None)=>{},Err(error)=>{eprintln!("DM_STORE compact projection demand fallback: start={start} end={end} error={error}");}}
+                                                    match compact{Ok(Some((row,append,key)))=>{saved=Some(Arc::new(row));projected_append=Some(append);projected_carried=Some(object.witness.clone());projected_descriptor=Some(key);observed_payload_reused=true;valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE compact projection result reused: start={start} end={end} full_recipe_decode=false");}},Ok(None)=>{},Err(error)=>{eprintln!("DM_STORE compact projection demand fallback: start={start} end={end} error={error}");}}
                                                 }
                                             }
                                         }
@@ -5094,7 +5094,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                 let recipe_key=if let Some(key)=session.physical_projection.artifact_recipe(&artifact){key}else{let key=procedure_linker::recipe_key(&portable)?;session.physical_projection.remember_artifact(&artifact,key)?;key};
                                                 let block_key=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text).ok_or("observed block key encoding")?;
                                                 let current_semantic=portable_semantic.as_deref().ok_or("current symbolic linker semantic license missing")?;
-                                                if let Some(object)=session.output_composition.prior_observed_object(&block_key,current_semantic).cloned(){
+                                                if let Some(object)=session.output_composition.prior_observed_object(&block_key,current_semantic)?{
                                                     let license=procedure_linker::current_license(&portable,recipe_key,&object.witness,&dmb,&strings,&plan,&mut session.physical_projection,&physical_domains,|operand,plan|range_recipe::resolve(operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,plan,&prefix_procedures));
                                                     if license.as_ref().ok()==object.witness.read_identities.last(){
                                                         let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?.map(|(row,_)|row);
@@ -5106,7 +5106,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                             let base=output_composition::counts(capture.cursor).ok_or("observed emission cursor overflow")?;
                                                             let emitted=portable.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize).ok_or("observed emitted assignment overflow")).collect::<Result<Vec<_>,_>>()?;
                                                             if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=physical.end().procs){return Err("observed emitted range shape mismatch".into());}
-                                                            projected_carried=Some(object.witness);observed_payload_reused=true;
+                                                            projected_carried=Some(object.witness.clone());observed_payload_reused=true;
                                                             if session.procedure_fragments.stats.portable_attempts<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical query direct result reused: start={start} end={end} named_witness_hydration=false");}
                                                             return Ok((procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(physical),emitted},append));
                                                         }
@@ -5155,7 +5155,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                     _=>Err(std::io::Error::other("unsupported portable resolved operand")),
                                                 };
                                                 let key=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text).ok_or("observed block key encoding")?;
-                                                let prior=session.output_composition.prior_observed_object(&key,semantic).cloned();
+                                                let prior=session.output_composition.prior_observed_object(&key,semantic)?;
                                                 if let Some(object)=prior.filter(|object|observed.as_ref().is_some_and(|observed|session.output_composition.observed_links_match(object,observed))){
                                                     let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?.map(|(row,_)|row);
                                                     if let Some(previous)=previous.filter(|row|row.version==2&&row.proof==object.pages.physical_manifest&&row.emitted.len()==end-start){
@@ -6887,8 +6887,8 @@ fn emit_type<'a>(
 ) -> Result<(), String> {
     let path = item.header.trim();
     let group_preapplied=classes.get(path).is_some_and(|class|metadata.group_preapplied.contains(class));
-    let has_owner_program=item.children.iter().any(|child|declaration_operations::eligible(&child.header));
-    let _owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item))};
+    let has_owner_program=!owner_plan.operation_keys.is_empty();
+    let _owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan))};
     if !path.starts_with('/') || path == "/" {
         return Err(format!("type path must be absolute: {path}"));
     }

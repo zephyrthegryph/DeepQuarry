@@ -1,7 +1,7 @@
 //! Disk-backed structural composition, using the linker's existing witnesses.
 //! This index authorizes no semantic reuse: callers still use ObjectWitness and
 //! the authoritative dependency graph. Physical prefixes must remain exact.
-use crate::object_directory::{AllocationCounts,LinkedObject,ObjectWitness,OrderedDirectory};
+use crate::object_directory::{AllocationCounts,LinkedObject,ObjectPages,ObjectWitness,OrderedDirectory};
 use dm_store::{Digest256,Key,Store};
 use serde::{Deserialize,Serialize};
 use sha2::{Digest,Sha256};
@@ -25,7 +25,28 @@ impl PrefixSummary {
 #[derive(Clone,Debug,Eq,PartialEq,Serialize,Deserialize)]
 struct NodeRef {identity:Digest256,depth:u8,summary:PrefixSummary}
 #[derive(Serialize,Deserialize)]
-enum Node {Leaf(#[serde(deserialize_with="decode_leaf")] Vec<LinkedObject>),Branch(#[serde(deserialize_with="decode_children")] Vec<NodeRef>)}
+enum Node {Leaf(#[serde(deserialize_with="decode_leaf")] Vec<LinkedObject>),Branch(#[serde(deserialize_with="decode_children")] Vec<NodeRef>),AddressedLeaf(#[serde(deserialize_with="decode_locators")] Vec<ObjectLocator>),Object(LinkedObject)}
+/// Authenticated lookup metadata, never a substitute for the full reuse witness.
+/// Its enclosing pinned directory owns the addressed witness payload.
+#[derive(Clone,Debug,Serialize,Deserialize)]
+pub struct ObjectLocator {
+    pub key:String,pub semantic_identity:String,pub recipe_identity:String,
+    pub start:AllocationCounts,pub end:AllocationCounts,pub pages:ObjectPages,
+    pub read_marker:Option<String>,payload:Digest256,
+    #[serde(skip)] legacy:Option<Arc<LinkedObject>>,
+}
+impl ObjectLocator {
+    pub fn is_legacy_inline(&self)->bool{self.legacy.is_some()}
+    fn from_object(object:&LinkedObject,payload:Digest256)->Self{Self{key:object.key.clone(),semantic_identity:object.witness.semantic_identity.clone(),recipe_identity:object.witness.recipe_identity.clone(),start:object.witness.start.clone(),end:object.end.clone(),pages:object.pages.clone(),read_marker:object.witness.read_identities.first().cloned(),payload,legacy:None}}
+    fn summary(&self)->PrefixSummary{PrefixSummary{objects:1,start:self.start.clone(),end:self.end.clone()}}
+    pub fn valid_ranges(&self)->bool{self.summary().valid()&&!self.key.is_empty()&&self.pages.ranges.iter().all(|range|range.start.checked_add(range.count).is_some())&&[&self.semantic_identity,&self.recipe_identity].iter().all(|value|value.len()==64&&value.bytes().all(|b|b.is_ascii_hexdigit()))&&self.read_marker.as_ref().is_none_or(|value|value.len()==64&&value.bytes().all(|b|b.is_ascii_hexdigit()))}
+    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
+        ledger.add_owned(self.key.capacity()+self.semantic_identity.capacity()+self.recipe_identity.capacity()+self.read_marker.as_ref().map_or(0,String::capacity));
+        ledger.add_owned(self.pages.physical_manifest.capacity()+self.pages.typed_manifests.capacity()*std::mem::size_of::<(String,String)>()+self.pages.typed_manifests.iter().map(|(a,b)|a.capacity()+b.capacity()).sum::<usize>()+self.pages.ranges.capacity()*std::mem::size_of::<crate::object_directory::ObjectRange>());
+        if let Some(object)=&self.legacy{ledger.add_shared(Arc::as_ptr(object),std::mem::size_of::<LinkedObject>()+32);object.charge_retained(ledger);}
+    }
+}
+fn decode_locators<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<Vec<ObjectLocator>,D::Error>{bounded::<D,ObjectLocator,FANOUT>(deserializer)}
 fn bounded<'de,D,T,const N:usize>(deserializer:D)->Result<Vec<T>,D::Error> where D:serde::Deserializer<'de>,T:Deserialize<'de>{
     struct Items<T,const N:usize>(std::marker::PhantomData<T>);
     impl<'de,T:Deserialize<'de>,const N:usize> serde::de::Visitor<'de> for Items<T,N>{type Value=Vec<T>;
@@ -128,7 +149,7 @@ impl CompositionDirectory {
         let value=self.store.read_objects(&[sha],PAGE_BYTES,PAGE_BYTES+32,None)?.pop().flatten().ok_or_else(||invalid("composition legacy child missing"))?;
         *migration_bytes=migration_bytes.saturating_add(value.bytes().len()+256);if *migration_bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"composition legacy migration exceeds64MiB"));}
         let node:Node=rmp_serde::from_slice(value.bytes()).map_err(io::Error::other)?;
-        let children=match node{Node::Leaf(_)=>Vec::new(),Node::Branch(children)=>children.into_iter().map(|child|child.identity).collect::<Vec<_>>()};
+        let children=match node{Node::Leaf(_)|Node::Object(_)=>Vec::new(),Node::Branch(children)=>children.into_iter().map(|child|child.identity).collect::<Vec<_>>(),Node::AddressedLeaf(objects)=>objects.into_iter().map(|object|object.payload).collect()};
         self.retain_children(&children)?;
         for child in &children{self.ensure_node(*child,depth+1,migration_bytes)?;}
         self.stage(value.bytes(),&children)?;Ok(())
@@ -148,9 +169,18 @@ impl CompositionDirectory {
         let value=self.store.read_objects(&[sha],PAGE_BYTES,PAGE_BYTES+32,None)?.pop().flatten().ok_or_else(||invalid("composition immutable node missing"))?;rmp_serde::from_slice(value.bytes()).map_err(io::Error::other)
     }
     fn leaf(&self,objects:Vec<LinkedObject>)->io::Result<NodeRef>{
-        if objects.is_empty()||objects.len()>LEAF||objects.iter().any(|object|!object.valid_ranges()){return Err(invalid("composition leaf invalid"));}
-        let summary=join(objects.iter().map(|object|PrefixSummary{objects:1,start:object.witness.start.clone(),end:object.end.clone()}))?;
-        let bytes=encode(&Node::Leaf(objects))?;Ok(NodeRef{identity:self.publish(&bytes,&[])?,depth:0,summary})
+        if objects.is_empty()||objects.len()>FANOUT||objects.iter().any(|object|!object.valid_ranges()){return Err(invalid("composition leaf invalid"));}
+        let locators=objects.iter().map(|object|self.store_object(object)).collect::<io::Result<Vec<_>>>()?;
+        self.locator_leaf(locators)
+    }
+    fn store_object(&self,object:&LinkedObject)->io::Result<ObjectLocator>{
+        if !object.valid_ranges(){return Err(invalid("composition object invalid"));}
+        let bytes=encode(&Node::Object(object.clone()))?;let payload=self.publish(&bytes,&[])?;Ok(ObjectLocator::from_object(object,payload))
+    }
+    fn locator_leaf(&self,locators:Vec<ObjectLocator>)->io::Result<NodeRef>{
+        if locators.is_empty()||locators.len()>FANOUT||locators.iter().any(|row|!row.valid_ranges()||row.legacy.is_some()){return Err(invalid("composition locator leaf invalid"));}
+        let summary=join(locators.iter().map(ObjectLocator::summary))?;let children:Vec<_>=locators.iter().map(|row|row.payload).collect();
+        let bytes=encode(&Node::AddressedLeaf(locators))?;Ok(NodeRef{identity:self.publish(&bytes,&children)?,depth:0,summary})
     }
     fn branch(&self,children:Vec<NodeRef>)->io::Result<NodeRef>{
         if children.is_empty()||children.len()>FANOUT||children.iter().any(|child|child.depth!=children[0].depth){return Err(invalid("composition child shape invalid"));}
@@ -163,29 +193,56 @@ impl CompositionDirectory {
         let node:Node=self.read(reference.identity)?;
         let actual=match &node{
             Node::Leaf(objects)=>{if reference.depth!=0||objects.is_empty()||objects.len()>LEAF||objects.iter().any(|object|!object.valid_ranges()){return Err(invalid("composition leaf shape invalid"));}join(objects.iter().map(|object|PrefixSummary{objects:1,start:object.witness.start.clone(),end:object.end.clone()}))?},
+            Node::AddressedLeaf(objects)=>{if reference.depth!=0||objects.is_empty()||objects.len()>FANOUT||objects.iter().any(|object|!object.valid_ranges()){return Err(invalid("composition addressed leaf shape invalid"));}join(objects.iter().map(ObjectLocator::summary))?},
+            Node::Object(_)=>return Err(invalid("composition payload used as directory node")),
             Node::Branch(children)=>{if reference.depth==0||children.is_empty()||children.len()>FANOUT||children.iter().any(|child|child.depth.checked_add(1)!=Some(reference.depth)){return Err(invalid("composition branch shape invalid"));}join(children.iter().map(|child|child.summary.clone()))?},
         };
         if actual!=reference.summary{return Err(invalid("composition node summary mismatch"));}Ok(node)
     }
     fn seal(&self,node:Option<NodeRef>,order:Digest256)->io::Result<CompositionRoot>{
-        let record=RootRecord{version:1,node,order};let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();let bytes=encode(&record)?;
+        let record=RootRecord{version:2,node,order};let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();let bytes=encode(&record)?;
         let identity=self.publish(&bytes,&children)?;let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);
         let root=CompositionRoot{pin:self.pin_root(identity)?,identity,record};self.finish_stage()?;Ok(root)
     }
     pub fn restore(&self,sha:Digest256)->io::Result<CompositionRoot>{
-        let record:RootRecord=self.read(sha)?;if record.version!=1{return Err(invalid("composition root version unsupported"));}if let Some(node)=&record.node{self.node(node)?;}
+        let record:RootRecord=self.read(sha)?;if !matches!(record.version,1|2){return Err(invalid("composition root version unsupported"));}if let Some(node)=&record.node{self.node(node)?;}
         let bytes=encode(&record)?;let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();if self.publish(&bytes,&children)?!=sha{return Err(invalid("composition restored root identity mismatch"));}let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);let root=CompositionRoot{pin:self.pin_root(sha)?,identity:sha,record};self.finish_stage()?;Ok(root)
     }
     pub fn build(&self,directory:&OrderedDirectory)->io::Result<CompositionRoot>{
         if directory.objects.len()>MAX_OBJECTS||!directory.validate(){return Err(invalid("composition ordered directory invalid"));}
         let keys:Vec<_>=directory.objects.iter().map(|object|object.key.as_str()).collect();let order=order_identity(&keys)?;
-        let mut nodes=Vec::new();for objects in directory.objects.chunks(LEAF){nodes.push(self.leaf(objects.to_vec())?);}
+        let mut nodes=Vec::new();for objects in directory.objects.chunks(FANOUT){nodes.push(self.leaf(objects.to_vec())?);}
         while nodes.len()>1{let mut next=Vec::with_capacity(nodes.len().div_ceil(FANOUT));for children in nodes.chunks(FANOUT){next.push(self.branch(children.to_vec())?);}nodes=next;}
         self.seal(nodes.pop(),order)
     }
     pub fn object_at(&self,root:&CompositionRoot,mut ordinal:usize)->io::Result<LinkedObject>{
         if ordinal>=root.len(){return Err(invalid("composition ordinal out of bounds"));}let mut reference=root.record.node.clone().ok_or_else(||invalid("composition root empty"))?;
-        loop{match self.node(&reference)?{Node::Leaf(objects)=>return objects.get(ordinal).cloned().ok_or_else(||invalid("composition leaf ordinal missing")),Node::Branch(children)=>{let mut found=None;for child in children{if ordinal<child.summary.objects{found=Some(child);break;}ordinal-=child.summary.objects;}reference=found.ok_or_else(||invalid("composition child ordinal missing"))?;}}}
+        loop{match self.node(&reference)?{Node::Leaf(objects)=>return objects.get(ordinal).cloned().ok_or_else(||invalid("composition leaf ordinal missing")),Node::AddressedLeaf(objects)=>return self.load_object(objects.get(ordinal).ok_or_else(||invalid("composition leaf ordinal missing"))?),Node::Object(_)=>return Err(invalid("composition payload used as directory node")),Node::Branch(children)=>{let mut found=None;for child in children{if ordinal<child.summary.objects{found=Some(child);break;}ordinal-=child.summary.objects;}reference=found.ok_or_else(||invalid("composition child ordinal missing"))?;}}}
+    }
+    pub fn load_object(&self,locator:&ObjectLocator)->io::Result<LinkedObject>{
+        if let Some(object)=&locator.legacy{return Ok((**object).clone());}
+        let Node::Object(object)=self.read(locator.payload)?else{return Err(invalid("composition witness payload shape invalid"));};
+        let actual=ObjectLocator::from_object(&object,locator.payload);
+        if !object.valid_ranges()||actual.key!=locator.key||actual.semantic_identity!=locator.semantic_identity||actual.recipe_identity!=locator.recipe_identity||actual.start!=locator.start||actual.end!=locator.end||actual.pages!=locator.pages||actual.read_marker!=locator.read_marker{return Err(invalid("composition witness differs from authenticated roster"));}Ok(object)
+    }
+    pub fn matches_object(&self,locator:&ObjectLocator,object:&LinkedObject)->io::Result<bool>{
+        if let Some(old)=&locator.legacy{return Ok(old.as_ref()==object);}
+        Ok(identity(&encode(&Node::Object(object.clone()))?)==locator.payload)
+    }
+    /// Compact roster reads retain no operand/witness arrays for new roots.
+    /// Legacy leaves retain their original authenticated full rows explicitly.
+    pub fn visit_locators(&self,root:&CompositionRoot,range:Range<usize>,mut visit:impl FnMut(usize,&[ObjectLocator])->io::Result<()>)->io::Result<()>{
+        if range.start>range.end||range.end>root.len(){return Err(invalid("composition visit range invalid"));}
+        fn walk(directory:&CompositionDirectory,node:&NodeRef,base:usize,range:&Range<usize>,visit:&mut impl FnMut(usize,&[ObjectLocator])->io::Result<()>)->io::Result<()>{
+            if range.end<=base||range.start>=base+node.summary.objects{return Ok(());}
+            match directory.node(node)?{
+                Node::Leaf(objects)=>{let mut rows=Vec::with_capacity(objects.len());for object in objects{let mut row=ObjectLocator::from_object(&object,identity(b"legacy-inline-object"));row.legacy=Some(Arc::new(object));rows.push(row);}let start=range.start.saturating_sub(base).min(rows.len());let end=range.end.saturating_sub(base).min(rows.len());visit(base+start,&rows[start..end])},
+                Node::AddressedLeaf(rows)=>{let start=range.start.saturating_sub(base).min(rows.len());let end=range.end.saturating_sub(base).min(rows.len());visit(base+start,&rows[start..end])},
+                Node::Branch(children)=>{let mut offset=base;for child in children{walk(directory,&child,offset,range,visit)?;offset+=child.summary.objects;}Ok(())},
+                Node::Object(_)=>Err(invalid("composition payload used as directory node")),
+            }
+        }
+        if let Some(node)=&root.record.node{walk(self,node,0,&range,&mut visit)?;}Ok(())
     }
     pub fn reusable_at(&self,root:&CompositionRoot,ordinal:usize,current:&ObjectWitness)->io::Result<Option<LinkedObject>>{let object=self.object_at(root,ordinal)?;Ok(object.reusable(current).then_some(object))}
     /// Stream bounded leaf slices. The callback must not retain an unbounded
@@ -197,6 +254,8 @@ impl CompositionDirectory {
             if range.end<=base||range.start>=base+node.summary.objects{return Ok(());}
             match directory.node(node)?{
                 Node::Leaf(objects)=>{let start=range.start.saturating_sub(base).min(objects.len());let end=range.end.saturating_sub(base).min(objects.len());visit(base+start,&objects[start..end])},
+                Node::AddressedLeaf(locators)=>{let start=range.start.saturating_sub(base).min(locators.len());let end=range.end.saturating_sub(base).min(locators.len());for (offset,locator) in locators[start..end].iter().enumerate(){let object=directory.load_object(locator)?;visit(base+start+offset,std::slice::from_ref(&object))?;}Ok(())},
+                Node::Object(_)=>Err(invalid("composition payload used as directory node")),
                 Node::Branch(children)=>{let mut offset=base;for child in children{walk(directory,&child,offset,range,visit)?;offset+=child.summary.objects;}Ok(())},
             }
         }
@@ -205,13 +264,16 @@ impl CompositionDirectory {
     fn rewrite(&self,reference:&NodeRef,range:Range<usize>,replacement:&mut Option<&[LinkedObject]>)->io::Result<Vec<NodeRef>>{
         if range.start==0&&range.end==reference.summary.objects&&replacement.is_none(){return Ok(Vec::new());}
         match self.node(reference)?{
-            Node::Leaf(objects)=>{let mut values=Vec::with_capacity(LEAF*3);values.extend_from_slice(&objects[..range.start]);if let Some(additions)=replacement.take(){values.extend_from_slice(additions);}values.extend_from_slice(&objects[range.end..]);values.chunks(LEAF).map(|objects|self.leaf(objects.to_vec())).collect()},
+            Node::Leaf(objects)=>self.rewrite_leaf(objects,range,replacement),
+            Node::AddressedLeaf(locators)=>{let mut values=Vec::with_capacity(LEAF*3);values.extend_from_slice(&locators[..range.start]);if let Some(additions)=replacement.take(){for object in additions{values.push(self.store_object(object)?);}}values.extend_from_slice(&locators[range.end..]);values.chunks(FANOUT).map(|rows|self.locator_leaf(rows.to_vec())).collect()},
+            Node::Object(_)=>Err(invalid("composition payload used as directory node")),
             Node::Branch(children)=>{let mut next=Vec::with_capacity(FANOUT+2);let mut offset=0usize;for child in children{let end=offset+child.summary.objects;let removes=range.start<end&&range.end>offset;let inserts=replacement.is_some()&&range.start>=offset&&range.start<=end;if removes||inserts{next.extend(self.rewrite(&child,range.start.saturating_sub(offset).min(child.summary.objects)..range.end.saturating_sub(offset).min(child.summary.objects),replacement)?);}else{next.push(child);}offset=end;}next.chunks(FANOUT).map(|children|self.branch(children.to_vec())).collect()},
         }
     }
+    fn rewrite_leaf(&self,objects:Vec<LinkedObject>,range:Range<usize>,replacement:&mut Option<&[LinkedObject]>)->io::Result<Vec<NodeRef>>{let mut values=Vec::with_capacity(LEAF*3);values.extend_from_slice(&objects[..range.start]);if let Some(additions)=replacement.take(){values.extend_from_slice(additions);}values.extend_from_slice(&objects[range.end..]);values.chunks(FANOUT).map(|objects|self.leaf(objects.to_vec())).collect()}
     fn splice_checked(&self,root:&CompositionRoot,range:Range<usize>,replacement:&[LinkedObject],order:Digest256)->io::Result<CompositionRoot>{
         if range.start>range.end||range.end>root.len()||replacement.len()>LEAF||root.len()-range.len()+replacement.len()>MAX_OBJECTS{return Err(invalid("composition splice exceeds bound"));}
-        let mut additions=Some(replacement);let mut nodes=if let Some(node)=&root.record.node{self.rewrite(node,range,&mut additions)?}else{additions.take();replacement.chunks(LEAF).map(|objects|self.leaf(objects.to_vec())).collect::<io::Result<Vec<_>>>()?};
+        let mut additions=Some(replacement);let mut nodes=if let Some(node)=&root.record.node{self.rewrite(node,range,&mut additions)?}else{additions.take();replacement.chunks(FANOUT).map(|objects|self.leaf(objects.to_vec())).collect::<io::Result<Vec<_>>>()?};
         if additions.is_some(){return Err(invalid("composition replacement not consumed"));}
         while nodes.len()>1{let mut next=Vec::new();for children in nodes.chunks(FANOUT){next.push(self.branch(children.to_vec())?);}nodes=next;}
         let mut node=nodes.pop();while let Some(reference)=&node{if reference.depth==0{break;}match self.node(reference)?{Node::Branch(children) if children.len()==1=>node=children.into_iter().next(),_=>break,}}
@@ -221,7 +283,7 @@ impl CompositionDirectory {
     pub fn replace(&self,root:&CompositionRoot,range:Range<usize>,replacement:&[LinkedObject])->io::Result<CompositionRoot>{
         if range.start>range.end||range.end>root.len()||range.len()!=replacement.len()||replacement.len()>LEAF{return Err(invalid("composition replacement shape invalid"));}
         if replacement.is_empty(){return Ok(root.clone());}
-        for (offset,object) in replacement.iter().enumerate(){if self.object_at(root,range.start+offset)?.key!=object.key{return Err(invalid("composition replacement changes ordered identity"));}}
+        self.visit_locators(root,range.clone(),|base,locators|{for (offset,locator) in locators.iter().enumerate(){if locator.key!=replacement[base-range.start+offset].key{return Err(invalid("composition replacement changes ordered identity"));}}Ok(())})?;
         self.splice_checked(root,range,replacement,root.record.order)
     }
     /// Structural edits reuse the caller's exact previous/current order lists.

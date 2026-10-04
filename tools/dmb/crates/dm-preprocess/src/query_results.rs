@@ -5,7 +5,22 @@ const MAGIC:&[u8]=b"DMPPQ01";
 const INPUTS:&str="preprocess-recorded-inputs-v1";
 const RESULTS:&str="preprocess-expansion-results-v1";
 #[derive(Serialize,Deserialize)]
-struct ResultRoot {version:u8,digest:[u8;32],length:usize,chunks:Vec<QueryResultDescriptor>}
+struct ResultRoot {version:u8,digest:[u8;32],length:usize,#[serde(deserialize_with="result_chunks")] chunks:Vec<QueryResultDescriptor>}
+// The current envelope contains at most four 512 KiB metadata chunks.
+// Enforce that protocol bound during decode, before growing the directory.
+fn result_chunks<'de,D:serde::Deserializer<'de>>(decoder:D)->Result<Vec<QueryResultDescriptor>,D::Error>{
+ struct Chunks;
+ impl<'de> serde::de::Visitor<'de> for Chunks{
+  type Value=Vec<QueryResultDescriptor>;
+  fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("at most four expansion metadata chunks")}
+  fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut rows:A)->Result<Self::Value,A::Error>{
+   let mut chunks=Vec::with_capacity(4);
+   while let Some(row)=rows.next_element()?{if chunks.len()==4{return Err(serde::de::Error::custom("expansion metadata chunk bound"));}chunks.push(row);}
+   Ok(chunks)
+  }
+ }
+ decoder.deserialize_seq(Chunks)
+}
 pub(super) struct PublishedInput {pub root:Key,stage:dm_store::ProducerStage}
 fn eligible_stage(store:&Store,stage:&dm_store::ProducerStage)->Result<(),String>{for keys in stage.members().chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match store.mark_retirable_roots(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("input eligibility conflict".into())}}Ok(())}
 impl PublishedInput{pub fn parent_published(self,store:&Store)->Result<(),String>{eligible_stage(store,&self.stage)}}

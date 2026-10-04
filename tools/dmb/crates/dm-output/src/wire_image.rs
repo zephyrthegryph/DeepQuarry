@@ -64,8 +64,9 @@ impl VerifiedCodeHandle {
 pub enum ListObject {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 #[derive(Default)]
 struct ReadWindow {rows:HashMap<String,Arc<[u8]>>,projections:HashMap<String,Vec<Arc<SparseCodeProjection>>>,bytes:usize}
+struct PendingFacet{key:dm_store::Key,payload:Vec<u8>,base:VerifiedCodeHandle,bytes:Arc<[u8]>}
 #[derive(Default)]
-struct PendingWrites {rows:Vec<dm_store::Change>,bytes:usize,indices:HashMap<String,usize>}
+struct PendingWrites {rows:Vec<dm_store::Change>,facets:Vec<PendingFacet>,bytes:usize,indices:HashMap<String,usize>}
 // Inclusive conservative footprint: repeated Arc aliases remain charged rather
 // than requiring allocation/IO during a producer unlock. Existing admission
 // bounds cap raw bytes, recipes and row counts; this covers capacities and an
@@ -88,6 +89,7 @@ impl RetainedSize for PendingWrites {
     dm_store::Change::Put(key,bytes)=>key.namespace.capacity()+key.name.capacity()+bytes.capacity(),
     dm_store::Change::Delete(key)=>key.namespace.capacity()+key.name.capacity(),
    }).sum::<usize>()
+   +self.facets.capacity()*std::mem::size_of::<PendingFacet>()+self.facets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.payload.capacity()+row.base.resident_bytes()+row.bytes.len()+32).sum::<usize>()
    +self.indices.capacity()*(std::mem::size_of::<(String,usize)>()+16)+self.indices.keys().map(String::capacity).sum::<usize>()
  }
  fn mutation_bound(&self)->usize {code_container_mutation_bound()}
@@ -152,6 +154,33 @@ impl CodeObjectStore {
         let metadata=account.reserve(std::mem::size_of::<Self>()+32+root.capacity()*2+arena_root.capacity()*2+std::mem::size_of::<PathBuf>()+32);
         Ok(Arc::new(Self {
         store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,root,arena_root,repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(VerifiedHandles(Vec::new()),&account),account,_metadata:metadata}))}
+    /// Optional source-owned structure facet. Projected identities include the
+    /// complete immutable relocation recipe; they are never treated as byte SHA.
+    fn list_projection(&self,handle:&VerifiedCodeHandle,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {
+        if !handle.valid(){return Err(invalid("invalid list projection source"));}
+        let identity=rmp_serde::to_vec(&(1u8,schema,handle)).map_err(io::Error::other)?;
+        if identity.len()>1024*1024{return Err(invalid("list projection identity bound"));}
+        let key=dm_store::Key::new(format!("wire-list-facet-{}",schema.name()),format!("{:x}",Sha256::digest(&identity)));
+        let staged=self.pending.lock().unwrap_or_else(|error|error.into_inner()).facets.iter().find(|row|row.key==key).map(|row|row.payload.clone());
+        let bytes=if staged.is_some(){staged}else{self.store.read_many_bounded(std::slice::from_ref(&key),crate::list_projection::MAX_BYTES,crate::list_projection::MAX_BYTES,None)?.values.into_iter().next().flatten()};
+        let bytes=if let Some(bytes)=bytes{bytes}else{
+            let bytes=self.restore(handle)?;
+            let words:Vec<u32>=bytes[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}).collect();
+            let facet=crate::list_projection::Facet{version:1,schema,words:handle.words,rows:crate::list_projection::derive(&words,schema)?};
+            let payload=rmp_serde::to_vec(&facet).map_err(io::Error::other)?;
+            if payload.len()>crate::list_projection::MAX_BYTES{return Err(invalid("list projection payload bound"));}
+            // Share the existing bounded pending publication window. Facet
+            // misses never force a transaction per declaration list.
+            let base=handle.base_handle();let base_bytes=self.restore(&base)?;
+            let charge=payload.len()+base_bytes.len()+base.resident_bytes()+key.namespace.len()+key.name.len()+256;
+            if charge>BUDGET{return Err(invalid("list projection staging bound"));}
+            let mut pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
+            if pending.bytes.saturating_add(charge)>BUDGET||pending.facets.len()+pending.rows.len()>=WINDOW{self.commit_pending(&mut pending)?;}
+            if !pending.facets.iter().any(|row|row.key==key){pending.bytes+=charge;pending.facets.push(PendingFacet{key:key.clone(),payload:payload.clone(),base,bytes:base_bytes});}
+            payload
+        };
+        let facet:crate::list_projection::Facet=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;facet.validate(schema,handle.words)?;Ok(facet.rows)
+    }
     pub fn cache_root(&self)->&Path {&self.root}
     pub fn io_stats(&self)->CodeIoStats {*self.io_stats.lock().unwrap_or_else(|error|error.into_inner())}
     fn namespace()->&'static str {"wire-list-object-v1"}
@@ -314,15 +343,36 @@ impl CodeObjectStore {
         if !matches!(self.store.publish_objects(&root,objects,&[],None)?,dm_store::Commit::Applied){return Err(invalid("wire object publication conflict"));}
         Ok(())
     }
+    /// One bounded optional-facet window owns its immutable bases. This bridge
+    /// records lifetime edges only; semantic facet identity remains schema plus
+    /// the exact artifact recipe, independent of window grouping/edit history.
+    fn publish_list_facets(&self,facets:&[PendingFacet])->io::Result<()> {
+        if facets.is_empty(){return Ok(());}
+        if facets.len()>WINDOW{return Err(invalid("list facet publication window bound"));}
+        let mut bases=std::collections::BTreeMap::new();for row in facets{bases.entry(row.base.digest.as_str()).or_insert(row.bytes.as_ref());}
+        let mut hash=Sha256::new();hash.update(b"wire-list-facet-base-window-v1");for key in bases.keys(){hash.update(key.as_bytes());}
+        let source=dm_store::Key::new("content-object-roots-v1",format!("wire-list-facet-window-v1/{:x}",hash.finalize()));
+        let objects=bases.iter().map(|(key,bytes)|Ok((object_identity(key)?,*bytes))).collect::<io::Result<Vec<_>>>()?;
+        if !matches!(self.store.publish_objects(&source,&objects,&[],None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet base publication conflict"));}
+        let stage=self.store.begin_producer_stage(None)?;let witnesses=self.store.witness_many(std::slice::from_ref(&source),4096,None)?;
+        if !matches!(stage.retain_named(&witnesses,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet base acquisition conflict"));}
+        let changes=facets.iter().map(|row|dm_store::Change::Put(row.key.clone(),row.payload.clone())).collect::<Vec<_>>();
+        let edges=facets.iter().map(|row|(row.key.clone(),vec![source.clone()])).collect();
+        if !matches!(stage.write_named_owned(&changes,&edges,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet publication conflict"));}
+        let mut complete=facets.iter().map(|row|dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(format!("{:x}",Sha256::digest(&row.payload)))}).collect::<Vec<_>>();complete.extend(witnesses);
+        for rows in complete.chunks(256){if !matches!(self.store.mark_retirable_roots(rows,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"list facet eligibility conflict"));}}
+        Ok(())
+    }
     /// Admit only after an accepted durable transaction. Moving the committed
     /// payloads into shared ownership avoids keeping a second Vec pool.
     fn commit_pending(&self,pending:&mut PendingWrites)->io::Result<()> {
-        if pending.rows.is_empty(){return Ok(());}
+        if pending.rows.is_empty()&&pending.facets.is_empty(){return Ok(());}
         let objects:Vec<_>=pending.rows.iter().map(|change|match change {
             dm_store::Change::Put(key,value)=>Ok((object_identity(&key.name)?,value.as_slice())),
             _=>Err(invalid("wire object pending deletion unsupported")),
         }).collect::<io::Result<_>>()?;
         self.publish_payloads(&objects)?;drop(objects);
+        self.publish_list_facets(&pending.facets)?;
         let completed=std::mem::take(pending);let mut count=0usize;let mut bytes=0usize;
         {let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
             for change in completed.rows {if let dm_store::Change::Put(key,value)=change {count+=1;bytes+=value.len();arena.insert(self.arena_root.clone(),&key.name,Arc::<[u8]>::from(value));}}
@@ -347,7 +397,7 @@ impl CodeObjectStore {
             self.repair_backing.store(false,std::sync::atomic::Ordering::Relaxed);
         }
         let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());
-        if !pending.rows.is_empty() {self.commit_pending(&mut pending)?;}Ok(())
+        if !pending.rows.is_empty()||!pending.facets.is_empty() {self.commit_pending(&mut pending)?;}Ok(())
     }
     /// One bounded ownership session, before serial composition consumes rows.
     pub fn prefetch(&self,handles:&[VerifiedCodeHandle])->io::Result<()> {
@@ -577,6 +627,12 @@ impl ListObjectTable {
                 let bytes=self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?.restore(h)?;
                 Ok(bytes[2..].chunks_exact(h.width).map(|b|if h.width==2 {u16::from_le_bytes(b.try_into().unwrap()) as u32}
                     else {u32::from_le_bytes(b.try_into().unwrap())}).collect::<Vec<_>>().into())}
+        }
+    }
+    pub fn project(&self,index:usize,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {
+        match self.rows.get(index).ok_or_else(||invalid("list projection index out of bounds"))? {
+            ListObject::Resident(words)=>crate::list_projection::derive(words,schema),
+            ListObject::Addressed(handle)=>self.store.as_ref().ok_or_else(||invalid("list projection store missing"))?.list_projection(handle,schema),
         }
     }
     pub fn materialize_mut(&mut self,index:usize)->io::Result<&mut ListWords> {

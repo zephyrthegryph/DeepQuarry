@@ -7,7 +7,10 @@ const ENTRIES:usize=4096;
 #[derive(Clone,Hash,Eq,PartialEq)]
 struct Key {projected:bool,digest:String,words:usize,width:usize}
 pub(crate) struct Directory {rows:Vec<(u32,usize)>,_reservation:AllocationReservation}
-impl Directory {pub fn ordinal(&self,id:u32)->Option<usize>{let index=self.rows.binary_search_by_key(&id,|row|row.0).ok()?;Some(self.rows[index].1)}}
+impl Directory {
+ /// IDs observed under this exact immutable declaration-list shape.
+ pub fn ids(&self)->impl Iterator<Item=u32>+'_ {self.rows.iter().map(|row|row.0)}
+ pub fn ordinal(&self,id:u32)->Option<usize>{let index=self.rows.binary_search_by_key(&id,|row|row.0).ok()?;Some(self.rows[index].1)}}
 #[derive(Default)]
 pub(crate) struct VariableDirectories {rows:HashMap<Key,Arc<Directory>>,account:Arc<AllocationAccount>,hits:usize,misses:usize}
 impl VariableDirectories {
@@ -24,9 +27,9 @@ impl VariableDirectories {
   let bytes=32+std::mem::size_of::<Directory>()+(key.words/2)*std::mem::size_of::<(u32,usize)>();
   if self.rows.len()>=ENTRIES||self.account.live_bytes().saturating_add(bytes)>PAYLOAD_LIMIT{self.rows.clear();self.rows.shrink_to_fit();}
   if self.account.live_bytes().saturating_add(bytes)>PAYLOAD_LIMIT{return Ok(None)}
-  let words=image.list_words(id)?;
-  if words.len()!=key.words{return Err(io::Error::new(io::ErrorKind::InvalidData,"declaration directory shape changed"))}
-  let mut rows:Vec<_>=words.chunks_exact(2).enumerate().map(|(ordinal,pair)|(pair[0],ordinal)).collect();
+  let projected=image.list_projection(id,dm_output::list_projection::Schema::VariablePairs)?;
+  if projected.len()!=key.words/2||projected.iter().enumerate().any(|(ordinal,row)|row[1]as usize!=ordinal){return Err(io::Error::new(io::ErrorKind::InvalidData,"declaration directory shape changed"))}
+  let mut rows:Vec<_>=projected.into_iter().map(|row|(row[0],row[1]as usize)).collect();
   rows.sort_unstable_by_key(|&(id,ordinal)|(id,ordinal));rows.dedup_by_key(|row|row.0);
   let actual=32+std::mem::size_of::<Directory>()+rows.capacity()*std::mem::size_of::<(u32,usize)>();
   if self.account.live_bytes().saturating_add(actual)>PAYLOAD_LIMIT{return Ok(None)}

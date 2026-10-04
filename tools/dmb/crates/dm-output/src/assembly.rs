@@ -86,6 +86,7 @@ pub trait AssemblyImage {
     fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> where Self:Sized {attach_owner_proc(self,owner,owner_path,verb,proc_index).map(|_|())}
     fn list_count(&self)->usize;
     fn list_words(&self,id:u32)->io::Result<ListWords>;
+    fn list_projection(&self,id:u32,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {crate::list_projection::derive(&self.list_words(id)?,schema)}
     fn list_len(&self,id:u32)->io::Result<usize> {if let Some(words)=self.resident_list(id) {return Ok(words.len());}Ok(self.list_words(id)?.len())}
     fn list_range(&self,id:u32,start:usize,end:usize)->io::Result<Vec<u32>> {
         if start>end||end-start>1024 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"list row range exceeds bound"));}
@@ -255,6 +256,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
 
     fn list_count(&self)->usize {self.lists.len()}
     fn list_words(&self,id:u32)->io::Result<ListWords> {self.lists.read_words(id as usize)}
+    fn list_projection(&self,id:u32,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {self.lists.project(id as usize,schema)}
     fn list_len(&self,id:u32)->io::Result<usize> {WireListSource::word_count(&self.lists,id as usize)}
     fn resident_list(&self,id:u32)->Option<&ListWords> {self.lists.resident_words(id as usize)}
     fn list_mut(&mut self,id:u32)->io::Result<&mut ListWords> {self.lists.materialize_mut(id as usize)}

@@ -212,11 +212,12 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,prepared:Op
 }
 fn shard_charge(shard:&SourceShard)->usize {
     fn plan_charge(plan:&default_plans::OwnerDeclarationPlan)->usize {
-        256+plan.identity.capacity()+plan.semantic_identity.capacity()+plan.explicit_parent.as_ref().map_or(0,String::capacity)
+        std::mem::size_of::<default_plans::OwnerDeclarationPlan>()+64+plan.identity.capacity()+plan.semantic_identity.capacity()+plan.explicit_parent.as_ref().map_or(0,String::capacity)
             +plan.expressions.capacity()*std::mem::size_of::<default_plans::OwnerFieldExpression>()
             +plan.expressions.iter().map(|field|field.name.capacity()+field.expression.as_ref().map_or(0,String::capacity)).sum::<usize>()
             +plan.const_member_ordinals.capacity()*std::mem::size_of::<usize>()
             +plan.operation_keys.capacity()*std::mem::size_of::<String>()+plan.operation_keys.iter().map(String::capacity).sum::<usize>()
+            +plan.operation_members.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<(usize,usize)>())
             +plan.mutable_names.iter().map(|name|name.capacity()+64).sum::<usize>()
             +plan.field_types.iter().map(|(name,kind)|name.capacity()+kind.capacity()+96).sum::<usize>()
     }

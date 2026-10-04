@@ -23,6 +23,7 @@ struct RecordingFileSystem<'a> {
     retained: Option<&'a BTreeMap<PathBuf, RetainedSource>>,
     prefetched: Option<&'a BTreeMap<PathBuf, Result<PreparedSource, String>>>,
     unchanged: Option<&'a BTreeSet<PathBuf>>,
+    verified: RefCell<BTreeSet<PathBuf>>,
     digests: RefCell<BTreeMap<PathBuf, [u8; 32]>>,
     texts: RefCell<BTreeMap<PathBuf, Arc<str>>>,
     stamps: RefCell<BTreeMap<PathBuf, FileStamp>>,
@@ -32,6 +33,18 @@ struct RecordingFileSystem<'a> {
 }
 
 impl SourceProvider for RecordingFileSystem<'_> {
+    fn verified_source(&self,path:&Path)->Result<Option<dm_preprocess::VerifiedSource>,String>{
+        if crate::input_proof::exact_inputs(){return Ok(None);}
+        let current=if let Some(source)=self.prefetched.and_then(|rows|rows.get(path)){Some(source.as_ref().map_err(Clone::clone)?)}
+            else if self.unchanged.is_some_and(|rows|rows.contains(path)){self.retained.and_then(|rows|rows.get(path))}else{None};
+        let Some(current)=current else{return Ok(None);};
+        let Some(stamp)=&current.stamp else{return Ok(None);};
+        self.digests.borrow_mut().insert(path.to_owned(),current.digest);
+        self.stamps.borrow_mut().insert(path.to_owned(),stamp.clone());
+        self.verified.borrow_mut().insert(path.to_owned());
+        Ok(Some(dm_preprocess::VerifiedSource{digest:current.digest,decoded_len:current.content_len}))
+    }
+
     fn read(&self, path: &Path) -> Result<String, String> {
         self.read_shared(path).map(|text| text.to_string())
     }
@@ -95,7 +108,8 @@ impl SourceProvider for RecordingFileSystem<'_> {
     }
 
     fn observe_dependency(&self, path: &Path, expected: [u8; 32]) -> Result<(), String> {
-        self.read_shared(path)?;
+        let verified=self.verified.borrow().contains(path);
+        if !verified&&self.verified_source(path)?.is_none(){self.read_shared(path)?;}
         if self.digests.borrow().get(path).copied() != Some(expected) {
             return Err(format!("source changed while composing include result: {}", path.display()));
         }
@@ -111,6 +125,7 @@ impl SourceProvider for RecordingFileSystem<'_> {
     }
 
     fn fingerprint(&self, path: &Path) -> Result<[u8; 32], String> {
+        if let Some(current)=self.verified_source(path)?{return Ok(current.digest);}
         if let Some(digest) = self.digests.borrow().get(path) {
             return Ok(*digest);
         }
@@ -1036,7 +1051,14 @@ fn discover_with_retained(
             sources_reused: provider.reused.get(),
             ..Default::default()
         };
-        let sources = provider.texts.into_inner();
+        let mut sources = provider.texts.into_inner();
+        // These metadata-only entries are reconstructed from the same retained
+        // immutable PreparedSource below; never pass them to source execution.
+        for path in provider.verified.into_inner(){
+            if !sources.contains_key(&path){
+                if let Some(source)=provider.prefetched.and_then(|rows|rows.get(&path)).and_then(|row|row.as_ref().ok()).or_else(||provider.retained.and_then(|rows|rows.get(&path))){sources.insert(path,Arc::clone(&source.text));}
+            }
+        }
         let stamps = provider.stamps.into_inner();
         let digests = provider.digests.into_inner();
         let mut proof =

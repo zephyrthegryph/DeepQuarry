@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `c31da1bf6c`. No Rust tests,
+claim. The last coherent workspace check passed at `3c62b5fba7`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -122,8 +122,10 @@ establish it.
   payload publication are checked within fixed budgets. Compact portable
   descriptors let licensed link reuse avoid full portable/physical payload
   reads. Immutable physical range writer/reader ownership is checked; legacy
-  physical aliases are read-only compatibility data. Portable alias writer
-  migration and explicit emitted-sidecar ownership carry remain active.
+  physical aliases are read-only compatibility data. New portable descriptors
+  own immutable source and physical locators directly; current scoped markers
+  replace new semantic alias writes. Emitted-sidecar carry requires the exact
+  retained row or the authenticated immutable read key. These changes are checked.
 * Compact owner allocation facts, sparse initializer reference facts, and
   operation-key facets are checked. Authored procedure rosters use binary
   declaration identities and lazy descriptor expansion. Sparse typed row
@@ -144,8 +146,25 @@ establish it.
   batch. Source/macro inputs, recipes, output chunks, and selectors are staged
   before their accepted owner roots. Cold readers hold the accepted index pin.
   The old file index is a read-only fallback; new writers no longer publish it.
-  New output portable aliases and cross-store typed/code ownership remain
-  separate lifecycle work, not completed retirement support.
+  Ordinary include producers and cache replay use the same mixed addressed
+  output pieces as ordered blocks. Cold unit readers restore metadata and
+  piece locators with the accepted index pin; text hydration is demand-only.
+  Exact newly produced piece eligibility avoids retiring reused legacy nodes.
+  Cross-store typed/code ownership remains separate lifecycle work, not
+  completed retirement support.
+
+Pending compilation in the next coherent slice:
+
+* Exact source-producer receipts admit green cached includes before decoded
+  source text is requested; unknown sources retain the existing input path.
+* Source-produced operation member ordinals replace repeated eligible/header
+  classification in declaration consumers. Unsupported families retain exact
+  source derivation.
+* Generic typed list facets describe declaration ID/ordinal and initial-value
+  ID/word-offset structure under a full raw or projected artifact identity.
+  Optional facets own real immutable base-object bridge roots in the same store;
+  current owner paths and referenced variable/value rows remain consumer reads.
+* Compact output-directory locators with demanded witnesses are being migrated.
 
 The checked checkpoint includes authenticated per-piece layout handoff, generic
 query/file source backing, lazy initializer payload demand, scoped semantic
