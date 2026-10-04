@@ -3,12 +3,14 @@ use super::*;
 
 #[derive(Clone,serde::Serialize,serde::Deserialize)]
 pub(super) struct InitializerRecipe {
+    #[serde(default)] pub owner:Option<u32>,
     pub key:crate::ProcKey,
     pub descriptor:crate::ProcDescriptor,
     pub source:InitializerSourceHandle,
 }
 /// Portable content identity; decoded text is optional and never needed on a
-/// prepared graph hit. Assignment groups remain the authoritative rebuild input.
+/// prepared graph hit. The generated text is an immutable declaration output;
+/// legacy/in-memory-only paths retain authored assignments as a fallback.
 #[derive(Clone,serde::Serialize,serde::Deserialize)]
 pub(super) struct InitializerSourceHandle {
     pub digest:String,
@@ -20,39 +22,55 @@ pub(super) struct InitializerSourceHandle {
 pub(super) struct InitializerSources {store:Option<dm_store::Store>}
 impl InitializerSources {
     pub(super) fn open(root:&Path)->Self {Self {store:dm_store::Store::open(root.join("declaration-fragments.redb")).ok()}}
-    pub(super) fn archive(&self,recipes:&mut [InitializerRecipe]) {
-        let mut pending=Vec::new();let mut bytes=0usize;
-        for recipe in recipes {
-            if let Some(source)=recipe.source.resident.take() {
-                if self.store.is_some()&&source.len()<=8*1024*1024 {
-                    if bytes.saturating_add(source.len())>8*1024*1024 {
-                        if let Some(store)=&self.store {let _=store.commit(&[],&pending,None);}
-                        pending.clear();bytes=0;
+    pub(super) fn available(&self)->bool {self.store.is_some()}
+    /// Publish exact source bodies before discarding resident producer payloads.
+    /// Failure retains every handle needed by the current generation and is
+    /// propagated; it must never turn an unavailable body into an empty input.
+    pub(super) fn archive(&self,recipes:&mut [InitializerRecipe])->Result<(),String> {
+        let store=self.store.as_ref().ok_or("initializer source store unavailable")?;
+        let mut first=0usize;
+        while first<recipes.len(){
+            let mut end=first;let mut bytes=0usize;let mut pending=Vec::new();
+            while end<recipes.len(){
+                let recipe=&recipes[end];
+                if let Some(source)=&recipe.source.resident {
+                    if source.len()>8*1024*1024{return Err("initializer source exceeds archive bound".into());}
+                    if !pending.is_empty()&&bytes.saturating_add(source.len())>8*1024*1024{break;}
+                    if source.len()!=recipe.source.bytes||crate::incremental::digest(source.as_bytes())!=recipe.source.digest {
+                        return Err("initializer source producer identity mismatch".into());
                     }
                     bytes+=source.len();
                     pending.push(dm_store::Change::Put(dm_store::Key::new("initializer-source-v1",&recipe.source.digest),source.as_bytes().to_vec()));
                 }
+                end+=1;
             }
+            if !pending.is_empty()&&store.commit(&[],&pending,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied {
+                return Err("initializer source publication conflicted".into());
+            }
+            for recipe in &mut recipes[first..end]{recipe.source.resident=None;}
+            first=end;
         }
-        if !pending.is_empty() {if let Some(store)=&self.store {let _=store.commit(&[],&pending,None);}}
+        Ok(())
     }
-    fn restore_batch(&self,plans:&[InitializerRecipe],start:usize,graph:&mut crate::ProjectProcedureGraph)->HashMap<usize,Arc<str>> {
-        let mut restored=HashMap::new();let Some(store)=&self.store else{return restored;};
+    fn restore_batch(&self,plans:&[InitializerRecipe],start:usize,graph:&mut crate::ProjectProcedureGraph)->Result<HashMap<usize,Arc<str>>,String> {
+        let mut restored=HashMap::new();let Some(store)=&self.store else{return Ok(restored);};
         let missing:Vec<_>=plans.iter().enumerate().filter(|(_,plan)|!matches!(graph.probe(&plan.key,&plan.descriptor),crate::ProcedureProbe::Resident(crate::ProcedureArtifact::Prepared(_)))).collect();
         let keys:Vec<_>=missing.iter().map(|(_,plan)|dm_store::Key::new("initializer-source-v1",&plan.source.digest)).collect();
-        if keys.is_empty(){return restored;}
-        // A bounded window read is optional; oversized windows rebuild from the
-        // authoritative assignment rows instead of allocating an unbounded batch.
-        if let Ok(read)=store.read_many_bounded(&keys,8*1024*1024,8*1024*1024,None) {
-            for ((index,plan),bytes) in missing.into_iter().zip(read.values) {
-                if let Some(bytes)=bytes {
-                    if bytes.len()==plan.source.bytes&&crate::incremental::digest(&bytes)==plan.source.digest {
-                        if let Ok(source)=String::from_utf8(bytes) {restored.insert(start+index,Arc::from(source));}
-                    }
+        if keys.is_empty(){return Ok(restored);}
+        // The composition consumer bounds the current source window before
+        // requesting bodies. Absence remains distinct from corrupt/unreadable
+        // payloads, which must never be replaced by another source derivation.
+        let read=store.read_many_bounded(&keys,8*1024*1024,8*1024*1024,None).map_err(|error|format!("initializer source read failed: {error}"))?;
+        for ((index,plan),bytes) in missing.into_iter().zip(read.values) {
+            if let Some(bytes)=bytes {
+                if bytes.len()!=plan.source.bytes||crate::incremental::digest(&bytes)!=plan.source.digest {
+                    return Err(format!("initializer source identity mismatch: {}",plan.source.digest));
                 }
+                let source=String::from_utf8(bytes).map_err(|error|format!("invalid initializer source UTF-8: {error}"))?;
+                restored.insert(start+index,Arc::from(source));
             }
         }
-        restored
+        Ok(restored)
     }
 }
 fn initializer_source(assignments:&[PendingDynamic],global:bool,dmb:&impl dm_output::assembly::AssemblyImage,strings:&StringIndex)->String {
@@ -68,7 +86,7 @@ pub(super) fn recipes(groups:&[(Option<u32>,Vec<PendingDynamic>)],dmb:&impl dm_o
         let owner_path=owner.and_then(|id|dmb.class(id as usize).ok()).and_then(|row|dmb.string(row.path_string_id())).map(|path|String::from_utf8_lossy(path)).unwrap_or_default();
         let digest=crate::incremental::digest(source.as_bytes());
         InitializerRecipe {key:crate::ProcKey {path:format!("@initializer|{owner_path}|{attach}|{digest}"),occurrence:0},
-            descriptor:crate::ProcDescriptor {body_digest:digest.clone(),frame_digest:"initializer-invocation-v2".into()},source:InitializerSourceHandle {digest:digest.clone(),bytes:source.len(),resident:Some(Arc::from(source))}}
+            owner:*owner,descriptor:crate::ProcDescriptor {body_digest:digest.clone(),frame_digest:"initializer-invocation-v2".into()},source:InitializerSourceHandle {digest:digest.clone(),bytes:source.len(),resident:Some(Arc::from(source))}}
     }).collect()
 }
 pub(super) fn group_assignments(pending:Vec<PendingDynamic>)->Vec<(Option<u32>,Vec<PendingDynamic>)> {
@@ -146,7 +164,7 @@ pub(super) fn emit_initializer_groups_with_pool(
             graph_prefetch_time += started.elapsed();
         }
         let source_restore_started = std::time::Instant::now();
-        let mut hydrated_sources=session.as_deref_mut().map(|session|session.initializer_sources.restore_batch(&plans[start..end],start,&mut session.graph)).unwrap_or_default();
+        let mut hydrated_sources=match session.as_deref_mut(){Some(session)=>session.initializer_sources.restore_batch(&plans[start..end],start,&mut session.graph)?,None=>HashMap::new()};
         source_restore_time += source_restore_started.elapsed();
         let mut prepared = Vec::with_capacity(procedure_pipeline::LOWERING_WINDOW);
         let mut serial_results = Vec::with_capacity(procedure_pipeline::LOWERING_WINDOW);
@@ -192,7 +210,9 @@ pub(super) fn emit_initializer_groups_with_pool(
                 continue;
             }
             lowered_groups += 1;
-            let source=plan.source.resident.clone().or_else(||hydrated_sources.remove(&ordinal)).unwrap_or_else(||Arc::from(initializer_source(&assignments,owner.is_none(),dmb,strings)));
+            let source=if let Some(source)=plan.source.resident.clone().or_else(||hydrated_sources.remove(&ordinal)){source}
+                else if assignments.is_empty(){return Err(format!("initializer source unavailable: {}",plan.source.digest));}
+                else{Arc::from(initializer_source(&assignments,owner.is_none(),dmb,strings))};
             if source.len()!=plan.source.bytes||crate::incremental::digest(source.as_bytes())!=plan.source.digest {return Err("initializer source identity mismatch".into());}
             let parse_started = std::time::Instant::now();
             let mut ast = parse(&source);

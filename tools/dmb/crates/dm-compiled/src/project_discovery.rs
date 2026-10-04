@@ -489,7 +489,7 @@ impl DiscoveryCache {
             self.include_frontier = None;
             (discovered, Some(expansion))
         } else {
-            let (project, sources, proof, digests, stamps, stats, pieces) = discover_with_retained(
+            let (mut project, sources, proof, digests, stamps, stats, pieces) = discover_with_retained(
                 root,
                 defines,
                 &mut self.expansions,
@@ -498,11 +498,15 @@ impl DiscoveryCache {
                 previous,
                 &mut self.include_frontier,
             )?;
+            let expansion = match project.producer_segments.take() {
+                Some(roster) => crate::prepared_project::SegmentedExpansion::from_producer_segments(
+                    roster.segments.iter().cloned().collect(),
+                ).map_err(io::Error::other)?,
+                None => crate::prepared_project::SegmentedExpansion::from_pieces(pieces),
+            };
             (
                 (project, sources, proof, digests, stamps, stats),
-                Some(crate::prepared_project::SegmentedExpansion::from_pieces(
-                    pieces,
-                )),
+                Some(expansion),
             )
         };
         trace_preparation_stage("discovery and expansion pieces", discovery_started);

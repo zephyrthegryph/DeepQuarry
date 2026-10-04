@@ -6,6 +6,8 @@ use std::{borrow::Cow, sync::Arc, collections::HashMap, hash::{Hash, Hasher}};
 /// generation and bound their read by the requested authenticated extent.
 pub trait SegmentBacking: Send + Sync + std::fmt::Debug {
     fn read(&self, expected_len: usize) -> Result<Arc<str>, String>;
+    /// Resident descriptor and lifetime metadata; excludes latent disk bytes.
+    fn resident_bytes(&self) -> usize;
 }
 
 /// Layout belongs to the producer's authenticated result, independently of
@@ -115,6 +117,15 @@ impl SegmentedSource {
             rows.push((piece.text,piece.len,piece.lines,piece.non_boundaries,None,piece.digest));
         }
         let mut source=Self::with_backings(rows);source.providers=providers.into();Ok(source)
+    }
+    /// Combine producer-validated layouts with both legacy file and query
+    /// backings. The provider collection has the exact same row cardinality.
+    pub fn with_mixed_backings(pieces:impl IntoIterator<Item=(Arc<str>,usize,Arc<[usize]>,Arc<[usize]>,Option<Arc<std::path::PathBuf>>,[u8;32],Option<Arc<dyn SegmentBacking>>)>) -> Self {
+        let mut rows=Vec::new();let mut providers=Vec::new();
+        for(text,len,lines,utf8,file,digest,provider)in pieces {
+            rows.push((text,len,lines,utf8,file,digest));providers.push(provider);
+        }
+        let mut source=Self::with_backings(rows);source.providers=providers.into();source
     }
     fn content(&self,index:usize)->Result<Arc<str>,String> {
         if self.pieces[index].len()==self.lengths[index] {return Ok(Arc::clone(&self.pieces[index]));}

@@ -17,6 +17,7 @@ struct Manifest {
     global_proc_ids: Vec<String>, shared: Vec<String>, invocations: Vec<Vec<String>>,
     #[serde(default)] invocation_directory:Option<String>,
     #[serde(default)] owner_bindings:Option<String>,
+    #[serde(default)] source_backed_initializers:bool,
 }
 /// Physical assignment rows refer to a canonical symbolic path directory.
 /// The directory is a representation of the current producer output, not a
@@ -234,6 +235,7 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     }
     let mut shared_overlay=binding_descriptor.as_ref().map(|_|owner_binding_queries::snapshot::global_overlay(&metadata.shared));
     let manifest=Manifest {
+        source_backed_initializers:metadata.source_backed_initializers,
         image:put(&mut writes,&value.image.snapshot().ok()?.export_snapshot().ok()?)?, strings:put(&mut writes,&metadata.strings)?,
         proc_paths:put(&mut writes,&metadata.proc_paths)?, class_paths:put(&mut writes,&metadata.class_paths)?,
         pending:Vec::new(),pending_roster:Some(put(&mut writes,&PendingRoster::capture(&metadata.pending)?)?), dynamic:put_rows(&mut writes,&metadata.dynamic,|row|crate::content_hash::compact(b"snapshot-dynamic-anchor-v1",&(row.owner.and_then(|id|owners.get(&id).copied()),&row.name)))?,
@@ -249,6 +251,10 @@ pub(super) fn store(root:&Path,key:&str,value:&mut FrozenSkeleton,bindings:&Owne
     // ownership assumptions. Legacy skeleton.redb remains read-only fallback.
     let packed=dm_store::PackedRecords::new(writes.store.clone(),"declaration-snapshot-manifest-v6").ok()?;
     let mut children:Vec<Key>=[&manifest.image,&manifest.strings,&manifest.proc_paths,&manifest.class_paths,&manifest.initializer_globals,&manifest.global_proc_ids,&manifest.shared].into_iter().flatten().map(|name|Key::new(NAMESPACE,name)).collect();
+    if metadata.source_backed_initializers{
+        children.extend(metadata.initializers.iter().chain(&metadata.modified_initializers)
+            .map(|recipe|Key::new("initializer-source-v1",&recipe.source.digest)));
+    }
     if let Some(keys)=&manifest.pending_roster{children.extend(keys.iter().map(|name|Key::new(NAMESPACE,name)));}
     for groups in [&manifest.pending,&manifest.dynamic,&manifest.initializers,&manifest.modified_initializers,&manifest.invocations]{children.extend(groups.iter().flatten().map(|name|Key::new(NAMESPACE,name)));}
     if let Some(identity)=&binding_descriptor{children.push(owner_binding_queries::snapshot::locator(writes.store.clone(),identity).ok()?);}
@@ -289,6 +295,7 @@ pub(super) fn load(root:&Path,key:&str,code_store:Arc<dm_output::wire_image::Cod
     let manifest:Manifest=serde_json::from_slice(manifest_bytes).ok()?;
     let image=dm_output::wire_image::WireImageBuilder::restore_snapshot(get(&store,&manifest.image)?,code_store).ok()?;
     let metadata=SkeletonMetadata {
+        source_backed_initializers:manifest.source_backed_initializers,
         strings:get(&store,&manifest.strings)?,proc_paths:get(&store,&manifest.proc_paths)?,class_paths:get(&store,&manifest.class_paths)?,
         pending:if let Some(keys)=&manifest.pending_roster{get::<PendingRoster>(&store,keys)?.restore()?}else{
             // Legacy row payloads deserialize to Arc paths; normalize their

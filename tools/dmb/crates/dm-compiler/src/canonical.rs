@@ -76,6 +76,7 @@ pub(super) struct SkeletonMetadata {
     pub class_paths: HashMap<String, u32>,
     pub pending: Vec<OwnedPendingProc>,
     pub dynamic: Vec<PendingDynamic>,
+    #[serde(default)] pub source_backed_initializers:bool,
     pub initializers: Vec<initializer_pipeline::InitializerRecipe>,
     pub modified_initializers: Vec<initializer_pipeline::InitializerRecipe>,
     pub initializer_globals: HashMap<String, u32>,
@@ -1219,7 +1220,7 @@ impl CanonicalSession {
         self.owner_bindings.bind(&root,&project_identity);
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(&root)));
         const_eval::bind_cache(&root);
-        semantic_declarations::bind_cache(&root);
+        semantic_declarations::bind_cache_scoped(&root,&project_identity);
         default_plans::bind_cache(&root);
         declaration_operations::bind(&root);
         self.project = Some(identity);
@@ -1353,6 +1354,7 @@ impl CanonicalSession {
         self.output_composition.bind(self.procedure_fragments.composition_store());
         self.output_composition.set_parent_code_store(self.procedure_fragments.code_store());
     }
+    pub(crate) fn producer_scope(&self)->Option<String>{self.project.as_ref().map(|project|match &self.configuration{Some(configuration)=>format!("{}\0{configuration}",project.display()),None=>project.to_string_lossy().into_owned()})}
     pub(crate) fn bind_project(&mut self, project: &Path, cache_root: &Path) {
         let identity = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
         if self.project.as_ref() == Some(&identity) {
@@ -1378,7 +1380,7 @@ impl CanonicalSession {
         self.owner_bindings.bind(cache_root,&identity.to_string_lossy());
         self.owner_frames = Arc::new(Mutex::new(OwnerFrameQueries::open(cache_root)));
         const_eval::bind_cache(cache_root);
-        semantic_declarations::bind_cache(cache_root);
+        semantic_declarations::bind_cache_scoped(cache_root,&identity.to_string_lossy());
         default_plans::bind_cache(cache_root);
         declaration_operations::bind(cache_root);
         self.project = Some(identity);

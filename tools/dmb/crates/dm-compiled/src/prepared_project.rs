@@ -194,7 +194,7 @@ impl PreparedProject {
                 .segments
                 .iter()
                 .map(|piece| {
-                    piece.text.len() + (piece.lines.len()+piece.non_boundaries.len()) * std::mem::size_of::<usize>() + piece.blob.as_ref().map_or(0,|path|path.as_os_str().len()*2)+128
+                    piece.text.len() + (piece.lines.len()+piece.non_boundaries.len()) * std::mem::size_of::<usize>() + piece.blob.as_ref().map_or(0,|path|path.as_os_str().len()*2)+piece.provider.as_ref().map_or(0,|provider|provider.resident_bytes())+128
                 })
                 .sum::<usize>()
             + self.project.text.capacity()

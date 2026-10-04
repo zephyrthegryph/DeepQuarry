@@ -18,6 +18,8 @@ mod ordered_transitions;
 mod ordered_transitions_disk;
 mod stable_blocks;
 mod ordered_blocks_disk;
+mod output_segments;
+pub use output_segments::ProducerSegments;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod query_results;
 pub use emission_identity::{SourceSemanticIdentity, EmissionEdit};
@@ -69,6 +71,8 @@ pub struct Unit {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PreprocessedProject {
+    /// Authenticated producer layout/backing transport; semantic identity is separate.
+    pub producer_segments:Option<ProducerSegments>,
     pub text: String,
     pub units: Vec<Unit>,
     /// Flat expanded-content checksums; consult `unit_digest_validity` before use.
@@ -311,7 +315,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
-            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })
@@ -1159,13 +1163,16 @@ fn preprocess_project_inner<P: SourceProvider>(
         ctx.output.diagnostics.push(Diagnostic {path:project.to_owned(), line:0, kind:DiagnosticKind::Io, message});
     }
     ctx.output.final_macros = ctx.macros.materialize();
-    let pieces = ctx.expanded.finish();
+    let (pieces,producer_segments) = ctx.expanded.finish();
     if !segmented {
         ctx.output.text = pieces.iter().map(|piece| piece.as_ref()).collect();
     }
     ctx.output.unit_digest_validity=vec![true;ctx.output.units.len()];
     if segmented {
-        let source=dm_syntax::SegmentedSource::new(pieces.clone());
+        let source=match dm_syntax::SegmentedSource::with_providers(producer_segments.segments.iter().cloned()){
+            Ok(source)=>source,Err(error)=>{ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:format!("producer expansion layout: {error}")});dm_syntax::SegmentedSource::new(pieces.clone())}
+        };
+        ctx.output.producer_segments=Some(producer_segments);
         match SourceSemanticIdentity::build(&ctx.output,&source,&ctx.project_dir) {
             Ok(identity)=>ctx.output.semantic_identity=Some(Arc::new(identity)),
             Err(error)=>ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:error}),
@@ -1216,6 +1223,7 @@ struct ExpandLocation<'a> {
 /// Newline-anchored immutable pieces and one bounded unfinished output piece.
 #[derive(Default)]
 struct ExpansionWriter {
+    producer:BTreeMap<usize,dm_syntax::SourceSegment>,
     pieces: Vec<Arc<str>>,
     offsets: Vec<usize>,
     pending: String,
@@ -1273,7 +1281,10 @@ impl ExpansionWriter {
         self.visit_range(start,end,|part|text.push_str(part));
         text
     }
-    fn finish(mut self) -> Vec<Arc<str>> { self.commit(); self.pieces }
+    fn finish(mut self) -> (Vec<Arc<str>>,ProducerSegments) {
+        self.commit();let segments=self.pieces.iter().enumerate().map(|(ordinal,piece)|self.producer.remove(&ordinal).unwrap_or_else(||output_segments::PieceLayout::from_text(piece).segment(Arc::clone(piece),None))).collect::<Vec<_>>();
+        (self.pieces,ProducerSegments{segments:segments.into()})
+    }
 }
 
 struct Context<'a, P: SourceProvider> {

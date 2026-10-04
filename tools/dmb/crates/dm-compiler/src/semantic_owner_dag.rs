@@ -5,7 +5,7 @@ use dm_store::{Store,Key,Change};
 const LIMIT:usize=32*1024*1024;
 #[derive(Default)]
 struct Artifacts {
-    root:Option<std::path::PathBuf>,store:Option<Store>,packed:BTreeMap<String,dm_store::PackedRecords>,
+    root:Option<std::path::PathBuf>,scope:Option<String>,publisher:Option<Arc<Mutex<dm_store::ScopedRootPublisher>>>,store:Option<Store>,packed:BTreeMap<String,dm_store::PackedRecords>,
     owners:BTreeMap<String,(Arc<Owner>,usize)>,seeds:BTreeMap<String,(Arc<BuiltinModel>,usize)>,
     missing:BTreeSet<String>,bytes:usize,pending:Vec<(Key,Vec<u8>)>,pending_bytes:usize,
 }
@@ -15,13 +15,20 @@ fn artifacts()->&'static Mutex<Artifacts> {
 }
 fn namespace()->String {format!("symbolic-owner-recipes-v2-{}",env!("DM_EMISSION_FINGERPRINT"))}
 fn seeds_namespace()->String {format!("symbolic-builtin-schema-v1-{}",env!("DM_EMISSION_FINGERPRINT"))}
-pub(super) fn bind(root:&std::path::Path) {
+pub(super) fn bind(root:&std::path::Path,scope:Option<&str>) {
     let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-    if cache.root.as_deref()==Some(root) {return;}
+    if cache.root.as_deref()==Some(root) {
+        if cache.scope.as_deref()!=scope{
+            cache.publisher=cache.store.clone().zip(scope).and_then(|(store,scope)|dm_store::ScopedRootPublisher::new(store,format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()).map(|publisher|Arc::new(Mutex::new(publisher)));
+            cache.scope=scope.map(str::to_owned);
+        }
+        return;
+    }
     flush_locked(&mut cache);
     let store=Store::open(root.join("resolved-declarations.redb")).ok();let mut packed=BTreeMap::new();
     if let Some(store)=&store{for namespace in [namespace(),shard_namespace(),frontier_namespace()]{if let Ok(records)=dm_store::PackedRecords::new(store.clone(),format!("{namespace}-packed-v1")){packed.insert(namespace,records);}}}
-    *cache=Artifacts {root:Some(root.to_owned()),store,packed,..Default::default()};
+    let publisher=store.clone().zip(scope).and_then(|(store,scope)|dm_store::ScopedRootPublisher::new(store,format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()).map(|publisher|Arc::new(Mutex::new(publisher)));
+    *cache=Artifacts {root:Some(root.to_owned()),scope:scope.map(str::to_owned),publisher,store,packed,..Default::default()};
 }
 fn flush_locked(cache:&mut Artifacts) {
  if cache.pending.is_empty(){return;}
@@ -293,26 +300,34 @@ enum FrontierRow {
     Owner(String,String),Global(String,Field),AuthoredGlobal(String,Field),
     Source {identity:String,owner_slots:BTreeMap<String,Vec<usize>>,globals:Vec<String>},
 }
-fn persist_frontier(model:&SemanticDeclarations) {
-    let Some(index)=model.source_index.as_ref()else{return;};
+fn persist_frontier(model:&SemanticDeclarations,publisher:Option<&Arc<Mutex<dm_store::ScopedRootPublisher>>>)->Option<dm_store::RootPin> {
+    let Some(index)=model.source_index.as_ref()else{return None;};
+    let publisher=publisher?;
     let (store,packed,owner_records,source_records)={let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-        flush_locked(&mut cache);if !cache.pending.is_empty(){return;}
+        flush_locked(&mut cache);if !cache.pending.is_empty(){return None;}
         (cache.store.clone(),cache.packed.get(&frontier_namespace()).cloned(),cache.packed.get(&namespace()).cloned(),cache.packed.get(&shard_namespace()).cloned())};
-    let (Some(store),Some(packed),Some(owner_records),Some(source_records))=(store,packed,owner_records,source_records)else{return;};
+    let (Some(store),Some(packed),Some(owner_records),Some(source_records))=(store,packed,owner_records,source_records)else{return None;};
+    let stage=store.begin_producer_stage(None).ok()?;
     let mut page=Vec::<Vec<u8>>::new();let mut page_bytes=0usize;let mut total=0usize;let mut pages=Vec::new();
     let mut pending=Vec::<(String,Vec<u8>)>::new();let mut pending_bytes=0usize;
     let mut page_dependencies=Vec::<(Key,Key)>::new();
     let mut pending_dependencies=BTreeMap::<String,Vec<(Key,Key)>>::new();
-    fn flush_pending(store:&Store,packed:&dm_store::PackedRecords,pending:&mut Vec<(String,Vec<u8>)>,bytes:&mut usize,dependencies:&mut BTreeMap<String,Vec<(Key,Key)>>)->Option<()> {
+    fn flush_pending(store:&Store,packed:&dm_store::PackedRecords,stage:&dm_store::ProducerStage,pending:&mut Vec<(String,Vec<u8>)>,bytes:&mut usize,dependencies:&mut BTreeMap<String,Vec<(Key,Key)>>)->Option<()> {
         if pending.is_empty(){return Some(());}
         // Publish locator heads through PackedRecords itself. An ordinary Put
         // changes their mandatory inline envelope into a CAS envelope, which
         // cannot be decoded by the packed reader. Rewriting the bounded page
         // batch also repairs legacy malformed heads without trusting them.
         let targets:Vec<_>=dependencies.values().flat_map(|rows|rows.iter().map(|(packed,_)|packed.clone())).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-        if targets.len()>64000{return None;}
-        let observed=store.read_many_bounded(&targets,1024,8*1024*1024,None).ok()?;
-        let available:BTreeSet<_>=targets.iter().zip(&observed.values).filter_map(|(key,value)|value.is_some().then_some(key.clone())).collect();
+        if targets.len()>8192{return None;}
+        let reads=store.begin_producer_stage(None).ok()?;
+        let mut observed_values=Vec::new();
+        for group in targets.chunks(1024){let observed=store.read_many_bounded(group,1024,8*1024*1024,None).ok()?;
+            let present=observed.witnesses.iter().filter(|w|w.value_digest.is_some()).cloned().collect::<Vec<_>>();
+            if !present.is_empty()&&reads.retain_named(&present,None).ok()?!=dm_store::Commit::Applied{return None;}
+            observed_values.extend(observed.values);
+        }
+        let available:BTreeSet<_>=targets.iter().zip(&observed_values).filter_map(|(key,value)|value.is_some().then_some(key.clone())).collect();
         let mut logical=BTreeMap::new();
         for (name,_) in pending.iter() {
             let mut children=Vec::new();
@@ -321,22 +336,22 @@ fn persist_frontier(model:&SemanticDeclarations) {
             }
             children.sort();children.dedup();logical.insert(packed.locator_key(name),children);
         }
-        if !matches!(packed.write_many_with_external_dependencies(pending,&logical,None),Ok(dm_store::Commit::Applied)){return None;}
+        if !matches!(packed.write_many_owned(pending,&logical,stage,None),Ok(dm_store::Commit::Applied)){return None;}
         pending.clear();dependencies.clear();*bytes=0;Some(())
     }
-    fn flush_page(store:&Store,packed:&dm_store::PackedRecords,page:&mut Vec<Vec<u8>>,bytes:&mut usize,pages:&mut Vec<String>,pending:&mut Vec<(String,Vec<u8>)>,pending_bytes:&mut usize,page_dependencies:&mut Vec<(Key,Key)>,pending_dependencies:&mut BTreeMap<String,Vec<(Key,Key)>>)->Option<()> {
+    fn flush_page(store:&Store,packed:&dm_store::PackedRecords,stage:&dm_store::ProducerStage,page:&mut Vec<Vec<u8>>,bytes:&mut usize,pages:&mut Vec<String>,pending:&mut Vec<(String,Vec<u8>)>,pending_bytes:&mut usize,page_dependencies:&mut Vec<(Key,Key)>,pending_dependencies:&mut BTreeMap<String,Vec<(Key,Key)>>)->Option<()> {
         if page.is_empty(){return Some(());}
         let encoded=rmp_serde::to_vec(page).ok()?;let key=format!("{:x}",Sha256::digest(&encoded));
         // Record edges also consume bounded publication memory; sparse source
         // metadata must not create an unbounded dependency directory.
         let edge_bytes:usize=pending_dependencies.values().chain(std::iter::once(&*page_dependencies)).flatten().map(|(packed,legacy)|packed.namespace.len()+packed.name.len()+legacy.namespace.len()+legacy.name.len()+128).sum();
-        if edge_bytes>16*1024*1024 {flush_pending(store,packed,pending,pending_bytes,pending_dependencies)?;}
-        if pending_bytes.saturating_add(encoded.len())>4*1024*1024 {flush_pending(store,packed,pending,pending_bytes,pending_dependencies)?;}
+        if edge_bytes>1024*1024 {flush_pending(store,packed,stage,pending,pending_bytes,pending_dependencies)?;}
+        if pending_bytes.saturating_add(encoded.len())>4*1024*1024 {flush_pending(store,packed,stage,pending,pending_bytes,pending_dependencies)?;}
         *pending_bytes=pending_bytes.saturating_add(encoded.len());pending.push((key.clone(),encoded));
         pending_dependencies.insert(key.clone(),std::mem::take(page_dependencies));
         pages.push(key);page.clear();*bytes=0;Some(())
     }
-    let result=(||->Option<()> {
+    let result=(||->Option<dm_store::RootPin> {
         let mut append=|row:FrontierRow|->Option<()> {
             let dependency=match &row {
                 FrontierRow::Owner(_,identity)=>Some((owner_records.locator_key(identity),Key::new(namespace(),identity))),
@@ -346,7 +361,7 @@ fn persist_frontier(model:&SemanticDeclarations) {
             let bytes=rmp_serde::to_vec(&row).ok()?;
             if bytes.len()>1024*1024{return None;}
             total=total.saturating_add(bytes.len());if total>FRONTIER_BYTES{return None;}
-            if page.len()>=256||page_bytes.saturating_add(bytes.len())>1024*1024 {flush_page(&store,&packed,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;}
+            if page.len()>=256||page_bytes.saturating_add(bytes.len())>1024*1024 {flush_page(&store,&packed,&stage,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;}
             page_bytes+=bytes.len();page.push(bytes);if let Some(dependency)=dependency {page_dependencies.push(dependency);}Some(())
         };
         let mut owners:Vec<_>=model.recipes.iter().collect();owners.sort_by(|a,b|a.0.cmp(b.0));
@@ -357,31 +372,44 @@ fn persist_frontier(model:&SemanticDeclarations) {
         for (name,field) in authored {append(FrontierRow::AuthoredGlobal(name.clone(),field.clone()))?;}
         // Preserve repeated includes and exact encounter order; no set collapse.
         for shard in &index.shards {append(FrontierRow::Source {identity:shard.identity.clone(),owner_slots:shard.owner_slots.clone(),globals:shard.globals.iter().map(|(name,_)|name.clone()).collect()})?;}
-        drop(append);flush_page(&store,&packed,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;
-        flush_pending(&store,&packed,&mut pending,&mut pending_bytes,&mut pending_dependencies)?;
+        drop(append);flush_page(&store,&packed,&stage,&mut page,&mut page_bytes,&mut pages,&mut pending,&mut pending_bytes,&mut page_dependencies,&mut pending_dependencies)?;
+        flush_pending(&store,&packed,&stage,&mut pending,&mut pending_bytes,&mut pending_dependencies)?;
         if pages.len()>4096{return None;}
         let head=rmp_serde::to_vec(&FrontierHead {version:1,builtin:model.builtin_identity.clone(),pages:pages.clone()}).ok()?;
         if head.len()>512*1024{return None;}
-        let mut changes=Vec::new();let mut dependencies=BTreeMap::new();let mut roots=Vec::new();
-        // Fan-out rows obey the Store's 1024-edge limit even at the maximum
-        // frontier size. The latest head owns the complete page directory.
-        for group in pages.chunks(512) {
-            let bytes=rmp_serde::to_vec(group).ok()?;let name=format!("fanout-{:x}",Sha256::digest(&bytes));
-            let key=Key::new(frontier_namespace(),name);
-            changes.push(Change::Put(key.clone(),bytes));dependencies.insert(key.clone(),group.iter().map(|page|packed.locator_key(page)).collect());roots.push(key);
+        let mut records=Vec::new();let mut dependencies=BTreeMap::new();let mut roots=Vec::new();
+        for group in pages.chunks(512){
+            let bytes=rmp_serde::to_vec(group).ok()?;let name=format!("fanout-{:x}",Sha256::digest(&bytes));let key=packed.locator_key(&name);
+            dependencies.insert(key.clone(),group.iter().map(|page|packed.locator_key(page)).collect());roots.push(key);records.push((name,bytes));
         }
-        let key=Key::new(frontier_namespace(),"latest");changes.push(Change::Put(key.clone(),head));dependencies.insert(key,roots);
-        match store.commit_with_dependencies(&[],&changes,&dependencies,None){Ok(dm_store::Commit::Applied)=>Some(()),_=>None}
+        let name=format!("head:{:x}",Sha256::digest(&head));let key=packed.locator_key(&name);dependencies.insert(key.clone(),roots);records.push((name,head));
+        if packed.write_many_owned(&records,&dependencies,&stage,None).ok()?!=dm_store::Commit::Applied{return None;}
+        let observed=store.read_many_bounded(&[key],36,36,None).ok()?;
+        let pin=match publisher.lock().unwrap_or_else(|error|error.into_inner()).publish(observed.witnesses.first()?,None){Ok(pin)=>pin,Err(error)=>{eprintln!("DM_STORE semantic frontier scoped publication retained prior root: {error}");return None;}};
+        // Eligibility is maintenance, not semantic authority. Once the alias
+        // accepted this root, the model must retain its pin even if marking an
+        // optional retirement receipt fails conservatively.
+        if let Err(error)=stage.mark_complete_packed_members(None){eprintln!("DM_STORE semantic frontier retirement receipts retained conservatively: {error}");}
+        Some(pin)
     })();
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier publication: success={} metadata_bytes={total}",result.is_some());}
+    result
 }
 pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<SemanticDeclarations>> {
     let started=std::time::Instant::now();let identity=format!("{:x}",Sha256::digest(builtin_image));
     fn rejected(reason:&str){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier rejected: {reason}");}}
-    let (store,packed)={let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-        let (Some(store),Some(packed))=(cache.store.clone(),cache.packed.get(&frontier_namespace()).cloned())else{rejected("unbound artifact store");return None;};(store,packed)};
-    let read=match store.read_many_bounded(&[Key::new(frontier_namespace(),"latest")],512*1024,512*1024,None){Ok(read)=>read,Err(error)=>{rejected(&format!("head read: {error}"));return None;}};
-    let Some(head)=read.values.into_iter().next().flatten()else{rejected("head absent");return None;};
+    let (store,packed,publisher)={let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
+        let (Some(store),Some(packed))=(cache.store.clone(),cache.packed.get(&frontier_namespace()).cloned())else{rejected("unbound artifact store");return None;};(store,packed,cache.publisher.clone())};
+    let frontier_pin=match publisher.as_ref(){Some(publisher)=>match publisher.lock().unwrap_or_else(|error|error.into_inner()).pin_current(None){Ok(pin)=>pin,Err(error)=>{rejected(&format!("scoped root pin: {error}"));return None;}},None=>None};
+    let head=if let Some(pin)=&frontier_pin{
+        let name=&pin.root().name;if packed.locator_key(name)!=*pin.root(){rejected("scoped root namespace");return None;}
+        let bytes=match packed.read_many(std::slice::from_ref(name),512*1024,512*1024,None){Ok(mut rows)=>rows.pop().flatten(),Err(error)=>{rejected(&format!("scoped head read: {error}"));return None;}}?;
+        if name!=&format!("head:{:x}",Sha256::digest(&bytes)){rejected("scoped head identity");return None;}bytes
+    }else{
+        // Legacy unscoped roots remain protected and are never rewritten here.
+        let read=match store.read_many_bounded(&[Key::new(frontier_namespace(),"latest")],512*1024,512*1024,None){Ok(read)=>read,Err(error)=>{rejected(&format!("legacy head read: {error}"));return None;}};
+        let Some(head)=read.values.into_iter().next().flatten()else{rejected("head absent");return None;};head
+    };
     let head:FrontierHead=match rmp_serde::from_slice(&head){Ok(head)=>head,Err(error)=>{rejected(&format!("head schema: {error}"));return None;}};
     if head.version!=1 {rejected("head version");return None;}
     if head.builtin!=identity {rejected("builtin identity");return None;}
@@ -419,7 +447,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
     }
     if !valid{return None;}
     let owners=builtins.owners.iter().filter(|(path,_)|!recipes.contains_key(*path)).map(|(path,owner)|(path.clone(),Arc::clone(owner))).collect();
-    let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),owners,globals,recipes,
+    let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),frontier_pin,owners,globals,recipes,
         builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {shards,owners:im::HashMap::new(),authored_globals:authored})),
         previous_generation:None,changes:DeclarationChanges::default()});
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier restored: owners={} metadata_bytes={total} resident_bytes={} seconds={:.3}",model.recipes.len(),model.resident_bytes(),started.elapsed().as_secs_f64());}
@@ -467,6 +495,7 @@ impl SourceDeclarationIndex {
     }
 }
 fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Arc<SemanticDeclarations> {
+    let publisher=artifacts().lock().unwrap_or_else(|error|error.into_inner()).publisher.clone();
     let started=std::time::Instant::now();let identity=format!("{:x}",Sha256::digest(builtin_image));
     let previous=previous.filter(|model|model.builtin_identity==identity);
     let builtins=previous.map(|model|Arc::clone(&model.builtins)).unwrap_or_else(||builtin_model(builtin,&identity));
@@ -547,15 +576,16 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
             if let Some(field)=selected {globals.insert(name.clone(),field.clone());} else {globals.remove(name);}
         }
     }
-    let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),owners,globals,recipes,builtin_identity:identity,builtins,source_index:Some(source_index),previous_generation:previous.map(|model|model.generation),changes:DeclarationChanges {owners:changed_paths.clone(),globals:changed_globals}});
+    let mut model=SemanticDeclarations {generation:next_model_generation(),frontier_pin:previous.and_then(|model|model.frontier_pin.clone()),owners,globals,recipes,builtin_identity:identity,builtins,source_index:Some(source_index),previous_generation:previous.map(|model|model.generation),changes:DeclarationChanges {owners:changed_paths.clone(),globals:changed_globals}};
     hydrate_values(&model,previous.map(|_|&changed_paths),globals_changed||previous.is_none());
-    persist_frontier(&model);
+    if let Some(pin)=persist_frontier(&model,publisher.as_ref()){model.frontier_pin=Some(pin);}
+    let model=Arc::new(model);
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE symbolic owner DAG: {reused} unchanged, {rebuilt} changed/imported cached shard recipes in {:.3}s",started.elapsed().as_secs_f64());}
     model
 }
 pub(super) fn resident_bytes()->usize {
     let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-    source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.pending_bytes+cache.packed.values().map(dm_store::PackedRecords::retained_index_bytes).sum::<usize>()+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()+cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()
+    source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.scope.as_ref().map_or(0,String::capacity)+cache.publisher.as_ref().map_or(0,|publisher|publisher.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes())+cache.pending_bytes+cache.packed.values().map(dm_store::PackedRecords::retained_index_bytes).sum::<usize>()+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()+cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()
         +cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()+cache.missing.len()*96
 }
 pub(super) fn trim_to(max_bytes:usize) {

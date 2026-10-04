@@ -64,7 +64,7 @@ pub(crate) fn analysis_resolved_model(
     session:&mut canonical::CanonicalSession,fragments:&[dm_analysis::FrontendFragment],
     source:&dm_syntax::SegmentedSource,builtin_image:&[u8],cache_root:Option<&Path>,
 ) -> Result<Arc<dyn dm_analysis::ResolvedModel>,String> {
-    if let Some(root)=cache_root {semantic_declarations::bind_cache(root);}
+    if let Some(root)=cache_root {if let Some(scope)=session.producer_scope(){semantic_declarations::bind_cache_scoped(root,&scope);}else{semantic_declarations::bind_cache(root);}}
     let modified=collect_modified_types_segmented(source)?;
     // Only fragments containing modified-type aliases need a header projection.
     fn aliases_present(items:&[Item],modified:&ModifiedTypes)->bool {
@@ -4576,8 +4576,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }).collect();
         let mut modified_initializer_recipes=initializer_pipeline::recipes(&modified_groups,&dmb,&strings,false);
         trace(&format!("initializer source handles: primary={} modified={} addressed_bytes={}",initializer_recipes.len(),modified_initializer_recipes.len(),initializer_recipes.iter().chain(&modified_initializer_recipes).map(|recipe|recipe.source.bytes).sum::<usize>()));
-        session.initializer_sources.archive(&mut initializer_recipes);
-        session.initializer_sources.archive(&mut modified_initializer_recipes);
+        let source_backed_initializers=reusable&&session.initializer_sources.available();
+        if source_backed_initializers {
+            session.initializer_sources.archive(&mut initializer_recipes)?;
+            session.initializer_sources.archive(&mut modified_initializer_recipes)?;
+        }
         trace("initializer recipe planning complete; frozen composition start");
         let mut pending_owner_paths=HashMap::<&str,Arc<str>>::new();
         let frozen_pending=pending.iter().map(|proc| {
@@ -4587,7 +4590,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }).collect();
         let frozen = canonical::FrozenSkeleton::new(dmb, canonical::SkeletonMetadata {
             strings:strings.into(), proc_paths, class_paths,
-            pending: frozen_pending, dynamic: pending_dynamic, initializers:initializer_recipes,modified_initializers:modified_initializer_recipes,initializer_globals, global_proc_ids,
+            pending: frozen_pending, dynamic: if source_backed_initializers{Vec::new()}else{pending_dynamic},source_backed_initializers, initializers:initializer_recipes,modified_initializers:modified_initializer_recipes,initializer_globals, global_proc_ids,
             shared: Arc::clone(&shared_bindings), invocations: invocation_plans,invocation_groups,
         });
         trace("frozen composition complete; snapshot publication start");
@@ -4636,7 +4639,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let pending: Vec<_> = state.pending.iter().zip(current).map(|(proc, (item, source_offset))| PendingProc {
         item, source_offset, owner: proc.owner, owner_path: proc.owner_path.to_string(), verb: proc.verb,
     }).collect();
-    let pending_dynamic = state.dynamic.clone();
+    let pending_dynamic = if state.source_backed_initializers{Vec::new()}else{state.dynamic.clone()};
     let shared_bindings = Arc::clone(&state.shared);
     let prepared_member_globals = PreparedMemberGlobals::new(Arc::clone(&shared_bindings));
     let mut emitted = ordered_rows::OrderedRows::<PhysicalEmittedProc>::default();
@@ -5837,7 +5840,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             };
             initializer_pipeline::emit_initializer_composition(
                 &mut dmb,
-                initializer_pipeline::group_assignments(pending_dynamic),
+                if state.source_backed_initializers{state.initializers.iter().map(|recipe|(recipe.owner,Vec::new())).collect()}
+                    else{initializer_pipeline::group_assignments(pending_dynamic)},
                 &mut strings,
                 &class_paths,
                 &resource_ids,
@@ -5857,14 +5861,14 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             // Keep modified-instance groups distinct even when their base owner
             // matches. Restore their requested payloads in one bounded stage,
             // rather than reopening the database for each individual instance.
-            let groups:Vec<_>=modified.declarations.iter().filter(|declaration|!declaration.children.is_empty()).map(|declaration| {
+            let groups:Vec<_>=if state.source_backed_initializers{state.modified_initializers.iter().map(|recipe|(recipe.owner,Vec::new())).collect()}else{modified.declarations.iter().filter(|declaration|!declaration.children.is_empty()).map(|declaration| {
                 let owner=class_paths[&modified.parents[declaration.header.trim()]];
                 let pending=declaration.children.iter().map(|child| {
                     let (name,expression)=child.header.split_once('=').expect("modified assignment");
                     PendingDynamic {owner:Some(owner),name:name.trim().into(),expression:expression.trim().into(),sized_array:false}
                 }).collect();
                 (Some(owner),pending)
-            }).collect();
+            }).collect()};
             let ids=initializer_pipeline::emit_initializer_composition(
                 &mut dmb,groups,&mut strings,&class_paths,&resource_ids,&initializer_globals,
                 &global_proc_ids,&shared_bindings,&prepared_member_globals,lowering_cache,false,

@@ -370,7 +370,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
         let mut identity=[0u8;32];for (at,byte) in identity.iter_mut().enumerate() {*byte=u8::from_str_radix(&digest[at*2..at*2+2],16).map_err(io::Error::other)?;}
         let lines=&manifest.segment_lines[index];let utf8=&manifest.segment_utf8[index];
         if !lines.windows(2).all(|pair|pair[0]<pair[1]) || lines.iter().any(|at|*at>*len) || !utf8.windows(2).all(|pair|pair[0]<pair[1]) || utf8.iter().any(|at|*at>=*len) {return Err(io::Error::other("invalid expansion line/UTF8 index"));}
-        expansion_segments.push(Arc::new(ExpandedSegment {text:Arc::from(""),content_len:*len,blob:Some(Arc::new(store.root.join("prepared-input-chunk-v2").join(&digest[..2]).join(digest))),digest:identity,lines:lines.clone().into(),non_boundaries:utf8.clone().into()}));
+        expansion_segments.push(Arc::new(ExpandedSegment {text:Arc::from(""),content_len:*len,provider:None,blob:Some(Arc::new(store.root.join("prepared-input-chunk-v2").join(&digest[..2]).join(digest))),digest:identity,lines:lines.clone().into(),non_boundaries:utf8.clone().into()}));
         position+=len;
     }
     let expansion = Arc::new(SegmentedExpansion {

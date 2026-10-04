@@ -36,6 +36,7 @@ pub(super) struct DeclarationChanges {
 #[derive(Default)]
 pub(super) struct SemanticDeclarations {
     generation:u64,
+    frontier_pin:Option<dm_store::RootPin>,
     owners: im::HashMap<String, Arc<Owner>>,
     globals: im::HashMap<String, Field>,
     recipes: im::HashMap<String, String>,
@@ -188,11 +189,12 @@ impl SemanticDeclarations {
         DeclarationChanges {owners,globals}
     }
     pub(super) fn resident_bytes(&self)->usize {
+        let pin_bytes=self.frontier_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes);
         let map_charge=self.owners.keys().map(|path|path.capacity()+96).sum::<usize>()
             +self.globals.iter().map(|(name,field)|name.capacity()+field.expression.as_ref().map_or(0,String::capacity)+128).sum::<usize>()
             +self.recipes.iter().map(|(path,key)|path.capacity()+key.capacity()+96).sum::<usize>()+self.builtin_identity.capacity();
         let owners=self.owners.values().map(|owner|owner_dag::charge(owner).div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>();
-        map_charge+owners+self.changes.owners.iter().chain(&self.changes.globals).map(|name|name.capacity()+64).sum::<usize>()+self.source_index.as_ref().map_or(0,|index|index.resident_bytes())
+        pin_bytes+map_charge+owners+self.changes.owners.iter().chain(&self.changes.globals).map(|name|name.capacity()+64).sum::<usize>()+self.source_index.as_ref().map_or(0,|index|index.resident_bytes())
     }
     fn resolve(&self,owner:&str,name:&str,blocked:&HashSet<String>,active:&mut HashSet<(String,String)>,reads:&RefCell<BTreeMap<SemanticRead,String>>) -> Option<const_eval::Constant> {
         if let Some((path,field))=name.split_once("::") {return self.field(path,field,true,active,reads);}
@@ -349,7 +351,14 @@ fn flush_values(cache:&mut ValueArtifacts) {
     if matches!(store.write_many(&cache.pending,None),Ok(dm_store::Commit::Applied)) {cache.pending.clear();cache.pending_bytes=0;}
 }
 pub(super) fn bind_cache(root:&std::path::Path) {
-    owner_dag::bind(root);
+    owner_dag::bind(root,None);
+    bind_values(root);
+}
+pub(super) fn bind_cache_scoped(root:&std::path::Path,scope:&str){
+    owner_dag::bind(root,Some(scope));
+    bind_values(root);
+}
+fn bind_values(root:&std::path::Path){
     let mut cache=value_cache().lock().unwrap_or_else(|error|error.into_inner());
     if cache.root.as_deref()==Some(root) {return;}
     default_queries::reset();

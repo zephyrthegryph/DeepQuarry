@@ -111,29 +111,34 @@ impl<P:SourceProvider> Context<'_,P>{
   // Authentication completes before any semantic effects. Read one bounded leaf
   // at a time into the output-boundary rope; keep only borrowed piece ranges,
   // never a second collection of hydrated receipts or retained-cache text.
-  let mut staged=ExpansionWriter::default();let mut ranges=Vec::with_capacity(leaves.len());let mut metadata=0usize;
+  let mut staged=ExpansionWriter::default();let mut ranges=Vec::with_capacity(leaves.len());let mut metadata=0usize;let mut producer_bytes=0usize;
   for(leaf,position)in &leaves{
    if leaf.line_sensitive&&leaf.physical_start!=*position{return false;}
    metadata=metadata.saturating_add(leaf.charge);if metadata>LIMIT{return false;}
    let Some(shift)=isize::try_from(*position).ok().and_then(|now|isize::try_from(leaf.physical_start).ok().and_then(|old|now.checked_sub(old)))else{return false;};
    if !ordered_blocks::valid_shift(&leaf.receipt,path,&self.project_dir,shift){return false;}
-   let payload=if leaf.backing.is_empty(){leaf.pieces.iter().map(|piece|piece.len()).sum::<usize>()}else{leaf.deferred_bytes};
+   let payload=if !leaf.pieces.is_empty()||leaf.backing.is_empty(){leaf.pieces.iter().map(|piece|piece.len()).sum::<usize>()}else{leaf.deferred_bytes};
    if staged.len().saturating_add(payload).saturating_add(ranges.capacity()*std::mem::size_of::<std::ops::Range<usize>>())>LIMIT{return false;}
    let first=staged.pieces.len();
-   if leaf.backing.is_empty(){for piece in &leaf.pieces{staged.push_shared(Arc::clone(piece));}}
+   if !leaf.pieces.is_empty()||leaf.backing.is_empty(){for piece in &leaf.pieces{staged.push_shared(Arc::clone(piece));}}
    else{
     let Some((_,store))=self.cache.as_ref().and_then(|cache|cache.disk_store.as_ref())else{return false;};
     let Ok(pieces)=ordered_blocks_disk::hydrate(store,leaf)else{return false;};
     for piece in pieces{staged.push_shared(piece);}
    }
-   ranges.push(first..staged.pieces.len());
+   let range=first..staged.pieces.len();
+   if leaf.layouts.len()==range.len(){for(index,layout)in leaf.layouts.iter().enumerate(){let piece=Arc::clone(&staged.pieces[first+index]);
+    let segment=match (leaf.backing.get(index),leaf.pin.as_ref(),self.cache.as_ref().and_then(|cache|cache.disk_store.as_ref())){(Some(descriptor),Some(pin),Some((_,store)))=>output_segments::addressed(layout,piece,descriptor,store,pin),_=>layout.segment(piece,None)};
+    producer_bytes=producer_bytes.saturating_add(layout.bytes()+std::mem::size_of::<dm_syntax::SourceSegment>()+128+segment.backing.as_ref().map_or(0,|backing|backing.resident_bytes()));
+    staged.producer.insert(first+index,segment);
+   }}ranges.push(range);
    // The shared rope becomes final emitted output, not optional cache residency.
    // Capacity and range metadata are included in the unchanged output limit.
-   let charge=staged.len().saturating_add(staged.pieces.capacity()*std::mem::size_of::<Arc<str>>()).saturating_add(staged.offsets.capacity()*std::mem::size_of::<usize>()).saturating_add(ranges.capacity()*std::mem::size_of::<std::ops::Range<usize>>());
+   let charge=staged.len().saturating_add(producer_bytes).saturating_add(staged.pieces.capacity()*std::mem::size_of::<Arc<str>>()).saturating_add(staged.offsets.capacity()*std::mem::size_of::<usize>()).saturating_add(ranges.capacity()*std::mem::size_of::<std::ops::Range<usize>>());
    if charge>LIMIT{return false;}
   }
   let first=self.reads.len();let license=node.result.license();self.macro_reads.import(license.names.as_deref());
-  for((leaf,position),range)in leaves.into_iter().zip(ranges){let shift=position as isize-leaf.physical_start as isize;self.replay_receipt_shifted_mode(&leaf.receipt,path,Some(&staged.pieces[range]),shift,false);}
+  for((leaf,position),range)in leaves.into_iter().zip(ranges){let shift=position as isize-leaf.physical_start as isize;self.expanded.commit();let first=self.expanded.pieces.len();self.replay_receipt_shifted_mode(&leaf.receipt,path,Some(&staged.pieces[range.clone()]),shift,false);for(index,source)in range.enumerate(){if let Some(segment)=staged.producer.remove(&source){self.expanded.producer.insert(first+index,segment);}}}
   self.reads.collapse_since(first,node.result.current());true
  }
 }

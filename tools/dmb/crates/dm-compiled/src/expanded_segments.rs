@@ -10,6 +10,7 @@ pub struct ExpandedSegment {
     pub text: Arc<str>,
     pub content_len: usize,
     pub blob: Option<Arc<PathBuf>>,
+    pub provider: Option<Arc<dyn dm_syntax::SegmentBacking>>,
     pub non_boundaries: Arc<[usize]>,
     pub digest: [u8; 32],
     pub lines: Arc<[usize]>,
@@ -25,11 +26,22 @@ impl SegmentedExpansion {
         Self { segments: pieces.into_iter().map(|text| {
             let digest = Sha256::digest(text.as_bytes()).into();
             let lines = text.match_indices('\n').map(|(at, _)| at+1).collect::<Vec<_>>().into();
-            Arc::new(ExpandedSegment { content_len:text.len(),non_boundaries:utf8_boundaries(&text),blob:None,text,digest,lines })
+            Arc::new(ExpandedSegment { content_len:text.len(),non_boundaries:utf8_boundaries(&text),blob:None,provider:None,text,digest,lines })
         }).collect(), bytes }
     }
     pub fn source(&self) -> dm_syntax::SegmentedSource {
-        dm_syntax::SegmentedSource::with_backings(self.segments.iter().map(|piece| (Arc::clone(&piece.text),piece.content_len,Arc::clone(&piece.lines),Arc::clone(&piece.non_boundaries),piece.blob.clone(),piece.digest)))
+        dm_syntax::SegmentedSource::with_mixed_backings(self.segments.iter().map(|piece| (Arc::clone(&piece.text),piece.content_len,Arc::clone(&piece.lines),Arc::clone(&piece.non_boundaries),piece.blob.clone(),piece.digest,piece.provider.clone())))
+    }
+    pub fn from_producer_segments(pieces:Vec<dm_syntax::SourceSegment>)->Result<Self,String> {
+        // Validate layout without loading payloads. The producer's addressed
+        // result is the authority for these offsets and content identities.
+        let source=dm_syntax::SegmentedSource::with_providers(pieces.iter().cloned())?;
+        let bytes=source.len();
+        let segments=pieces.into_iter().map(|piece|Arc::new(ExpandedSegment {
+            text:piece.text,content_len:piece.len,blob:None,provider:piece.backing,
+            non_boundaries:piece.non_boundaries,digest:piece.digest,lines:piece.lines,
+        })).collect();
+        Ok(Self{segments,bytes})
     }
     pub fn from_text(text: &str) -> Self {
         let mut segments = Vec::new();
@@ -105,6 +117,11 @@ fn utf8_boundaries(text:&str)->Arc<[usize]> {text.bytes().enumerate().filter_map
 impl ExpandedSegment {
     pub fn content(&self)->std::io::Result<Arc<str>> {
         if self.text.len()==self.content_len {return Ok(Arc::clone(&self.text));}
+        if let Some(provider)=&self.provider {
+            let text=provider.read(self.content_len).map_err(std::io::Error::other)?;
+            if text.len()!=self.content_len || <[u8;32]>::from(Sha256::digest(text.as_bytes()))!=self.digest {return Err(std::io::Error::other("invalid expanded source provider"));}
+            return Ok(text);
+        }
         let blob=self.blob.as_ref().ok_or_else(||std::io::Error::other("expanded source has no backing"))?;
         use std::io::Read;let mut bytes=Vec::new();
         std::fs::File::open(blob.as_ref())?.take(self.content_len as u64+1).read_to_end(&mut bytes)?;
@@ -170,12 +187,12 @@ impl SegmentedExpansion {
         }
     }
     pub(crate) fn evict_payloads(&mut self) {
-        for piece in &mut self.segments {if piece.blob.is_some() {Arc::make_mut(piece).text=Arc::from("");}}
+        for piece in &mut self.segments {if piece.blob.is_some()||piece.provider.is_some() {Arc::make_mut(piece).text=Arc::from("");}}
     }
 }
 fn segment(text: &str) -> Arc<ExpandedSegment> {
     Arc::new(ExpandedSegment {
-        text: Arc::from(text),content_len:text.len(),blob:None,non_boundaries:utf8_boundaries(text),
+        text: Arc::from(text),content_len:text.len(),blob:None,provider:None,non_boundaries:utf8_boundaries(text),
         digest: Sha256::digest(text.as_bytes()).into(),
         lines: text.match_indices('\n').map(|(at, _)| at+1).collect::<Vec<_>>().into(),
     })
