@@ -2147,7 +2147,7 @@ mod tests {
         let mut expected = template();
         let name = expected.strings.len() as u32;
         expected.strings.push(crate::dmb::DmString {
-            data: b"power_regions".to_vec(),
+            data: (b"power_regions".to_vec()).into(),
             long_chunks: 0,
         });
         let code = expected.lists.len() as u32;
@@ -2287,12 +2287,12 @@ mod tests {
         let mut dmb = template();
         let display = dmb.strings.len() as u32;
         dmb.strings.push(crate::dmb::DmString {
-            data: b"Actual Display".to_vec(),
+            data: (b"Actual Display".to_vec()).into(),
             long_chunks: 0,
         });
         let wrong = dmb.strings.len() as u32;
         dmb.strings.push(crate::dmb::DmString {
-            data: b"identifier_only".to_vec(),
+            data: (b"identifier_only".to_vec()).into(),
             long_chunks: 0,
         });
         dmb.procs[0].strings[1] = display;
@@ -2320,12 +2320,12 @@ mod tests {
         let mut dmb = template();
         let display = dmb.strings.len() as u32;
         dmb.strings.push(crate::dmb::DmString {
-            data: b"Shared Alias".to_vec(),
+            data: (b"Shared Alias".to_vec()).into(),
             long_chunks: 0,
         });
         let wrong = dmb.strings.len() as u32;
         dmb.strings.push(crate::dmb::DmString {
-            data: b"identifier_only".to_vec(),
+            data: (b"identifier_only".to_vec()).into(),
             long_chunks: 0,
         });
         dmb.procs[0].strings[1] = display;
@@ -2811,7 +2811,7 @@ mod tests {
         let mut dmb = template();
         let first = dmb.strings.len() as u32;
         dmb.strings.push(crate::dmb::DmString {
-            data: b"result [x]".to_vec(),
+            data: (b"result [x]".to_vec()).into(),
             long_chunks: 0,
         });
         let second = dmb.strings.len() as u32;
@@ -2839,7 +2839,7 @@ mod tests {
         let mut dmb = template();
         let first = dmb.strings.len() as u32;
         dmb.strings.push(crate::dmb::DmString {
-            data: b"fixture.dm".to_vec(),
+            data: (b"fixture.dm".to_vec()).into(),
             long_chunks: 0,
         });
         let second = dmb.strings.len() as u32;
@@ -3189,7 +3189,7 @@ mod tests {
         dmb.strings.resize(
             65_536,
             crate::dmb::DmString {
-                data: b"real string".to_vec(),
+                data: (b"real string".to_vec()).into(),
                 long_chunks: 0,
             },
         );
@@ -3206,12 +3206,12 @@ mod tests {
         let mut expected = template();
         let x = expected.strings.len() as u32;
         expected.strings.push(crate::dmb::DmString {
-            data: b"x".to_vec(),
+            data: (b"x".to_vec()).into(),
             long_chunks: 0,
         });
         let y = expected.strings.len() as u32;
         expected.strings.push(crate::dmb::DmString {
-            data: b"y".to_vec(),
+            data: (b"y".to_vec()).into(),
             long_chunks: 0,
         });
         let code = expected.lists.len() as u32;

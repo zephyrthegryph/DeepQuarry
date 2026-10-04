@@ -1131,7 +1131,7 @@ impl Builder<'_> {
             if native_reserved_string_id(id as u32) {
                 continue;
             }
-            self.strings.entry(value.data.clone()).or_insert(id as u32);
+            self.strings.entry(value.data.as_slice().to_vec()).or_insert(id as u32);
         }
         for (id, class) in self.dmb.classes.iter().enumerate() {
             if let Some(path) = self.dmb.string(class.path_string_id()) {
@@ -1175,14 +1175,14 @@ impl Builder<'_> {
         // a field which the VM would decode as a modifier.
         while native_reserved_string_id(self.dmb.strings.len() as u32) {
             self.dmb.strings.push(DmString {
-                data: Vec::new(),
+                data: (Vec::new()).into(),
                 long_chunks: 0,
             });
         }
         let id = self.dmb.strings.len() as u32;
         self.dmb.strings.push(DmString {
             long_chunks: u16::try_from(data.len() / u16::MAX as usize).unwrap_or(u16::MAX),
-            data: data.clone(),
+            data: data.clone().into(),
         });
         self.strings.insert(data, id);
         id

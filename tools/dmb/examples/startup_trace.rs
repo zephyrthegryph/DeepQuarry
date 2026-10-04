@@ -12,9 +12,9 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
         let id=dmb.procs.iter().position(|proc|dmb.string(proc.strings[0])==Some(path.as_bytes())).ok_or_else(||format!("missing {path}"))?;
         let old=dmb.proc_code_words(id).ok_or("code missing")?.to_vec();
         let decoded=bytecode::decode(&old).map_err(|error|format!("{error:?}"))?;
-        if dmb.strings.len()==65535{dmb.strings.push(DmString{data:vec![],long_chunks:0});}
+        if dmb.strings.len()==65535{dmb.strings.push(DmString{data:(vec![]).into(),long_chunks:0});}
         let marker_id=dmb.strings.len() as u32;
-        dmb.strings.push(DmString{data:format!("STARTUP_TRACE {id} {path}").into_bytes(),long_chunks:0});
+        dmb.strings.push(DmString{data:(format!("STARTUP_TRACE {id} {path}").into_bytes()).into(),long_chunks:0});
         let prefix=[0x33,65500,65509,log_id,0x60,6|((marker_id>>16)<<8),marker_id&65535,0x03];
         let mut words=prefix.to_vec();
         words.extend_from_slice(&old);

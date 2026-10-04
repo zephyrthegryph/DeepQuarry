@@ -61,6 +61,10 @@ struct Node {input:IncludeInput,dependencies:BTreeSet<PathBuf>}
 #[derive(Default)]
 struct ProgramQueries {db:Database,inputs:BTreeMap<[u8;32],ProgramInput>,bytes:usize}
 impl ProgramQueries {
+ fn current_source(&self,digest:[u8;32],decoded_len:usize)->Option<Arc<str>>{
+  let source=self.inputs.get(&digest)?.source(&self.db);
+  (source.len()==decoded_len).then(||Arc::clone(source))
+ }
  fn program(&mut self,source:&str,digest:[u8;32])->Arc<LogicalProgram>{
   if let Some(input)=self.inputs.get(&digest){return Arc::clone(ordered_program(&self.db,*input));}
   // Source input, stripped logical text and one row per physical line. Admission
@@ -82,6 +86,7 @@ impl IncludeQueries {
   };let input=self.tree_input(node,0)?;Some(*tree_license(&self.db,input,scope))
  }
  pub fn program(&mut self,source:&str,digest:[u8;32])->Arc<LogicalProgram>{self.programs.program(source,digest)}
+ pub fn current_program_source(&self,digest:[u8;32],decoded_len:usize)->Option<Arc<str>>{self.programs.current_source(digest,decoded_len)}
  pub fn clear_programs(&mut self){self.programs=Default::default();}
  pub(super) fn current_composed(&mut self,node:&Arc<dependency_reads::ReadNode>)->Option<bool>{
   if !self.active{return None;}

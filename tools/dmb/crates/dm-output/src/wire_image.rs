@@ -883,10 +883,11 @@ impl PreparedPhysicalRange {
     +self.range.lists.capacity()*std::mem::size_of::<SnapshotList>()+self.range.lists.iter().map(|row|match row{SnapshotList::Resident(words)=>words.capacity()*4,SnapshotList::Addressed(handle)=>handle.resident_bytes()}).sum::<usize>()
     +self.range.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()
     +self.range.patches.capacity()*std::mem::size_of::<OwnerListPatch>()+self.range.patches.iter().map(|patch|patch.words.capacity()*4).sum::<usize>()
-    +self.range.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+self.range.strings.iter().map(|row|row.data.capacity()).sum::<usize>()
+    +self.range.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()
     +self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>();
     let range_bytes=range_bytes+self.range.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.range.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>();
     ledger.add_shared(Arc::as_ptr(&self.range),range_bytes);
+    for row in &self.range.strings{let(ptr,bytes)=row.data.allocation();ledger.add_shared(ptr,bytes);}
     ledger.add_owned(self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>());
     ledger.add_owned(std::mem::size_of::<Self>()+32+self.lists.capacity()*std::mem::size_of::<ListSourceSegment>()+self.owners.capacity()*std::mem::size_of::<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.resident_bytes()+after.resident_bytes()).sum::<usize>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>());
     for segment in &self.lists {ledger.add_shared(Arc::as_ptr(&segment.rows),segment.resident_bytes()+32);if let Some(store)=&segment.store {store.charge_retained(ledger);}}
@@ -1285,6 +1286,7 @@ impl WireImageBuilder {
     /// Consumers use the same ledger before charging optional shared effects,
     /// so their incremental allocation budget never exempts a different store.
     pub fn charge_backing_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
+        for row in &self.metadata.strings{let(ptr,bytes)=row.data.allocation();ledger.add_shared(ptr,bytes);}
         if let Some(store)=&self.lists.store{store.charge_retained(ledger);}
         if let Some(store)=self.classes.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}
         if let Some(store)=self.procs.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}

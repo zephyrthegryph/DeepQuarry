@@ -509,13 +509,13 @@ fn intern(dmb: &mut Dmb, bytes: &[u8]) -> u32 {
     }
     while crate::native_reserved_string_id(dmb.strings.len() as u32) {
         dmb.strings.push(DmString {
-            data: Vec::new(),
+            data: (Vec::new()).into(),
             long_chunks: 0,
         });
     }
     let id = dmb.strings.len() as u32;
     dmb.strings.push(DmString {
-        data: bytes.to_vec(),
+        data: (bytes.to_vec()).into(),
         long_chunks: u16::try_from(bytes.len() / 65535).unwrap_or(u16::MAX),
     });
     id

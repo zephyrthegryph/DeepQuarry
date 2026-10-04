@@ -624,7 +624,7 @@ impl MobType {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DmString {
-    pub data: Vec<u8>,
+    pub data: crate::shared_bytes::SharedBytes,
     /// Original count of 0xffff length chunks, kept for exact round trips.
     pub long_chunks: u16,
 }
@@ -2288,7 +2288,7 @@ impl Dmb {
             string_bytes = string_bytes
                 .checked_add(len + 1)
                 .ok_or_else(|| invalid("string byte count overflow"))?;
-            strings.push(DmString { data, long_chunks });
+            strings.push(DmString { data:data.into(), long_chunks });
         }
         if string_bytes != expected_string_bytes {
             return Err(invalid("string byte count mismatch"));
@@ -2816,7 +2816,7 @@ mod tests {
             classes: vec![],
             mobs: vec![],
             strings: vec![DmString {
-                data: b"hello".to_vec(),
+                data: (b"hello".to_vec()).into(),
                 long_chunks: 0,
             }],
             lists: vec![vec![0, 42]].into(),
@@ -2940,7 +2940,7 @@ mod tests {
     fn declaration_and_argument_lists_decode_without_losing_raw_words() {
         let mut dmb = minimal();
         dmb.strings.push(DmString {
-            data: b"target".to_vec(),
+            data: (b"target".to_vec()).into(),
             long_chunks: 0,
         });
         dmb.variables.push(Variable {

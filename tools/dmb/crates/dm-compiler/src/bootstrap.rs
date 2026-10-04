@@ -1481,7 +1481,7 @@ pub fn replace_existing_procs(
             } else {
                 let id = dmb.strings.len() as u32;
                 dmb.strings.push(DmString {
-                    data: bytes.to_vec(),
+                    data: (bytes.to_vec()).into(),
                     long_chunks: 0,
                 });
                 id
@@ -8240,7 +8240,7 @@ fn validate_range_string_lookup(lookup:&persistent_strings::LiteralLookup,range:
     for(offset,value)in range.strings().iter().enumerate(){
         let id=u32::try_from(range.start().strings.checked_add(offset).ok_or("range string ID overflow")?).map_err(|_|"range string ID overflow")?;
         if crate::native_reserved_string_id(id){if !value.data.is_empty(){return Err("range reserved string is nonempty".into());}continue;}
-        if lookup.contains_key(&value.data)||additions.insert(&value.data,id).is_some(){return Err("range appended string already interned".into());}
+        if lookup.contains_key(value.data.as_slice())||additions.insert(&value.data,id).is_some(){return Err("range appended string already interned".into());}
     }Ok(())
 }
 impl StringTransition{
@@ -8250,7 +8250,7 @@ impl StringTransition{
         for(offset,value)in range.strings().iter().enumerate(){let id=u32::try_from(range.start().strings.checked_add(offset).ok_or("range string ID overflow")?).map_err(|_|"range string ID overflow")?;
             if crate::native_reserved_string_id(id){continue;}
             if next.lookup.allocation_bytes().saturating_sub(baseline).saturating_add(next.lookup.insertion_reservation_bound(value.data.len()))>budget{return Err("subtree literal preview allocation bound".into());}
-            next.outgoing=range_string_append_identity(next.outgoing,&value.data,id);next.lookup.insert(value.data.clone(),id);
+            next.outgoing=range_string_append_identity(next.outgoing,&value.data,id);next.lookup.insert(value.data.as_slice().to_vec(),id);
         }Ok(next)
     }
 }
@@ -8278,7 +8278,7 @@ impl StringIndex {
         self.validate_range_strings(range)?;
         for (offset,value) in range.strings().iter().enumerate() {let id=u32::try_from(range.start().strings+offset).map_err(|_|"range string ID overflow")?;
             if crate::native_reserved_string_id(id) {continue;}
-            if !self.0.contains_key(&value.data) {self.record_range_intern(&value.data,id);self.0.insert(value.data.clone(),id);}
+            if !self.0.contains_key(value.data.as_slice()) {self.record_range_intern(&value.data,id);self.0.insert(value.data.as_slice().to_vec(),id);}
         }Ok(())
     }
     fn new(dmb: &impl AssemblyImage) -> Result<Self,String> {
@@ -8287,7 +8287,7 @@ impl StringIndex {
             if crate::native_reserved_string_id(id as u32) {
                 continue;
             }
-            index.entry(value.data.clone()).or_insert(id as u32);
+            index.entry(value.data.as_slice().to_vec()).or_insert(id as u32);
         }
         let mut classes = HashMap::with_capacity(dmb.class_count());
         for id in 0..dmb.class_count() {let class=dmb.class(id).map_err(|error|error.to_string())?;
@@ -8334,13 +8334,13 @@ impl StringIndex {
     fn intern_bytes<I:AssemblyImage>(&mut self, dmb: &mut I, value: &[u8]) -> u32 {
         let id = if let Some(&id) = self.0.get(value) { id } else {
             while crate::native_reserved_string_id(dmb.strings().len() as u32) {
-                dmb.append_string(DmString { data: Vec::new(), long_chunks: 0 });
+                dmb.append_string(DmString { data: (Vec::new()).into(), long_chunks: 0 });
             }
             let id = dmb.strings().len() as u32;
             let bytes = value.to_vec();
             dmb.append_string(DmString {
                 long_chunks: u16::try_from(bytes.len() / u16::MAX as usize).unwrap_or(u16::MAX),
-                data: bytes.clone(),
+                data: bytes.clone().into(),
             });
             self.record_range_intern(&bytes,id);
             self.0.insert(bytes, id);
@@ -9048,7 +9048,7 @@ mod tests {
         let mut image = Dmb::from_bytes(BUILTINS).unwrap();
         while image.strings.len() <= 0x10000 {
             image.strings.push(byond_dmb::dmb::DmString {
-                data: b"padding".to_vec(),
+                data: (b"padding".to_vec()).into(),
                 long_chunks: 0,
             });
         }
@@ -9506,7 +9506,7 @@ mod tests {
         dmb.strings.resize(
             0xffcd,
             DmString {
-                data: Vec::new(),
+                data: (Vec::new()).into(),
                 long_chunks: 0,
             },
         );
@@ -9515,7 +9515,7 @@ mod tests {
         dmb.strings.resize(
             0xffff,
             DmString {
-                data: Vec::new(),
+                data: (Vec::new()).into(),
                 long_chunks: 0,
             },
         );

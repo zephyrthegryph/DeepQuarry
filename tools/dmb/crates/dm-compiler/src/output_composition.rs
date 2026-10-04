@@ -1,7 +1,7 @@
 //! Physical composition adapter. The graph and StringPlan range proof remain
 //! semantic authority. Capturable contiguous regions have persistent ordered
 //! directories; unsupported helper gaps continue through ordinary composition.
-use dm_output::{composition_directory::{CompositionDirectory,CompositionRoot,ObjectLocator},object_directory::{AllocationCounts,AllocationMask,LinkedObject,ObjectPages,ObjectRange,ObjectWitness,OrderedDirectory},wire_image::{PhysicalRangeCursor,PreparedPhysicalRange,WireImageBuilder}};
+use dm_output::{composition_directory::{CompositionDirectory,CompositionRoot,ObjectLocator},object_directory::{AllocationCounts,AllocationMask,LinkedObject,ObjectPages,ObjectRange,ObjectWitness},wire_image::{PhysicalRangeCursor,PreparedPhysicalRange,WireImageBuilder}};
 use serde::{Deserialize,Serialize};
 use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,HashSet},sync::Arc};
@@ -53,7 +53,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 #[derive(Default)]
 pub(super) struct OutputComposition {
  directory:Option<CompositionDirectory>,regions:Vec<Region>,checkpoint:Option<Checkpoint>,
- previous:Vec<ObjectLocator>,current:Vec<LinkedObject>,
+ previous:Vec<ObjectLocator>,current:Vec<LinkedObject>,current_receipts:Vec<Option<ObjectLocator>>,
  previous_by_key:HashMap<String,Vec<usize>>,previous_by_proof:HashMap<String,Vec<usize>>,current_by_proof:HashMap<String,Vec<usize>>,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  live_proofs:HashSet<String>,
@@ -69,6 +69,11 @@ pub(super) struct OutputComposition {
 }
 pub(super) fn counts(cursor:PhysicalRangeCursor)->Option<AllocationCounts>{Some(AllocationCounts{strings:cursor.strings.try_into().ok()?,variables:cursor.variables.try_into().ok()?,lists:cursor.lists.try_into().ok()?,procedures:cursor.procs.try_into().ok()?,references:cursor.references.try_into().ok()?,instances:cursor.instances.try_into().ok()?})}
 impl OutputComposition {
+ fn attach_manifest(&mut self,index:usize,kind:&str,name:&str){
+  let object=&mut self.current[index];
+  if object.pages.typed_manifests.iter().filter(|(old,_)|old==kind).count()==1&&object.pages.typed_manifests.iter().any(|(old,value)|old==kind&&value==name){return;}
+  self.current_receipts[index]=None;object.pages.typed_manifests.retain(|(old,_)|old!=kind);object.pages.typed_manifests.push((kind.into(),name.into()));object.pages.typed_manifests.sort_unstable();
+ }
  fn registration_bytes(&self)->usize {
   self.registration_metadata+self.preparation_registry.metadata_bytes()
    +self.preparation_registrations.iter().map(|rows|rows.capacity()*(std::mem::size_of::<(String,RetainedRegistration)>()+16)).sum::<usize>()
@@ -177,7 +182,7 @@ impl OutputComposition {
   fragments.retain_range_with_barrier(super::output_coarse::Record::locator(plan.probe),record.as_ref(),None);
   self.coarse_records.insert(plan.probe,record);if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}
  }
- pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_receipts.clear();self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -234,7 +239,7 @@ impl OutputComposition {
 
   ledger.add_owned(self.aggregate_children.capacity()*std::mem::size_of::<([u8;32],String)>()+self.aggregate_children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+self.aggregate_provenance.capacity()*std::mem::size_of::<(usize,String)>()+self.aggregate_provenance.iter().map(|(_,debug)|debug.capacity()).sum::<usize>()+self.aggregate_context.as_ref().map_or(0,|context|context.retained_bytes()));
   ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
-  for object in &self.previous{object.charge_retained(ledger);}for object in &self.current{object.charge_retained(ledger);}ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.capacity()*std::mem::size_of::<ObjectLocator>()+self.current.capacity()*std::mem::size_of::<LinkedObject>());
+  for receipt in self.current_receipts.iter().flatten(){receipt.charge_retained(ledger);}ledger.add_owned(self.current_receipts.capacity()*std::mem::size_of::<Option<ObjectLocator>>());for object in &self.previous{object.charge_retained(ledger);}for object in &self.current{object.charge_retained(ledger);}ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.capacity()*std::mem::size_of::<ObjectLocator>()+self.current.capacity()*std::mem::size_of::<LinkedObject>());
  }
  pub fn resident_bytes(&self)->usize {let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
  pub fn prepared(&self,proof:&str)->Option<Arc<PreparedPhysicalRange>>{
@@ -262,22 +267,24 @@ impl OutputComposition {
  /// Exact observed-ID certificates are minted only by the ordinary symbolic
  /// recipe producer/linker. Empty historical directory vectors never qualify.
  pub fn record_observed_links(&mut self,proof:&str,observed:&super::procedure_linker::ObservedLinks)->bool{
-  let Some(object)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied().and_then(|index|self.current.get_mut(index))else{return false;};
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};let object=&mut self.current[index];
   let mut witness=object.witness.clone();
   witness.allocation_mask=AllocationMask::NONE;
   witness.symbol_ids=observed.symbols.clone().into();witness.string_ids=observed.strings.clone().into();witness.debug_ids=observed.debug.clone().into();
   witness.read_identities=observed.reads.clone().into();witness.scalar_reads=observed.scalars.clone().into();
-  if !witness.valid(){return false;}object.witness=witness;true
+  if !witness.valid(){return false;}if object.witness!=witness{self.current_receipts[index]=None;object.witness=witness;}true
  }
  pub fn carry_observed_links(&mut self,proof:&str)->bool{
-  let Some(locator)=self.previous_proof(proof).find(|object|object.read_marker.as_ref().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2")))else{return false;};
+  let Some(locator)=self.previous_proof(proof).find(|object|object.read_marker.as_ref().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))).cloned()else{return false;};
   let Some(directory)=&self.directory else{return false;};
   self.observe_selection(|stats|stats.witness_demands=stats.witness_demands.saturating_add(1));
-  let object=match directory.load_object(locator){Ok(object)=>object,Err(error)=>{eprintln!("DM_STORE observed composition witness carry rejected: {error}");return false;}};
-  let old=object.witness;let manifests=object.pages.typed_manifests;
-  let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.recipe_identity==old.recipe_identity)).copied().and_then(|index|self.current.get_mut(index))else{return false;};
-  current.witness=old;
-  current.pages.typed_manifests.extend(manifests.into_iter().filter(|(kind,_)|kind==PROJECTION_INPUT_MANIFEST||kind=="portable-range-v2"));true
+  let object=match directory.load_object(&locator){Ok(object)=>object,Err(error)=>{eprintln!("DM_STORE observed composition witness carry rejected: {error}");return false;}};
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.recipe_identity==object.witness.recipe_identity)).copied()else{return false;};
+  if self.current[index].witness!=object.witness{self.current_receipts[index]=None;self.current[index].witness=object.witness.clone();}
+  for (kind,name) in object.pages.typed_manifests.iter().filter(|(kind,_)|kind==PROJECTION_INPUT_MANIFEST||kind=="portable-range-v2"){self.attach_manifest(index,kind,name);}
+  // The receipt comes from an authenticated full payload, not a subset hash.
+  // Future effect hooks revoke it on every changed field before publication.
+  if !locator.is_legacy_inline()&&self.current[index]==object{self.current_receipts[index]=Some(locator);}true
  }
  /// Descriptor locators are part of the ordinary linked object's ownership,
  /// never a second mutable recipe selector. Only the actual fragment store's
@@ -285,8 +292,7 @@ impl OutputComposition {
  pub fn record_physical_object(&mut self,proof:&str,key:&dm_store::Key,fragments:&super::procedure_fragments::ProcedureFragments)->bool{
   if fragments.physical_range_key(&key.name).ok().as_ref()!=Some(key){return false;}
   let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};
-  let Some(object)=self.current.get_mut(index)else{return false;};
-  object.pages.typed_manifests.retain(|(kind,_)|kind!="physical-range-v1");object.pages.typed_manifests.push(("physical-range-v1".into(),key.name.clone()));true
+  self.attach_manifest(index,"physical-range-v1",&key.name);true
  }
  pub fn row_or_read(&mut self,proof:&str,fragments:&mut super::procedure_fragments::ProcedureFragments)->Result<Option<(Arc<super::procedure_fragments::ProcedureRange>,Option<dm_store::Key>)>,String>{
   if let Some(row)=self.row(proof){return Ok(Some((row,None)));}
@@ -300,19 +306,16 @@ impl OutputComposition {
  }
  pub fn record_portable_source(&mut self,proof:&str,key:&dm_store::Key,fragments:&super::procedure_fragments::ProcedureFragments)->bool{
   if fragments.portable_source_key(&key.name).ok().as_ref()!=Some(key){return false;}
-  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};let Some(object)=self.current.get_mut(index)else{return false;};
-  object.pages.typed_manifests.retain(|(kind,_)|kind!="portable-range-v2");object.pages.typed_manifests.push(("portable-range-v2".into(),key.name.clone()));true
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};self.attach_manifest(index,"portable-range-v2",&key.name);true
  }
  pub fn record_projection_descriptor(&mut self,proof:&str,key:&dm_store::Key,fragments:&super::procedure_fragments::ProcedureFragments)->bool {
   if fragments.projection_descriptor_key(&key.name).ok().as_ref()!=Some(key){return false;}
-  let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied().and_then(|index|self.current.get_mut(index))else{return false;};
-  current.pages.typed_manifests.retain(|(kind,_)|kind!=PROJECTION_INPUT_MANIFEST);
-  current.pages.typed_manifests.push((PROJECTION_INPUT_MANIFEST.to_owned(),key.name.clone()));true
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return false;};self.attach_manifest(index,PROJECTION_INPUT_MANIFEST,&key.name);true
  }
  pub fn carry_licensed_links(&mut self,proof:&str,old:&ObjectWitness)->bool{
-  let Some(current)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.semantic_identity==old.semantic_identity)).copied().and_then(|index|self.current.get_mut(index))else{return false;};
+  let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.iter().rev().find(|index|self.current[**index].witness.semantic_identity==old.semantic_identity)).copied()else{return false;};let current=&mut self.current[index];
   let mut witness=old.clone();witness.start=current.witness.start.clone();witness.recipe_identity=current.witness.recipe_identity.clone();
-  if !witness.valid(){return false;}current.witness=witness;true
+  if !witness.valid(){return false;}if current.witness!=witness{self.current_receipts[index]=None;current.witness=witness;}true
  }
  pub fn prior_symbolic_object(&self,key:&str,semantic:&str)->Option<&ObjectLocator>{self.previous_key(key).find(|object|object.semantic_identity==semantic&&object.valid_ranges())}
  pub fn prior_observed_object(&self,key:&str,semantic:&str)->Result<Option<Arc<LinkedObject>>,String>{
@@ -333,17 +336,17 @@ impl OutputComposition {
   let recipe=if retained_row{self.previous_proof(&proof).find(|object|object.key==key).map(|object|object.recipe_identity.clone())}else{None}.or_else(||range.relocation_identity().ok())?;
   let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new().into(),string_ids:Vec::new().into(),debug_ids:Vec::new().into(),read_identities:vec![crate::incremental::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::incremental::digest(context.as_bytes())].into(),scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64].into(),unresolved_debug:Vec::new().into()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
   if !object.valid_ranges()||self.current.len()==BLOCK_LIMIT{self.rejected+=1;return None;}
-  self.current_by_proof.entry(proof.clone()).or_default().push(self.current.len());self.current.push(object);
+  self.current_by_proof.entry(proof.clone()).or_default().push(self.current.len());self.current.push(object);self.current_receipts.push(None);
   // Exact ordinary hits, including coarse replay, retain the same producer
   // certificate instead of erasing its observed IDs on each generation.
-  self.carry_observed_links(&proof);
   if retained_row{
    // Pointer identity licenses the whole decoded ProcedureRange, including
    // emitted ordinals/version/proof; a partial physical recipe hash alone
    // does not carry an encoded row root.
    let markers=self.previous_proof(&proof).find(|object|object.recipe_identity==self.current.last().unwrap().witness.recipe_identity).map(|object|object.pages.typed_manifests.iter().filter(|(kind,_)|kind=="physical-range-v1"||kind=="portable-range-v2").cloned().collect::<Vec<_>>()).unwrap_or_default();
-   for marker in markers{if !self.current.last().unwrap().pages.typed_manifests.iter().any(|(kind,_)|kind==&marker.0){self.current.last_mut().unwrap().pages.typed_manifests.push(marker);}}
+   for (kind,name) in markers{self.attach_manifest(self.current.len()-1,&kind,&name);}
   }
+  self.carry_observed_links(&proof);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.
   if let Some(old)=self.previous_by_key.get(&self.current.last().unwrap().key).into_iter().flatten().map(|index|&self.previous[*index]).find(|object|object.pages.physical_manifest!=proof).map(|object|object.pages.physical_manifest.clone()){self.remove_preparation(&old);}
@@ -362,12 +365,20 @@ impl OutputComposition {
  pub fn publish(&mut self,fragments:&mut super::procedure_fragments::ProcedureFragments)->Result<(),String>{
   if std::env::var_os("DM_BUILD_TRACE").is_some(){let selection=*self.selection.lock().unwrap_or_else(|error|error.into_inner());let replay=dm_output::wire_image::prepared_replay_stats().since(self.replay_start);eprintln!("DM_BUILD_TRACE ordered composition selection: directory_bound={} committed_live={} retained_entries={} selection={selection:?} preflight={replay:?}",self.directory.is_some(),self.live_proofs.len(),self.prepared.len());}
   fragments.flush_checked().map_err(|error|error.to_string())?;let Some(directory)=self.directory.as_ref()else{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication disabled: output-fragment backing store is unbound; no committed directory authority");}return Ok(());};
+  if self.current_receipts.len()!=self.current.len(){return Err("current output receipt roster extent mismatch".into());}
+  let publication=directory.begin_publication().map_err(|error|error.to_string())?;
+  let mut objects=Vec::with_capacity(self.current.len());let mut carried=0usize;let mut minted=0usize;
+  for (index,object) in self.current.iter().enumerate(){
+   if let Some(receipt)=&self.current_receipts[index]{objects.push(receipt.clone());carried+=1;}
+   else{let receipt=directory.store_object(object).map_err(|error|error.to_string())?;self.current_receipts[index]=Some(receipt.clone());objects.push(receipt);minted+=1;}
+  }
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE composition payload publication: carried={carried} minted={minted} carried_payload_encode=false");}
   let mut regions=Vec::new();let mut start=0;
   while start<self.current.len(){let mut end=start+1;while end<self.current.len()&&self.current[end-1].end==self.current[end].witness.start{end+=1;}
    let old=self.regions.iter().find(|region|region.start==start&&region.end==end);
    let same=old.is_some()&&self.previous.get(start..end).is_some_and(|previous|previous.iter().zip(&self.current[start..end]).all(|(a,b)|a.key==b.key&&a.start==b.witness.start&&a.end==b.end));
-   let root=if same{let mut root=old.unwrap().root.clone();for(index,(a,b))in self.previous[start..end].iter().zip(&self.current[start..end]).enumerate(){if !directory.matches_object(a,b).map_err(|error|error.to_string())?{root=directory.replace(&root,index..index+1,std::slice::from_ref(b)).map_err(|error|error.to_string())?;}}root}
-    else{directory.build(&OrderedDirectory{version:1,objects:self.current[start..end].to_vec()}).map_err(|error|error.to_string())?};
+   let root=if same{let updates:Vec<_>=self.previous[start..end].iter().zip(&objects[start..end]).enumerate().filter_map(|(index,(a,b))|(!directory.same_payload(a,b)).then_some((index,b))).collect();directory.replace_many(&old.unwrap().root,&updates).map_err(|error|error.to_string())?}
+    else{directory.build_locators(&objects[start..end]).map_err(|error|error.to_string())?};
    regions.push(Region{start,end,root});start=end;
   }
   let forest=ForestCheckpoint{version:1,regions:regions.iter().map(|region|RegionLocator{start:region.start,end:region.end,identity:region.root.identity()}).collect()};
@@ -385,9 +396,9 @@ impl OutputComposition {
    // source closure. Only this successful handoff can release producer pins
    // and authorize retirement of the known complete writer nodes.
    fragments.finish_projection_publication()?;
+   publication.finish().map_err(|error|error.to_string())?;
   }
-  let mut previous=Vec::with_capacity(self.current.len());for region in &regions{directory.visit_locators(&region.root,0..region.root.len(),|_,objects|{previous.extend_from_slice(objects);Ok(())}).map_err(|error|error.to_string())?;}
-  self.regions=regions;self.previous=previous;self.current.clear();self.current_by_proof.clear();self.index_previous();
+  self.regions=regions;self.previous=objects;self.current.clear();self.current_receipts.clear();self.current_by_proof.clear();self.index_previous();
   self.live_proofs=self.previous.iter().filter(|object|object.valid_ranges()).map(|object|object.pages.physical_manifest.clone()).collect();
   let retired:Vec<_>=self.prepared.keys().filter(|proof|!self.live_proofs.contains(*proof)).cloned().collect();
   for proof in retired{self.remove_preparation(&proof);}

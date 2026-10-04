@@ -1564,8 +1564,9 @@ impl<P: SourceProvider> Context<'_, P> {
             return;
         }
         self.output.dependencies.insert(path.clone());
+        let verified_source=self.provider.verified_source(&path).ok().flatten();
         if self.cache.is_some()&&!path.extension().is_some_and(|e|e.eq_ignore_ascii_case("dme")){
-            if let Ok(Some(current))=self.provider.verified_source(&path){
+            if let Some(current)=verified_source{
                 if current.decoded_len<=MAX_CACHED_LEAF_BYTES{
                     let cache_key=path.strip_prefix(&self.project_dir).unwrap_or(&path).to_path_buf();
                     if let Some(cache)=self.cache.as_deref_mut(){cache.load_unit(&cache_key,&self.project_dir);cache.include_queries.observe(path.clone(),current.digest);}
@@ -1574,7 +1575,9 @@ impl<P: SourceProvider> Context<'_, P> {
                 }
             }
         }
-        let source = match self.provider.read_shared(&path) {
+        let retained_source=verified_source.and_then(|current|self.cache.as_ref()?.include_queries.current_program_source(current.digest,current.decoded_len));
+        if let Some(source)=&retained_source{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE include producer program source admission: decoded_bytes_avoided={}",source.len());}}
+        let source = match retained_source.map(Ok).unwrap_or_else(||self.provider.read_shared(&path)) {
             Ok(s) => s,
             Err(e) => {
                 self.error_as(
@@ -1640,8 +1643,13 @@ impl<P: SourceProvider> Context<'_, P> {
         } else { Arc::new(LogicalProgram::new(logical_lines(&strip_source_comments(&source)))) };
         let block_results=!cacheable && self.cache.is_some();
         let mut transition_run=ordered_transitions::Run::new();
-        for (ordinal,planned) in program.blocks().enumerate() {
-            if ordinal<transition_run.skip_until{continue;}
+        let mut blocks=program.blocks().enumerate();
+        while let Some((ordinal,planned))=blocks.next(){
+            // A green tracked subtree owns the skipped leaf effects. Advance the
+            // producer's stable slice directly instead of cloning every leaf.
+            let(ordinal,planned)=if ordinal<transition_run.skip_until{
+                let Some(next)=blocks.nth(transition_run.skip_until-ordinal-1)else{break;};next
+            }else{(ordinal,planned)};
             if block_results{if let Some(plan)=&program.transitions{if transition_run.begin(self,plan,ordinal,&path,&mut conditionals,&mut line_number){continue;}}}
             if let Some(cache)=self.cache.as_deref_mut(){cache.ordered_blocks.reset_completed();}
             let block=&program.lines[planned.logical.clone()];

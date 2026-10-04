@@ -1155,7 +1155,7 @@ mod tests {
         let first = publish_generation(&root, original, &[]).unwrap();
         let mut changed = byond_dmb::dmb::Dmb::from_bytes(original).unwrap();
         changed.strings.push(byond_dmb::dmb::DmString {
-            data: b"new generation".to_vec(),
+            data: (b"new generation".to_vec()).into(),
             long_chunks: 0,
         });
         let second = publish_generation_reusing_archive(
@@ -1174,7 +1174,7 @@ mod tests {
         let wrong = root.join("wrong.rsc");
         fs::write(&wrong, b"not the archive").unwrap();
         changed.strings.push(byond_dmb::dmb::DmString {
-            data: b"third generation".to_vec(),
+            data: (b"third generation".to_vec()).into(),
             long_chunks: 0,
         });
         let third = publish_generation_reusing_archive(
@@ -1202,7 +1202,7 @@ mod tests {
         let archive = verified_archive(&root, &first).unwrap();
         let mut changed = byond_dmb::dmb::Dmb::from_bytes(original).unwrap();
         changed.strings.push(byond_dmb::dmb::DmString {
-            data: b"merkle generation".to_vec(),
+            data: (b"merkle generation".to_vec()).into(),
             long_chunks: 0,
         });
         let bytes = changed.to_bytes().unwrap();
@@ -1225,7 +1225,7 @@ mod tests {
         );
         fs::write(&second.rsc, b"changed after proof").unwrap();
         changed.strings.push(byond_dmb::dmb::DmString {
-            data: b"third".to_vec(),
+            data: (b"third".to_vec()).into(),
             long_chunks: 0,
         });
         assert!(publish_generation_with_archive(
@@ -1249,7 +1249,7 @@ mod tests {
         let first = publish_generation(&root, original, &[]).unwrap();
         let mut changed = byond_dmb::dmb::Dmb::from_bytes(original).unwrap();
         changed.strings.push(byond_dmb::dmb::DmString {
-            data: b"generation-test".to_vec(),
+            data: (b"generation-test".to_vec()).into(),
             long_chunks: 0,
         });
         let second = publish_generation(&root, &changed.to_bytes().unwrap(), &[]).unwrap();

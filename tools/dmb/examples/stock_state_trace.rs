@@ -41,9 +41,9 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
             prefix.extend(value.encode());
             if *name=="bucket_list_len"{prefix.push(0x6d);}
         }
-        if dmb.strings.len()==65535{dmb.strings.push(DmString{data:vec![],long_chunks:0});}
+        if dmb.strings.len()==65535{dmb.strings.push(DmString{data:(vec![]).into(),long_chunks:0});}
         let marker=dmb.strings.len() as u32;
-        dmb.strings.push(DmString{data:template,long_chunks:0});
+        dmb.strings.push(DmString{data:(template).into(),long_chunks:0});
         prefix.extend([0x04,marker,values.len() as u32]);
         if let Some(at)=guard{prefix[at]=prefix.len() as u32;}
         let added=prefix.len();

@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `3c62b5fba7`. No Rust tests,
+claim. The last coherent workspace check passed at `7d8dd9a128`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -153,7 +153,7 @@ establish it.
   Cross-store typed/code ownership remains separate lifecycle work, not
   completed retirement support.
 
-Pending compilation in the next coherent slice:
+Checked at `7d8dd9a128`:
 
 * Exact source-producer receipts admit green cached includes before decoded
   source text is requested; unknown sources retain the existing input path.
@@ -164,7 +164,21 @@ Pending compilation in the next coherent slice:
   ID/word-offset structure under a full raw or projected artifact identity.
   Optional facets own real immutable base-object bridge roots in the same store;
   current owner paths and referenced variable/value rows remain consumer reads.
-* Compact output-directory locators with demanded witnesses are being migrated.
+* Compact output-directory locators restore without full witness decoding.
+  Demanded witnesses authenticate exact payload and cross-check compact facts.
+
+The next coherent slice is pending compilation:
+
+* Existing retained parsed-program source handles and certified transition
+  subtree jumps remove repeated green decoded-source and leaf traversal work.
+* All five supported incoming class-list semantic families consume producer
+  roots guarded by current binding/list/class/resource reads; unchanged raw
+  list words alone never license referenced semantics.
+* DMB string payloads share immutable byte allocations across snapshots. Actual
+  byte mutations copy on write; serialized payloads retain their representation.
+  Owned interner keys and whole metadata vector copies still exist.
+* Current output publication carries authenticated witness locators and encodes
+  only newly produced witness payloads; this work is under coordinated review.
 
 The checked checkpoint includes authenticated per-piece layout handoff, generic
 query/file source backing, lazy initializer payload demand, scoped semantic

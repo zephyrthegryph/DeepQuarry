@@ -34,9 +34,9 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
             prefix.extend(value.encode());
             if *name=="bucket_list_len"{prefix.push(0x6d);}
         }
-        if dmb.strings.len()==65535{dmb.strings.push(DmString{data:vec![],long_chunks:0});}
+        if dmb.strings.len()==65535{dmb.strings.push(DmString{data:(vec![]).into(),long_chunks:0});}
         let marker=dmb.strings.len() as u32;
-        dmb.strings.push(DmString{data:template,long_chunks:0});
+        dmb.strings.push(DmString{data:(template).into(),long_chunks:0});
         prefix.extend([0x04,marker,values.len() as u32]);
         if let Some(at)=guard{prefix[at]=prefix.len() as u32;}
         let mut starts=std::collections::BTreeMap::new();
@@ -48,7 +48,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
             words.push(ins.opcode);words.extend(&ins.operands);
             if [0x29,0x2a,0x2c,0x30].contains(&ins.opcode) {
                 let marker=dmb.strings.len() as u32;
-                dmb.strings.push(DmString{data:format!("PILL_STAGE {id} {path} after_call {:04x}",ins.offset).into_bytes(),long_chunks:0});
+                dmb.strings.push(DmString{data:(format!("PILL_STAGE {id} {path} after_call {:04x}",ins.offset).into_bytes()).into(),long_chunks:0});
                 words.push(0x33);words.extend(select(V::World,log).encode());words.extend([0x04,marker,0]);
                 words.push(0x33);words.extend(select(V::Src,field(&dmb,"type")?).encode());words.push(0x51);
             }
