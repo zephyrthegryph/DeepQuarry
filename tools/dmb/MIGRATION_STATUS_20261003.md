@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `c10be82cf4`. No Rust tests,
+claim. The last coherent workspace check passed at `84343b176b`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -12,8 +12,15 @@ private and generated initializer reader keys now feed the source fact frontier,
 which unions named producer partitions with their recorded private dependencies.
 The coordinated Cargo check passed; its duration is not a compiler benchmark.
 
-In progress: shared immutable inheritance proofs, per-fact namespace partition
-receipts, and scalar output metadata validation windows. These prototypes are
+Checked EJ (`84343b176b`) adds charged shared inheritance guard/ancestry DAGs,
+per-fact namespace partition receipts with versioned private-witness admission,
+and mutation-revoked scalar metadata reference windows on the existing validation
+cache. The coordinated Cargo check passed. Partition receipts can conservatively
+miss reuse when physical IDs shift; ancestry validation still traverses current
+proofs and class observations remain broad.
+
+In progress: addressed static variable/scope producers, role-typed list validation
+certificates, and carried output composition regions. These next prototypes are
 not yet jointly checked. Conservative legacy fallbacks and full traversals still
 exist; complete migration and measured speed improvements are not claimed.
 

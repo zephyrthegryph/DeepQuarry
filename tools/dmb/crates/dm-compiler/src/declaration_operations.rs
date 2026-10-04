@@ -100,7 +100,7 @@ fn variable_recipe(source:&str,class:u32,snapshot:&Snapshot,dmb:&impl AssemblyIm
   if !declaration.initial.as_deref().is_some_and(closed_list){return None;}Some(declaration.dynamic.clone().ok()?)
  }else{None};
  let static_name=if declaration.is_static||declaration.is_const {
-  let name=class_static_symbol(dmb,class,&declaration.name).ok()?;if *metadata?.static_ids.get(&name)?!=snapshot.witness.variables as u32{return None;}Some(name)
+  let name=class_static_symbol(dmb,class,&declaration.name).ok()?;if metadata?.static_ids.get(&name).ok()??!=snapshot.witness.variables as u32{return None;}Some(name)
  }else{None};
  Some(VariableRecipe {name:dmb.string_value(row.name).ok()??.to_vec(),kind:row.kind,value:row.value,
  text:if row.kind==6 {Some(dmb.string_value(row.value).ok()??.to_vec())}else{None},
@@ -123,12 +123,12 @@ fn replay_variable(recipe:&VariableRecipe,class:u32,dmb:&mut impl AssemblyImage,
  if let Some(expression)=&recipe.dynamic {
   let name=if let Some(name)=&recipe.static_name {name.clone()}else{let Some(name)=std::str::from_utf8(&recipe.name).ok()else{return Ok(false);};name.to_owned()};
   pending.push(PendingDynamic {owner:if recipe.static_name.is_some(){None}else{Some(class)},name:name.clone(),expression:expression.clone(),sized_array:false});
-  if recipe.static_name.is_some(){metadata.as_deref_mut().unwrap().dynamic_static_scopes.insert(name,class);}
+  if recipe.static_name.is_some(){metadata.as_deref_mut().unwrap().dynamic_static_scopes.insert(name,class)?;}
  }
  let name=strings.intern_bytes(dmb,&recipe.name)?;
  dmb.append_variable(Variable {kind:recipe.kind,value,name}).map_err(|error|error.to_string())?;
  if let Some(name)=&recipe.static_name {
-  metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),variable);
+  metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),variable)?;
   dmb.attach_variable_to_footer(variable,recipe.flags).map_err(|error|error.to_string())?;
  }
  dmb.attach_variable_to_owner(class,variable,recipe.flags).map_err(|error|error.to_string())?;
@@ -315,9 +315,9 @@ pub(super) fn initial_values_delta(expected:&[String],plans:&HashMap<String,Arc<
 pub(super) fn fragment_safe(plan:&Plan)->bool{plan.variable.is_some()||plan.property.is_some()||plan.override_value.is_some()}
 /// Select metadata outputs from this authored member program, without walking
 /// unrelated project statics. Physical slots are retained as owned offsets.
-pub(super) fn fragment_statics(plans:&HashMap<String,Arc<Plan>>,metadata:&TypeMetadataState,class:u32,start:usize,end:usize)->Option<Vec<(String,u32,bool)>>{
- let mut outputs=BTreeMap::new();for plan in plans.values(){let Some(variable)=&plan.variable else{continue;};let Some(name)=&variable.static_name else{continue;};let id=*metadata.static_ids.get(name)?;if (id as usize)<start||(id as usize)>=end{return None;}let dynamic=match metadata.dynamic_static_scopes.get(name){Some(owner) if *owner==class=>true,Some(_)=>return None,None=>false};outputs.insert(name.clone(),(id-start as u32,dynamic));}
- Some(outputs.into_iter().map(|(name,(ordinal,dynamic))|(name,ordinal,dynamic)).collect())
+pub(super) fn fragment_statics(plans:&HashMap<String,Arc<Plan>>,metadata:&TypeMetadataState,class:u32,start:usize,end:usize)->Result<Option<Vec<(String,u32,bool)>>,String>{
+ let mut outputs=BTreeMap::new();for plan in plans.values(){let Some(variable)=&plan.variable else{continue;};let Some(name)=&variable.static_name else{continue;};let Some(id)=metadata.static_ids.get(name)?else{return Ok(None);};if (id as usize)<start||(id as usize)>=end{return Ok(None);}let dynamic=match metadata.dynamic_static_scopes.get(name)?{Some(owner) if owner==class=>true,Some(_)=>return Ok(None),None=>false};outputs.insert(name.clone(),(id-start as u32,dynamic));}
+ Ok(Some(outputs.into_iter().map(|(name,(ordinal,dynamic))|(name,ordinal,dynamic)).collect()))
 }
 pub(super) enum FragmentResourceFailure {UnsupportedPlan,MissingBinding}
 pub(super) fn fragment_resources(plans:&HashMap<String,Arc<Plan>>,resources:&HashMap<String,u32>)->Result<Vec<(String,u32)>,FragmentResourceFailure>{
@@ -419,7 +419,7 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
   let _=id;observed_strings.push(observed);
  }}
  if !plan.object.matches(&observation,std::iter::once(class),observed_strings,std::iter::empty()){return Ok(false);}
- for operation in &plan.operations {match operation {Operation::Intern {bytes,..}=>{strings.intern_bytes(dmb,bytes)?;},Operation::WriteProperty {property,value}=>property.assign(dmb.class_mut(class as usize).map_err(|error|error.to_string())?,*value),Operation::AppendVariable(row)=>{dmb.append_variable(row.clone()).map_err(|error|error.to_string())?;},Operation::AppendList(words)=>{dmb.append_list(words.clone().into()).map_err(|error|error.to_string())?;},Operation::ExtendList {id,words}=>{let list=dmb.list_mut(*id).map_err(|error|error.to_string())?;list.extend(words.iter().copied());},Operation::SetFooter(id)=>*dmb.variable_footer_mut()=*id,Operation::StaticId {name,id}=>{metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),*id);}}}
+ for operation in &plan.operations {match operation {Operation::Intern {bytes,..}=>{strings.intern_bytes(dmb,bytes)?;},Operation::WriteProperty {property,value}=>property.assign(dmb.class_mut(class as usize).map_err(|error|error.to_string())?,*value),Operation::AppendVariable(row)=>{dmb.append_variable(row.clone()).map_err(|error|error.to_string())?;},Operation::AppendList(words)=>{dmb.append_list(words.clone().into()).map_err(|error|error.to_string())?;},Operation::ExtendList {id,words}=>{let list=dmb.list_mut(*id).map_err(|error|error.to_string())?;list.extend(words.iter().copied());},Operation::SetFooter(id)=>*dmb.variable_footer_mut()=*id,Operation::StaticId {name,id}=>{metadata.as_deref_mut().unwrap().static_ids.insert(name.clone(),*id)?;}}}
  {let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;}
  Ok(true)
 }
@@ -437,8 +437,8 @@ pub(super) fn record(source:&str,class:u32,snapshot:Snapshot,dmb:&impl AssemblyI
  if *dmb.variable_footer()!=snapshot.witness.footer {operations.push(Operation::SetFooter(*dmb.variable_footer()));}
  if let Some(metadata)=metadata {
   if let Ok(plan)=default_plans::declaration(source) {if plan.is_static||plan.is_const {
-   let Ok(name)=class_static_symbol(dmb,class,&plan.name)else{return;};let Some(id)=metadata.static_ids.get(&name)else{return;};
-   operations.push(Operation::StaticId {name,id:*id});
+   let Ok(name)=class_static_symbol(dmb,class,&plan.name)else{return;};let Ok(Some(id))=metadata.static_ids.get(&name)else{return;};
+   operations.push(Operation::StaticId {name,id});
   }}
  }
  if let Some((id,length))=snapshot.witness.initial_values {if id!=0xffff&&!snapshot.witness.list_lengths.iter().any(|(other,_)|*other==id){let Ok(end)=dmb.list_len(id)else{return;};if end<length{return;}if end>length{let Ok(words)=dmb.list_range(id,length,end)else{return;};operations.push(Operation::ExtendList{id,words});}}}

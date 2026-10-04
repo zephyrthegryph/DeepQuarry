@@ -275,8 +275,8 @@ pub(super) struct TypeMetadataState {
     emitted: HashSet<u32>,
     authored_names: HashSet<u32>,
     authored_texts: HashSet<u32>,
-    static_ids: HashMap<String, u32>,
-    dynamic_static_scopes: HashMap<String, u32>,
+    static_ids: Globals,
+    dynamic_static_scopes: Globals,
     // Generation-local resolved resource bindings. Shared clones avoid another
     // retained copy; disk bases restore no index and rebuild from current inputs.
     #[serde(skip)]
@@ -300,6 +300,21 @@ pub(super) struct TypeMetadataState {
 }
 
 impl TypeMetadataState {
+    pub(super) fn charge_maps_retained(&self, ledger: &mut dm_output::retained_memory::RetainedMemoryLedger) {
+        self.static_ids.producer().charge_retained(ledger);
+        self.dynamic_static_scopes.producer().charge_retained(ledger);
+    }
+    pub(super) fn bind_maps(&mut self, store: &dm_store::Store) -> std::io::Result<()> {
+        self.static_ids.bind(store)?;
+        self.dynamic_static_scopes.bind(store)
+    }
+    pub(super) fn capture_maps(&mut self, store: &dm_store::Store, stage: &dm_store::ProducerStage) -> std::io::Result<Vec<dm_store::Key>> {
+        let (statics, static_root) = self.static_ids.capture_owned(store, stage)?;
+        let (scopes, scope_root) = self.dynamic_static_scopes.capture_owned(store, stage)?;
+        self.static_ids = statics;
+        self.dynamic_static_scopes = scopes;
+        Ok(vec![static_root, scope_root])
+    }
     fn inherits_authored_name(&mut self, mut class: u32, dmb: &impl AssemblyImage) -> Result<bool, String> {
         self.inherited_names.resize(dmb.class_count(), 0);
         let mut chain = Vec::new();
@@ -3809,8 +3824,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         emitted: HashSet::new(),
         authored_names: HashSet::new(),
         authored_texts: HashSet::new(),
-        static_ids: HashMap::new(),
-        dynamic_static_scopes: HashMap::new(),
+        static_ids: Globals::default(),
+        dynamic_static_scopes: Globals::default(),
         resource_names:declaration_objects::resource_binding_names(&resource_ids),
         variable_directories:None,
         class_receipts:None,
@@ -4039,6 +4054,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let owner_stats=declaration_objects::stats();trace(&format!("declaration owner objects: reused={} derived={}",owner_stats.0.saturating_sub(owner_object_stats_before.0),owner_stats.1.saturating_sub(owner_object_stats_before.1)));
     let header_stats=declaration_objects::header_stats();trace(&format!("declaration owner headers: reused={} missed={} recorded={}",header_stats.0.saturating_sub(owner_header_stats_before.0),header_stats.1.saturating_sub(owner_header_stats_before.1),header_stats.2.saturating_sub(owner_header_stats_before.2)));
     trace("type defaults complete");
+    if std::env::var_os("DM_BUILD_TRACE").is_some() {
+        let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
+        type_metadata.charge_maps_retained(&mut ledger);
+        trace(&format!("declaration static producers: entries={} scopes={} charged_bytes={}",type_metadata.static_ids.len(),type_metadata.dynamic_static_scopes.len(),ledger.bytes()));
+    }
     let class_field_types=class_field_types.finish()?;
     session.owner_bindings.accept_field_types(class_field_types.clone());
     let source_handles:HashMap<usize,usize>=source_types.iter().enumerate().map(|(index,item)|(*item as *const Item as usize,index)).collect();
@@ -4288,7 +4308,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     trace(&format!("current global procedure roster: existing={} authored={} keys={} compact_headers=true",dmb.proc_count(),pending.len(),global_proc_ids.len()));
     let mut initializer_globals = globals.clone();
-    initializer_globals.extend(type_metadata.static_ids.clone())?;
+    initializer_globals.merge(&type_metadata.static_ids)?;
     let mut shared_bindings = SharedLowerBindings {
         ..SharedLowerBindings::default()
     };
@@ -4326,7 +4346,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let shared_bindings = Arc::new(shared_bindings);
     let prepared_member_globals = PreparedMemberGlobals::new(Arc::clone(&shared_bindings));
     for assignment in &mut pending_dynamic {
-        if let Some(&scope) = type_metadata.dynamic_static_scopes.get(&assignment.name) {
+        if let Some(scope) = type_metadata.dynamic_static_scopes.get(&assignment.name)? {
             assignment.expression = qualify_static_expression(&assignment.expression, scope, &dmb)?;
         }
     }
@@ -7699,7 +7719,7 @@ fn emit_class_var_uncached(
                 sized_array: is_sized_array_declaration(&item.header),
             });
             if is_static {
-                metadata.dynamic_static_scopes.insert(synthetic, class_id);
+                metadata.dynamic_static_scopes.insert(synthetic, class_id)?;
             }
             (0, 0)
         }
@@ -7722,7 +7742,7 @@ fn emit_class_var_uncached(
     if is_static || is_const {
         metadata
             .static_ids
-            .insert(class_static_symbol(dmb, class_id, name)?, variable_id);
+            .insert(class_static_symbol(dmb, class_id, name)?, variable_id)?;
         dmb.attach_variable_to_footer(variable_id,flags).map_err(|error|error.to_string())?;
     }
     dmb.attach_variable_to_owner(class_id,variable_id,flags).map_err(|error|error.to_string())?;

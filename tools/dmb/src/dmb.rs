@@ -885,7 +885,32 @@ pub struct ReferenceValidationCache {
     variable_windows: HashMap<(usize,usize),TypedWindowProof>,
     other: HashMap<WireRecord, [usize; 7]>,
     scalar_windows:HashMap<(ScalarReferenceRole,usize,usize),ScalarWindowProof>,
+    role_lists:HashMap<(ReferenceListRole,u32),ReferenceListProof>,
+    role_list_hits:usize,role_list_words:usize,
     bytes: usize,
+}
+#[derive(Clone,Copy,Eq,PartialEq,Hash)]
+enum ReferenceListRole {ProcedureIDs,VariablePairs,TaggedVariables,TaggedStrings,Locals,Arguments}
+struct ReferenceListProof {identity:ListReferenceIdentity,bounds:[usize;2]}
+impl ReferenceListProof{fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.digest.capacity()}}
+/// A list identity authenticates words, while its role authenticates how those
+/// words are interpreted. A successful grammar check cannot cross roles.
+fn validate_role_list(role:ReferenceListRole,id:u32,bounds:[usize;2],source:Option<&dyn WireListSource>,width:usize,get_words:&impl Fn(usize)->io::Result<Option<ListWords>>,cache:&mut Option<&mut ReferenceValidationCache>)->io::Result<()> {
+ let identity=source.map(|source|source.reference_identity(id as usize,width)).transpose()?.flatten();
+ if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_deref_mut()){if cache.role_lists.get(&(role,id)).is_some_and(|proof|proof.identity==*identity&&proof.bounds.iter().zip(bounds).all(|(old,current)|*old<=current)){cache.role_list_hits+=1;return Ok(());}}
+ let words=get_words(id as usize)?.ok_or_else(||invalid(match role{ReferenceListRole::ProcedureIDs=>"class procedure list missing",ReferenceListRole::VariablePairs=>"class declaration list missing",ReferenceListRole::TaggedVariables=>"class initial value list missing",ReferenceListRole::TaggedStrings=>"class builtin override list missing",ReferenceListRole::Locals=>"proc locals list missing",ReferenceListRole::Arguments=>"proc argument list missing"}))?;
+ if let Some(cache)=cache.as_deref_mut(){cache.role_list_words=cache.role_list_words.saturating_add(words.len());}
+ let valid=|id:u32,bound:usize|id==NONE||(id as usize)<bound;
+ match role {
+  ReferenceListRole::ProcedureIDs=>{if words.iter().any(|&id|!valid(id,bounds[0])){return Err(invalid("class procedure list contains invalid ProcID"));}}
+  ReferenceListRole::VariablePairs=>{if words.len()%2!=0{return Err(invalid("malformed class declaration list"));}if words.chunks_exact(2).any(|row|!valid(row[0],bounds[0])){return Err(invalid("class declaration has invalid VarID"));}}
+  ReferenceListRole::TaggedVariables=>validate_tagged_keys(&words,bounds[0],"class initial value has invalid VarID")?,
+  ReferenceListRole::TaggedStrings=>validate_tagged_keys(&words,bounds[0],"class builtin override has invalid StringID")?,
+  ReferenceListRole::Locals=>{if words.iter().any(|&id|!valid(id,bounds[0])){return Err(invalid("proc locals list contains invalid VarID"));}}
+  ReferenceListRole::Arguments=>{if words.len()%4!=0{return Err(invalid("malformed proc argument list"));}for row in words.chunks_exact(4){let arg=ProcArgument{type_flags:row[0],value_source:row[1],variable_id:row[2],reserved:row[3]};if !valid(arg.variable_id,bounds[0]){return Err(invalid("proc argument contains invalid VarID"));}if arg.source_expression_index().is_some_and(|index|usize::from(index)>=bounds[1]){return Err(invalid("proc argument expression reference out of range"));}}}
+ }
+ if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){let key=(role,id);if let Some(old)=cache.role_lists.remove(&key){cache.bytes=cache.bytes.saturating_sub(old.charge());}let proof=ReferenceListProof{identity,bounds};let charge=proof.charge();if cache.bytes.saturating_add(charge)<=32*1024*1024{cache.bytes+=charge;cache.role_lists.insert(key,proof);}}
+ Ok(())
 }
 struct ScalarWindowProof {identity:String,bounds:[usize;7]}
 impl ScalarWindowProof {fn charge(&self)->usize{std::mem::size_of::<Self>()+96+self.identity.capacity()}}
@@ -929,7 +954,7 @@ impl ReferenceValidationCache {
         self.other.insert(record, bounds);
     }
     pub fn resident_bytes(&self) -> usize { self.bytes }
-    pub fn clear(&mut self) { self.procedures.clear(); self.classes.clear();self.class_windows.clear();self.proc_windows.clear();self.variable_windows.clear(); self.other.clear();self.scalar_windows.clear(); self.bytes = 0; }
+    pub fn clear(&mut self) { self.procedures.clear(); self.classes.clear();self.class_windows.clear();self.proc_windows.clear();self.variable_windows.clear(); self.other.clear();self.scalar_windows.clear();self.role_lists.clear(); self.bytes = 0; }
     fn remember_class_window(&mut self,start:usize,end:usize,proof:TypedWindowProof) {
         for index in start..end {if let Some(old)=self.classes.remove(&index){self.bytes=self.bytes.saturating_sub(old.charge());}}
         if let Some(old)=self.class_windows.remove(&(start,end)){self.bytes=self.bytes.saturating_sub(old.charge());}
@@ -1748,7 +1773,7 @@ impl Dmb {
         cache.bytes = cache.procedures.values().map(|proof| std::mem::size_of::<ProcedureReferenceProof>() + 64
             + 4 * (proof.locals.len() + proof.arguments.len())).sum::<usize>()
             + cache.classes.values().map(ClassReferenceProof::charge).sum::<usize>()
-            + cache.class_windows.values().chain(cache.proc_windows.values()).chain(cache.variable_windows.values()).map(TypedWindowProof::charge).sum::<usize>()+cache.scalar_windows.values().map(ScalarWindowProof::charge).sum::<usize>()
+            + cache.class_windows.values().chain(cache.proc_windows.values()).chain(cache.variable_windows.values()).map(TypedWindowProof::charge).sum::<usize>()+cache.scalar_windows.values().map(ScalarWindowProof::charge).sum::<usize>()+cache.role_lists.values().map(ReferenceListProof::charge).sum::<usize>()
             + cache.other.len() * (std::mem::size_of::<WireRecord>() + 128);
         self.validate_references_impl(Some(cache))
     }
@@ -1767,11 +1792,12 @@ impl Dmb {
         cache.classes.retain(|index,_|*index<records.class_count());
         cache.class_windows.retain(|(start,end),_|start<=end&&*end<=records.class_count());
         cache.bytes=cache.procedures.values().map(|proof|std::mem::size_of::<ProcedureReferenceProof>()+64+4*(proof.locals.len()+proof.arguments.len())).sum::<usize>()
-            +cache.classes.values().map(ClassReferenceProof::charge).sum::<usize>()+cache.class_windows.values().chain(cache.proc_windows.values()).chain(cache.variable_windows.values()).map(TypedWindowProof::charge).sum::<usize>()+cache.scalar_windows.values().map(ScalarWindowProof::charge).sum::<usize>()
+            +cache.classes.values().map(ClassReferenceProof::charge).sum::<usize>()+cache.class_windows.values().chain(cache.proc_windows.values()).chain(cache.variable_windows.values()).map(TypedWindowProof::charge).sum::<usize>()+cache.scalar_windows.values().map(ScalarWindowProof::charge).sum::<usize>()+cache.role_lists.values().map(ReferenceListProof::charge).sum::<usize>()
             +cache.other.len()*(std::mem::size_of::<WireRecord>()+128);
         self.validate_references_source(Some(cache),Some(lists),Some(records))
     }
     fn validate_references_source(&self, mut cache: Option<&mut ReferenceValidationCache>,source:Option<&dyn WireListSource>,records:Option<&dyn WireRecordSource>) -> io::Result<()> {
+        if let Some(cache)=cache.as_deref_mut(){cache.role_list_hits=0;cache.role_list_words=0;}
         let string_count=records.and_then(|source|source.string_count()).unwrap_or(self.strings.len());
         let class_count=records.map_or(self.classes.len(),|source|source.class_count());
         let proc_count=records.map_or(self.procs.len(),|source|source.proc_count());
@@ -1825,30 +1851,8 @@ impl Dmb {
             })) {
                 return Err(invalid("class cross-table reference out of range"));
             }
-            for list_id in [class.verb_list_id(), class.proc_list_id()] {
-                if list_id != NONE
-                    && get_words(list_id as usize)?.ok_or_else(||invalid("class procedure list missing"))?
-                        .iter()
-                        .any(|&id| !in_table(id, proc_count))
-                {
-                    return Err(invalid("class procedure list contains invalid ProcID"));
-                }
-            }
-            if class.initialized_variable_list_id() != NONE {
-                let words=get_words(class.initialized_variable_list_id() as usize)?.ok_or_else(||invalid("class initial value list missing"))?;
-                validate_tagged_keys(&words,variable_count,"class initial value has invalid VarID")?;
-            }
-            if class.defining_variable_list_id() != NONE {
-                let values=get_words(class.defining_variable_list_id() as usize)?.ok_or_else(||invalid("class declaration list missing"))?;
-                if values.len()%2!=0 {return Err(invalid("malformed class declaration list"));}
-                if values.chunks_exact(2).any(|v| !in_table(v[0], variable_count)) {
-                    return Err(invalid("class declaration has invalid VarID"));
-                }
-            }
-            if class.overriding_variable_list_id() != NONE {
-                let words=get_words(class.overriding_variable_list_id() as usize)?.ok_or_else(||invalid("class builtin override list missing"))?;
-                validate_tagged_keys(&words,string_count,"class builtin override has invalid StringID")?;
-            }
+            for list_id in [class.verb_list_id(),class.proc_list_id()]{if list_id!=NONE{validate_role_list(ReferenceListRole::ProcedureIDs,list_id,[proc_count,0],source,width,&get_words,&mut cache)?;}}
+            for (role,id,bound) in [(ReferenceListRole::TaggedVariables,class.initialized_variable_list_id(),variable_count),(ReferenceListRole::VariablePairs,class.defining_variable_list_id(),variable_count),(ReferenceListRole::TaggedStrings,class.overriding_variable_list_id(),string_count)]{if id!=NONE{validate_role_list(role,id,[bound,0],source,width,&get_words,&mut cache)?;}}
             if let Some(cache) = cache.as_deref_mut() {
                 let mut ids=vec![class.lists_and_procs[0],class.lists_and_procs[1],class.lists_and_procs[3],class.lists_and_procs[4],class.overrides];
                 ids.sort_unstable();ids.dedup();
@@ -1901,6 +1905,13 @@ impl Dmb {
                 continue;
             }
             let bounds = [string_count, list_count, variable_count, self.proc_references.len()];
+            if source.is_some(){
+                if proc_index==NONE as usize||(proc.strings==[NONE;4]&&proc.code_locals_args==[NONE;3]){return Err(invalid("invalid reserved procedure record"));}
+                if proc.strings.iter().any(|&id|!in_table(id,string_count))||proc.code_locals_args.iter().any(|&id|!in_table(id,list_count)){return Err(invalid("proc cross-table reference out of range"));}
+                validate_role_list(ReferenceListRole::Locals,proc.code_locals_args[1],[variable_count,0],source,width,&get_words,&mut cache)?;
+                validate_role_list(ReferenceListRole::Arguments,proc.code_locals_args[2],[variable_count,self.proc_references.len()],source,width,&get_words,&mut cache)?;
+                continue;
+            }
             let locals_words = get_words(proc.code_locals_args[1] as usize)?;
             let argument_words = get_words(proc.code_locals_args[2] as usize)?;
             if cache.as_ref().and_then(|cache| cache.procedures.get(&proc_index)).is_some_and(|proof|
@@ -2067,6 +2078,7 @@ impl Dmb {
         {
             return Err(invalid("world cross-table reference out of range"));
         }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){if let Some(cache)=cache.as_ref(){eprintln!("DM_BUILD_TRACE role list certificates: hits={} decoded_words={}",cache.role_list_hits,cache.role_list_words);}}
         Ok(())
     }
     /// Installs new code for one procedure in a fresh list-table slot.

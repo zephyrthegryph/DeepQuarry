@@ -495,7 +495,7 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  }else if !image.append_physical_range(physical).map_err(|error|error.to_string())?{return reject(15);}
  strings.replay_range_strings(physical)?;replacement.apply(image).map_err(|error|error.to_string())?;drop(append_timing);
  for assignment in &output.dynamic {let mut assignment=assignment.clone();if assignment.owner==Some(output.class){assignment.owner=Some(class);}pending.push(assignment);}
- for (name,id,dynamic) in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
+ for (name,id,dynamic) in static_outputs{metadata.static_ids.insert(name.clone(),id)?;if dynamic{metadata.dynamic_static_scopes.insert(name,class)?;}}
  if let (Some(frontier),Some(receipt))=(&metadata.binding_receipts,&output.binding_receipt){frontier.lock().unwrap_or_else(|e|e.into_inner()).accepted(image,class,Arc::clone(receipt))?;}
  OUTPUT_MISSED.fetch_sub(1,Ordering::Relaxed);OUTPUT_REUSED.fetch_add(1,Ordering::Relaxed);Ok(true)
 }
@@ -556,7 +556,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
  // Every fallible optional gate above precedes the first logical write.
  let joined=prepared.apply(builder).map_err(|error|error.to_string())?;strings.replay_range_strings(&joined)?;
  for(class,dynamics,receipt)in outputs{pending.extend(dynamics);metadata.group_preapplied.insert(class);if let (Some(frontier),Some(receipt))=(&metadata.binding_receipts,receipt){frontier.lock().unwrap_or_else(|e|e.into_inner()).accepted(image,class,receipt)?;}}
- for(name,id,dynamic,class)in static_outputs{metadata.static_ids.insert(name.clone(),id);if dynamic{metadata.dynamic_static_scopes.insert(name,class);}}
+ for(name,id,dynamic,class)in static_outputs{metadata.static_ids.insert(name.clone(),id)?;if dynamic{metadata.dynamic_static_scopes.insert(name,class)?;}}
  COMPOSED_HITS.fetch_add(1,Ordering::Relaxed);COMPOSED_OWNERS.fetch_add(admitted,Ordering::Relaxed);OUTPUT_REUSED.fetch_add(admitted,Ordering::Relaxed);Ok(admitted)
 }
 
@@ -631,7 +631,7 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
   Table::List if (id as usize)>=capture.cursor.lists&&(id as usize)<image.list_count()=>{let Some(mut ordinal)=id.checked_sub(input.base.lists)else{return Ok(());};if input.base.lists<=0xffff&&id>0xffff{ordinal=match ordinal.checked_sub(1){Some(value)=>value,None=>return Ok(())};}ClassOperand::Owned(OwnedReference{table:OwnedTable::List,ordinal})},_=>return Ok(()),}};operands.push(operand);}
  let Some((sites,string_reads))=capture_relocations(input,capture.cursor,&final_row,image,&member_resources)?else{rejected(21);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
  let recipe=SymbolicClassRecipe::capture(&input.key,&input.identity,final_row,operands).map_err(|error|error.to_string())?;
- let Some(statics)=ACTIVE.with(|active|active.borrow().as_ref().and_then(|object|declaration_operations::fragment_statics(&object.plans.borrow(),metadata,class,capture.cursor.variables,image.variable_count())))else{rejected(22);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
+ let Some(statics)=ACTIVE.with(|active|match active.borrow().as_ref(){Some(object)=>declaration_operations::fragment_statics(&object.plans.borrow(),metadata,class,capture.cursor.variables,image.variable_count()),None=>Ok(None)})?else{rejected(22);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
  let strings:Vec<(Vec<u8>,u32)>=external_strings.into_iter().collect();let dynamic=pending[capture.dynamic_start..].to_vec();
  let owner_charge=ACTIVE.with(|active|active.borrow().as_ref().map(|object|object.encoded_bytes.get().saturating_add(object.expected.iter().map(|key|key.capacity()*2+128).sum::<usize>()).saturating_add(object.keys_by_child.capacity()*std::mem::size_of::<Option<usize>>()).saturating_add(object.plans.borrow().capacity()*64).saturating_add(object.members.capacity()*(std::mem::size_of::<(String,Arc<[u8]>)>()+16)+object.members.iter().map(|(key,bytes)|key.capacity()+bytes.len()).sum::<usize>())).unwrap_or(0));
  let semantic_bytes=rmp_serde::to_vec_named(&(&recipe,&strings,&resource_reads,&dynamic,&sites,&string_reads,&statics,&capture.prefix_lists,&variable_bindings)).map_err(|error|error.to_string())?.len();

@@ -178,7 +178,7 @@ impl OutputComposition {
    let mut regions=Vec::new();let mut previous=Vec::new();
    for locator in forest.regions{if locator.start!=previous.len()||locator.end<=locator.start||locator.end>BLOCK_LIMIT{return None;}
     let root=directory.restore(locator.identity).ok()?;if root.len()!=locator.end-locator.start{return None;}
-    directory.visit_locators(&root,0..root.len(),|_,objects|{previous.extend_from_slice(objects);Ok(())}).ok()?;
+    let(root,rows)=directory.read_roster(&root).ok()?;previous.extend(rows);
     regions.push(Region{start:locator.start,end:locator.end,root});
    }Some((regions,previous))
   })();

@@ -66,13 +66,13 @@ fn encode(value:&impl Serialize)->io::Result<Vec<u8>>{let mut sink=PageSink(Vec:
 struct RootRecord {version:u8,node:Option<NodeRef>,order:Digest256}
 /// Constructed only from publication or an authenticated persisted root.
 #[derive(Clone)]
-pub struct CompositionRoot {identity:Digest256,record:RootRecord,pin:dm_store::RootPin}
+pub struct CompositionRoot {identity:Digest256,record:RootRecord,pin:dm_store::RootPin,source:Store,roster:Option<Digest256>}
 impl CompositionRoot {
     pub fn identity(&self)->Digest256{self.identity}
     pub fn len(&self)->usize{self.record.node.as_ref().map_or(0,|node|node.summary.objects)}
     pub fn is_empty(&self)->bool{self.len()==0}
     pub fn summary(&self)->Option<&PrefixSummary>{self.record.node.as_ref().map(|node|&node.summary)}
-    pub fn retained_pin_bytes(&self)->usize{self.pin.retained_bytes()}
+    pub fn retained_pin_bytes(&self)->usize{self.pin.retained_bytes()+std::mem::size_of::<Store>()+self.source.database_path().as_os_str().len()*4}
 }
 /// The caller already owns these ordered keys from its authoritative graph.
 /// They certify only structural order; no body/lookup proof is duplicated here.
@@ -101,6 +101,27 @@ fn order_identity(keys:&[&str])->io::Result<Digest256>{
     let mut hash=Sha256::new();hash.update(b"ordered-composition-keys-v1");let mut bytes=0usize;let mut seen=BTreeSet::new();
     for &value in keys{bytes=bytes.checked_add(value.len()).ok_or_else(||invalid("composition key bytes overflow"))?;if bytes>ORDER_BYTES||value.is_empty()||!seen.insert(value){return Err(invalid("composition keys duplicate or exceed bound"));}hash.update((value.len() as u64).to_le_bytes());hash.update(value.as_bytes());}
     Ok(Digest256::new(hash.finalize().into()))
+}
+// A physical publication receipt, derived only from a complete authenticated
+// tree read or this writer's complete ordered output. Never semantic authority.
+fn roster_identity(rows:impl IntoIterator<Item=impl std::borrow::Borrow<ObjectLocator>>)->io::Result<Option<Digest256>>{
+    struct HashSink<'a>{hash:&'a mut Sha256,total:&'a mut usize,row:usize,bounded:bool}
+    impl Write for HashSink<'_>{
+        fn write(&mut self,bytes:&[u8])->io::Result<usize>{
+            let row=self.row.checked_add(bytes.len());let total=self.total.checked_add(bytes.len());
+            if row.is_none_or(|bytes|bytes>PAGE_BYTES)||total.is_none_or(|bytes|bytes>ORDER_BYTES){self.bounded=true;return Err(invalid("composition roster hashing bound"));}
+            self.row=row.unwrap();*self.total=total.unwrap();self.hash.update(bytes);Ok(bytes.len())
+        }
+        fn flush(&mut self)->io::Result<()>{Ok(())}
+    }
+    let mut hash=Sha256::new();hash.update(b"composition-complete-locator-roster-v2");let mut bytes=0usize;let mut count=0usize;
+    for row in rows{let row=row.borrow();if row.is_legacy_inline(){return Ok(None);}
+        if !row.valid_ranges(){return Err(invalid("composition roster locator invalid"));}
+        count+=1;if count>MAX_OBJECTS{return Ok(None);}
+        hash.update((count as u64).to_le_bytes());
+        let mut sink=HashSink{hash:&mut hash,total:&mut bytes,row:0,bounded:false};
+        if let Err(error)=rmp_serde::encode::write(&mut sink,row){if sink.bounded{return Ok(None);}return Err(io::Error::other(error));}
+    }hash.update((count as u64).to_le_bytes());Ok(Some(Digest256::new(hash.finalize().into())))
 }
 fn join(summaries:impl IntoIterator<Item=PrefixSummary>)->io::Result<PrefixSummary>{
     let mut summaries=summaries.into_iter();let mut result=summaries.next().ok_or_else(||invalid("empty composition node"))?;if !result.valid(){return Err(invalid("composition summary invalid"));}
@@ -133,9 +154,17 @@ impl CompositionDirectory {
     pub fn complete_objects(&self,objects:&[&LinkedObject])->io::Result<Vec<ObjectLocator>>{let inputs:Vec<_>=objects.iter().map(|row|CompositionInput::Object(*row)).collect();self.input_leaf(&inputs).map(|(_,rows)|rows)}
     /// Compose an ordered current inventory with bounded local payload stages.
     /// The pinned previous tree remains the lifetime owner of reused locators.
+    /// Green regions still hash their current compact roster; this is not a
+    /// sparse changed-locator frontier or semantic dependency admission.
     pub fn compose(&self,previous:Option<&CompositionRoot>,inputs:&[CompositionInput<'_>])->io::Result<(CompositionRoot,Vec<ObjectLocator>)>{
         let keys:Vec<_>=inputs.iter().map(CompositionInput::key).collect();let order=order_identity(&keys)?;
-        let old=previous.filter(|root|root.len()==inputs.len()&&root.record.order==order);
+        let old=previous.filter(|root|self.store.same_store(&root.source)&&root.len()==inputs.len()&&root.record.order==order);
+        if let Some(root)=old.filter(|root|root.roster.is_some()){
+            if inputs.iter().all(|input|matches!(input,CompositionInput::Locator(_))){
+                let current=||inputs.iter().filter_map(|input|match input{CompositionInput::Locator(row)=>Some(*row),_=>None});
+                if roster_identity(current())?==root.roster{return Ok((root.clone(),current().cloned().collect()));}
+            }
+        }
         fn walk(directory:&CompositionDirectory,node:&NodeRef,inputs:&[CompositionInput<'_>],rows:&mut Vec<ObjectLocator>)->io::Result<Vec<NodeRef>>{
             match directory.node(node)?{
                 Node::Branch(children)=>{let mut next=Vec::new();let mut offset=0;for child in &children{let end=offset+child.summary.objects;next.extend(walk(directory,child,&inputs[offset..end],rows)?);offset=end;}if next==children{return Ok(vec![node.clone()]);}next.chunks(FANOUT).map(|children|directory.branch(children.to_vec())).collect()},
@@ -146,8 +175,8 @@ impl CompositionDirectory {
         }
         let mut rows=Vec::with_capacity(inputs.len());let mut nodes=if let Some(node)=old.and_then(|root|root.record.node.as_ref()){walk(self,node,inputs,&mut rows)?}else{let mut nodes=Vec::new();for group in inputs.chunks(FANOUT){let(node,values)=self.input_leaf(group)?;nodes.push(node);rows.extend(values);}nodes};
         while nodes.len()>1{let mut next=Vec::new();for children in nodes.chunks(FANOUT){next.push(self.branch(children.to_vec())?);}nodes=next;}
-        if let Some(root)=old{if nodes.first()==root.record.node.as_ref(){return Ok((root.clone(),rows));}}
-        Ok((self.seal(nodes.pop(),order)?,rows))
+        if let Some(root)=old{if nodes.first()==root.record.node.as_ref(){let mut root=root.clone();root.roster=roster_identity(&rows)?;return Ok((root,rows));}}
+        let mut root=self.seal(nodes.pop(),order)?;root.roster=roster_identity(&rows)?;Ok((root,rows))
     }
     pub fn begin_publication(&self)->io::Result<CompositionPublication>{let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;pending.holds=pending.holds.checked_add(1).ok_or_else(||invalid("composition publication hold overflow"))?;Ok(CompositionPublication{directory:self.clone(),released:false})}
     pub fn new(store:Store)->Self{Self{nodes:dm_store::PackedRecords::new(store.clone(),NODE_NAMESPACE).expect("constant composition namespace"),store,pending:Arc::new(Mutex::new(Publication::default()))}}
@@ -259,11 +288,11 @@ impl CompositionDirectory {
     fn seal(&self,node:Option<NodeRef>,order:Digest256)->io::Result<CompositionRoot>{
         let record=RootRecord{version:2,node,order};let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();let bytes=encode(&record)?;
         let identity=self.publish(&bytes,&children)?;let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);
-        let root=CompositionRoot{pin:self.pin_root(identity)?,identity,record};self.finish_stage()?;Ok(root)
+        let root=CompositionRoot{pin:self.pin_root(identity)?,identity,record,source:self.store.clone(),roster:None};self.finish_stage()?;Ok(root)
     }
     pub fn restore(&self,sha:Digest256)->io::Result<CompositionRoot>{
         let record:RootRecord=self.read(sha)?;if !matches!(record.version,1|2){return Err(invalid("composition root version unsupported"));}if let Some(node)=&record.node{self.node(node)?;}
-        let bytes=encode(&record)?;let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();if self.publish(&bytes,&children)?!=sha{return Err(invalid("composition restored root identity mismatch"));}let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);let root=CompositionRoot{pin:self.pin_root(sha)?,identity:sha,record};self.finish_stage()?;Ok(root)
+        let bytes=encode(&record)?;let children:Vec<_>=record.node.iter().map(|node|node.identity).collect();if self.publish(&bytes,&children)?!=sha{return Err(invalid("composition restored root identity mismatch"));}let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;self.flush(&mut pending)?;drop(pending);let root=CompositionRoot{pin:self.pin_root(sha)?,identity:sha,record,source:self.store.clone(),roster:None};self.finish_stage()?;Ok(root)
     }
     pub fn build(&self,directory:&OrderedDirectory)->io::Result<CompositionRoot>{
         if directory.objects.len()>MAX_OBJECTS||!directory.validate(){return Err(invalid("composition ordered directory invalid"));}
@@ -305,6 +334,15 @@ impl CompositionDirectory {
             }
         }
         if let Some(node)=&root.record.node{walk(self,node,0,&range,&mut visit)?;}Ok(())
+    }
+    /// Obtain the compact immutable producer roster under its exact root pin.
+    /// The returned root can later carry a completely equal ordered region
+    /// without loading old branches/leaves again. Full witness demand is separate.
+    pub fn read_roster(&self,root:&CompositionRoot)->io::Result<(CompositionRoot,Vec<ObjectLocator>)>{
+        if !self.store.same_store(&root.source){return Err(invalid("composition roster source store mismatch"));}
+        let mut rows=Vec::with_capacity(root.len());self.visit_locators(root,0..root.len(),|_,values|{rows.extend_from_slice(values);Ok(())})?;
+        if rows.len()!=root.len()||order_identity(&rows.iter().map(|row|row.key.as_str()).collect::<Vec<_>>())?!=root.record.order{return Err(invalid("composition complete roster order mismatch"));}
+        let mut rooted=root.clone();rooted.roster=roster_identity(&rows)?;Ok((rooted,rows))
     }
     pub fn reusable_at(&self,root:&CompositionRoot,ordinal:usize,current:&ObjectWitness)->io::Result<Option<LinkedObject>>{let object=self.object_at(root,ordinal)?;Ok(object.reusable(current).then_some(object))}
     /// Stream bounded leaf slices. The callback must not retain an unbounded
