@@ -282,6 +282,7 @@ name = "dm-store"
 version = "0.1.0"
 dependencies = [
  "fs2",
+ "im",
  "lz4_flex",
  "redb",
  "serde",

@@ -19,7 +19,12 @@ impl OwnerBindingGuard {
  pub fn new(data:OwnerSemanticBindings,lease:Arc<dyn std::any::Any+Send+Sync>)->Self{Self{inner:Arc::new(LeasedOwnerBindings{data,_lease:lease})}}
  pub fn row(&self)->&OwnerSemanticBindings{&self.inner.data}
 }
+#[derive(Clone,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
+pub struct OwnerBindingReceipt {pub root:[u8;32],pub physical:bool,pub parent:Option<String>}
 pub trait OwnerBindingResolver:Send+Sync {
+ /// Metadata is authenticated by the same pinned immutable descriptor as rows.
+ /// Unknown legacy representations are errors, not negative owner facts.
+ fn receipt(&self,_owner:&str)->Result<Option<OwnerBindingReceipt>,String>{Err("compact owner topology unavailable".into())}
  fn identity(&self)->&str;
  fn resolve(&self,owner:&str)->Result<Option<OwnerBindingGuard>,String>;
  fn retained_bytes(&self)->usize;

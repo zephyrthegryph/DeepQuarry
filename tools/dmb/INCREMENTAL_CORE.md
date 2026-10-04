@@ -568,3 +568,19 @@ syntax selectors remain protected cache roots until a retirement policy is
 implemented. Cold string-table restoration still hydrates the current public
 vector once; addressed block reuse removes duplicate publication without claiming
 that all table readers have become lazy.
+
+
+### Accepted producer frontiers (DX, unmeasured)
+
+The procedure graph accepts a generic private-reader selector before both cold
+certificate restoration and live fact resolution. Its production adapter compares
+authenticated per-key frame/static receipts. Shared facts and unresolved pending
+observations keep their existing complete validation path; unknown helper or
+legacy receipts cannot authorize a skip.
+
+The owner reduction uses recorded positive and negative consumer edges to choose
+candidate contributions. Accepted proofs and counts are persistent working
+snapshots, so a failed contribution or publication does not consume the accepted
+state or retry frontier. This is producer authority, not a second dependency
+recorder. The durable compact inventory still needs producer-delta composition;
+that next slice remains unverified here.

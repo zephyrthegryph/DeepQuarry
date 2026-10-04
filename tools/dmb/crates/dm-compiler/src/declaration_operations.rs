@@ -146,21 +146,11 @@ struct BorrowedOwnerEnvelope<'a> {
  header: Option<&'a dm_output::class_recipe::SymbolicClassRecipe>,
  output: Option<&'a declaration_objects::OwnerOutput>,
 }
-struct OwnerEncoding(Vec<u8>);
-impl std::io::Write for OwnerEncoding {
- fn write(&mut self, bytes:&[u8])->std::io::Result<usize> {
-  if self.0.len().checked_add(bytes.len()).map_or(true,|len|len>1024*1024) {
-   return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner envelope exceeds publication bound"));
-  }
-  self.0.extend_from_slice(bytes);Ok(bytes.len())
- }
- fn flush(&mut self)->std::io::Result<()> {Ok(())}
-}
 fn encode_owner<T:Serialize>(value:&T,named:bool)->Result<Vec<u8>,rmp_serde::encode::Error> {
- let mut sink=OwnerEncoding(Vec::new());
+ let mut sink=dm_store::BoundedBytes::new(1024*1024);
  if named {value.serialize(&mut rmp_serde::Serializer::new(&mut sink).with_struct_map())?;}
  else {value.serialize(&mut rmp_serde::Serializer::new(&mut sink))?;}
- Ok(sink.0)
+ Ok(sink.into_inner())
 }
 fn cache()->&'static Mutex<Cache>{static CACHE:OnceLock<Mutex<Cache>>=OnceLock::new();CACHE.get_or_init(||Mutex::new(Cache::default()))}
 pub(super) fn key(owner:&str,source:&str)->String {let mut hash=Sha256::new();hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update((owner.len() as u64).to_le_bytes());hash.update(owner);hash.update(source);format!("{:x}",hash.finalize())}

@@ -15,7 +15,7 @@ use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
 use sha2::{Digest,Sha256};
 type Root=dm_codegen_byond::OwnerSemanticBindings;
 #[derive(Clone)]
-pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8,published:Option<[u8;32]>}
+pub(super) struct DirectoryEntry{root:[u8;32],bucket:u8,published:Option<[u8;32]>,topology:Option<(bool,Option<String>)>}
 #[derive(Default)]
 pub(crate) struct OwnerBindingQueries {
  roots:im::OrdMap<String,(Arc<str>,Root)>,snapshot:SharedLowerBindings,store:Option<Store>,producer:Option<std::sync::Mutex<dm_store::ScopedRootPublisher>>,bytes:usize,
@@ -63,6 +63,7 @@ impl OwnerBindingQueries {
   let mut inputs=Vec::with_capacity(dmb.class_count());
   // Address lookup is a compact roster, not semantic validation. Current
   // declaration producer row/list/prefix licenses govern every shared handle.
+  let mut topology=HashMap::<String,(bool,Option<String>)>::new();
   let producer_inputs=if dmb.class_count()<=100000{receipts.map(|frontier|{
    let mut frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());
    if let Some(rows)=frontier.sealed_roster(dmb){Ok(rows)}else{(0..dmb.class_count()).map(|class|frontier.producer_input(dmb,class as u32)).collect::<Result<Vec<_>,String>>()}
@@ -87,7 +88,14 @@ impl OwnerBindingQueries {
     let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");
     if let Some(procedures)=authored.get(owner){for procedure in procedures{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}}
     hash.finalize().into()
-   };let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:true,parent,fields,native,types:types.root(owner),authored:authored_root})?;
+   };
+   // An empty legacy parent-name projection is not a terminal receipt. Only
+   // the actual physical sentinel licenses termination; fast ProducerInput
+   // has no sentinel flag yet, so its empty parent conservatively stays unknown.
+   let terminal=class.as_ref().is_some_and(|row|row.parent_class_id()==0xffff);
+   if !parent.is_empty(){topology.insert(owner.to_owned(),(true,Some(std::str::from_utf8(&parent).map_err(|_|"owner parent is not UTF-8")?.to_owned())));}
+   else if terminal{topology.insert(owner.to_owned(),(true,None));}
+   let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:true,parent,fields,native,types:types.root(owner),authored:authored_root})?;
    inputs.push((Some(class_id),owner,key));
   }
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner input producer roster: immutable_handles={producer_hits} physical_fallbacks={physical_fallbacks} bounded_roster_bytes={}",producer_inputs.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<Option<Arc<receipts::ProducerInput>>>()));}
@@ -98,12 +106,14 @@ impl OwnerBindingQueries {
   for owner in synthetic {
    let authored_root=if let Some(headers)=headers{headers.owners[owner].root}else{
     let mut hash=Sha256::new();hash.update(b"owner-authored-source-fallback-v1");for procedure in &authored[owner]{hash.update((procedure.item.header.len()as u64).to_le_bytes());hash.update(procedure.item.header.as_bytes());hash.update([procedure.verb as u8,has_proc_name_setting(&procedure.item.children)as u8]);}hash.finalize().into()
-   };let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:false,parent:Arc::from([]),fields:[0;32],native:[[0;32];2],types:types.root(owner),authored:authored_root})?;inputs.push((None,owner,key));
+   };topology.insert(owner.to_owned(),(false,None));let key=self.oracle.source_identity(owner,tracked::SourceFacts{physical:false,parent:Arc::from([]),fields:[0;32],native:[[0;32];2],types:types.root(owner),authored:authored_root})?;inputs.push((None,owner,key));
 
   }
   // The directory comes from these exact current query inputs, never from the
   // evictable decoded recipe inventory. Bound optional metadata independently.
-  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+168).sum::<usize>();
+  let topology_bytes=topology.capacity()*(std::mem::size_of::<(String,(bool,Option<String>))>()+16)+topology.iter().map(|(owner,(_,parent))|owner.capacity()+parent.as_ref().map_or(0,String::capacity)).sum::<usize>();
+  let _topology_reservation=roster_account.reserve(topology_bytes);
+  let directory_bytes=inputs.iter().map(|(_,owner,_)|owner.len()+200+topology.get(*owner).and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>();
   {
    let publisher=self.publisher.get_mut().unwrap_or_else(|e|e.into_inner());
    if directory_bytes<=8*1024*1024{
@@ -111,10 +121,10 @@ impl OwnerBindingQueries {
     for(_,owner,key)in &inputs{
      if !present.insert(*owner){return Err("duplicate current owner binding roster".into());}
      let root=snapshot::parse_digest(key).ok_or("owner binding input digest malformed")?;
-     if self.directory.get(*owner).is_some_and(|entry|entry.root==root){continue;}
+     if self.directory.get(*owner).is_some_and(|entry|entry.root==root&&entry.topology.as_ref()==topology.get(*owner)){continue;}
      self.owner_removals.remove(*owner);self.owner_transitions.insert((*owner).to_owned());
      let bucket=self.directory.get(*owner).map_or_else(||Sha256::digest(owner.as_bytes())[0],|entry|entry.bucket);
-     self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket,published:None});publisher.changed(bucket);
+     self.directory.insert((*owner).to_owned(),DirectoryEntry{root,bucket,published:self.directory.get(*owner).filter(|entry|entry.root==root).and_then(|entry|entry.published),topology:topology.get(*owner).cloned()});publisher.changed(bucket);
     }
     let removed:Vec<_>=self.directory.keys().filter(|owner|!present.contains(owner.as_str())).cloned().collect();
     for owner in removed{if let Some(entry)=self.directory.remove(&owner){publisher.changed(entry.bucket);self.owner_transitions.remove(&owner);self.owner_removals.insert(owner);}}

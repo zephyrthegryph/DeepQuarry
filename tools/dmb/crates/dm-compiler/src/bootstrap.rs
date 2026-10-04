@@ -4763,8 +4763,9 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             .map_err(|error|format!("current dependency revision admission failed: {error}"))?;
     } else if let Some(changed) = &changed_facts {
         let previous=session.declaration_inputs.as_ref().expect("changed facts require accepted input snapshot");
+        let selection=previous.private_selection(&shared_bindings,initializer_globals,current_private_frames.as_ref());
         session.graph.refresh_changed_facts_scoped(&skeleton_key, changed,
-            |key,fact|previous.select_private(key,fact,&shared_bindings,initializer_globals,current_private_frames.as_ref()), &mut resolve_fact);
+            |key,fact|selection.select(key,fact), &mut resolve_fact);
     } else {
         session.graph.refresh_facts(&skeleton_key, &mut resolve_fact);
     }

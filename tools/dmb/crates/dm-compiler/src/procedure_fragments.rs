@@ -297,8 +297,6 @@ pub(super) struct FragmentStats {
     pub dependency_flush_seconds:f64,
     pub write_batches: usize,
 }
-struct ProjectionWriter(Vec<u8>);
-impl std::io::Write for ProjectionWriter {fn write(&mut self,bytes:&[u8])->std::io::Result<usize>{if self.0.len().saturating_add(bytes.len())>8*1024*1024{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"projection metadata exceeds bounded writer"));}self.0.extend_from_slice(bytes);Ok(bytes.len())}fn flush(&mut self)->std::io::Result<()>{Ok(())}}
 struct PendingPortable {key:dm_store::Key,bytes:Vec<u8>,physical:dm_store::Key}
 struct PendingPhysical {key:dm_store::Key,proof:String,artifact:String,bytes:Vec<u8>}
 struct PendingProjection {key:dm_store::Key,bytes:Vec<u8>,artifact:String,portable_proof:String,physical_proof:String,physical_artifact:String}
@@ -551,7 +549,7 @@ impl ProcedureFragments {
         let physical_key=dm_store::Key::new(&self.ranges,&portable.physical_proof);
         let physical_artifact=if let Some(receipt)=portable.physical_artifact{crate::content_hash::text(receipt.into_bytes())}else if let Some(receipt)=self.physical_receipts.get(&portable.physical_proof){receipt.clone()}else if let Some(bytes)=self.pending.iter().find_map(|change|match change{dm_store::Change::Put(key,bytes)if *key==physical_key=>Some(bytes),_=>None}){format!("{:x}",Sha256::digest(bytes))}else{self.store.as_ref().ok_or("projection physical store unavailable")?.witness_many(&[physical_key],8*1024*1024,None).map_err(|error|error.to_string())?.into_iter().next().and_then(|witness|witness.value_digest).ok_or("projection physical receipt missing")?};
         descriptor.set_physical(&physical_artifact)?;
-        let mut writer=ProjectionWriter(Vec::new());descriptor.serialize(&mut rmp_serde::Serializer::new(&mut writer).with_struct_map()).map_err(|error|error.to_string())?;let bytes=writer.0;
+        let mut writer=dm_store::BoundedBytes::new(8*1024*1024);descriptor.serialize(&mut rmp_serde::Serializer::new(&mut writer).with_struct_map()).map_err(|error|error.to_string())?;let bytes=writer.into_inner();
         if bytes.len()>8*1024*1024{return Err("projection descriptor exceeds bounded writer".into());}
         if self.projection_pending.len()>=1024||self.projection_pending.iter().map(|row|row.bytes.len()).sum::<usize>().saturating_add(bytes.len())>8*1024*1024{self.flush_checked().map_err(|error|error.to_string())?;}
         let name=format!("{:x}",Sha256::digest(&bytes));let key=self.projection_descriptor_key(&name)?;
