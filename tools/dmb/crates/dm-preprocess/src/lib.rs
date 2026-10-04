@@ -786,7 +786,8 @@ impl PreprocessCache {
             index.pop_first();
         }
         directories.retain(|file,_|index.contains_key(file));
-        let pin=unit_index_disk::publish(&store,path,&index,&directories)?;
+        let reuse=if current_disk{self.disk_pin.as_ref().zip(self.disk.as_ref()).map(|(pin,(_,index))|unit_index_disk::Reuse{pin,index,changed:&paths})}else{None};
+        let pin=unit_index_disk::publish(&store,path,&index,&directories,reuse)?;
         // The accepted same-store index owns directories before the worker
         // stages or prior current index release them. Stages are bounded to
         // 8192 members/8MiB each; no per-file pin vector remains resident.

@@ -146,8 +146,12 @@ struct IncomingWitness<'a,I:dm_output::assembly::AssemblyImage> {
  image:&'a I,resources:&'a HashMap<u32,String>,directories:Option<&'a std::sync::Mutex<crate::variable_directories::VariableDirectories>>,frontier:Option<&'a std::sync::Mutex<crate::declaration_queries::ClassReceiptFrontier>>,guards:crate::declaration_queries::SemanticGuards,class:u32,scopes:Option<HashMap<u32,(Arc<[u8]>,usize)>>,variables:HashMap<u32,Arc<[u8]>>,bytes:usize,rows:usize,
 }
 impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
- fn guard_class(&mut self,id:u32){if let Some(license)=self.image.class_row_license(id as usize){if self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.classes.push(license);}else{self.guards.complete=false;}}else{self.guards.complete=false;}}
- fn guard_list(&mut self,id:u32){if let Some(license)=self.image.list_row_license(id as usize){if self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.lists.push(license);}else{self.guards.complete=false;}}else{self.guards.complete=false;}}
+ fn guard_class(&mut self,id:u32){if let Some(license)=self.image.class_row_license(id as usize){if self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.classes.push(license);}else{self.guards.complete=false;}}else{self.guards.complete=false;}}
+ fn guard_list(&mut self,id:u32){if let Some(license)=self.image.list_row_license(id as usize){if self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.lists.push(license);}else{self.guards.complete=false;}}else{self.guards.complete=false;}}
+ fn guard_value(&mut self,id:u32,procedure:bool){
+  let license=if procedure{self.image.proc_row_license(id as usize)}else{self.image.variable_row_license(id as usize)};
+  if let Some(license)=license{if self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.values.push(if procedure{crate::declaration_queries::SemanticValueGuard::Procedure(license)}else{crate::declaration_queries::SemanticValueGuard::Variable(license)});}else{self.guards.complete=false;}}else{self.guards.complete=false;}
+ }
  fn encode<T:serde::Serialize>(&mut self,value:&T)->Option<Vec<u8>> {
   // Small typed values remain compact. Hashing every scalar expands a
   // tiny payload into a digest repeatedly at every parent layer.
@@ -163,9 +167,10 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   let name=self.resources.get(&id)?.clone();
   // The path binding and native resource kind/content index together describe
   // the exact generation resource; no integer resemblance creates a reference.
-  let row=self.image.resources().get(id as usize)?.clone();if self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.resources.push((id,crate::content_hash::compact(b"incoming-resource-guard-v1",&(&name,&row))?));}else{self.guards.complete=false;}self.encode(&(name,row))
+  let row=self.image.resources().get(id as usize)?.clone();if self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.resources.push((id,crate::content_hash::compact(b"incoming-resource-guard-v1",&(&name,&row))?));}else{self.guards.complete=false;}self.encode(&(name,row))
  }
  fn procedure(&mut self,id:u32)->Option<Vec<u8>> {
+  self.guard_value(id,true);
   let row=self.image.proc(id as usize).ok()?;
   let mut strings=Vec::new();for id in row.strings {strings.push(if id==0xffff{None}else{Some(self.image.string(id)?.to_vec())});}
   let mut lists=Vec::new();for id in row.code_locals_args {if id!=0xffff{self.guard_list(id);}lists.push(if id==0xffff{None}else{Some(header_list_identity(self.image,id).ok()?)});}
@@ -188,6 +193,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   // This accessor borrows one immutable current image for the entire header.
   // Repeated typed sites therefore consume the same already-derived immutable variable receipt.
   if let Some(root)=self.variables.get(&id){return Some(root.to_vec());}
+  self.guard_value(id,false);
   if self.scopes.is_none() {
    // Address only variable IDs actually consumed by the typed incoming
    // schemas. Unrelated ancestor fields must not become decoded query reads.
@@ -252,7 +258,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
  fn list(&mut self,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>> {
   let key=(self.class,site as u8,id);
   if let Some(receipt)=self.frontier.and_then(|frontier|frontier.lock().unwrap_or_else(|error|error.into_inner()).semantic_list(key)).filter(|receipt|receipt.guards.valid(self.image,self.resources)){
-   if self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()+receipt.guards.classes.len()+receipt.guards.lists.len()+receipt.guards.resources.len()<=4096{self.guards.classes.extend(receipt.guards.classes.iter().cloned());self.guards.lists.extend(receipt.guards.lists.iter().cloned());self.guards.resources.extend(receipt.guards.resources.iter().copied());}else{self.guards.complete=false;}return Some(receipt.root.to_vec());
+   if self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()+receipt.guards.values.len()+receipt.guards.classes.len()+receipt.guards.lists.len()+receipt.guards.resources.len()<=4096{self.guards.values.extend(receipt.guards.values.iter().cloned());self.guards.classes.extend(receipt.guards.classes.iter().cloned());self.guards.lists.extend(receipt.guards.lists.iter().cloned());self.guards.resources.extend(receipt.guards.resources.iter().copied());}else{self.guards.complete=false;}return Some(receipt.root.to_vec());
   }
   self.guard_class(self.class);self.guard_list(id);
   let _timing=timing(1);
@@ -307,7 +313,7 @@ fn record_receipt(class:u32,image:&impl dm_output::assembly::AssemblyImage,metad
  let previous=frontier.lock().unwrap_or_else(|error|error.into_inner()).get(class);if previous.is_none()&&!force{return Ok(());}let row=image.class(class as usize).map_err(|error|error.to_string())?;let overrides_identity=if row.overrides==0xffff{Vec::new()}else{header_list_identity(image,row.overrides)?};
  let Some(ancestry_proof)=ancestry_proof(class,image,metadata)else{return Ok(());};let ancestry_root=match previous.as_ref().filter(|old|old.ancestry_proof==ancestry_proof){Some(old)=>old.ancestry_root,None=>match ancestry_receipt(&ancestry_proof,image){Some(root)=>root,None=>return Ok(())}};
  let (override_fact,guards)=if let Some(old)=previous.as_ref().filter(|old|old.overrides_identity==overrides_identity&&old.guards.valid(image,&metadata.resource_names)){(old.override_fact.clone(),old.guards.clone())}else{
-  let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{prefix:image.binding_prefix_license(),complete:image.binding_prefix_license().is_some(),..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
+  let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{prefix:image.string_prefix_license(),complete:image.string_prefix_license().is_some(),..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
   let Some(value)=site_value(&mut incoming,Site::Overrides,row.overrides)else{return Ok(());};let Some(fact)=LogicalClassInput::fact(Site::Overrides,&value)else{return Ok(());};(fact,incoming.guards)
  };
  frontier.lock().unwrap_or_else(|error|error.into_inner()).retain(class,row,overrides_identity,override_fact,ancestry_root,ancestry_proof,None,guards);Ok(())
@@ -324,7 +330,7 @@ pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_outp
  if (row.overrides==0xffff)!=(parent_receipt.row.overrides==0xffff){return Ok(());}
  if row.overrides!=0xffff&&image.list_words(row.overrides).map_err(|error|error.to_string())?.as_slice()!=image.list_words(parent_receipt.row.overrides).map_err(|error|error.to_string())?.as_slice(){return Ok(());}
  let Some(path)=image.string(row.path_string_id())else{return Ok(());};let Some(ancestry_root)=LogicalClassInput::ancestry_step(path,metadata.authored_texts.contains(&class),parent_receipt.ancestry_root)else{return Ok(());};
- let mut neutral=row.clone();let mut references=Vec::new();let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{prefix:image.binding_prefix_license(),complete:image.binding_prefix_license().is_some(),..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
+ let mut neutral=row.clone();let mut references=Vec::new();let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{prefix:image.string_prefix_license(),complete:image.string_prefix_license().is_some(),..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  incoming.guards=parent_receipt.guards.clone();
  for site in Site::ALL{site.write(&mut neutral,0);let fact=if site==Site::Overrides{parent_receipt.override_fact.clone()}else{let Some(value)=site_value(&mut incoming,site,site.read(&row))else{return Ok(());};let Some(fact)=LogicalClassInput::fact(site,&value)else{return Ok(());};fact};references.push(fact);}
  let mut ancestry_proof=Vec::with_capacity(parent_receipt.ancestry_proof.len()+1);ancestry_proof.push((class,parent,row.path_string_id(),metadata.authored_texts.contains(&class)));ancestry_proof.extend_from_slice(&parent_receipt.ancestry_proof);if ancestry_proof.len()>256{return Ok(());}
@@ -344,7 +350,7 @@ pub(super) fn begin_header(_item:&Item,class:u32,image:&impl dm_output::assembly
   return Ok(Some(HeaderInput{key,row,identity:query.identity(),query:query.clone(),base,protected_lists}));
  }}
  let mut neutral=row.clone();let mut reads=Vec::new();let mut protected_lists=Vec::new();
- let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{prefix:image.binding_prefix_license(),complete:image.binding_prefix_license().is_some(),..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
+ let mut incoming=IncomingWitness {image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{prefix:image.string_prefix_license(),complete:image.string_prefix_license().is_some(),..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  for site in Site::ALL {let id=site.read(&row);site.write(&mut neutral,0);let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string(id).ok_or("class header string missing")?.to_vec(),
   Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string(parent.path_string_id()).ok_or("class header parent path missing")?.to_vec()},

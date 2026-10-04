@@ -3,7 +3,7 @@
 use std::{collections::{HashMap,HashSet},sync::Arc};
 #[derive(Clone,Default)]
 pub(super) struct LiteralLookup {root:Option<Arc<Node>>,len:usize,account:Arc<dm_output::retained_memory::AllocationAccount>}
-struct LiteralKey {bytes:Arc<[u8]>,_reservation:dm_output::retained_memory::AllocationReservation}
+struct LiteralKey {bytes:byond_dmb::shared_bytes::SharedBytes,_reservation:dm_output::retained_memory::AllocationReservation}
 impl AsRef<[u8]> for LiteralKey {fn as_ref(&self)->&[u8]{&self.bytes}}
 struct Node {key:Arc<LiteralKey>,id:u32,left:Option<Arc<Node>>,right:Option<Arc<Node>>,height:u16,_reservation:dm_output::retained_memory::AllocationReservation}
 fn height(node:&Option<Arc<Node>>)->u16{node.as_ref().map_or(0,|node|node.height)}
@@ -28,11 +28,13 @@ fn insert(root:&mut Option<Arc<Node>>,key:Arc<LiteralKey>,id:u32)->Option<u32>{
  *root=Some(balance(current));prior
 }
 fn build(rows:&[(Arc<LiteralKey>,u32)])->Option<Arc<Node>>{if rows.is_empty(){return None;}let middle=rows.len()/2;Some(node(rows[middle].0.clone(),rows[middle].1,build(&rows[..middle]),build(&rows[middle+1..])))}
-impl From<HashMap<Vec<u8>,u32>> for LiteralLookup {fn from(values:HashMap<Vec<u8>,u32>)->Self{let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut rows:Vec<_>=values.into_iter().map(|(key,id)|{let reservation=account.reserve(key.len()+32+std::mem::size_of::<LiteralKey>()+32);(Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation}),id)}).collect();rows.sort_unstable_by(|a,b|a.0.bytes.cmp(&b.0.bytes));Self{root:build(&rows),len:rows.len(),account}}}
+impl From<HashMap<Vec<u8>,u32>> for LiteralLookup {fn from(values:HashMap<Vec<u8>,u32>)->Self{values.into_iter().map(|(key,id)|(key.into(),id)).collect::<HashMap<byond_dmb::shared_bytes::SharedBytes,u32>>().into()}}
+impl From<HashMap<byond_dmb::shared_bytes::SharedBytes,u32>> for LiteralLookup {fn from(values:HashMap<byond_dmb::shared_bytes::SharedBytes,u32>)->Self{let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut rows:Vec<_>=values.into_iter().map(|(key,id)|{let reservation=account.reserve(key.capacity()+32+std::mem::size_of::<LiteralKey>()+32);(Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation}),id)}).collect();rows.sort_unstable_by(|a,b|a.0.bytes.cmp(&b.0.bytes));Self{root:build(&rows),len:rows.len(),account}}}
 impl LiteralLookup {
  pub fn get<K:AsRef<[u8]>+?Sized>(&self,key:&K)->Option<&u32>{let key=key.as_ref();let mut at=self.root.as_deref();while let Some(node)=at{match key.cmp(node.key.bytes.as_ref()){std::cmp::Ordering::Less=>at=node.left.as_deref(),std::cmp::Ordering::Greater=>at=node.right.as_deref(),std::cmp::Ordering::Equal=>return Some(&node.id)}}None}
  pub fn contains_key<K:AsRef<[u8]>+?Sized>(&self,key:&K)->bool{self.get(key).is_some()}
- pub fn insert(&mut self,key:Vec<u8>,id:u32)->Option<u32>{let reservation=self.account.reserve(key.len()+32+std::mem::size_of::<LiteralKey>()+32);let key=Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation});let prior=insert(&mut self.root,key,id);if prior.is_none(){self.len+=1;}prior}
+ pub fn insert(&mut self,key:Vec<u8>,id:u32)->Option<u32>{self.insert_shared(key.into(),id)}
+ pub fn insert_shared(&mut self,key:byond_dmb::shared_bytes::SharedBytes,id:u32)->Option<u32>{let reservation=self.account.reserve(key.capacity()+32+std::mem::size_of::<LiteralKey>()+32);let key=Arc::new(LiteralKey{bytes:key.into(),_reservation:reservation});let prior=insert(&mut self.root,key,id);if prior.is_none(){self.len+=1;}prior}
  pub fn len(&self)->usize{self.len}
  pub fn shares_account(&self,other:&Self)->bool{Arc::ptr_eq(&self.account,&other.account)}
  pub fn insertion_reservation_bound(&self,key_bytes:usize)->usize{(height(&self.root) as usize+8).saturating_mul(std::mem::size_of::<Node>()+32).saturating_add(key_bytes+32+std::mem::size_of::<LiteralKey>()+32)}
@@ -42,4 +44,4 @@ impl LiteralLookup {
 }
 pub(super) struct LiteralIter<'a>{stack:Vec<&'a Node>}
 impl<'a> LiteralIter<'a>{fn descend(&mut self,mut at:Option<&'a Node>){while let Some(node)=at{self.stack.push(node);at=node.left.as_deref();}}}
-impl<'a> Iterator for LiteralIter<'a>{type Item=(&'a Arc<[u8]>,&'a u32);fn next(&mut self)->Option<Self::Item>{let node=self.stack.pop()?;self.descend(node.right.as_deref());Some((&node.key.bytes,&node.id))}}
+impl<'a> Iterator for LiteralIter<'a>{type Item=(&'a byond_dmb::shared_bytes::SharedBytes,&'a u32);fn next(&mut self)->Option<Self::Item>{let node=self.stack.pop()?;self.descend(node.right.as_deref());Some((&node.key.bytes,&node.id))}}

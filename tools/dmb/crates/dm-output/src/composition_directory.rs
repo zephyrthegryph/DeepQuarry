@@ -77,6 +77,10 @@ impl CompositionRoot {
 /// The caller already owns these ordered keys from its authoritative graph.
 /// They certify only structural order; no body/lookup proof is duplicated here.
 pub struct OrderSplice<'a> {pub previous:&'a [&'a str],pub current:&'a [&'a str]}
+/// Borrowed current producer inputs. Only changed objects need encoding;
+/// locators already carry their authenticated immutable payload identity.
+pub enum CompositionInput<'a>{Locator(&'a ObjectLocator),Object(&'a LinkedObject)}
+impl CompositionInput<'_>{fn key(&self)->&str{match self{Self::Locator(row)=>&row.key,Self::Object(row)=>&row.key}}}
 #[derive(Clone)]
 pub struct CompositionDirectory {store:Store,nodes:dm_store::PackedRecords,pending:Arc<Mutex<Publication>>}
 #[derive(Default)]
@@ -104,6 +108,44 @@ fn join(summaries:impl IntoIterator<Item=PrefixSummary>)->io::Result<PrefixSumma
     if result.objects>MAX_OBJECTS{return Err(invalid("composition object count exceeds bound"));}Ok(result)
 }
 impl CompositionDirectory {
+    fn input_leaf(&self,inputs:&[CompositionInput<'_>])->io::Result<(NodeRef,Vec<ObjectLocator>)>{
+        if inputs.is_empty()||inputs.len()>FANOUT{return Err(invalid("composition input leaf exceeds bound"));}
+        let local=self.store.begin_producer_stage(None)?;let mut records=Vec::new();let mut bytes=0usize;let mut locators=Vec::with_capacity(inputs.len());let mut reused=Vec::new();
+        for input in inputs{
+            let object=match input{CompositionInput::Locator(row) if !row.is_legacy_inline()=>{if !row.valid_ranges(){return Err(invalid("composition locator invalid"));}reused.push(self.nodes.locator_key(&node_name(row.payload)));locators.push((*row).clone());continue;},CompositionInput::Locator(row)=>self.load_object(row)?,CompositionInput::Object(row)=>(*row).clone()};
+            if !object.valid_ranges(){return Err(invalid("composition producer object invalid"));}
+            let payload=encode(&Node::Object(object.clone()))?;let sha=identity(&payload);
+            if bytes.saturating_add(payload.len()+256)>8*1024*1024&&!records.is_empty(){if self.nodes.write_many_owned(&records,&BTreeMap::new(),&local,None)?!=dm_store::Commit::Applied{return Err(invalid("composition payload publication conflict"));}records.clear();bytes=0;}
+            bytes+=payload.len()+256;records.push((node_name(sha),payload));locators.push(ObjectLocator::from_object(&object,sha));
+        }
+        if !records.is_empty()&&self.nodes.write_many_owned(&records,&BTreeMap::new(),&local,None)?!=dm_store::Commit::Applied{return Err(invalid("composition payload publication conflict"));}
+        reused.sort_unstable();reused.dedup();if !reused.is_empty(){let witnesses=self.store.witness_many(&reused,128*1024,None)?;if witnesses.iter().any(|w|w.value_digest.is_none())||local.retain_named(&witnesses,None)?!=dm_store::Commit::Applied{return Err(invalid("composition reused payload ownership changed"));}}
+        let summary=join(locators.iter().map(ObjectLocator::summary))?;let payload=encode(&Node::AddressedLeaf(locators.clone()))?;let sha=identity(&payload);let key=self.nodes.locator_key(&node_name(sha));let edges=BTreeMap::from([(key.clone(),locators.iter().map(|row|self.nodes.locator_key(&node_name(row.payload))).collect())]);
+        if self.nodes.write_many_owned(&[(node_name(sha),payload)],&edges,&local,None)?!=dm_store::Commit::Applied{return Err(invalid("composition leaf publication conflict"));}
+        // The parent retains only this complete immutable leaf while the local
+        // stage still owns every payload; eligibility cannot create a GC gap.
+        let parent={let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;if pending.stage.is_none(){pending.stage=Some(self.store.begin_producer_stage(None)?);}pending.stage.as_ref().unwrap().clone()};
+        let witnesses=self.store.witness_many(&[key],4096,None)?;if witnesses.iter().any(|w|w.value_digest.is_none())||parent.retain_named(&witnesses,None)?!=dm_store::Commit::Applied{return Err(invalid("composition leaf handoff changed"));}
+        local.mark_complete_packed_members(None)?;drop(local);Ok((NodeRef{identity:sha,depth:0,summary},locators))
+    }
+    /// Compose an ordered current inventory with bounded local payload stages.
+    /// The pinned previous tree remains the lifetime owner of reused locators.
+    pub fn compose(&self,previous:Option<&CompositionRoot>,inputs:&[CompositionInput<'_>])->io::Result<(CompositionRoot,Vec<ObjectLocator>)>{
+        let keys:Vec<_>=inputs.iter().map(CompositionInput::key).collect();let order=order_identity(&keys)?;
+        let old=previous.filter(|root|root.len()==inputs.len()&&root.record.order==order);
+        fn walk(directory:&CompositionDirectory,node:&NodeRef,inputs:&[CompositionInput<'_>],rows:&mut Vec<ObjectLocator>)->io::Result<Vec<NodeRef>>{
+            match directory.node(node)?{
+                Node::Branch(children)=>{let mut next=Vec::new();let mut offset=0;for child in &children{let end=offset+child.summary.objects;next.extend(walk(directory,child,&inputs[offset..end],rows)?);offset=end;}if next==children{return Ok(vec![node.clone()]);}next.chunks(FANOUT).map(|children|directory.branch(children.to_vec())).collect()},
+                Node::AddressedLeaf(old)=>{let same=inputs.len()==old.len()&&inputs.iter().zip(&old).all(|(input,old)|matches!(input,CompositionInput::Locator(row) if directory.same_payload(row,old)));if same{rows.extend(old);return Ok(vec![node.clone()]);}let mut nodes=Vec::new();for group in inputs.chunks(FANOUT){let(node,values)=directory.input_leaf(group)?;nodes.push(node);rows.extend(values);}Ok(nodes)},
+                Node::Leaf(_)=>{let mut nodes=Vec::new();for group in inputs.chunks(FANOUT){let(node,values)=directory.input_leaf(group)?;nodes.push(node);rows.extend(values);}Ok(nodes)},
+                Node::Object(_)=>Err(invalid("composition payload used as directory node")),
+            }
+        }
+        let mut rows=Vec::with_capacity(inputs.len());let mut nodes=if let Some(node)=old.and_then(|root|root.record.node.as_ref()){walk(self,node,inputs,&mut rows)?}else{let mut nodes=Vec::new();for group in inputs.chunks(FANOUT){let(node,values)=self.input_leaf(group)?;nodes.push(node);rows.extend(values);}nodes};
+        while nodes.len()>1{let mut next=Vec::new();for children in nodes.chunks(FANOUT){next.push(self.branch(children.to_vec())?);}nodes=next;}
+        if let Some(root)=old{if nodes.first()==root.record.node.as_ref(){return Ok((root.clone(),rows));}}
+        Ok((self.seal(nodes.pop(),order)?,rows))
+    }
     pub fn begin_publication(&self)->io::Result<CompositionPublication>{let mut pending=self.pending.lock().map_err(|_|invalid("composition publication lock poisoned"))?;pending.holds=pending.holds.checked_add(1).ok_or_else(||invalid("composition publication hold overflow"))?;Ok(CompositionPublication{directory:self.clone(),released:false})}
     pub fn new(store:Store)->Self{Self{nodes:dm_store::PackedRecords::new(store.clone(),NODE_NAMESPACE).expect("constant composition namespace"),store,pending:Arc::new(Mutex::new(Publication::default()))}}
     /// The producer checkpoint owns this named root and its recorded node DAG.

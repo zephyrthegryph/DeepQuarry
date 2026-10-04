@@ -31,6 +31,12 @@ pub trait AssemblyImage {
     fn binding_changes_since(&self,_checkpoint:&(crate::typed_table::RowChangeCheckpoint,crate::typed_table::RowChangeCheckpoint))->Option<(Vec<std::ops::Range<usize>>,Vec<std::ops::Range<usize>>)>{None}
     fn list_row_license(&self,_index:usize)->Option<crate::typed_table::RowLicense>{None}
     fn accepts_list_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
+    fn variable_row_license(&self,_index:usize)->Option<crate::typed_table::RowLicense>{None}
+    fn accepts_variable_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
+    fn proc_row_license(&self,_index:usize)->Option<crate::typed_table::RowLicense>{None}
+    fn accepts_proc_row(&self,_license:&crate::typed_table::RowLicense)->bool{false}
+    fn string_prefix_license(&self)->Option<crate::typed_table::PrefixLicense>{None}
+    fn accepts_string_prefix(&self,_license:&crate::typed_table::PrefixLicense)->bool{false}
     fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{None}
     fn accepts_binding_prefix(&self,_license:&BindingPrefixLicense)->bool{false}
 
@@ -235,6 +241,12 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn list_row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.lists.row_license(index)}
     fn accepts_list_row(&self,license:&crate::typed_table::RowLicense)->bool{self.lists.accepts_row(license)}
     fn accepts_class_row(&self,license:&crate::typed_table::RowLicense)->bool{self.classes.accepts_row(license)}
+    fn variable_row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.variables.row_license(index)}
+    fn accepts_variable_row(&self,license:&crate::typed_table::RowLicense)->bool{self.variables.accepts_row(license)}
+    fn proc_row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.procs.row_license(index)}
+    fn accepts_proc_row(&self,license:&crate::typed_table::RowLicense)->bool{self.procs.accepts_row(license)}
+    fn string_prefix_license(&self)->Option<crate::typed_table::PrefixLicense>{Some(self.string_prefix.license(self.metadata.strings.len()))}
+    fn accepts_string_prefix(&self,license:&crate::typed_table::PrefixLicense)->bool{self.string_prefix.accepts(license,self.metadata.strings.len())}
     fn binding_prefix_license(&self)->Option<BindingPrefixLicense>{Some(BindingPrefixLicense{variables:self.variables.prefix_license(),procs:self.procs.prefix_license(),strings:self.string_prefix.license(self.metadata.strings.len())})}
     fn accepts_binding_prefix(&self,license:&BindingPrefixLicense)->bool{self.variables.accepts_prefix(&license.variables)&&self.procs.accepts_prefix(&license.procs)&&self.string_prefix.accepts(&license.strings,self.metadata.strings.len())}
 

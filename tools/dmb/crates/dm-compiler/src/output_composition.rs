@@ -1,7 +1,7 @@
 //! Physical composition adapter. The graph and StringPlan range proof remain
 //! semantic authority. Capturable contiguous regions have persistent ordered
 //! directories; unsupported helper gaps continue through ordinary composition.
-use dm_output::{composition_directory::{CompositionDirectory,CompositionRoot,ObjectLocator},object_directory::{AllocationCounts,AllocationMask,LinkedObject,ObjectPages,ObjectRange,ObjectWitness},wire_image::{PhysicalRangeCursor,PreparedPhysicalRange,WireImageBuilder}};
+use dm_output::{composition_directory::{CompositionDirectory,CompositionRoot,CompositionInput,ObjectLocator},object_directory::{AllocationCounts,AllocationMask,LinkedObject,ObjectPages,ObjectRange,ObjectWitness},wire_image::{PhysicalRangeCursor,PreparedPhysicalRange,WireImageBuilder}};
 use serde::{Deserialize,Serialize};
 use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,HashSet},sync::Arc};
@@ -368,19 +368,15 @@ impl OutputComposition {
   if self.current_receipts.len()!=self.current.len(){return Err("current output receipt roster extent mismatch".into());}
   let publication=directory.begin_publication().map_err(|error|error.to_string())?;
   let mut objects=Vec::with_capacity(self.current.len());let mut carried=0usize;let mut minted=0usize;
-  for (index,object) in self.current.iter().enumerate(){
-   if let Some(receipt)=&self.current_receipts[index]{objects.push(receipt.clone());carried+=1;}
-   else{let receipt=directory.store_object(object).map_err(|error|error.to_string())?;self.current_receipts[index]=Some(receipt.clone());objects.push(receipt);minted+=1;}
-  }
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE composition payload publication: carried={carried} minted={minted} carried_payload_encode=false");}
   let mut regions=Vec::new();let mut start=0;
   while start<self.current.len(){let mut end=start+1;while end<self.current.len()&&self.current[end-1].end==self.current[end].witness.start{end+=1;}
    let old=self.regions.iter().find(|region|region.start==start&&region.end==end);
-   let same=old.is_some()&&self.previous.get(start..end).is_some_and(|previous|previous.iter().zip(&self.current[start..end]).all(|(a,b)|a.key==b.key&&a.start==b.witness.start&&a.end==b.end));
-   let root=if same{let updates:Vec<_>=self.previous[start..end].iter().zip(&objects[start..end]).enumerate().filter_map(|(index,(a,b))|(!directory.same_payload(a,b)).then_some((index,b))).collect();directory.replace_many(&old.unwrap().root,&updates).map_err(|error|error.to_string())?}
-    else{directory.build_locators(&objects[start..end]).map_err(|error|error.to_string())?};
+   let inputs:Vec<_>=(start..end).map(|index|match &self.current_receipts[index]{Some(receipt)=>{carried+=1;CompositionInput::Locator(receipt)},None=>{minted+=1;CompositionInput::Object(&self.current[index])}}).collect();
+   let(root,rows)=directory.compose(old.map(|region|&region.root),&inputs).map_err(|error|error.to_string())?;drop(inputs);
+   for (offset,row) in rows.iter().enumerate(){self.current_receipts[start+offset]=Some(row.clone());}objects.extend(rows);
    regions.push(Region{start,end,root});start=end;
   }
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE composition payload publication: carried={carried} minted={minted} carried_payload_encode=false payload_stage_window=32");}
   let forest=ForestCheckpoint{version:1,regions:regions.iter().map(|region|RegionLocator{start:region.start,end:region.end,identity:region.root.identity()}).collect()};
   let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
   if let Some(checkpoint)=&mut self.checkpoint{

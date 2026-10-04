@@ -21,3 +21,6 @@ impl SharedBytes{
  /// Runtime allocation identity for accounting only, never serialized validity.
  pub fn allocation(&self)->(*const Vec<u8>,usize){(Arc::as_ptr(&self.0),self.0.capacity()+std::mem::size_of::<Vec<u8>>()+32)}
 }
+
+impl Ord for SharedBytes{fn cmp(&self,other:&Self)->std::cmp::Ordering{if Arc::ptr_eq(&self.0,&other.0){std::cmp::Ordering::Equal}else{self.as_slice().cmp(other.as_slice())}}}
+impl PartialOrd for SharedBytes{fn partial_cmp(&self,other:&Self)->Option<std::cmp::Ordering>{Some(self.cmp(other))}}

@@ -13,7 +13,7 @@ const MAX_PAGES:usize=64;
 struct Row {path:PathBuf,#[serde(deserialize_with="variants")] variants:Vec<String>,directory:Option<Key>}
 #[derive(Serialize,Deserialize)]
 struct Page {version:u8,#[serde(deserialize_with="rows")] rows:Vec<Row>}
-#[derive(Serialize,Deserialize)]
+#[derive(Clone,Serialize,Deserialize)]
 struct PageRef {digest:String,bytes:usize,rows:usize}
 #[derive(Serialize,Deserialize)]
 struct Root {version:u8,compiler:String,rows:usize,#[serde(deserialize_with="pages")] pages:Vec<PageRef>}
@@ -67,17 +67,30 @@ fn current_root(store:&Store,scope:&Path)->Result<Option<(Root,RootPin)>,String>
  if total>INDEX_BYTES||count!=root.rows{return Err("unit index root extent mismatch".into());}
  Ok(Some((root,pin)))
 }
-pub(super) fn publish(store:&Store,scope:&Path,index:&BTreeMap<PathBuf,Vec<String>>,directories:&BTreeMap<PathBuf,Key>)->Result<RootPin,String>{
+pub(super) struct Reuse<'a>{pub pin:&'a RootPin,pub index:&'a BTreeMap<PathBuf,Vec<String>>,pub changed:&'a[PathBuf]}
+pub(super) fn publish(store:&Store,scope:&Path,index:&BTreeMap<PathBuf,Vec<String>>,directories:&BTreeMap<PathBuf,Key>,reuse:Option<Reuse<'_>>)->Result<RootPin,String>{
  let started=std::time::Instant::now();
  if index.len()>MAX_CACHED_PATHS{return Err("unit index path bound exceeded".into());}
  let outer=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
  // This accepted, pinned producer root licenses its unchanged page roster.
  // A matching digest alone from an unrelated cache lookup is insufficient.
  let prior=current_root(store,scope)?;
+ // The caller's accepted roster and pin are one producer snapshot. A
+ // concurrent scoped publisher or a changed sorted roster disables delta reuse.
+ let delta=reuse.filter(|reuse|prior.as_ref().is_some_and(|(root,pin)|pin.root()==reuse.pin.root()&&root.rows==reuse.index.len())&&reuse.index.keys().eq(index.keys()));
+ let changed:std::collections::BTreeSet<_>=delta.as_ref().map(|reuse|reuse.changed.iter().collect()).unwrap_or_default();
+ let mut producer_pages=0usize;
  let known:BTreeMap<_,_>=prior.as_ref().map(|(root,_)|root.pages.iter().map(|page|(page.digest.as_str(),(page.bytes,page.rows))).collect()).unwrap_or_default();
  let mut root=Root{version:1,compiler:cache_compiler_fingerprint(),rows:index.len(),pages:Vec::new()};
  let ordered:Vec<_>=index.iter().collect();let mut total=0usize;let mut complete=Vec::new();let mut reused=Vec::new();
- for group in ordered.chunks(ROWS){
+ for(ordinal,group)in ordered.chunks(ROWS).enumerate(){
+  if delta.is_some()&&group.iter().all(|(path,_)|!changed.contains(path)){
+   let page=prior.as_ref().and_then(|(root,_)|root.pages.get(ordinal)).ok_or("unit index producer page is missing")?;
+   if page.rows!=group.len(){return Err("unit index producer page extent mismatch".into());}
+   total=total.checked_add(page.bytes).ok_or("unit index size overflow")?;
+   if total>INDEX_BYTES{return Err("unit index transport bound exceeded".into());}
+   reused.push(ReadWitness{key:key("pages",&page.digest),value_digest:Some(page.digest.clone())});root.pages.push(page.clone());producer_pages+=1;continue;
+  }
   let mut children=Vec::new();let mut page=Page{version:1,rows:Vec::with_capacity(group.len())};
   let mut strings=0usize;
   for &(path,variants) in group{
@@ -118,7 +131,7 @@ pub(super) fn publish(store:&Store,scope:&Path,index:&BTreeMap<PathBuf,Vec<Strin
  applied(outer.write_named_owned(&[dm_store::Change::Put(root_key,bytes)],&edges,None).map_err(|e|e.to_string())?)?;
  let pin=publisher(store,scope)?.publish(&proof,None).map_err(|e|e.to_string())?;
  complete.push(proof);applied(store.mark_retirable_roots(&complete,None).map_err(|e|e.to_string())?)?;
- if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scoped unit index publication: paths={} pages={} reused_pages={} encoded_bytes={} seconds={:.3}",index.len(),root.pages.len(),reused.len(),total,started.elapsed().as_secs_f64());}
+ if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scoped unit index publication: paths={} pages={} producer_pages={} reused_pages={} encoded_bytes={} seconds={:.3}",index.len(),root.pages.len(),producer_pages,reused.len(),total,started.elapsed().as_secs_f64());}
  Ok(pin)
 }
 pub(super) type Restored=(BTreeMap<PathBuf,Vec<String>>,BTreeMap<PathBuf,Key>,RootPin);

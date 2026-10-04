@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `7d8dd9a128`. No Rust tests,
+claim. The last coherent workspace check passed at `2afec12d59` (main slice `4e90496690`). No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -167,7 +167,7 @@ Checked at `7d8dd9a128`:
 * Compact output-directory locators restore without full witness decoding.
   Demanded witnesses authenticate exact payload and cross-check compact facts.
 
-The next coherent slice is pending compilation:
+Checked at `2afec12d59` (main slice `4e90496690`):
 
 * Existing retained parsed-program source handles and certified transition
   subtree jumps remove repeated green decoded-source and leaf traversal work.
@@ -176,9 +176,21 @@ The next coherent slice is pending compilation:
   list words alone never license referenced semantics.
 * DMB string payloads share immutable byte allocations across snapshots. Actual
   byte mutations copy on write; serialized payloads retain their representation.
-  Owned interner keys and whole metadata vector copies still exist.
+  Whole metadata vector copies still exist; interner key sharing is the next slice.
 * Current output publication carries authenticated witness locators and encodes
   only newly produced witness payloads; this work is under coordinated review.
+
+Pending compilation in the next slice:
+
+* Semantic incoming-list receipts use exact consumed variable/procedure row
+  guards; unrelated row replacements stop invalidating the entire binding prefix.
+* Persistent literal lookup keys and output strings retain the same shared bytes.
+  Tree updates copy only the AVL search path, and byte serialization stays stable.
+  Key reservations remain conservative and can count shared payloads twice.
+* Composition publication uses nested payload-to-leaf producer handoffs so the
+  retained stage contains the subtree frontier, rather than every world payload.
+* Preprocessing index composition consumes the actual changed-path frontier to
+  reuse unchanged ordered index-page receipts without re-encoding their rows.
 
 The checked checkpoint includes authenticated per-piece layout handoff, generic
 query/file source backing, lazy initializer payload demand, scoped semantic
