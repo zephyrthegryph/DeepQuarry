@@ -7,7 +7,7 @@ const MAX_DECODED:usize=256*1024*1024;
 const NAMESPACE:&str="declaration-allocation-base-v3";
 #[path="declaration_base_receipts.rs"]
 mod source_receipts;
-pub(super) use source_receipts::Receipts;
+pub(super) use source_receipts::{Receipts,OwnerAllocationPolicy};
 pub(crate) struct DeclarationBase {
  pub image:dm_output::wire_image::WireImageBuilder,pub strings:StringIndexRecipe,
  pub proc_paths:HashSet<Vec<u8>>,pub class_paths:HashMap<String,u32>,
@@ -60,6 +60,7 @@ pub(crate) fn declaration_base_key(items:&[Item],modified:&ModifiedTypes,builtin
 pub(crate) fn declaration_base_key_fragments(receipts:&mut Receipts,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {
  receipts.key(fragments,modified,builtins,world,resources,debug)
 }
+pub(super) fn visit_allocation_policies(receipts:&mut Receipts,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,consume:&mut dyn FnMut(&OwnerAllocationPolicy)->Result<(),String>)->Result<(),String>{receipts.visit_allocation(fragments,modified,consume)}
 pub(super) fn normalize_fragments(receipts:&mut Receipts,fragments:Vec<(usize,Arc<dm_syntax::AstFile>)>,modified:&ModifiedTypes)->Vec<(usize,Arc<dm_syntax::AstFile>)>{receipts.normalize(fragments,modified)}
 pub(super) fn skeleton_fragment_key(receipts:&mut Receipts,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String{receipts.skeleton_key(fragments,modified,builtins,world,resources,debug)}
 fn declaration_base_key_roots(roots:&[&[Item]],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {

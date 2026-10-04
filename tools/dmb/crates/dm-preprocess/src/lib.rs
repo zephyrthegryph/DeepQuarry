@@ -20,6 +20,7 @@ mod stable_blocks;
 mod ordered_blocks_disk;
 mod output_segments;
 mod literal_receipts;
+mod unit_emissions;
 pub use output_segments::ProducerSegments;
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod query_results;
@@ -246,6 +247,7 @@ pub struct PreprocessCache {
 
 #[derive(Clone)]
 struct CachedUnit {
+    unit_emissions:Vec<unit_emissions::UnitEmission>,output_extent:usize,output_emission:Option<unit_emissions::UnitEmission>,unit_flat_validity:Vec<bool>,
     literal_receipts:Arc<[literal_receipts::LiteralReceipt]>,
     recipe_transport:Option<dm_store::QueryResultDescriptor>,
     recipe_project:PathBuf,
@@ -271,10 +273,10 @@ struct CachedUnit {
     file_dir_changes: Vec<FileDirChange>,
 }
 
-const CACHE_FORMAT_VERSION: u32 = 12;
+const CACHE_FORMAT_VERSION: u32 = 13;
 const PREFETCH_BYTES: usize = 4 * 1024 * 1024;
 const PUBLICATION_BYTES: usize = 2 * 1024 * 1024;
-const BLOB_NAMESPACE: &str = "preprocess-expansion-v12";
+const BLOB_NAMESPACE: &str = "preprocess-expansion-v13";
 const MAX_CACHED_LEAF_BYTES: usize = 512 * 1024;
 const MAX_CACHED_ORIGINS: usize = 8192;
 const MAX_CACHED_PATHS: usize = 8192;
@@ -317,7 +319,7 @@ fn cache_compiler_fingerprint() -> String {
             hash.update(include_str!("lib.rs"));
             hash.update(include_str!("emission_identity.rs"));
             hash.update(include_str!("origin_map.rs"));
-            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
+            for module in [include_str!("include_queries.rs"),include_str!("macro_environment.rs"),include_str!("dependency_reads.rs"),include_str!("expansion_effect.rs"),include_str!("child_results.rs"),include_str!("child_results_disk.rs"),include_str!("readset_transport.rs"),include_str!("ordered_blocks.rs"),include_str!("ordered_transitions.rs"),include_str!("ordered_transitions_disk.rs"),include_str!("output_segments.rs"),include_str!("literal_receipts.rs"),include_str!("unit_emissions.rs"),include_str!("emission_identity.rs"),include_str!("../../dm-syntax/src/segmented.rs"),include_str!("stable_blocks.rs"),include_str!("ordered_blocks_disk.rs"),include_str!("query_results.rs")] {hash.update((module.len()as u64).to_le_bytes());hash.update(module);}
             hash.update(include_str!("../../dm-syntax/src/lib.rs"));
             format!("{:x}", hash.finalize())
         })
@@ -334,6 +336,7 @@ struct CacheFile {
 
 #[derive(Serialize, Deserialize)]
 struct DiskEntry {
+    #[serde(default)] unit_emissions:Vec<unit_emissions::UnitEmission>,#[serde(default)] output_extent:usize,#[serde(default)] output_emission:Option<unit_emissions::UnitEmission>,#[serde(default)] unit_flat_validity:Vec<bool>,
     #[serde(default)] literal_receipts:Vec<literal_receipts::LiteralReceipt>,
     #[serde(default)]
     direct_macro_dependencies:Option<Vec<String>>,
@@ -439,6 +442,7 @@ struct DiskUnit {
 impl From<&CachedUnit> for DiskEntry {
     fn from(entry: &CachedUnit) -> Self {
         Self {
+            unit_emissions:entry.unit_emissions.clone(),output_extent:entry.output_extent,output_emission:entry.output_emission.clone(),unit_flat_validity:entry.unit_flat_validity.clone(),
             literal_receipts:entry.literal_receipts.to_vec(),
             recipe_transport:entry.recipe_transport.clone(),
             source_digest: entry.source_digest,
@@ -474,6 +478,7 @@ impl From<&CachedUnit> for DiskEntry {
 impl From<DiskEntry> for CachedUnit {
     fn from(entry: DiskEntry) -> Self {
         Self {
+            unit_emissions:entry.unit_emissions,output_extent:entry.output_extent,output_emission:entry.output_emission,unit_flat_validity:entry.unit_flat_validity,
             literal_receipts:entry.literal_receipts.into(),
             recipe_transport:entry.recipe_transport,
             recipe_project:PathBuf::new(),
@@ -510,22 +515,7 @@ impl From<DiskEntry> for CachedUnit {
 }
 
 impl CachedUnit {
-    fn valid_digests(&self) -> bool {
-        self.units.len() == self.unit_digests.len()
-            && self.unit_parents.len()==self.units.len()
-            && self.unit_parents.iter().enumerate().all(|(index,parent)|parent.is_none_or(|parent|parent>index&&parent<self.units.len()))
-            && self
-                .units
-                .iter()
-                .zip(&self.unit_digests)
-                .all(|(unit, digest)| {
-                    self.output_text
-                        .get(unit.output_span.start..unit.output_span.end)
-                        .is_some_and(|text| {
-                            <[u8; 32]>::from(Sha256::digest(text.as_bytes())) == *digest
-                        })
-                })
-    }
+    fn valid_digests(&self) -> bool {self.valid_emitted_text()}
 
     fn resident_bytes(&self) -> usize {
         let paths = self
@@ -590,6 +580,7 @@ impl CachedUnit {
                 .iter()
                 .map(|diagnostic| diagnostic.message.len())
                 .sum::<usize>()
+            + self.unit_emissions.iter().map(unit_emissions::UnitEmission::bytes).sum::<usize>()+self.output_emission.as_ref().map_or(0,unit_emissions::UnitEmission::bytes)+self.unit_flat_validity.capacity()
             + self.literal_receipts.len()*std::mem::size_of::<literal_receipts::LiteralReceipt>()
             + std::mem::size_of::<Self>()
             +self.dependency_node.as_ref().map_or(0,|node|node.charge)
@@ -1109,7 +1100,7 @@ fn preprocess_project_inner<P: SourceProvider>(
         macro_changes: Vec::new(),
         recipe_frames:Vec::new(),
         last_unit_outcome:None,
-        literal_receipts:BTreeMap::new(),
+        literal_receipts:BTreeMap::new(),emissions:unit_emissions::Emissions::default(),
     };
     for (name, replacement) in [
         ("EXCEPTION", "new /exception(message, __FILE__, __LINE__)"),
@@ -1176,16 +1167,18 @@ fn preprocess_project_inner<P: SourceProvider>(
             Ok(text)=>ctx.output.text=text,Err(error)=>ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:error}),
         }
     }
-    ctx.output.unit_digest_validity=vec![true;ctx.output.units.len()];
+
     if segmented {
         let source=match dm_syntax::SegmentedSource::with_providers(producer_segments.segments.iter().cloned()){
             Ok(source)=>source,Err(error)=>{ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:format!("producer expansion layout: {error}")});dm_syntax::SegmentedSource::new(pieces.clone())}
         };
         ctx.output.producer_segments=Some(producer_segments);
-        match SourceSemanticIdentity::build_with_literal_receipts(&ctx.output,&source,&ctx.project_dir,&ctx.literal_receipts) {
+        let roots=ctx.output.units.iter().enumerate().filter(|(index,_)|ctx.output.unit_parents[*index].is_none()).map(|(index,unit)|(index,unit.output_span)).collect::<Vec<_>>();
+        let produced=SourceSemanticIdentity::compose_unit_recipe("<expanded-root>".into(),Span::new(0,source.len()),&roots,&ctx.emissions.digests,|span|{ctx.emissions.hashed_bytes.set(ctx.emissions.hashed_bytes.get().saturating_add(span.end-span.start));let mut hash=Sha256::new();source.visit_range(span,|text|hash.update(text.as_bytes()))?;Ok(hash.finalize().into())}).and_then(|(recipe,_)|SourceSemanticIdentity::from_producer_recipes(&ctx.output,source.len(),ctx.emissions.recipes.clone(),Arc::new(recipe)));
+        match produced {
             Ok(identity)=>{
                 if ctx.output.diagnostics.is_empty(){if let Some(cache)=ctx.cache.as_deref_mut(){literal_receipts::mint(cache,&ctx.output,&identity,&ctx.project_dir);}}
-                if std::env::var_os("DM_BUILD_TRACE").is_some(){let mut hits=0usize;let mut misses=0usize;let mut hashed=0usize;for recipe in identity.recipes.iter().chain(std::iter::once(&identity.root_recipe)){for part in &recipe.parts{if let emission_identity::EmissionPart::Literal{span,..}=part{if ctx.literal_receipts.contains_key(&(span.start,span.end)){hits+=1;}else{misses+=1;hashed+=span.end-span.start;}}}}eprintln!("DM_BUILD_TRACE emission literal receipts: hits={hits} misses={misses} hashed_bytes={hashed}");}
+                if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE canonical emission producer: literal_receipt_hits={} hashed_literal_bytes={} units={}",ctx.emissions.literal_hits.get(),ctx.emissions.hashed_bytes.get(),ctx.emissions.recipes.len());}
                 ctx.output.semantic_identity=Some(Arc::new(identity));
             },
             Err(error)=>ctx.output.diagnostics.push(Diagnostic{path:project.to_owned(),line:0,kind:DiagnosticKind::Io,message:error}),
@@ -1292,7 +1285,7 @@ impl ExpansionWriter {
 }
 
 struct Context<'a, P: SourceProvider> {
-    literal_receipts:BTreeMap<(usize,usize),[u8;32]>,
+    literal_receipts:BTreeMap<(usize,usize),[u8;32]>,emissions:unit_emissions::Emissions,
     recipe_frames:Vec<child_results::Frame>,
     last_unit_outcome:Option<child_results::Outcome>,
     provider: &'a P,
@@ -1411,6 +1404,8 @@ impl<P: SourceProvider> Context<'_, P> {
                         else{for delta in 0..run.count{self.output.origins.push(Origin{output_line:output+delta,path:Arc::clone(&path),source_line:source+run.stride*delta});}}
                     }
                     let base=self.output.units.len();
+                    for emission in &entry.unit_emissions{let Some(recipe)=unit_emissions::relocated(&emission.recipe,byte_start as isize,base as isize)else{return;};self.emissions.recipes.push(recipe);self.emissions.digests.push(emission.digest);}
+                    self.output.unit_digest_validity.extend_from_slice(&entry.unit_flat_validity);
                     self.output.unit_parents.extend(entry.unit_parents.iter().map(|parent|parent.map(|parent|parent+base)));
                     self.output
                         .units
@@ -1439,8 +1434,10 @@ impl<P: SourceProvider> Context<'_, P> {
     }
     fn capture_receipt(&self,path:&Path,source_digest:[u8;32],source_len:usize,input_digest:[u8;32],macro_dependencies:Option<Vec<String>>,direct_macro_dependencies:Option<Vec<String>>,checkpoint:ordered_blocks::Checkpoint,materialize:bool)->Option<CachedUnit> {
         let unit_end=self.expanded.len();
+        let(emissions,output_emission)=self.capture_emissions(checkpoint,unit_end)?;
         let dependencies=self.reads.bounded_since(checkpoint.reads,&self.project_dir,MAX_CACHED_PATHS)?;
         Some(CachedUnit {
+                unit_emissions:emissions,output_extent:unit_end-checkpoint.bytes,output_emission:Some(output_emission),unit_flat_validity:self.output.unit_digest_validity[checkpoint.units..].to_vec(),
                 literal_receipts:Arc::from([]),
                 recipe_transport:None,
                 recipe_project:self.project_dir.clone(),
@@ -1972,9 +1969,16 @@ impl<P: SourceProvider> Context<'_, P> {
             );
         }
         let unit_end = self.expanded.len();
+        let children=self.output.units.iter().enumerate().skip(unit_start_index).filter(|(index,_)|self.output.unit_parents[*index].is_none()).map(|(index,unit)|(index,unit.output_span)).collect::<Vec<_>>();
+        let key=path.strip_prefix(&self.project_dir).unwrap_or(&path).to_string_lossy().replace('\\',"/");
+        let emission=match self.compose_emission(key,Span::new(unit_start,unit_end),&children){Ok(value)=>value,Err(error)=>{self.error_as(&path,line_number,DiagnosticKind::Io,format!("emitted unit recipe: {error}"));return;}};
+        if self.output.diagnostics.len()==diagnostic_start{transition_run.certify_emission(self,unit_end-unit_start,line_number,emission.digest);}
         let reused=transition_run.flat_digest(unit_end-unit_start,line_number);
-        let digest=match reused.map(Ok).unwrap_or_else(||self.expanded.digest(unit_start,unit_end)){Ok(digest)=>digest,Err(error)=>{self.error_as(&path,line_number,DiagnosticKind::Io,format!("expanded unit read: {error}"));return;}};
-        if self.output.diagnostics.len()==diagnostic_start{transition_run.certify_flat(self,unit_end-unit_start,line_number,digest);}
+        let valid=reused.is_some()||children.is_empty();
+        let digest=if valid{match reused.map(Ok).unwrap_or_else(||{if emission.recipe.parts.is_empty(){Ok(Sha256::digest([]).into())}else if let [emission_identity::EmissionPart::Literal{span,digest}]=emission.recipe.parts.as_slice(){if *span==Span::new(unit_start,unit_end){Ok(*digest)}else{self.expanded.digest(unit_start,unit_end)}}else{self.expanded.digest(unit_start,unit_end)}}){Ok(digest)=>digest,Err(error)=>{self.error_as(&path,line_number,DiagnosticKind::Io,format!("expanded unit read: {error}"));return;}}}else{[0;32]};
+        if valid&&self.output.diagnostics.len()==diagnostic_start{transition_run.certify_flat(self,unit_end-unit_start,line_number,digest);}
+        self.emissions.digests.push(emission.digest);self.emissions.recipes.push(emission.recipe);
+        self.output.unit_digest_validity.push(valid);
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE emitted unit flat receipt: reused={} bytes={}",reused.is_some(),unit_end-unit_start);}
         self.output.unit_digests.push(digest);
         let parent=self.output.units.len();

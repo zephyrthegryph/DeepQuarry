@@ -1469,6 +1469,7 @@ pub(super) fn skeleton_key_fragments(
 ) -> String {
     declaration_base::skeleton_fragment_key(receipts,fragments,modified,builtins,world,resource_ids,debug)
 }
+pub(super) fn visit_allocation_policies(receipts:&mut declaration_base::Receipts,fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&ModifiedTypes,consume:&mut dyn FnMut(&declaration_base::OwnerAllocationPolicy)->Result<(),String>)->Result<(),String>{declaration_base::visit_allocation_policies(receipts,fragments,modified,consume)}
 pub(super) fn normalize_fragments(receipts:&mut declaration_base::Receipts,fragments:Vec<(usize,Arc<dm_syntax::AstFile>)>,modified:&ModifiedTypes)->Vec<(usize,Arc<dm_syntax::AstFile>)>{declaration_base::normalize_fragments(receipts,fragments,modified)}
 
 fn skeleton_key_roots(

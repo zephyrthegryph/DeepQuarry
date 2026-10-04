@@ -16,7 +16,7 @@ pub(super) fn replay_ranges(rows:&[(usize,usize,[u8;32])],bytes:usize,base:usize
 impl CachedUnit{
  pub(super) fn with_literal_receipts(&self,produced:&Produced)->Option<Self>{
   let mut receipts=Vec::new();
-  for(unit_id,(unit,digest))in self.units.iter().zip(&self.unit_digests).enumerate(){let key=UnitKey{path:unit.path.clone(),bytes:unit.output_span.end.checked_sub(unit.output_span.start)?,digest:*digest};if let Some(rows)=produced.units.get(&key){for &(start,end,digest)in rows.iter(){receipts.push(LiteralReceipt{unit:unit_id,start:start.checked_add(unit.output_span.start)?,end:end.checked_add(unit.output_span.start)?,digest});}}}
+  for(unit_id,(unit,digest))in self.units.iter().zip(&self.unit_emissions).enumerate(){let key=UnitKey{path:unit.path.clone(),bytes:unit.output_span.end.checked_sub(unit.output_span.start)?,digest:digest.digest};if let Some(rows)=produced.units.get(&key){for &(start,end,digest)in rows.iter(){receipts.push(LiteralReceipt{unit:unit_id,start:start.checked_add(unit.output_span.start)?,end:end.checked_add(unit.output_span.start)?,digest});}}}
   receipts.sort_by_key(|row|(row.start,row.end,row.unit));receipts.dedup();if receipts.len()*std::mem::size_of::<LiteralReceipt>()>LIMIT||receipts.as_slice()==self.literal_receipts.as_ref(){return None;}
   let mut value=self.clone();value.literal_receipts=receipts.into();Some(value)
  }
@@ -30,7 +30,7 @@ pub(super) fn replay(entry:&CachedUnit,base:usize,output:&mut BTreeMap<(usize,us
 }
 pub(super) fn mint(cache:&mut PreprocessCache,project:&PreprocessedProject,identity:&SourceSemanticIdentity,directory:&Path){
  let mut produced=Produced{units:BTreeMap::new()};let mut charge=0usize;
- for(index,(unit,recipe))in project.units.iter().zip(&identity.recipes).enumerate(){let Some(digest)=project.unit_digests.get(index)else{continue;};if !project.unit_digest_validity.get(index).copied().unwrap_or(false){continue;}
+ for(index,(unit,recipe))in project.units.iter().zip(&identity.recipes).enumerate(){let Some(digest)=identity.units.get(index)else{continue;};
   let Some(bytes)=unit.output_span.end.checked_sub(unit.output_span.start)else{continue;};let mut rows=Vec::new();for part in &recipe.parts{if let emission_identity::EmissionPart::Literal{span,digest}=part{if span.start<unit.output_span.start||span.end>unit.output_span.end{return;}rows.push((span.start-unit.output_span.start,span.end-unit.output_span.start,*digest));}}
   let key=UnitKey{path:unit.path.strip_prefix(directory).unwrap_or(&unit.path).to_path_buf(),bytes,digest:*digest};charge=charge.saturating_add(rows.capacity()*std::mem::size_of::<(usize,usize,[u8;32])>()+key.path.as_os_str().len()*2+256);if charge>LIMIT{break;}produced.units.entry(key).or_insert_with(||rows.into());
  }

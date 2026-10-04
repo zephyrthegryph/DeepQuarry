@@ -25,14 +25,14 @@ pub(super) struct Placed{pub(super) node:Arc<Transition>,pub(super) offset:usize
 #[derive(Clone)]
 pub(super) enum Output{Leaf{family:[u8;32],value:Arc<ordered_blocks::BlockResult>},Branch(Placed,Placed)}
 #[derive(Clone)]
-pub(super) struct Transition{pub(super) literals:Arc<[(usize,usize,[u8;32])]>,pub(super) flat_unit:Option<(usize,[u8;32])>,pub(super) certificate:[u8;32],pub(super) output:Output,pub(super) result:Arc<child_results::ChildResult>,pub(super) physical_start:usize,pub(super) source_lines:usize,pub(super) line_sensitive:bool,pub(super) conditionals:Vec<Conditional>,pub(super) charge:usize}
+pub(super) struct Transition{pub(super) unit_emission:Option<(usize,[u8;32])>,pub(super) literals:Arc<[(usize,usize,[u8;32])]>,pub(super) flat_unit:Option<(usize,[u8;32])>,pub(super) certificate:[u8;32],pub(super) output:Output,pub(super) result:Arc<child_results::ChildResult>,pub(super) physical_start:usize,pub(super) source_lines:usize,pub(super) line_sensitive:bool,pub(super) conditionals:Vec<Conditional>,pub(super) charge:usize}
 #[derive(Default)]
 pub(super) struct Transitions{entries:BTreeMap<[u8;32],Vec<Arc<Transition>>>,bytes:usize,dirty:BTreeSet<[u8;32]>,attempted:BTreeSet<[u8;32]>,pub hits:usize,pub misses:usize}
 impl Transitions{
  pub(super) fn refresh_literals(&mut self,produced:&literal_receipts::Produced){
   fn owner(node:&Transition)->&Path{match &node.output{Output::Leaf{value,..}=>&value.owner,Output::Branch(left,_)=>owner(&left.node)}}
   fn refresh(node:&Arc<Transition>,produced:&literal_receipts::Produced,remaining:&mut usize)->Arc<Transition>{
-   let value=refresh_content(node,produced,remaining);let Some((bytes,digest))=value.flat_unit else{return value;};let Some(literals)=produced.owner(owner(&value),bytes,digest)else{return value;};if literals==value.literals{return value;}
+   let value=refresh_content(node,produced,remaining);let Some((bytes,digest))=value.unit_emission else{return value;};let Some(literals)=produced.owner(owner(&value),bytes,digest)else{return value;};if literals==value.literals{return value;}
    let charge=value.charge.saturating_sub(value.literals.len()*std::mem::size_of::<(usize,usize,[u8;32])>()).saturating_add(literals.len()*std::mem::size_of::<(usize,usize,[u8;32])>());if charge>LIMIT{return value;}let mut next=(*value).clone();next.literals=literals;next.charge=charge;Arc::new(next)
   }
   fn refresh_content(node:&Arc<Transition>,produced:&literal_receipts::Produced,remaining:&mut usize)->Arc<Transition>{
@@ -41,7 +41,7 @@ impl Transitions{
     Output::Leaf{family,value}=>{let Some(receipt)=value.receipt.with_literal_receipts(produced)else{return Arc::clone(node);};let mut leaf=(**value).clone();leaf.charge=leaf.charge.saturating_sub(leaf.receipt.resident_bytes()).saturating_add(receipt.resident_bytes());leaf.receipt=receipt;let charge=node.charge.saturating_sub(value.charge).saturating_add(leaf.charge);(Output::Leaf{family:*family,value:Arc::new(leaf)},charge)},
     Output::Branch(left,right)=>{let a=refresh(&left.node,produced,remaining);let b=refresh(&right.node,produced,remaining);if Arc::ptr_eq(&a,&left.node)&&Arc::ptr_eq(&b,&right.node){return Arc::clone(node);}let charge=node.charge.saturating_sub(left.node.charge).saturating_sub(right.node.charge).saturating_add(a.charge).saturating_add(b.charge);(Output::Branch(Placed{node:a,offset:left.offset},Placed{node:b,offset:right.offset}),charge)}
    };
-   if charge>LIMIT{return Arc::clone(node);}Arc::new(Transition{literals:Arc::clone(&node.literals),flat_unit:node.flat_unit,certificate:node.certificate,output,result:Arc::clone(&node.result),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.clone(),charge})
+   if charge>LIMIT{return Arc::clone(node);}Arc::new(Transition{unit_emission:node.unit_emission,literals:Arc::clone(&node.literals),flat_unit:node.flat_unit,certificate:node.certificate,output,result:Arc::clone(&node.result),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.clone(),charge})
   }
   let mut remaining=65536;
   for(key,rows)in &mut self.entries{for row in rows{let next=refresh(row,produced,&mut remaining);if Arc::ptr_eq(row,&next)||self.bytes.saturating_sub(row.charge).saturating_add(next.charge)>LIMIT{continue;}self.bytes=self.bytes.saturating_sub(row.charge).saturating_add(next.charge);*row=next;self.dirty.insert(*key);}}
@@ -68,6 +68,7 @@ fn key<P:SourceProvider>(context:&Context<'_,P>,path:&Path,node:&PlanNode,condit
  for path in &context.stack{let relative=path.strip_prefix(&context.project_dir).unwrap_or(path);let name=relative.to_string_lossy();hash.update((name.len()as u64).to_le_bytes());hash.update(name.as_bytes());}hash.finalize().into()
 }
 impl Run{
+ pub fn certify_emission<P:SourceProvider>(&mut self,context:&mut Context<'_,P>,bytes:usize,lines:usize,digest:[u8;32]){let Some((key,root))=&mut self.root else{return;};if root.physical_start!=0||root.source_lines!=lines||root.unit_emission==Some((bytes,digest)){return;}let mut value=(**root).clone();value.unit_emission=Some((bytes,digest));let value=Arc::new(value);*root=Arc::clone(&value);if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.insert(*key,value);}}
  pub fn flat_digest(&self,bytes:usize,lines:usize)->Option<[u8;32]>{let (_,root)=self.root.as_ref()?;if root.physical_start!=0||root.source_lines!=lines{return None;}root.flat_unit.filter(|(extent,_)|*extent==bytes).map(|(_,digest)|digest)}
  pub fn certify_flat<P:SourceProvider>(&mut self,context:&mut Context<'_,P>,bytes:usize,lines:usize,digest:[u8;32]){let Some((key,root))=&self.root else{return;};if root.physical_start!=0||root.source_lines!=lines||root.flat_unit==Some((bytes,digest)){return;}let mut value=(**root).clone();value.flat_unit=Some((bytes,digest));if let Some(cache)=context.cache.as_deref_mut(){cache.transitions.insert(*key,Arc::new(value));}}
  pub fn new()->Self{Self{admitted:true,..Default::default()}}
@@ -84,7 +85,7 @@ impl Run{
     let certificate=context.cache.as_deref_mut().and_then(|cache|cache.include_queries.license_identity(&reads,&context.project_dir));
     source_lines.zip(certificate).and_then(|(source_lines,certificate)|child_results::ChildResult::restore(effect.finalize().into(),reads,license).map(|result|{
      let charge=left.node.charge.saturating_add(right.node.charge).saturating_add(result.license_budget).saturating_add(512+right.node.conditionals.len()*std::mem::size_of::<Conditional>());
-     Arc::new(Transition{literals:Arc::from([]),flat_unit:None,certificate,line_sensitive:left.node.line_sensitive||right.node.line_sensitive,conditionals:right.node.conditionals.clone(),output:Output::Branch(left,right),result,physical_start:start.physical_start,source_lines,charge})
+     Arc::new(Transition{unit_emission:None,literals:Arc::from([]),flat_unit:None,certificate,line_sensitive:left.node.line_sensitive||right.node.line_sensitive,conditionals:right.node.conditionals.clone(),output:Output::Branch(left,right),result,physical_start:start.physical_start,source_lines,charge})
     }))
    }else{None};
    if start.id+1==plan.nodes.len(){self.root=produced.as_ref().map(|node|(start.key,Arc::clone(node)));}
@@ -121,7 +122,7 @@ impl Run{
    let effect=leaf.effect.or_else(||(!leaf.pieces.is_empty()||leaf.backing.is_empty()).then(||leaf.receipt.effect_identity(Some(&leaf.pieces))).flatten())?;let reads=leaf.receipt.dependency_node.clone()?;
    let certificate=context.cache.as_deref_mut()?.include_queries.license_identity(&reads,&context.project_dir)?;
    let licence=child_results::MacroLicense{names:leaf.receipt.macro_dependencies.clone(),expected:leaf.receipt.input_digest};let result=child_results::ChildResult::restore(effect,reads,licence)?;
-   Some(Arc::new(Transition{literals:Arc::from([]),flat_unit:None,certificate,source_lines:leaf.source_lines,line_sensitive:leaf.line_sensitive,conditionals:leaf.conditionals.clone(),physical_start,charge:leaf.charge.saturating_add(512),output:Output::Leaf{family,value:leaf},result}))
+   Some(Arc::new(Transition{unit_emission:None,literals:Arc::from([]),flat_unit:None,certificate,source_lines:leaf.source_lines,line_sensitive:leaf.line_sensitive,conditionals:leaf.conditionals.clone(),physical_start,charge:leaf.charge.saturating_add(512),output:Output::Leaf{family,value:leaf},result}))
   });
   let id=*plan.starts[ordinal].last().expect("leaf plan");self.complete(context,plan,id,leaf,physical_start);
  }
@@ -167,7 +168,7 @@ impl<P:SourceProvider> Context<'_,P>{
   let byte_start=self.expanded.len();let emitted_bytes=staged.len();
   let first=self.reads.len();let license=node.result.license();self.macro_reads.import(license.names.as_deref());
   for((leaf,position),range)in leaves.into_iter().zip(ranges){let shift=position as isize-leaf.physical_start as isize;self.expanded.commit();self.replay_receipt_shifted_mode(&leaf.receipt,path,Some(&[]),shift,false);for source in range{if let Some(segment)=staged.producer.remove(&source){self.expanded.push_segment(segment);}else{self.expanded.push_shared(Arc::clone(&staged.pieces[source]));}}}
-  if node.flat_unit.is_some_and(|(bytes,_)|bytes==emitted_bytes){literal_receipts::replay_ranges(&node.literals,emitted_bytes,byte_start,&mut self.literal_receipts);}
+  if node.unit_emission.is_some_and(|(bytes,_)|bytes==emitted_bytes){literal_receipts::replay_ranges(&node.literals,emitted_bytes,byte_start,&mut self.literal_receipts);}
   self.reads.collapse_since(first,node.result.current());true
  }
 }

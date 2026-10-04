@@ -9,12 +9,14 @@ pub(super) struct PendingCertificate {
     pub header: DiskHeader,
     pub witnesses: Vec<(WitnessRow, WitnessRow)>,
 }
-pub(super) struct ArtifactReceipt{pub root:dm_store::Key,pub descriptor:CompactDescriptor,pub payload:CompactIdentity}
-impl ArtifactReceipt{pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.root.namespace.capacity()+self.root.name.capacity()+self.descriptor.body.heap_bytes()+self.descriptor.frame.heap_bytes()+self.payload.heap_bytes()}}
-pub(super) fn artifact_for(p:&Persistence,key:&ProcKey,descriptor:&CompactDescriptor,payload:&CompactIdentity)->Option<dm_store::Key>{
- let name=format!("{:x}",Sha256::digest(serde_json::to_vec(key).ok()?));
+pub(super) struct ArtifactReceipt{pub root:dm_store::Digest256,pub descriptor:CompactDescriptor,pub payload:CompactIdentity}
+impl ArtifactReceipt{pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.descriptor.body.heap_bytes()+self.descriptor.frame.heap_bytes()+self.payload.heap_bytes()}}
+pub(super) fn artifact_digest(name:&str)->io::Result<dm_store::Digest256>{match CompactIdentity::new(name){CompactIdentity::Sha256(digest)=>Ok(digest.into()),_=>Err(io::Error::new(io::ErrorKind::InvalidData,"artifact digest is not canonical SHA"))}}
+pub(super) fn artifact_key(p:&Persistence,digest:dm_store::Digest256)->dm_store::Key{dm_store::Key::new(&p.certificate_artifacts_namespace,crate::content_hash::text(digest.into_bytes()))}
+pub(super) fn artifact_for(p:&Persistence,key:&ProcKey,descriptor:&CompactDescriptor,payload:&CompactIdentity)->Option<dm_store::Digest256>{
+ let name=dm_store::Digest256::new(Sha256::digest(serde_json::to_vec(key).ok()?).into());
  let receipt=p.certificate_artifacts.get(&name)?;
- (receipt.descriptor==*descriptor&&receipt.payload==*payload).then(||receipt.root.clone())
+ (receipt.descriptor==*descriptor&&receipt.payload==*payload).then_some(receipt.root)
 }
 mod optional_digest_wire {
     use super::*;
@@ -81,14 +83,14 @@ pub(super) fn publish_pending(p:&mut Persistence,changes:&mut Vec<dm_store::Chan
   context::require_applied(stage.retain_named(&leaves,None)?,"certificate child retention conflicted")?;
   let descriptors=results.publish_owned(&records,&stage,None)?;let locators:Vec<_>=descriptors.iter().map(dm_store::QueryResultDescriptor::locator).collect();let mut selectors=Vec::new();let mut edges=BTreeMap::new();let mut artifacts=Vec::new();let mut artifact_puts=Vec::new();let mut artifact_edges=BTreeMap::new();let mut complete=leaves;
   for((change,descriptor),record)in window.iter().zip(descriptors).zip(&records){let dm_store::Change::Put(key,_)=change else{unreachable!()};let bytes=rmp_serde::to_vec_named(&descriptor).map_err(|e|io::Error::other(e.to_string()))?;
-   let root=dm_store::Key::new(format!("{}-artifact-roots-v1",p.certificate_heads_namespace),format!("{:x}",Sha256::digest(&bytes)));
+   let root=artifact_key(p,dm_store::Digest256::new(Sha256::digest(&bytes).into()));
    let witness=context::raw_witness(root.clone(),&bytes);
    artifact_puts.push(dm_store::Change::Put(root.clone(),bytes.clone()));artifact_edges.insert(root.clone(),vec![descriptor.locator()]);
    let locator:Locator=rmp_serde::from_slice(&record.payload).map_err(io::Error::other)?;
-   complete.push(witness);artifacts.push((key.name.clone(),ArtifactReceipt{root:root.clone(),descriptor:locator.descriptor.ok_or_else(||io::Error::other("certificate descriptor missing"))?,payload:locator.payload.ok_or_else(||io::Error::other("certificate payload missing"))?}));edges.insert(key.clone(),vec![root]);selectors.push(dm_store::Change::Put(key.clone(),bytes));
+   complete.push(witness);artifacts.push((artifact_digest(&key.name)?,ArtifactReceipt{root:artifact_digest(&root.name)?,descriptor:locator.descriptor.ok_or_else(||io::Error::other("certificate descriptor missing"))?,payload:locator.payload.ok_or_else(||io::Error::other("certificate payload missing"))?}));edges.insert(key.clone(),vec![root]);selectors.push(dm_store::Change::Put(key.clone(),bytes));
   }
   context::require_applied(stage.write_named_owned(&artifact_puts,&artifact_edges,None)?,"certificate artifact stage conflicted")?;
-  if p.certificate_artifacts.len().saturating_add(artifacts.len())>128000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"certificate artifact receipt roster bound"));}
+  if p.certificate_artifacts.len().saturating_add(artifacts.iter().filter(|(key,_)|!p.certificate_artifacts.contains_key(key)).count())>128000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"certificate artifact receipt roster bound"));}
   if !matches!(p.store.commit_with_dependencies(&[],&selectors,&edges,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
   for (key,root) in artifacts {p.certificate_artifacts.insert(key,root);}
   // Only producer-known inline leaves and addressed result closures are eligible.
@@ -163,14 +165,14 @@ impl ProjectProcedureGraph {
         let names: Vec<_> = keys.iter().map(|key| dm_store::Key::new(&p.certificate_heads_namespace,
             format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key"))))).collect();
         let heads = p.store.read_grouped_bounded(&names,128,1024, PAGE_RAW_BYTES,PAGE_RAW_BYTES,None)?;
-        if keys.len()>1024||p.certificate_reader_pins.len()>=256||p.certificate_artifacts.len().saturating_add(keys.len())>128000{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE certificate lazy ownership bounded fallback: keys={} groups={}",keys.len(),p.certificate_reader_pins.len());}return Ok(BTreeSet::new());}
+        if keys.len()>1024||p.certificate_artifacts.len().saturating_add(names.iter().filter(|key|artifact_digest(&key.name).is_ok_and(|digest|!p.certificate_artifacts.contains_key(&digest))).count())>128000{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE certificate lazy ownership bounded fallback: keys={} groups={}",keys.len(),p.certificate_reader_pins.len());}return Ok(BTreeSet::new());}
         let reader_stage=p.store.begin_producer_stage(None)?;
         let mut reader_roots=Vec::new();let mut artifact_ordinals=BTreeMap::new();
         for start in (0..names.len()).step_by(256){
             let end=(start+256).min(names.len());
             let mut roots=Vec::new();let mut ordinals=Vec::new();
             for ordinal in start..end{if let Some(bytes)=heads.values[ordinal].as_ref(){if rmp_serde::from_slice::<dm_store::QueryResultDescriptor>(bytes).is_ok(){
-                roots.push(dm_store::Key::new(format!("{}-artifact-roots-v1",p.certificate_heads_namespace),format!("{:x}",Sha256::digest(bytes))));ordinals.push(ordinal);
+                roots.push(artifact_key(p,dm_store::Digest256::new(Sha256::digest(bytes).into())));ordinals.push(ordinal);
             }}}
             let observed=p.store.read_many_bounded(&roots,4096,1024*1024,None)?;
             let mut witnesses=Vec::new();
@@ -201,21 +203,24 @@ impl ProjectProcedureGraph {
             let Ok(locator)=rmp_serde::from_slice::<Locator>(&bytes) else { continue; };
             if matches!(locator.version,1|2) && locator.page.len()==64 && locator.slot<1024 {
                 if let Some(root)=artifact_ordinals.get(&ordinal){if let (Some(descriptor),Some(payload))=(&locator.descriptor,&locator.payload){
-                    receipts.push((names[ordinal].name.clone(),ArtifactReceipt{root:root.clone(),descriptor:descriptor.clone(),payload:payload.clone()}));
+                    receipts.push((artifact_digest(&names[ordinal].name)?,ArtifactReceipt{root:artifact_digest(&root.name)?,descriptor:descriptor.clone(),payload:payload.clone()}));
                 }}
                 requests.entry(locator.page).or_default().push((key.clone(),locator.slot));
             }
         }
         let reader_pin=if reader_roots.is_empty(){None}else{
-            let bytes=rmp_serde::to_vec(&reader_roots).map_err(io::Error::other)?;
-            let key=dm_store::Key::new(format!("{}-reader-groups-v1",p.certificate_heads_namespace),format!("{:x}",Sha256::digest(&bytes)));
+            let digests:Vec<_>=reader_roots.iter().map(|root|artifact_digest(&root.name)).collect::<io::Result<_>>()?;
+            let bytes=rmp_serde::to_vec(&digests).map_err(io::Error::other)?;
+            let group=dm_store::Digest256::new(Sha256::digest(&bytes).into());
+            if p.certificate_reader_pins.len()>=256&&!p.certificate_reader_pins.contains_key(&group){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE certificate reader group budget fallback: distinct_groups={}",p.certificate_reader_pins.len());}return Ok(BTreeSet::new());}
+            let key=dm_store::Key::new(format!("{}-reader-groups-v1",p.certificate_heads_namespace),crate::content_hash::text(group.into_bytes()));
             let witness=context::raw_witness(key.clone(),&bytes);
             context::require_applied(reader_stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&BTreeMap::from([(key,reader_roots)]),None)?,"certificate reader group conflicted")?;
-            let pin=p.store.pin_named_root(&witness,None)?;
-            context::require_applied(p.store.mark_retirable_root(&witness,None)?,"certificate reader group eligibility conflicted")?;Some(pin)
+            let pin=if let Some(pin)=p.certificate_reader_pins.get(&group){pin.clone()}else{p.store.pin_named_root(&witness,None)?};
+            context::require_applied(p.store.mark_retirable_root(&witness,None)?,"certificate reader group eligibility conflicted")?;Some((group,pin))
         };
         let p=self.persistence.as_mut().unwrap();
-        if let Some(pin)=reader_pin{p.certificate_reader_pins.push(pin);}
+        if let Some((group,pin))=reader_pin{p.certificate_reader_pins.insert(group,pin);}
         for (key,receipt) in receipts{p.certificate_artifacts.insert(key,receipt);}
         let page_names: Vec<_> = requests.keys().map(|name| dm_store::Key::new(&p.certificate_pages_namespace,name)).collect();
         // Bound decoded pages independently: consume each addressed page before
@@ -266,7 +271,7 @@ impl ProjectProcedureGraph {
             let Some(header)=page.headers.get(*slot as usize).filter(|header|header.header.key==*key) else { continue; };
             if header.witnesses.len()>64_000 || header.header.payload.len()!=64 { continue; }
             if let Some(p)=&self.persistence {
-                let name=format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key")));
+                let name=dm_store::Digest256::new(Sha256::digest(serde_json::to_vec(key).expect("procedure key")).into());
                 if let Some(receipt)=p.certificate_artifacts.get(&name){
                     if receipt.descriptor!=CompactDescriptor::new(&header.header.descriptor)||receipt.payload!=CompactIdentity::new(&header.header.payload){continue;}
                 }

@@ -3790,25 +3790,20 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             ensure_class(owner, &mut dmb, &mut strings, &mut class_paths)?;
         }
     }
-    for item in &type_items {
-        let class = class_paths[item.header.trim()];
-        for child in &item.children {
-            if let Some((key, value)) = child.header.split_once('=') {
-                if key.trim() == "parent_type" {
-                    let parent = *class_paths
-                        .get(value.trim())
-                        .ok_or_else(|| format!("unresolved parent type {}", value.trim()))?;
-                    dmb.class_mut(class as usize).map_err(|error|error.to_string())?.initial_ids[1] = parent;
-                }
-                if key.trim() == "text" {
-                    type_metadata.authored_texts.insert(class);
-                }
-                if key.trim() == "name" && value.trim() != "null" {
-                    type_metadata.authored_names.insert(class);
-                }
-            }
+    let mut policy_owners=0usize;
+    canonical::visit_allocation_policies(&mut session.declaration_source_receipts,&source_declaration_roots,&modified,&mut |policy|{
+        let item=type_items.get(policy_owners).ok_or("allocation policy owner extent mismatch")?;
+        if item.header.trim()!=policy.owner{return Err("allocation policy owner order mismatch".into());}
+        let class=class_paths[policy.owner.as_str()];
+        for value in &policy.parents {
+            let parent=*class_paths.get(value.as_str()).ok_or_else(||format!("unresolved parent type {value}"))?;
+            dmb.class_mut(class as usize).map_err(|error|error.to_string())?.initial_ids[1]=parent;
         }
-    }
+        if policy.authored_text{type_metadata.authored_texts.insert(class);}
+        if policy.authored_name{type_metadata.authored_names.insert(class);}
+        policy_owners+=1;Ok(())
+    })?;
+    if policy_owners!=type_items.len(){return Err("allocation policy owner count mismatch".into());}
     // Derive each ancestry edge once. The old per-owner full parent walk made
     // declaration allocation proportional to owner count times ancestry depth.
     let mut depths = HashMap::new();

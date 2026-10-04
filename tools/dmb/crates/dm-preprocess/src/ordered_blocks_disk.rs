@@ -141,7 +141,7 @@ pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryRe
         if !block.layouts.is_empty(){if block.layouts.len()!=block.pieces.len()||block.layouts.iter().map(|layout|layout.len).sum::<usize>()!=block.text_bytes||block.layouts.iter().zip(&block.pieces).any(|(layout,descriptor)|!layout.valid()||layout.len>PAGE||layout.digest!=*descriptor.digest().as_bytes()){return Err("ordered piece layout mismatch".into());}}
         let mut receipt=CachedUnit::from(block.entry);receipt.dependency_node=tree;receipt.recipe_project=project.to_path_buf();
         if let Some(recipe)=&receipt.recipe_transport{let(recipes,node)=child_results_disk::read(store,recipe,project,&receipt.dependencies)?;receipt.child_recipes=recipes;receipt.dependency_node=Some(node);}
-        if receipt.units.len()!=receipt.unit_digests.len()||receipt.units.len()!=receipt.unit_parents.len()||!receipt.unit_parents.iter().enumerate().all(|(index,parent)|parent.is_none_or(|parent|parent>index&&parent<receipt.units.len())){return Err("ordered child inventory mismatch".into());}
+        if !receipt.valid_emissions()||receipt.output_extent!=block.text_bytes||receipt.units.len()!=receipt.unit_digests.len()||receipt.units.len()!=receipt.unit_parents.len()||!receipt.unit_parents.iter().enumerate().all(|(index,parent)|parent.is_none_or(|parent|parent>index&&parent<receipt.units.len())){return Err("ordered child inventory mismatch".into());}
         output.push(ordered_blocks::BlockResult{effect:block.effect,receipt,pin:Some(pin),layouts:block.layouts,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0});
     }
     Ok(output)
@@ -151,6 +151,6 @@ pub(super) fn hydrate(store:&Store,result:&ordered_blocks::BlockResult)->Result<
     let mut output=Vec::new();let mut writer=ExpansionWriter::default();
     for (descriptor,part) in result.backing.iter().zip(parts){let bytes=part.ok_or("ordered text piece missing")?;if descriptor.key()!=format!("{:x}",Sha256::digest(&bytes)){return Err("ordered text address mismatch".into());}let text=String::from_utf8(bytes).map_err(|e|e.to_string())?;let text:Arc<str>=Arc::from(text);writer.push_shared(Arc::clone(&text));output.push(text);}
     if writer.len()!=result.deferred_bytes{return Err("ordered payload extent mismatch".into());}
-    for(unit,digest)in result.receipt.units.iter().zip(&result.receipt.unit_digests){if unit.output_span.start>unit.output_span.end||unit.output_span.end>writer.len()||writer.digest(unit.output_span.start,unit.output_span.end)?!=*digest{return Err("ordered child text receipt mismatch".into());}}
+    for((unit,digest),valid)in result.receipt.units.iter().zip(&result.receipt.unit_digests).zip(&result.receipt.unit_flat_validity){if !valid{continue;}if unit.output_span.start>unit.output_span.end||unit.output_span.end>writer.len()||writer.digest(unit.output_span.start,unit.output_span.end)?!=*digest{return Err("ordered child text receipt mismatch".into());}}
     Ok(output)
 }
