@@ -184,7 +184,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   let name=self.resources.get(&id)?.clone();
   // The path binding and native resource kind/content index together describe
   // the exact generation resource; no integer resemblance creates a reference.
-  let row=self.image.resources().get(id as usize)?.clone();if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.resources.push((id,crate::content_hash::compact(b"incoming-resource-guard-v1",&(&name,&row))?));}else{self.guards.complete=false;}self.encode(&(name,row))
+  let row=self.image.resource_row(id as usize).ok()?;if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.resources.push((id,crate::content_hash::compact(b"incoming-resource-guard-v1",&(&name,&row))?));}else{self.guards.complete=false;}self.encode(&(name,row))
  }
  fn procedure(&mut self,id:u32)->Option<Vec<u8>> {
   self.guard_value(id,true);
@@ -198,7 +198,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
    0|42=>self.encode(&payload)?,
    6=>{let bytes=self.string(payload)?;self.encode(&bytes)?},
    12=>self.resource(payload)?,
-   8=>{self.guards.complete=false;let class=self.image.mobs().get(payload as usize)?.class;self.class(class)?},
+   8=>{self.guards.complete=false;let class=self.image.mob_row(payload as usize).ok()?.class;self.class(class)?},
    59 if payload==0=>self.encode(&b"/client".as_slice())?,
    36|39|40 if payload==0=>self.encode(&(tag,0u32))?,
    9|10|11|32|36|39|40|63|89=>self.class(payload)?,

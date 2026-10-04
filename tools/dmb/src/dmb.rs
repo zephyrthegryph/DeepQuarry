@@ -708,6 +708,15 @@ fn reference_lists<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<(u32,ListRef
  struct Lists;impl<'de>serde::de::Visitor<'de> for Lists{type Value=Vec<(u32,ListReferenceIdentity)>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"at most1280 reference dependencies")}fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while rows.len()<1280{match seq.next_element()?{Some(row)=>rows.push(row),None=>return Ok(rows)}}if seq.next_element::<serde::de::IgnoredAny>()?.is_some(){return Err(serde::de::Error::custom("reference dependency extent"));}Ok(rows)}}d.deserialize_seq(Lists)
 }
 pub trait WireRecordSource {
+    fn grid_count(&self)->Option<usize>{None}
+    fn grid_rows(&self,_start:usize,_end:usize)->io::Result<Vec<GridRun>>{Err(io::Error::new(ErrorKind::Unsupported,"addressed grid rows unavailable"))}
+    fn mob_count(&self)->Option<usize>{None}
+    fn mob_rows(&self,_start:usize,_end:usize)->io::Result<Vec<MobType>>{Err(io::Error::new(ErrorKind::Unsupported,"addressed mob rows unavailable"))}
+    fn map_object_count(&self)->Option<usize>{None}
+    fn map_object_rows(&self,_start:usize,_end:usize)->io::Result<Vec<MapObject>>{Err(io::Error::new(ErrorKind::Unsupported,"addressed map_object rows unavailable"))}
+    fn resource_count(&self)->Option<usize>{None}
+    fn resource_rows(&self,_start:usize,_end:usize)->io::Result<Vec<ResourceRef>>{Err(io::Error::new(ErrorKind::Unsupported,"addressed resource rows unavailable"))}
+    fn grid_total_cells(&self)->io::Result<Option<usize>>{Ok(None)}
     fn procedure_reference_count(&self)->Option<usize>{None}
     fn procedure_reference_rows(&self,_start:usize,_end:usize)->io::Result<Vec<u32>>{Err(io::Error::new(ErrorKind::Unsupported,"addressed procedure references unavailable"))}
     fn instance_count(&self)->Option<usize>{None}
@@ -1918,6 +1927,10 @@ impl Dmb {
         let variable_count=records.map_or(self.variables.len(),|source|source.variable_count());
         let reference_count=records.and_then(|source|source.procedure_reference_count()).unwrap_or(self.proc_references.len());
         let instance_count=records.and_then(|source|source.instance_count()).unwrap_or(self.instances.len());
+        let grid_count=records.and_then(|source|source.grid_count()).unwrap_or(self.grid.len());
+        let mob_count=records.and_then(|source|source.mob_count()).unwrap_or(self.mobs.len());
+        let map_object_count=records.and_then(|source|source.map_object_count()).unwrap_or(self.map_objects.len());
+        let resource_count=records.and_then(|source|source.resource_count()).unwrap_or(self.resources.len());
         let list_count=source.map_or(self.lists.len(),|source|source.len());
         if let Some(cache)=cache.as_deref_mut() {cache.proc_windows.retain(|(start,end),_|start<=end&&*end<=proc_count);cache.variable_windows.retain(|(start,end),_|start<=end&&*end<=variable_count);}
         let width=if self.header.flags&0x4000_0000!=0 {4}else{2};
@@ -1927,12 +1940,12 @@ impl Dmb {
         fn in_table(id: u32, len: usize) -> bool {
             id == NONE || (id as usize) < len
         }
-        let other_bounds = [string_count, class_count, self.mobs.len(), list_count,
-            proc_count, instance_count, self.resources.len()];
+        let other_bounds = [string_count, class_count, mob_count, list_count,
+            proc_count, instance_count, resource_count];
         let mut windows_reused=0usize;let mut persisted_class_hits=0usize;let mut rows_checked=0usize;let class_validation_started=std::time::Instant::now();let mut identity_seconds=0.0f64;let mut certificate_seconds=0.0f64;let mut class_read_seconds=0.0f64;
         for class_start in (0..class_count).step_by(256) {
         let class_end=(class_start+256).min(class_count);
-        let bounds=[string_count,class_count,self.resources.len(),list_count,proc_count,variable_count];
+        let bounds=[string_count,class_count,resource_count,list_count,proc_count,variable_count];
 
 
         let mut minimum=[0usize;6];let mut certificate_complete=true;
@@ -1959,7 +1972,7 @@ impl Dmb {
         rows_checked+=rows.len();
         for (relative,class) in rows.iter().enumerate() {let class_index=class_start+relative;
             for site in ClassReferenceSite::ALL{let slot=match site.table(){ClassReferenceTable::String=>0,ClassReferenceTable::Class=>1,ClassReferenceTable::Resource=>2,ClassReferenceTable::List=>3,ClassReferenceTable::Procedure=>4};minimum[slot]=minimum[slot].max(required_count(site.read(class)));}
-            let bounds = [string_count, class_count, self.resources.len(), list_count,
+            let bounds = [string_count, class_count, resource_count, list_count,
                 proc_count, variable_count];
             if cache.as_ref().and_then(|cache| cache.classes.get(&class_index)).is_some_and(|proof|
                 proof.record == *class
@@ -1972,7 +1985,7 @@ impl Dmb {
             }
             if ClassReferenceSite::ALL.iter().any(|site|!in_table(site.read(class),match site.table() {
                 ClassReferenceTable::String=>string_count,ClassReferenceTable::Class=>class_count,
-                ClassReferenceTable::Resource=>self.resources.len(),ClassReferenceTable::List=>list_count,ClassReferenceTable::Procedure=>proc_count,
+                ClassReferenceTable::Resource=>resource_count,ClassReferenceTable::List=>list_count,ClassReferenceTable::Procedure=>proc_count,
             })) {
                 return Err(invalid("class cross-table reference out of range"));
             }
@@ -1999,10 +2012,12 @@ impl Dmb {
         }
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE class reference certificates: windows_reused={} persisted_windows_reused={} rows_checked={} total_rows={} identity_seconds={:.3} certificate_seconds={:.3} read_seconds={:.3} total_seconds={:.3}",windows_reused,persisted_class_hits,rows_checked,class_count,identity_seconds,certificate_seconds,class_read_seconds,class_validation_started.elapsed().as_secs_f64());}
         let scalar_started=std::time::Instant::now();let mut scalar_hits=0usize;let mut scalar_rows=0usize;
-        for start in (0..self.mobs.len()).step_by(256) {let end=(start+256).min(self.mobs.len());let role=ScalarReferenceRole::Mob;let scalar_bounds=role.bounds(other_bounds);
+        for start in (0..mob_count).step_by(256) {let end=(start+256).min(mob_count);let role=ScalarReferenceRole::Mob;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
             if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
-            scalar_rows+=end-start;for mob in &self.mobs[start..end] {
+            let rows=match records.filter(|source|source.mob_count().is_some()){Some(source)=>source.mob_rows(start,end)?,None=>self.mobs[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("mob row window count mismatch"));}
+            scalar_rows+=end-start;for mob in &rows {
             let proof_record = WireRecord::Mob(mob.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             if !in_table(mob.class, class_count) || !in_table(mob.key, string_count) {
@@ -2135,7 +2150,7 @@ impl Dmb {
             let proof_record = WireRecord::Instance(instance.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             let descriptors = if instance.kind == 8 {
-                self.mobs.len()
+                mob_count
             } else {
                 class_count
             };
@@ -2149,10 +2164,12 @@ impl Dmb {
             }
             if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_scalar_window(role,start,end,identity,scalar_bounds);}
         }
-        for start in (0..self.grid.len()).step_by(256) {let end=(start+256).min(self.grid.len());let role=ScalarReferenceRole::Grid;let scalar_bounds=role.bounds(other_bounds);
+        for start in (0..grid_count).step_by(256) {let end=(start+256).min(grid_count);let role=ScalarReferenceRole::Grid;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
             if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
-            scalar_rows+=end-start;for run in &self.grid[start..end] {
+            let rows=match records.filter(|source|source.grid_count().is_some()){Some(source)=>source.grid_rows(start,end)?,None=>self.grid[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("grid row window count mismatch"));}
+            scalar_rows+=end-start;for run in &rows {
             let proof_record = WireRecord::Grid(run.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             if !in_table(run.turf, instance_count)
@@ -2166,10 +2183,12 @@ impl Dmb {
             }
             if let (Some(identity),Some(cache))=(identity,cache.as_deref_mut()){cache.remember_scalar_window(role,start,end,identity,scalar_bounds);}
         }
-        for start in (0..self.map_objects.len()).step_by(256) {let end=(start+256).min(self.map_objects.len());let role=ScalarReferenceRole::MapObject;let scalar_bounds=role.bounds(other_bounds);
+        for start in (0..map_object_count).step_by(256) {let end=(start+256).min(map_object_count);let role=ScalarReferenceRole::MapObject;let scalar_bounds=role.bounds(other_bounds);
             let identity=records.map(|records|records.scalar_range_identity(self,role,start,end)).transpose()?.flatten();
             if let (Some(identity),Some(cache))=(identity.as_ref(),cache.as_ref()){if cache.accepts_scalar_window(role,start,end,identity.as_ref(),scalar_bounds){scalar_hits+=1;continue;}}
-            scalar_rows+=end-start;for object in &self.map_objects[start..end] {
+            let rows=match records.filter(|source|source.map_object_count().is_some()){Some(source)=>source.map_object_rows(start,end)?,None=>self.map_objects[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("map_object row window count mismatch"));}
+            scalar_rows+=end-start;for object in &rows {
             let proof_record = WireRecord::MapObject(object.clone());
             if cache.as_ref().is_some_and(|cache| cache.accepts_record(&proof_record, other_bounds)) { continue; }
             if !in_table(object.instance, instance_count) {
@@ -2201,7 +2220,7 @@ impl Dmb {
             return Err(invalid("global declaration list out of range"));
         }
         let w = &self.world;
-        if !in_table(w.ids[0], self.mobs.len())
+        if !in_table(w.ids[0], mob_count)
             || !in_table(w.ids[1], class_count)
             || !in_table(w.ids[2], class_count)
             || !in_table(w.ids[3], list_count)
@@ -2213,7 +2232,7 @@ impl Dmb {
             || !in_table(w.client_script, string_count)
             || w.client_script_files
                 .iter()
-                .any(|&id| id as usize >= self.resources.len())
+                .any(|&id| id as usize >= resource_count)
             || !in_table(w.hub_password, string_count)
             || !in_table(w.server_name, string_count)
             || w.command_ids
@@ -2221,7 +2240,7 @@ impl Dmb {
                 .any(|&id| !in_table(id, string_count))
             || !in_table(w.hub_channel_skin[0], string_count)
             || !in_table(w.hub_channel_skin[1], string_count)
-            || !in_table(w.hub_channel_skin[2], self.resources.len())
+            || !in_table(w.hub_channel_skin[2], resource_count)
         {
             return Err(invalid("world cross-table reference out of range"));
         }
@@ -2649,6 +2668,34 @@ impl Dmb {
         let class_count=records.map_or(self.classes.len(),|source|source.class_count());
         let reference_count=records.and_then(|source|source.procedure_reference_count()).unwrap_or(self.proc_references.len());
         let instance_count=records.and_then(|source|source.instance_count()).unwrap_or(self.instances.len());
+        let grid_count=records.and_then(|source|source.grid_count()).unwrap_or(self.grid.len());
+        let mob_count=records.and_then(|source|source.mob_count()).unwrap_or(self.mobs.len());
+        let map_object_count=records.and_then(|source|source.map_object_count()).unwrap_or(self.map_objects.len());
+        let resource_count=records.and_then(|source|source.resource_count()).unwrap_or(self.resources.len());
+
+        let grid_rows=|start:usize,end:usize|->io::Result<Vec<GridRun>>{
+            if start>end||end>grid_count||end-start>256{return Err(invalid("grid output window bound"));}
+            let rows=match records.filter(|source|source.grid_count().is_some()){Some(source)=>source.grid_rows(start,end)?,None=>self.grid[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("grid output window count mismatch"));}Ok(rows)
+        };
+
+        let mob_rows=|start:usize,end:usize|->io::Result<Vec<MobType>>{
+            if start>end||end>mob_count||end-start>256{return Err(invalid("mob output window bound"));}
+            let rows=match records.filter(|source|source.mob_count().is_some()){Some(source)=>source.mob_rows(start,end)?,None=>self.mobs[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("mob output window count mismatch"));}Ok(rows)
+        };
+
+        let map_object_rows=|start:usize,end:usize|->io::Result<Vec<MapObject>>{
+            if start>end||end>map_object_count||end-start>256{return Err(invalid("map_object output window bound"));}
+            let rows=match records.filter(|source|source.map_object_count().is_some()){Some(source)=>source.map_object_rows(start,end)?,None=>self.map_objects[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("map_object output window count mismatch"));}Ok(rows)
+        };
+
+        let resource_rows=|start:usize,end:usize|->io::Result<Vec<ResourceRef>>{
+            if start>end||end>resource_count||end-start>256{return Err(invalid("resource output window bound"));}
+            let rows=match records.filter(|source|source.resource_count().is_some()){Some(source)=>source.resource_rows(start,end)?,None=>self.resources[start..end].to_vec()};
+            if rows.len()!=end-start{return Err(invalid("resource output window count mismatch"));}Ok(rows)
+        };
         let list_count=lists.map_or(self.lists.len(),|source|source.len());
         let list_len=|id:usize|->io::Result<usize> {match lists {Some(source)=>source.word_count(id),None=>Ok(self.lists[id].len())}};
         if self.header.version_line != b"world bin v516\n"
@@ -2676,15 +2723,13 @@ impl Dmb {
                 product.checked_mul(usize::from(value))
             })
             .ok_or_else(|| invalid("grid dimensions overflow"))?;
-        let mut covered = 0usize;
-        for run in &self.grid {
-            if run.copies == 0 {
-                return Err(invalid("zero-length grid run"));
-            }
-            covered = covered
-                .checked_add(usize::from(run.copies))
-                .ok_or_else(|| invalid("grid run count overflow"))?;
-        }
+        let covered=if let Some(total)=records.map(|source|source.grid_total_cells()).transpose()?.flatten(){total}else{
+            let mut total=0usize;
+            for start in (0..grid_count).step_by(256){for run in grid_rows(start,(start+256).min(grid_count))?{
+                if run.copies==0{return Err(invalid("zero-length grid run"));}
+                total=total.checked_add(usize::from(run.copies)).ok_or_else(||invalid("grid run count overflow"))?;
+            }}total
+        };
         if covered != cells {
             return Err(invalid("grid runs do not cover map dimensions"));
         }
@@ -2700,13 +2745,7 @@ impl Dmb {
                 "savefile version has no field at this compatibility level",
             ));
         }
-        if self
-            .mobs
-            .iter()
-            .any(|mob| (mob.sight & 0x80 != 0) != mob.extended_sight.is_some())
-        {
-            return Err(invalid("mob sight flag disagrees with data"));
-        }
+
 
         let mut w = Writer::new(
             if self.header.flags & 0x4000_0000 != 0 {
@@ -2730,15 +2769,15 @@ impl Dmb {
                 .ok_or_else(|| invalid("wire image size overflow"))?;
             Ok(())
         };
-        reserve(self.grid.len(), 3 * width + 1)?;
+        reserve(grid_count, 3 * width + 1)?;
         reserve(class_count, 16 * width + 132)?;
-        reserve(self.mobs.len(), 2 * width + 7)?;
+        reserve(mob_count, 2 * width + 7)?;
         reserve(proc_count, 7 * width + 8)?;
         reserve(variable_count, 5 + width)?;
         reserve(reference_count, width)?;
         reserve(instance_count, 5 + width)?;
-        reserve(self.map_objects.len(), 2 + width)?;
-        reserve(self.resources.len(), 5)?;
+        reserve(map_object_count, 2 + width)?;
+        reserve(resource_count, 5)?;
         reserve(self.world.client_script_files.len(), width)?;
         // Addressed strings are streamed later. Reserving the bounded output
         // page must not demand their payloads merely to estimate its capacity.
@@ -2772,11 +2811,11 @@ impl Dmb {
         for value in self.dimensions {
             w.u16(value);
         }
-        for run in &self.grid {
-            let encode = |w: &mut Writer| { w.object(run.turf); w.object(run.area); w.object(run.contents); w.u8(run.copies); };
-            if let Some(cache) = wire_cache.as_deref_mut() { cache.append(&mut w, 11, WireRecord::Grid(run.clone()), encode); } else { encode(&mut w); }
-            w.bounded_page();
-        }
+        for start in (0..grid_count).step_by(256){for run in grid_rows(start,(start+256).min(grid_count))?{
+            if run.copies==0{return Err(invalid("zero-length grid run"));}
+            let encode=|w:&mut Writer|{w.object(run.turf);w.object(run.area);w.object(run.contents);w.u8(run.copies);};
+            if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,11,WireRecord::Grid(run.clone()),encode);}else{encode(&mut w);}w.bounded_page();
+        }}
         let total_string_bytes=if let Some(total)=addressed_strings.map(|source|source.string_total_bytes()).transpose()?.flatten(){total}else{
             let mut total=0usize;
             let mut start=0;
@@ -2800,9 +2839,11 @@ impl Dmb {
             if let (Some(source),Some(identity))=(records,identity.as_ref()){source.remember_native_wire_window(start,end,identity,policy,&bytes)?;}
           if let (Some(cache),Some(identity))=(wire_cache.as_deref_mut(),identity){cache.remember_window(&w,1,end-start,identity,bytes);}
         }
-        w.table(&self.mobs, |w, item| {
-            if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 2, WireRecord::Mob(item.clone()), |w| item.write(w)); } else { item.write(w); }
-        })?;
+        w.object(u32::try_from(mob_count).map_err(|_|invalid("mob count exceeds u32"))?);
+        for start in (0..mob_count).step_by(256){for item in mob_rows(start,(start+256).min(mob_count))?{
+            if (item.sight&0x80!=0)!=item.extended_sight.is_some(){return Err(invalid("mob sight flag disagrees with data"));}
+            if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,2,WireRecord::Mob(item.clone()),|w|item.write(w));}else{item.write(&mut w);}w.bounded_page();
+        }}
         w.object(
             u32::try_from(string_count).map_err(|_| invalid("string count exceeds u32"))?,
         );
@@ -2918,19 +2959,17 @@ impl Dmb {
             if rows.len()!=end-start{return Err(invalid("instance output window mismatch"));}
             for item in rows{let encode=|w:&mut Writer|{w.u8(item.kind);w.u32(item.class);w.object(item.initializer);};if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,7,WireRecord::Instance(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();}
         }
-        w.u32(
-            u32::try_from(self.map_objects.len())
-                .map_err(|_| invalid("map object count exceeds u32"))?,
-        );
-        for item in &self.map_objects {
-            let encode = |w: &mut Writer| { w.u16(item.offset); w.object(item.instance); };
-            if let Some(cache) = wire_cache.as_deref_mut() { cache.append(&mut w, 8, WireRecord::MapObject(item.clone()), encode); } else { encode(&mut w); }
-        }
+        w.u32(u32::try_from(map_object_count).map_err(|_|invalid("map object count exceeds u32"))?);
+        for start in (0..map_object_count).step_by(256){for item in map_object_rows(start,(start+256).min(map_object_count))?{
+            let encode=|w:&mut Writer|{w.u16(item.offset);w.object(item.instance);};
+            if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,8,WireRecord::MapObject(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();
+        }}
         if let Some(cache) = wire_cache.as_deref_mut() { cache.append(&mut w, 9, WireRecord::World(self.world.clone()), |w| self.world.write(w)); } else { self.world.write(&mut w); }
-        w.table(&self.resources, |w, item| {
-            let encode = |w: &mut Writer| { w.u32(item.id); w.u8(item.kind); };
-            if let Some(cache) = wire_cache.as_deref_mut() { cache.append(w, 10, WireRecord::Resource(item.clone()), encode); } else { encode(w); }
-        })?;
+        w.object(u32::try_from(resource_count).map_err(|_|invalid("resource count exceeds u32"))?);
+        for start in (0..resource_count).step_by(256){for item in resource_rows(start,(start+256).min(resource_count))?{
+            let encode=|w:&mut Writer|{w.u32(item.id);w.u8(item.kind);};
+            if let Some(cache)=wire_cache.as_deref_mut(){cache.append(&mut w,10,WireRecord::Resource(item.clone()),encode);}else{encode(&mut w);}w.bounded_page();
+        }}
         if w.object_overflow {
             return Err(invalid("object ID exceeds selected 16-bit width"));
         }

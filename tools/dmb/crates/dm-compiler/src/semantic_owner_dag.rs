@@ -1042,7 +1042,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
     }
     let owners=builtins.owners.iter().filter(|(path,_)|!recipes.contains_key(*path)).map(|(path,owner)|(path.clone(),Arc::clone(owner))).collect();
     let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),frontier_pin,frontier_directory:directory.map(Arc::new),owners,globals,recipes,
-        builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {shards,owners:im::HashMap::new(),authored_globals:authored,occurrence_routes:head.version==3,stored_routes,positions,route_reader})),
+        builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {shards,owners:im::HashMap::new(),authored_globals:authored,global_routes:None,occurrence_routes:head.version==3,stored_routes,positions,route_reader})),
         source_error:Mutex::new(None),previous_generation:None,changes:DeclarationChanges::default()});
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier restored: owners={} metadata_bytes={total} resident_bytes={} seconds={:.3}",model.recipes.len(),model.resident_bytes(),started.elapsed().as_secs_f64());}
     Some(model)
@@ -1066,6 +1066,8 @@ pub(super) struct SourceDeclarationIndex {
     shards:Vec<Arc<SourceShard>>,
     owners:im::HashMap<String,Arc<Vec<OwnerPlanRoute>>>,
     authored_globals:im::HashMap<String,Field>,
+    // Complete ordered authored global contributions; source slots, never cached answers.
+    global_routes:Option<im::HashMap<String,Arc<Vec<SourceRouteSlot>>>>,
     // Capability minted only while composing complete current source occurrences.
     // Cold/legacy indexes must reconstruct exact routes before delta selection.
     occurrence_routes:bool,
@@ -1109,7 +1111,7 @@ impl SourceDeclarationIndex {
             +reader.shards.iter().filter(|shard|seen.insert(Arc::as_ptr(shard)as usize)).map(|shard|shard.retained_bytes).sum::<usize>()
         });
         let stored_bytes=self.stored_routes.iter().map(|(name,row)|name.capacity()+row.page.capacity()+row.path.capacity()+row.key.capacity()+std::mem::size_of::<StoredOwnerRoutes>()+128).sum::<usize>();
-        reader_bytes+stored_bytes+position_bytes(&self.positions)+stage_bytes+self.owners.len()*128+self.authored_globals.len()*160+self.shards.capacity()*std::mem::size_of::<Arc<SourceShard>>()
+        self.global_routes.as_ref().map_or(0,|routes|routes.iter().map(|(name,rows)|name.capacity()+96+rows.capacity()*std::mem::size_of::<SourceRouteSlot>()+rows.iter().map(|row|row.source.capacity()).sum::<usize>()).sum::<usize>())+reader_bytes+stored_bytes+position_bytes(&self.positions)+stage_bytes+self.owners.len()*128+self.authored_globals.len()*160+self.shards.capacity()*std::mem::size_of::<Arc<SourceShard>>()
             +self.shards.iter().map(|shard| {
                 if !seen.insert(Arc::as_ptr(shard) as usize) {return 0;}
                 // Shared immutable plans are charged by ownership. The index
@@ -1207,7 +1209,42 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
             for (ordinal,shard) in current.iter().enumerate() {for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;if affected.contains(path){requested.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}}}
         }
     }
-    if !affected_globals.is_empty(){for shard in shards {for (name,field) in &shard.globals {if affected_globals.contains(name) {selected_globals.insert(name.clone(),field.clone());}}}}
+    // Global contribution ordering deliberately excludes the synthetic modified
+    // shard, matching ordinary authored-global composition. Retraction selects
+    // the previous surviving contribution, including repeated source occurrences.
+    let mut global_routes=old_index.and_then(|index|index.global_routes.clone());
+    let current_global_positions:BTreeMap<_,_>=new_order.iter().take(shards.len()).enumerate().map(|(ordinal,key)|((key.0.as_str(),key.1),ordinal)).collect();
+    let global_scratch_bytes=current_global_positions.len().saturating_mul(192)
+        .saturating_add(shards.iter().map(|shard|shard.globals.len()).sum::<usize>().saturating_mul(std::mem::size_of::<SourceRouteSlot>()+128));
+    let _global_scratch=reserve_source(global_scratch_bytes);
+    if _global_scratch.is_some() {
+        if reordered||global_routes.is_none() {
+            let mut complete=im::HashMap::<String,Arc<Vec<SourceRouteSlot>>>::new();
+            for (ordinal,shard) in shards.iter().enumerate(){for (slot,(name,_)) in shard.globals.iter().enumerate(){
+                let rows=complete.entry(name.clone()).or_insert_with(||Arc::new(Vec::new()));
+                Arc::make_mut(rows).push(SourceRouteSlot{source:shard.identity.clone(),occurrence:new_order[ordinal].1,slot});
+            }}
+            global_routes=Some(complete);
+        } else if let Some(routes)=global_routes.as_mut() {
+            let added_sources=shards.iter().zip(&new_order).filter(|(_,key)|!old_keys.contains(*key)).collect::<Vec<_>>();
+            for name in &affected_globals {
+                let mut rows=routes.get(name).map(|rows|rows.iter().filter(|row|current_global_positions.contains_key(&(row.source.as_str(),row.occurrence))).cloned().collect::<Vec<_>>()).unwrap_or_default();
+                for &(shard,key) in &added_sources {for (slot,(actual,_)) in shard.globals.iter().enumerate(){if actual==name{rows.push(SourceRouteSlot{source:shard.identity.clone(),occurrence:key.1,slot});}}}
+                rows.sort_by_key(|row|(current_global_positions[&(row.source.as_str(),row.occurrence)],row.slot));
+                if rows.is_empty(){routes.remove(name);}else{routes.insert(name.clone(),Arc::new(rows));}
+            }
+        }
+        if let Some(routes)=global_routes.as_ref(){for name in &affected_globals {if let Some(row)=routes.get(name).and_then(|rows|rows.last()){
+            let ordinal=*current_global_positions.get(&(row.source.as_str(),row.occurrence)).ok_or("global source occurrence absent")?;
+            let(actual,field)=shards[ordinal].globals.get(row.slot).ok_or("global source slot absent")?;
+            if actual!=name{return Err("global source contribution name mismatch".into());}
+            selected_globals.insert(name.clone(),field.clone());
+        }}}
+    } else {
+        global_routes=None;
+        // Admission pressure retains the exact existing full contribution path.
+        if !affected_globals.is_empty(){for shard in shards {for (name,field) in &shard.globals {if affected_globals.contains(name) {selected_globals.insert(name.clone(),field.clone());}}}}
+    }
     let mut next=BTreeMap::new();
     for path in &affected {
         stored_routes.remove(path);
@@ -1226,7 +1263,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
         for (ordinal,shard) in current.iter().enumerate(){for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;complete.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}}
         groups=complete.into_iter().map(|(path,plans)|(path,Arc::new(plans))).collect();stored_routes.clear();
     }
-    let source_index=Arc::new(SourceDeclarationIndex {positions:Arc::new(source_positions(&current)),shards:current,owners:groups.clone(),authored_globals:authored.clone(),occurrence_routes:true,stored_routes,route_reader:old_index.and_then(|index|index.route_reader.clone())});
+    let source_index=Arc::new(SourceDeclarationIndex {positions:Arc::new(source_positions(&current)),shards:current,owners:groups.clone(),authored_globals:authored.clone(),global_routes,occurrence_routes:true,stored_routes,route_reader:old_index.and_then(|index|index.route_reader.clone())});
     drop(route_scratch); // Transient routing work ended; the model owns resulting vectors.
     drop(common_old);drop(common_new);drop(old_keys);drop(new_keys);drop(old_order);drop(new_order);drop(_order_lease);
     let changed:Vec<_>=next.iter().filter(|(path,identity)|recipes.get(*path)!=Some(*identity)).map(|(_,identity)|identity.clone()).collect();hydrate(&changed);

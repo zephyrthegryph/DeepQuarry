@@ -268,8 +268,12 @@ enum PreparedImage {
     Wire(dm_output::wire_image::WireImage),
 }
 impl PreparedImage {
-    fn resources(&self)->&[byond_dmb::dmb::ResourceRef] {match self {
-        Self::Native(image)=>&image.resources,Self::Wire(image)=>image.resources(),
+    fn resource_count(&self)->usize {match self {
+        Self::Native(image)=>image.resources.len(),Self::Wire(image)=>image.resource_count(),
+    }}
+    fn resource_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::ResourceRef>> {match self {
+        Self::Native(image)=>{if start>end||end>image.resources.len()||end-start>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"resource window bound"));}Ok(image.resources[start..end].to_vec())},
+        Self::Wire(image)=>image.resource_rows(start,end),
     }}
     fn materialize(self)->io::Result<byond_dmb::dmb::Dmb> {match self {
         Self::Native(image)=>Ok(image),Self::Wire(image)=>image.materialize(),
@@ -1845,7 +1849,7 @@ impl Coordinator {
         }
         if let Some(archive) = &prepared_archive {
             reused_archive = Some(
-                VerifiedArchive::from_prepared_archive_resources(archive, build.dmb.resources())
+                VerifiedArchive::from_prepared_archive_resource_rows(archive, build.dmb.resource_count(),|start,end|build.dmb.resource_rows(start,end))
                     .map_err(|error| error.to_string())?,
             );
         }

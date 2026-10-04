@@ -846,11 +846,11 @@ impl WireListSource for PipelinedLists<'_> {
     }
 }
 #[derive(Serialize,Deserialize)]
-pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_strings:Option<crate::string_snapshot::AddressedStrings>,#[serde(default,skip_serializing_if="Option::is_none")] named_procedures:Option<crate::procedure_names::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_lists:Option<crate::list_snapshot::Handle>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_typed:Option<crate::typed_snapshot::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")]addressed_scalars:Option<crate::scalar_snapshot::Snapshot>}
+pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_strings:Option<crate::string_snapshot::AddressedStrings>,#[serde(default,skip_serializing_if="Option::is_none")] named_procedures:Option<crate::procedure_names::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_lists:Option<crate::list_snapshot::Handle>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_typed:Option<crate::typed_snapshot::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")]addressed_scalars:Option<crate::scalar_snapshot::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")]addressed_sections:Option<crate::scalar_snapshot::Sections>}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 impl PhysicalSnapshot{
-    pub fn ownership_keys(&self)->Vec<dm_store::Key>{let mut keys=Vec::new();keys.extend(self.string_ownership_key());keys.extend(self.list_ownership_key());keys.extend(self.named_procedure_ownership_keys());if let Some(typed)=&self.addressed_typed{keys.extend(typed.keys());}if let Some(scalars)=&self.addressed_scalars{keys.extend(scalars.keys());}keys.sort();keys.dedup();keys}
+    pub fn ownership_keys(&self)->Vec<dm_store::Key>{let mut keys=Vec::new();keys.extend(self.string_ownership_key());keys.extend(self.list_ownership_key());keys.extend(self.named_procedure_ownership_keys());if let Some(typed)=&self.addressed_typed{keys.extend(typed.keys());}if let Some(scalars)=&self.addressed_scalars{keys.extend(scalars.keys());}if let Some(sections)=&self.addressed_sections{keys.extend(sections.keys());}keys.sort();keys.dedup();keys}
     pub fn list_ownership_key(&self)->Option<dm_store::Key>{self.addressed_lists.as_ref().map(crate::list_snapshot::Handle::ownership_key)}
     pub fn address_strings(&mut self,store:&dm_store::Store)->io::Result<dm_store::ProducerStage>{
         if self.version!=3||self.addressed_strings.is_some(){return Err(invalid("string snapshot source shape"));}
@@ -1110,13 +1110,13 @@ impl ScalarReferenceVersions {
  }
  pub(crate) fn mutate(&mut self,role:byond_dmb::dmb::ScalarReferenceRole,index:usize){self.0[Self::index(role)].mutate(index);}
  fn bytes(&self)->usize{self.0.iter().map(crate::typed_table::RowVersions::bytes).sum()}
- fn identity(&self,metadata:&Dmb,references:usize,instances:usize,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{
-  use byond_dmb::dmb::ScalarReferenceRole::*;let count=match role{Mob=>metadata.mobs.len(),Instance=>instances,Grid=>metadata.grid.len(),MapObject=>metadata.map_objects.len(),ProcedureReference=>references};
+ fn identity(&self,_metadata:&Dmb,references:usize,instances:usize,mobs:usize,grid:usize,map_objects:usize,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{
+  use byond_dmb::dmb::ScalarReferenceRole::*;let count=match role{Mob=>mobs,Instance=>instances,Grid=>grid,MapObject=>map_objects,ProcedureReference=>references};
   if start>end||end>count||end-start>256{return Err(invalid("scalar reference window extent"));}
   Ok(self.0[Self::index(role)].range_license(start,end,count).map(|license|Arc::new(ScalarReferenceWindow{role,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
  }
 }
-pub struct WireImage {native_windows:Option<Arc<crate::native_windows::NativeWindows>>,pub(crate) scalar_references:ScalarReferenceVersions,pub(crate) references:crate::scalar_snapshot::Column<u32>,pub(crate) instances:crate::scalar_snapshot::Column<byond_dmb::dmb::Instance>,strings:crate::string_table::StringObjectTable,metadata:Dmb,lists:ListObjectTable,classes:crate::typed_table::TypedTable<Class>,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
+pub struct WireImage {native_windows:Option<Arc<crate::native_windows::NativeWindows>>,pub(crate) scalar_references:ScalarReferenceVersions,pub(crate) grid:crate::scalar_snapshot::Column<byond_dmb::dmb::GridRun>,pub(crate) mobs:crate::scalar_snapshot::Column<byond_dmb::dmb::MobType>,pub(crate) map_objects:crate::scalar_snapshot::Column<byond_dmb::dmb::MapObject>,pub(crate) resources:crate::scalar_snapshot::Column<byond_dmb::dmb::ResourceRef>,pub(crate) references:crate::scalar_snapshot::Column<u32>,pub(crate) instances:crate::scalar_snapshot::Column<byond_dmb::dmb::Instance>,strings:crate::string_table::StringObjectTable,metadata:Dmb,lists:ListObjectTable,classes:crate::typed_table::TypedTable<Class>,procs:crate::typed_table::TypedTable<Proc>,variables:crate::typed_table::TypedTable<Variable>}
 /// Exact live suffix of an immutable declaration prefix. The guard checks
 /// every other physical input; matching dense lengths alone is insufficient.
 #[derive(Serialize)]
@@ -1128,8 +1128,9 @@ pub struct BindingAppendDelta<'a> {
 }
 /// Mutable physical assembly. Actual list objects occupy every table slot;
 /// code handles never masquerade as empty logical lists.
-pub struct WireImageBuilder {native_windows:Option<Arc<crate::native_windows::NativeWindows>>,pub(crate) scalar_references:ScalarReferenceVersions,pub(crate) references:crate::scalar_snapshot::Column<u32>,pub(crate) instances:crate::scalar_snapshot::Column<byond_dmb::dmb::Instance>,named_procedures:crate::procedure_names::Producer,pub(crate) string_prefix:crate::typed_table::PrefixVersion,mutation_count:usize,attachments:VecDeque<OwnerAttachment>,pub(crate) metadata:Dmb,pub(crate) strings:crate::string_table::StringObjectTable,pub(crate) lists:ListObjectTable,pub(crate) classes:crate::typed_table::TypedTable<Class>,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
+pub struct WireImageBuilder {native_windows:Option<Arc<crate::native_windows::NativeWindows>>,pub(crate) scalar_references:ScalarReferenceVersions,pub(crate) grid:crate::scalar_snapshot::Column<byond_dmb::dmb::GridRun>,pub(crate) mobs:crate::scalar_snapshot::Column<byond_dmb::dmb::MobType>,pub(crate) map_objects:crate::scalar_snapshot::Column<byond_dmb::dmb::MapObject>,pub(crate) resources:crate::scalar_snapshot::Column<byond_dmb::dmb::ResourceRef>,pub(crate) references:crate::scalar_snapshot::Column<u32>,pub(crate) instances:crate::scalar_snapshot::Column<byond_dmb::dmb::Instance>,named_procedures:crate::procedure_names::Producer,pub(crate) string_prefix:crate::typed_table::PrefixVersion,mutation_count:usize,attachments:VecDeque<OwnerAttachment>,pub(crate) metadata:Dmb,pub(crate) strings:crate::string_table::StringObjectTable,pub(crate) lists:ListObjectTable,pub(crate) classes:crate::typed_table::TypedTable<Class>,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
 impl WireImageBuilder {
+    pub(crate) fn record_scalar_append(&mut self,role:byond_dmb::dmb::ScalarReferenceRole,start:usize){self.scalar_references.append(role,start,1);}
     pub(crate) fn append_scalar_reference(&mut self,row:u32)->io::Result<()>{let start=self.references.len();self.references.append(row)?;self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference,start,1);crate::assembly::AssemblyImage::promote_object_ids(self);Ok(())}
     pub(crate) fn append_scalar_instance(&mut self,row:byond_dmb::dmb::Instance)->io::Result<()>{let start=self.instances.len();self.instances.append(row)?;self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::Instance,start,1);crate::assembly::AssemblyImage::promote_object_ids(self);Ok(())}
     pub fn bind_native_wire_windows(&mut self,store:dm_store::Store,scope:String){self.native_windows=Some(crate::native_windows::NativeWindows::new(store,scope));}
@@ -1138,13 +1139,13 @@ impl WireImageBuilder {
         // Canonical assembly uses one fixed physical operand width, independent
         // of edit history and later table growth. Native import stays exact.
         image.header.flags|=0x4000_0000;
-        let references=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.proc_references));let instances=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.instances));
+        let grid=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.grid));let mobs=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.mobs));let map_objects=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.map_objects));let resources=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.resources));let references=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.proc_references));let instances=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.instances));
         let strings=crate::string_table::StringObjectTable::from_rows(std::mem::take(&mut image.strings));
         let lists=std::mem::take(&mut image.lists);
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_NAMES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_VALUES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
-        Self {native_windows:None,scalar_references:Default::default(),references,instances,named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
+        Self {native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
     }
     pub(crate) fn record_owner_attachment(&mut self,event:OwnerAttachment) {self.mutation_count=self.mutation_count.saturating_add(1);self.attachments.push_back(event);while self.attachments.len()>4096 {self.attachments.pop_front();}}
     pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {mutations:self.mutation_count,header_flags:self.metadata.header.flags,classes:self.classes.len(),procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.strings.len(),references:self.references.len(),instances:self.instances.len()}}
@@ -1342,7 +1343,7 @@ impl WireImageBuilder {
         let proc_count=range.procs.iter().try_fold(0usize,|n,p|n.checked_add(p.end.checked_sub(p.start)?)).ok_or_else(||invalid("invalid proc page range"))?;
         let variable_count=range.variables.iter().try_fold(0usize,|n,p|n.checked_add(p.end.checked_sub(p.start)?)).ok_or_else(||invalid("invalid variable page range"))?;
         for (start,added,end) in [(range.start.procs,proc_count,range.end.procs),(range.start.variables,variable_count,range.end.variables),(range.start.lists,range.lists.len(),range.end.lists),(range.start.strings,range.strings.len(),range.end.strings),(range.start.references,range.references.len(),range.end.references),(range.start.instances,range.instances.len(),range.end.instances)] {if start.checked_add(added)!=Some(end) {return Err(invalid("physical range shape mismatch"));}}
-        let promotes=[self.classes.len(),self.metadata.mobs.len(),self.metadata.map_objects.len(),self.metadata.resources.len(),range.end.procs,range.end.variables,range.end.lists,range.end.strings,range.end.references,range.end.instances].into_iter().any(|count|count>u16::MAX as usize);
+        let promotes=[self.classes.len(),self.mobs.len(),self.map_objects.len(),self.resources.len(),range.end.procs,range.end.variables,range.end.lists,range.end.strings,range.end.references,range.end.instances].into_iter().any(|count|count>u16::MAX as usize);
         let expected_flags=range.start.header_flags|if promotes {0x4000_0000}else {0};
         if range.end.header_flags!=expected_flags {return Err(invalid("physical range header promotion mismatch"));}
         if range.end.classes!=range.start.classes {return Err(invalid("physical range class count changes"));}
@@ -1419,7 +1420,7 @@ impl WireImageBuilder {
     pub fn charge_backing_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
         self.classes.charge_identity_retained(ledger);self.procs.charge_identity_retained(ledger);self.variables.charge_identity_retained(ledger);
         if let Some(source)=&self.native_windows{source.charge_retained(ledger);}
-        self.references.charge(ledger);self.instances.charge(ledger);self.strings.charge_retained(ledger);self.named_procedures.charge_retained(ledger);ledger.add_owned(self.scalar_references.bytes());
+        self.grid.charge(ledger);self.mobs.charge(ledger);self.map_objects.charge(ledger);self.resources.charge(ledger);self.references.charge(ledger);self.instances.charge(ledger);self.strings.charge_retained(ledger);self.named_procedures.charge_retained(ledger);ledger.add_owned(self.scalar_references.bytes());
         if let Some(store)=&self.lists.store{store.charge_retained(ledger);}
         if let Some(store)=self.classes.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}
         if let Some(store)=self.procs.backing_store(){store.lock().unwrap_or_else(|error|error.into_inner()).charge_retained(ledger);}
@@ -1430,7 +1431,7 @@ impl WireImageBuilder {
     }
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
-        self.native_windows.as_ref().map_or(0,|source|source.bytes())+self.scalar_references.bytes()+self.named_procedures.retained_bytes()+self.references.bytes()+self.instances.bytes()+self.strings.resident_bytes()+std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()
+        self.native_windows.as_ref().map_or(0,|source|source.bytes())+self.scalar_references.bytes()+self.named_procedures.retained_bytes()+self.grid.bytes()+self.mobs.bytes()+self.map_objects.bytes()+self.resources.bytes()+self.references.bytes()+self.instances.bytes()+self.strings.resident_bytes()+std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()
         +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
@@ -1439,9 +1440,9 @@ impl WireImageBuilder {
     pub fn freeze_resident_lists(&mut self) {for chunk in &mut self.lists.rows.chunks{if chunk.source.is_some()||chunk.page.is_some(){continue;}if chunk.rows.iter().any(|row|matches!(row,ListObject::Resident(ListWords::Owned(_)))){self.lists.rows.origin=None;chunk.charge=Arc::new(Default::default());for row in Arc::make_mut(&mut chunk.rows){if let ListObject::Resident(words)=row{let old=std::mem::take(words);*words=match old{ListWords::Owned(value)=>ListWords::Shared(value.into()),other=>other};}}}}}
     pub fn snapshot(&self)->io::Result<Self> {
         let rows=self.lists.rows.clone();
-        Ok(Self {native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),references:self.references.clone(),instances:self.instances.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
+        Ok(Self {native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),grid:self.grid.clone(),mobs:self.mobs.clone(),map_objects:self.map_objects.clone(),resources:self.resources.clone(),references:self.references.clone(),instances:self.instances.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
-    pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot>{self.export_snapshot_strings(None,None,None,None)}
+    pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot>{self.export_snapshot_strings(None,None,None,None,None)}
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
     pub fn export_snapshot_addressed_strings(&mut self,store:&dm_store::Store)->io::Result<(PhysicalSnapshot,dm_store::ProducerStage)>{
         let(handle,stage)=self.strings.publish(store)?;
@@ -1450,14 +1451,16 @@ impl WireImageBuilder {
         let list_handle=match self.lists.rows.publish_snapshot(store,&stage,width){Ok(handle)=>Some(handle),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed list snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
         let typed=match (||->io::Result<crate::typed_snapshot::Snapshot>{Ok(crate::typed_snapshot::Snapshot{classes:self.classes.publish_directory(store,&stage,"wire-class-v1",width)?,procs:self.procs.publish_directory(store,&stage,"wire-proc-v1",width)?,variables:self.variables.publish_directory(store,&stage,"wire-variable-v1",width)?})})(){Ok(typed)=>Some(typed),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE typed directory snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
         let scalars=match (||->io::Result<crate::scalar_snapshot::Snapshot>{Ok(crate::scalar_snapshot::Snapshot{references:self.references.publish(store,&stage,width)?,instances:self.instances.publish(store,&stage,width)?})})(){Ok(value)=>Some(value),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scalar snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
-        let mut snapshot=self.export_snapshot_strings(Some(handle),list_handle.clone(),typed.clone(),scalars.clone())?;
+        let sections=match (||->io::Result<crate::scalar_snapshot::Sections>{Ok(crate::scalar_snapshot::Sections{grid:self.grid.publish(store,&stage,width)?,mobs:self.mobs.publish(store,&stage,width)?,map_objects:self.map_objects.publish(store,&stage,width)?,resources:self.resources.publish(store,&stage,width)?})})(){Ok(value)=>Some(value),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scalar sections fallback: {error}");}None},Err(error)=>return Err(error)};
+        let mut snapshot=self.export_snapshot_strings(Some(handle),list_handle.clone(),typed.clone(),scalars.clone(),sections.clone())?;
+        if let Some(sections)=sections{self.grid=crate::scalar_snapshot::Column::open(store,sections.grid,width)?;self.mobs=crate::scalar_snapshot::Column::open(store,sections.mobs,width)?;self.map_objects=crate::scalar_snapshot::Column::open(store,sections.map_objects,width)?;self.resources=crate::scalar_snapshot::Column::open(store,sections.resources,width)?;}
         if let Some(scalars)=scalars{self.references=crate::scalar_snapshot::Column::open(store,scalars.references,width)?;self.instances=crate::scalar_snapshot::Column::open(store,scalars.instances,width)?;}
         if let Some(typed)=typed{self.classes.install_directory(crate::typed_snapshot::Reader::open(store,typed.classes,"wire-class-v1",width)?)?;self.procs.install_directory(crate::typed_snapshot::Reader::open(store,typed.procs,"wire-proc-v1",width)?)?;self.variables.install_directory(crate::typed_snapshot::Reader::open(store,typed.variables,"wire-variable-v1",width)?)?;}
         if let Some(list_handle)=list_handle{self.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(store,list_handle)?,self.lists.store.clone())?;}snapshot.named_procedures=named;
         if let Some(names)=&snapshot.named_procedures{match self.named_procedures.install(self,names.map.clone(),names.occurrences.clone()){Ok(())=>{},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{},Err(error)=>return Err(error)}}
         Ok((snapshot,stage))
     }
-    fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>,addressed_lists:Option<crate::list_snapshot::Handle>,addressed_typed:Option<crate::typed_snapshot::Snapshot>,addressed_scalars:Option<crate::scalar_snapshot::Snapshot>)->io::Result<PhysicalSnapshot> {
+    fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>,addressed_lists:Option<crate::list_snapshot::Handle>,addressed_typed:Option<crate::typed_snapshot::Snapshot>,addressed_scalars:Option<crate::scalar_snapshot::Snapshot>,addressed_sections:Option<crate::scalar_snapshot::Sections>)->io::Result<PhysicalSnapshot> {
         self.freeze_resident_lists();let (classes,procs,variables)=if addressed_typed.is_some(){(Vec::new(),Vec::new(),Vec::new())}else{self.classes.address_resident_segments()?;self.procs.address_resident_segments()?;self.variables.address_resident_segments()?;(self.classes.export_page_slices(0,self.classes.len())?,self.procs.export_page_slices(0,self.procs.len())?,self.variables.export_page_slices(0,self.variables.len())?)};
         let mut lists=Vec::new();
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
@@ -1466,19 +1469,19 @@ impl WireImageBuilder {
             lists.push(match row {ListObject::Resident(words)=>SnapshotList::Resident(words.clone()),ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone())});
         }
         }if let Some(store)=&self.lists.store {store.flush()?;}
-        let mut metadata=self.metadata.clone();if addressed_scalars.is_none(){metadata.proc_references=self.references.materialize()?;metadata.instances=self.instances.materialize()?;}let version=if addressed_strings.is_some(){4}else{metadata.strings=self.strings.materialize()?;3};
-        Ok(PhysicalSnapshot {version,mutation_count:self.mutation_count,metadata,classes,lists,procs,variables,addressed_lists,addressed_strings,named_procedures:None,addressed_typed,addressed_scalars})
+        let mut metadata=self.metadata.clone();if addressed_sections.is_none(){metadata.grid=self.grid.materialize()?;metadata.mobs=self.mobs.materialize()?;metadata.map_objects=self.map_objects.materialize()?;metadata.resources=self.resources.materialize()?;}if addressed_scalars.is_none(){metadata.proc_references=self.references.materialize()?;metadata.instances=self.instances.materialize()?;}let version=if addressed_strings.is_some(){4}else{metadata.strings=self.strings.materialize()?;3};
+        Ok(PhysicalSnapshot {version,mutation_count:self.mutation_count,metadata,classes,lists,procs,variables,addressed_lists,addressed_strings,named_procedures:None,addressed_typed,addressed_scalars,addressed_sections})
     }
     pub fn restore_snapshot_addressed(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>,strings_store:&dm_store::Store)->io::Result<Self>{
-        let scalars=snapshot.addressed_scalars.take();if scalars.is_some()&&(!snapshot.metadata.proc_references.is_empty()||!snapshot.metadata.instances.is_empty()){return Err(invalid("scalar directory mixed rows"));}let typed=snapshot.addressed_typed.take();if typed.is_some()&&(!snapshot.classes.is_empty()||!snapshot.procs.is_empty()||!snapshot.variables.is_empty()){return Err(invalid("typed directory mixed rows"));}let named=snapshot.named_procedures.take();let addressed_lists=snapshot.addressed_lists.take();if addressed_lists.is_some()&&!snapshot.lists.is_empty(){return Err(invalid("addressed list snapshot mixed rows"));}
-        if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}let strings=crate::string_table::StringObjectTable::addressed(strings_store.clone(),handle)?;snapshot.version=3;let mut image=Self::restore_snapshot(snapshot,store)?;image.strings=strings;if let Some(scalars)=scalars{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};image.references=crate::scalar_snapshot::Column::open(strings_store,scalars.references,width)?;image.instances=crate::scalar_snapshot::Column::open(strings_store,scalars.instances,width)?;}if let Some(typed)=typed{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};let class_store=image.classes.backing_store().ok_or_else(||invalid("typed class backing missing"))?;let proc_store=image.procs.backing_store().ok_or_else(||invalid("typed proc backing missing"))?;let variable_store=image.variables.backing_store().ok_or_else(||invalid("typed variable backing missing"))?;image.classes=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.classes,"wire-class-v1",width)?,class_store)?;image.procs=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.procs,"wire-proc-v1",width)?,proc_store)?;image.variables=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.variables,"wire-variable-v1",width)?,variable_store)?;}if let Some(handle)=addressed_lists{image.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(strings_store,handle)?,image.lists.store.clone())?;}
+        let sections=snapshot.addressed_sections.take();if sections.is_some()&&(!snapshot.metadata.grid.is_empty()||!snapshot.metadata.mobs.is_empty()||!snapshot.metadata.map_objects.is_empty()||!snapshot.metadata.resources.is_empty()){return Err(invalid("scalar section mixed rows"));}let scalars=snapshot.addressed_scalars.take();if scalars.is_some()&&(!snapshot.metadata.proc_references.is_empty()||!snapshot.metadata.instances.is_empty()){return Err(invalid("scalar directory mixed rows"));}let typed=snapshot.addressed_typed.take();if typed.is_some()&&(!snapshot.classes.is_empty()||!snapshot.procs.is_empty()||!snapshot.variables.is_empty()){return Err(invalid("typed directory mixed rows"));}let named=snapshot.named_procedures.take();let addressed_lists=snapshot.addressed_lists.take();if addressed_lists.is_some()&&!snapshot.lists.is_empty(){return Err(invalid("addressed list snapshot mixed rows"));}
+        if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}let strings=crate::string_table::StringObjectTable::addressed(strings_store.clone(),handle)?;snapshot.version=3;let mut image=Self::restore_snapshot(snapshot,store)?;image.strings=strings;if let Some(sections)=sections{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};image.grid=crate::scalar_snapshot::Column::open(strings_store,sections.grid,width)?;image.mobs=crate::scalar_snapshot::Column::open(strings_store,sections.mobs,width)?;image.map_objects=crate::scalar_snapshot::Column::open(strings_store,sections.map_objects,width)?;image.resources=crate::scalar_snapshot::Column::open(strings_store,sections.resources,width)?;}if let Some(scalars)=scalars{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};image.references=crate::scalar_snapshot::Column::open(strings_store,scalars.references,width)?;image.instances=crate::scalar_snapshot::Column::open(strings_store,scalars.instances,width)?;}if let Some(typed)=typed{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};let class_store=image.classes.backing_store().ok_or_else(||invalid("typed class backing missing"))?;let proc_store=image.procs.backing_store().ok_or_else(||invalid("typed proc backing missing"))?;let variable_store=image.variables.backing_store().ok_or_else(||invalid("typed variable backing missing"))?;image.classes=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.classes,"wire-class-v1",width)?,class_store)?;image.procs=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.procs,"wire-proc-v1",width)?,proc_store)?;image.variables=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.variables,"wire-variable-v1",width)?,variable_store)?;}if let Some(handle)=addressed_lists{image.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(strings_store,handle)?,image.lists.store.clone())?;}
             if let Some(mut names)=named{if names.procs!=image.procs.len()||names.strings!=image.strings.len()||names.map.len()>names.procs||names.occurrences.as_ref().is_some_and(|rows|rows.len()!=names.map.len()){return Err(invalid("named procedure snapshot extent"));}names.map.bind(strings_store)?;if let Some(rows)=&mut names.occurrences{rows.bind(strings_store)?;}image.named_procedures.install(&image,names.map,names.occurrences)?;}
             return Ok(image);}
-        if scalars.is_some()||typed.is_some()||named.is_some()||addressed_lists.is_some(){return Err(invalid("named procedure snapshot requires addressed strings"));}
+        if sections.is_some()||scalars.is_some()||typed.is_some()||named.is_some()||addressed_lists.is_some(){return Err(invalid("named procedure snapshot requires addressed strings"));}
         Self::restore_snapshot(snapshot,store)
     }
     pub fn restore_snapshot(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>)->io::Result<Self> {
-        if snapshot.version!=3||snapshot.addressed_scalars.is_some()||snapshot.addressed_typed.is_some()||snapshot.named_procedures.is_some()||snapshot.addressed_strings.is_some()||snapshot.addressed_lists.is_some()||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
+        if snapshot.version!=3||snapshot.addressed_sections.is_some()||snapshot.addressed_scalars.is_some()||snapshot.addressed_typed.is_some()||snapshot.named_procedures.is_some()||snapshot.addressed_strings.is_some()||snapshot.addressed_lists.is_some()||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
         let class_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)));
         let mut classes=crate::typed_table::TypedTable::default().with_backing(Some(class_store.clone()));classes.append_page_slices(class_store,snapshot.classes)?;
         let proc_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_NAMES)));
@@ -1486,9 +1489,9 @@ impl WireImageBuilder {
         let mut procs=crate::typed_table::TypedTable::default().with_backing(Some(proc_store.clone()));procs.append_page_slices(proc_store,snapshot.procs)?;
         let mut variables=crate::typed_table::TypedTable::default().with_backing(Some(variable_store.clone()));variables.append_page_slices(variable_store,snapshot.variables)?;
         let mut lists=ListObjectTable::new(Some(store));for row in snapshot.lists {match row {SnapshotList::Resident(words)=>{lists.append_resident(words);},SnapshotList::Addressed(handle)=>{lists.append_verified(handle)?;}}}
-        let references=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.proc_references));let instances=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.instances));
+        let grid=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.grid));let mobs=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.mobs));let map_objects=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.map_objects));let resources=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.resources));let references=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.proc_references));let instances=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.instances));
         let strings=crate::string_table::StringObjectTable::from_rows(std::mem::take(&mut snapshot.metadata.strings));
-        Ok(Self {native_windows:None,scalar_references:Default::default(),references,instances,named_procedures:Default::default(),strings,string_prefix:Default::default(),mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists,classes,procs,variables})
+        Ok(Self {native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),strings,string_prefix:Default::default(),mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists,classes,procs,variables})
     }
     pub fn append_verified_code(&mut self,handle:VerifiedCodeHandle)->io::Result<u32> {
         if self.lists.len()==0xffff {self.lists.append_resident(Vec::new());}
@@ -1507,10 +1510,10 @@ impl WireImageBuilder {
         if let Some(source)=&self.native_windows{source.begin()?;}
         if let Err(error)=self.metadata.validate_physical_sources(&self.lists,&self,cache){if let Some(source)=&self.native_windows{source.finish(false)?;}return Err(error);}
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical finish: flush_seconds={:.3} validation_seconds={:.3}",flush_seconds,validation_started.elapsed().as_secs_f64());}
-        Ok(WireImage {native_windows:self.native_windows,scalar_references:self.scalar_references,references:self.references,instances:self.instances,strings:self.strings,metadata:self.metadata,lists:self.lists,classes:self.classes,procs:self.procs,variables:self.variables})
+        Ok(WireImage {native_windows:self.native_windows,scalar_references:self.scalar_references,grid:self.grid,mobs:self.mobs,map_objects:self.map_objects,resources:self.resources,references:self.references,instances:self.instances,strings:self.strings,metadata:self.metadata,lists:self.lists,classes:self.classes,procs:self.procs,variables:self.variables})
     }
     pub fn materialize(&self)->io::Result<Dmb> {
-        let mut native=self.metadata.clone();native.proc_references=self.references.materialize()?;native.instances=self.instances.materialize()?;native.strings=self.strings.materialize()?;let mut lists=Vec::with_capacity(self.lists.len());let mut until=0;
+        let mut native=self.metadata.clone();native.grid=self.grid.materialize()?;native.mobs=self.mobs.materialize()?;native.map_objects=self.map_objects.materialize()?;native.resources=self.resources.materialize()?;native.proc_references=self.references.materialize()?;native.instances=self.instances.materialize()?;native.strings=self.strings.materialize()?;let mut lists=Vec::with_capacity(self.lists.len());let mut until=0;
         for id in 0..self.lists.len() {if id>=until {until=self.lists.prepare_window(id,WINDOW)?;}lists.push(self.lists.read_words(id)?);}
         native.classes=self.classes.materialize()?;native.lists=lists.into();native.procs=self.procs.materialize()?;native.variables=self.variables.materialize()?;Ok(native)
     }
@@ -1520,16 +1523,18 @@ impl WireImage {
     pub fn from_native_with_validator<F>(mut image:Dmb,validate:F)->io::Result<Self>
         where F:for<'a> FnOnce(&'a Dmb)->io::Result<ReferenceValidatedImage<'a>> {
         {let proof=validate(&image)?;if !std::ptr::eq(proof.image(),&image) {return Err(invalid("wire image proof belongs to another image"));}}
-        let references=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.proc_references));let instances=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.instances));
+        let grid=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.grid));let mobs=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.mobs));let map_objects=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.map_objects));let resources=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.resources));let references=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.proc_references));let instances=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.instances));
         let strings=crate::string_table::StringObjectTable::from_rows(std::mem::take(&mut image.strings));
         let lists=std::mem::take(&mut image.lists);
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables));
-        Ok(Self {native_windows:None,scalar_references:Default::default(),references,instances,strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store:None}})
+        Ok(Self {native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store:None}})
     }
     pub fn lists(&self)->&ListObjectTable {&self.lists}
-    pub fn resources(&self)->&[byond_dmb::dmb::ResourceRef] {&self.metadata.resources}
+    pub fn resources(&self)->io::Result<&[byond_dmb::dmb::ResourceRef]> {self.resources.resident_rows().map(Vec::as_slice)}
+    pub fn resource_count(&self)->usize{self.resources.len()}
+    pub fn resource_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::ResourceRef>>{self.resources.rows(start,end)}
     /// Replace already certified native list ownership with addressed exact
     /// wire objects. No reference authorization changes during this move.
     pub fn archive_lists(&mut self,store:Arc<CodeObjectStore>)->io::Result<()> {
@@ -1544,7 +1549,7 @@ impl WireImage {
         self.lists.store=Some(store);Ok(())
     }
     pub fn materialize(&self)->io::Result<Dmb> {
-        let mut native=self.metadata.clone();native.proc_references=self.references.materialize()?;native.instances=self.instances.materialize()?;native.strings=self.strings.materialize()?;let mut words=Vec::with_capacity(self.lists.len());
+        let mut native=self.metadata.clone();native.grid=self.grid.materialize()?;native.mobs=self.mobs.materialize()?;native.map_objects=self.map_objects.materialize()?;native.resources=self.resources.materialize()?;native.proc_references=self.references.materialize()?;native.instances=self.instances.materialize()?;native.strings=self.strings.materialize()?;let mut words=Vec::with_capacity(self.lists.len());
         let mut prepared_until=0;
         for index in 0..self.lists.len() {
             if index>=prepared_until {prepared_until=self.lists.prepare_window(index,WINDOW)?;}
@@ -1600,9 +1605,9 @@ impl WireImage {
 impl WireImageBuilder {
     pub fn append_only_context_delta_from<'a>(&'a self,prefix:&Self)->io::Result<Option<BindingAppendDelta<'a>>> {
         let a=&self.metadata;let b=&prefix.metadata;
-        if a.header!=b.header||a.dimensions!=b.dimensions||a.grid!=b.grid||!self.classes.same_prefix_as(&prefix.classes)||self.classes.len()!=prefix.classes.len()||a.mobs!=b.mobs
+        if a.header!=b.header||a.dimensions!=b.dimensions||!self.grid.same_source(&prefix.grid)||!self.classes.same_prefix_as(&prefix.classes)||self.classes.len()!=prefix.classes.len()||!self.mobs.same_source(&prefix.mobs)
             ||a.variable_footer!=b.variable_footer||!self.references.same_source(&prefix.references)||!self.instances.same_source(&prefix.instances)
-            ||a.map_objects!=b.map_objects||a.world!=b.world||!self.strings.same_prefix_as(&prefix.strings)||self.lists.rows.len()!=prefix.lists.rows.len()
+            ||!self.map_objects.same_source(&prefix.map_objects)||a.world!=b.world||!self.strings.same_prefix_as(&prefix.strings)||self.lists.rows.len()!=prefix.lists.rows.len()
             ||!self.procs.same_prefix_as(&prefix.procs)||!self.variables.same_prefix_as(&prefix.variables) {return Ok(None);}
         for (a,b) in self.lists.rows.iter().zip(prefix.lists.rows.iter()) {let(a,b)=(a?,b?);
             let same=match (a,b) {
@@ -1612,9 +1617,10 @@ impl WireImageBuilder {
             };
             if !same {return Ok(None);}
         }
+        let Ok(resources)=self.resources.resident_rows()else{return Ok(None);};
         let base_variables=prefix.variables.len();let base_procedures=prefix.procs.len();
         if self.variables.len()-base_variables>1024||self.procs.len()-base_procedures>1024 {return Ok(None);}
-        Ok(Some(BindingAppendDelta {resources:&a.resources,strings:self.strings.appended_rows(prefix.strings.len()).ok_or_else(||invalid("binding string append crosses prefix"))?,base_strings:prefix.strings.len(),
+        Ok(Some(BindingAppendDelta {resources:resources.as_slice(),strings:self.strings.appended_rows(prefix.strings.len()).ok_or_else(||invalid("binding string append crosses prefix"))?,base_strings:prefix.strings.len(),
             base_variables,base_procedures,variables:self.variables.range(base_variables,self.variables.len())?,
             procedures:self.procs.range(base_procedures,self.procs.len())?}))
     }
@@ -1629,6 +1635,16 @@ impl WireImage {
 }
 
 impl WireRecordSource for WireImageBuilder {
+ fn grid_count(&self)->Option<usize>{Some(self.grid.len())}
+ fn grid_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::GridRun>>{self.grid.rows(start,end)}
+ fn mob_count(&self)->Option<usize>{Some(self.mobs.len())}
+ fn mob_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::MobType>>{self.mobs.rows(start,end)}
+ fn map_object_count(&self)->Option<usize>{Some(self.map_objects.len())}
+ fn map_object_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::MapObject>>{self.map_objects.rows(start,end)}
+ fn resource_count(&self)->Option<usize>{Some(self.resources.len())}
+ fn resource_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::ResourceRef>>{self.resources.rows(start,end)}
+ fn grid_total_cells(&self)->io::Result<Option<usize>>{Ok(self.grid.total_cells())}
+
  fn procedure_reference_count(&self)->Option<usize>{Some(self.references.len())}
  fn procedure_reference_rows(&self,start:usize,end:usize)->io::Result<Vec<u32>>{self.references.rows(start,end)}
  fn instance_count(&self)->Option<usize>{Some(self.instances.len())}
@@ -1642,7 +1658,7 @@ impl WireRecordSource for WireImageBuilder {
   let license=match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.row_range_license(start,end),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.row_range_license(start,end),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.row_range_license(start,end)};
   Ok(license.map(|license|Arc::new(RecordReferenceWindow{role,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
  }
- fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,self.references.len(),self.instances.len(),role,start,end)}
+ fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,self.references.len(),self.instances.len(),self.mobs.len(),self.grid.len(),self.map_objects.len(),role,start,end)}
  fn string_total_bytes(&self)->io::Result<Option<usize>>{self.strings.total_bytes()}
     fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}
@@ -1658,6 +1674,16 @@ impl WireRecordSource for WireImageBuilder {
  fn variable_rows(&self,start:usize,end:usize)->io::Result<Vec<Variable>> {self.variables.range(start,end)}
 }
 impl WireRecordSource for WireImage {
+ fn grid_count(&self)->Option<usize>{Some(self.grid.len())}
+ fn grid_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::GridRun>>{self.grid.rows(start,end)}
+ fn mob_count(&self)->Option<usize>{Some(self.mobs.len())}
+ fn mob_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::MobType>>{self.mobs.rows(start,end)}
+ fn map_object_count(&self)->Option<usize>{Some(self.map_objects.len())}
+ fn map_object_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::MapObject>>{self.map_objects.rows(start,end)}
+ fn resource_count(&self)->Option<usize>{Some(self.resources.len())}
+ fn resource_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::ResourceRef>>{self.resources.rows(start,end)}
+ fn grid_total_cells(&self)->io::Result<Option<usize>>{Ok(self.grid.total_cells())}
+
  fn procedure_reference_count(&self)->Option<usize>{Some(self.references.len())}
  fn procedure_reference_rows(&self,start:usize,end:usize)->io::Result<Vec<u32>>{self.references.rows(start,end)}
  fn instance_count(&self)->Option<usize>{Some(self.instances.len())}
@@ -1673,7 +1699,7 @@ impl WireRecordSource for WireImage {
   let license=match role{byond_dmb::dmb::RecordReferenceRole::Class=>self.classes.row_range_license(start,end),byond_dmb::dmb::RecordReferenceRole::Procedure=>self.procs.row_range_license(start,end),byond_dmb::dmb::RecordReferenceRole::Variable=>self.variables.row_range_license(start,end)};
   Ok(license.map(|license|Arc::new(RecordReferenceWindow{role,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
  }
- fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,self.references.len(),self.instances.len(),role,start,end)}
+ fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,self.references.len(),self.instances.len(),self.mobs.len(),self.grid.len(),self.map_objects.len(),role,start,end)}
  fn string_total_bytes(&self)->io::Result<Option<usize>>{self.strings.total_bytes()}
     fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}

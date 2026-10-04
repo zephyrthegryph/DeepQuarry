@@ -211,6 +211,15 @@ impl PackedRecords {
         self.write_external(records,dependencies,Some(stage),cancel)
     }
     fn write_external(&self,records:&[(String,Vec<u8>)],dependencies:&BTreeMap<Key,Vec<Key>>,stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        if records.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
+        let borrowed=records.iter().map(|(key,value)|(key.as_str(),value.as_slice())).collect::<Vec<_>>();
+        self.write_external_borrowed(&borrowed,dependencies,stage,cancel)
+    }
+    /// Consume immutable producer payloads synchronously without an intermediate
+    /// owned record window. Admission and actual packed publication are shared.
+    pub(crate) fn write_many_borrowed_owned(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Commit>{self.write_external_borrowed(records,dependencies,Some(stage),cancel)}
+    pub(crate) fn write_many_borrowed_with_external_dependencies(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{self.write_external_borrowed(records,dependencies,None,cancel)}
+    fn write_external_borrowed(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if dependencies.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source count exceeds64000"));}
         let mut bytes=0usize;
         for (source,targets) in dependencies{
@@ -225,10 +234,10 @@ impl PackedRecords {
         }
         // Validate the complete requested batch before filtering admitted rows.
         if records.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
-        let last=records.iter().enumerate().map(|(index,(key,_))|(key.as_str(),index)).collect::<std::collections::HashMap<_,_>>();
+        let last=records.iter().enumerate().map(|(index,(key,_))|(*key,index)).collect::<std::collections::HashMap<_,_>>();
         let mut record_bytes=0usize;
         for (index,(key,value)) in records.iter().enumerate(){
-            if last.get(key.as_str())!=Some(&index){continue;}
+            if last.get(*key)!=Some(&index){continue;}
             let size=12usize.saturating_add(key.len()).saturating_add(value.len());
             if key.len()>KEY_BYTES||size>PAGE_BYTES-12{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record exceeds page limits"));}
             record_bytes=record_bytes.saturating_add(size);if record_bytes>BATCH_BYTES{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed batch exceeds32MiB"));}
@@ -244,7 +253,7 @@ impl PackedRecords {
     }
     /// Snapshot admission is provisional until the ordinary write transaction
     /// rechecks the exact inline locator, page identity and logical edge proof.
-    fn admit_exact(&self,snapshot:&redb::ReadTransaction,records:&[(String,Vec<u8>)],last:&std::collections::HashMap<&str,usize>,dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Vec<dependency_gc::PackedAdmission>>{
+    fn admit_exact(&self,snapshot:&redb::ReadTransaction,records:&[(&str,&[u8])],last:&std::collections::HashMap<&str,usize>,dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Vec<dependency_gc::PackedAdmission>>{
         let inline=snapshot.open_table(RECORDS).map_err(error)?;let heads=snapshot.open_table(HEADS).map_err(error)?;
         let mut proofs=Vec::new();let mut proof_bytes=0usize;
         // One current verified page is bounded by8MiB encoded+8MiB decoded
@@ -252,7 +261,7 @@ impl PackedRecords {
         // authority/existence is observed afresh in every later snapshot.
         let mut current_page:Option<(Key,crate::VerifiedRecord,DecodedPage)>=None;
         for (index,(name,wanted)) in records.iter().enumerate(){
-            if last.get(name.as_str())!=Some(&index){continue;}
+            if last.get(*name)!=Some(&index){continue;}
             if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed admission cancelled"));}
             let source=self.locator_key(name);let encoded=source.encode()?;
             // A legacy CAS-backed locator must be repaired by the real writer.
@@ -278,7 +287,7 @@ impl PackedRecords {
             }
             let (_,payload,decoded)=current_page.as_ref().unwrap();
             let Some(&(key_start,key_end,start,end))=decoded.offsets.get(locator_value.slot as usize) else{continue;};
-            if &decoded.bytes[key_start..key_end]!=name.as_bytes()||&decoded.bytes[start..end]!=wanted.as_slice(){continue;}
+            if &decoded.bytes[key_start..key_end]!=name.as_bytes()||&decoded.bytes[start..end]!=*wanted{continue;}
             let mut targets=dependencies.get(&source).into_iter().flatten().map(Key::encode).collect::<io::Result<Vec<_>>>()?;targets.sort();targets.dedup();let physical=page.encode()?;targets.retain(|target|target!=&physical);
             let wanted_identity=dependency_gc::logical_identity(&targets)?;
             proof_bytes+=charge;
@@ -288,9 +297,11 @@ impl PackedRecords {
         Ok(proofs)
     }
     fn write_many_inner(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
-        self.write_many_admitted(records,dependencies,&[],None,cancel)
+        if records.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
+        let borrowed=records.iter().map(|(key,value)|(key.as_str(),value.as_slice())).collect::<Vec<_>>();
+        self.write_many_admitted(&borrowed,dependencies,&[],None,cancel)
     }
-    fn write_many_admitted(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,admissions:&[dependency_gc::PackedAdmission],stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+    fn write_many_admitted(&self,records:&[(&str,&[u8])],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,admissions:&[dependency_gc::PackedAdmission],stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if records.len()>64000 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
         // Query producers supply their consumption order. Sorting content SHA
         // names scatters adjacent source queries across large physical pages,
@@ -298,7 +309,7 @@ impl PackedRecords {
         // Preserve locality while retaining the existing last-duplicate-wins
         // contract. Packing is private storage layout, not semantic identity.
         let last:std::collections::HashMap<_,_>=records.iter().enumerate()
-            .map(|(index,(key,_))|(key.as_str(),index)).collect();
+            .map(|(index,(key,_))|(*key,index)).collect();
         let admitted=admissions.iter().map(|proof|proof.source.name.as_str()).collect::<std::collections::BTreeSet<_>>();
         let mut changes=Vec::new();let mut locators=BTreeMap::<String,Locator>::new();
         let mut page=MAGIC.to_vec();page.extend_from_slice(&0u32.to_le_bytes());let mut rows=Vec::<String>::new();let mut bytes=0usize;
@@ -309,8 +320,8 @@ impl PackedRecords {
             changes.push(PreparedChange {key:Key::new(namespace,name),payload:encoded});page.extend_from_slice(&0u32.to_le_bytes());
         }
         for (index,(key,value)) in records.iter().enumerate() {
-            if last.get(key.as_str())!=Some(&index)||admitted.contains(key.as_str()){continue;}
-            let key=key.as_str();let value=value.as_slice();
+            if last.get(*key)!=Some(&index)||admitted.contains(*key){continue;}
+            let key=*key;let value=*value;
             let size=12usize.checked_add(key.len()).and_then(|n|n.checked_add(value.len())).ok_or_else(||invalid_data("packed record size overflow"))?;
             if key.len()>KEY_BYTES || size>PAGE_BYTES-12 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record exceeds page limits"));}
             if rows.len()==PAGE_ROWS || page.len()+size>PAGE_BYTES {seal(&mut page,&mut rows,&self.pages,&mut changes,&mut locators);}

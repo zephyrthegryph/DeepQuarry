@@ -573,10 +573,11 @@ fn emit_maps_inner(
     }
     let mut resource_ids = HashMap::new();
     let mut resource_table = HashMap::new();
-    for (index, entry) in dmb.resources().iter().enumerate() {
-        resource_table
-            .entry((entry.id, entry.kind))
-            .or_insert(index as u32);
+    for start in (0..dmb.resource_count()).step_by(1024) {
+        let end=(start+1024).min(dmb.resource_count());
+        let rows=dmb.resource_rows(start,end).map_err(|error|error.to_string())?;
+        if rows.len()!=end-start{return Err("incomplete map resource window".into());}
+        for (offset,entry) in rows.into_iter().enumerate(){resource_table.entry((entry.id,entry.kind)).or_insert((start+offset) as u32);}
     }
     if let Some(resources) = resources {
         for (name, resource_id, kind) in resources {
@@ -711,9 +712,7 @@ fn emit_maps_inner(
                 let kind = map_instance_kind(dmb, class)?
                     .ok_or_else(|| format!("{}: unsupported map type: {atom}", path.display()))?;
                 let instance_class = if kind == 8 {
-                    dmb.mobs()
-                        .iter()
-                        .position(|mob| mob.class == class)
+                    crate::bootstrap::mob_record_index(dmb,class)?
                         .ok_or_else(|| {
                             format!("{}: map mob has no mob descriptor: {atom}", path.display())
                         })? as u32
@@ -842,8 +841,8 @@ fn emit_maps_inner(
         .collect::<Result<Vec<_>, _>>()?
         .try_into()
         .unwrap();
-    dmb.grid_mut().clear();
-    dmb.map_objects_mut().clear();
+    dmb.clear_grid().map_err(|error|error.to_string())?;
+    dmb.clear_map_objects().map_err(|error|error.to_string())?;
     let mut offset = 0usize;
     let mut last_object_position = 0usize;
     let empty_cell = (
@@ -864,30 +863,34 @@ fn emit_maps_inner(
                         };
                         let object_offset =
                             u16::try_from(delta).map_err(|_| "map object gap exceeds 16 bits")?;
-                        dmb.map_objects_mut().push(MapObject {
+                        dmb.append_map_object(MapObject {
                             offset: object_offset,
                             instance: *instance,
-                        });
+                        }).map_err(|error|error.to_string())?;
                     }
                     last_object_position = offset;
                 }
-                if let Some(last) = dmb.grid_mut().last_mut() {
+                if dmb.grid_count()>0 {
+                    let index=dmb.grid_count()-1;
+                    let mut rows=dmb.grid_rows(index,index+1).map_err(|error|error.to_string())?;
+                    let mut last=rows.pop().ok_or("missing current grid row")?;
                     if last.turf == *turf
                         && last.area == *area
                         && last.contents == 0xffff
                         && last.copies < u8::MAX
                     {
                         last.copies += 1;
+                        dmb.set_grid(index,last).map_err(|error|error.to_string())?;
                         offset += 1;
                         continue;
                     }
                 }
-                dmb.grid_mut().push(GridRun {
+                dmb.append_grid(GridRun {
                     turf: *turf,
                     area: *area,
                     contents: 0xffff,
                     copies: 1,
-                });
+                }).map_err(|error|error.to_string())?;
                 offset += 1;
             }
         }
@@ -1125,9 +1128,7 @@ fn materialize_map_initializer(
                 .get(path)
                 .ok_or_else(|| format!("unresolved map initializer type: {path}"))?;
             if map_instance_kind(dmb, class)? == Some(8) {
-                dmb.mobs()
-                    .iter()
-                    .position(|mob| mob.class == class)
+                crate::bootstrap::mob_record_index(dmb,class)?
                     .ok_or_else(|| format!("missing map mob descriptor: {path}"))?
                     as u32
             } else {

@@ -719,3 +719,20 @@ phase. Existing bounded memory and shared source ownership caps remain in force.
 
 
 FN compiled checkpoint: the coordinated single-job Cargo check for the dm-compile binary and iteration_bench example passed on the first run, exit 0: 42.37 s Cargo time, 42.608 s elapsed; log tools/dmb/target/fn-check.log. This is compilation time, not DM execution or benchmark timing. The checkpoint includes lazy procedure-reference/instance columns and required compiler/native consumers, transactional matching owned receipt admission, and map-composition actual-writer eligibility. No tests, native executable rebuilds, or benchmarks were run. Remaining resident scalar families and broad source routes remain on the completion checklist above.
+
+## FO checked source integration
+
+Compiler production scalar consumers now use logical counts and fallible bounded
+row/mutation APIs for grid, mobs, map objects and resource references. Native
+validation and emission use the same logical sources; original width-dependent
+table prefixes and the fixed-u32 map-object prefix remain unchanged. Grid
+coverage uses an exact source summary when available and otherwise reads bounded
+rows. Each emitted grid/mob row still checks required local shape. Optional
+resource guards demand a single source row instead of a resident resource vector.
+
+Output column transport and the shared borrowed payload publication path are
+being integrated. This batch is not checked yet. The source-occurrence globals
+producer and cold Field facade remain the next explicit compiler boundary.
+
+
+FO compilation gate: first attempt stopped on disk-full error 112; no cleanup was executed because automatic execution policy rejected both cache-removal forms. A retry with CARGO_INCREMENTAL=0 found one dm-compiled resource-wrapper type error, repaired by bounded archive resource-row consumption. The final coordinated single-job Cargo check for the dm-compile binary and iteration_bench example passed, exit 0: 28.12 s Cargo time, 28.297 s elapsed; log tools/dmb/target/fo-check-retry2.log. These are compilation timings. No tests, native executable rebuilds, DM runs, or benchmarks were performed.

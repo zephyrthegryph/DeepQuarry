@@ -120,21 +120,50 @@ impl VerifiedArchive {
         artifact:&dm_resources::PreparedArchive,
         resources:&[byond_dmb::dmb::ResourceRef],
     )->io::Result<Self> {
+        Self::from_prepared_archive_resource_rows(artifact, resources.len(), |start,end| {
+            Ok(resources[start..end].to_vec())
+        })
+    }
+
+    /// Validate exact ordered membership through bounded addressed row windows.
+    pub fn from_prepared_archive_resource_rows(
+        artifact: &dm_resources::PreparedArchive,
+        count: usize,
+        mut rows: impl FnMut(usize, usize) -> io::Result<Vec<byond_dmb::dmb::ResourceRef>>,
+    ) -> io::Result<Self> {
         artifact.catalog().validate()?;
-        let lease=artifact.guarded_lease()?;
-        if fs::metadata(artifact.path())?.len() != artifact.len() || lease.as_ref().map_or_else(||capture(artifact.path()),|lease|lease.current_stamp()).as_ref() != Some(artifact.stamp()) {
+        let lease = artifact.guarded_lease()?;
+        if fs::metadata(artifact.path())?.len() != artifact.len()
+            || lease.as_ref().map_or_else(|| capture(artifact.path()), |lease| lease.current_stamp()).as_ref() != Some(artifact.stamp()) {
             return Err(invalid("prepared archive changed before publication"));
         }
         let entries: std::collections::HashSet<_> = artifact.catalog().entries.iter()
             .map(|resource| (resource.id, resource.kind)).collect();
-        if resources.iter().any(|resource| !entries.contains(&(resource.id, resource.kind))) {
-            return Err(invalid("prepared archive does not contain the world's resources"));
+        let mut hash = Sha256::new();
+        let mut start = 0;
+        while start < count {
+            let end = start.saturating_add(1024).min(count);
+            let window = rows(start, end)?;
+            if window.len() != end - start {
+                return Err(invalid("prepared archive resource window has incorrect extent"));
+            }
+            for resource in window {
+                if !entries.contains(&(resource.id, resource.kind)) {
+                    return Err(invalid("prepared archive does not contain the world's resources"));
+                }
+                hash.update(resource.id.to_le_bytes());
+                hash.update([resource.kind]);
+            }
+            start = end;
+        }
+        if lease.as_ref().map_or_else(|| capture(artifact.path()), |lease| lease.current_stamp()).as_ref() != Some(artifact.stamp()) {
+            return Err(invalid("prepared archive changed during resource validation"));
         }
         Ok(Self {
-            path: artifact.path().to_owned(), stamp: artifact.stamp().clone(), receipt_artifact:Some(artifact.clone()),
+            path: artifact.path().to_owned(), stamp: artifact.stamp().clone(), receipt_artifact: Some(artifact.clone()),
             content: ContentDigests { dmb_len: 0, dmb_digest: String::new(),
                 rsc_len: artifact.len(), rsc_digest: artifact.digest().to_owned(),
-                resources: resource_slice_digest(resources), pair_validated: true },
+                resources: format!("{:x}", hash.finalize()), pair_validated: true },
         })
     }
 
@@ -157,7 +186,7 @@ impl VerifiedBytecode {
     pub fn serialize_wire_stored(image:&crate::wire_image::WireImage,cache:&mut byond_dmb::dmb::DmbWireCache,root:&Path)
         ->io::Result<(crate::chunks::StoredDmb,Self)> {
         let stored=image.serialize_stored(root,cache)?;
-        let receipt=Self {digest:stored.digest().to_owned(),len:stored.len(),resources:resource_slice_digest(image.resources())};
+        let receipt=Self {digest:stored.digest().to_owned(),len:stored.len(),resources:wire_resource_digest(image)?};
         Ok((stored,receipt))
     }
     pub fn serialize_wire_chunks(
@@ -166,13 +195,13 @@ impl VerifiedBytecode {
         root:&Path,
     )->io::Result<(crate::chunks::StoredDmb,Self)> {
         let stored=crate::chunks::persist(root,&image.serialize_chunks(cache)?)?;
-        let receipt=Self {digest:stored.digest().to_owned(),len:stored.len(),resources:resource_slice_digest(image.resources())};
+        let receipt=Self {digest:stored.digest().to_owned(),len:stored.len(),resources:wire_resource_digest(image)?};
         Ok((stored,receipt))
     }
     pub fn serialize_wire_cached(image:&crate::wire_image::WireImage,cache:&mut byond_dmb::dmb::DmbWireCache)
         ->io::Result<(Vec<u8>,Vec<std::ops::Range<usize>>,Self)> {
         let (bytes,spans)=image.serialize_chunks(cache)?.into_bytes();
-        let receipt=Self {digest:format!("{:x}",Sha256::digest(&bytes)),len:bytes.len(),resources:resource_slice_digest(image.resources())};
+        let receipt=Self {digest:format!("{:x}",Sha256::digest(&bytes)),len:bytes.len(),resources:wire_resource_digest(image)?};
         Ok((bytes,spans,receipt))
     }
     pub fn serialize_chunks(
@@ -1332,4 +1361,10 @@ pub fn publish_generation_with_verified_dmb_file(root:&Path,dmb:&VerifiedDmbFile
     if dmb.len()!=receipt.len||dmb.digest()!=receipt.digest||!dmb.matches_guarded(dmb.path())? {return Err(invalid("DMB file differs from its serialization receipt"));}
     publish_verified_archive_source(root,archive,&receipt.resources,&receipt.digest,receipt.len,Some(dmb),
         |output|dmb.write_to(output),|path| {if dmb.matches_guarded(path)? {Ok(true)}else{VerifiedDmbFile::open(path,dmb.digest(),dmb.len() as u64).map(|_|true)}})
+}
+
+fn wire_resource_digest(image:&crate::wire_image::WireImage)->io::Result<String>{
+    let mut hash=Sha256::new();
+    for start in (0..image.resource_count()).step_by(1024){for row in image.resource_rows(start,(start+1024).min(image.resource_count()))?{hash.update(row.id.to_le_bytes());hash.update([row.kind]);}}
+    Ok(format!("{:x}",hash.finalize()))
 }

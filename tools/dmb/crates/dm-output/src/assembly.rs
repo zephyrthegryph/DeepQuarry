@@ -3,11 +3,9 @@ use byond_dmb::dmb::*;
 use std::io;
 macro_rules! sections {
     ($macro:ident) => {$macro! {
-        header,header_mut,Header; dimensions,dimensions_mut,[u16;3]; grid,grid_mut,Vec<GridRun>;
-        mobs,mobs_mut,Vec<MobType>;
+        header,header_mut,Header; dimensions,dimensions_mut,[u16;3];
 
-        variable_footer,variable_footer_mut,u32; map_objects,map_objects_mut,Vec<MapObject>;
-        world,world_mut,World; resources,resources_mut,Vec<ResourceRef>;
+        variable_footer,variable_footer_mut,u32; world,world_mut,World;
     }};
 }
 macro_rules! declare {($( $get:ident,$set:ident,$ty:ty; )*)=>{$(fn $get(&self)->&$ty;fn $set(&mut self)->&mut $ty;)*};}
@@ -26,6 +24,40 @@ pub trait AssemblyImage {
     fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {None}
     fn wire_builder_mut(&mut self)->Option<&mut crate::wire_image::WireImageBuilder> {None}
     sections!(declare);
+    fn grid(&self)->io::Result<&Vec<GridRun>>;
+    fn grid_mut(&mut self)->io::Result<&mut Vec<GridRun>>;
+    fn grid_count(&self)->usize;
+    fn grid_rows(&self,start:usize,end:usize)->io::Result<Vec<GridRun>>;
+    fn grid_row(&self,index:usize)->io::Result<GridRun>{self.grid_rows(index,index.checked_add(1).ok_or_else(||io::Error::other("grid index overflow"))?)?.pop().ok_or_else(||io::Error::other("grid missing"))}
+    fn append_grid(&mut self,row:GridRun)->io::Result<()>;
+    fn set_grid(&mut self,index:usize,row:GridRun)->io::Result<()>;
+    fn clear_grid(&mut self)->io::Result<()>;
+    fn mobs(&self)->io::Result<&Vec<MobType>>;
+    fn mobs_mut(&mut self)->io::Result<&mut Vec<MobType>>;
+    fn mob_count(&self)->usize;
+    fn mob_rows(&self,start:usize,end:usize)->io::Result<Vec<MobType>>;
+    fn mob_row(&self,index:usize)->io::Result<MobType>{self.mob_rows(index,index.checked_add(1).ok_or_else(||io::Error::other("mob index overflow"))?)?.pop().ok_or_else(||io::Error::other("mob missing"))}
+    fn append_mob(&mut self,row:MobType)->io::Result<()>;
+    fn set_mob(&mut self,index:usize,row:MobType)->io::Result<()>;
+    fn clear_mob(&mut self)->io::Result<()>;
+    fn map_objects(&self)->io::Result<&Vec<MapObject>>;
+    fn map_objects_mut(&mut self)->io::Result<&mut Vec<MapObject>>;
+    fn map_object_count(&self)->usize;
+    fn map_object_rows(&self,start:usize,end:usize)->io::Result<Vec<MapObject>>;
+    fn map_object_row(&self,index:usize)->io::Result<MapObject>{self.map_object_rows(index,index.checked_add(1).ok_or_else(||io::Error::other("map_object index overflow"))?)?.pop().ok_or_else(||io::Error::other("map_object missing"))}
+    fn append_map_object(&mut self,row:MapObject)->io::Result<()>;
+    fn set_map_object(&mut self,index:usize,row:MapObject)->io::Result<()>;
+    fn clear_map_object(&mut self)->io::Result<()>;
+    fn resources(&self)->io::Result<&Vec<ResourceRef>>;
+    fn resources_mut(&mut self)->io::Result<&mut Vec<ResourceRef>>;
+    fn resource_count(&self)->usize;
+    fn resource_rows(&self,start:usize,end:usize)->io::Result<Vec<ResourceRef>>;
+    fn resource_row(&self,index:usize)->io::Result<ResourceRef>{self.resource_rows(index,index.checked_add(1).ok_or_else(||io::Error::other("resource index overflow"))?)?.pop().ok_or_else(||io::Error::other("resource missing"))}
+    fn append_resource(&mut self,row:ResourceRef)->io::Result<()>;
+    fn set_resource(&mut self,index:usize,row:ResourceRef)->io::Result<()>;
+    fn clear_resource(&mut self)->io::Result<()>;
+    fn clear_map_objects(&mut self)->io::Result<()>{self.clear_map_object()}
+    fn replace_resources(&mut self,rows:Vec<ResourceRef>)->io::Result<()>;
     fn proc_references(&self)->io::Result<&Vec<u32>>;
     fn proc_references_mut(&mut self)->io::Result<&mut Vec<u32>>;
     fn instances(&self)->io::Result<&Vec<Instance>>;
@@ -156,8 +188,8 @@ pub trait AssemblyImage {
         if self.proc_count()==0xffff {self.append_proc(Proc {strings:[0xffff;4],source_parameter:255,source_kind:0,flags:4,extended_flags:None,code_locals_args:[0xffff;3]})?;}Ok(())
     }
     fn promote_object_ids(&mut self) {
-        if [self.class_count(),self.mobs().len(),self.string_count(),self.list_count(),self.proc_count(),self.variable_count(),
-            self.reference_count(),self.instance_count(),self.map_objects().len(),self.resources().len()].into_iter().any(|count|count>u16::MAX as usize) {
+        if [self.class_count(),self.mob_count(),self.string_count(),self.list_count(),self.proc_count(),self.variable_count(),
+            self.reference_count(),self.instance_count(),self.map_object_count(),self.resource_count()].into_iter().any(|count|count>u16::MAX as usize) {
             self.header_mut().flags|=0x4000_0000;
         }
     }
@@ -221,6 +253,35 @@ impl AssemblyImage for Dmb {
     fn replace_class(&mut self,index:usize,row:Class)->io::Result<()> {*self.class_mut(index)?=row;Ok(())}
 
     sections!(native);
+    fn grid(&self)->io::Result<&Vec<GridRun>>{Ok(&self.grid)}
+    fn grid_mut(&mut self)->io::Result<&mut Vec<GridRun>>{Ok(&mut self.grid)}
+    fn grid_count(&self)->usize{self.grid.len()}
+    fn grid_rows(&self,start:usize,end:usize)->io::Result<Vec<GridRun>>{if start>end||end-start>1024{return Err(io::Error::other("grid range bound"));}self.grid.get(start..end).map(|rows|rows.to_vec()).ok_or_else(||io::Error::other("grid range missing"))}
+    fn append_grid(&mut self,row:GridRun)->io::Result<()>{self.grid.push(row);self.promote_object_ids();Ok(())}
+    fn set_grid(&mut self,index:usize,row:GridRun)->io::Result<()>{*self.grid.get_mut(index).ok_or_else(||io::Error::other("grid missing"))?=row;Ok(())}
+    fn clear_grid(&mut self)->io::Result<()>{self.grid.clear();Ok(())}
+    fn mobs(&self)->io::Result<&Vec<MobType>>{Ok(&self.mobs)}
+    fn mobs_mut(&mut self)->io::Result<&mut Vec<MobType>>{Ok(&mut self.mobs)}
+    fn mob_count(&self)->usize{self.mobs.len()}
+    fn mob_rows(&self,start:usize,end:usize)->io::Result<Vec<MobType>>{if start>end||end-start>1024{return Err(io::Error::other("mob range bound"));}self.mobs.get(start..end).map(|rows|rows.to_vec()).ok_or_else(||io::Error::other("mob range missing"))}
+    fn append_mob(&mut self,row:MobType)->io::Result<()>{self.mobs.push(row);self.promote_object_ids();Ok(())}
+    fn set_mob(&mut self,index:usize,row:MobType)->io::Result<()>{*self.mobs.get_mut(index).ok_or_else(||io::Error::other("mob missing"))?=row;Ok(())}
+    fn clear_mob(&mut self)->io::Result<()>{self.mobs.clear();Ok(())}
+    fn map_objects(&self)->io::Result<&Vec<MapObject>>{Ok(&self.map_objects)}
+    fn map_objects_mut(&mut self)->io::Result<&mut Vec<MapObject>>{Ok(&mut self.map_objects)}
+    fn map_object_count(&self)->usize{self.map_objects.len()}
+    fn map_object_rows(&self,start:usize,end:usize)->io::Result<Vec<MapObject>>{if start>end||end-start>1024{return Err(io::Error::other("map_object range bound"));}self.map_objects.get(start..end).map(|rows|rows.to_vec()).ok_or_else(||io::Error::other("map_object range missing"))}
+    fn append_map_object(&mut self,row:MapObject)->io::Result<()>{self.map_objects.push(row);self.promote_object_ids();Ok(())}
+    fn set_map_object(&mut self,index:usize,row:MapObject)->io::Result<()>{*self.map_objects.get_mut(index).ok_or_else(||io::Error::other("map_object missing"))?=row;Ok(())}
+    fn clear_map_object(&mut self)->io::Result<()>{self.map_objects.clear();Ok(())}
+    fn resources(&self)->io::Result<&Vec<ResourceRef>>{Ok(&self.resources)}
+    fn resources_mut(&mut self)->io::Result<&mut Vec<ResourceRef>>{Ok(&mut self.resources)}
+    fn resource_count(&self)->usize{self.resources.len()}
+    fn resource_rows(&self,start:usize,end:usize)->io::Result<Vec<ResourceRef>>{if start>end||end-start>1024{return Err(io::Error::other("resource range bound"));}self.resources.get(start..end).map(|rows|rows.to_vec()).ok_or_else(||io::Error::other("resource range missing"))}
+    fn append_resource(&mut self,row:ResourceRef)->io::Result<()>{self.resources.push(row);self.promote_object_ids();Ok(())}
+    fn set_resource(&mut self,index:usize,row:ResourceRef)->io::Result<()>{*self.resources.get_mut(index).ok_or_else(||io::Error::other("resource missing"))?=row;Ok(())}
+    fn clear_resource(&mut self)->io::Result<()>{self.resources.clear();Ok(())}
+    fn replace_resources(&mut self,rows:Vec<ResourceRef>)->io::Result<()>{self.resources=rows;self.promote_object_ids();Ok(())}
     fn proc_references(&self)->io::Result<&Vec<u32>>{Ok(&self.proc_references)}
     fn proc_references_mut(&mut self)->io::Result<&mut Vec<u32>>{Ok(&mut self.proc_references)}
     fn instances(&self)->io::Result<&Vec<Instance>>{Ok(&self.instances)}
@@ -282,6 +343,35 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn attach_proc_to_owner(&mut self,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:u32)->io::Result<()> {if let Some(event)=attach_owner_proc(self,owner,owner_path,verb,proc_index)? {self.record_owner_attachment(event);}Ok(())}
 
     sections!(physical);
+    fn grid(&self)->io::Result<&Vec<GridRun>>{self.grid.resident_rows()}
+    fn grid_mut(&mut self)->io::Result<&mut Vec<GridRun>>{let rows=self.grid.materialize_mut()?;self.scalar_references.revoke(ScalarReferenceRole::Grid);Ok(rows)}
+    fn grid_count(&self)->usize{self.grid.len()}
+    fn grid_rows(&self,start:usize,end:usize)->io::Result<Vec<GridRun>>{self.grid.rows(start,end)}
+    fn append_grid(&mut self,row:GridRun)->io::Result<()>{let start=self.grid.len();self.grid.append(row)?;self.record_scalar_append(ScalarReferenceRole::Grid,start);self.promote_object_ids();Ok(())}
+    fn set_grid(&mut self,index:usize,row:GridRun)->io::Result<()>{self.grid.set(index,row)?;self.scalar_references.mutate(ScalarReferenceRole::Grid,index);Ok(())}
+    fn clear_grid(&mut self)->io::Result<()>{self.grid.clear();self.scalar_references.revoke(ScalarReferenceRole::Grid);Ok(())}
+    fn mobs(&self)->io::Result<&Vec<MobType>>{self.mobs.resident_rows()}
+    fn mobs_mut(&mut self)->io::Result<&mut Vec<MobType>>{let rows=self.mobs.materialize_mut()?;self.scalar_references.revoke(ScalarReferenceRole::Mob);Ok(rows)}
+    fn mob_count(&self)->usize{self.mobs.len()}
+    fn mob_rows(&self,start:usize,end:usize)->io::Result<Vec<MobType>>{self.mobs.rows(start,end)}
+    fn append_mob(&mut self,row:MobType)->io::Result<()>{let start=self.mobs.len();self.mobs.append(row)?;self.record_scalar_append(ScalarReferenceRole::Mob,start);self.promote_object_ids();Ok(())}
+    fn set_mob(&mut self,index:usize,row:MobType)->io::Result<()>{self.mobs.set(index,row)?;self.scalar_references.mutate(ScalarReferenceRole::Mob,index);Ok(())}
+    fn clear_mob(&mut self)->io::Result<()>{self.mobs.clear();self.scalar_references.revoke(ScalarReferenceRole::Mob);Ok(())}
+    fn map_objects(&self)->io::Result<&Vec<MapObject>>{self.map_objects.resident_rows()}
+    fn map_objects_mut(&mut self)->io::Result<&mut Vec<MapObject>>{let rows=self.map_objects.materialize_mut()?;self.scalar_references.revoke(ScalarReferenceRole::MapObject);Ok(rows)}
+    fn map_object_count(&self)->usize{self.map_objects.len()}
+    fn map_object_rows(&self,start:usize,end:usize)->io::Result<Vec<MapObject>>{self.map_objects.rows(start,end)}
+    fn append_map_object(&mut self,row:MapObject)->io::Result<()>{let start=self.map_objects.len();self.map_objects.append(row)?;self.record_scalar_append(ScalarReferenceRole::MapObject,start);self.promote_object_ids();Ok(())}
+    fn set_map_object(&mut self,index:usize,row:MapObject)->io::Result<()>{self.map_objects.set(index,row)?;self.scalar_references.mutate(ScalarReferenceRole::MapObject,index);Ok(())}
+    fn clear_map_object(&mut self)->io::Result<()>{self.map_objects.clear();self.scalar_references.revoke(ScalarReferenceRole::MapObject);Ok(())}
+    fn resources(&self)->io::Result<&Vec<ResourceRef>>{self.resources.resident_rows()}
+    fn resources_mut(&mut self)->io::Result<&mut Vec<ResourceRef>>{let rows=self.resources.materialize_mut()?;Ok(rows)}
+    fn resource_count(&self)->usize{self.resources.len()}
+    fn resource_rows(&self,start:usize,end:usize)->io::Result<Vec<ResourceRef>>{self.resources.rows(start,end)}
+    fn append_resource(&mut self,row:ResourceRef)->io::Result<()>{self.resources.append(row)?;self.promote_object_ids();Ok(())}
+    fn set_resource(&mut self,index:usize,row:ResourceRef)->io::Result<()>{self.resources.set(index,row)?;Ok(())}
+    fn clear_resource(&mut self)->io::Result<()>{self.resources.clear();Ok(())}
+    fn replace_resources(&mut self,rows:Vec<ResourceRef>)->io::Result<()>{self.resources=crate::scalar_snapshot::Column::resident(rows);self.promote_object_ids();Ok(())}
     fn proc_references(&self)->io::Result<&Vec<u32>>{self.references.resident_rows()}
     fn proc_references_mut(&mut self)->io::Result<&mut Vec<u32>>{let rows=self.references.materialize_mut()?;self.scalar_references.revoke(ScalarReferenceRole::ProcedureReference);Ok(rows)}
     fn instances(&self)->io::Result<&Vec<Instance>>{self.instances.resident_rows()}

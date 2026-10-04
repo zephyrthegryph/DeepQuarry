@@ -997,9 +997,14 @@ pub fn compile_preprocessed_project_with_resource_catalog_physical(
         let name = skin_archive_name(root, skin)?;
         let resource = resources.entries.iter().find(|entry| entry.archive_name == name)
             .ok_or_else(|| format!("selected skin missing from resource catalog: {name}"))?;
-        let skin_id = dmb.resources().iter()
-            .position(|entry| entry.id == resource.id && entry.kind == resource.kind)
-            .ok_or_else(|| format!("selected skin not attached: {name}"))? as u32;
+        let mut skin_id=None;
+        for start in (0..dmb.resource_count()).step_by(1024) {
+            let end=(start+1024).min(dmb.resource_count());
+            let rows=dmb.resource_rows(start,end).map_err(|error|error.to_string())?;
+            if rows.len()!=end-start{return Err("incomplete skin resource window".into());}
+            if let Some(offset)=rows.iter().position(|entry|entry.id==resource.id&&entry.kind==resource.kind){skin_id=Some((start+offset) as u32);break;}
+        }
+        let skin_id=skin_id.ok_or_else(||format!("selected skin not attached: {name}"))?;
         dmb.world_mut().hub_channel_skin[2]=skin_id;
     }
     let maps_started=std::time::Instant::now();
@@ -3772,7 +3777,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let (mut strings,mut proc_paths,mut class_paths,mut type_metadata,mut pending,mut pending_dynamic,mut globals,global_types,class_field_types)=if let Some(base)=base {
         trace("declaration allocation base reused");
         dmb=base.image;
-        *dmb.resources_mut()=current_resource_refs.clone();
+        dmb.replace_resources(current_resource_refs.clone()).map_err(|error|error.to_string())?;
         let source_types:Vec<_>=declaration_types.iter().map(|item|item.item).collect();
         let mut pending=Vec::new();
         for index in &base.type_order {
@@ -4225,7 +4230,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             };
         }
     }
-    if dmb.grid().is_empty() {
+    if dmb.grid_count()==0 {
         let mut remaining = dmb
             .dimensions()
             .iter()
@@ -4236,12 +4241,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let area = crate::maps::default_map_instance(&mut dmb, 11)?;
             while remaining > 0 {
                 let count = remaining.min(255);
-                dmb.grid_mut().push(byond_dmb::dmb::GridRun {
+                dmb.append_grid(byond_dmb::dmb::GridRun {
                     turf,
                     area,
                     contents: 0xffff,
                     copies: count as u8,
-                });
+                }).map_err(|error|error.to_string())?;
                 remaining -= count;
             }
         }
@@ -4651,7 +4656,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     trace("declaration snapshot selected; output allocation start");
     session.owner_frames.lock().unwrap_or_else(|e|e.into_inner()).bind_revision(&skeleton_key);
     let mut dmb = frozen.image.snapshot().map_err(|error|error.to_string())?;
-    *dmb.resources_mut() = current_resource_refs;
+    dmb.replace_resources(current_resource_refs).map_err(|error|error.to_string())?;
     let state = &frozen.metadata;
     let mut strings = state.strings.decode_for(&dmb)?;
     let class_paths = &state.class_paths;
@@ -6627,14 +6632,24 @@ fn class_inherits<I:AssemblyImage>(dmb: &I, mut class: u32, path: &[u8]) -> Resu
     Ok(false)
 }
 
+pub(crate) fn mob_record_index(dmb:&impl AssemblyImage,class:u32)->Result<Option<usize>,String> {
+    for start in (0..dmb.mob_count()).step_by(1024) {
+        let end=(start+1024).min(dmb.mob_count());
+        let rows=dmb.mob_rows(start,end).map_err(|error|error.to_string())?;
+        if rows.len()!=end-start{return Err("incomplete mob descriptor window".into());}
+        if let Some(offset)=rows.iter().position(|row|row.class==class){return Ok(Some(start+offset));}
+    }
+    Ok(None)
+}
+
 fn ensure_mob_record(dmb: &mut impl AssemblyImage, class: u32) -> Result<usize, String> {
-    if let Some(index) = dmb.mobs().iter().position(|m| m.class == class) {
+    if let Some(index) = mob_record_index(dmb,class)? {
         return Ok(index);
     }
     let parent = dmb.class(class as usize).map_err(|error|error.to_string())?.parent_class_id();
     let mut record = if class_inherits(dmb, parent, b"/mob")? {
         let index = ensure_mob_record(dmb, parent)?;
-        dmb.mobs()[index].clone()
+        dmb.mob_row(index).map_err(|error|error.to_string())?
     } else {
         MobType {
             class,
@@ -6644,8 +6659,8 @@ fn ensure_mob_record(dmb: &mut impl AssemblyImage, class: u32) -> Result<usize, 
         }
     };
     record.class = class;
-    let index = dmb.mobs().len();
-    dmb.mobs_mut().push(record);
+    let index = dmb.mob_count();
+    dmb.append_mob(record).map_err(|error|error.to_string())?;
     Ok(index)
 }
 
@@ -6855,10 +6870,10 @@ fn refresh_inherited_class_header(
     *dmb.class_mut(class_id as usize).map_err(|error|error.to_string())? = inherited;
     if class_inherits(dmb, class_id, b"/mob")? {
         let parent_index = ensure_mob_record(dmb, parent)?;
-        let mut record = dmb.mobs()[parent_index].clone();
+        let mut record = dmb.mob_row(parent_index).map_err(|error|error.to_string())?;
         record.class = class_id;
         let index = ensure_mob_record(dmb, class_id)?;
-        dmb.mobs_mut()[index] = record;
+        dmb.set_mob(index,record).map_err(|error|error.to_string())?;
     }
     Ok(())
 }
@@ -7453,7 +7468,7 @@ fn emit_class_default_uncached(
             .parse::<u32>()
             .map_err(|_| format!("invalid mob.{key}: {value}"))?;
         let index = ensure_mob_record(dmb, class_id)?;
-        let record = &mut dmb.mobs_mut()[index];
+        let mut record = dmb.mob_row(index).map_err(|error|error.to_string())?;
         let mut sight = record.sight_bits();
         let mut dark = record.see_in_dark_setting().unwrap_or(2);
         let mut invisible = record.see_invisible_setting().unwrap_or(0);
@@ -7468,6 +7483,7 @@ fn emit_class_default_uncached(
         } else {
             record.sight = sight as u8;
         }
+        dmb.set_mob(index,record).map_err(|error|error.to_string())?;
         return Ok(());
     }
     let class = dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?;
@@ -7949,7 +7965,7 @@ fn constant_from_value<I:AssemblyImage>(dmb:&I,variable:&Variable,strings:&Strin
         6=>{let Some(value)=dmb.string_value(variable.value).map_err(|e|e.to_string())?else{return Ok(None)};
             Some(match String::from_utf8(value.to_vec()){Ok(text)=>Constant::Text(text),Err(error)=>Constant::EncodedText(error.into_bytes())})}
         8|9|10|11|32|63|89=>{
-            let class=if variable.kind==8{let Some(mob)=dmb.mobs().get(variable.value as usize)else{return Ok(None)};mob.class}else{variable.value};
+            let class=if variable.kind==8{if variable.value as usize>=dmb.mob_count(){return Ok(None)};dmb.mob_row(variable.value as usize).map_err(|error|error.to_string())?.class}else{variable.value};
             if class as usize>=dmb.class_count(){return Ok(None);}
             let row=dmb.class(class as usize).map_err(|e|e.to_string())?;
             let Some(path)=dmb.string_value(row.path_string_id()).map_err(|e|e.to_string())?else{return Ok(None)};
@@ -8066,10 +8082,7 @@ fn class_link_id<I:AssemblyImage>(dmb: &I, classes: &ClassPaths, path: &str) -> 
     } else {
         let Some(class)=classes.get(path)?else{return Ok(None)};
         if class_inherits(dmb, class, b"/mob")? {
-            Ok(dmb.mobs()
-                .iter()
-                .position(|mob| mob.class == class)
-                .map(|id| id as u32))
+            Ok(mob_record_index(dmb,class)?.map(|id|id as u32))
         } else {
             Ok(Some(class))
         }

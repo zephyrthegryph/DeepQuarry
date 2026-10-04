@@ -60,14 +60,15 @@ impl QueryResults {
  }
  fn publish_inner(&self,records:&[QueryResultRecord],stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Vec<QueryResultDescriptor>>{
   if records.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result window exceeds1024"));}
-  let mut charge=0usize;let mut rows=Vec::with_capacity(records.len());let mut edges=BTreeMap::new();let mut descriptors=Vec::with_capacity(records.len());
+  let mut charge=0usize;let mut edges=BTreeMap::new();let mut descriptors=Vec::with_capacity(records.len());
   for record in records{
    charge=charge.saturating_add(Self::record_charge(record)?);
    if charge>LIMIT{return Err(io::Error::new(io::ErrorKind::InvalidInput,"query result publication exceeds8MiB"));}
    let descriptor=self.planned_descriptor(record)?;
-   edges.insert(descriptor.locator(),record.dependencies.clone());rows.push((descriptor.address.clone(),record.payload.clone()));descriptors.push(descriptor);
+   edges.insert(descriptor.locator(),record.dependencies.clone());descriptors.push(descriptor);
   }
-  let committed=match stage{Some(stage)=>self.packed.write_many_owned(&rows,&edges,stage,cancel)?,None=>self.packed.write_many_with_external_dependencies(&rows,&edges,cancel)?};
+  let rows=descriptors.iter().zip(records).map(|(descriptor,record)|(descriptor.address.as_str(),record.payload.as_slice())).collect::<Vec<_>>();
+  let committed=match stage{Some(stage)=>self.packed.write_many_borrowed_owned(&rows,&edges,stage,cancel)?,None=>self.packed.write_many_borrowed_with_external_dependencies(&rows,&edges,cancel)?};
   match committed{Commit::Applied=>Ok(descriptors),Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"query result publication conflict"))}
  }
  /// Validate transport metadata through the same canonical address gate as reads.
