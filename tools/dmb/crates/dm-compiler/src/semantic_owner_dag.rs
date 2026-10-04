@@ -2,6 +2,8 @@
 //! offsets and physical allocation IDs never enter these nodes.
 use super::*;
 use dm_store::{Store,Key,Change};
+#[path="project_graph_msgpack_budget.rs"]
+mod source_budget;
 const LIMIT:usize=32*1024*1024;
 #[derive(Default)]
 struct Artifacts {
@@ -25,6 +27,7 @@ pub(super) fn bind(root:&std::path::Path,scope:Option<&str>) {
         return;
     }
     flush_locked(&mut cache);
+    source_plan_window().lock().unwrap_or_else(|e|e.into_inner()).rows.clear();
     let store=Store::open(root.join("resolved-declarations.redb")).ok();let mut packed=BTreeMap::new();
     if let Some(store)=&store{for namespace in [namespace(),shard_namespace(),frontier_namespace()]{if let Ok(records)=dm_store::PackedRecords::new(store.clone(),format!("{namespace}-packed-v1")){packed.insert(namespace,records);}}}
     let publisher=store.clone().zip(scope).and_then(|(store,scope)|dm_store::ScopedRootPublisher::new(store,format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()).map(|publisher|Arc::new(Mutex::new(publisher)));
@@ -154,6 +157,75 @@ struct SourceShard {
     retained_bytes:usize,
     #[serde(default)]
     frontier_only:bool,
+    #[serde(default)] plan_rows:Option<Vec<SourcePlanRow>>,
+    #[serde(skip)] source_pin:Option<dm_store::RootPin>,
+    #[serde(skip)] source_store:Option<Store>,
+    #[serde(skip)] source_receipt:Option<dm_store::OwnedPackedReceipt>,
+    #[serde(skip)] source_stage:Option<Arc<dm_store::ProducerStage>>,
+}
+#[derive(Clone,Serialize,Deserialize)]
+struct SourcePlanRow {path:String,identity:String,semantic:String,result:dm_store::QueryResultDescriptor}
+#[derive(Clone)]
+struct OwnerPlanRoute {shard:Arc<SourceShard>,slot:usize}
+impl OwnerPlanRoute {fn plan(&self)->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{self.shard.plan(self.slot)}}
+#[derive(Default)]
+struct SourcePlanWindow {rows:BTreeMap<String,Arc<default_plans::OwnerDeclarationPlan>>,account:Arc<dm_output::retained_memory::AllocationAccount>}
+fn source_plan_window()->&'static Mutex<SourcePlanWindow>{static WINDOW:OnceLock<Mutex<SourcePlanWindow>>=OnceLock::new();WINDOW.get_or_init(||Mutex::new(SourcePlanWindow::default()))}
+fn source_plan_namespace()->String{format!("semantic-source-owner-plans-v1-{}",env!("DM_EMISSION_FINGERPRINT"))}
+impl SourceShard {
+ fn len(&self)->usize{self.plan_rows.as_ref().map_or(self.owners.len(),Vec::len)}
+ fn descriptor(&self,slot:usize)->Option<(&str,&str,&str)>{if let Some(rows)=&self.plan_rows{let row=rows.get(slot)?;Some((&row.path,&row.identity,&row.semantic))}else{let(path,plan)=self.owners.get(slot)?;Some((path,&plan.identity,&plan.semantic_identity))}}
+ fn plan(&self,slot:usize)->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{
+  if let Some((_,plan))=self.owners.get(slot){return Ok(Arc::clone(plan));}
+  let rows=self.plan_rows.as_ref().ok_or("source owner plans unavailable")?;
+  let wanted=rows.get(slot).ok_or("source owner ordinal invalid")?;
+  if wanted.result.key()!=wanted.identity{return Err("source owner result key mismatch".into());}
+  let account={let window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+   if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Arc::clone(plan));}
+   Arc::clone(&window.account)};
+  // Batched bounded payload demand. No shared cache lock spans IO or decode.
+  let store=self.source_store.clone().ok_or("source owner store unavailable")?;
+  let query=dm_store::QueryResults::new(store,source_plan_namespace()).map_err(|e|e.to_string())?;
+  let start=slot/64*64;let selected=&rows[start..(start+64).min(rows.len())];
+  let descriptors=selected.iter().map(|row|row.result.clone()).collect::<Vec<_>>();
+  let batch=query.read_many(&descriptors,1024*1024,4*1024*1024,None);
+  let (selected,payloads)=match batch{
+   Ok(payloads)=>(selected,payloads),
+   Err(error)if error.kind()==std::io::ErrorKind::InvalidInput=>{
+    (&rows[slot..slot+1],query.read_many(&[wanted.result.clone()],1024*1024,1024*1024,None).map_err(|e|e.to_string())?)
+   },Err(error)=>return Err(error.to_string()),
+  };
+  // Required row first; optional neighboring rows cannot consume its allowance.
+  let mut demands=selected.iter().zip(payloads).collect::<Vec<_>>();
+  demands.sort_by_key(|(row,_)|row.identity!=wanted.identity);
+  let mut requested=None;
+  for(row,payload)in demands{
+   let required=row.identity==wanted.identity;
+   if row.result.key()!=row.identity{return Err("source owner result key mismatch".into());}
+   let bytes=payload.ok_or("owned source owner payload absent")?;
+   let allowance=source_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("unsupported source owner allocation framing")?;
+   let reservation={let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+    if let Some(plan)=window.rows.get(&row.identity){if plan.semantic_identity!=row.semantic{return Err("cached source owner semantic mismatch".into());}if required{requested=Some(Arc::clone(plan));}continue;}
+    if account.live_bytes().saturating_add(allowance)>LIMIT||window.rows.len()>=64{window.rows.clear();}
+    if account.live_bytes().saturating_add(allowance)>LIMIT{
+     if required{return Err("source owner concurrent decode exceeds retained bound".into());}else{continue;}
+    }account.reserve(allowance)};
+   let mut plan:default_plans::OwnerDeclarationPlan=rmp_serde::from_slice(&bytes).map_err(|e|format!("source owner payload: {e}"))?;
+   if plan.identity!=row.identity||plan.semantic_identity!=row.semantic{return Err("source owner payload identity mismatch".into());}
+   let charge=plan_charge(&plan)+row.identity.len()+128;
+   let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());drop(reservation);
+   if let Some(existing)=window.rows.get(&row.identity){if existing.semantic_identity!=row.semantic{return Err("cached source owner semantic mismatch".into());}if required{requested=Some(Arc::clone(existing));}continue;}
+   if window.account.live_bytes().saturating_add(charge)>LIMIT{window.rows.clear();}
+   if window.account.live_bytes().saturating_add(charge)>LIMIT{
+    if required{return Err("source owner decoded window exceeds retained bound".into());}else{continue;}
+   }
+   plan.source_lease=Some(Arc::new(window.account.reserve(charge)));let plan=Arc::new(plan);
+   if required{requested=Some(Arc::clone(&plan));}window.rows.insert(row.identity.clone(),plan);
+  }
+  requested.ok_or_else(||"source owner required row unresolved".into())
+
+ }
+
 }
 struct SourceShardEntry {
     source:std::sync::Weak<dm_syntax::AstFile>,shard:std::sync::Weak<SourceShard>,bytes:usize,
@@ -172,7 +244,7 @@ fn source_shards()->&'static Mutex<SourceShards> {
     static SHARDS:OnceLock<Mutex<SourceShards>>=OnceLock::new();
     SHARDS.get_or_init(||Mutex::new(SourceShards::default()))
 }
-fn shard_namespace()->String {format!("semantic-source-declarations-v4-{}",env!("DM_EMISSION_FINGERPRINT"))}
+fn shard_namespace()->String {format!("semantic-source-declarations-v5-{}",env!("DM_EMISSION_FINGERPRINT"))}
 fn shard_identity(items:&[Item])->String {
     fn rows(hash:&mut Sha256,items:&[Item]) {
         let mut index=0u64;
@@ -202,16 +274,60 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,prepared:Op
             globals.push((name,Field {expression:Some(expression),constant:plan.is_const,override_only:false,imported:None}));
         }
     }
-    let mut shard=SourceShard {identity,owners,globals,owner_slots,retained_bytes:0,frontier_only:false};
+    let mut shard=SourceShard {identity,owners,globals,owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None};
+    if let Err(error)=publish_source_plans(&mut shard){eprintln!("semantic owner source publication fallback: {error}");}
     shard.retained_bytes=shard_charge(&shard);
     let shard=Arc::new(shard);
-    if let Ok(bytes)=rmp_serde::to_vec_named(shard.as_ref()) {
+    if shard.plan_rows.is_none(){if let Ok(bytes)=rmp_serde::to_vec_named(shard.as_ref()){
         if bytes.len()<=8*1024*1024 {queue(&mut artifacts().lock().unwrap_or_else(|e|e.into_inner()),Key::new(shard_namespace(),&shard.identity),bytes);}
-    }
+    }}
     shard
 }
-fn shard_charge(shard:&SourceShard)->usize {
-    fn plan_charge(plan:&default_plans::OwnerDeclarationPlan)->usize {
+fn bounded_encode<T:Serialize>(value:&T,limit:usize)->Result<Vec<u8>,String>{
+ let mut bytes=dm_store::BoundedBytes::new(limit);
+ value.serialize(&mut rmp_serde::Serializer::new(&mut bytes).with_struct_map()).map_err(|e|e.to_string())?;
+ Ok(bytes.into_inner())
+}
+fn publish_source_plans(shard:&mut SourceShard)->Result<(),String>{
+ let(store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone(),cache.packed.get(&shard_namespace()).cloned())};
+ let(Some(store),Some(packed))=(store,packed)else{return Ok(());};
+ if shard.owners.len()>65536{return Err("source owner roster count exceeds bound".into());}
+ let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+ let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;
+ let mut roster=Vec::with_capacity(shard.owners.len());let mut children=Vec::new();
+ for owner_group in shard.owners.chunks(128){
+  let leaf_stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+  let first=roster.len();
+  for group in owner_group.chunks(4){
+   let records=group.iter().map(|(_,plan)|Ok(dm_store::QueryResultRecord{key:plan.identity.clone(),payload:bounded_encode(plan.as_ref(),1024*1024)?,dependencies:Vec::new()})).collect::<Result<Vec<_>,String>>()?;
+   let descriptors=query.publish_owned(&records,&leaf_stage,None).map_err(|e|e.to_string())?;
+   for((path,plan),result)in group.iter().zip(descriptors){roster.push(SourcePlanRow{path:path.clone(),identity:plan.identity.clone(),semantic:plan.semantic_identity.clone(),result});}
+  }
+  let keys=roster[first..].iter().map(|row|row.result.locator()).collect::<Vec<_>>();
+  let bytes=bounded_encode(&keys,128*1024)?;let name=format!("plan-group-{:x}",Sha256::digest(&bytes));
+  let edges=BTreeMap::from([(packed.locator_key(&name),keys)]);
+  if packed.write_many_owned(&[(name.clone(),bytes)],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
+  // The parent stage now owns the entire child closure before leaf eligibility.
+  leaf_stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+  children.push(packed.locator_key(&name));
+ }
+ #[derive(Serialize)]
+ struct Wire<'a>{identity:&'a str,owners:&'a [(String,Arc<default_plans::OwnerDeclarationPlan>)],globals:&'a [(String,Field)],owner_slots:&'a BTreeMap<String,Vec<usize>>,frontier_only:bool,plan_rows:&'a [SourcePlanRow]}
+ let bytes=bounded_encode(&Wire{identity:&shard.identity,owners:&[],globals:&shard.globals,owner_slots:&shard.owner_slots,frontier_only:false,plan_rows:&roster},8*1024*1024)?;
+ let dependencies=BTreeMap::from([(packed.locator_key(&shard.identity),children)]);
+ if packed.write_many_owned(&[(shard.identity.clone(),bytes)],&dependencies,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source shard publication conflicted".into());}
+ // Applied compact heads must never be overwritten by the legacy fallback if
+ // a subsequent lease/eligibility operation fails. Resident plans remain valid.
+ shard.plan_rows=Some(roster);shard.source_store=Some(store);
+ let pin=packed.pin(&shard.identity,None).map_err(|e|e.to_string())?.ok_or("published source shard absent")?;
+ shard.source_pin=Some(pin);
+ stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+ // The source index owns only routes and compact identities. Payloads are now
+ // demanded from the same pinned producer closure, not duplicated in the index.
+ shard.owners.clear();shard.owners.shrink_to_fit();Ok(())
+}
+
+fn plan_charge(plan:&default_plans::OwnerDeclarationPlan)->usize {
         std::mem::size_of::<default_plans::OwnerDeclarationPlan>()+64+plan.identity.capacity()+plan.semantic_identity.capacity()+plan.explicit_parent.as_ref().map_or(0,String::capacity)
             +plan.expressions.capacity()*std::mem::size_of::<default_plans::OwnerFieldExpression>()
             +plan.expressions.iter().map(|field|field.name.capacity()+field.expression.as_ref().map_or(0,String::capacity)).sum::<usize>()
@@ -221,7 +337,9 @@ fn shard_charge(shard:&SourceShard)->usize {
             +plan.mutable_names.iter().map(|name|name.capacity()+64).sum::<usize>()
             +plan.field_types.iter().map(|(name,kind)|name.capacity()+kind.capacity()+96).sum::<usize>()
     }
-    256+shard.identity.capacity()+shard.owners.capacity()*std::mem::size_of::<(String,Arc<default_plans::OwnerDeclarationPlan>)>()
+
+fn shard_charge(shard:&SourceShard)->usize {
+    shard.source_receipt.as_ref().map_or(0,dm_store::OwnedPackedReceipt::retained_bytes)+shard.source_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+shard.plan_rows.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<SourcePlanRow>()+rows.iter().map(|row|row.path.capacity()+row.identity.capacity()+row.semantic.capacity()+512+row.result.key().len()+row.result.locator().name.len()).sum::<usize>())+256+shard.identity.capacity()+shard.owners.capacity()*std::mem::size_of::<(String,Arc<default_plans::OwnerDeclarationPlan>)>()
         +shard.owners.iter().map(|(path,plan)|path.capacity()+plan_charge(plan)).sum::<usize>()
         +shard.owner_slots.iter().map(|(path,slots)|path.capacity()+slots.capacity()*std::mem::size_of::<usize>()+96).sum::<usize>()
         +shard.globals.capacity()*std::mem::size_of::<(String,Field)>()
@@ -236,12 +354,13 @@ fn retain_shard(ast:&Arc<dm_syntax::AstFile>,shard:&Arc<SourceShard>) {
     let pointer=Arc::as_ptr(ast) as usize;
     let mut items=Vec::new();collect_type_items(&ast.items,&mut items);
     let mut occurrences=Vec::new();
-    if items.len()==shard.owners.len(){
-        for(slot,(item,(path,plan)))in items.iter().zip(&shard.owners).enumerate(){
+    if items.len()==shard.len(){
+        for(slot,item)in items.iter().enumerate(){
+            let Some((path,_,_))=shard.descriptor(slot)else{continue;};
             // The exact current AST receipt is minted at source admission,
             // including exact ordered authored operation inputs. Consumers never
             // substitute path membership for this producer identity check.
-            if item.header.trim()==path.as_str()&&default_plans::owner_key(item)==plan.identity{
+            if item.header.trim()==path{
                 occurrences.push((*item as *const Item as usize,slot));
             }
         }
@@ -260,18 +379,25 @@ fn retain_shard(ast:&Arc<dm_syntax::AstFile>,shard:&Arc<SourceShard>) {
 }
 /// Runtime source-occurrence acceleration, licensed by a live immutable AST
 /// producer and its exact authenticated output. Neither pointer enters identity.
-fn produced_owner_plan(item:&Item)->Option<Arc<default_plans::OwnerDeclarationPlan>>{
-    let pointer=item as *const Item as usize;
-    let cache=source_shards().lock().unwrap_or_else(|e|e.into_inner());
-    let source=*cache.item_sources.get(&pointer)?;let entry=cache.entries.get(&source)?;
-    let ast=entry.source.upgrade()?;
-    if Arc::as_ptr(&ast)as usize!=source{return None;}
-    let index=entry.occurrences.binary_search_by_key(&pointer,|(item,_)|*item).ok()?;
-    let shard=entry.shard.upgrade()?;
-    let(path,plan)=shard.owners.get(entry.occurrences[index].1)?;
-    (path.as_str()==item.header.trim()).then(||Arc::clone(plan))
+fn produced_owner_route(item:&Item)->Option<OwnerPlanRoute>{
+ let pointer=item as *const Item as usize;let cache=source_shards().lock().unwrap_or_else(|e|e.into_inner());
+ let source=*cache.item_sources.get(&pointer)?;let entry=cache.entries.get(&source)?;
+ let ast=entry.source.upgrade()?;if Arc::as_ptr(&ast)as usize!=source{return None;}
+ let index=entry.occurrences.binary_search_by_key(&pointer,|(item,_)|*item).ok()?;
+ let shard=entry.shard.upgrade()?;let slot=entry.occurrences[index].1;
+ (shard.descriptor(slot)?.0==item.header.trim()).then_some(OwnerPlanRoute{shard,slot})
 }
-fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Vec<Arc<SourceShard>> {
+
+fn read_source_rosters(packed:&dm_store::PackedRecords,names:&[String],stage:&dm_store::ProducerStage)->Result<Vec<Option<(Vec<u8>,dm_store::OwnedPackedReceipt)>>,String>{
+ match packed.read_many_owned_receipts(names,8*1024*1024,8*1024*1024,stage,None){
+  Ok(rows)=>Ok(rows),
+  Err(error)if error.kind()==std::io::ErrorKind::InvalidInput&&names.len()>1=>{
+   let middle=names.len()/2;let mut rows=read_source_rosters(packed,&names[..middle],stage)?;
+   rows.extend(read_source_rosters(packed,&names[middle..],stage)?);Ok(rows)
+  },Err(error)=>Err(error.to_string()),
+ }
+}
+fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<Vec<Arc<SourceShard>>,String> {
     let (store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone(),cache.packed.get(&shard_namespace()).cloned())};
     let previous_shards:BTreeMap<_,_>=previous.and_then(|model|model.source_index.as_ref()).into_iter().flat_map(|index|index.shards.iter()).filter(|shard|!shard.frontier_only).map(|shard|(shard.identity.as_str(),shard)).collect();
     let mut result=Vec::with_capacity(asts.len());
@@ -283,9 +409,30 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
         for ((ast,candidate),identity) in window.iter().zip(candidates.iter_mut()).zip(&identities) {if candidate.is_none() {if let Some(shard)=identity.as_ref().and_then(|identity|previous_shards.get(identity.as_str())) {retain_shard(ast,shard);*candidate=Some(Arc::clone(shard));}}}
         let keys:Vec<_>=identities.iter().zip(&candidates).filter_map(|(identity,candidate)|candidate.is_none().then(||identity.as_ref()).flatten()).map(|identity|Key::new(shard_namespace(),identity)).collect();
         let mut restored=BTreeMap::new();
-        if let Some(store)=&store {default_plans::read_named_stage(packed.as_ref(),store,&keys,8*1024*1024,8*1024*1024,&mut |key,bytes| {
-            if let Some(mut shard)=bytes.as_deref().and_then(|bytes|rmp_serde::from_slice::<SourceShard>(bytes).ok()).filter(|shard|shard.identity==key.name) {shard.retained_bytes=shard_charge(&shard);restored.insert(key.name.clone(),Arc::new(shard));}
-        });}
+        if let (Some(store),Some(packed))=(&store,&packed){
+         // One exact before/after witness and stage acquisition per bounded
+         // source window. Every decoded roster retains that producer closure.
+         let stage=Arc::new(store.begin_producer_stage(None).map_err(|e|e.to_string())?);
+         let names=keys.iter().map(|key|key.name.clone()).collect::<Vec<_>>();
+         let rows=read_source_rosters(packed,&names,&stage)?;
+         for(key,row)in keys.iter().zip(rows){
+          let Some((bytes,receipt))=row else{continue;};
+          if !source_budget::preflight(&bytes,LIMIT).map_err(|e|e.to_string())?{return Err("source roster decode exceeds bound".into());}
+          let mut shard:SourceShard=rmp_serde::from_slice(&bytes).map_err(|e|format!("source roster: {e}"))?;
+          if shard.identity!=key.name||shard.frontier_only||shard.len()>65536{return Err("source roster identity/count mismatch".into());}
+          let mut covered=vec![false;shard.len()];
+          for(path,slots)in &shard.owner_slots{for slot in slots{
+           let bit=covered.get_mut(*slot).ok_or("source roster ordinal out of bounds")?;
+           if *bit||shard.descriptor(*slot).is_none_or(|row|row.0!=path){return Err("source roster coverage mismatch".into());}*bit=true;
+          }}
+          if covered.iter().any(|bit|!*bit){return Err("source roster incomplete".into());}
+          if let Some(rows)=&shard.plan_rows{for row in rows{if row.result.key()!=row.identity{return Err("source plan descriptor mismatch".into());}
+           dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?.validate_descriptor(&row.result).map_err(|e|e.to_string())?;
+          }}
+          shard.source_receipt=Some(receipt);shard.source_stage=Some(Arc::clone(&stage));shard.source_store=Some(store.clone());shard.retained_bytes=shard_charge(&shard);
+          restored.insert(key.name.clone(),Arc::new(shard));
+         }
+        }
         // Batch pure syntax derivation for all missing shards in this window.
         // This uses the configured scheduler once, rather than starting a pool
         // and opening authored-plan sessions for every individual source file.
@@ -308,7 +455,7 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
             result.push(shard);
         }
     }
-    result
+    Ok(result)
 }
 // A frontier is a directory over existing owner/shard query artifacts, not a
 // second semantic model. Its compact pages survive whole frontend eviction.
@@ -549,7 +696,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
                     FrontierRow::Source {identity,owner_slots,globals}=> {
                         if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit())||owner_slots.len()>65536||owner_slots.values().map(Vec::len).sum::<usize>()>65536||globals.len()>65536 {valid=false;failure.get_or_insert_with(||format!("source schema: identity_len={} owners={} slots={} globals={}",identity.len(),owner_slots.len(),owner_slots.values().map(Vec::len).sum::<usize>(),globals.len()));continue;}
                         let mut shard=SourceShard {identity,owners:Vec::new(),owner_slots,
-                            globals:globals.into_iter().map(|name|(name,Field {expression:None,constant:false,override_only:false,imported:None})).collect(),retained_bytes:0,frontier_only:true};
+                            globals:globals.into_iter().map(|name|(name,Field {expression:None,constant:false,override_only:false,imported:None})).collect(),retained_bytes:0,frontier_only:true,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None};
                         shard.retained_bytes=shard_charge(&shard);shards.push(Arc::new(shard));
                     }
                 }
@@ -569,61 +716,60 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Sem
     let owners=builtins.owners.iter().filter(|(path,_)|!recipes.contains_key(*path)).map(|(path,owner)|(path.clone(),Arc::clone(owner))).collect();
     let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),frontier_pin,frontier_directory:directory.map(Arc::new),owners,globals,recipes,
         builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {shards,owners:im::HashMap::new(),authored_globals:authored})),
-        previous_generation:None,changes:DeclarationChanges::default()});
+        source_error:Mutex::new(None),previous_generation:None,changes:DeclarationChanges::default()});
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier restored: owners={} metadata_bytes={total} resident_bytes={} seconds={:.3}",model.recipes.len(),model.resident_bytes(),started.elapsed().as_secs_f64());}
     Some(model)
 }
 
-pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Arc<SemanticDeclarations> {
+pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
     let shard=derive_shard(items,shard_identity(items),workers);
     compose_shards(&[shard],modified,builtin,builtin_image,previous,workers)
 }
-pub(super) fn build_fragments(fragments:&[dm_analysis::FrontendFragment],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Arc<SemanticDeclarations> {
+pub(super) fn build_fragments(fragments:&[dm_analysis::FrontendFragment],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
     let asts:Vec<_>=fragments.iter().map(|fragment|&fragment.ast).collect();
-    let shards=shards_for(&asts,workers,previous);
+    let shards=shards_for(&asts,workers,previous)?;
     compose_shards(&shards,modified,builtin,builtin_image,previous,workers)
 }
-pub(super) fn build_local_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Arc<SemanticDeclarations> {
+pub(super) fn build_local_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
     let asts:Vec<_>=fragments.iter().map(|(_,ast)|ast).collect();
-    let shards=shards_for(&asts,workers,previous);
+    let shards=shards_for(&asts,workers,previous)?;
     compose_shards(&shards,modified,builtin,builtin_image,previous,workers)
 }
 pub(super) struct SourceDeclarationIndex {
     shards:Vec<Arc<SourceShard>>,
-    owners:im::HashMap<String,Arc<Vec<Arc<default_plans::OwnerDeclarationPlan>>>>,
+    owners:im::HashMap<String,Arc<Vec<OwnerPlanRoute>>>,
     authored_globals:im::HashMap<String,Field>,
 }
 impl SourceDeclarationIndex {
-    pub(super) fn plans(&self,path:&str)->Option<Vec<Arc<default_plans::OwnerDeclarationPlan>>> {
-        self.owners.get(path).map(|plans|plans.as_ref().clone())
+    pub(super) fn plans(&self,path:&str)->Result<Option<Vec<Arc<default_plans::OwnerDeclarationPlan>>>,String>{
+        self.owners.get(path).map(|routes|routes.iter().map(OwnerPlanRoute::plan).collect()).transpose()
     }
-    pub(super) fn owner_plan(&self,item:&Item)->Option<Arc<default_plans::OwnerDeclarationPlan>> {
-        let selected=self.owners.get(item.header.trim())?;
-        if let Some(plan)=produced_owner_plan(item){
-            // The current model must actually select this exact producer output;
-            // an old still-live source receipt alone cannot authorize a result.
-            if selected.iter().any(|current|Arc::ptr_eq(current,&plan)){return Some(plan);}
+    pub(super) fn owner_plan(&self,item:&Item)->Result<Option<Arc<default_plans::OwnerDeclarationPlan>>,String>{
+        let Some(selected)=self.owners.get(item.header.trim())else{return Ok(None);};
+        if let Some(route)=produced_owner_route(item){
+            if selected.iter().any(|current|Arc::ptr_eq(&current.shard,&route.shard)&&current.slot==route.slot){return route.plan().map(Some);}
         }
         let key=default_plans::owner_key(item);
-        selected.iter().find(|plan|plan.identity==key).map(Arc::clone)
+        selected.iter().find(|route|route.shard.descriptor(route.slot).is_some_and(|row|row.1==key)).map(OwnerPlanRoute::plan).transpose()
     }
     pub(super) fn resident_bytes(&self)->usize {
-        let mut seen=HashSet::new();
-        self.owners.len()*128+self.authored_globals.len()*160+self.shards.capacity()*std::mem::size_of::<Arc<SourceShard>>()
+        let mut seen=HashSet::new();let mut stages=HashSet::new();
+        let stage_bytes=self.shards.iter().filter_map(|shard|shard.source_stage.as_ref()).filter(|stage|stages.insert(Arc::as_ptr(stage) as usize)).map(|stage|stage.retained_bytes()).sum::<usize>();
+        stage_bytes+self.owners.len()*128+self.authored_globals.len()*160+self.shards.capacity()*std::mem::size_of::<Arc<SourceShard>>()
             +self.shards.iter().map(|shard| {
                 if !seen.insert(Arc::as_ptr(shard) as usize) {return 0;}
                 // Shared immutable plans are charged by ownership. The index
                 // payload and its distinct source-order contribution arrays
                 // remain charged even when the source AST has been discarded.
-                shard.retained_bytes/Arc::strong_count(shard).max(1)
+                shard.retained_bytes
             }).sum::<usize>()
-            +self.owners.values().map(|plans|plans.capacity()*std::mem::size_of::<Arc<default_plans::OwnerDeclarationPlan>>()+64).sum::<usize>()
+            +self.owners.values().map(|plans|plans.capacity()*std::mem::size_of::<OwnerPlanRoute>()+64).sum::<usize>()
     }
 }
-fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Arc<SemanticDeclarations> {
+fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize)->Result<Arc<SemanticDeclarations>,String> {
     let publisher=artifacts().lock().unwrap_or_else(|error|error.into_inner()).publisher.clone();
     let started=std::time::Instant::now();let identity=format!("{:x}",Sha256::digest(builtin_image));
-    let previous=previous.filter(|model|model.builtin_identity==identity);
+    let previous=previous.filter(|model|model.builtin_identity==identity&&model.check_source_error().is_ok());
     let builtins=previous.map(|model|Arc::clone(&model.builtins)).unwrap_or_else(||builtin_model(builtin,&identity));
     let mut owners=previous.map(|model|model.owners.clone()).unwrap_or_else(||builtins.owners.clone());
     let mut globals=previous.map(|model|model.globals.clone()).unwrap_or_else(||builtins.globals.clone());
@@ -638,7 +784,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     }
     let new_order=occurrences(&current);
     let old_order=old_index.map(|index|occurrences(&index.shards)).unwrap_or_default();
-    if old_order==new_order&&old_index.is_some_and(|index|index.shards.iter().all(|shard|!shard.frontier_only)) {if let Some(previous)=previous {return Arc::clone(previous);}}
+    if old_order==new_order&&old_index.is_some_and(|index|index.shards.iter().all(|shard|!shard.frontier_only)) {if let Some(previous)=previous {return Ok(Arc::clone(previous));}}
     let old_keys:BTreeSet<_>=old_order.iter().cloned().collect();let new_keys:BTreeSet<_>=new_order.iter().cloned().collect();
     let common_old:Vec<_>=old_order.iter().filter(|key|new_keys.contains(*key)).collect();
     let common_new:Vec<_>=new_order.iter().filter(|key|old_keys.contains(*key)).collect();
@@ -652,25 +798,25 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     }
     let mut groups=old_index.map(|index|index.owners.clone()).unwrap_or_default();
     let mut authored=old_index.map(|index|index.authored_globals.clone()).unwrap_or_default();
-    let mut requested=BTreeMap::<String,Vec<Arc<default_plans::OwnerDeclarationPlan>>>::new();
+    let mut requested=BTreeMap::<String,Vec<OwnerPlanRoute>>::new();
     let mut selected_globals=BTreeMap::new();
     // Address the existing authenticated per-shard owner index for a narrow
     // declaration delta. Broad/cold changes keep one linear ordered traversal.
     let indexed_work=affected.len().saturating_mul(current.len());
-    let linear_work=current.iter().map(|shard|shard.owners.len()).sum::<usize>();
+    let linear_work=current.iter().map(|shard|shard.len()).sum::<usize>();
     if indexed_work<linear_work {
         for path in &affected {for shard in &current {if let Some(slots)=shard.owner_slots.get(path){
-            for slot in slots {if let Some((actual,plan))=shard.owners.get(*slot).filter(|(actual,_)|actual==path){requested.entry(actual.clone()).or_default().push(Arc::clone(plan));}}
+            for slot in slots {if let Some((actual,_,_))=shard.descriptor(*slot).filter(|row|row.0==path){requested.entry(actual.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot});}}
         }}}
     } else {
-        for shard in &current {for (path,plan) in &shard.owners {if affected.contains(path) {requested.entry(path.clone()).or_default().push(Arc::clone(plan));}}}
+        for shard in &current {for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;if affected.contains(path){requested.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot});}}}
     }
     if !affected_globals.is_empty(){for shard in shards {for (name,field) in &shard.globals {if affected_globals.contains(name) {selected_globals.insert(name.clone(),field.clone());}}}}
     let mut next=BTreeMap::new();
     for path in &affected {
         let Some(plans)=requested.remove(path) else {groups.remove(path);continue;};
         let mut hash=Sha256::new();hash.update(b"symbolic-owner-input-v3\0");hash.update(identity.as_bytes());hash.update((path.len() as u64).to_le_bytes());hash.update(path.as_bytes());
-        for plan in &plans {hash.update(plan.semantic_identity.as_bytes());}
+        for route in &plans {hash.update(route.shard.descriptor(route.slot).ok_or("source route absent")?.2.as_bytes());}
         next.insert(path.clone(),format!("{:x}",hash.finalize()));groups.insert(path.clone(),Arc::new(plans));
     }
     for name in &affected_globals {
@@ -679,8 +825,8 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     // A restored frontier carries source occurrence/slot metadata, not decoded
     // owner programs. Current parsed shards supply the authoritative plan index.
     if old_index.is_some_and(|index|index.owners.is_empty()) {
-        let mut complete=BTreeMap::<String,Vec<Arc<default_plans::OwnerDeclarationPlan>>>::new();
-        for shard in &current {for (path,plan) in &shard.owners {complete.entry(path.clone()).or_default().push(Arc::clone(plan));}}
+        let mut complete=BTreeMap::<String,Vec<OwnerPlanRoute>>::new();
+        for shard in &current{for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;complete.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot});}}
         groups=complete.into_iter().map(|(path,plans)|(path,Arc::new(plans))).collect();
     }
     let source_index=Arc::new(SourceDeclarationIndex {shards:current,owners:groups.clone(),authored_globals:authored.clone()});
@@ -692,7 +838,8 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut reused=0;let mut rebuilt=0;
     for (path,recipe) in next {
         if recipes.get(&path)==Some(&recipe) {reused+=1;continue;}
-        let owner=owner_fragment(&recipe,builtins.owners.get(&path),&path,&groups[&path]);owners.insert(path.clone(),owner);recipes.insert(path,recipe);rebuilt+=1;
+        let plans=groups[&path].iter().map(OwnerPlanRoute::plan).collect::<Result<Vec<_>,_>>()?;
+        let owner=owner_fragment(&recipe,builtins.owners.get(&path),&path,&plans);owners.insert(path.clone(),owner);recipes.insert(path,recipe);rebuilt+=1;
     }
     let mut globals_changed=false;let mut changed_globals=BTreeSet::new();
     for name in &affected_globals {
@@ -702,16 +849,16 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
             if let Some(field)=selected {globals.insert(name.clone(),field.clone());} else {globals.remove(name);}
         }
     }
-    let mut model=SemanticDeclarations {generation:next_model_generation(),frontier_pin:previous.and_then(|model|model.frontier_pin.clone()),frontier_directory:previous.and_then(|model|model.frontier_directory.clone()),owners,globals,recipes,builtin_identity:identity,builtins,source_index:Some(source_index),previous_generation:previous.map(|model|model.generation),changes:DeclarationChanges {owners:changed_paths.clone(),globals:changed_globals}};
+    let mut model=SemanticDeclarations {generation:next_model_generation(),frontier_pin:previous.and_then(|model|model.frontier_pin.clone()),frontier_directory:previous.and_then(|model|model.frontier_directory.clone()),owners,globals,recipes,builtin_identity:identity,builtins,source_index:Some(source_index),source_error:Mutex::new(None),previous_generation:previous.map(|model|model.generation),changes:DeclarationChanges {owners:changed_paths.clone(),globals:changed_globals}};
     hydrate_values(&model,previous.map(|_|&changed_paths),globals_changed||previous.is_none());
     if let Some((pin,directory))=persist_frontier(&model,publisher.as_ref(),&affected_globals){model.frontier_pin=Some(pin);model.frontier_directory=Some(directory);}else{model.frontier_directory=None;}
     let model=Arc::new(model);
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE symbolic owner DAG: {reused} unchanged, {rebuilt} changed/imported cached shard recipes in {:.3}s",started.elapsed().as_secs_f64());}
-    model
+    Ok(model)
 }
 pub(super) fn resident_bytes()->usize {
     let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
-    source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.scope.as_ref().map_or(0,String::capacity)+cache.publisher.as_ref().map_or(0,|publisher|publisher.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes())+cache.pending_bytes+cache.packed.values().map(dm_store::PackedRecords::retained_index_bytes).sum::<usize>()+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()+cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()
+    source_plan_window().lock().unwrap_or_else(|e|e.into_inner()).account.live_bytes()+source_shards().lock().unwrap_or_else(|e|e.into_inner()).bytes+cache.scope.as_ref().map_or(0,String::capacity)+cache.publisher.as_ref().map_or(0,|publisher|publisher.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes())+cache.pending_bytes+cache.packed.values().map(dm_store::PackedRecords::retained_index_bytes).sum::<usize>()+cache.owners.iter().map(|(key,(owner,size))|key.capacity()+96+size.div_ceil(Arc::strong_count(owner).max(1))).sum::<usize>()+cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()
         +cache.seeds.values().map(|(model,size)|size.div_ceil(Arc::strong_count(model).max(1))).sum::<usize>()+cache.missing.len()*96
 }
 pub(super) fn trim_to(max_bytes:usize) {
@@ -723,6 +870,7 @@ pub(super) fn trim_to(max_bytes:usize) {
             shards.remove(key);
         }
     }
+    source_plan_window().lock().unwrap_or_else(|e|e.into_inner()).rows.clear();
     let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);for store in cache.packed.values(){store.clear_index_cache();}
     // Decoded lookup ownership is expendable; immutable models keep their Arc
     // fragments. Negative inventories and native seeds also count toward the

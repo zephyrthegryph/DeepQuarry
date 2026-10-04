@@ -271,6 +271,7 @@ pub(super) struct OwnerFieldExpression {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct OwnerDeclarationPlan {
+    #[serde(skip)] pub source_lease:Option<Arc<dm_output::retained_memory::AllocationReservation>>,
     pub identity: String,
     pub semantic_identity: String,
     pub expressions: Vec<OwnerFieldExpression>,
@@ -331,7 +332,7 @@ pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
     let key=owner_key(item);
     if let Some(plan) = owner_cache().lock().unwrap_or_else(|e|e.into_inner()).entries.get(&key).map(|(plan,_)|Arc::clone(plan)) { return plan; }
     if let Some(plan)=restore_owner(&key) {return plan;}
-    let mut plan = OwnerDeclarationPlan { identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_member_ordinals: Vec::new(), operation_keys:Vec::new(), operation_members:Some(Vec::new()),closed_member_program:true, mutable_names: HashSet::new(), field_types: Default::default(),field_types_root:[0;32],field_types_bytes:0 };
+    let mut plan = OwnerDeclarationPlan { source_lease:None,identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_member_ordinals: Vec::new(), operation_keys:Vec::new(), operation_members:Some(Vec::new()),closed_member_program:true, mutable_names: HashSet::new(), field_types: Default::default(),field_types_root:[0;32],field_types_bytes:0 };
     let mut member_ordinal=0;
     for child in &item.children {
         let ordinal=member_ordinal;

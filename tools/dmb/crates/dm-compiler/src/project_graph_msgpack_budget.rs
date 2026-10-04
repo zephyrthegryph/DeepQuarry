@@ -4,11 +4,17 @@
 use std::io;
 
 pub(super) fn preflight(bytes: &[u8], budget: usize) -> io::Result<bool> {
-    let mut scan = Scan { bytes, at: 0, charge: 0, budget, within: true };
-    if !scan.value(0)? { return Ok(false); }
-    if scan.at != bytes.len() { return Err(invalid("trailing MessagePack bytes")); }
-    Ok(scan.within)
+    Ok(allocation_bound(bytes)?.is_some_and(|charge|charge<=budget))
 }
+/// Same framing scanner; exposes its conservative allocation allowance so a
+/// required consumer can reserve that allowance before deserializing.
+pub(super) fn allocation_bound(bytes:&[u8])->io::Result<Option<usize>> {
+    let mut scan=Scan{bytes,at:0,charge:0,budget:usize::MAX,within:true};
+    if !scan.value(0)?{return Ok(None);}
+    if scan.at!=bytes.len(){return Err(invalid("trailing MessagePack bytes"));}
+    Ok(scan.within.then_some(scan.charge))
+}
+
 fn invalid(message: &str) -> io::Error { io::Error::new(io::ErrorKind::InvalidData, message) }
 struct Scan<'a> { bytes: &'a [u8], at: usize, charge: usize, budget: usize, within: bool }
 impl Scan<'_> {

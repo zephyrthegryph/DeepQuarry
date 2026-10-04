@@ -137,12 +137,12 @@ fn seal_group(p: &mut Persistence, group: &[PendingCertificate]) {
         }
         page.headers.push(PackedHeader { header: certificate.header.clone(), witnesses });
     }
-    let Ok(raw) = rmp_serde::to_vec(&page) else { return; };
-    if raw.len() > PAGE_RAW_BYTES {
-        if group.len()>1 { let middle=group.len()/2; seal_group(p,&group[..middle]); seal_group(p,&group[middle..]); }
-        return;
-    }
     let (digest,mut records)=if let Some(encoded)=source::encode(p,&page){(encoded.name,encoded.records)}else{
+        let Ok(raw)=rmp_serde::to_vec(&page)else{return;};
+        if raw.len()>PAGE_RAW_BYTES{
+            if group.len()>1{let middle=group.len()/2;seal_group(p,&group[..middle]);seal_group(p,&group[middle..]);}
+            return;
+        }
         let mut encoded=PAGE_MAGIC.to_vec();encoded.extend(lz4_flex::compress_prepend_size(&raw));
         let digest=format!("{:x}",Sha256::digest(&encoded));
         (digest.clone(),vec![(dm_store::Key::new(&p.certificate_pages_namespace,&digest),encoded)])
@@ -263,6 +263,12 @@ impl ProjectProcedureGraph {
     }
     fn install_packed_page(&mut self, name: &dm_store::Key, bytes: &[u8], requests: &BTreeMap<String,Vec<(ProcKey,u32)>>, restored: &mut BTreeSet<ProcKey>) {
         if format!("{:x}",Sha256::digest(bytes))!=name.name{return;}
+        if bytes.starts_with(source::MAGIC){
+            match self.install_selected_columns(name,bytes,requests,restored){
+                Ok(())=>return,
+                Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE selective certificate restore fallback: {error}");}
+            }
+        }
         let page=if bytes.starts_with(source::MAGIC){
             let Some(p)=self.persistence.as_ref()else{return;};let Ok(page)=source::full(p,bytes)else{return;};page
         }else{
@@ -308,6 +314,38 @@ impl ProjectProcedureGraph {
             }
         }
     }
+    /// The same complete source manifest, demanded only at requested slots.
+    /// Page ordinals map to current interner handles; they are never table IDs.
+    fn install_selected_columns(&mut self,name:&dm_store::Key,bytes:&[u8],requests:&BTreeMap<String,Vec<(ProcKey,u32)>>,restored:&mut BTreeSet<ProcKey>)->io::Result<()>{
+        let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid demanded certificate source");
+        let requested=requests.get(&name.name).ok_or_else(invalid)?;
+        let slots=requested.iter().map(|(_,slot)|*slot).collect();
+        let selected=source::selected(self.persistence.as_ref().ok_or_else(invalid)?,bytes,&slots,PAGE_DECODED_BYTES,PAGE_DECODED_BYTES/8)?;
+        let mut fact_ids=BTreeMap::new();let mut fact_charges=BTreeMap::new();
+        for(ordinal,bytes)in &selected.facts{
+            let fact:BindingFact=serde_json::from_slice(bytes).map_err(|_|invalid())?;
+            fact_charges.insert(*ordinal,fact_heap(&fact));fact_ids.insert(*ordinal,self.intern_fact(&fact));
+        }
+        let mut value_refs=BTreeMap::new();
+        for(ordinal,bytes)in &selected.values{
+            let value:FactValue=serde_json::from_slice(bytes).map_err(|_|invalid())?;value_refs.insert(*ordinal,self.intern_value(&value));
+        }
+        for(key,slot)in requested{
+            let Some(row)=selected.headers.get(slot).filter(|row|row.header.key==*key)else{continue;};
+            if row.header.payload.len()!=64||row.witnesses.len()>64000{continue;}
+            if let Some(p)=&self.persistence{
+                let digest=dm_store::Digest256::new(Sha256::digest(serde_json::to_vec(key).expect("procedure key")).into());
+                if let Some(receipt)=p.certificate_artifacts.get(&digest){if receipt.descriptor!=CompactDescriptor::new(&row.header.descriptor)||receipt.payload!=CompactIdentity::new(&row.header.payload){continue;}}
+            }
+            let charge=row.witnesses.iter().try_fold(0usize,|total,(fact,value)|Some(total.saturating_add(*fact_charges.get(fact)?).saturating_add(value_heap(value_refs.get(value)?)).saturating_add(64)));
+            if !charge.is_some_and(|charge|charge<=PAGE_DECODED_BYTES){continue;}
+            let dependencies=row.witnesses.iter().map(|(fact,value)|Some(CompactWitness{fact:*fact_ids.get(fact)?,value:Arc::clone(value_refs.get(value)?)})).collect::<Option<Vec<_>>>().ok_or_else(invalid)?;
+            if self.install_compact_candidate(key.clone(),row.header.descriptor.clone(),dependencies,None,Some(ProcedureMemoRef{key:row.header.payload.clone()}),true){
+                self.persistence.as_mut().unwrap().headers_seen.insert(key.clone());self.stats.metadata_bytes+=key.path.len()+96;restored.insert(key.clone());
+            }
+        }Ok(())
+    }
+
 }
 
 /// Exact value identity shared by reverse publication and current resolution.
@@ -392,11 +430,10 @@ fn visit_recorded_range_witnesses_inner(
     let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid certificate reverse-index source");
     let names:Vec<_>=keys.iter().map(|key|dm_store::Key::new(&p.certificate_heads_namespace,
         format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key"))))).collect();
-    let heads=p.store.read_grouped_bounded(&names,128,1024,PAGE_RAW_BYTES,PAGE_RAW_BYTES,None)?;
+    let (locators,_source_stage)=read_source_locators(p,&names)?;
     let mut requests:BTreeMap<String,Vec<(&ProcKey,u32,Option<[u8;32]>)>>=BTreeMap::new();
-    for (key,bytes) in keys.iter().zip(heads.values) {
-        let bytes=bytes.ok_or_else(invalid)?;
-        let locator:Locator=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
+    for (key,locator) in keys.iter().zip(locators) {
+        let locator=locator.ok_or_else(invalid)?;
         if !matches!(locator.version,1|2)||locator.page.len()!=64||locator.slot>=1024{return Err(invalid());}
         requests.entry(locator.page).or_default().push((key,locator.slot,locator.witness));
     }
@@ -438,9 +475,9 @@ fn visit_recorded_range_witnesses_inner(
 pub(super) fn witness_roots(p:&Persistence,keys:&[ProcKey],expected:&[(ProcDescriptor,String)])->io::Result<Vec<Option<[u8;32]>>> {
     let names:Vec<_>=keys.iter().map(|key|dm_store::Key::new(&p.certificate_heads_namespace,
         format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key"))))).collect();
-    let batch=p.store.read_grouped_bounded(&names,128,2048,PAGE_RAW_BYTES,PAGE_RAW_BYTES,None)?;
     if expected.len()!=keys.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"witness root descriptor count"));}
-    Ok(batch.values.into_iter().zip(expected).map(|(bytes,(descriptor,payload))|bytes.and_then(|bytes|rmp_serde::from_slice::<Locator>(&bytes).ok())
+    let (locators,_source_stage)=read_source_locators(p,&names)?;
+    Ok(locators.into_iter().zip(expected).map(|(locator,(descriptor,payload))|locator
         .filter(|row|row.version==2&&row.page.len()==64&&row.slot<1024
             &&row.descriptor.as_ref().is_some_and(|saved|saved.matches(descriptor))
             &&row.payload.as_ref()==Some(&CompactIdentity::new(payload))).and_then(|row|row.witness)).collect())
@@ -578,4 +615,45 @@ fn visit_selected_columns(
         let witnesses=row.witnesses.iter().map(|(fact,value)|Ok(RecordedWitnessIdentity{fact:&facts.get(fact).ok_or_else(invalid)?.0,value:values.get(value).ok_or_else(invalid)?.0})).collect::<io::Result<Vec<_>>>()?;
         visit(key,&row.header.descriptor,&row.header.payload,&witnesses,root,&source)?;
     }Ok(requested.len())
+}
+
+/// Current wrapped selectors and legacy raw locators share one source loader.
+/// The selector observation and immutable artifact are witnessed together before
+/// result payload demand; the returned stage owns that exact closure through
+/// the caller's arena visit/transfer, even if the mutable selector later changes.
+fn read_source_locators(p:&Persistence,names:&[dm_store::Key])->io::Result<(Vec<Option<Locator>>,Option<dm_store::ProducerStage>)>{
+    let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid certificate source selector");
+    if names.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"certificate source selector window"));}
+    let heads=p.store.read_grouped_bounded(names,128,2048,PAGE_RAW_BYTES,PAGE_RAW_BYTES,None)?;
+    let results=query_results(p)?;let mut values=Vec::with_capacity(names.len());let mut descriptors=Vec::new();let mut ordinals=Vec::new();
+    for(ordinal,(key,value))in names.iter().zip(&heads.values).enumerate(){
+        let Some(bytes)=value else{values.push(None);continue;};
+        if let Ok(descriptor)=rmp_serde::from_slice::<dm_store::QueryResultDescriptor>(bytes){
+            if descriptor.key()!=key.name{return Err(invalid());}results.validate_descriptor(&descriptor)?;
+            descriptors.push(descriptor);ordinals.push(ordinal);values.push(None);
+        }else{values.push(rmp_serde::from_slice::<Locator>(bytes).ok());}
+    }
+    if descriptors.is_empty(){return Ok((values,None));}
+    let stage=p.store.begin_producer_stage(None)?;
+    for group in ordinals.chunks(128){
+        let roots=group.iter().map(|ordinal|{
+            let bytes=heads.values[*ordinal].as_ref().expect("observed selector");
+            artifact_key(p,dm_store::Digest256::new(Sha256::digest(bytes).into()))
+        }).collect::<Vec<_>>();
+        let observed=p.store.read_many_bounded(&roots,2048,512*1024,None)?;let mut witnesses=Vec::with_capacity(group.len()*2);
+        for((ordinal,root),bytes)in group.iter().zip(&roots).zip(observed.values){
+            let bytes=bytes.ok_or_else(invalid)?;
+            if heads.values[*ordinal].as_ref()!=Some(&bytes)||format!("{:x}",Sha256::digest(&bytes))!=root.name{return Err(invalid());}
+            witnesses.push(heads.witnesses[*ordinal].clone());witnesses.push(context::raw_witness(root.clone(),&bytes));
+        }
+        context::require_applied(stage.retain_named(&witnesses,None)?,"certificate source selector changed before retention")?;
+    }
+    for(descriptor_window,ordinal_window)in descriptors.chunks(128).zip(ordinals.chunks(128)){
+        let payloads=results.read_many(descriptor_window,128,512*1024,None)?;
+        for(ordinal,payload)in ordinal_window.iter().zip(payloads){
+            let bytes=payload.ok_or_else(invalid)?;
+            values[*ordinal]=Some(rmp_serde::from_slice(&bytes).map_err(|_|invalid())?);
+        }
+    }
+    Ok((values,Some(stage)))
 }

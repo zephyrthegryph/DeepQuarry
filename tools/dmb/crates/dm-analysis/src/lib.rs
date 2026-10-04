@@ -137,9 +137,9 @@ pub struct ResolvedValue {
 /// Read-only access to the native compiler's allocation-independent model.
 /// Implementations reuse its dependency recording and value caches.
 pub trait ResolvedModel: Send+Sync {
-    fn owners(&self) -> Vec<ResolvedOwner>;
-    fn fields(&self,owner:&str) -> Vec<ResolvedField>;
-    fn resolve_value(&self,owner:&str,name:&str) -> ResolvedValue;
+    fn owners(&self) -> Result<Vec<ResolvedOwner>,String>;
+    fn fields(&self,owner:&str) -> Result<Vec<ResolvedField>,String>;
+    fn resolve_value(&self,owner:&str,name:&str) -> Result<ResolvedValue,String>;
 }
 #[derive(Clone)]
 pub struct FrontendView {
@@ -305,7 +305,7 @@ impl Snapshot {
     ) -> Self {
         Self::from_fragment_sources(input_digest,index,&[(0,ast)],project,source)
     }
-    pub fn from_shared_frontend(input_digest: impl Into<String>,view:&FrontendView,project:&PreprocessedProject,source:&SegmentedSource) -> Self {
+    pub fn from_shared_frontend(input_digest: impl Into<String>,view:&FrontendView,project:&PreprocessedProject,source:&SegmentedSource) -> Result<Self,String> {
         let fragments: Vec<_>=view.fragments.iter().map(|fragment|(fragment.source_offset,fragment.ast.as_ref())).collect();
         let mut snapshot=Self::from_fragment_sources(input_digest,&view.declarations,&fragments,project,Some(source));
         let locations=Locations::segmented(project,source);
@@ -319,15 +319,15 @@ impl Snapshot {
             }
         }
         if let Some(model)=&view.resolved {
-            let mut owners=model.owners();owners.insert(0,ResolvedOwner {owner:String::new(),parent:None});
+            let mut owners=model.owners()?;owners.insert(0,ResolvedOwner {owner:String::new(),parent:None});
             for owner in owners {
                 snapshot.facts.push(Fact::ResolvedOwner {owner:owner.owner.clone(),parent:owner.parent});
-                for field in model.fields(&owner.owner) {
+                for field in model.fields(&owner.owner)? {
                     snapshot.facts.push(Fact::ResolvedField {owner:field.owner,name:field.name,constant:field.constant,override_only:field.override_only,expression:field.expression});
                 }
             }
         }
-        snapshot
+        Ok(snapshot)
     }
     fn from_fragment_sources(input_digest:impl Into<String>,index:&DeclarationIndex,fragments:&[(usize,&AstFile)],project:&PreprocessedProject,source:Option<&SegmentedSource>) -> Self {
         let locations = source.map_or_else(|| Locations::new(project), |source| Locations::segmented(project, source));

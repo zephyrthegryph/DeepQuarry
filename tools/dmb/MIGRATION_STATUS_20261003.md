@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `2dbddd01e6`. No Rust tests,
+claim. The last coherent workspace check passed at `a1a78fb158`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -578,3 +578,33 @@ conservatively widens on changed private/generated frame rosters. The next
 slice removes physical static IDs from semantic receipts and unions actual
 changed private-reader dependencies with namespace candidates. No runtime or
 iteration benchmarks have been run.
+
+## FH in progress (not yet checked)
+
+Cold declaration source shards are being split into complete ordered owner rosters
+and addressed owner-plan rows. Changed-owner composition and authored-plan windows
+will demand only their source rows; legacy shards retain explicit fallback. This
+removes the current cold path that hydrates every full shard and rebuilds the full
+plan index before selecting changed owners. Source errors must propagate through
+compilation and analysis rather than becoming missing declarations.
+
+Output snapshots now retain their bounded producer identity memo with mutation-safe
+copy-on-write invalidation and live shared accounting. Certificate selector loading
+is being migrated through the actual QueryResults HEAD descriptor so range readers
+can reach newly stored column chunks. These are implementation changes, not new
+DeepQuarry speed measurements; no runtime, Rust tests, or benchmarks have run.
+
+Additional FH work now saved: cold certificate restoration selects requested header,
+fact and value columns instead of hydrating the entire v2 page. Successful v2
+publication tallies the equivalent original page encoding directly from row chunks,
+without allocating a full legacy page merely to enforce its existing 8 MiB cap.
+The legacy codec remains the explicit compatibility fallback. Immutable sparse
+code projections carry their exact canonical hash in a fixed producer receipt,
+so repeated validation no longer walks every relocation site.
+
+Required semantic reads are gathered outside the Salsa arena lock; failed reads
+cannot install absence observations or validated default candidates. The analysis
+trait and JSON-lines snapshot construction now return source errors explicitly.
+These additions are pending the same bounded workspace compilation check.
+
+FH coherent compilation check passed on 2026-10-04: dm-compile binary and iteration_bench example, Cargo check -j1 with the existing shared target and sccache. The first check rejected three staging API names; the exact begin_producer_stage repairs passed on retry in 18.42 seconds (18.573 seconds elapsed), exit 0. Log: tools/dmb/target/fh-check-retry.log. This checks compilation only; no tests, benchmark, or native executable rebuild ran. The FH source changes described above are now compiled; cold owner-plan demand remains bounded and required source errors propagate.

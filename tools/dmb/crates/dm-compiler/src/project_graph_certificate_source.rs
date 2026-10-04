@@ -17,6 +17,7 @@ fn encode_rows<T:Serialize>(kind:u8,rows:&[T])->io::Result<Vec<u8>>{
  rows.serialize(&mut rmp_serde::Serializer::new(&mut bytes)).map_err(io::Error::other)?;Ok(bytes.into_inner())
 }
 pub(super) fn encode(p:&Persistence,page:&CertificatePage)->Option<Encoded>{
+ if page.facts.len()>64000||page.values.len()>64000||page.headers.len()>1024{return None;}
  let mut records=Vec::new();let mut columns=Vec::new();
  fn column<T:Serialize>(p:&Persistence,kind:u8,rows:&[T],window:usize,records:&mut Vec<(dm_store::Key,Vec<u8>)>,columns:&mut Vec<(u8,Column)>)->Option<()>{
   fn group<T:Serialize>(p:&Persistence,kind:u8,start:usize,rows:&[T],records:&mut Vec<(dm_store::Key,Vec<u8>)>,columns:&mut Vec<(u8,Column)>)->Option<()>{
@@ -32,6 +33,16 @@ pub(super) fn encode(p:&Persistence,page:&CertificatePage)->Option<Encoded>{
  }
  column(p,1,&page.facts,512,&mut records,&mut columns)?;column(p,2,&page.values,512,&mut records,&mut columns)?;column(p,3,&page.headers,32,&mut records,&mut columns)?;
  if columns.len()>512{return None;}
+ // Same positional row serializers as CertificatePage: subtract each emitted
+ // column's tag and array prefix, then add the original page/version and three
+ // array prefixes. This measures the old logical source bound without building
+ // a second whole-page byte buffer.
+ let array_prefix=|count:usize|if count<16{1usize}else if count<=u16::MAX as usize{3}else{5};
+ let row_bytes=records.iter().zip(&columns).try_fold(0usize,|total,((_,bytes),(_,column))|{
+  total.checked_add(bytes.len().checked_sub(9+array_prefix(column.count as usize))?)
+ })?;
+ let logical_bytes=row_bytes.checked_add(2+array_prefix(page.facts.len())+array_prefix(page.values.len())+array_prefix(page.headers.len()))?;
+ if logical_bytes>PAGE_RAW_BYTES{return None;}
  let manifest=Manifest{version:2,facts:page.facts.len() as u32,values:page.values.len() as u32,headers:page.headers.len() as u32,columns};
  let mut bytes=dm_store::BoundedBytes::new(MANIFEST_BYTES);std::io::Write::write_all(&mut bytes,MAGIC).ok()?;
  manifest.serialize(&mut rmp_serde::Serializer::new(&mut bytes)).ok()?;let bytes=bytes.into_inner();let name=format!("{:x}",Sha256::digest(&bytes));
@@ -87,7 +98,7 @@ pub(super) fn selected(p:&Persistence,bytes:&[u8],slots:&BTreeSet<u32>,budget:us
   let bytes=load_column(p,*kind,column)?;let mut rows=msgpack_budget::Array::new(&bytes[9..],32)?;if rows.len()!=column.count as usize{return Err(invalid());}
   for ordinal in column.start..column.start+column.count{let row=rows.next()?.ok_or_else(invalid)?;if !slots.contains(&ordinal){continue;}
    let predicted=row.len().saturating_mul(4).saturating_add(1024);if charge.saturating_add(predicted)>budget{return Err(pressure());}
-   let header=decode_header(row,max_pairs.saturating_sub(pairs))?;pairs+=header.witnesses.len();charge+=predicted;output.headers.insert(ordinal,header);
+   let header=decode_header(row,max_pairs.saturating_sub(pairs).min(64000))?;pairs+=header.witnesses.len();charge+=predicted;output.headers.insert(ordinal,header);
   }rows.finish()?;
  }
  let wanted_facts:BTreeSet<_>=output.headers.values().flat_map(|header|header.witnesses.iter().map(|(fact,_)|*fact)).collect();

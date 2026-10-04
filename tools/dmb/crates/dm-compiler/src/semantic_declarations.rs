@@ -36,6 +36,7 @@ pub(super) struct DeclarationChanges {
 #[derive(Default)]
 pub(super) struct SemanticDeclarations {
     generation:u64,
+    source_error:Mutex<Option<String>>,
     frontier_pin:Option<dm_store::RootPin>,
     frontier_directory:Option<Arc<owner_dag::FrontierDirectory>>,
     owners: im::HashMap<String, Arc<Owner>>,
@@ -73,36 +74,38 @@ pub(super) fn activate_optional(model: Option<Arc<SemanticDeclarations>>) -> Act
 }
 /// None means no semantic model is installed (legacy isolated helper callers).
 /// Some(None) is a witnessed missing/dynamic binding and never consults wire IDs.
-pub(super) fn evaluate(source: &str, owner: Option<&str>, blocked: &HashSet<String>) -> Option<Option<const_eval::Constant>> {
-    let model = ACTIVE.with(|active| active.borrow().clone())?;
+pub(super) fn evaluate(source: &str, owner: Option<&str>, blocked: &HashSet<String>) -> Result<Option<Option<const_eval::Constant>>,String> {
+    let Some(model)=ACTIVE.with(|active|active.borrow().clone())else{return Ok(None);};
+    model.check_source_error()?;
     QUERIES.fetch_add(1,Ordering::Relaxed);
     let owner = owner.unwrap_or("");
     // Literal recipes are scope independent. Avoid polluting syntax/default
     // query caches with hundreds of thousands of repeated wire projections.
-    if source=="null" {return Some(Some(const_eval::Constant::Null));}
-    if let Some(number)=literal_number(source) {return Some(Some(const_eval::Constant::Number(number)));}
+    if source=="null" {return Ok(Some(Some(const_eval::Constant::Null)));}
+    if let Some(number)=literal_number(source) {return Ok(Some(Some(const_eval::Constant::Number(number))));}
     if source.starts_with('/') && source.bytes().all(|byte|byte.is_ascii_alphanumeric()||matches!(byte,b'/'|b'_')) {
-        return Some(Some(const_eval::Constant::TypePath(source.to_owned())));
+        return Ok(Some(Some(const_eval::Constant::TypePath(source.to_owned()))));
     }
-    if source.starts_with('\'')&&source.ends_with('\'') {return Some(None);}
+    if source.starts_with('\'')&&source.ends_with('\'') {return Ok(Some(None));}
     if source.starts_with('"')&&source.ends_with('"')&&source.len()>=2 {
         let text=&source[1..source.len()-1];
-        if !text.bytes().any(|byte|matches!(byte,b'\\'|b'['|b'"')) {return Some(Some(const_eval::Constant::Text(text.to_owned())));}
+        if !text.bytes().any(|byte|matches!(byte,b'\\'|b'['|b'"')) {return Ok(Some(Some(const_eval::Constant::Text(text.to_owned()))));}
     }
     let name=expression_key(source,blocked);
     let key=(owner.to_owned(),name.clone());
     let candidate=value_cache().lock().unwrap_or_else(|error|error.into_inner()).entries.get(&key).map(|(record,_)|Arc::clone(record));
     if let Some(record)=candidate {
-        if default_queries::validate(&model,&record) {
+        if default_queries::validate(&model,&record)? {
             HITS.fetch_add(1,Ordering::Relaxed);
-            return Some(record.value.clone());
+            return Ok(Some(record.value.clone()));
         }
     }
     MISSES.fetch_add(1,Ordering::Relaxed);
     let reads=RefCell::new(BTreeMap::new());
     let result=const_eval::evaluate(source, |name|model.resolve(owner,name,blocked,&mut HashSet::new(),&reads));
-    retain_value(key,Arc::new(ResolvedValue {owner:owner.to_owned(),name,value:result.clone(),reads:reads.into_inner().into_iter().collect()}));
-    Some(result)
+    model.check_source_error()?;
+    model.retain_resolved(key,Arc::new(ResolvedValue {owner:owner.to_owned(),name,value:result.clone(),reads:reads.into_inner().into_iter().collect()}))?;
+    Ok(Some(result))
 }
 // Rust accepts identifier spellings such as NaN/inf; DM must resolve those
 // through the symbol model. Only authored numeric syntax bypasses dependencies.
@@ -152,30 +155,48 @@ fn expression_key(source:&str,blocked:&HashSet<String>)->String {
     format!("\0expression:{:x}",hash.finalize())
 }
 impl SemanticDeclarations {
-    pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<Self>>,workers:usize)->Arc<Self> {
+    pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<Self>>,workers:usize)->Result<Arc<Self>,String> {
         owner_dag::build(items,modified,builtin,builtin_image,previous,workers)
     }
-    pub(super) fn build_local_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<Self>>,workers:usize)->Arc<Self> {
+    pub(super) fn build_local_fragments(fragments:&[(usize,Arc<dm_syntax::AstFile>)],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<Self>>,workers:usize)->Result<Arc<Self>,String> {
         owner_dag::build_local_fragments(fragments,modified,builtin,builtin_image,previous,workers)
     }
-    pub(super) fn authored_owner_plans(&self,items:&[&Item],workers:usize)->Vec<Arc<default_plans::OwnerDeclarationPlan>> {
-        let mut plans:Vec<_>=items.iter().map(|item|self.source_index.as_ref().and_then(|index|index.owner_plan(item))).collect();
+    pub(super) fn authored_owner_plans(&self,items:&[&Item],workers:usize)->Result<Vec<Arc<default_plans::OwnerDeclarationPlan>>,String>{
+        self.check_source_error()?;
+        let mut plans=items.iter().map(|item|match &self.source_index{Some(index)=>index.owner_plan(item),None=>Ok(None)}).collect::<Result<Vec<_>,String>>()?;
         let missing:Vec<_>=items.iter().zip(&plans).filter_map(|(item,plan)|plan.is_none().then_some(*item)).collect();
         let mut derived=default_plans::owner_batch(&missing,workers).into_iter();
-        plans.iter_mut().map(|plan|plan.take().unwrap_or_else(||derived.next().expect("missing ordered authored owner plan"))).collect()
+        Ok(plans.iter_mut().map(|plan|plan.take().unwrap_or_else(||derived.next().expect("missing ordered authored owner plan"))).collect())
+    }
+    pub(super) fn check_source_error(&self)->Result<(),String>{
+        match &*self.source_error.lock().unwrap_or_else(|e|e.into_inner()){Some(error)=>Err(error.clone()),None=>Ok(())}
+    }
+    fn retain_resolved(&self,key:(String,String),record:Arc<ResolvedValue>)->Result<(),String>{
+        // Admission and the first required error are serialized. A parallel
+        // prefetch cannot publish a value after another worker failed its source.
+        let error=self.source_error.lock().unwrap_or_else(|e|e.into_inner());
+        if let Some(error)=error.as_ref(){return Err(error.clone());}
+        retain_value(key,record);Ok(())
+    }
+    fn record_source_error(&self,error:String){
+        self.source_error.lock().unwrap_or_else(|e|e.into_inner()).get_or_insert(error);
     }
     pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8])->Option<Arc<Self>> {
         owner_dag::restore_frontier(builtin,builtin_image)
     }
     /// The recipe directory is authoritative; decoded owners are bounded
     /// optional working sets shared with ordinary owner derivation.
-    fn owner(&self,path:&str)->Option<Arc<Owner>> {
-        if let Some(owner)=self.owners.get(path){return Some(Arc::clone(owner));}
-        let identity=self.recipes.get(path)?;
-        owner_dag::load_owner(identity).or_else(|| {
-            let plans=self.source_index.as_ref()?.plans(path)?;
-            Some(owner_dag::owner_fragment(identity,self.builtins.owners.get(path),path,&plans))
-        })
+    fn owner_required(&self,path:&str)->Result<Option<Arc<Owner>>,String>{
+        self.check_source_error()?;
+        if let Some(owner)=self.owners.get(path){return Ok(Some(Arc::clone(owner)));}
+        let Some(identity)=self.recipes.get(path)else{return Ok(None);};
+        if let Some(owner)=owner_dag::load_owner(identity){return Ok(Some(owner));}
+        let index=self.source_index.as_ref().ok_or("required owner source index absent")?;
+        let plans=index.plans(path)?.ok_or("required owner source route absent")?;
+        Ok(Some(owner_dag::owner_fragment(identity,self.builtins.owners.get(path),path,&plans)))
+    }
+    fn owner(&self,path:&str)->Option<Arc<Owner>>{
+        match self.owner_required(path){Ok(owner)=>owner,Err(error)=>{self.record_source_error(error);None}}
     }
     pub(super) fn owner_recipe_identity(&self,path:&str)->Option<&str> {self.recipes.get(path).map(String::as_str)}
     pub(super) fn changes_from(&self,previous:Option<&Self>)->DeclarationChanges {
@@ -254,6 +275,9 @@ impl SemanticDeclarations {
     fn observe(&self, key:SemanticRead, reads:&RefCell<BTreeMap<SemanticRead,String>>) {
         let identity=self.read_identity(&key);crate::observed_dependencies::record(&mut reads.borrow_mut(),key,identity);
     }
+    fn read_identity_required(&self,key:&SemanticRead)->Result<String,String>{
+        self.check_source_error()?;let identity=self.read_identity(key);self.check_source_error()?;Ok(identity)
+    }
     fn read_identity(&self,key:&SemanticRead)->String {
         match key {
             SemanticRead::Field(path,name)=>self.owner(path).map(|owner|field_identity(owner.fields.get(name))).unwrap_or_else(||field_identity(None)),
@@ -263,11 +287,13 @@ impl SemanticDeclarations {
         }
     }
     fn value(&self,owner:&str,name:&str,field:&Field,active:&mut HashSet<(String,String)>,reads:&RefCell<BTreeMap<SemanticRead,String>>) -> Option<const_eval::Constant> {
+        if self.check_source_error().is_err(){return None;}
         let key=(owner.to_owned(),name.to_owned());
         if !active.insert(key.clone()) {return None;}
         let candidate=value_cache().lock().unwrap_or_else(|error|error.into_inner()).entries.get(&key).map(|(record,_)|Arc::clone(record));
         if let Some(record)=candidate {
-            if default_queries::validate(self,&record) {
+            let valid=match default_queries::validate(self,&record){Ok(valid)=>valid,Err(error)=>{self.record_source_error(error);active.remove(&key);return None;}};
+            if valid {
                 HITS.fetch_add(1,Ordering::Relaxed);
                 reads.borrow_mut().extend(record.reads.iter().cloned());
                 active.remove(&key);return record.value.clone();
@@ -286,8 +312,9 @@ impl SemanticDeclarations {
         active.remove(&key);
         let observations:Vec<_>=local.into_inner().into_iter().collect();
         reads.borrow_mut().extend(observations.iter().cloned());
+        if self.check_source_error().is_err(){return None;}
         let record=Arc::new(ResolvedValue {owner:owner.to_owned(),name:name.to_owned(),value:result.clone(),reads:observations});
-        retain_value(key,Arc::clone(&record));
+        if self.retain_resolved(key,Arc::clone(&record)).is_err(){return None;}
         result
     }
 

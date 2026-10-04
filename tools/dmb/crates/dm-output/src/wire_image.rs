@@ -24,13 +24,29 @@ const MAX_PROJECTION_SITES:usize=8192;
 /// Byte identities and symbolic plans are disjoint cache/publication domains.
 #[derive(Clone,Debug,Eq,PartialEq,Hash)]
 pub enum CodeArtifactIdentity<'a> {RawBytesSHA(&'a str),ProjectedPlanIdentity(&'a str)}
-fn projection_identity(base:&str,words:usize,width:usize,sites:&[crate::wire_relocation::RelocationSite])->String {
+fn projection_digest(base:&str,words:usize,width:usize,sites:&[crate::wire_relocation::RelocationSite])->[u8;32] {
     let mut hash=Sha256::new();hash.update(b"wire-projected-plan-v2");hash.update(base.as_bytes());hash.update((words as u64).to_le_bytes());hash.update((width as u64).to_le_bytes());
     for site in sites {hash.update(site.offset().to_le_bytes());hash.update(site.count().to_le_bytes());let (old,new)=site.values();hash.update(old.to_le_bytes());hash.update(new.to_le_bytes());match site{crate::wire_relocation::RelocationSite::Direct{..}=>hash.update([0,0]),crate::wire_relocation::RelocationSite::Tagged{tag,..}=>hash.update([1,*tag])};}
-    format!("projected-plan-v2:{:x}",hash.finalize())
+    hash.finalize().into()
 }
-#[derive(Clone,Eq,PartialEq,Serialize,Deserialize)]
-struct SparseCodeProjection {version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>}
+fn projection_identity(base:&str,words:usize,width:usize,sites:&[crate::wire_relocation::RelocationSite])->String{let digest=projection_digest(base,words,width,sites);let mut value=String::with_capacity(82);value.push_str("projected-plan-v2:");for byte in digest{std::fmt::Write::write_fmt(&mut value,format_args!("{byte:02x}")).expect("String formatting");}value}
+#[derive(Serialize,Deserialize)]
+struct SparseCodeProjection {#[serde(skip)]identity:std::sync::OnceLock<(usize,usize,[u8;32])>,version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>}
+// Cache state is neither serialized nor part of recipe equality. A deep clone
+// starts empty, so future changes to owned fields cannot inherit stale proof.
+impl Clone for SparseCodeProjection{fn clone(&self)->Self{Self{version:self.version,base_digest:self.base_digest.clone(),sites:self.sites.clone(),identity:Default::default()}}}
+impl PartialEq for SparseCodeProjection{fn eq(&self,other:&Self)->bool{self.version==other.version&&self.base_digest==other.base_digest&&self.sites==other.sites}}
+impl Eq for SparseCodeProjection{}
+impl SparseCodeProjection{
+ fn matches_identity(&self,value:&str,words:usize,width:usize)->bool{
+  let Some(hex)=value.strip_prefix("projected-plan-v2:")else{return false;};
+  if hex.len()!=64||!hex.bytes().all(|byte|byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)){return false;}
+  let Ok(actual)=object_identity(hex)else{return false;};
+  let cached=self.identity.get_or_init(||(words,width,projection_digest(&self.base_digest,words,width,&self.sites)));
+  let expected=if cached.0==words&&cached.1==width{cached.2}else{projection_digest(&self.base_digest,words,width,&self.sites)};
+  actual.as_bytes()==&expected
+ }
+}
 fn decode_projection_sites<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<Vec<crate::wire_relocation::RelocationSite>,D::Error> {
  struct Sites;impl<'de> serde::de::Visitor<'de> for Sites {type Value=Vec<crate::wire_relocation::RelocationSite>;
   fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result {write!(f,"bounded sparse code sites")}
@@ -54,7 +70,7 @@ impl VerifiedCodeHandle {
             None=>hex(&self.digest),
             Some(recipe)=>hex(&recipe.base_digest)&&recipe.sites.len()<=MAX_PROJECTION_SITES&&match recipe.version {
                 1=>hex(&self.digest),
-                2=>self.digest==projection_identity(&recipe.base_digest,self.words,self.width,&recipe.sites),
+                2=>recipe.matches_identity(&self.digest,self.words,self.width),
                 _=>false,
             },
         }
@@ -302,7 +318,7 @@ impl CodeObjectStore {
         let digest=format!("{:x}",Sha256::digest(&output));
         if sites.is_empty(){if digest!=base.digest{return Err(invalid("composed projection base mismatch"));}return Ok(base);}
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
-        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {version:1,base_digest:base.digest,sites}))})
+        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {identity:Default::default(),version:1,base_digest:base.digest,sites}))})
     }
     /// Capture a typed plan without hydrating its immutable base. Every old
     /// operand witness is checked when bounded consumption renders the object.
@@ -328,8 +344,9 @@ impl CodeObjectStore {
         if sites.len()>MAX_PROJECTION_SITES||crate::wire_relocation::RelocationPlan::new(&base,sites.clone()).is_err(){let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
         if sites.is_empty(){return Ok(source.clone());}
         let digest=projection_identity(&base.digest,source.words,source.width,&sites);
+        let identity=std::sync::OnceLock::from((source.words,source.width,*object_identity(digest.strip_prefix("projected-plan-v2:").expect("canonical projection prefix"))?.as_bytes()));
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=2+source.words*source.width;}
-        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{version:2,base_digest:base.digest,sites}))})
+        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{identity,version:2,base_digest:base.digest,sites}))})
     }
     /// Same-store producer roots retain immutable leaves atomically. Batch root
     /// names are derived only from sorted content identities; they never enter
@@ -1390,6 +1407,7 @@ impl WireImageBuilder {
     /// Consumers use the same ledger before charging optional shared effects,
     /// so their incremental allocation budget never exempts a different store.
     pub fn charge_backing_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
+        self.classes.charge_identity_retained(ledger);self.procs.charge_identity_retained(ledger);self.variables.charge_identity_retained(ledger);
         if let Some(source)=&self.native_windows{source.charge_retained(ledger);}
         self.strings.charge_retained(ledger);self.named_procedures.charge_retained(ledger);ledger.add_owned(self.scalar_references.bytes());
         if let Some(store)=&self.lists.store{store.charge_retained(ledger);}

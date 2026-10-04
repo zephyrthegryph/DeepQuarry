@@ -92,7 +92,7 @@ pub(crate) fn analysis_resolved_model(
         }
     }
     let builtin=Dmb::from_bytes(builtin_image).map_err(|error|error.to_string())?;
-    let model=semantic_declarations::analysis_model::build_fragments(&normalized,&modified.declarations,&builtin,builtin_image,session.semantic_declarations.as_ref(),dm_work::WorkLimits::configured().workers);
+    let model=semantic_declarations::analysis_model::build_fragments(&normalized,&modified.declarations,&builtin,builtin_image,session.semantic_declarations.as_ref(),dm_work::WorkLimits::configured().workers)?;
     session.semantic_declarations=Some(Arc::clone(&model));session.semantic_base_revision=None;semantic_declarations::flush_cache();
     Ok(model)
 }
@@ -3746,10 +3746,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         Arc::clone(session.semantic_declarations.as_ref().unwrap())
     } else {
         trace("default plan prefetch start");
-        let model=semantic_declarations::SemanticDeclarations::build_local_fragments(&declaration_roots,&modified.declarations,&dmb,builtin_image,session.semantic_declarations.as_ref(),workers);
+        let model=semantic_declarations::SemanticDeclarations::build_local_fragments(&declaration_roots,&modified.declarations,&dmb,builtin_image,session.semantic_declarations.as_ref(),workers)?;
         trace("default plan prefetch complete");
         model
     };
+    semantic_declarations.check_source_error()?;
     let declaration_changes=semantic_declarations.changes_from(session.semantic_declarations.as_deref());
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
         let current_recipe_owners=declaration_changes.owners.iter().filter(|path|semantic_declarations.owner_recipe_identity(path).is_some()).count();
@@ -3945,7 +3946,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut logical_groups=0usize;let mut logical_group_owners=0usize;let mut logical_group_reused=0usize;let composed_before=declaration_objects::composition_stats();let composed_rejections_before=declaration_objects::composition_rejections();
     for window in type_items.chunks(1024) {
     let started=std::time::Instant::now();
-    let owner_plans=semantic_declarations.authored_owner_plans(window,workers);
+    let owner_plans=semantic_declarations.authored_owner_plans(window,workers)?;
     owner_plan_time+=started.elapsed();
     let started=std::time::Instant::now();
     declaration_operations::prefetch(&owner_plans);
@@ -3953,6 +3954,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     operation_prefetch_time+=started.elapsed();
     let started=std::time::Instant::now();
     semantic_declarations::prefetch_owner_defaults(window,&owner_plans,&closed_candidates,workers);
+    semantic_declarations.check_source_error()?;
     default_plan_time+=started.elapsed();
     let wire_started=std::time::Instant::now();
     let mut group_start=0;
@@ -7882,7 +7884,7 @@ fn fold_constant<I:AssemblyImage>(source:&str,dmb:&I,owner:Option<u32>,strings:&
 fn fold_constant_scoped<I:AssemblyImage>(source:&str,dmb:&I,owner:Option<u32>,blocked:&HashSet<String>,strings:&StringIndex)->Result<Option<const_eval::Constant>,String>{
     let path=owner.map(|id|dmb.class(id as usize).map_err(|e|e.to_string()).and_then(|class|dmb.string_value(class.path_string_id()).map_err(|e|e.to_string()))).transpose()?.flatten();
     let owner_path=path.as_ref().and_then(|path|std::str::from_utf8(path.as_ref()).ok());
-    if let Some(value)=semantic_declarations::evaluate(source,owner_path,blocked){return Ok(value);}
+    if let Some(value)=semantic_declarations::evaluate(source,owner_path,blocked)?{return Ok(value);}
     // The evaluator's callback represents semantic absence with None. Storage
     // failures cross that interface through an explicit first-error channel.
     let error=std::cell::RefCell::new(None);

@@ -191,7 +191,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 include_bytes!("../../../fixtures/native_template.bin"))?;
             let prepared=&frontend.prepared;
             let snapshot=dm_analysis::Snapshot::from_shared_frontend(
-                prepared.revision.clone(),&frontend.view,&prepared.project,&prepared.expansion.source());
+                prepared.revision.clone(),&frontend.view,&prepared.project,&prepared.expansion.source())?;
             snapshot.write_jsonl(std::io::stdout().lock())?;
             Ok(())
         }

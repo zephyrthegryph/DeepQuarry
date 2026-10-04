@@ -149,8 +149,19 @@ impl RowVersions {
  pub fn changes_since(&self,checkpoint:&RowChangeCheckpoint)->Option<Vec<Range<usize>>>{self.journal.since(&self.origin,checkpoint)}
  pub fn bytes(&self)->usize{(self.rows.len()+self.appends.len())*128+self.journal.events.len()*80+128}
 }
-pub struct TypedTable<T> {versions:RowVersions,prefix:PrefixVersion,segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Mutex<BTreeMap<(usize,usize),String>>}
-impl<T> Default for TypedTable<T> {fn default()->Self {Self {versions:Default::default(),prefix:PrefixVersion::default(),segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Mutex::new(BTreeMap::new())}}}
+// Exact source proofs share immutable entries across snapshots. The account
+// follows old snapshots and later admissions; no frozen byte charge is reused.
+struct IdentityEntry { value:String, _lease:crate::retained_memory::AllocationReservation }
+struct IdentityMemo { rows:BTreeMap<(usize,usize),Arc<IdentityEntry>>, account:Arc<crate::retained_memory::AllocationAccount>, structural:crate::retained_memory::AllocationReservation }
+const IDENTITY_LIVE_LIMIT:usize=4*1024*1024;
+impl Default for IdentityMemo {fn default()->Self{let account=Arc::new(crate::retained_memory::AllocationAccount::default());let structural=account.reserve(std::mem::size_of::<Self>()+64);Self{rows:BTreeMap::new(),account,structural}}}
+impl IdentityMemo {
+ fn fork(&self)->Self{let bytes=std::mem::size_of::<Self>()+64+self.rows.len()*96;if self.account.live_bytes().saturating_add(bytes)>IDENTITY_LIVE_LIMIT{return Self::default();}let structural=self.account.reserve(bytes);Self{rows:self.rows.clone(),account:self.account.clone(),structural}}
+ fn resize(&mut self){self.structural.resize(std::mem::size_of::<Self>()+64+self.rows.len()*96);}
+ fn insert(&mut self,key:(usize,usize),value:String){if self.rows.contains_key(&key)||self.rows.len()>=4096{return;}let bytes=value.capacity()+std::mem::size_of::<IdentityEntry>()+32;if self.account.live_bytes().saturating_add(bytes+96)>IDENTITY_LIVE_LIMIT{return;}let lease=self.account.reserve(bytes);self.structural.resize(std::mem::size_of::<Self>()+64+(self.rows.len()+1)*96);self.rows.insert(key,Arc::new(IdentityEntry{value,_lease:lease}));}
+}
+pub struct TypedTable<T> {versions:RowVersions,prefix:PrefixVersion,segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Arc<Mutex<IdentityMemo>>}
+impl<T> Default for TypedTable<T> {fn default()->Self {Self {versions:Default::default(),prefix:PrefixVersion::default(),segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Arc::new(Mutex::new(IdentityMemo::default()))}}}
 impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     pub fn from_rows(rows:Vec<T>)->Self {let mut table=Self::default();if !rows.is_empty() {table.starts.push(0);table.rows=rows.len();table.segments.push(TableSegment::Resident(rows.into()));}table}
     pub fn with_backing(mut self,backing:Option<Arc<Mutex<TypedPages<T>>>>)->Self {self.backing=backing;self}
@@ -176,19 +187,19 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     /// Exact immutable representation proof for a bounded logical range. Pages
     /// remain addressed; sparse replacements and resident tails contribute their
     /// actual typed rows. A different page partition may conservatively miss.
-    fn invalidate_identities(&mut self) {self.identities.get_mut().unwrap_or_else(|e|e.into_inner()).clear();}
+    fn detach_identities(&mut self){if Arc::strong_count(&self.identities)>1{let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner()).fork();self.identities=Arc::new(Mutex::new(memo));}}
+    fn invalidate_identities(&mut self) {self.detach_identities();let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());memo.rows.clear();memo.resize();}
     /// A row write only changes proofs whose logical extent includes that row.
     /// Append-only growth cannot change an already admitted bounded window.
     /// Representation changes (such as sealing the tail) use the same extent
     /// rule because these identities also describe the immutable page layout.
     fn invalidate_identity_range(&mut self,start:usize,end:usize) {
         if start>=end{return;}
-        self.identities.get_mut().unwrap_or_else(|e|e.into_inner())
-            .retain(|&(lo,hi),_|hi<=start||lo>=end);
+        self.detach_identities();let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());memo.rows.retain(|&(lo,hi),_|hi<=start||lo>=end);memo.resize();
     }
     pub fn range_identity(&self,start:usize,end:usize)->io::Result<String> {
         if start>end||end>self.len()||end-start>1024 {return Err(invalid("typed identity window exceeds bound"));}
-        if let Some(identity)=self.identities.lock().unwrap_or_else(|e|e.into_inner()).get(&(start,end)).cloned(){return Ok(identity);}
+        if let Some(identity)=self.identities.lock().unwrap_or_else(|e|e.into_inner()).rows.get(&(start,end)){return Ok(identity.value.clone());}
         let mut sink=IdentitySink(Sha256::new());sink.0.update(b"typed-logical-window-v2");identity_part(&mut sink,&(start,end))?;
         let mut cursor=start;
         while cursor<end&&cursor<self.rows {
@@ -208,7 +219,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());
         // At most 4096 fixed-size digests; this covers validation and encoding
         // windows without retaining any decoded rows or secondary page store.
-        if memo.len()<4096 {memo.insert((start,end),identity.clone());}
+        memo.insert((start,end),identity.clone());
         Ok(identity)
     }
     pub fn get(&self,index:usize)->io::Result<T> {
@@ -391,6 +402,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         // composition can turn it into a resident segment; compare actual rows.
         prefix.tail.len()<=1024&&prefix.tail.iter().enumerate().all(|(offset,row)|self.get(prefix.rows+offset).is_ok_and(|current|current==*row))
     }
+    pub(crate) fn charge_identity_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());memo.account.charge(ledger);}
     pub fn shared_snapshot(&self)->io::Result<Self> {
         // Keep the immutable base and its explicit overlays separate. Folding
         // overlays into new segments changes the prefix certificate even when
@@ -398,7 +410,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         // first build and a different proof after restoration from disk.
         // Mutable rows and the bounded append tail are independently cloned.
         Ok(Self {versions:self.versions.clone(),prefix:self.prefix.clone(),segments:self.segments.clone(),starts:self.starts.clone(),rows:self.rows,
-            tail:self.tail.clone(),overlays:self.overlays.clone(),backing:self.backing.clone(),identities:Mutex::new(BTreeMap::new())})
+            tail:self.tail.clone(),overlays:self.overlays.clone(),backing:self.backing.clone(),identities:self.identities.clone()})
     }
     /// Immutable snapshot allocations remain owned by this table; mutable
     /// backing arenas contribute their existing live accounts to the registry.
@@ -407,7 +419,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         charge_retained_segments(&self.segments,&row_charge,&mut ledger);
         if let Some(store)=&self.backing{store.lock().unwrap_or_else(|e|e.into_inner()).charge_retained(&mut ledger);}
         ledger.add_owned(self.versions.bytes()+96+self.tail.capacity()*std::mem::size_of::<T>()+row_charge(&self.tail)+self.starts.capacity()*std::mem::size_of::<usize>()+self.overlays.len()*(std::mem::size_of::<T>()+64)+self.overlays.values().map(|row|row_charge(std::slice::from_ref(row))).sum::<usize>());
-        let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());ledger.add_owned(memo.len()*(std::mem::size_of::<((usize,usize),String)>()+48)+memo.values().map(String::capacity).sum::<usize>());
+        self.charge_identity_retained(&mut ledger);
         ledger.into_registration()
     }
     pub fn snapshot(&mut self)->io::Result<Self> {let segments=self.segments()?;self.flush_backing()?;let mut result=Self::default().with_backing(self.backing.clone());result.append_segments(segments)?;Ok(result)}
@@ -459,7 +471,7 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
         }
         for segment in &self.segments {if let TableSegment::Resident(rows)|TableSegment::ResidentRange {rows,..}=segment {if residents.insert(rows.as_ptr() as usize) {shared+=rows.len()*std::mem::size_of::<T>();}}}
         let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());
-        let identity_bytes=memo.len()*(std::mem::size_of::<((usize,usize),String)>()+48)+memo.values().map(String::capacity).sum::<usize>();
+        let identity_bytes=memo.account.live_bytes();
         shared+identity_bytes+self.versions.bytes()+96+self.tail.capacity()*std::mem::size_of::<T>()+self.segments.capacity()*std::mem::size_of::<TableSegment<T>>()
             +self.starts.capacity()*std::mem::size_of::<usize>()+self.overlays.len()*(std::mem::size_of::<T>()+64)
             +self.segments.iter().map(|segment|match segment {TableSegment::Resident(_)|TableSegment::ResidentRange {..}=>0,TableSegment::Addressed {page,..}|TableSegment::AddressedRange {page,..}=>page.digest.capacity()+96}).sum::<usize>()
