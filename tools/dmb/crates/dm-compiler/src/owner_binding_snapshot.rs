@@ -15,10 +15,14 @@ pub(crate) fn locator(store:Store,identity:&str)->io::Result<Key>{if !valid(iden
 /// Projection publication state only: CURRENT query roots remain authority.
 /// Immutable unchanged pages share their already published dependency closure.
 #[derive(Default)]
-pub(super) struct Publisher{pages:BTreeMap<u8,Vec<String>>,summary_pages:Vec<String>,dirty:BTreeSet<u8>,identity:Option<String>,pin:Option<dm_store::RootPin>}
+pub(super) struct Publisher{pages:BTreeMap<u8,Vec<String>>,summary_pages:Vec<String>,summary_witnesses:BTreeMap<String,dm_store::ReadWitness>,dirty:BTreeSet<u8>,identity:Option<String>,pin:Option<dm_store::RootPin>}
 impl Publisher{
+ pub(super) fn owned_summary_pages(&self)->(BTreeMap<String,dm_store::ReadWitness>,Option<dm_store::RootPin>){
+  match &self.pin{Some(pin)=>(self.summary_witnesses.clone(),Some(pin.clone())),None=>(BTreeMap::new(),None)}
+ }
+
  pub fn changed(&mut self,bucket:u8){self.dirty.insert(bucket);self.identity=None;}
- pub fn bytes(&self)->usize{128+self.summary_pages.capacity()*std::mem::size_of::<String>()+self.summary_pages.iter().map(String::capacity).sum::<usize>()+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.pages.values().map(|names|64+names.capacity()*std::mem::size_of::<String>()+names.iter().map(String::capacity).sum::<usize>()).sum::<usize>()+self.dirty.len()*32+self.identity.as_ref().map_or(0,String::capacity)}
+ pub fn bytes(&self)->usize{128+self.summary_witnesses.iter().map(|(name,witness)|name.capacity()+256+witness.key.namespace.capacity()+witness.key.name.capacity()+witness.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()+self.summary_pages.capacity()*std::mem::size_of::<String>()+self.summary_pages.iter().map(String::capacity).sum::<usize>()+self.pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+self.pages.values().map(|names|64+names.capacity()*std::mem::size_of::<String>()+names.iter().map(String::capacity).sum::<usize>()).sum::<usize>()+self.dirty.len()*32+self.identity.as_ref().map_or(0,String::capacity)}
 }
 impl OwnerBindingQueries {
  pub(crate) fn publish_descriptor(&self)->io::Result<Option<String>>{
@@ -80,9 +84,12 @@ impl OwnerBindingQueries {
   let edges=BTreeMap::from([(records.locator_key(&name),pages.iter().map(|(_,name)|records.locator_key(name)).chain(summaries.iter().map(|name|records.locator_key(name))).collect())]);
   applied(records.write_many_owned(&[(name,bytes)],&edges,&stage,None)?)?;
   let new_pin=self.publish_descriptor_root(&store,&identity)?;
+  let mut summary_witnesses=BTreeMap::new();
+  for group in summaries.chunks(64){let keys=group.iter().map(|name|records.locator_key(name)).collect::<Vec<_>>();let witnesses=store.witness_many(&keys,64*1024,None)?;if witnesses.len()!=group.len()||witnesses.iter().any(|witness|witness.value_digest.is_none()){return Err(invalid());}for(name,witness)in group.iter().zip(witnesses){summary_witnesses.insert(name.clone(),witness);}}
+
   stage.mark_complete_packed_members(None)?;
   drop(stage);
-  publisher.pages=current_pages;publisher.summary_pages=summaries;publisher.dirty.clear();publisher.identity=Some(identity.clone());publisher.pin=Some(new_pin);
+  publisher.pages=current_pages;publisher.summary_pages=summaries;publisher.summary_witnesses=summary_witnesses;publisher.dirty.clear();publisher.identity=Some(identity.clone());publisher.pin=Some(new_pin);
 
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor: owners={} pages={} serialized_owners={serialized_owners} metadata_bytes={} publication_seconds={:.3}",self.directory.len(),page_count,self.directory_bytes,started.elapsed().as_secs_f64());}
   Ok(Some(identity))

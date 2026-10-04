@@ -3,7 +3,7 @@
 use super::*;
 use std::cell::RefCell;
 #[derive(Default)]
-struct Index { classes:HashMap<u32,ClassFields>, bytes:usize, dynamic_pointer:usize, dynamic_len:usize, constructors:u32, authored_constructors:u32 }
+struct Index { classes:HashMap<u32,ClassFields>, producer:Option<std::sync::Weak<std::sync::Mutex<canonical::BindingReceiptFrontier>>>, bytes:usize, dynamic_pointer:usize, dynamic_len:usize, constructors:u32, authored_constructors:u32 }
 struct ClassFields { list:u32, words:usize, list_source:Option<dm_output::typed_table::RowLicense>, names:Vec<(dm_output::typed_table::RowLicense,dm_output::assembly::StringValueLicense)>, fields:HashMap<String,(u32,u32)>, charge:usize }
 impl ClassFields {
     // This complete name directory includes ignored duplicates and absent
@@ -17,7 +17,11 @@ thread_local! {static INDEX:RefCell<Index>=RefCell::new(Index::default());}
 pub(super) struct Generation;
 impl Drop for Generation {fn drop(&mut self) {INDEX.with(|index|*index.borrow_mut()=Index::default());}}
 pub(super) fn begin()->Generation {INDEX.with(|index|*index.borrow_mut()=Index::default());Generation}
+/// Address lookup only; the current producer's reconciliation is the authority.
+pub(super) fn attach_producer(producer:&Arc<std::sync::Mutex<canonical::BindingReceiptFrontier>>){INDEX.with(|index|index.borrow_mut().producer=Some(Arc::downgrade(producer)));}
 pub(super) fn local(dmb:&impl AssemblyImage,class:u32,name:&str)->Result<Option<(u32,u32)>,String> {
+    let producer=INDEX.with(|index|index.borrow().producer.as_ref().and_then(std::sync::Weak::upgrade));
+    if let Some(producer)=producer{if let Some(found)=producer.lock().unwrap_or_else(|error|error.into_inner()).local(dmb,class,name)?{return Ok(found);}}
     let owner=dmb.class(class as usize).map_err(|error|error.to_string())?;
     let list=owner.lists_and_procs[4];let words=if list==0xffff{0}else{dmb.list_len(list).map_err(|error|error.to_string())?};
     INDEX.with(|index| {

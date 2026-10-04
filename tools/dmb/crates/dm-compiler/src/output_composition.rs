@@ -68,7 +68,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 pub(super) struct OutputComposition {
  directory:Option<CompositionDirectory>,regions:Vec<Region>,current_sequence:Option<CompositionSequence>,checkpoint:Option<Checkpoint>,
  current:Vec<CurrentObject>,mutable_ordinals:std::collections::BTreeSet<usize>,current_immutable_account:Arc<dm_output::retained_memory::AllocationAccount>,finalized:Vec<bool>,finalized_count:usize,source_shared_locators:usize,region_starts:std::collections::BTreeSet<usize>,current_receipts:Vec<Option<ObjectLocator>>,ready:Vec<usize>,producer_error:Option<String>,certified_locator:Option<ObjectLocator>,
- current_by_proof:HashMap<String,Vec<usize>>,
+ current_by_proof:HashMap<String,Vec<usize>>,current_proof_payload_bytes:usize,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  protected_preparations:HashSet<String>,
  prepared:HashMap<String,(Arc<PreparedPhysicalRange>,Arc<super::procedure_fragments::ProcedureRange>)>,retained:usize,
@@ -186,9 +186,17 @@ impl OutputComposition {
   match kind {PreparationKind::Physical=>{self.prepared.clear();self.prepared.shrink_to_fit();},PreparationKind::Transition=>{self.string_transitions.clear();self.string_transitions.shrink_to_fit();},PreparationKind::Sidecar=>{self.sidecars.clear();self.sidecars.shrink_to_fit();}}
  }
  fn object_index_bytes(&self)->usize{
-  [&self.current_by_proof].into_iter().map(|index|
-   index.capacity()*(std::mem::size_of::<(String,Vec<usize>)>()+16)
-    +index.iter().map(|(key,indices)|key.capacity()+indices.capacity()*std::mem::size_of::<usize>()).sum::<usize>()).sum()
+  self.current_by_proof.capacity().saturating_mul(std::mem::size_of::<(String,Vec<usize>)>()+16).saturating_add(self.current_proof_payload_bytes)
+ }
+ fn index_current_proof(&mut self,proof:&str,ordinal:usize){
+  let bucket=match self.current_by_proof.entry(proof.to_owned()){
+   std::collections::hash_map::Entry::Occupied(entry)=>entry.into_mut(),
+   std::collections::hash_map::Entry::Vacant(entry)=>{
+    self.current_proof_payload_bytes=self.current_proof_payload_bytes.saturating_add(entry.key().capacity());entry.insert(Vec::new())
+   }
+  };
+  let before=bucket.capacity();bucket.push(ordinal);
+  self.current_proof_payload_bytes=self.current_proof_payload_bytes.saturating_add(bucket.capacity().saturating_sub(before).saturating_mul(std::mem::size_of::<usize>()));
  }
  fn previous_key<'s,'q>(&'s self,key:&'q str)->impl Iterator<Item=&'s ObjectLocator>+'q where 's:'q{self.regions.iter().flat_map(move|region|region.lookup.by_key(key))}
  fn previous_proof<'s,'q>(&'s self,proof:&'q str)->impl Iterator<Item=&'s ObjectLocator>+'q where 's:'q{self.regions.iter().flat_map(move|region|region.lookup.by_proof(proof))}
@@ -254,7 +262,7 @@ impl OutputComposition {
   fragments.retain_range_with_barrier(super::output_coarse::Record::locator(plan.probe),record.as_ref(),None);
   self.coarse_records.insert(plan.probe,record);if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}
  }
- pub fn begin(&mut self){for region in &mut self.regions{region.edits=region.source.edits();}self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.proof_is_live(proof)).cloned().collect();self.current.clear();self.mutable_ordinals.clear();self.finalized.clear();self.finalized_count=0;self.source_shared_locators=0;self.region_starts.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=None;self.certified_locator=None;self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();self.begin_sequence();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_objects={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.committed_objects(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ pub fn begin(&mut self){for region in &mut self.regions{region.edits=region.source.edits();}self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.proof_is_live(proof)).cloned().collect();self.current.clear();self.mutable_ordinals.clear();self.finalized.clear();self.finalized_count=0;self.source_shared_locators=0;self.region_starts.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=None;self.certified_locator=None;self.current_by_proof.clear();self.current_proof_payload_bytes=0;self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();self.begin_sequence();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_objects={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.committed_objects(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -417,7 +425,7 @@ impl OutputComposition {
   let recipe=if retained_row{self.previous_proof(&proof).find(|object|object.key==key).map(|object|object.recipe_identity.clone())}else{None}.or_else(||range.relocation_identity().ok())?;
   let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new().into(),string_ids:Vec::new().into(),debug_ids:Vec::new().into(),read_identities:vec![crate::incremental::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::incremental::digest(context.as_bytes())].into(),scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64].into(),unresolved_debug:Vec::new().into()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
   if !object.valid_ranges()||self.current.len()==BLOCK_LIMIT{self.rejected+=1;return None;}
-  self.current_by_proof.entry(proof.clone()).or_default().push(self.current.len());self.mutable_ordinals.insert(self.current.len());self.current.push(CurrentObject::Mutable(object));self.finalized.push(false);self.current_receipts.push(None);
+  self.index_current_proof(&proof,self.current.len());self.mutable_ordinals.insert(self.current.len());self.current.push(CurrentObject::Mutable(object));self.finalized.push(false);self.current_receipts.push(None);
   // Exact ordinary hits, including coarse replay, retain the same producer
   // certificate instead of erasing its observed IDs on each generation.
   if retained_row{
@@ -492,7 +500,7 @@ impl OutputComposition {
    fragments.finish_projection_publication()?;
    publication.finish().map_err(|error|error.to_string())?;
   }
-  self.regions=regions;self.current.clear();self.mutable_ordinals.clear();self.finalized.clear();self.finalized_count=0;self.source_shared_locators=0;self.region_starts.clear();self.current_receipts.clear();self.current_sequence=None;self.current_by_proof.clear();
+  self.regions=regions;self.current.clear();self.mutable_ordinals.clear();self.finalized.clear();self.finalized_count=0;self.source_shared_locators=0;self.region_starts.clear();self.current_receipts.clear();self.current_sequence=None;self.current_by_proof.clear();self.current_proof_payload_bytes=0;
   let retired:Vec<_>=self.prepared.keys().filter(|proof|!self.proof_is_live(proof)).cloned().collect();
   for proof in retired{self.remove_preparation(&proof);}
   let retired:Vec<_>=self.string_transitions.keys().filter(|proof|!self.proof_is_live(proof)||!self.prepared.contains_key(*proof)).cloned().collect();

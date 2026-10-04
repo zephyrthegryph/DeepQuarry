@@ -114,7 +114,7 @@ impl OwnerBindingQueries{
   shared.member_types.clear();shared.member_globals.clear();shared.known_member_fields.clear();shared.member_procs.clear();shared.known_member_procs.clear();shared.member_proc_return_types.clear();shared.parent_types.clear();
   let mut headers=BTreeMap::new();let mut header_bytes=0usize;let mut alias_owners=Vec::new();
   let working_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());let mut header_reservations=Vec::new();let mut derived=0usize;let mut reused=0usize;let mut memo_reused=0usize;let mut roots_restored=0usize;
-  let mut ownership=SummaryOwnership::new(store.clone())?;
+  let mut ownership=SummaryOwnership::new(store.clone(),&self.publisher)?;
   let mut iterator=inputs.into_iter();let mut projections=projection::Build::new(&mut self.projections);
   loop{
    let window:Vec<_>=iterator.by_ref().take(1024).collect();if window.is_empty(){break;}
@@ -122,7 +122,7 @@ impl OwnerBindingQueries{
    let stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
    // Acquire existing selector ownership before any addressed result read. This
    // is one bounded transaction per window, never a per-owner reader pin.
-   let present=retain_selectors(&store,&packed,&keys,&stage)?;
+   let present=ownership.retain_window(&store,&packed,&keys,&stage)?;
    let mut known:Vec<Option<Vec<u8>>>=keys.iter().map(|_|None).collect();let mut memo=Vec::with_capacity(keys.len());let mut missing=Vec::new();let mut missing_ordinals=Vec::new();
    for (ordinal,key) in keys.iter().enumerate(){let hit=present[ordinal].then(||self.summaries.get(key)).flatten();if hit.is_none(){missing.push(key.to_string());missing_ordinals.push(ordinal);}memo.push(hit);}
    let loaded=read_summaries(&packed,&results,&missing)?;
@@ -193,16 +193,43 @@ impl OwnerBindingQueries{
 
 /// Physical ownership inventory only: summaries still come from the existing
 /// current owner-input queries. This is not another semantic result cache.
-struct SummaryOwnership{records:PackedRecords,selectors:PackedRecords,stage:dm_store::ProducerStage,pages:Vec<String>}
+struct SummaryOwnership{store:Store,records:PackedRecords,selectors:PackedRecords,stage:dm_store::ProducerStage,pages:Vec<String>,source_pages:BTreeMap<String,dm_store::ReadWitness>,_source_pin:Option<dm_store::RootPin>,_source_charge:dm_output::retained_memory::AllocationReservation}
 impl SummaryOwnership{
- fn new(store:Store)->Result<Self,String>{
-  Ok(Self{records:snapshot::records(store.clone()).map_err(|error|error.to_string())?,selectors:records(store.clone())?,stage:store.begin_producer_stage(None).map_err(|error|error.to_string())?,pages:Vec::new()})
+ fn new(store:Store,publisher:&std::sync::Mutex<snapshot::Publisher>)->Result<Self,String>{
+  let (source_pages,source_pin)=publisher.lock().unwrap_or_else(|error|error.into_inner()).owned_summary_pages();
+  let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
+  let charge=source_pages.iter().map(|(name,witness)|name.capacity()+256+witness.key.namespace.capacity()+witness.key.name.capacity()+witness.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()+source_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes);
+  Ok(Self{store:store.clone(),records:snapshot::records(store.clone()).map_err(|error|error.to_string())?,selectors:records(store.clone())?,stage:store.begin_producer_stage(None).map_err(|error|error.to_string())?,pages:Vec::new(),source_pages,_source_pin:source_pin,_source_charge:account.reserve(charge)})
+ }
+ fn page(group:&[Arc<str>])->Result<(String,Vec<u8>),String>{
+  let names=group.iter().map(|key|key.as_ref()).collect::<Vec<_>>();
+  let bytes=rmp_serde::to_vec_named(&names).map_err(|error|error.to_string())?;
+  Ok((format!("summary-ownership:{:x}",Sha256::digest(&bytes)),bytes))
+ }
+ fn retain_window(&self,store:&Store,selectors:&PackedRecords,keys:&[Arc<str>],local:&dm_store::ProducerStage)->Result<Vec<bool>,String>{
+  let mut present=Vec::with_capacity(keys.len());
+  for group in keys.chunks(512){
+   let(name,_)=Self::page(group)?;
+   // The actual previously published descriptor pin owns this exact complete
+   // ordered selector roster and its children throughout reads and publication.
+   if self.retain_source_page(&name,local)?{present.extend(std::iter::repeat_n(true,group.len()));}
+   else{present.extend(retain_selectors(store,selectors,group,local)?);}
+  }
+  Ok(present)
+ }
+ fn retain_source_page(&self,name:&str,stage:&dm_store::ProducerStage)->Result<bool,String>{
+  let Some(expected)=self.source_pages.get(name)else{return Ok(false)};
+  let witnesses=self.store.witness_many(std::slice::from_ref(&expected.key),4096,None).map_err(|error|error.to_string())?;
+  if witnesses.as_slice()!=std::slice::from_ref(expected)||stage.retain_named(&witnesses,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("summary source-page identity or ownership conflict".into());}
+  Ok(true)
  }
  fn accept_window(&mut self,keys:&[Arc<str>],local:&dm_store::ProducerStage)->Result<(),String>{
   for group in keys.chunks(512){
    let names=group.iter().map(|key|key.as_ref()).collect::<Vec<_>>();
-   let bytes=rmp_serde::to_vec_named(&names).map_err(|error|error.to_string())?;
-   let name=format!("summary-ownership:{:x}",Sha256::digest(&bytes));
+   let(name,bytes)=Self::page(group)?;
+   if self.retain_source_page(&name,&self.stage)?{
+    self.pages.push(name);if self.pages.len()>196{return Err("summary ownership-page count exceeds100000 owners".into());}continue;
+   }
    let children=names.iter().map(|key|self.selectors.locator_key(key)).collect();
    let edges=BTreeMap::from([(self.records.locator_key(&name),children)]);
    match self.records.write_many_owned(&[(name.clone(),bytes)],&edges,&self.stage,None).map_err(|error|error.to_string())?{

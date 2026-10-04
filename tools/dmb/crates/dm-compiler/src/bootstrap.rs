@@ -3952,6 +3952,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     type_metadata.variable_directories=Some(Arc::clone(&variable_directories));
     let class_receipts=Arc::new(std::sync::Mutex::new(crate::declaration_queries::ClassReceiptFrontier::default()));
     type_metadata.binding_receipts=Some(Arc::new(std::sync::Mutex::new(canonical::BindingReceiptFrontier::default())));
+    wire_declarations::attach_producer(type_metadata.binding_receipts.as_ref().expect("initialized declaration producer"));
     type_metadata.class_receipts=Some(Arc::clone(&class_receipts));
     trace("type defaults start");
     let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();let owner_output_stats_before=declaration_objects::output_stats();let owner_rejections_before=declaration_objects::rejection_stats();let owner_demand_before=declaration_operations::owner_demand_stats();let owner_timing_before=declaration_objects::timing_snapshot();

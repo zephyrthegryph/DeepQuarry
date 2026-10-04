@@ -11,6 +11,18 @@ fn current_strings(image:&impl AssemblyImage,strings:&[(u32,Option<Vec<u8>>)]) -
 }
 #[derive(Clone,Default)]
 pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>}
+/// Complete ordered physical field projection from the actual current producer.
+/// The auxiliary sorted ordinals do not duplicate names or invent source IDs.
+pub(super) struct NamedFields {source:Arc<Projection>,order:Vec<usize>}
+impl NamedFields {
+ pub fn capture(source:Arc<Projection>)->Option<Arc<Self>>{
+  if source.fields.len().saturating_mul(std::mem::size_of::<usize>())>4*1024*1024||source.fields.iter().any(|row|!row.present||std::str::from_utf8(&row.name).is_err()){return None;}
+  let mut order:Vec<_>=(0..source.fields.len()).collect();order.sort_unstable_by(|a,b|source.fields[*a].name.cmp(&source.fields[*b].name).then(a.cmp(b)));
+  let row=Self{source,order};(row.charge()<=16*1024*1024).then(||Arc::new(row))
+ }
+ pub fn local(&self,name:&str)->Option<(u32,u32)>{let at=self.order.partition_point(|ordinal|self.source.fields[*ordinal].name.as_slice()<name.as_bytes());let field=self.source.fields.get(*self.order.get(at)?)?;(field.name.as_slice()==name.as_bytes()).then_some((field.id,field.flags))}
+ pub fn charge(&self)->usize{std::mem::size_of::<Self>()+64+self.order.capacity()*std::mem::size_of::<usize>()+self.source.charge()}
+}
 impl Projection {fn charge(&self)->usize {256+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
 /// Guard for a producer-issued semantic result over the existing authenticated
 /// list/typed-row/string source path. No numeric cursor licenses this receipt.

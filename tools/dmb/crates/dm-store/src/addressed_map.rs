@@ -240,7 +240,7 @@ impl<V:AddressedValue> AddressedMap<V>{
   let destination=if self.overlay.is_empty(){self.clone()}else{let(map,_)=self.capture_owned(&store,&stage)?;map.mark_merge_root(&store)?;map};
   let incoming=if source.overlay.is_empty(){source.clone()}else{let(map,_)=source.capture_owned(&store,&stage)?;map.mark_merge_root(&store)?;map};
   let mut working=destination.clone();let mut adopted=Vec::new();let mut added=0usize;let mut collision_rows=0usize;
-  let mut composed=Vec::new();let mut pending_receipts=Vec::new();let mut removed_count=0usize;let mut composed_count=0usize;
+  let mut composed=Vec::new();let mut pending_receipts=Vec::new();let mut removed_count=0usize;let mut composed_count=0usize;let mut equal_leaf_pages=0usize;let mut equal_leaf_rows=0usize;
   for id in 0..256u16{
    let Some(incoming_descriptor)=incoming.reader()?.root.shards[id as usize].as_ref()else{continue};
    match destination.reader()?.root.shards[id as usize].as_ref(){
@@ -272,7 +272,19 @@ impl<V:AddressedValue> AddressedMap<V>{
       composed_count=composed_count.checked_add(receipt.count).ok_or_else(||bad("map composition count overflow"))?;
       composed.push((id as usize,receipt.result,receipt.count));
      }else{
-      incoming.visit_shard(id as u8,&mut|key,value|{working.insert(key.to_owned(),value.clone())?;collision_rows+=1;Ok(())})?;
+      // Normalization removed all source overlays. Equal complete leaf
+      // receipts authenticate the same ordered keys and published values in
+      // both sources; those keys need neither hydration nor reinsertion.
+      if !incoming.overlay.partition(id as u8).is_empty(){return Err(bad("map collision source overlay"));}
+      let source_shard=incoming.shard(id as u8)?.ok_or_else(||bad("map collision source missing"))?;
+      let destination_shard=destination.shard(id as u8)?.ok_or_else(||bad("map collision destination missing"))?;
+      for page in &source_shard.pages{
+       let equal=destination_shard.pages.binary_search_by(|candidate|candidate.first.cmp(&page.first)).ok().is_some_and(|at|{
+        let previous=&destination_shard.pages[at];previous.last==page.last&&previous.count==page.count&&previous.result.locator()==page.result.locator()&&previous.result.key()==page.result.key()&&previous.result.digest()==page.result.digest()
+       });
+       if equal{equal_leaf_pages+=1;equal_leaf_rows+=page.count;continue;}
+       for(key,value)in incoming.leaf(id as u8,page)?.iter(){working.insert(key.clone(),value.clone())?;collision_rows+=1;}
+      }
       pending_receipts.push((id as u8,shard_name,destination_id,source_id));
      }
     },
@@ -299,7 +311,7 @@ impl<V:AddressedValue> AddressedMap<V>{
    let(map,_)=Self::publish_root_directory(&store,&stage,root)?;map.mark_merge_root(&store)?;map
   };
   if result.len!=merged_count{return Err(bad("map merge final extent"));}
-  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed map merge: adopted_shards={adopted_count} reused_compositions={reused_compositions} collision_rows={collision_rows} rows={merged_count}");}
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed map merge: adopted_shards={adopted_count} reused_compositions={reused_compositions} equal_leaf_pages={equal_leaf_pages} equal_leaf_rows={equal_leaf_rows} collision_rows={collision_rows} rows={merged_count}");}
   // Publish changed shard compositions in bounded batches. Each recipe owns
   // its exact output shard before becoming eligible; no carried source root is
   // marked merely because a composition references it.

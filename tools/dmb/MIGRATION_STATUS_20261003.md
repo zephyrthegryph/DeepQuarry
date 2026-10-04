@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `a001523b23`. No Rust tests,
+claim. The last coherent workspace check passed at `7f4d4de10a`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -14,10 +14,13 @@ for variable appends, and reuses immutable source-roster memory descriptions.
 Cold owner descriptor loading pairs page metadata directly with read batches.
 Both passed compilation checks; neither supplies new DeepQuarry timings.
 
-EW work in progress targets producer-maintained owner descriptor buckets,
+Checked EW (`7f4d4de10a`) adds producer-maintained owner descriptor buckets,
 source-certified declaration lookup caches, finalized current locator ownership
-accounts, and per-shard disk-backed map composition receipts. These changes are
-not yet a checked completion claim. Full cold declaration-name hydration,
+accounts, and per-shard disk-backed map composition receipts. Compilation passed
+after a missing import repair. EX is awaiting its coordinated check: captured
+complete field-name producer directories, current proof-index byte bookkeeping,
+exact equal source leaf skipping, and previous pinned summary-page ownership
+reuse with recorded physical witnesses. Full cold declaration-name hydration,
 changed dense shard collisions, mandatory physical placement and binary encoding,
 and unknown/legacy conservative paths remain explicit work boundaries.
 

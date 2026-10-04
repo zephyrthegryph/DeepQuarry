@@ -16,7 +16,7 @@ struct ListGuard{id:u32,witness:ListWitness}
 pub(super) struct ProducerInput {pub owner:Arc<str>,pub parent:Arc<[u8]>,pub parent_terminal:bool,pub receipt:Arc<ClassBindingReceipt>}
 enum Authority {Journal{parent:u32,lists:[u32;3]},Exact(Box<ExactAuthority>)}
 struct ExactAuthority {row_license:Option<dm_output::typed_table::RowLicense>,legacy_row:Option<Box<byond_dmb::dmb::Class>>,guards:Vec<projection::DependencyGuard>,prefix:Option<dm_output::assembly::BindingPrefixLicense>,lists:Vec<ListGuard>}
-struct Entry {authority:Authority,input:Option<Arc<ProducerInput>>,receipt:Arc<ClassBindingReceipt>,_reservation:dm_output::retained_memory::AllocationReservation}
+struct Entry {authority:Authority,input:Option<Arc<ProducerInput>>,receipt:Arc<ClassBindingReceipt>,names:Option<Arc<projection::NamedFields>>,_reservation:dm_output::retained_memory::AllocationReservation}
 impl Entry {
  fn dependencies(&self,class:u32)->Vec<(u8,usize)>{match &self.authority{Authority::Journal{parent,lists}=>{
   let mut keys=vec![(0,class as usize),(0,*parent as usize)];for id in lists{if *id!=0xffff{keys.push((1,*id as usize));}}keys.sort_unstable();keys.dedup();keys
@@ -76,6 +76,7 @@ impl BindingReceiptFrontier {
   let fields=projections.get(image,row.defining_variable_list_id(),false)?;
   let native=[projections.get(image,row.lists_and_procs[0],true)?,projections.get(image,row.lists_and_procs[1],true)?];
   let receipt=Arc::new(ClassBindingReceipt{fields:fields.digest,native:[native[0].digest,native[1].digest]});drop(projections);
+  let names=if image.binding_changes_checkpoint().is_some()&&image.binding_prefix_license().is_some(){projection::NamedFields::capture(Arc::clone(&fields))}else{None};
   let mut guards=Vec::new();let mut supported=true;
   if image.binding_prefix_license().is_none(){for (id,is_native,projection) in [(row.defining_variable_list_id(),false,fields),(row.lists_and_procs[0],true,Arc::clone(&native[0])),(row.lists_and_procs[1],true,Arc::clone(&native[1]))]{
    if id==0xffff{continue;}
@@ -83,7 +84,7 @@ impl BindingReceiptFrontier {
   }
   }
   self.derived+=1;
-  if supported{self.retain(image,class,row,Arc::clone(&receipt),guards)?;}else{self.remove(class);}
+  if supported{self.retain(image,class,row,Arc::clone(&receipt),guards,names)?;}else{self.remove(class);}
   Ok(Some(receipt))
  }
  /// Forwarding requires the current producer's exact backing guard as well as
@@ -95,13 +96,13 @@ impl BindingReceiptFrontier {
   // all referenced physical names. Unsupported images keep exact fallback.
   if image.binding_prefix_license().is_some(){
    let row=image.class(class as usize).map_err(|e|e.to_string())?;
-   self.retain(image,class,row,receipt,Vec::new())?;return Ok(());
+   self.retain(image,class,row,receipt,Vec::new(),None)?;return Ok(());
   }
   let current=self.capture(image,class)?;
   if current.as_ref().is_none_or(|current|current.fields!=receipt.fields||current.native!=receipt.native){self.remove(class);}
   Ok(())
  }
- fn retain(&mut self,image:&impl AssemblyImage,class:u32,row:byond_dmb::dmb::Class,receipt:Arc<ClassBindingReceipt>,guards:Vec<projection::DependencyGuard>)->Result<(),String>{
+ fn retain(&mut self,image:&impl AssemblyImage,class:u32,row:byond_dmb::dmb::Class,receipt:Arc<ClassBindingReceipt>,guards:Vec<projection::DependencyGuard>,names:Option<Arc<projection::NamedFields>>)->Result<(),String>{
   let journal=self.reconcile(image);let ids=[row.defining_variable_list_id(),row.lists_and_procs[0],row.lists_and_procs[1]];
   let parent=if journal{Some(self.parent_name(image,row.parent_class_id())?)}else{None};
   let parent_extra=if journal&&!self.parent_names.contains_key(&row.parent_class_id()){parent.as_ref().map_or(0,|name|name.len()+32)}else{0};
@@ -120,11 +121,12 @@ impl BindingReceiptFrontier {
    Authority::Exact(Box::new(ExactAuthority{row_license,legacy_row,guards,prefix,lists}))
   };
   self.remove(class);
-  let mut entry=Entry{authority,input,receipt,_reservation:self.account.reserve(0)};let dependencies=entry.dependencies(class);
+  let mut entry=Entry{authority,input,receipt,names:if journal{names}else{None},_reservation:self.account.reserve(0)};let dependencies=entry.dependencies(class);
   // Charge actual shared key nodes and packed incidence capacity once.
   let reverse_growth=dependencies.iter().map(|dependency|match self.dependents.get(dependency){None=>112+16,Some(owners)if owners.len()==owners.capacity()=>owners.capacity().max(4)*4,Some(_)=>0}).sum::<usize>();
   let charge=std::mem::size_of::<Entry>()+std::mem::size_of::<ClassBindingReceipt>()+48+extra+parent_extra+entry.input.as_ref().map_or(0,|input|input.owner.len()+std::mem::size_of::<ProducerInput>()+64);
   if self.rows.len()>=100000||self.account.live_bytes().saturating_add(charge).saturating_add(reverse_growth)>Self::LIMIT{return Ok(());}
+  let names_charge=entry.names.as_ref().map_or(0,|names|names.charge());let charge=if self.account.live_bytes().saturating_add(charge).saturating_add(reverse_growth).saturating_add(names_charge)<=Self::LIMIT{charge+names_charge}else{entry.names=None;charge};
   for dependency in dependencies{
    if !self.dependents.contains_key(&dependency){self.reverse_bytes+=112;self.dependents.insert(dependency,Vec::new());}
    let owners=self.dependents.get_mut(&dependency).expect("admitted reverse key");let old=owners.capacity();
@@ -151,6 +153,13 @@ impl BindingReceiptFrontier {
  pub(super) fn producer_input(&mut self,image:&impl AssemblyImage,class:u32)->Result<Option<Arc<ProducerInput>>,String>{
   if !self.reconcile(image){return Ok(None);}
   let result=self.rows.get(&class).and_then(|entry|entry.input.clone());if result.is_some(){self.hits+=1;}Ok(result)
+ }
+ /// Outer None means no current complete producer projection. Inner None is
+ /// authenticated absence in that complete directory, never budget absence.
+ pub(crate) fn local(&mut self,image:&impl AssemblyImage,class:u32,name:&str)->Result<Option<Option<(u32,u32)>>,String>{
+  if !self.reconcile(image){return Ok(None);}let Some(entry)=self.rows.get(&class)else{return Ok(None)};
+  if !matches!(&entry.authority,Authority::Journal{..}){return Ok(None);}
+  Ok(entry.names.as_ref().map(|names|names.local(name)))
  }
  pub fn get(&mut self,image:&impl AssemblyImage,class:u32)->Result<Option<Arc<ClassBindingReceipt>>,String>{
   let journal=self.reconcile(image);let Some(entry)=self.rows.get(&class)else{return Ok(None)};
