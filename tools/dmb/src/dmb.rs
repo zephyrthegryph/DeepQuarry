@@ -769,6 +769,9 @@ pub struct ListReferenceIdentity {pub kind:ListReferenceIdentityKind,#[serde(des
 pub trait WireListSource {
     fn len(&self)->usize;
     fn word_count(&self,index:usize)->io::Result<usize>;
+    /// Actual producer summary used only for output capacity estimation.
+    /// Individual row counts and bytes are still checked during emission.
+    fn total_word_count(&self,_object_width:usize)->io::Result<Option<usize>> {Ok(None)}
     fn read_wire(&self,index:usize,object_width:usize)->io::Result<Arc<[u8]>>;
     fn resident_words(&self,_index:usize)->Option<&ListWords> {None}
     /// Runtime exact list producer license, including object width. It owns
@@ -2673,7 +2676,8 @@ impl Dmb {
         if covered != cells {
             return Err(invalid("grid runs do not cover map dimensions"));
         }
-        for id in 0..list_count {if list_len(id)?>u16::MAX as usize {return Err(invalid("list exceeds u16 element count"));}}
+        let list_word_total=match lists {Some(source)=>source.total_word_count(if self.header.flags&0x4000_0000!=0{4}else{2})?,None=>None};
+        if list_word_total.is_none(){for id in 0..list_count {if list_len(id)?>u16::MAX as usize {return Err(invalid("list exceeds u16 element count"));}}}
         if self.world.client_script_files.len() > u16::MAX as usize {
             return Err(invalid("client script file list exceeds u16 count"));
         }
@@ -2728,8 +2732,10 @@ impl Dmb {
         // page must not demand their payloads merely to estimate its capacity.
         if addressed_strings.is_none(){for string in &self.strings { reserve(1, string.data.len().checked_add(2 * (usize::from(string.long_chunks) + 1))
             .ok_or_else(|| invalid("wire string size overflow"))?)?; }}
-        for id in 0..list_count { reserve(1, list_len(id)?.checked_mul(width).and_then(|n| n.checked_add(2))
-            .ok_or_else(|| invalid("wire list size overflow"))?)?; }
+        if let Some(total)=list_word_total {
+            reserve(total,width)?;reserve(list_count,2)?;
+        }else{for id in 0..list_count { reserve(1, list_len(id)?.checked_mul(width).and_then(|n| n.checked_add(2))
+            .ok_or_else(|| invalid("wire list size overflow"))?)?; }}
         w.bytes.try_reserve_exact(estimate.min(256 * 1024)).map_err(io::Error::other)?;
         if let Some(line) = &self.header.executor_line {
             // Native world.executor text may contain newlines. The reader stops
@@ -2834,10 +2840,12 @@ impl Dmb {
                     if prepared_until<=id||prepared_until>list_count {return Err(invalid("wire list preparation made no progress"));}
                 }
                 if let (Some(cache),Some(words))=(wire_cache.as_deref_mut(),source.resident_words(id)) {
+                    if words.len()>u16::MAX as usize{return Err(invalid("list exceeds u16 element count"));}
                     let start=w.at();cache.append_list(&mut w,words);list_spans.push(start..w.at());w.bounded_page();continue;
                 }
-                let start=w.at();let bytes=source.read_wire(id,width)?;
                 let count=list_len(id)?;
+                if count>u16::MAX as usize{return Err(invalid("list exceeds u16 element count"));}
+                let start=w.at();let bytes=source.read_wire(id,width)?;
                 if bytes.len()!=2+count*width || bytes.get(..2)!=Some((count as u16).to_le_bytes().as_slice()) {
                     return Err(invalid("wire list source shape mismatch"));
                 }

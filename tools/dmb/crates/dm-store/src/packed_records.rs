@@ -52,15 +52,16 @@ impl PackedRecords {
         Ok(Self {store,pages:format!("{namespace}-packed-pages-v2"),locators:format!("{namespace}-packed-locators-v4"),reads:std::sync::Arc::default()})
     }
     /// Read and certify bounded packed payloads under the caller's producer
-    /// stage. Exact before/after heads plus transactional retain reject a raced
+    /// stage. Exact same-snapshot heads plus transactional retain reject a raced
     /// locator. Absence remains distinct from corruption and changed ownership.
     pub fn read_many_owned_receipts(&self,names:&[String],max_record:usize,max_batch:usize,stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Vec<Option<(Vec<u8>,OwnedPackedReceipt)>>>{
         if names.len()>256||max_record>PAGE_BYTES||max_batch>PAGE_BYTES||!stage.same_store(&self.store){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed receipt window or store exceeds bounds"));}
         let keys=names.iter().map(|name|self.locator_key(name)).collect::<Vec<_>>();
-        let before=self.store.witness_many(&keys,1024*1024,cancel)?;
-        let values=self.read_many(names,max_record,max_batch,cancel)?;
-        let after=self.store.witness_many(&keys,1024*1024,cancel)?;
-        if before!=after{return Err(io::Error::new(io::ErrorKind::WouldBlock,"packed receipt head changed during read"));}
+        let (values,after)=self.store.with_read_snapshot(cancel,|snapshot|{
+            let witnesses=crate::immutable_records::witness_transaction(snapshot,&keys,1024*1024,MAX_RECORD,cancel)?;
+            let values=self.read_snapshot(snapshot,names,max_record,max_batch,cancel,false)?;
+            Ok((values,witnesses))
+        })?;
         if values.len()!=keys.len()||after.len()!=keys.len(){return Err(invalid_data("packed receipt extent"));}
         for ((key,witness),value) in keys.iter().zip(&after).zip(&values){if key!=&witness.key||value.is_some()!=witness.value_digest.is_some(){return Err(invalid_data("packed receipt presence or key mismatch"));}}
         let present=after.iter().filter(|witness|witness.value_digest.is_some()).cloned().collect::<Vec<_>>();

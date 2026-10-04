@@ -288,9 +288,70 @@ fn bounded_encode<T:Serialize>(value:&T,limit:usize)->Result<Vec<u8>,String>{
  value.serialize(&mut rmp_serde::Serializer::new(&mut bytes).with_struct_map()).map_err(|e|e.to_string())?;
  Ok(bytes.into_inner())
 }
+type SourceLease=dm_output::retained_memory::AllocationReservation;
+fn reserve_source(bytes:usize)->Option<SourceLease>{
+ let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+ if window.account.live_bytes().saturating_add(bytes)>LIMIT{window.rows.clear();}
+ (window.account.live_bytes().saturating_add(bytes)<=LIMIT).then(||window.account.reserve(bytes))
+}
+fn resize_source(lease:&mut SourceLease,old:usize,next:usize)->bool{
+ let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());let extra=next.saturating_sub(old);
+ if window.account.live_bytes().saturating_add(extra)>LIMIT{window.rows.clear();}
+ if window.account.live_bytes().saturating_add(extra)>LIMIT{return false;}lease.resize(next);true
+}
+/// Publication-local transport working set. Its entries are authenticated source
+/// rosters, never semantic answers or cross-generation validity flags.
+struct SourceCarryRoster{source:SourceShard,_lease:SourceLease,_stage_lease:Arc<SourceLease>}
+struct SourceCarryWindow{
+ routes:Option<BTreeMap<String,Vec<usize>>>,ready:bool,routing_bytes:usize,routing_lease:SourceLease,
+ rosters:BTreeMap<String,Arc<SourceCarryRoster>>,
+}
+impl SourceCarryWindow{
+ fn new()->Self{Self{routes:None,ready:false,routing_bytes:0,routing_lease:reserve_source(0).expect("zero source reservation"),rosters:BTreeMap::new()}}
+ fn routes(&mut self,index:&SourceDeclarationIndex,owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)]){
+  if self.ready{return;}self.ready=true;
+  let Some(_scratch)=reserve_source(owners.len().saturating_mul(96))else{return;};
+  let wanted=owners.iter().map(|row|row.0.as_str()).collect::<HashSet<_>>();
+  let mut routes=BTreeMap::<String,Vec<usize>>::new();
+  for(ordinal,source)in index.shards.iter().enumerate().filter(|(_,source)|source.frontier_only){
+   for path in source.owner_slots.keys().filter(|path|wanted.contains(path.as_str())){
+    let old_capacity=routes.get(path).map_or(0,Vec::capacity);
+    let old_len=routes.get(path).map_or(0,Vec::len);
+    let capacity=if old_len==old_capacity{old_capacity.saturating_mul(2).max(4)}else{old_capacity};
+    let next=self.routing_bytes.saturating_add(if old_capacity==0{path.len()+192}else{0}).saturating_add((capacity-old_capacity)*std::mem::size_of::<usize>());
+    if !resize_source(&mut self.routing_lease,self.routing_bytes,next){
+     routes.clear();self.routing_lease.resize(0);self.routing_bytes=0;return;
+    }
+    self.routing_bytes=next;let rows=routes.entry(path.clone()).or_default();
+    if capacity>old_capacity{rows.reserve_exact(capacity-rows.len());}rows.push(ordinal);
+   }
+  }
+  self.routes=Some(routes);
+ }
+ fn admit(&mut self,name:&str,bytes:&[u8],receipt:dm_store::OwnedPackedReceipt,stage:&Arc<dm_store::ProducerStage>,stage_lease:&Arc<SourceLease>,store:&Store)->Result<Option<Arc<SourceCarryRoster>>,String>{
+  if let Some(row)=self.rosters.get(name){return Ok(Some(Arc::clone(row)));}
+  let allowance=source_budget::allocation_bound(bytes).map_err(|e|e.to_string())?.ok_or("unsupported carried source roster framing")?;
+  if self.rosters.len()>=64{if let Some(key)=self.rosters.keys().next().cloned(){self.rosters.remove(&key);}}
+  let mut lease=match reserve_source(allowance){Some(lease)=>lease,None=>{self.rosters.clear();let Some(lease)=reserve_source(allowance)else{return Ok(None);};lease}};
+  let mut source=decode_source_roster(bytes,name,store)?;
+  if source.plan_rows.is_none(){return Ok(None);}
+  source.source_receipt=Some(receipt);source.source_stage=Some(Arc::clone(stage));source.source_store=Some(store.clone());
+  let charge=shard_charge(&source)+name.len()+192;
+  if !resize_source(&mut lease,allowance,charge){return Ok(None);}
+  source.retained_bytes=shard_charge(&source);
+  let row=Arc::new(SourceCarryRoster{source,_lease:lease,_stage_lease:Arc::clone(stage_lease)});
+  self.rosters.insert(name.to_owned(),Arc::clone(&row));Ok(Some(row))
+ }
+}
 /// Reuse only current source-owned plan descriptors. The current plan identity
 /// and semantic projection still come from the actual changed AST producer.
-fn carry_source_plans(previous:Option<&Arc<SemanticDeclarations>>,owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)],store:&Store,packed:&dm_store::PackedRecords,query:&dm_store::QueryResults,stage:&dm_store::ProducerStage)->Result<Vec<Option<dm_store::QueryResultDescriptor>>,String>{
+fn collect_carried_rows(source:&SourceShard,owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)],carried:&mut [Option<dm_store::QueryResultDescriptor>],accept:&impl Fn(&SourcePlanRow,&str,&default_plans::OwnerDeclarationPlan)->Result<Option<dm_store::QueryResultDescriptor>,String>)->Result<(),String>{
+ let Some(rows)=&source.plan_rows else{return Ok(());};
+ for(at,(path,plan))in owners.iter().enumerate(){if carried[at].is_none(){if let Some(slots)=source.owner_slots.get(path){for slot in slots{
+  if let Some(result)=accept(&rows[*slot],path,plan)?{carried[at]=Some(result);break;}
+ }}}}Ok(())
+}
+fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)],previous:Option<&Arc<SemanticDeclarations>>,owners:&[(String,Arc<default_plans::OwnerDeclarationPlan>)],store:&Store,packed:&dm_store::PackedRecords,query:&dm_store::QueryResults,stage:&dm_store::ProducerStage)->Result<Vec<Option<dm_store::QueryResultDescriptor>>,String>{
  let mut carried=vec![None;owners.len()];
  let Some(model)=previous.filter(|model|model.check_source_error().is_ok())else{return Ok(carried);};
  let Some(index)=&model.source_index else{return Ok(carried);};
@@ -310,20 +371,32 @@ fn carry_source_plans(previous:Option<&Arc<SemanticDeclarations>>,owners:&[(Stri
  // old compact rosters, never their plan payloads; each bounded window is owned
  // by the same stage before its descriptors are carried into a new parent.
  if carried.iter().any(Option::is_none)&&model.frontier_pin.as_ref().is_some_and(|pin|pin.database_path()==store.database_path()){
-  let wanted=owners.iter().enumerate().filter(|(at,_)|carried[*at].is_none()).map(|(_,row)|row.0.as_str()).collect::<HashSet<_>>();
-  let names=index.shards.iter().filter(|source|source.frontier_only&&source.owner_slots.keys().any(|path|wanted.contains(path.as_str()))).map(|source|source.identity.clone()).collect::<BTreeSet<_>>();
-  let names=names.into_iter().collect::<Vec<_>>();
-  for window in names.chunks(128){
-   let rows=read_source_rosters(packed,window,stage)?;
-   for(name,row)in window.iter().zip(rows){let Some((bytes,_receipt))=row else{continue;};
-    let source=decode_source_roster(&bytes,name,store)?;
-    let Some(rows)=&source.plan_rows else{continue;};
-    for(at,(path,plan))in owners.iter().enumerate(){if carried[at].is_none(){if let Some(slots)=source.owner_slots.get(path){for slot in slots{
-     if let Some(result)=accept(&rows[*slot],path,plan)?{carried[at]=Some(result);break;}
-    }}}}
+  window.routes(index,all_owners);
+  if let Some(routes)=&window.routes{
+   if let Some(_scratch)=reserve_source(index.shards.len().saturating_mul(192)){
+   let ordinals=owners.iter().enumerate().filter(|(at,_)|carried[*at].is_none()).flat_map(|(_,row)|routes.get(&row.0).into_iter().flatten().copied()).collect::<BTreeSet<_>>();
+   let names=ordinals.into_iter().map(|ordinal|index.shards[ordinal].identity.clone()).collect::<BTreeSet<_>>();
+   let mut missing=Vec::new();
+   for name in names{
+    if let Some(row)=window.rosters.get(&name){
+     collect_carried_rows(&row.source,owners,&mut carried,&accept)?;
+    }else{missing.push(name);}
    }
-   if carried.iter().all(Option::is_some){break;}
+   for names in missing.chunks(64){
+    if carried.iter().all(Option::is_some){break;}
+    visit_source_rosters(store,packed,names,&mut |names,rows,source_stage|{
+     // Each successful bounded batch has an immutable ownership stage. Adaptive
+     // pressure splits are consumed immediately, never concatenated as raw bytes.
+     let Some(stage_lease)=reserve_source(source_stage.retained_bytes()+128)else{return Ok(());};let stage_lease=Arc::new(stage_lease);
+     for(name,row)in names.iter().zip(rows){let Some((bytes,receipt))=row else{continue;};
+      if let Some(row)=window.admit(name,&bytes,receipt,&source_stage,&stage_lease,store)?{collect_carried_rows(&row.source,owners,&mut carried,&accept)?;}
+     }Ok(())
+    })?;
+   }
+
+   }
   }
+
  }
  let keys=carried.iter().flatten().map(dm_store::QueryResultDescriptor::locator).collect::<Vec<_>>();
  if !keys.is_empty(){let witnesses=store.witness_many(&keys,256*1024,None).map_err(|e|e.to_string())?;
@@ -338,11 +411,11 @@ fn publish_source_plans(shard:&mut SourceShard,previous:Option<&Arc<SemanticDecl
  if shard.owners.len()>65536{return Err("source owner roster count exceeds bound".into());}
  let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
  let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;
- let mut roster=Vec::with_capacity(shard.owners.len());let mut children=Vec::new();let mut reused=0usize;let mut published=0usize;
+ let mut roster=Vec::with_capacity(shard.owners.len());let mut children=Vec::new();let mut reused=0usize;let mut published=0usize;let mut carry_window=SourceCarryWindow::new();
  for owner_group in shard.owners.chunks(128){
   let leaf_stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
   let first=roster.len();
-  let mut carried=carry_source_plans(previous,owner_group,&store,&packed,&query,&leaf_stage)?;
+  let mut carried=carry_source_plans(&mut carry_window,&shard.owners,previous,owner_group,&store,&packed,&query,&leaf_stage)?;
   reused+=carried.iter().filter(|row|row.is_some()).count();
   // Only unmatched actual current outputs need encoding. Carried descriptors
   // are already authenticated source results with staged child ownership.
@@ -461,15 +534,30 @@ fn decode_source_roster(bytes:&[u8],identity:&str,store:&Store)->Result<SourceSh
  }}
  Ok(shard)
 }
-fn read_source_rosters(packed:&dm_store::PackedRecords,names:&[String],stage:&dm_store::ProducerStage)->Result<Vec<Option<(Vec<u8>,dm_store::OwnedPackedReceipt)>>,String>{
- match packed.read_many_owned_receipts(names,8*1024*1024,8*1024*1024,stage,None){
-  Ok(rows)=>Ok(rows),
+fn check_source_roster_header(bytes:&[u8],expected:&str)->Result<(),String>{
+ // Required framing and source-key checks do not allocate the ignored plan or
+ // directory fields, even when optional carry cannot admit a decoded roster.
+ source_budget::allocation_bound(bytes).map_err(|e|e.to_string())?.ok_or("unsupported source roster framing")?;
+ #[derive(Deserialize)]
+ struct Header<'a>{#[serde(borrow)] identity:&'a str,#[serde(default)] frontier_only:bool}
+ let header:Header<'_>=rmp_serde::from_slice(bytes).map_err(|e|format!("source roster header: {e}"))?;
+ if header.identity!=expected||header.frontier_only{return Err("source roster header identity mismatch".into());}Ok(())
+}
+fn visit_source_rosters(store:&Store,packed:&dm_store::PackedRecords,names:&[String],visit:&mut impl FnMut(&[String],Vec<Option<(Vec<u8>,dm_store::OwnedPackedReceipt)>>,Arc<dm_store::ProducerStage>)->Result<(),String>)->Result<(),String>{
+ if names.is_empty(){return Ok(());}
+ let stage=Arc::new(store.begin_producer_stage(None).map_err(|e|e.to_string())?);
+ match packed.read_many_owned_receipts(names,8*1024*1024,8*1024*1024,&stage,None){
+  Ok(rows)=>{for(name,row)in names.iter().zip(&rows){if let Some((bytes,_))=row{check_source_roster_header(bytes,name)?;}}visit(names,rows,stage)},
   Err(error)if error.kind()==std::io::ErrorKind::InvalidInput&&names.len()>1=>{
-   let middle=names.len()/2;let mut rows=read_source_rosters(packed,&names[..middle],stage)?;
-   rows.extend(read_source_rosters(packed,&names[middle..],stage)?);Ok(rows)
+   // Failed stages own no returned payload. Release them before entering the
+   // next bounded batch; the caller consumes each success before the next read.
+   drop(stage);let middle=names.len()/2;
+   visit_source_rosters(store,packed,&names[..middle],visit)?;
+   visit_source_rosters(store,packed,&names[middle..],visit)
   },Err(error)=>Err(error.to_string()),
  }
 }
+
 fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Arc<SemanticDeclarations>>)->Result<Vec<Arc<SourceShard>>,String> {
     let (store,packed)={let cache=artifacts().lock().unwrap_or_else(|e|e.into_inner());(cache.store.clone(),cache.packed.get(&shard_namespace()).cloned())};
     let previous_shards:BTreeMap<_,_>=previous.and_then(|model|model.source_index.as_ref()).into_iter().flat_map(|index|index.shards.iter()).filter(|shard|!shard.frontier_only).map(|shard|(shard.identity.as_str(),shard)).collect();
@@ -485,15 +573,16 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
         if let (Some(store),Some(packed))=(&store,&packed){
          // One exact before/after witness and stage acquisition per bounded
          // source window. Every decoded roster retains that producer closure.
-         let stage=Arc::new(store.begin_producer_stage(None).map_err(|e|e.to_string())?);
          let names=keys.iter().map(|key|key.name.clone()).collect::<Vec<_>>();
-         let rows=read_source_rosters(packed,&names,&stage)?;
-         for(key,row)in keys.iter().zip(rows){
-          let Some((bytes,receipt))=row else{continue;};
-          let mut shard=decode_source_roster(&bytes,&key.name,store)?;
-          shard.source_receipt=Some(receipt);shard.source_stage=Some(Arc::clone(&stage));shard.source_store=Some(store.clone());shard.retained_bytes=shard_charge(&shard);
-          restored.insert(key.name.clone(),Arc::new(shard));
-         }
+         visit_source_rosters(store,packed,&names,&mut |names,rows,stage|{
+          for(name,row)in names.iter().zip(rows){
+           let Some((bytes,receipt))=row else{continue;};
+           let mut shard=decode_source_roster(&bytes,name,store)?;
+           shard.source_receipt=Some(receipt);shard.source_stage=Some(Arc::clone(&stage));shard.source_store=Some(store.clone());shard.retained_bytes=shard_charge(&shard);
+           restored.insert(name.clone(),Arc::new(shard));
+          }Ok(())
+         })?;
+
         }
         // Batch pure syntax derivation for all missing shards in this window.
         // This uses the configured scheduler once, rather than starting a pool

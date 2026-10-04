@@ -31,10 +31,10 @@ fn projection_digest(base:&str,words:usize,width:usize,sites:&[crate::wire_reloc
 }
 fn projection_identity(base:&str,words:usize,width:usize,sites:&[crate::wire_relocation::RelocationSite])->String{let digest=projection_digest(base,words,width,sites);let mut value=String::with_capacity(82);value.push_str("projected-plan-v2:");for byte in digest{std::fmt::Write::write_fmt(&mut value,format_args!("{byte:02x}")).expect("String formatting");}value}
 #[derive(Serialize,Deserialize)]
-struct SparseCodeProjection {#[serde(skip)]identity:std::sync::OnceLock<(usize,usize,[u8;32])>,version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>}
+struct SparseCodeProjection {#[serde(skip)]source_lease:Option<Arc<AllocationReservation>>,#[serde(skip)]identity:std::sync::OnceLock<(usize,usize,[u8;32])>,version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>}
 // Cache state is neither serialized nor part of recipe equality. A deep clone
 // starts empty, so future changes to owned fields cannot inherit stale proof.
-impl Clone for SparseCodeProjection{fn clone(&self)->Self{Self{version:self.version,base_digest:self.base_digest.clone(),sites:self.sites.clone(),identity:Default::default()}}}
+impl Clone for SparseCodeProjection{fn clone(&self)->Self{Self{source_lease:None,version:self.version,base_digest:self.base_digest.clone(),sites:self.sites.clone(),identity:Default::default()}}}
 impl PartialEq for SparseCodeProjection{fn eq(&self,other:&Self)->bool{self.version==other.version&&self.base_digest==other.base_digest&&self.sites==other.sites}}
 impl Eq for SparseCodeProjection{}
 impl SparseCodeProjection{
@@ -59,11 +59,12 @@ impl VerifiedCodeHandle {
     pub fn digest(&self)->&str {&self.digest}
     pub fn artifact_identity(&self)->CodeArtifactIdentity<'_> {if self.projection.as_ref().is_some_and(|recipe|recipe.version==2){CodeArtifactIdentity::ProjectedPlanIdentity(&self.digest)}else{CodeArtifactIdentity::RawBytesSHA(&self.digest)}}
     pub fn byte_digest(&self)->Option<&str> {match self.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(digest)=>Some(digest),CodeArtifactIdentity::ProjectedPlanIdentity(_)=>None}}
+    pub(crate) fn attach_source_lease(&mut self,lease:Arc<AllocationReservation>){if let Some(recipe)=&mut self.projection{Arc::make_mut(recipe).source_lease=Some(lease);}}
     pub fn word_count(&self)->usize {self.words}
     pub fn object_width(&self)->usize {self.width}
-    pub fn resident_bytes(&self)->usize {self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>())}
+    pub fn resident_bytes(&self)->usize {self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+if recipe.source_lease.is_some(){64}else{0}+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+if recipe.source_lease.is_some(){64}else{0})}
     fn base_handle(&self)->Self {Self {digest:self.projection.as_ref().map_or_else(||self.digest.clone(),|recipe|recipe.base_digest.clone()),words:self.words,width:self.width,projection:None}}
-    fn valid(&self)->bool {
+    pub(crate) fn valid(&self)->bool {
         let hex=|value:&str|value.len()==64&&value.bytes().all(|c|c.is_ascii_hexdigit());
         if self.words>u16::MAX as usize||!matches!(self.width,2|4){return false;}
         match &self.projection {
@@ -94,7 +95,7 @@ impl RetainedSize for ReadWindow {
    +self.rows.iter().map(|(key,bytes)|key.capacity()+bytes.len()+32).sum::<usize>()
    +self.projections.capacity()*(std::mem::size_of::<(String,Vec<Arc<SparseCodeProjection>>)>()+16)
    +self.projections.iter().map(|(key,recipes)|key.capacity()+recipes.capacity()*std::mem::size_of::<Arc<SparseCodeProjection>>()
-    +recipes.iter().map(|recipe|std::mem::size_of::<SparseCodeProjection>()+32+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()).sum::<usize>()).sum::<usize>()
+    +recipes.iter().map(|recipe|std::mem::size_of::<SparseCodeProjection>()+32+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+if recipe.source_lease.is_some(){64}else{0}).sum::<usize>()).sum::<usize>()
  }
  fn mutation_bound(&self)->usize {code_container_mutation_bound()}
 }
@@ -227,7 +228,7 @@ impl CodeObjectStore {
             if words.len()>u16::MAX as usize||!matches!(width,2|4){return Err(invalid("wire list shape exceeds bound"));}
             charge=charge.checked_add(2+words.len()*width+256).ok_or_else(||invalid("wire list staging charge overflow"))?;
             if charge>BUDGET{return Err(invalid("wire list staging window exceeds bound"));}
-            encoded.push((encode(words,width)?,width));
+            encoded.push((encode(&words,width)?,width));
         }
         self.stage_encoded_batch(encoded)
     }
@@ -238,7 +239,7 @@ impl CodeObjectStore {
     /// for every freshly compiled procedure. Locators may safely miss after an
     /// interrupted cache flush; final output publication still verifies bytes.
     pub fn stage_words(&self,words:&[u32],width:usize)->io::Result<VerifiedCodeHandle> {
-        self.stage_encoded(encode(words,width)?,width)
+        self.stage_encoded(encode(&words,width)?,width)
     }
     /// Stage a projected raw object after checked schema relocation. Shape,
     /// width and digest are proved here before admitting its addressed handle.
@@ -318,7 +319,7 @@ impl CodeObjectStore {
         let digest=format!("{:x}",Sha256::digest(&output));
         if sites.is_empty(){if digest!=base.digest{return Err(invalid("composed projection base mismatch"));}return Ok(base);}
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
-        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {identity:Default::default(),version:1,base_digest:base.digest,sites}))})
+        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {source_lease:None,identity:Default::default(),version:1,base_digest:base.digest,sites}))})
     }
     /// Capture a typed plan without hydrating its immutable base. Every old
     /// operand witness is checked when bounded consumption renders the object.
@@ -346,7 +347,7 @@ impl CodeObjectStore {
         let digest=projection_identity(&base.digest,source.words,source.width,&sites);
         let identity=std::sync::OnceLock::from((source.words,source.width,*object_identity(digest.strip_prefix("projected-plan-v2:").expect("canonical projection prefix"))?.as_bytes()));
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=2+source.words*source.width;}
-        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{identity,version:2,base_digest:base.digest,sites}))})
+        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{source_lease:None,identity,version:2,base_digest:base.digest,sites}))})
     }
     /// Same-store producer roots retain immutable leaves atomically. Batch root
     /// names are derived only from sorted content identities; they never enter
@@ -443,7 +444,7 @@ impl CodeObjectStore {
         let mut next=ReadWindow::default();
         {let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
             for handle in &unique {if let Some(bytes)=arena.rows.get(&(self.arena_root.clone(),handle.digest.clone())) {
-                validate_bytes(handle,bytes)?;next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.clone());
+                validate_bytes(&handle,bytes)?;next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.clone());
             }}
         }
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.authenticated_hits+=next.rows.len();stats.authenticated_bytes+=next.rows.values().map(|bytes|bytes.len()).sum::<usize>();}
@@ -453,7 +454,7 @@ impl CodeObjectStore {
         {let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());
             for handle in &unique {if next.rows.contains_key(&handle.digest){continue;}if let Some(&index)=pending.indices.get(&handle.digest) {
                 if let Some(dm_store::Change::Put(_,bytes))=pending.rows.get(index) {
-                    validate_bytes(handle,bytes)?;
+                    validate_bytes(&handle,bytes)?;
                     next.bytes+=bytes.len()+handle.digest.len()+128;
                     next.rows.insert(handle.digest.clone(),Arc::<[u8]>::from(bytes.as_slice()));
                 }
@@ -484,7 +485,7 @@ impl CodeObjectStore {
                     if record.identity()!=handle.digest{return Err(invalid("immutable wire list digest mismatch"));}
                     record.shared_bytes()
                 }else{legacy_values.remove(&id).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,format!("missing wire list object: digest={} words={} width={}",handle.digest,handle.words,handle.width)))?};
-                validate_bytes(handle,&bytes)?;read_bytes+=bytes.len();
+                validate_bytes(&handle,&bytes)?;read_bytes+=bytes.len();
                 next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes);
             }
             {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.windows+=1;stats.bytes+=read_bytes;stats.read_seconds+=started.elapsed().as_secs_f64();}
@@ -496,7 +497,7 @@ impl CodeObjectStore {
         }
         for handle in handles {
             let bytes=next.rows.get(&handle.digest).ok_or_else(||invalid("wire list read observation missing"))?;
-            validate_bytes(handle,bytes)?;
+            validate_bytes(&handle,bytes)?;
         }
         if next.bytes>BUDGET+WINDOW*256 {return Err(invalid("wire list resident window exceeds bound"));}
         Ok(next)
@@ -510,7 +511,7 @@ impl CodeObjectStore {
             recipes=recipes.checked_add(handle.resident_bytes()).ok_or_else(||invalid("projection recipe charge overflow"))?;if recipes>BUDGET{return Err(invalid("projection recipe window exceeds bound"));}
             if let Some(previous)=unique.get(handle.digest()) {let previous:&VerifiedCodeHandle=previous;if previous.words!=handle.words||previous.width!=handle.width{return Err(invalid("projected shape conflict"));}}
             else {if unique.len()>=WINDOW{return Err(invalid("projected object count exceeds bound"));}bytes=bytes.checked_add(2+handle.words*handle.width).ok_or_else(||invalid("projected read overflow"))?;if bytes>BUDGET{return Err(invalid("projected read exceeds byte budget"));}unique.insert(handle.digest(),handle.clone());}
-            if let (Some(source),Some(key))=(outputs.as_deref_mut(),Self::projection_output_key(handle)){if !completed.contains_key(handle.digest()){if let Some(output)=source.read(&key)?{validate_bytes(handle,&output)?;completed.insert(handle.digest.clone(),output);}}if completed.contains_key(handle.digest()){continue;}}
+            if let (Some(source),Some(key))=(outputs.as_deref_mut(),Self::projection_output_key(handle)){if !completed.contains_key(handle.digest()){if let Some(output)=source.read(&key)?{validate_bytes(&handle,&output)?;completed.insert(handle.digest.clone(),output);}}if completed.contains_key(handle.digest()){continue;}}
             let base=handle.base_handle();
             if let Some(previous)=bases.get(&base.digest) {
                 let previous:&VerifiedCodeHandle=previous;
@@ -524,10 +525,10 @@ impl CodeObjectStore {
             let output=if let Some(output)=completed.get(handle.digest()).cloned(){output}else{
             let base=handle.base_handle();let input=base_window.rows.get(base.digest()).ok_or_else(||invalid("projected base missing"))?;
             let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;rendered+=1;if recipe.version==1&&format!("{:x}",Sha256::digest(&output))!=handle.digest{return Err(invalid("projected output digest mismatch"));}Arc::<[u8]>::from(output)}else{input.clone()};
-            validate_bytes(handle,&output)?;
+            validate_bytes(&handle,&output)?;
             if let (Some(source),Some(key))=(outputs.as_deref_mut(),Self::projection_output_key(handle)){source.record(key,&output)?;}
             output};
-            validate_bytes(handle,&output)?;
+            validate_bytes(&handle,&output)?;
             if !next.rows.contains_key(handle.digest()) {next.bytes+=output.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),output);}
             if let Some(recipe)=&handle.projection {next.projections.entry(handle.digest.clone()).or_default().push(recipe.clone());next.bytes+=32+handle.resident_bytes();}
         }
@@ -537,7 +538,7 @@ impl CodeObjectStore {
         if !handle.valid() {return Err(invalid("invalid wire list handle"));}
         {let window=self.window.lock().unwrap_or_else(|e|e.into_inner());
             if handle.projection.as_ref().is_none_or(|recipe|window.projections.get(handle.digest()).is_some_and(|recipes|recipes.iter().any(|previous|previous==recipe))) {
-                if let Some(bytes)=window.rows.get(&handle.digest).cloned(){validate_bytes(handle,&bytes)?;return Ok(bytes);}
+                if let Some(bytes)=window.rows.get(&handle.digest).cloned(){validate_bytes(&handle,&bytes)?;return Ok(bytes);}
             }
         }
         let nearby={let handles=self.lookahead.lock().unwrap_or_else(|e|e.into_inner());
@@ -564,36 +565,44 @@ fn validate_bytes(handle:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()> {
     } Ok(())
 }
 #[derive(Clone)]
-pub struct ListSourceSegment {charge:Arc<std::sync::OnceLock<usize>>,rows:Arc<Vec<ListObject>>,start:usize,end:usize,store:Option<Arc<CodeObjectStore>>}
+pub struct ListSourceSegment {source:Option<(Arc<crate::list_snapshot::Reader>,crate::list_snapshot::Chunk)>,charge:Arc<std::sync::OnceLock<usize>>,rows:Arc<Vec<ListObject>>,start:usize,end:usize,store:Option<Arc<CodeObjectStore>>}
 impl ListSourceSegment {
  pub fn len(&self)->usize {self.end-self.start}
- fn iter(&self)->std::slice::Iter<'_,ListObject> {self.rows[self.start..self.end].iter()}
+ fn row(&self,index:usize)->io::Result<ListObject>{if let Some((reader,chunk))=&self.source{return reader.row(chunk,index).map(ListObject::Addressed);}self.rows.get(index).cloned().ok_or_else(||invalid("list source row extent"))}
+ fn iter(&self)->impl Iterator<Item=io::Result<ListObject>>+'_ {(self.start..self.end).map(|index|self.row(index))}
+ fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){if let Some((reader,_))=&self.source{reader.charge(ledger);ledger.add_owned(self.resident_bytes());}else{ledger.add_shared(Arc::as_ptr(&self.rows),self.resident_bytes()+32);}}
  /// Accounting receipt for this exact immutable backing (not a reuse license).
  /// The inline cell never grows after allocation; mutation replaces the cell
  /// before changing/COWing rows. Slices share the original full-backing charge.
- pub fn resident_bytes(&self)->usize {*self.charge.get_or_init(||self.rows.capacity()*std::mem::size_of::<ListObject>()+self.rows.iter().map(list_object_charge).sum::<usize>())+std::mem::size_of::<std::sync::OnceLock<usize>>()+32}
+ pub fn resident_bytes(&self)->usize {if let Some((_,chunk))=&self.source{return 2048+chunk.words.capacity()*2;}*self.charge.get_or_init(||self.rows.capacity()*std::mem::size_of::<ListObject>()+self.rows.iter().map(list_object_charge).sum::<usize>())+std::mem::size_of::<std::sync::OnceLock<usize>>()+32}
 }
 const LIST_CHUNK:usize=256;
 fn list_object_charge(row:&ListObject)->usize {match row {ListObject::Resident(words)=>words.capacity()*4,ListObject::Addressed(handle)=>handle.resident_bytes()}}
-#[derive(Clone,Default)]
-struct ListChunkRows {chunks:Vec<ListSourceSegment>,ends:Vec<usize>,len:usize}
+#[derive(Clone)]
+struct ListChunkRows {words:Option<usize>,origin:Option<Arc<crate::list_snapshot::Reader>>,chunks:Vec<ListSourceSegment>,ends:Vec<usize>,len:usize}
+impl Default for ListChunkRows{fn default()->Self{Self{words:Some(0),origin:None,chunks:Vec::new(),ends:Vec::new(),len:0}}}
 impl ListChunkRows {
  fn len(&self)->usize {self.len}
  fn locate(&self,index:usize)->Option<(usize,usize)> {if index>=self.len{return None;}let chunk=self.ends.partition_point(|&end|end<=index);let base=if chunk==0{0}else{self.ends[chunk-1]};Some((chunk,self.chunks[chunk].start+index-base))}
- fn get(&self,index:usize)->Option<&ListObject>{let(c,i)=self.locate(index)?;self.chunks[c].rows.get(i)}
- fn get_mut(&mut self,index:usize)->Option<&mut ListObject>{let(c,i)=self.locate(index)?;self.chunks[c].charge=Arc::new(Default::default());Arc::make_mut(&mut self.chunks[c].rows).get_mut(i)}
- fn iter(&self)->impl Iterator<Item=&ListObject>{self.chunks.iter().flat_map(ListSourceSegment::iter)}
- fn range(&self,range:Range<usize>)->impl Iterator<Item=&ListObject>{let first=self.ends.partition_point(|&end|end<=range.start);let base=if first==0{0}else{self.ends[first-1]};self.chunks[first..].iter().flat_map(ListSourceSegment::iter).skip(range.start-base).take(range.len())}
- fn push_segment(&mut self,segment:ListSourceSegment){if segment.len()==0{return;}self.len+=segment.len();self.ends.push(self.len);self.chunks.push(segment);}
- fn push(&mut self,row:ListObject){let row=match row{ListObject::Resident(ListWords::Owned(words))=>ListObject::Resident(ListWords::Shared(words.into())),other=>other};if let Some(tail)=self.chunks.last_mut(){if tail.start==0&&tail.end==tail.rows.len()&&tail.end<LIST_CHUNK&&Arc::strong_count(&tail.rows)==1&&tail.resident_bytes().saturating_add(list_object_charge(&row)+std::mem::size_of::<ListObject>())<=BUDGET{tail.charge=Arc::new(Default::default());Arc::make_mut(&mut tail.rows).push(row);tail.end+=1;self.len+=1;*self.ends.last_mut().unwrap()=self.len;return;}}self.push_segment(ListSourceSegment{charge:Arc::new(Default::default()),rows:Arc::new(vec![row]),start:0,end:1,store:None});}
+ fn get(&self,index:usize)->Option<&ListObject>{let(c,i)=self.locate(index)?;if self.chunks[c].source.is_some(){return None;}self.chunks[c].rows.get(i)}
+ fn get_owned(&self,index:usize)->io::Result<ListObject>{let(c,i)=self.locate(index).ok_or_else(||invalid("list row extent"))?;self.chunks[c].row(i)}
+ fn get_mut(&mut self,index:usize)->io::Result<&mut ListObject>{self.origin=None;self.words=None;let(c,i)=self.locate(index).ok_or_else(||invalid("list row extent"))?;if let Some((reader,chunk))=self.chunks[c].source.as_ref(){let rows=(0..chunk.count).map(|at|reader.row(chunk,at).map(ListObject::Addressed)).collect::<io::Result<Vec<_>>>()?;self.chunks[c].rows=Arc::new(rows);self.chunks[c].source=None;}self.chunks[c].charge=Arc::new(Default::default());Arc::make_mut(&mut self.chunks[c].rows).get_mut(i).ok_or_else(||invalid("list row extent"))}
+ fn word_count(&self,index:usize)->io::Result<usize>{let(c,i)=self.locate(index).ok_or_else(||invalid("list word count extent"))?;if let Some((_,chunk))=&self.chunks[c].source{return chunk.words.get(i).map(|words|usize::from(*words)).ok_or_else(||invalid("list word count extent"));}Ok(match self.chunks[c].rows.get(i).ok_or_else(||invalid("list word count extent"))?{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words})}
+ fn replace(&mut self,index:usize,row:ListObject)->io::Result<()>{let total=self.words;let before=self.word_count(index)?;let after=match &row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words};*self.get_mut(index)?=row;self.words=total.and_then(|total|total.checked_sub(before)).and_then(|total|total.checked_add(after));Ok(())}
+ fn iter(&self)->impl Iterator<Item=io::Result<ListObject>>+'_ {self.chunks.iter().flat_map(ListSourceSegment::iter)}
+ fn range(&self,range:Range<usize>)->impl Iterator<Item=io::Result<ListObject>>+'_ {(range.start..range.end).map(|index|self.get_owned(index))}
+ fn push_segment(&mut self,segment:ListSourceSegment){self.origin=None;if segment.len()==0{return;}let words=if let Some((_,chunk))=&segment.source{Some(chunk.words[segment.start..segment.end].iter().map(|words|usize::from(*words)).sum())}else{segment.rows[segment.start..segment.end].iter().try_fold(0usize,|total,row|total.checked_add(match row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words}))};self.words=self.words.and_then(|total|words.and_then(|words|total.checked_add(words)));self.len+=segment.len();self.ends.push(self.len);self.chunks.push(segment);}
+ fn push(&mut self,row:ListObject){self.origin=None;let added=match &row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words};let old_words=self.words;let row=match row{ListObject::Resident(ListWords::Owned(words))=>ListObject::Resident(ListWords::Shared(words.into())),other=>other};if let Some(tail)=self.chunks.last_mut(){if tail.source.is_none()&&tail.start==0&&tail.end==tail.rows.len()&&tail.end<LIST_CHUNK&&Arc::strong_count(&tail.rows)==1&&tail.resident_bytes().saturating_add(list_object_charge(&row)+std::mem::size_of::<ListObject>())<=BUDGET{tail.charge=Arc::new(Default::default());Arc::make_mut(&mut tail.rows).push(row);tail.end+=1;self.len+=1;self.words=old_words.and_then(|total|total.checked_add(added));*self.ends.last_mut().unwrap()=self.len;return;}}self.push_segment(ListSourceSegment{source:None,charge:Arc::new(Default::default()),rows:Arc::new(vec![row]),start:0,end:1,store:None});}
  // The cumulative extent directory is maintained by the actual append/splice
  // producer. Demand starts at its addressed chunk, without scanning the prefix.
- fn segments(&self,range:Range<usize>,store:Option<Arc<CodeObjectStore>>)->Vec<ListSourceSegment>{debug_assert!(range.start<=range.end&&range.end<=self.len);let mut result=Vec::new();let first=self.ends.partition_point(|&end|end<=range.start);let mut base=if first==0{0}else{self.ends[first-1]};for chunk in &self.chunks[first..]{let end=base+chunk.len();if end>range.start&&base<range.end{result.push(ListSourceSegment{charge:chunk.charge.clone(),rows:chunk.rows.clone(),start:chunk.start+range.start.saturating_sub(base),end:chunk.start+(range.end.min(end)-base),store:store.clone()});}base=end;if base>=range.end{break;}}result}
- fn retained_bytes(&self)->usize{let mut seen=std::collections::HashSet::new();self.chunks.capacity()*std::mem::size_of::<ListSourceSegment>()+self.ends.capacity()*std::mem::size_of::<usize>()+self.chunks.iter().filter(|chunk|seen.insert(Arc::as_ptr(&chunk.rows))).map(ListSourceSegment::resident_bytes).sum::<usize>()}
+ fn segments(&self,range:Range<usize>,store:Option<Arc<CodeObjectStore>>)->Vec<ListSourceSegment>{debug_assert!(range.start<=range.end&&range.end<=self.len);let mut result=Vec::new();let first=self.ends.partition_point(|&end|end<=range.start);let mut base=if first==0{0}else{self.ends[first-1]};for chunk in &self.chunks[first..]{let end=base+chunk.len();if end>range.start&&base<range.end{result.push(ListSourceSegment{source:chunk.source.clone(),charge:chunk.charge.clone(),rows:chunk.rows.clone(),start:chunk.start+range.start.saturating_sub(base),end:chunk.start+(range.end.min(end)-base),store:store.clone()});}base=end;if base>=range.end{break;}}result}
+ fn retained_bytes(&self)->usize{let mut seen=std::collections::HashSet::new();let mut readers=std::collections::HashSet::new();self.chunks.capacity()*std::mem::size_of::<ListSourceSegment>()+self.ends.capacity()*std::mem::size_of::<usize>()+self.chunks.iter().filter(|chunk|seen.insert(Arc::as_ptr(&chunk.rows))).map(ListSourceSegment::resident_bytes).sum::<usize>()+self.chunks.iter().filter_map(|chunk|chunk.source.as_ref().map(|(reader,_)|reader)).filter(|reader|readers.insert(Arc::as_ptr(reader))).map(|reader|reader.retained_bytes()).sum::<usize>()}
+}
+impl ListChunkRows{
+ fn from_reader(reader:Arc<crate::list_snapshot::Reader>,store:Option<Arc<CodeObjectStore>>)->io::Result<Self>{let mut rows=Self::default();for chunk in reader.chunks()?{let end=chunk.count;rows.push_segment(ListSourceSegment{source:Some((reader.clone(),chunk)),charge:Arc::new(Default::default()),rows:Arc::new(Vec::new()),start:0,end,store:store.clone()});}if rows.len()!=reader.len(){return Err(invalid("list directory source extent"));}rows.origin=Some(reader);Ok(rows)}
+ fn publish_snapshot(&self,store:&dm_store::Store,parent:&dm_store::ProducerStage,width:usize)->io::Result<crate::list_snapshot::Handle>{if let Some(reader)=&self.origin{if let Some(handle)=reader.carry_root(store,parent,width)?{return Ok(handle);}}let mut writer=crate::list_snapshot::Writer::new(store,width)?;for segment in &self.chunks{if let Some((reader,chunk))=&segment.source{if segment.start==0&&segment.end==chunk.count{writer.carry(reader,chunk.clone())?;continue;}}let mut rows=Vec::new();let mut bytes=0usize;for row in segment.iter(){let ListObject::Addressed(handle)=row?else{return Err(io::Error::new(io::ErrorKind::Unsupported,"resident list snapshot requires code store"));};let charge=handle.resident_bytes().saturating_mul(4).saturating_add(256);if charge>1024*1024{return Err(io::Error::new(io::ErrorKind::Unsupported,"large list recipe snapshot"));}if !rows.is_empty()&&(rows.len()>=256||bytes.saturating_add(charge)>1024*1024){writer.rows(&rows)?;rows.clear();bytes=0;}bytes+=charge;rows.push(handle);}if !rows.is_empty(){writer.rows(&rows)?;}}writer.finish(parent)}
 }
 impl FromIterator<ListObject> for ListChunkRows {fn from_iter<T:IntoIterator<Item=ListObject>>(values:T)->Self{let mut rows=Self::default();for row in values{rows.push(row);}rows}}
-impl std::ops::Index<usize> for ListChunkRows {type Output=ListObject;fn index(&self,index:usize)->&ListObject{self.get(index).expect("list index out of bounds")}}
-impl std::ops::IndexMut<usize> for ListChunkRows {fn index_mut(&mut self,index:usize)->&mut ListObject{self.get_mut(index).expect("list index out of bounds")}}
 pub struct ListObjectTable {versions:crate::typed_table::RowVersions,rows:ListChunkRows,pub(crate) store:Option<Arc<CodeObjectStore>>}
 impl ListObjectTable {
     pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {versions:Default::default(),rows:ListChunkRows::default(),store}}
@@ -607,11 +616,12 @@ impl ListObjectTable {
     /// Distinct allocations/representations are unknown, not unequal values.
     /// COW mutation revokes sharing; no allocation address escapes this call.
     pub fn rows_share_source(&self,left:usize,right:usize)->io::Result<Option<bool>>{
-        let left_row=self.rows.get(left).ok_or_else(||invalid("list source comparison left out of bounds"))?;
-        let right_row=self.rows.get(right).ok_or_else(||invalid("list source comparison right out of bounds"))?;
+        let(lc,li)=self.rows.locate(left).ok_or_else(||invalid("list source comparison extent"))?;let(rc,ri)=self.rows.locate(right).ok_or_else(||invalid("list source comparison extent"))?;if let(Some((a,ac)),Some((b,bc)))=(&self.rows.chunks[lc].source,&self.rows.chunks[rc].source){if Arc::ptr_eq(a,b)&&ac.result.locator()==bc.result.locator()&&li==ri{return Ok(Some(true));}}
+        let left_row=self.rows.get_owned(left)?;
+        let right_row=self.rows.get_owned(right)?;
         if left==right{return Ok(Some(true));}
         let same=match(left_row,right_row){
-            (ListObject::Resident(ListWords::Shared(a)),ListObject::Resident(ListWords::Shared(b)))=>Arc::ptr_eq(a,b),
+            (ListObject::Resident(ListWords::Shared(a)),ListObject::Resident(ListWords::Shared(b)))=>Arc::ptr_eq(&a,&b),
             (ListObject::Addressed(a),ListObject::Addressed(b))=>a.digest==b.digest&&a.words==b.words&&a.width==b.width&&a.projection==b.projection,
             _=>false,
         };
@@ -620,7 +630,7 @@ impl ListObjectTable {
     /// Copy exact immutable same-table backing without materializing payloads.
     /// The new physical ID receives fresh append provenance; later mutation is COW.
     pub fn append_copy(&mut self,index:usize)->io::Result<usize>{
-        let row=self.rows.get(index).ok_or_else(||invalid("list copy source out of bounds"))?.clone();
+        let row=self.rows.get_owned(index)?.clone();
         match row{ListObject::Resident(words)=>Ok(self.append_resident(words)),ListObject::Addressed(handle)=>self.append_verified(handle)}
     }
     pub fn append_verified(&mut self,handle:VerifiedCodeHandle)->io::Result<usize> {
@@ -665,23 +675,23 @@ impl ListObjectTable {
     }
     pub fn prepare_range(&self,range:Range<usize>)->io::Result<()> {
         if range.end>self.len()||range.start>range.end||range.len()>ROW_WINDOW {return Err(invalid("wire list preparation range exceeds bound"));}
-        let handles:Vec<_>=self.rows.range(range).filter_map(|row|match row {ListObject::Addressed(h)=>Some(h.clone()),_=>None}).collect();
+        let handles:Vec<_>=self.rows.range(range).filter_map(|row|match row {Ok(ListObject::Addressed(h))=>Some(Ok(h)),Ok(_)=>None,Err(error)=>Some(Err(error))}).collect::<io::Result<Vec<_>>>()?;
         if handles.is_empty() {return Ok(());}
         let store=self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?;
         store.prefetch(&handles)
     }
     pub fn read_words(&self,index:usize)->io::Result<ListWords> {
-        match self.rows.get(index).ok_or_else(||invalid("wire list index out of bounds"))? {
+        match self.rows.get_owned(index)? {
             ListObject::Resident(words)=>Ok(words.clone()),ListObject::Addressed(h)=>{
-                let bytes=self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?.restore(h)?;
+                let bytes=self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?.restore(&h)?;
                 Ok(bytes[2..].chunks_exact(h.width).map(|b|if h.width==2 {u16::from_le_bytes(b.try_into().unwrap()) as u32}
                     else {u32::from_le_bytes(b.try_into().unwrap())}).collect::<Vec<_>>().into())}
         }
     }
     pub fn project(&self,index:usize,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {
-        match self.rows.get(index).ok_or_else(||invalid("list projection index out of bounds"))? {
-            ListObject::Resident(words)=>crate::list_projection::derive(words,schema),
-            ListObject::Addressed(handle)=>self.store.as_ref().ok_or_else(||invalid("list projection store missing"))?.list_projection(handle,schema),
+        match self.rows.get_owned(index)? {
+            ListObject::Resident(words)=>crate::list_projection::derive(&words,schema),
+            ListObject::Addressed(handle)=>self.store.as_ref().ok_or_else(||invalid("list projection store missing"))?.list_projection(&handle,schema),
         }
     }
     /// Whole-row replacement revokes the old row license without reading it.
@@ -689,16 +699,16 @@ impl ListObjectTable {
         if index>=self.rows.len(){return Err(invalid("list ID out of range"));}
         self.versions.mutate(index);
         let words=match words{ListWords::Owned(words)=>ListWords::Shared(words.into()),other=>other};
-        self.rows[index]=ListObject::Resident(words);
+        self.rows.replace(index,ListObject::Resident(words))?;
         Ok(())
     }
     pub fn materialize_mut(&mut self,index:usize)->io::Result<&mut ListWords> {
         if index>=self.len(){return Err(invalid("wire list index out of bounds"));}
         self.versions.mutate(index);
-        if matches!(self.rows.get(index),Some(ListObject::Addressed(_))) {
-            let words=self.read_words(index)?;self.rows[index]=ListObject::Resident(words);
+        if matches!(self.rows.get_owned(index)?,ListObject::Addressed(_)) {
+            let words=self.read_words(index)?;self.rows.replace(index,ListObject::Resident(words))?;
         }
-        match self.rows.get_mut(index) {Some(ListObject::Resident(words))=>Ok(words),_=>Err(invalid("wire list index out of bounds"))}
+        match self.rows.get_mut(index)? {ListObject::Resident(words)=>Ok(words),_=>Err(invalid("wire list index out of bounds"))}
     }
 }
 impl WireListSource for ListObjectTable {
@@ -706,7 +716,7 @@ impl WireListSource for ListObjectTable {
     fn resident_words(&self,index:usize)->Option<&ListWords> {match self.rows.get(index)? {ListObject::Resident(words)=>Some(words),_=>None}}
     fn reference_license(&self,index:usize,width:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{
         if !matches!(width,2|4){return Err(invalid("wire list reference width"));}
-        match self.rows.get(index).ok_or_else(||invalid("wire list reference index out of bounds"))?{
+        match self.rows.get_owned(index)?{
             ListObject::Resident(words)=>{
                 if words.len()>u16::MAX as usize{return Err(invalid("wire list reference shape exceeds bound"));}
                 // Narrow encodability requires checking every operand; keep the
@@ -718,30 +728,30 @@ impl WireListSource for ListObjectTable {
         Ok(self.versions.range_license(index,index+1,self.len()).map(|license|Arc::new(ListReferenceWindow{width,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
     }
     fn reference_identity(&self,index:usize,width:usize)->io::Result<Option<ListReferenceIdentity>> {
-        let identity=match self.rows.get(index).ok_or_else(||invalid("wire list index out of bounds"))? {
-            ListObject::Resident(words)=>ListReferenceIdentity {kind:ListReferenceIdentityKind::RawBytesSHA,digest:format!("{:x}",Sha256::digest(encode(words,width)?)),words:words.len(),width},
+        let identity=match self.rows.get_owned(index)? {
+            ListObject::Resident(words)=>ListReferenceIdentity {kind:ListReferenceIdentityKind::RawBytesSHA,digest:format!("{:x}",Sha256::digest(encode(&words,width)?)),words:words.len(),width},
             ListObject::Addressed(handle)=>{
                 if !handle.valid()||handle.width!=width||self.store.is_none() {return Err(invalid("wire list identity witness mismatch"));}
                 ListReferenceIdentity {kind:match handle.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity},digest:handle.digest.clone(),words:handle.words,width}
             }
         };Ok(Some(identity))
     }
-    fn word_count(&self,index:usize)->io::Result<usize> {match self.rows.get(index).ok_or_else(||invalid("wire list index out of bounds"))? {
-        ListObject::Resident(words)=>Ok(words.len()),ListObject::Addressed(h)=>Ok(h.words)}}
+    fn total_word_count(&self,width:usize)->io::Result<Option<usize>>{if !matches!(width,2|4){return Err(invalid("list total width"));}if self.rows.chunks.iter().any(|chunk|chunk.source.as_ref().map_or_else(||chunk.rows.iter().any(|row|matches!(row,ListObject::Addressed(handle) if handle.object_width()!=width)),|(reader,_)|reader.width()!=width)){return Ok(None);}Ok(self.rows.words)}
+    fn word_count(&self,index:usize)->io::Result<usize>{self.rows.word_count(index)}
     fn read_wire(&self,index:usize,width:usize)->io::Result<Arc<[u8]>> {
-        match self.rows.get(index).ok_or_else(||invalid("wire list index out of bounds"))? {
-            ListObject::Resident(words)=>Ok(encode(words,width)?.into()),ListObject::Addressed(h)=>{
+        match self.rows.get_owned(index)? {
+            ListObject::Resident(words)=>Ok(encode(&words,width)?.into()),ListObject::Addressed(h)=>{
                 if h.width!=width {return Err(invalid("wire list width witness mismatch"));}
-                self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?.restore(h)}
+                self.store.as_ref().ok_or_else(||invalid("wire list store missing"))?.restore(&h)}
         }
     }
     fn prepare_reference_indices(&self,indices:&[usize])->io::Result<()> {
         if indices.len()>ROW_WINDOW{return Err(invalid("reference list preparation exceeds row bound"));}
         let mut handles=Vec::new();let mut seen=HashSet::new();let mut bytes=0usize;
-        for &index in indices {match self.rows.get(index).ok_or_else(||invalid("reference list index out of bounds"))? {
+        for &index in indices {match self.rows.get_owned(index)? {
             ListObject::Resident(_)=>{},ListObject::Addressed(handle)=>{
                 if !handle.valid(){return Err(invalid("reference list handle invalid"));}
-                let first=seen.insert(handle.digest.as_str());
+                let first=seen.insert(handle.digest.clone());
                 // Projected reads charge every supplied handle's certificate,
                 // including repeated plain handles in a mixed window.
                 let charge=handle.resident_bytes()+if first||handle.projection.is_some(){2+handle.words*handle.width}else{0};
@@ -764,31 +774,19 @@ impl WireListSource for ListObjectTable {
 impl ListObjectTable {
     fn stage_resident_range(&mut self,range:Range<usize>,width:usize,store:&Arc<CodeObjectStore>)->io::Result<()> {
         if range.start>range.end||range.end>self.rows.len(){return Err(invalid("resident staging range invalid"));}
-        let mut start=range.start;
-        while start<range.end {
-            let mut end=start;let mut charge=0usize;let mut count=0usize;
-            while end<range.end&&end-start<ROW_WINDOW {
-                if let ListObject::Resident(words)=&self.rows[end] {
-                    let added=2+words.len()*width+256;
-                    if count!=0&&(count>=WINDOW||charge.saturating_add(added)>BUDGET){break;}
-                    if added>BUDGET{return Err(invalid("resident staging object exceeds bound"));}
-                    charge+=added;count+=1;
-                }
-                end+=1;
-            }
-            let indices:Vec<_>=(start..end).filter(|&id|matches!(&self.rows[id],ListObject::Resident(_))).collect();
-            let handles={let input:Vec<_>=indices.iter().filter_map(|&id|match &self.rows[id]{ListObject::Resident(words)=>Some((words.as_slice(),width)),_=>None}).collect();store.stage_batch(&input)?};
-            // Keep original ownership until the whole bounded batch succeeds.
-            for (id,handle) in indices.into_iter().zip(handles){self.rows[id]=ListObject::Addressed(handle);}
-            start=end;
-        }
+        // Source-backed chunks are already certified addressed handles. Only
+        // actual resident producer chunks are inspected/staged.
+        let mut indices=Vec::new();let mut words=Vec::new();let mut bytes=0usize;
+        let mut base=0usize;let mut resident=Vec::new();for chunk in &self.rows.chunks{let end=base+chunk.len();if chunk.source.is_none()&&end>range.start&&base<range.end{resident.push(base.max(range.start)..end.min(range.end));}base=end;}
+        for chunk_range in resident{for index in chunk_range{if let ListObject::Resident(value)=self.rows.get_owned(index)?{let charge=2+value.len()*width+256;if charge>BUDGET{return Err(invalid("resident staging object exceeds bound"));}if !indices.is_empty()&&(indices.len()>=WINDOW||bytes.saturating_add(charge)>BUDGET){let input:Vec<_>=words.iter().map(|value:&ListWords|(value.as_slice(),width)).collect();let handles=store.stage_batch(&input)?;for (id,handle) in indices.drain(..).zip(handles){self.rows.replace(id,ListObject::Addressed(handle))?;}words.clear();bytes=0;}indices.push(index);words.push(value);bytes+=charge;}}}
+        if !indices.is_empty(){let input:Vec<_>=words.iter().map(|value:&ListWords|(value.as_slice(),width)).collect();let handles=store.stage_batch(&input)?;for(id,handle)in indices.into_iter().zip(handles){self.rows.replace(id,ListObject::Addressed(handle))?;}}
         Ok(())
     }
     fn window_end(&self,start:usize,max_rows:usize)->io::Result<usize> {
         if start>self.len()||max_rows==0 {return Err(invalid("invalid wire source window"));}
         let mut end=start;let mut bytes=0;let mut objects=0usize;let mut seen=HashSet::new();
         while end<self.len()&&end-start<max_rows.min(ROW_WINDOW) {
-            let handle=match &self.rows[end] {ListObject::Resident(_)=>None,ListObject::Addressed(handle)=>Some(handle)};
+            let row=self.rows.get_owned(end)?;let handle=match &row {ListObject::Resident(_)=>None,ListObject::Addressed(handle)=>Some(handle)};
             if let Some(handle)=handle {
                 if !handle.valid(){return Err(invalid("invalid wire source handle"));}
                 // Equal output digests may carry distinct authenticated bases or
@@ -796,10 +794,10 @@ impl ListObjectTable {
                 // reader's recipe/base preflight cannot reject our own window.
                 // Ordinary duplicate objects still share their payload charge.
                 let projected=handle.projection.is_some();
-                let distinct=projected||!seen.contains(handle.digest.as_str());
+                let distinct=projected||!seen.contains(&handle.digest);
                 let charge=handle.resident_bytes()+if distinct{2+handle.words*handle.width}else{0};
                 if end>start&&(bytes+charge>BUDGET||(distinct&&objects>=WINDOW)){break;}
-                bytes+=charge;if distinct{objects+=1;}seen.insert(handle.digest.as_str());
+                bytes+=charge;if distinct{objects+=1;}seen.insert(handle.digest.clone());
             }
             end+=1;
         }
@@ -814,19 +812,20 @@ struct PipelinedLists<'a> {
     current:Mutex<(usize,usize,ReadWindow)>,
 }
 impl WireListSource for PipelinedLists<'_> {
+    fn total_word_count(&self,width:usize)->io::Result<Option<usize>>{self.lists.total_word_count(width)}
     fn len(&self)->usize {self.lists.len()}
     fn word_count(&self,index:usize)->io::Result<usize> {self.lists.word_count(index)}
     fn resident_words(&self,index:usize)->Option<&ListWords> {self.lists.resident_words(index)}
     fn read_wire(&self,index:usize,width:usize)->io::Result<Arc<[u8]>> {
-        match self.lists.rows.get(index).ok_or_else(||invalid("pipelined list index out of range"))? {
-            ListObject::Resident(words)=>Ok(encode(words,width)?.into()),
+        match self.lists.rows.get_owned(index)? {
+            ListObject::Resident(words)=>Ok(encode(&words,width)?.into()),
             ListObject::Addressed(handle)=>{
                 if handle.width!=width {return Err(invalid("pipelined list width mismatch"));}
                 let current=self.current.lock().map_err(|_|invalid("pipelined source lock poisoned"))?;
                 if index<current.0||index>=current.1 {return Err(invalid("pipelined list outside current window"));}
                 if let Some(recipe)=&handle.projection {if !current.2.projections.get(handle.digest()).is_some_and(|recipes|recipes.iter().any(|verified|verified==recipe)){return Err(invalid("pipelined projection certificate missing"));}}
                 let bytes=current.2.rows.get(handle.digest()).cloned().ok_or_else(||invalid("pipelined code object missing"))?;
-                validate_bytes(handle,&bytes)?;Ok(bytes)
+                validate_bytes(&handle,&bytes)?;Ok(bytes)
             }
         }
     }
@@ -842,10 +841,11 @@ impl WireListSource for PipelinedLists<'_> {
     }
 }
 #[derive(Serialize,Deserialize)]
-pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_strings:Option<crate::string_snapshot::AddressedStrings>,#[serde(default,skip_serializing_if="Option::is_none")] named_procedures:Option<crate::procedure_names::Snapshot>}
+pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_strings:Option<crate::string_snapshot::AddressedStrings>,#[serde(default,skip_serializing_if="Option::is_none")] named_procedures:Option<crate::procedure_names::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_lists:Option<crate::list_snapshot::Handle>}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 impl PhysicalSnapshot{
+    pub fn list_ownership_key(&self)->Option<dm_store::Key>{self.addressed_lists.as_ref().map(crate::list_snapshot::Handle::ownership_key)}
     pub fn address_strings(&mut self,store:&dm_store::Store)->io::Result<dm_store::ProducerStage>{
         if self.version!=3||self.addressed_strings.is_some(){return Err(invalid("string snapshot source shape"));}
         let (handle,stage)=crate::string_snapshot::publish(store,&self.metadata.strings)?;
@@ -908,7 +908,7 @@ impl PreparedRangeAppend {
  pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
   ledger.add_owned(std::mem::size_of::<Self>()+self.targets.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>()+self.prefixes.capacity()*std::mem::size_of::<(u32,usize,Option<[u8;32]>)>()+self.replacements.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.footer_appends.capacity()*std::mem::size_of::<(u32,Vec<u32>)>()+self.replacements.iter().chain(&self.footer_appends).map(|(_,words)|words.capacity()*4).sum::<usize>());
   ledger.add_shared(Arc::as_ptr(&self.range),self.range.own_resident_bytes()+32);
-  crate::typed_table::charge_retained_segments(&self.procs,|_|0,ledger);crate::typed_table::charge_retained_segments(&self.variables,|_|0,ledger);for segment in &self.lists{ledger.add_shared(Arc::as_ptr(&segment.rows),segment.resident_bytes()+32);if let Some(store)=&segment.store{store.charge_retained(ledger);}}
+  crate::typed_table::charge_retained_segments(&self.procs,|_|0,ledger);crate::typed_table::charge_retained_segments(&self.variables,|_|0,ledger);for segment in &self.lists{segment.charge_retained(ledger);if let Some(store)=&segment.store{store.charge_retained(ledger);}}
   ledger.add_owned(self.lists.capacity()*std::mem::size_of::<ListSourceSegment>());self.store.charge_retained(ledger);
  }
 }
@@ -934,8 +934,8 @@ impl PreparedPhysicalSubtree {
     if let Some(&slot)=owner_slots.get(id){let prior:&mut(u32,Option<VerifiedCodeHandle>,VerifiedCodeHandle)=&mut owners[slot];if !same_raw_handle(&prior.2,before){return Err(invalid("prepared subtree owner content chain mismatch"));}prior.2=after.clone();}
     else{let external=(*id as usize)<start.lists;if !external{
       let source=children[..child_index].iter().find(|source|(*id as usize)>=source.range.start.lists&&(*id as usize)<source.range.end.lists).ok_or_else(||invalid("prepared subtree internal owner missing"))?;
-      let mut local=*id as usize-source.range.start.lists;let mut row=None;for segment in &source.lists{if local<segment.len(){row=segment.rows.get(segment.start+local);break;}local-=segment.len();}
-      let matches=match row{Some(ListObject::Addressed(handle))=>same_raw_handle(handle,before),Some(ListObject::Resident(words))=>words.len()==before.words&&format!("{:x}",Sha256::digest(encode(words,before.width)?))==before.digest,_=>false};
+      let mut local=*id as usize-source.range.start.lists;let mut row=None;for segment in &source.lists{if local<segment.len(){row=Some(segment.row(segment.start+local)?);break;}local-=segment.len();}
+      let matches=match row{Some(ListObject::Addressed(handle))=>same_raw_handle(&handle,before),Some(ListObject::Resident(words))=>words.len()==before.words&&format!("{:x}",Sha256::digest(encode(&words,before.width)?))==before.digest,_=>false};
       if !matches{return Err(invalid("prepared subtree internal owner source mismatch"));}
      }
      if external{if let Some(identity)=child.entry_identities.get(id){entry_identities.insert(*id,identity.clone());charge=charge.saturating_add(identity.digest.capacity());}}
@@ -970,7 +970,7 @@ impl PreparedPhysicalRange {
     for row in &self.range.strings{let(ptr,bytes)=row.data.allocation();ledger.add_shared(ptr,bytes);}
     ledger.add_owned(self.entry_identities.capacity()*(std::mem::size_of::<(u32,ListReferenceIdentity)>()+16)+self.entry_identities.values().map(|identity|identity.digest.capacity()).sum::<usize>());
     ledger.add_owned(std::mem::size_of::<Self>()+32+self.lists.capacity()*std::mem::size_of::<ListSourceSegment>()+self.owners.capacity()*std::mem::size_of::<(u32,VerifiedCodeHandle,VerifiedCodeHandle)>()+self.owners.iter().map(|(_,before,after)|before.resident_bytes()+after.resident_bytes()).sum::<usize>()+self.pointers.capacity()*std::mem::size_of::<(OwnerTarget,u32,u32)>());
-    for segment in &self.lists {ledger.add_shared(Arc::as_ptr(&segment.rows),segment.resident_bytes()+32);if let Some(store)=&segment.store {store.charge_retained(ledger);}}
+    for segment in &self.lists {segment.charge_retained(ledger);if let Some(store)=&segment.store {store.charge_retained(ledger);}}
     crate::typed_table::charge_retained_segments(&self.procs,|_|0,ledger);crate::typed_table::charge_retained_segments(&self.variables,|_|0,ledger);
     self.store.charge_retained(ledger);
  }
@@ -1182,7 +1182,7 @@ impl WireImageBuilder {
         let mut lists=Vec::with_capacity(end.lists-start.lists);
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
         if let Some(store)=self.lists.store.clone(){self.lists.stage_resident_range(start.lists..end.lists,width,&store)?;}
-        for row in self.lists.rows.range(start.lists..end.lists) {
+        for row in self.lists.rows.range(start.lists..end.lists) {let row=row?;
             lists.push(match row {ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone()),ListObject::Resident(words)=>SnapshotList::Resident(words.clone())});
         }
         let list_seconds=phase.elapsed().as_secs_f64();let phase=std::time::Instant::now();
@@ -1199,7 +1199,7 @@ impl WireImageBuilder {
     }
     pub fn append_range(&mut self,range:&PhysicalRange)->io::Result<()> {let prepared=self.prepare_range_impl(range)?;self.append_prepared_once(prepared)}
     pub(crate) fn addressed_owner_entry_identity(&self,id:u32)->io::Result<Option<ListReferenceIdentity>>{
-        if !matches!(self.lists.rows.get(id as usize),Some(ListObject::Addressed(_))){return Ok(None);}
+        if !matches!(self.lists.rows.get_owned(id as usize)?,ListObject::Addressed(_)){return Ok(None);}
         let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};self.lists.reference_identity(id as usize,width)
     }
     /// Compare an exact current symbolic owner sequence using immutable bytes
@@ -1265,7 +1265,7 @@ impl WireImageBuilder {
         for (id,before,_) in &prepared.owners {
             let fallback=ListReferenceIdentity{kind:ListReferenceIdentityKind::RawBytesSHA,digest:before.digest.clone(),words:before.words,width:before.width};
             let expected=prepared.entry_identities.get(id).unwrap_or(&fallback);
-            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle)) if handle.width!=expected.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            if matches!(self.lists.rows.get_owned(*id as usize)?,ListObject::Addressed(handle) if handle.width!=expected.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
             let actual=self.lists.reference_identity(*id as usize,expected.width)?.ok_or_else(||invalid("prepared owner identity missing"))?;
             if actual.kind!=expected.kind{prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
             if actual.digest!=expected.digest||actual.words!=expected.words||actual.width!=expected.width{prepared_observation(|stats|stats.content=stats.content.saturating_add(1));return Ok(false);}
@@ -1281,7 +1281,7 @@ impl WireImageBuilder {
         let range=&prepared.range;
         self.procs.append_segments(prepared.procs.clone())?;self.variables.append_segments(prepared.variables.clone())?;self.lists.append_source_segments(prepared.lists.clone())?;
         self.strings.extend(&range.strings);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference,self.metadata.proc_references.len(),range.references.len());self.metadata.proc_references.extend_from_slice(&range.references);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::Instance,self.metadata.instances.len(),range.instances.len());self.metadata.instances.extend_from_slice(&range.instances);
-        for (id,_,after) in &prepared.owners{self.lists.versions.mutate(*id as usize);self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
+        for (id,_,after) in &prepared.owners{self.lists.versions.mutate(*id as usize);self.lists.rows.replace(*id as usize,ListObject::Addressed(after.clone()))?;}
         for &(target,_,after) in &prepared.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=range.end.mutations;self.attachments.clear();self.metadata.header.flags=range.end.header_flags;
         if self.range_cursor()!=range.end{return Err(invalid("prepared range end mismatch"));}prepared_observation(|stats|stats.hits=stats.hits.saturating_add(1));Ok(true)
@@ -1293,7 +1293,7 @@ impl WireImageBuilder {
         for(id,before,_)in &subtree.owners{if let Some(before)=before{
             let fallback=ListReferenceIdentity{kind:ListReferenceIdentityKind::RawBytesSHA,digest:before.digest.clone(),words:before.words,width:before.width};
             let expected=subtree.entry_identities.get(id).unwrap_or(&fallback);
-            if matches!(self.lists.rows.get(*id as usize),Some(ListObject::Addressed(handle))if handle.width!=expected.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
+            if matches!(self.lists.rows.get_owned(*id as usize)?,ListObject::Addressed(handle)if handle.width!=expected.width){prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
             let current=self.lists.reference_identity(*id as usize,expected.width)?.ok_or_else(||invalid("prepared subtree owner identity missing"))?;
             if current.kind!=expected.kind{prepared_observation(|stats|stats.kind=stats.kind.saturating_add(1));return Ok(false);}
             if current.digest!=expected.digest||current.words!=expected.words||current.width!=expected.width{prepared_observation(|stats|stats.content=stats.content.saturating_add(1));return Ok(false);}
@@ -1311,7 +1311,7 @@ impl WireImageBuilder {
         for &(target,_,_)in &subtree.pointers{if let OwnerTarget::Class{class,..}=target{self.classes.row_mut(class as usize)?;}}
         self.procs.append_segments(procs)?;self.variables.append_segments(variables)?;self.lists.append_source_segments(lists)?;
         for child in &subtree.children{self.strings.extend(&child.range.strings);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference,self.metadata.proc_references.len(),child.range.references.len());self.metadata.proc_references.extend_from_slice(&child.range.references);self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::Instance,self.metadata.instances.len(),child.range.instances.len());self.metadata.instances.extend_from_slice(&child.range.instances);}
-        for(id,_,after)in &subtree.owners{self.lists.versions.mutate(*id as usize);self.lists.rows[*id as usize]=ListObject::Addressed(after.clone());}
+        for(id,_,after)in &subtree.owners{self.lists.versions.mutate(*id as usize);self.lists.rows.replace(*id as usize,ListObject::Addressed(after.clone()))?;}
         for &(target,_,after)in &subtree.pointers{match target{OwnerTarget::Class{class,slot}=>self.classes.row_mut(class as usize)?.lists_and_procs[slot as usize]=after,OwnerTarget::World=>self.metadata.world.ids[3]=after,OwnerTarget::VariableFooter=>self.metadata.variable_footer=after};}
         self.mutation_count=subtree.end.mutations;self.metadata.header.flags=subtree.end.header_flags;self.attachments.clear();
         if self.range_cursor()!=subtree.end{return Err(invalid("prepared subtree end mismatch"));}prepared_observation(|stats|stats.hits=stats.hits.saturating_add(1));Ok(true)
@@ -1426,44 +1426,47 @@ impl WireImageBuilder {
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
         +metadata.header.version_line.capacity()+metadata.header.compatibility_line.capacity()+metadata.header.executor_line.as_ref().map_or(0,Vec::capacity)
     }
-    pub fn freeze_resident_lists(&mut self) {for index in 0..self.lists.len(){if matches!(self.lists.rows.get(index),Some(ListObject::Resident(ListWords::Owned(_)))){if let ListObject::Resident(words)=&mut self.lists.rows[index]{let old=std::mem::take(words);if let ListWords::Owned(old)=old{*words=ListWords::Shared(old.into());}}}}}
+    pub fn freeze_resident_lists(&mut self) {for chunk in &mut self.lists.rows.chunks{if chunk.source.is_some(){continue;}if chunk.rows.iter().any(|row|matches!(row,ListObject::Resident(ListWords::Owned(_)))){self.lists.rows.origin=None;chunk.charge=Arc::new(Default::default());for row in Arc::make_mut(&mut chunk.rows){if let ListObject::Resident(words)=row{let old=std::mem::take(words);*words=match old{ListWords::Owned(value)=>ListWords::Shared(value.into()),other=>other};}}}}}
     pub fn snapshot(&self)->io::Result<Self> {
         let rows=self.lists.rows.clone();
         Ok(Self {native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
-    pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot>{self.export_snapshot_strings(None)}
+    pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot>{self.export_snapshot_strings(None,None)}
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
     pub fn export_snapshot_addressed_strings(&mut self,store:&dm_store::Store)->io::Result<(PhysicalSnapshot,dm_store::ProducerStage)>{
         let(handle,stage)=self.strings.publish(store)?;
         let named=match self.named_procedure_ids(){Ok(map)=>{let(map,_)=map.capture_owned(store,&stage)?;let occurrences=self.named_procedures.occurrences().map(|map|map.capture_owned(store,&stage).map(|(map,_)|map)).transpose()?;Some(crate::procedure_names::Snapshot{map,procs:self.procs.len(),strings:self.strings.len(),occurrences})},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE named procedure snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
-        let mut snapshot=self.export_snapshot_strings(Some(handle))?;snapshot.named_procedures=named;
+        self.freeze_resident_lists();let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};if let Some(code)=self.lists.store.clone(){self.lists.stage_resident_range(0..self.lists.len(),width,&code)?;code.flush()?;}
+        let list_handle=match self.lists.rows.publish_snapshot(store,&stage,width){Ok(handle)=>Some(handle),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed list snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
+        let mut snapshot=self.export_snapshot_strings(Some(handle),list_handle.clone())?;
+        if let Some(list_handle)=list_handle{self.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(store,list_handle)?,self.lists.store.clone())?;}snapshot.named_procedures=named;
         if let Some(names)=&snapshot.named_procedures{match self.named_procedures.install(self,names.map.clone(),names.occurrences.clone()){Ok(())=>{},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{},Err(error)=>return Err(error)}}
         Ok((snapshot,stage))
     }
-    fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>)->io::Result<PhysicalSnapshot> {
+    fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>,addressed_lists:Option<crate::list_snapshot::Handle>)->io::Result<PhysicalSnapshot> {
         self.freeze_resident_lists();self.classes.address_resident_segments()?;self.procs.address_resident_segments()?;self.variables.address_resident_segments()?;
         let classes=self.classes.export_page_slices(0,self.classes.len())?;
         let procs=self.procs.export_page_slices(0,self.procs.len())?;let variables=self.variables.export_page_slices(0,self.variables.len())?;
-        let mut lists=Vec::with_capacity(self.lists.rows.len());
+        let mut lists=Vec::new();
         let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
-        if let Some(store)=self.lists.store.clone(){let count=self.lists.len();self.lists.stage_resident_range(0..count,width,&store)?;}
-        for row in self.lists.rows.iter() {
+        if addressed_lists.is_none(){if let Some(store)=self.lists.store.clone(){let count=self.lists.len();self.lists.stage_resident_range(0..count,width,&store)?;}
+        for row in self.lists.rows.iter() {let row=row?;
             lists.push(match row {ListObject::Resident(words)=>SnapshotList::Resident(words.clone()),ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone())});
         }
-        if let Some(store)=&self.lists.store {store.flush()?;}
+        }if let Some(store)=&self.lists.store {store.flush()?;}
         let mut metadata=self.metadata.clone();let version=if addressed_strings.is_some(){4}else{metadata.strings=self.strings.materialize()?;3};
-        Ok(PhysicalSnapshot {version,mutation_count:self.mutation_count,metadata,classes,lists,procs,variables,addressed_strings,named_procedures:None})
+        Ok(PhysicalSnapshot {version,mutation_count:self.mutation_count,metadata,classes,lists,procs,variables,addressed_lists,addressed_strings,named_procedures:None})
     }
     pub fn restore_snapshot_addressed(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>,strings_store:&dm_store::Store)->io::Result<Self>{
-        let named=snapshot.named_procedures.take();
-        if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}let strings=crate::string_table::StringObjectTable::addressed(strings_store.clone(),handle)?;snapshot.version=3;let mut image=Self::restore_snapshot(snapshot,store)?;image.strings=strings;
+        let named=snapshot.named_procedures.take();let addressed_lists=snapshot.addressed_lists.take();if addressed_lists.is_some()&&!snapshot.lists.is_empty(){return Err(invalid("addressed list snapshot mixed rows"));}
+        if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}let strings=crate::string_table::StringObjectTable::addressed(strings_store.clone(),handle)?;snapshot.version=3;let mut image=Self::restore_snapshot(snapshot,store)?;image.strings=strings;if let Some(handle)=addressed_lists{image.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(strings_store,handle)?,image.lists.store.clone())?;}
             if let Some(mut names)=named{if names.procs!=image.procs.len()||names.strings!=image.strings.len()||names.map.len()>names.procs||names.occurrences.as_ref().is_some_and(|rows|rows.len()!=names.map.len()){return Err(invalid("named procedure snapshot extent"));}names.map.bind(strings_store)?;if let Some(rows)=&mut names.occurrences{rows.bind(strings_store)?;}image.named_procedures.install(&image,names.map,names.occurrences)?;}
             return Ok(image);}
-        if named.is_some(){return Err(invalid("named procedure snapshot requires addressed strings"));}
+        if named.is_some()||addressed_lists.is_some(){return Err(invalid("named procedure snapshot requires addressed strings"));}
         Self::restore_snapshot(snapshot,store)
     }
     pub fn restore_snapshot(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>)->io::Result<Self> {
-        if snapshot.version!=3||snapshot.named_procedures.is_some()||snapshot.addressed_strings.is_some()||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
+        if snapshot.version!=3||snapshot.named_procedures.is_some()||snapshot.addressed_strings.is_some()||snapshot.addressed_lists.is_some()||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
         let class_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)));
         let mut classes=crate::typed_table::TypedTable::default().with_backing(Some(class_store.clone()));classes.append_page_slices(class_store,snapshot.classes)?;
         let proc_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_NAMES)));
@@ -1516,7 +1519,7 @@ impl WireImage {
     /// Replace already certified native list ownership with addressed exact
     /// wire objects. No reference authorization changes during this move.
     pub fn archive_lists(&mut self,store:Arc<CodeObjectStore>)->io::Result<()> {
-        if self.lists.rows.iter().any(|row|matches!(row,ListObject::Addressed(_)))
+        if self.lists.rows.iter().try_fold(false,|any,row|row.map(|row|any||matches!(row,ListObject::Addressed(_))))?
             &&self.lists.store.as_ref().is_none_or(|old|!Arc::ptr_eq(old,&store)) {
             return Err(invalid("wire list objects belong to another store"));
         }
@@ -1556,7 +1559,7 @@ impl WireImage {
                 let mut start=0;
                 while start<self.lists.len() {
                     let end=self.lists.window_end(start,ROW_WINDOW)?;
-                    let handles:Vec<_>=self.lists.rows.range(start..end).filter_map(|row|match row {ListObject::Addressed(handle)=>Some(handle.clone()),_=>None}).collect();
+                    let handles:Vec<_>=self.lists.rows.range(start..end).filter_map(|row|match row {Ok(ListObject::Addressed(handle))=>Some(Ok(handle)),Ok(_)=>None,Err(error)=>Some(Err(error))}).collect::<io::Result<Vec<_>>>()?;
                     let window=if handles.is_empty() {Ok(ReadWindow::default())}else {{let store=self.lists.store.as_ref().ok_or_else(||invalid("pipelined code store missing"))?;if handles.iter().any(|handle|handle.projection.is_some()){if let Some(source)=&projected_source{let mut source=source.lock().map_err(|_|invalid("projected producer poisoned"))?;store.read_projected_owned_with(&handles,source.as_mut())}else{store.read_owned(&handles)}}else{store.read_owned(&handles)}}};
                     let failed=window.is_err();
                     if sender.send(window.map(|window|(start,end,window))).is_err()||failed {return Ok(());}
@@ -1587,7 +1590,7 @@ impl WireImageBuilder {
             ||a.variable_footer!=b.variable_footer||a.proc_references!=b.proc_references||a.instances!=b.instances
             ||a.map_objects!=b.map_objects||a.world!=b.world||!self.strings.same_prefix_as(&prefix.strings)||self.lists.rows.len()!=prefix.lists.rows.len()
             ||!self.procs.same_prefix_as(&prefix.procs)||!self.variables.same_prefix_as(&prefix.variables) {return Ok(None);}
-        for (a,b) in self.lists.rows.iter().zip(prefix.lists.rows.iter()) {
+        for (a,b) in self.lists.rows.iter().zip(prefix.lists.rows.iter()) {let(a,b)=(a?,b?);
             let same=match (a,b) {
                 (ListObject::Resident(a),ListObject::Resident(b))=>a==b,
                 (ListObject::Addressed(a),ListObject::Addressed(b))=>a.digest==b.digest&&a.width==b.width&&a.words==b.words&&a.projection==b.projection,

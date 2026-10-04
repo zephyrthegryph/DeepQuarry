@@ -624,3 +624,28 @@ handoffs, rather than scanning eager invocation metadata three times.
 These are source migrations pending compilation, not performance measurements.
 
 FI coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example using the existing shared target and sccache, 16.23 seconds (16.429 seconds elapsed), exit 0. Log: tools/dmb/target/fi-check.log. Grouped certificate column reads use shared verified Store payloads; the live batch and one maximum-column conversion scratch stay within existing admission budgets. Source owner-plan carry, candidate epoch receipts and final snapshot accounting consolidation compile together. No tests, benchmarks or native executable rebuild ran.
+
+## FJ in progress (not yet checked)
+
+ProducerStage membership is append-stable: only the last/new membership groups
+are published, and already-owned retains still check current witnesses without
+rewriting ownership groups. Eligibility uses the shared checksum/witness path
+with its existing legacy per-row bound, without reading packed member payloads.
+Packed owned reads obtain payloads and exact locator witnesses in one snapshot,
+then perform transactional retention before minting ownership receipts.
+
+Changed-shard publication reuses bounded old compact roster windows and builds
+its source routing once. Adaptive reads stream bounded batches rather than
+concatenating pressure splits. The 32 MiB account bounds leased plan/transport
+working sets; complete immutable source-index metadata is reported separately.
+Optional carry pressure serializes actual current plans. Single large changed
+shards and legacy full-shard fallback remain explicit derivation boundaries.
+
+Addressed list snapshots are being implemented: persistent source-owned chunks,
+fallible lazy handle demand, exact count/width/word totals, and snapshot-parent
+ownership handoff. Compiler parents retain the new list root. Native emission
+accepts optional producer word totals for capacity estimates and checks each
+actual row count/bytes while writing, avoiding source-wide sizing prepasses.
+No new runtime timings, tests, or benchmarks are available for this batch.
+
+FJ coherent compilation passed on 2026-10-04: Cargo check -j1 for dm-compile binary and iteration_bench example, existing shared target and sccache, 22.21 seconds (22.412 seconds elapsed), exit 0. Log: tools/dmb/target/fj-check-retry2.log. Earlier checks found one iterator lifetime bound and the missing actual list-root accessor; exact repairs are included. Common stages now publish append-stable ownership groups and validate eligibility with bounded current witnesses; packed owned receipts use one immutable read snapshot plus transactional retain. Lazy list transport and source-local owner-plan carry compile together. No tests, benchmarks or native executable rebuild ran.
