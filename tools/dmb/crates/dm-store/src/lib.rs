@@ -134,6 +134,8 @@ impl Drop for Lock {
 impl Store {
     /// Runtime authority identity for transferring already-owned immutable
     /// references. This never enters a semantic result or persisted key.
+    /// Canonical database location for authenticated backing transport, not semantic identity.
+    pub fn database_path(&self)->&Path {&self.path}
     pub fn same_store(&self,other:&Self)->bool {
         self.path==other.path&&std::sync::Arc::ptr_eq(&self.session,&other.session)
     }

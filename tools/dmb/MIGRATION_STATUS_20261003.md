@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `41388cb6e3`. No Rust tests,
+claim. The last coherent workspace check passed at `8e45ac20e9`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Implemented boundaries
@@ -192,7 +192,7 @@ Checked at `41388cb6e3`:
 * Preprocessing index composition consumes the actual changed-path frontier to
   reuse unchanged ordered index-page receipts without re-encoding their rows.
 
-Pending compilation in the next slice:
+Checked at `8e45ac20e9`:
 
 * Exact consumed string-value licenses replace global string-prefix invalidation
   in incoming semantic receipts, including ancestor path bytes.
@@ -214,3 +214,23 @@ real-project admission coverage, runtime parity, or measured iteration speed.
 
 No tests, native executable rebuild or iteration benchmarks have run for this
 checkpoint. These are compiled interfaces, not measured speedup or parity proof.
+
+Pending next coherent check:
+
+* Canonical builds targeting a new output directory prepare an addressed archive
+  before accepting a bytecode cache hit, rather than loading the full historical
+  RSC blob. Failed authenticated archive publication propagates its error instead
+  of silently hydrating a historical full pair.
+* Inherited list copies retain the exact immutable source descriptor and issue
+  fresh row provenance; equivalent authenticated list identities avoid duplicate
+  payload decoding. Different representations retain exact comparison fallback.
+
+* Addressed projection descriptors now include the exact producer tracked-role
+  license. Exact-placement carry compares current roles, including authored
+  procedure ID mappings, before forwarding a compact witness locator. Legacy
+  descriptors and relocated output retain full-witness demand.
+* Prepared input manifests retain authenticated preprocessing query descriptors
+  instead of copying their whole payloads into a second CAS. Cold readers pin
+  and authenticate source-store ownership roots before lazy demand. These
+  cross-store bridge roots remain conservatively protected; complete cross-store
+  retirement is not implemented. Unknown providers use the existing CAS path.

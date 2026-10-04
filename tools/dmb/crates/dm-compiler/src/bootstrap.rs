@@ -5046,19 +5046,20 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     // already-linked result without decoding its full relocation recipe.
                                     if let (Some(semantic),Some(portable_proof))=(portable_semantic.as_deref(),portable_proof.as_deref()){
                                         if let Some(block_key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text){
-                                            if let Some(object)=session.output_composition.prior_observed_object(&block_key,semantic)?{
+                                            if let Some(object)=session.output_composition.prior_symbolic_object(&block_key,semantic).cloned(){
                                                 if let Some((_,name))=object.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v3"){
                                                     let compact=(||->Result<Option<(procedure_fragments::ProcedureRange,dm_output::wire_image::PreparedRangeAppend,dm_store::Key)>,String>{
                                                         let key=session.procedure_fragments.projection_descriptor_key(name)?;
                                                         let Some((descriptor,_pin))=session.procedure_fragments.read_projection_descriptor(&key)?else{return Ok(None);};
-                                                        if !descriptor.valid(portable_proof,end-start){return Ok(None);}
+                                                        if !descriptor.valid(portable_proof,end-start)||!descriptor.binds_physical(&object.pages){return Ok(None);}
                                                         prefix_procedures.observe(&emitted,&procedure_keys);
                                                         let mut plan=range_recipe::plan_strings(&descriptor.strings,&strings,capture.cursor.strings)?;
-                                                        let license=descriptor.license(&object.witness,&dmb,&strings,&plan,&mut session.physical_projection,&physical_domains,|operand,plan|range_recipe::resolve(operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,plan,&prefix_procedures))?;
-                                                        if object.witness.read_identities.last()!=Some(&license){return Ok(None);}
+                                                        let Some(expected_license)=descriptor.expected_license()else{return Ok(None);};
+                                                        let license=descriptor.current_license(&dmb,&strings,&plan,&mut session.physical_projection,&physical_domains,|operand,plan|range_recipe::resolve(operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,plan,&prefix_procedures))?;
+                                                        if expected_license!=license{return Ok(None);}
                                                         let previous=session.output_composition.row_or_read(&object.pages.physical_manifest,&mut session.procedure_fragments)?.map(|(row,_)|row);
                                                         let Some(previous)=previous.filter(|row|row.version==2&&row.proof==object.pages.physical_manifest&&row.emitted.len()==end-start)else{return Ok(None);};
-                                                        if previous.physical.relocation_identity().map_err(|error|error.to_string())?!=object.witness.recipe_identity{return Err("compact linked artifact witness mismatch".into());}
+                                                        if previous.physical.relocation_identity().map_err(|error|error.to_string())?!=object.recipe_identity{return Err("compact linked artifact witness mismatch".into());}
                                                         let physical=previous.physical.rebase_unchanged_payload(capture.cursor,std::mem::take(&mut plan.additions)).map_err(|error|error.to_string())?;
                                                         strings.validate_range_strings(&physical)?;let append=dmb.prepare_range_append(&physical).map_err(|error|error.to_string())?;
                                                         let base=output_composition::counts(capture.cursor).ok_or("compact emitted base overflow")?;
@@ -5066,7 +5067,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                         if !emitted.windows(2).all(|pair|pair[0]<pair[1])||emitted.iter().any(|id|*id<capture.cursor.procs||*id>=physical.end().procs){return Err("compact emitted range shape mismatch".into());}
                                                         Ok(Some((procedure_fragments::ProcedureRange{version:2,proof:proof.as_ref().unwrap().clone(),physical:Arc::new(physical),emitted},append,key)))
                                                     })();
-                                                    match compact{Ok(Some((row,append,key)))=>{saved=Some(Arc::new(row));projected_append=Some(append);projected_carried=Some(object.witness.clone());projected_descriptor=Some(key);observed_payload_reused=true;valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE compact projection result reused: start={start} end={end} full_recipe_decode=false");}},Ok(None)=>{},Err(error)=>{eprintln!("DM_STORE compact projection demand fallback: start={start} end={end} error={error}");}}
+                                                    match compact{Ok(Some((row,append,key)))=>{if !session.output_composition.certify_linked_locator(&row,&object){projected_carried=session.output_composition.prior_observed_object(&block_key,semantic)?.map(|object|object.witness.clone());}saved=Some(Arc::new(row));projected_append=Some(append);projected_descriptor=Some(key);observed_payload_reused=true;valid=true;projected_hit=true;session.procedure_fragments.stats.portable_hits+=1;session.procedure_fragments.stats.portable_procedures+=end-start;if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE compact projection result reused: start={start} end={end} full_recipe_decode=false compact_recorded_roles=true");}},Ok(None)=>{},Err(error)=>{eprintln!("DM_STORE compact projection demand fallback: start={start} end={end} error={error}");}}
                                                 }
                                             }
                                         }
@@ -5200,6 +5201,30 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 }
                                 if valid {
                                     let saved=saved.unwrap();
+                                    // Ordinary hits still certify all recorded physical roles: their
+                                    // broad proof does not certify evolving authored-prefix mappings.
+                                    if !projected_hit {
+                                        let compact=(||->Result<bool,String>{
+                                            let Some(semantic)=capture.semantic_override.clone().or_else(||session.graph.validated_range_identity(&procedure_keys[start..end],&capture.descriptors))else{return Ok(false);};
+                                            let key=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[start..end]).map(crate::content_hash::text).ok_or("compact ordinary block key")?;
+                                            let Some(locator)=session.output_composition.prior_symbolic_object(&key,&semantic).cloned()else{return Ok(false);};
+                                            if locator.pages.physical_manifest!=saved.proof||saved.physical.relocation_identity().map_err(|error|error.to_string())?!=locator.recipe_identity{return Ok(false);}
+                                            let Some((_,name))=locator.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v3")else{return Ok(false);};
+                                            let descriptor_key=session.procedure_fragments.projection_descriptor_key(name)?;
+                                            let Some((descriptor,_pin))=session.procedure_fragments.read_projection_descriptor(&descriptor_key)?else{return Ok(false);};
+                                            let portable_proof=range_recipe::proof(&semantic,&capture.debug).ok_or("compact ordinary symbolic proof")?;
+                                            if !descriptor.valid(&portable_proof,end-start)||!descriptor.binds_physical(&locator.pages){return Ok(false);}
+                                            let Some(expected)=descriptor.expected_license()else{return Ok(false);};
+                                            prefix_procedures.observe(&emitted,&procedure_keys);
+                                            let plan=range_recipe::plan_strings(&descriptor.strings,&strings,capture.cursor.strings)?;
+                                            let current=descriptor.current_license(&dmb,&strings,&plan,&mut session.physical_projection,&physical_domains,|operand,plan|range_recipe::resolve(operand,start,end,&invocations,&dmb,class_paths,&resource_ids,initializer_globals,global_proc_ids,&strings,plan,&prefix_procedures))?;
+                                            if current!=expected{return Ok(false);}
+                                            let base=output_composition::counts(capture.cursor).ok_or("compact ordinary allocation overflow")?;
+                                            if descriptor.emitted.iter().map(|reference|reference.resolve(&base).map(|id|id as usize)).ne(saved.emitted.iter().copied().map(Some)){return Ok(false);}
+                                            Ok(session.output_composition.certify_linked_locator(&saved,&locator))
+                                        })();
+                                        match compact{Ok(true)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed locator forwarded: start={start} end={end} witness_decode=false tracked_prefix_roles=true");}},Ok(false)=>{},Err(error)=>eprintln!("DM_STORE compact ordinary license fallback: start={start} end={end} error={error}")}
+                                    }
                                     // String membership validates before any image mutation.
                                     if projected_hit||!transition_current{strings.validate_range_strings(&saved.physical)?;}
                                     // A freshly projected token retains the exact authenticated source
@@ -6722,8 +6747,7 @@ fn refresh_inherited_class_header(
     inherited.overrides = if inherited.overrides == 0xffff {
         0xffff
     } else {
-        let values=dmb.list_words(inherited.overrides).map_err(|error|error.to_string())?;
-        dmb.append_list(values).map_err(|error|error.to_string())?
+        dmb.append_list_copy(inherited.overrides).map_err(|error|error.to_string())?
     };
     let named = path
         .rsplit('/')

@@ -28,3 +28,73 @@ pub(super) fn owned_piece(segment:&dm_syntax::SourceSegment,store:&dm_store::Sto
  Some(backing.descriptor.clone())
 }
 pub(super) fn layout(segment:&dm_syntax::SourceSegment)->PieceLayout{PieceLayout{len:segment.len,digest:segment.digest,lines:Arc::clone(&segment.lines),non_boundaries:Arc::clone(&segment.non_boundaries)}}
+
+/// Persisted transport ownership lives in the source store. Cross-store bridge
+/// roots remain protected until a cross-store retirement protocol exists.
+#[derive(Clone,Debug,Serialize,Deserialize)]
+pub struct PreparedPiece {database:PathBuf,root:dm_store::Key,descriptor:dm_store::QueryResultDescriptor}
+const PREPARED_ROOTS:&str="prepared-expansion-source-roots-v1";
+pub fn retain_prepared_segments(segments:&[dm_syntax::SourceSegment])->Result<Vec<Option<PreparedPiece>>,String>{
+ if segments.len()>16384{return Ok(vec![None;segments.len()]);}
+ let mut result=vec![None;segments.len()];let mut groups:BTreeMap<PathBuf,Vec<(usize,&AddressedPiece)>>=BTreeMap::new();
+ for(index,segment)in segments.iter().enumerate(){
+  let Some(backing)=segment.backing.as_ref().and_then(|v|v.as_any().downcast_ref::<AddressedPiece>())else{continue};
+  if segment.len>512*1024||segment.digest!=*backing.descriptor.digest().as_bytes(){continue;}
+  groups.entry(backing.store.database_path().to_path_buf()).or_default().push((index,backing));
+ }
+ for(database,entries)in groups{for group in entries.chunks(512){
+  let metadata=group.iter().map(|(_,v)|{let key=v.descriptor.locator();v.descriptor.key().len()+key.namespace.len()+key.name.len()+512}).sum::<usize>();
+  if metadata>1024*1024||database.as_os_str().len()>16384{continue;} // ordinary CAS fallback before descriptor allocation
+  let store=&group[0].1.store;let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+  let descriptors=group.iter().map(|(_,v)|v.descriptor.clone()).collect::<Vec<_>>();
+  let children=descriptors.iter().map(|v|v.locator()).collect::<Vec<_>>();
+  let witnesses=store.witness_many(&children,2*1024*1024,None).map_err(|e|e.to_string())?;
+  if !matches!(stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?,dm_store::Commit::Applied){return Err("prepared source ownership conflict".into());}
+  let bytes=serde_json::to_vec(&descriptors).map_err(|e|e.to_string())?;
+  if bytes.len()>1024*1024{return Err("prepared source root metadata bound".into());}
+  let key=dm_store::Key::new(PREPARED_ROOTS,format!("{:x}",Sha256::digest(&bytes)));
+  let dependencies=BTreeMap::from([(key.clone(),children)]);
+  if !matches!(stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&dependencies,None).map_err(|e|e.to_string())?,dm_store::Commit::Applied){return Err("prepared source root publication conflict".into());}
+  // Intentionally not eligible: another store owns the manifest reference.
+  for(index,backing)in group{result[*index]=Some(PreparedPiece{database:database.clone(),root:key.clone(),descriptor:backing.descriptor.clone()});}
+ }}Ok(result)
+}
+struct PreparedDescriptors(Vec<dm_store::QueryResultDescriptor>);
+impl<'de> Deserialize<'de> for PreparedDescriptors{
+ fn deserialize<D:serde::Deserializer<'de>>(decoder:D)->Result<Self,D::Error>{
+  struct Visitor;
+  impl<'de> serde::de::Visitor<'de> for Visitor{
+   type Value=PreparedDescriptors;
+   fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("at most512 prepared descriptors")}
+   fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut rows:A)->Result<Self::Value,A::Error>{
+    let mut result=Vec::new();
+    while let Some(value)=rows.next_element::<dm_store::QueryResultDescriptor>()?{
+     if result.len()==512{return Err(serde::de::Error::custom("prepared source root fanout"));}result.push(value);
+    }Ok(PreparedDescriptors(result))
+   }
+  }decoder.deserialize_seq(Visitor)
+ }
+}
+pub fn restore_prepared_segments(receipts:&[Option<PreparedPiece>],segments:&mut[dm_syntax::SourceSegment])->Result<(),String>{
+ if receipts.len()!=segments.len()||receipts.len()>16384{return Err("prepared source receipt extent".into());}
+ let mut roots:BTreeMap<(PathBuf,dm_store::Key),(dm_store::Store,dm_store::RootPin,Vec<dm_store::QueryResultDescriptor>)>=BTreeMap::new();
+ for(receipt,segment)in receipts.iter().zip(segments.iter_mut()){let Some(receipt)=receipt else{continue};
+  if receipt.root.namespace!=PREPARED_ROOTS||receipt.root.name.len()!=64||segment.len>512*1024||segment.digest!=*receipt.descriptor.digest().as_bytes(){return Err("prepared source receipt identity".into());}
+  let identity=(receipt.database.clone(),receipt.root.clone());
+  if !roots.contains_key(&identity){
+   let store=dm_store::Store::open(&receipt.database).map_err(|e|e.to_string())?;
+   let witnesses=store.witness_many(std::slice::from_ref(&receipt.root),64*1024,None).map_err(|e|e.to_string())?;
+   let pin=store.pin_named_root(&witnesses[0],None).map_err(|e|e.to_string())?;
+   let read=store.read_many_bounded(std::slice::from_ref(&receipt.root),1024*1024,1024*1024,None).map_err(|e|e.to_string())?;
+   let bytes=read.values[0].as_ref().ok_or("prepared source root absent")?;
+   if format!("{:x}",Sha256::digest(bytes))!=receipt.root.name{return Err("prepared source root digest".into());}
+   let descriptors=serde_json::from_slice::<PreparedDescriptors>(bytes).map_err(|e|e.to_string())?.0;
+   if descriptors.len()>512{return Err("prepared source root fanout".into());}
+   roots.insert(identity.clone(),(store,pin,descriptors));
+  }
+  let(store,pin,descriptors)=&roots[&identity];
+  if !descriptors.iter().any(|v|v.locator()==receipt.descriptor.locator()&&v.key()==receipt.descriptor.key()&&v.digest()==receipt.descriptor.digest()){return Err("prepared source descriptor not owned".into());}
+  segment.backing=Some(Arc::new(AddressedPiece{store:store.clone(),descriptor:receipt.descriptor.clone(),pin:pin.clone()}));
+ }
+ Ok(())
+}

@@ -65,7 +65,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 #[derive(Default)]
 pub(super) struct OutputComposition {
  directory:Option<CompositionDirectory>,regions:Vec<Region>,checkpoint:Option<Checkpoint>,
- previous:Vec<ObjectLocator>,current:Vec<CurrentObject>,current_receipts:Vec<Option<ObjectLocator>>,ready:Vec<usize>,producer_error:Option<String>,
+ previous:Vec<ObjectLocator>,current:Vec<CurrentObject>,current_receipts:Vec<Option<ObjectLocator>>,ready:Vec<usize>,producer_error:Option<String>,certified_locator:Option<ObjectLocator>,
  previous_by_key:HashMap<String,Vec<usize>>,previous_by_proof:HashMap<String,Vec<usize>>,current_by_proof:HashMap<String,Vec<usize>>,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  live_proofs:HashSet<String>,
@@ -104,6 +104,10 @@ impl OutputComposition {
   if let Some(error)=&self.producer_error{return Err(error.clone());}
   let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return Ok(());};
   if self.current[index].object().is_none(){return Ok(());}
+  if self.certified_locator.as_ref().is_some_and(|row|row.pages.physical_manifest==proof){let receipt=self.certified_locator.take().unwrap();let row=&self.current[index];
+   if row.key()!=receipt.key||row.semantic()!=receipt.semantic_identity||row.recipe()!=receipt.recipe_identity||row.start()!=&receipt.start||row.end()!=&receipt.end||row.pages()!=&receipt.pages{return Err("certified output locator changed before producer finalization".into());}
+   self.current[index]=CurrentObject::Immutable(receipt);self.current_receipts[index]=None;return Ok(());
+  }
   if let Some(receipt)=self.current_receipts[index].take(){self.current[index]=CurrentObject::Immutable(receipt);return Ok(());}
   if self.ready.contains(&index){return Ok(());}
   let mut ledger=RetainedMemoryLedger::new();self.current[index].charge_retained(&mut ledger);let added=ledger.bytes()+std::mem::size_of::<CurrentObject>();
@@ -220,7 +224,7 @@ impl OutputComposition {
   fragments.retain_range_with_barrier(super::output_coarse::Record::locator(plan.probe),record.as_ref(),None);
   self.coarse_records.insert(plan.probe,record);if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}
  }
- pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=None;self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ pub fn begin(&mut self){self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.live_proofs.contains(*proof)).cloned().collect();self.current.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=None;self.certified_locator=None;self.current_by_proof.clear();self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_live={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.live_proofs.len(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -277,7 +281,7 @@ impl OutputComposition {
 
   ledger.add_owned(self.aggregate_children.capacity()*std::mem::size_of::<([u8;32],String)>()+self.aggregate_children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+self.aggregate_provenance.capacity()*std::mem::size_of::<(usize,String)>()+self.aggregate_provenance.iter().map(|(_,debug)|debug.capacity()).sum::<usize>()+self.aggregate_context.as_ref().map_or(0,|context|context.retained_bytes()));
   ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
-  for receipt in self.current_receipts.iter().flatten(){receipt.charge_retained(ledger);}ledger.add_owned(self.current_receipts.capacity()*std::mem::size_of::<Option<ObjectLocator>>());for object in &self.previous{object.charge_retained(ledger);}for object in &self.current{object.charge_retained(ledger);}ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.capacity()*std::mem::size_of::<ObjectLocator>()+self.current.capacity()*std::mem::size_of::<CurrentObject>()+self.ready.capacity()*std::mem::size_of::<usize>()+self.producer_error.as_ref().map_or(0,String::capacity));
+  if let Some(receipt)=&self.certified_locator{ledger.add_owned(std::mem::size_of::<ObjectLocator>());receipt.charge_retained(ledger);}for receipt in self.current_receipts.iter().flatten(){receipt.charge_retained(ledger);}ledger.add_owned(self.current_receipts.capacity()*std::mem::size_of::<Option<ObjectLocator>>());for object in &self.previous{object.charge_retained(ledger);}for object in &self.current{object.charge_retained(ledger);}ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.live_proofs.capacity()*(std::mem::size_of::<String>()+1)+self.live_proofs.iter().map(String::capacity).sum::<usize>()+self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.previous.capacity()*std::mem::size_of::<ObjectLocator>()+self.current.capacity()*std::mem::size_of::<CurrentObject>()+self.ready.capacity()*std::mem::size_of::<usize>()+self.producer_error.as_ref().map_or(0,String::capacity));
  }
  pub fn resident_bytes(&self)->usize {let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
  pub fn prepared(&self,proof:&str)->Option<Arc<PreparedPhysicalRange>>{
@@ -312,7 +316,13 @@ impl OutputComposition {
   witness.read_identities=observed.reads.clone().into();witness.scalar_reads=observed.scalars.clone().into();
   if !witness.valid(){return false;}if object.witness!=witness{self.current_receipts[index]=None;object.witness=witness;}true
  }
+ /// The caller has authenticated the descriptor and compared every recorded current tracked role, then preflighted the exact physical payload. Only unchanged complete row metadata can forward its saved witness locator.
+ pub fn certify_linked_locator(&mut self,row:&super::procedure_fragments::ProcedureRange,locator:&ObjectLocator)->bool{
+  if locator.is_legacy_inline()||locator.pages.physical_manifest!=row.proof||!locator.valid_ranges()||counts(row.physical.start()).as_ref()!=Some(&locator.start)||counts(row.physical.end()).as_ref()!=Some(&locator.end){return false;}
+  self.certified_locator=Some(locator.clone());true
+ }
  pub fn carry_observed_links(&mut self,proof:&str)->bool{
+  if self.certified_locator.as_ref().is_some_and(|row|row.pages.physical_manifest==proof){return true;}
   let Some(locator)=self.previous_proof(proof).find(|object|object.read_marker.as_ref().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))).cloned()else{return false;};
   let Some(directory)=&self.directory else{return false;};
   self.observe_selection(|stats|stats.witness_demands=stats.witness_demands.saturating_add(1));
@@ -387,6 +397,7 @@ impl OutputComposition {
    let markers=self.previous_proof(&proof).find(|object|object.recipe_identity==self.current.last().unwrap().recipe()).map(|object|object.pages.typed_manifests.iter().filter(|(kind,_)|kind=="physical-range-v1"||kind=="portable-range-v2").cloned().collect::<Vec<_>>()).unwrap_or_default();
    for (kind,name) in markers{self.attach_manifest(self.current.len()-1,&kind,&name);}
   }
+  if let Some(receipt)=self.certified_locator.as_ref().filter(|row|row.pages.physical_manifest==proof){let markers=receipt.pages.typed_manifests.clone();for(kind,name)in markers{self.attach_manifest(self.current.len()-1,&kind,&name);}}
   self.carry_observed_links(&proof);
   // A structural block that acquired a new graph/layout proof no longer needs
   // the previous generation's preparation. Retire it before bounded admission.

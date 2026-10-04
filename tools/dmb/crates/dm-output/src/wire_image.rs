@@ -574,6 +574,12 @@ impl ListObjectTable {
     pub fn row_license(&self,index:usize)->Option<crate::typed_table::RowLicense>{self.versions.license(index,self.len())}
     pub fn accepts_row(&self,license:&crate::typed_table::RowLicense)->bool{self.versions.accepts(license,self.len())}
     pub fn append_resident(&mut self,words:impl Into<ListWords>)->usize {let id=self.len();self.versions.append(id,id+1);let words=match words.into(){ListWords::Owned(words)=>ListWords::Shared(words.into()),other=>other};self.rows.push(ListObject::Resident(words));id}
+    /// Copy exact immutable same-table backing without materializing payloads.
+    /// The new physical ID receives fresh append provenance; later mutation is COW.
+    pub fn append_copy(&mut self,index:usize)->io::Result<usize>{
+        let row=self.rows.get(index).ok_or_else(||invalid("list copy source out of bounds"))?.clone();
+        match row{ListObject::Resident(words)=>Ok(self.append_resident(words)),ListObject::Addressed(handle)=>self.append_verified(handle)}
+    }
     pub fn append_verified(&mut self,handle:VerifiedCodeHandle)->io::Result<usize> {
         if !handle.valid()||self.store.is_none() {return Err(invalid("wire list handle lacks store"));}
         let id=self.len();self.versions.append(id,id+1);self.rows.push(ListObject::Addressed(handle));Ok(id)

@@ -21,6 +21,8 @@ pub(super) struct Descriptor {
  operands:Vec<(String,RangeOperand)>,
  #[serde(deserialize_with="range_recipe::bounded_vec::<_,_,6>")]
  roots:Vec<String>,
+ // Minted with the exact ordinary tracked observation inventory; older descriptors lack this authority.
+ #[serde(default)] observed_license:Option<dm_store::Digest256>,
 }
 impl Descriptor {
  pub fn locator(proof:&str)->String{crate::incremental::digest(format!("portable-projection-v1:{proof}").as_bytes())}
@@ -33,18 +35,30 @@ impl Descriptor {
   for source in sources{if let ReadSource::Timeline(read)=source{if let Some(slot)=read.locator.rsplit_once(":operand:").and_then(|(_,slot)|slot.parse::<usize>().ok()){
    operands.push((read.locator.clone(),(**all.get(slot).ok_or("projection producer operand outside recipe")?).clone()));
   }}}
-  Ok(Self{version:3,physical:None,proof:portable.proof.clone(),artifact:artifact.into(),recipe:observed.recipe_key.into(),strings:portable.strings.clone(),emitted:portable.emitted.clone(),sources:sources.to_vec(),operands,roots:observed.reads[..6].to_vec()})
+  Ok(Self{version:4,observed_license:Some(receipt_digest(&observed.reads[6]).ok_or("projection producer license invalid")?.into()),physical:None,proof:portable.proof.clone(),artifact:artifact.into(),recipe:observed.recipe_key.into(),strings:portable.strings.clone(),emitted:portable.emitted.clone(),sources:sources.to_vec(),operands,roots:observed.reads[..6].to_vec()})
  }
  pub fn set_physical(&mut self,receipt:&str)->Result<(),String>{self.physical=Some(receipt_digest(receipt).ok_or("projection physical receipt invalid")?.into());Ok(())}
  pub fn valid(&self,proof:&str,count:usize)->bool{
-  self.version==3&&self.physical.is_some()&&self.proof==proof&&proof.len()==64&&self.emitted.len()==count&&count<=1024&&self.roots.len()==6
+  matches!(self.version,3|4)&&self.physical.is_some()&&self.proof==proof&&proof.len()==64&&self.emitted.len()==count&&count<=1024&&self.roots.len()==6
    &&self.roots[0]==crate::incremental::digest(b"observed-physical-links-v2")&&self.roots[1]==proof&&self.roots[2]==crate::content_hash::text(self.recipe.into_bytes())
    &&self.sources.len()<=MAX_READS&&self.operands.len()<=MAX_READS
  }
- pub fn license<F>(&self,previous:&ObjectWitness,image:&dm_output::wire_image::WireImageBuilder,index:&StringIndex,plan:&range_recipe::StringPlan,queries:&mut Queries,receipts:&[DomainReceipt],mut resolve:F)->Result<String,String>
+ pub fn license<F>(&self,previous:&ObjectWitness,image:&dm_output::wire_image::WireImageBuilder,index:&StringIndex,plan:&range_recipe::StringPlan,queries:&mut Queries,receipts:&[DomainReceipt],resolve:F)->Result<String,String>
+ where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
+  if previous.read_identities.len()!=7||previous.read_identities[2]!=self.roots[2]{return Err("projection descriptor linked recipe mismatch".into());}
+  self.current_license(image,index,plan,queries,receipts,resolve)
+ }
+ /// Covers every recorded role, including current authored-prefix procedure IDs.
+ /// The descriptor is authenticated by its pinned source/physical closure before use.
+ /// The saved composition row and descriptor must own the same exact encoded physical program, not merely equal operand roles.
+ pub fn binds_physical(&self,pages:&dm_output::object_directory::ObjectPages)->bool{
+  let Some(receipt)=self.physical else{return false;};let digest=crate::content_hash::text(receipt.into_bytes());
+  pages.typed_manifests.iter().filter(|(kind,_)|kind=="physical-range-v1").map(|(_,name)|name).eq(std::iter::once(&digest))
+ }
+ pub fn expected_license(&self)->Option<String>{if self.version!=4{return None;}self.observed_license.map(|digest|crate::content_hash::text(digest.into_bytes()))}
+ pub fn current_license<F>(&self,image:&dm_output::wire_image::WireImageBuilder,index:&StringIndex,plan:&range_recipe::StringPlan,queries:&mut Queries,receipts:&[DomainReceipt],mut resolve:F)->Result<String,String>
  where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
   let key=self.recipe.into_bytes();
-  if previous.read_identities.len()!=7||previous.read_identities[2]!=self.roots[2]{return Err("projection descriptor linked recipe mismatch".into());}
   let cursor=image.range_cursor();let base=output_composition::counts(cursor).ok_or("projection allocation overflow")?;
   let mut operands=HashMap::new();for(locator,operand)in &self.operands{if operands.insert(locator.as_str(),operand).is_some(){return Err("projection duplicate timeline operand".into());}}
   let mut literals=HashMap::new();for read in &self.strings{if literals.insert(read.old,read.bytes.as_ref()).is_some_and(|old|old!=read.bytes.as_ref()){return Err("projection conflicting literal".into());}}

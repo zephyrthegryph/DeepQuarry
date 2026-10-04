@@ -2966,6 +2966,16 @@ impl Coordinator {
             verified_archive(root, &generation).ok()
         });
         let mut cached_pair_archive = None;
+        // Canonical builds require an authenticated archive handle. If the
+        // output directory is new, prepare the addressed archive below and use
+        // the independent bytecode receipt instead of loading the entire RSC.
+        let cached_bytes = if key.build_mode != "legacy-history" {
+            cached_bytes.filter(|bytes| {
+                serde_json::from_slice::<CachedPairManifest>(bytes).ok().is_some_and(|manifest| {
+                    cached_archive_hint.as_ref().is_some_and(|archive| archive.digest() == manifest.rsc_digest)
+                })
+            })
+        } else { cached_bytes };
         let mut cached_pair = match cached_bytes {
             Some(bytes) => match decode_cached_pair_with_archive(
                 &self.blobs,
@@ -3265,16 +3275,10 @@ impl Coordinator {
                     ),
                     _ => publish_generation_with_archive(&root, &dmb_bytes, archive),
                 };
-                match publication {
-                    Ok(generation) => Ok(generation),
-                    Err(error) if stored_bytecode.is_some() => Err(error),
-                    Err(_) => self
-                        .blobs
-                        .get_bounded("project-rsc-v1", archive.digest(), 512 * 1024 * 1024)
-                        .and_then(|bytes| {
-                            publish_generation_reusing_archive(&root, &dmb_bytes, &bytes, None)
-                        }),
-                }
+                // A failed authenticated archive publication is an internal
+                // error, not authority to hydrate a historical full-pair blob.
+                // Retrying uses a fresh guarded archive through normal discovery.
+                publication
             } else {
                 publish_generation_reusing_archive(
                     &root,

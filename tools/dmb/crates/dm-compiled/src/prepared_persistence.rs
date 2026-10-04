@@ -11,7 +11,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const VERSION: u32 = 8;
+const VERSION: u32 = 9;
 const MAX_PACK: usize = 128 * 1024 * 1024;
 const MAX_EXPANDED_BYTES: usize = 1024 * 1024 * 1024;
 const MAX_MANIFEST: usize = 64 * 1024 * 1024;
@@ -31,6 +31,8 @@ struct Manifest {
     context: String,
     pack: Vec<(String, usize)>,
     expanded_end: usize,
+    #[serde(default)]
+    query_segments:Vec<Option<dm_preprocess::PreparedPiece>>,
     segment_lines: Vec<Vec<usize>>,
     segment_utf8: Vec<Vec<usize>>,
     project_digest: String,
@@ -117,7 +119,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     trace_persistence("previous manifest inventory",inventory_started);
     let known:BTreeSet<_>=if let Some(inventory)=&snapshot.source_inventory {
         inventory.expanded.iter().cloned().chain(std::iter::once(inventory.origins.clone())).collect()
-    } else {previous.as_ref().into_iter().flat_map(|manifest|manifest.pack.iter().map(|(digest,_)|digest.clone()).chain(std::iter::once(manifest.origins.clone()))).collect()};
+    } else {previous.as_ref().into_iter().flat_map(|manifest|manifest.pack.iter().enumerate().filter(|(index,_)|manifest.query_segments.get(*index).is_none_or(Option::is_none)).map(|(_,(digest,_))|digest.clone()).chain(std::iter::once(manifest.origins.clone()))).collect()};
     let pack: Vec<_> = snapshot
         .expansion
         .segments
@@ -131,14 +133,17 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
             (digest, piece.content_len)
         })
         .collect();
+    let producer_segments=snapshot.expansion.segments.iter().zip(&pack).map(|(piece,(digest,_))|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),backing:if known.contains(digest){None}else{piece.provider.clone()}}).collect::<Vec<_>>();
+    let query_segments=dm_preprocess::retain_prepared_segments(&producer_segments).map_err(io::Error::other)?;
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE prepared query source transfer: pieces={} bytes={}",query_segments.iter().filter(|v|v.is_some()).count(),producer_segments.iter().zip(&query_segments).filter(|(_,v)|v.is_some()).map(|(v,_)|v.len).sum::<usize>());}
     let mut scheduled = BTreeSet::new();
     let missing_chunks: Vec<_> = snapshot
         .expansion
         .segments
         .iter()
-        .zip(&pack)
-        .filter(|(_, (digest, _))| !known.contains(digest) && scheduled.insert(digest.clone()))
-        .map(|(piece, _)| piece)
+        .zip(&pack).zip(&query_segments)
+        .filter(|((_, (digest, _)),query)| query.is_none()&&!known.contains(digest) && scheduled.insert(digest.clone()))
+        .map(|((piece, _),_)| piece)
         .collect();
     let expanded_started = std::time::Instant::now();
     let chunk_writes = dm_work::map_ordered(
@@ -252,13 +257,14 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     for (path, index) in paths {
         ordered_paths[index] = path;
     }
-    inventory.expanded=pack.iter().map(|(digest,_)|digest.clone()).collect();
+    inventory.expanded=pack.iter().zip(&query_segments).filter(|(_,query)|query.is_none()).map(|((digest,_),_)|digest.clone()).collect();
     inventory.origins=origins.clone();
     let manifest = Manifest {
         version: VERSION,
         context: snapshot.context.clone(),
         pack,
         expanded_end: snapshot.expansion.bytes,
+        query_segments:if query_segments.iter().any(Option::is_some){query_segments}else{Vec::new()},
         segment_lines:snapshot.expansion.segments.iter().map(|piece|piece.lines.to_vec()).collect(),
         segment_utf8:snapshot.expansion.segments.iter().map(|piece|piece.non_boundaries.to_vec()).collect(),
         project_digest: snapshot.project_digest.clone(),
@@ -318,7 +324,7 @@ fn load_manifest(store: &ContentStore, context: &str) -> io::Result<Option<Manif
         return Ok(None);
     };
     let head: Head = serde_json::from_slice(bytes).map_err(io::Error::other)?;
-    if head.version != VERSION || head.context != context {
+    if !matches!(head.version,8|VERSION) || head.context != context {
         return Ok(None);
     }
     let manifest:Manifest = decode_snapshot(&store.get_bounded(
@@ -341,7 +347,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     let Some(manifest) = load_manifest(store, context)? else {
         return Ok(None);
     };
-    if manifest.version != VERSION
+    if !matches!(manifest.version,8|VERSION)
         || manifest.context != context
         || manifest.paths.len() > 64_000
         || manifest.origin_count > 4_000_000
@@ -372,6 +378,11 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
         if !lines.windows(2).all(|pair|pair[0]<pair[1]) || lines.iter().any(|at|*at>*len) || !utf8.windows(2).all(|pair|pair[0]<pair[1]) || utf8.iter().any(|at|*at>=*len) {return Err(io::Error::other("invalid expansion line/UTF8 index"));}
         expansion_segments.push(Arc::new(ExpandedSegment {text:Arc::from(""),content_len:*len,provider:None,blob:Some(Arc::new(store.root.join("prepared-input-chunk-v2").join(&digest[..2]).join(digest))),digest:identity,lines:lines.clone().into(),non_boundaries:utf8.clone().into()}));
         position+=len;
+    }
+    if !manifest.query_segments.is_empty(){
+        let mut sources=expansion_segments.iter().map(|piece|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),backing:None}).collect::<Vec<_>>();
+        dm_preprocess::restore_prepared_segments(&manifest.query_segments,&mut sources).map_err(io::Error::other)?;
+        for(piece,source)in expansion_segments.iter_mut().zip(sources){if source.backing.is_some(){let piece=Arc::make_mut(piece);piece.provider=source.backing;piece.blob=None;}}
     }
     let expansion = Arc::new(SegmentedExpansion {
         segments: expansion_segments,
@@ -477,7 +488,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     if !project.semantic_identity.as_ref().is_some_and(|identity|identity.validate(&project,expanded.len())) {
         return Err(io::Error::other("invalid prepared emission identity"));
     }
-    let source_inventory=Some(Arc::new(SourceInventory {pages:manifest.source_pages.clone(),dirty:BTreeSet::new(),expanded:manifest.pack.iter().map(|(digest,_)|digest.clone()).collect(),origins:manifest.origins.clone(),origin_map:project.origin_map.as_ref().map_or_else(std::sync::Weak::new,Arc::downgrade)}));
+    let source_inventory=Some(Arc::new(SourceInventory {pages:manifest.source_pages.clone(),dirty:BTreeSet::new(),expanded:manifest.pack.iter().enumerate().filter(|(index,_)|manifest.query_segments.get(*index).is_none_or(Option::is_none)).map(|(_,(digest,_))|digest.clone()).collect(),origins:manifest.origins.clone(),origin_map:project.origin_map.as_ref().map_or_else(std::sync::Weak::new,Arc::downgrade)}));
     Ok(Some(PreparedProject {
         source_inventory,
         project: Arc::new(project),

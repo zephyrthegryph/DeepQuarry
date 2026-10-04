@@ -333,7 +333,12 @@ pub(super) fn prepare_inherited_receipt(class:u32,parent:u32,image:&impl dm_outp
  let Some(parent_receipt)=parent_receipt else{return Ok(());};let row=image.class(class as usize).map_err(|error|error.to_string())?;
  if row.parent_class_id()!=parent||row.lists_and_procs.iter().any(|id|*id!=0xffff){return Ok(());}
  if (row.overrides==0xffff)!=(parent_receipt.row.overrides==0xffff){return Ok(());}
- if row.overrides!=0xffff&&image.list_words(row.overrides).map_err(|error|error.to_string())?.as_slice()!=image.list_words(parent_receipt.row.overrides).map_err(|error|error.to_string())?.as_slice(){return Ok(());}
+ if row.overrides!=0xffff {
+  let child_identity=header_list_identity(image,row.overrides)?;let parent_identity=header_list_identity(image,parent_receipt.row.overrides)?;
+  // Equal current immutable artifacts certify the producer copy. Different
+  // representations retain the previous exact decoded-word compatibility path.
+  if child_identity!=parent_identity&&image.list_words(row.overrides).map_err(|error|error.to_string())?.as_slice()!=image.list_words(parent_receipt.row.overrides).map_err(|error|error.to_string())?.as_slice(){return Ok(());}
+ }
  let Some(path)=image.string(row.path_string_id())else{return Ok(());};let Some(ancestry_root)=LogicalClassInput::ancestry_step(path,metadata.authored_texts.contains(&class),parent_receipt.ancestry_root)else{return Ok(());};
  let mut neutral=row.clone();let mut references=Vec::new();let mut incoming=IncomingWitness{image,resources:&metadata.resource_names,directories:metadata.variable_directories.as_deref(),frontier:metadata.class_receipts.as_deref(),guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
  incoming.guards=parent_receipt.guards.clone();let _=incoming.string(row.path_string_id());

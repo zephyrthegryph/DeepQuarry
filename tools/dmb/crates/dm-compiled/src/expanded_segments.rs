@@ -180,7 +180,7 @@ impl SegmentedExpansion {
     pub(crate) fn attach_backings(&mut self,root:&std::path::Path) {
         self.source_view.take();
         for piece in &mut self.segments {
-            if piece.blob.is_some() {continue;}
+            if piece.blob.is_some()||piece.provider.is_some() {continue;}
             let piece=Arc::make_mut(piece);let digest=piece.digest.iter().map(|byte|format!("{byte:02x}")).collect::<String>();
             piece.blob=Some(Arc::new(root.join("prepared-input-chunk-v2").join(&digest[..2]).join(digest)));
         }
