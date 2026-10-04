@@ -4906,10 +4906,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 let next_range_boundary=range_boundaries.get(range_boundary_index).map_or(procedure_count,|(start,end)|
                     if *start>progress_ordinal {*start}else {*end});
 
-                // Query discovery restores only the next demanded composition
-                // span. A coarse group needs all its children current before
-                // aggregate admission; helper holes retain ordinary windows.
-                if reusable && progress_ordinal>=dependencies_prepared_until {
+                // Aggregate source/context proofs can authorize an unchanged group
+                // without discovering its individual children. Misses demand the
+                // exact original bounded graph window before current leaf admission.
+                let prepare_dependencies=|graph:&mut crate::ProjectProcedureGraph,prepared:&mut usize,
+                    resolve:&mut dyn FnMut(&crate::ProcKey,&dm_codegen_byond::BindingFact)->dm_codegen_byond::FactValue|->Result<(),String>{
+                    if !reusable||progress_ordinal<*prepared{return Ok(());}
                     let mut end=(progress_ordinal+procedure_pipeline::LOWERING_WINDOW).min(procedure_count).min(next_range_boundary);
                     if range_boundaries.get(range_boundary_index).is_some_and(|(start,_)|*start==progress_ordinal) {
                         let group=coarse_groups[range_boundary_index];
@@ -4920,7 +4922,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let mut keys=Vec::with_capacity(1024);
                     for key in &procedure_keys[progress_ordinal..end] {
                         keys.push(key.clone());
-                        if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
+                        if keys.len()==1024 {graph.prepare_current_keys(&keys,&skeleton_key,&mut *resolve)
                             .map_err(|error|format!("current procedure window admission failed: {error}"))?;keys.clear();}
                     }
                     // Producer inventories and authenticated directories are ordered by procedure ordinal.
@@ -4929,14 +4931,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     for (index,parameters) in &helper_inventory[helper_start..helper_end] {
                         for parameter in parameters {
                             keys.push(canonical::argument_helper_key(&procedure_keys[*index],*parameter));
-                            if keys.len()==1024 {session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
+                            if keys.len()==1024 {graph.prepare_current_keys(&keys,&skeleton_key,&mut *resolve)
                                 .map_err(|error|format!("current helper window admission failed: {error}"))?;keys.clear();}
                         }
                     }
-                    if !keys.is_empty(){session.graph.prepare_current_keys(&keys,&skeleton_key,&mut resolve_fact)
+                    if !keys.is_empty(){graph.prepare_current_keys(&keys,&skeleton_key,&mut *resolve)
                         .map_err(|error|format!("current procedure window admission failed: {error}"))?;}
-                    dependencies_prepared_until=end;
-                }
+                    *prepared=end;
+                    Ok(())
+                };
 
                 if range_capture.as_ref().is_some_and(|capture|progress_ordinal>=capture.end) {
                     let capture=range_capture.take().unwrap();
@@ -4973,6 +4976,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 };
                                 let mut hit=output_coarse::replay(plan,&record,&mut session.graph,&mut session.output_composition,context,&procedure_keys,&mut strings,&mut dmb,None,&mut certify)?;
                                 if hit.is_none(){
+                                    prepare_dependencies(&mut session.graph,&mut dependencies_prepared_until,&mut resolve_fact)?;
                                     let current=output_coarse::admit_current(plan,&record,&mut session.graph,&skeleton_key,&procedure_keys,|start,end|{
                                         let mut descriptors=Vec::with_capacity(end-start);
                                         for index in start..end{let span=parser_spans[index];
@@ -4997,6 +5001,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 }
                             }
                         }
+                        prepare_dependencies(&mut session.graph,&mut dependencies_prepared_until,&mut resolve_fact)?;
                         // Batch only children licensed by CURRENT graph, source and debug
                         // queries. Old directory roots alone never authorize this selector.
                         let mut subtree_rows=Vec::new();let mut subtree_parts=Vec::new();
@@ -5379,6 +5384,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                 }
 
+                // Unsupported or unavailable aggregate proofs retain ordinary discovery.
+                prepare_dependencies(&mut session.graph,&mut dependencies_prepared_until,&mut resolve_fact)?;
                 if progress_ordinal>=summary_prefetched_until{summary_prefetched_until=(progress_ordinal+1024).min(procedure_count);let _=invocations.summary_range(progress_ordinal,summary_prefetched_until).map_err(|error|error.to_string())?;}
                 if progress_ordinal >= next_progress {
                     let released=session.graph.finish_validation_window();

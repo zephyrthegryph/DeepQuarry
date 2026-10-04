@@ -1599,7 +1599,8 @@ impl WireRecordSource for WireImageBuilder {
   Ok(license.map(|license|Arc::new(RecordReferenceWindow{role,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
  }
  fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
- fn string_count(&self)->Option<usize>{Some(self.strings.len())}
+ fn string_total_bytes(&self)->io::Result<Option<usize>>{self.strings.total_bytes()}
+    fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}
  fn string_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::DmString>>{self.strings.range(start,end)}
  fn prepare_string_window(&self,start:usize,max_rows:usize)->io::Result<usize>{self.strings.prepare_window(start,max_rows)}
@@ -1625,7 +1626,8 @@ impl WireRecordSource for WireImage {
   Ok(license.map(|license|Arc::new(RecordReferenceWindow{role,license})as Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>))
  }
  fn scalar_range_identity(&self,metadata:&Dmb,role:byond_dmb::dmb::ScalarReferenceRole,start:usize,end:usize)->io::Result<Option<Arc<dyn byond_dmb::dmb::ScalarWindowIdentity>>>{if !std::ptr::eq(metadata,&self.metadata){return Ok(None);}self.scalar_references.identity(metadata,role,start,end)}
- fn string_count(&self)->Option<usize>{Some(self.strings.len())}
+ fn string_total_bytes(&self)->io::Result<Option<usize>>{self.strings.total_bytes()}
+    fn string_count(&self)->Option<usize>{Some(self.strings.len())}
  fn string_row(&self,index:usize)->io::Result<byond_dmb::dmb::DmString>{self.strings.row(index).map(|row|row.row().clone())}
  fn string_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::DmString>>{self.strings.range(start,end)}
  fn prepare_string_window(&self,start:usize,max_rows:usize)->io::Result<usize>{self.strings.prepare_window(start,max_rows)}

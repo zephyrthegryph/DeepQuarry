@@ -1711,14 +1711,17 @@ impl ProjectProcedureGraph {
         let mut changed=0;
         for id in std::mem::take(&mut self.pending_shared) {
             if self.shared_facts.get(&id).is_none_or(|fact|fact.input.value(&self.db).is_some()) {continue;}
-            let readers:Vec<_>=self.reverse.get(&id).into_iter().flatten()
-                .map(|id|&self.procedure_names[*id as usize])
-                .filter(|key|self.records.get(*key).is_some_and(|record|record.active)).cloned().collect();
-            let Some(key)=readers.first() else {continue;};
             let fact=Arc::clone(&self.fact_names[id as usize]);
-            let value=self.intern_value(&resolve(key,&fact));
+            let resolved={
+                let Some(key)=self.reverse.get(&id).into_iter().flatten()
+                    .map(|id|&self.procedure_names[*id as usize])
+                    .find(|key|self.records.get(*key).is_some_and(|record|record.active)) else {continue;};
+                resolve(key,&fact)
+            };
+            let value=self.intern_value(&resolved);
             self.shared_facts[&id].input.set_value(&mut self.db).to(Some(value));
-            self.dirty.extend(readers); self.stats.fact_refreshes+=1; changed+=1;
+            // Unknown shared inputs must still dirty every current reader.
+            self.dirty_active_shared_readers(id); self.stats.fact_refreshes+=1; changed+=1;
         }
         for (procedure,id) in std::mem::take(&mut self.pending_private) {
             let key=self.procedure_names[procedure as usize].clone();
@@ -1735,6 +1738,16 @@ impl ProjectProcedureGraph {
         changed
     }
 
+    /// Reader keys are retained only for a changed (or previously unknown)
+    /// shared value. Unchanged facts need one active resolution, not a fanout.
+    fn dirty_active_shared_readers(&mut self,id:FactId) {
+        let names=&self.procedure_names;
+        let records=&self.records;
+        self.dirty.extend(self.reverse.get(&id).into_iter().flatten()
+            .map(|id|&names[*id as usize])
+            .filter(|key|records.get(*key).is_some_and(|record|record.active)).cloned());
+    }
+
     fn refresh_fact_ids(&mut self, ids: &BTreeSet<FactId>, resolve: &mut impl FnMut(&ProcKey,&BindingFact)->FactValue) -> usize {
         self.refresh_fact_ids_selected(ids,&|_,_|true,resolve)
     }
@@ -1743,17 +1756,24 @@ impl ProjectProcedureGraph {
         let mut changed = 0;
         for id in ids {
             let fact = Arc::clone(&self.fact_names[*id as usize]);
-            let readers: Vec<_> = self.reverse.get(id).into_iter().flatten().map(|id| &self.procedure_names[*id as usize]).filter(|key| self.records.get(*key).is_some_and(|record| record.active)&&(fact.is_shared()||selected(key,&fact))).cloned().collect();
             if fact.is_shared() {
-                let Some(key) = readers.first() else { continue; };
+                let resolved={
+                    let Some(key)=self.reverse.get(id).into_iter().flatten()
+                        .map(|id|&self.procedure_names[*id as usize])
+                        .find(|key|self.records.get(*key).is_some_and(|record|record.active)) else {continue;};
+                    resolve(key,&fact)
+                };
                 self.stats.fact_refreshes += 1;
-                let value = self.intern_value(&resolve(key, &fact));
+                let value = self.intern_value(&resolved);
                 let Some(observed) = self.shared_facts.get_mut(id) else { continue; };
                 if observed.input.value(&self.db).as_ref() != Some(&value) {
                     observed.input.set_value(&mut self.db).to(Some(value));
-                    self.dirty.extend(readers); changed += 1;
+                    self.dirty_active_shared_readers(*id); changed += 1;
                 }
             } else {
+                let readers:Vec<_>=self.reverse.get(id).into_iter().flatten()
+                    .map(|id|&self.procedure_names[*id as usize])
+                    .filter(|key|self.records.get(*key).is_some_and(|record|record.active)&&selected(key,&fact)).cloned().collect();
                 for key in readers {
                     self.stats.fact_refreshes += 1;
                     let value = self.intern_value(&resolve(&key, &fact));

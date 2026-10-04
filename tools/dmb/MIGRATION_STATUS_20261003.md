@@ -1,7 +1,7 @@
 # Incremental architecture migration
 
 This records implemented production boundaries, not a performance or correctness
-claim. The last coherent workspace check passed at `b1d79379da`. No Rust tests,
+claim. The last coherent workspace check passed at `c3b09fbaad`. No Rust tests,
 DM tests, DreamDaemon runs or new iteration benchmarks have run for these changes.
 
 ## Current migration boundary
@@ -35,8 +35,12 @@ project/configuration output ownership. Its first compilation check passed.
 Checked FB (`b1d79379da`) adds producer-owned reference validation certificates
 with actual minimum table counts and exact list dependencies, narrow partial-header
 ancestry validation, and ordered helper-window selection. Its first compilation
-check passed. FC is migrating recorded timeline Salsa handles, declaration kind
-facets and persisted projected-code rendering; these remain unverified. Full cold declaration-name hydration,
+check passed. Checked FC (`c3b09fbaad`) migrates recorded timeline Salsa handles,
+declaration kind facets, warm validation-proof carry, and persisted projected-code
+rendering through the shared addressed-map ownership DAG. Its first compilation
+check passed. FD is deferring child graph preparation until aggregate proof misses,
+shared-fact reader fanout until changes, member prefetch decoding, and the string
+length prepass through producer summaries. These changes remain unverified. Full cold declaration-name hydration,
 changed dense shard collisions, mandatory physical placement and binary encoding,
 and unknown/legacy conservative paths remain explicit work boundaries.
 
