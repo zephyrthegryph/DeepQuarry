@@ -164,18 +164,18 @@ impl ProducerStage{
         Ok((result,delta))
     }
 }
-impl Drop for Stage{fn drop(&mut self){let state=self.state.get_mut().unwrap_or_else(|e|e.into_inner());let mut witnesses=state.buckets.clone();witnesses.push(state.witness.clone());let changes=witnesses.iter().map(|witness|Change::Delete(witness.key.clone())).collect::<Vec<_>>();match self.store.commit(&witnesses,&changes,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE producer stage retained protection: root={:?} result={result:?}",state.witness.key)}}}
+impl Drop for Stage{fn drop(&mut self){let state=self.state.get_mut().unwrap_or_else(|e|e.into_inner());if state.witness.value_digest.is_none(){return;}let mut witnesses=state.buckets.clone();witnesses.push(state.witness.clone());let changes=witnesses.iter().map(|witness|Change::Delete(witness.key.clone())).collect::<Vec<_>>();match self.store.commit(&witnesses,&changes,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE producer stage retained protection: root={:?} result={result:?}",state.witness.key)}}}
 impl Store{
     pub fn begin_producer_stage(&self,cancel:Option<&AtomicBool>)->io::Result<ProducerStage>{
-        for _ in 0..32{
-            let serial=NEXT.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|value|value.checked_add(1)).map_err(|_|invalid_data("producer stage issuer exhausted"))?;
-            let time=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(error)?.as_nanos();
-            let key=Key::new(NAMESPACE,format!("{}:{time:032x}:{serial:016x}",std::process::id()));let payload=b"[]".to_vec();
-            let witness=ReadWitness{key:key.clone(),value_digest:None};let edges=BTreeMap::from([(key.clone(),Vec::new())]);
-            if matches!(self.commit_with_dependencies(std::slice::from_ref(&witness),&[Change::Put(key.clone(),payload.clone())],&edges,cancel)?,Commit::Applied){
-                let witness=ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(&payload)))};
-                return Ok(ProducerStage(Arc::new(Stage{store:self.clone(),state:Mutex::new(State{witness,buckets:Vec::new(),members:Default::default(),ordered:Vec::new(),written:Default::default(),written_bytes:0,bytes:0})})));
-            }
-        }Err(io::Error::new(io::ErrorKind::WouldBlock,"producer stage creation conflicted"))
+        if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"producer stage creation cancelled"));}
+        let serial=NEXT.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|value|value.checked_add(1)).map_err(|_|invalid_data("producer stage issuer exhausted"))?;
+        let time=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(error)?.as_nanos();
+        let key=Key::new(NAMESPACE,format!("{}:{time:032x}:{serial:016x}",std::process::id()));
+        // No payload exists before the first publication. Its absent-root witness
+        // creates ownership atomically with the actual members and child edges.
+        // Failed/unused stages therefore need neither an empty-root transaction
+        // nor a retirement transaction; no published source is left unowned.
+        let witness=ReadWitness{key,value_digest:None};
+        Ok(ProducerStage(Arc::new(Stage{store:self.clone(),state:Mutex::new(State{witness,buckets:Vec::new(),members:Default::default(),ordered:Vec::new(),written:Default::default(),written_bytes:0,bytes:0})})))
     }
 }

@@ -6,7 +6,11 @@ use sha2::{Digest,Sha256};
 #[derive(Clone)]
 pub struct PartitionedStringMap<V:Clone>{shards:[im::OrdMap<String,V>;256],len:usize,touched:[u64;4]}
 impl<V:Clone> Default for PartitionedStringMap<V>{
- fn default()->Self{Self{shards:std::array::from_fn(|_|im::OrdMap::new()),len:0,touched:[0;4]}}
+ fn default()->Self{
+  // Empty partitions share one immutable node; im detaches only the mutated
+  // partition. Independent empty nodes otherwise amplify large value layouts.
+  let empty=im::OrdMap::new();Self{shards:std::array::from_fn(|_|empty.clone()),len:0,touched:[0;4]}
+ }
 }
 impl<V:Clone> PartitionedStringMap<V>{
  pub fn partition_for(key:&str)->u8{Sha256::digest(key.as_bytes())[0]}
@@ -39,7 +43,9 @@ impl<V:Clone> PartitionedStringMap<V>{
  /// Clear only after the consumer accepts the corresponding producer output.
  pub fn clear_touched(&mut self){self.touched=[0;4];}
  /// Fixed handles/frontier only. Consumers separately charge live keys/values.
- pub fn fixed_metadata_bytes(&self)->usize{std::mem::size_of::<Self>()}
+ pub fn fixed_metadata_bytes(&self)->usize{std::mem::size_of::<Self>()+Self::empty_node_bytes()}
+ /// Conservative charge for the shared inline64-key/65-child empty im node.
+ pub(crate) fn empty_node_bytes()->usize{64*std::mem::size_of::<(String,V)>()+65*std::mem::size_of::<[usize;4]>()+256}
  fn touch(&mut self,id:u8){self.touched[id as usize/64]|=1u64<<(id as usize%64);}
  pub fn unchanged_partition(&self,other:&Self,id:u8)->bool{self.shards[id as usize].ptr_eq(&other.shards[id as usize])}
 }

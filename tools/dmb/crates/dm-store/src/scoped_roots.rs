@@ -59,6 +59,27 @@ impl ScopedRootPublisher{
             Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"producer alias changed during publication")),
         }
     }
+    /// Publish distinct current scoped aliases in one bounded transaction. The
+    /// old aliases own their generations until Applied; existing reader pins
+    /// remain live throughout. Returned pins conservatively share window release.
+    pub fn publish_many(publishers:&mut [Self],roots:&[ReadWitness],cancel:Option<&AtomicBool>)->io::Result<Vec<RootPin>>{
+        if publishers.len()!=roots.len()||roots.len()>64{return Err(io::Error::new(io::ErrorKind::InvalidInput,"scoped publication window invalid"));}
+        if roots.is_empty(){return Ok(Vec::new());}
+        let store=publishers[0].store.clone();let mut aliases=std::collections::BTreeSet::new();let mut payloads=Vec::with_capacity(roots.len());let mut bytes=0usize;
+        for(publisher,root)in publishers.iter().zip(roots){if !publisher.store.same_store(&store)||!aliases.insert(publisher.alias.clone()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"scoped publication requires distinct aliases in one store"));}let estimate=root.key.namespace.len().saturating_add(root.key.name.len()).saturating_add(publisher.alias.namespace.len()).saturating_add(publisher.alias.name.len()).saturating_mul(48).saturating_add(2048);if bytes.saturating_add(estimate)>4*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"scoped publication metadata exceeds window"));}root.key.encode()?;if root.value_digest.as_ref().is_none_or(|digest|digest.len()!=64||!digest.bytes().all(|byte|byte.is_ascii_hexdigit())){return Err(invalid_data("producer root witness invalid"));}let payload=serde_json::to_vec(root).map_err(error)?;bytes=bytes.saturating_add(payload.len()*8+(publisher.alias.namespace.len()+publisher.alias.name.len())*8+1024);if payload.len()>ALIAS_BYTES||bytes>4*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"scoped publication metadata exceeds window"));}payloads.push(payload);}
+        // Only alias HEADs are needed: this operation never reads an old payload
+        // or assumes its closure valid. The old alias edges stay authoritative
+        // until the exact witness-controlled replacement transaction succeeds.
+        let keys=publishers.iter().map(|publisher|publisher.alias.clone()).collect::<Vec<_>>();
+        let mut witnesses=store.witness_many(&keys,4*1024*1024,cancel)?;witnesses.extend_from_slice(roots);
+        let pins=store.pin_named_roots(roots,cancel)?;
+        let changes=publishers.iter().zip(payloads).map(|(publisher,payload)|Change::Put(publisher.alias.clone(),payload)).collect::<Vec<_>>();
+        let dependencies=publishers.iter().zip(roots).map(|(publisher,root)|(publisher.alias.clone(),vec![root.key.clone()])).collect::<BTreeMap<_,_>>();
+        match store.commit_with_dependencies(&witnesses,&changes,&dependencies,cancel)?{
+            Commit::Applied=>{for(publisher,pin)in publishers.iter_mut().zip(&pins){publisher.current=Some(pin.clone());}Ok(pins)},
+            Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"producer aliases changed during window publication")),
+        }
+    }
     /// Explicitly release this scope's persistent ownership. Live reader pins
     /// continue to protect their immutable generations independently.
     pub fn clear(&mut self,cancel:Option<&AtomicBool>)->io::Result<()>{

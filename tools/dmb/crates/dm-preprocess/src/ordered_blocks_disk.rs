@@ -45,21 +45,35 @@ impl MetadataReceipt{
 pub(super) struct PublishedRoots {pub descriptors:Vec<QueryResultDescriptor>,pub pin:dm_store::RootPin}
 fn publisher(store:&Store,project:&Path,family:[u8;32])->Result<dm_store::ScopedRootPublisher,String>{let scope=format!("{}:{:x}",project.to_string_lossy(),Sha256::digest(family));dm_store::ScopedRootPublisher::new(store.clone(),ALIASES,&scope).map_err(|e|e.to_string())}
 fn retain(store:&Store,stage:&dm_store::ProducerStage,keys:&[Key])->Result<(),String>{for keys in keys.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered child retention conflict".into())}}Ok(())}
+type MintedMetadata=(Arc<std::sync::Mutex<Option<Arc<MetadataReceipt>>>>,[u8;32],usize,Vec<QueryResultDescriptor>);
+pub(super) struct PendingRoots{pub descriptors:Vec<QueryResultDescriptor>,stage:dm_store::ProducerStage,witness:dm_store::ReadWitness,publisher:Option<dm_store::ScopedRootPublisher>,minted:Vec<MintedMetadata>}
+impl PendingRoots{
+ pub fn retained_bytes(&self)->usize{self.stage.retained_bytes()+self.publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.minted.iter().map(|(_,_,_,pages)|pages.len()*1024).sum::<usize>()}
+ /// A transition already owns its leaf root. No independent block alias or
+ /// reader pin is required for this local producer-to-parent handoff.
+ pub fn transfer(self,store:&Store,parent:&dm_store::ProducerStage)->Result<Vec<QueryResultDescriptor>,String>{
+  let keys=self.descriptors.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();retain(store,parent,&keys)?;
+  self.stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;Ok(self.descriptors)
+ }
+}
 pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<PublishedRoots,String>{
+ let pending=prepare(store,family,results)?;finish_many(store,vec![pending])?.pop().ok_or("ordered publication missing".into())
+}
+pub(super) fn prepare(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<PendingRoots,String>{
     if results.is_empty()||results.len()>2{return Err("ordered variant bound".into());}
     let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
-    let mut roots=Vec::new();let mut eligible=Vec::new();let mut minted=Vec::new();
+    let mut roots=Vec::new();let mut minted=Vec::new();
     for result in results{
         let prior=result.metadata.lock().map_err(|_|"ordered metadata receipt poisoned")?.clone().filter(|receipt|receipt.store.same_store(store));
         // A pinned complete metadata page already owns its exact emitted piece closure.
         // Reusing it needs no text publication or regenerated layout inventory.
-        let published=if prior.is_none(){Some(piece_publication::publish(store,result)?)}else{None};
+        let published=if prior.is_none(){Some(piece_publication::publish_into(store,result,&stage)?)}else{None};
         let mut entry=DiskEntry::from(&result.receipt);
-        let (recipes,recipe_keys)=child_results_disk::publish_owned(store,&result.receipt.child_recipes,&result.project,&stage)?;entry.recipe_transport=recipes;eligible.extend(recipe_keys);
+        let (recipes,_recipe_keys)=child_results_disk::publish_owned(store,&result.receipt.child_recipes,&result.project,&stage)?;entry.recipe_transport=recipes;
         if let Some(node)=&result.receipt.dependency_node{entry.dependencies=node.flatten(&result.project,MAX_CACHED_PATHS).ok_or("current ordered readset exceeds publication bound")?;}
         let tree=match result.receipt.dependency_node.as_ref(){Some(node)=>Some(readset_transport::publish(store,node,&result.project)?),None=>None};
         let saved=if tree.is_some(){Some(std::mem::take(&mut entry.dependencies))}else{None};
-        let input_lease=query_results::input_root_owned(store,&result.owner,&entry)?;let input=input_lease.root.clone();
+        let input=query_results::input_root_into(store,&result.owner,&entry,&stage)?;
         if let Some(dependencies)=saved{entry.dependencies=dependencies;}
         let mut license=License::take(&mut entry);license.physical_start=result.physical_start;license.line_sensitive=result.line_sensitive;license.tree=tree.as_ref().map(|lease|lease.descriptor.clone());
         let license_bytes=serde_json::to_vec(&license).map_err(|e|e.to_string())?;
@@ -70,8 +84,6 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         retain(store,&stage,&license_children)?;
         let license_rows=license_bytes.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&license_bytes)),payload:payload.to_vec(),dependencies:license_children.clone()}).collect::<Vec<_>>();
         let licensed=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.publish_owned(&license_rows,&stage,None).map_err(|e|e.to_string())?;
-        input_lease.parent_published(store)?;
-        eligible.extend(licensed.iter().map(QueryResultDescriptor::locator));
         if let Some(lease)=tree{lease.parent_published()?;}
         let (digest,metadata_len,addressed)=if let Some(prior)=prior{
             let children=prior.pages.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
@@ -91,11 +103,9 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         // change the immutable semantic effect identity.
         let children=piece_descriptors.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
         // Chunk metadata too; no whole-project expansion is serialized here.
-        retain(store,&stage,&children)?;
         let metadata_rows=metadata.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&metadata)),payload:payload.to_vec(),dependencies:children.clone()}).collect::<Vec<_>>();
         let addressed=QueryResults::new(store.clone(),METADATA).map_err(|e|e.to_string())?.publish_owned(&metadata_rows,&stage,None).map_err(|e|e.to_string())?;
-        eligible.extend(addressed.iter().map(QueryResultDescriptor::locator));
-        for keys in published.complete.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|error|error.to_string())?;match store.mark_retirable_roots(&witnesses,None).map_err(|error|error.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered piece eligibility conflict".into())}}
+
             (digest,metadata.len(),addressed)
         };
         minted.push((result.metadata.clone(),digest,metadata_len,addressed.clone()));
@@ -109,12 +119,23 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
     let name=format!("{:x}",Sha256::digest(&payload));let packed=dm_store::PackedRecords::new(store.clone(),DIRECTORIES).map_err(|e|e.to_string())?;let key=packed.locator_key(&name);
     let edges=BTreeMap::from([(key.clone(),roots.iter().map(QueryResultDescriptor::locator).collect())]);
     match packed.write_many_owned(&[(name,payload)],&edges,&stage,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered directory conflict".into())}
-    eligible.extend(roots.iter().map(QueryResultDescriptor::locator));eligible.push(key.clone());
     let batch=store.read_many_bounded(&[key],4096,4096,None).map_err(|e|e.to_string())?;let witness=batch.witnesses.first().ok_or("ordered directory witness missing")?;
-    let pin=publisher(store,&results[0].project,family)?.publish(witness,None).map_err(|e|e.to_string())?;for keys in eligible.chunks(256){let observed=store.read_many_bounded(keys,4096,1024*1024,None).map_err(|e|e.to_string())?;match store.mark_retirable_roots(&observed.witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered eligibility conflict".into())}}
-    // Only successful scoped parent publication can issue future carry authority.
-    for(slot,sha,len,pages)in minted{if let Some(receipt)=MetadataReceipt::new(store,&pin,sha,len,pages,None)?{*slot.lock().map_err(|_|"ordered metadata receipt poisoned")?=Some(receipt);}}
-    Ok(PublishedRoots{descriptors:roots,pin})
+    Ok(PendingRoots{descriptors:roots,stage,witness:witness.clone(),publisher:Some(publisher(store,&results[0].project,family)?),minted})
+}
+/// Scoped aliases publish together, while each local stage still owns its full
+/// child closure. The returned shared pin window survives every escaped receipt.
+pub(super) fn finish_many(store:&Store,mut pending:Vec<PendingRoots>)->Result<Vec<PublishedRoots>,String>{
+ if pending.is_empty(){return Ok(Vec::new());}
+ let witnesses=pending.iter().map(|row|row.witness.clone()).collect::<Vec<_>>();
+ let mut publishers=pending.iter_mut().map(|row|row.publisher.take().expect("pending publisher")).collect::<Vec<_>>();
+ let pins=dm_store::ScopedRootPublisher::publish_many(&mut publishers,&witnesses,None).map_err(|e|e.to_string())?;
+ let mut output=Vec::with_capacity(pending.len());
+ for(row,pin)in pending.into_iter().zip(pins){
+  row.stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+  for(slot,sha,len,pages)in row.minted{if let Some(receipt)=MetadataReceipt::new(store,&pin,sha,len,pages,None)?{*slot.lock().map_err(|_|"ordered metadata receipt poisoned")?=Some(receipt);}}
+  output.push(PublishedRoots{descriptors:row.descriptors,pin});
+ }
+ Ok(output)
 }
 
 /// Read only compact metadata first. Text payloads hydrate after current source,

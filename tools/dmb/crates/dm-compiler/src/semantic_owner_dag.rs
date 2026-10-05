@@ -22,11 +22,13 @@ pub(crate) struct SemanticArtifactContext {
     store:Store,
     packed:BTreeMap<String,dm_store::PackedRecords>,
     publisher:Option<Arc<Mutex<dm_store::ScopedRootPublisher>>>,
+    empty_fields:Mutex<Option<GlobalFields>>,
 }
 impl SemanticArtifactContext {
     pub(crate) fn resident_bytes(&self)->usize {
         std::mem::size_of::<Self>()+self.packed.iter().map(|(key,records)|key.capacity()+96+records.retained_index_bytes()).sum::<usize>()
             +self.publisher.as_ref().map_or(0,|publisher|publisher.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes())
+            +self.empty_fields.lock().unwrap_or_else(|error|error.into_inner()).as_ref().map_or(0,GlobalFields::retained_bytes)
     }
     fn accepts_shard(&self,shard:&SourceShard)->bool {
         shard.source_store.as_ref().is_none_or(|store|self.store.same_store(store))
@@ -42,7 +44,7 @@ pub(super) fn bind(root:&std::path::Path,scope:Option<&str>)->Option<Arc<Semanti
         Some(scope)=>Some(Arc::new(Mutex::new(dm_store::ScopedRootPublisher::new(store.clone(),format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()?))),
         None=>None,
     };
-    let context=Arc::new(SemanticArtifactContext{store:store.clone(),packed:packed.clone(),publisher});
+    let context=Arc::new(SemanticArtifactContext{store:store.clone(),packed:packed.clone(),publisher,empty_fields:Mutex::new(None)});
     // This registry serves content-addressed answers only. Publication authority
     // always travels with the captured context, never with this mutable binding.
     let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
@@ -537,7 +539,18 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  // Every child closure is now owned by the parent stage; optional old
  // transport working-set leases need not compete with final head encoding.
  drop(carry_window);
- let global_fields=if let Some(fields)=&shard.global_fields{let(fields,key)=fields.capture_owned(&store,&stage)?;children.push(key);Some(fields)}else{None};
+ // Empty fields are still represented by the current owned map descriptor.
+ // Share its immutable reader/root within the captured session producer instead
+ // of rebuilding the same 256-partition directory for every source fragment.
+ let global_fields=if let Some(fields)=&shard.global_fields{
+  let(fields,key)=if fields.is_empty(){
+   let context=context.ok_or("source field publication context absent")?;
+   let mut empty=context.empty_fields.lock().unwrap_or_else(|error|error.into_inner());
+   if let Some(producer)=empty.as_ref(){producer.capture_owned(&store,&stage)?}
+   else{let(producer,key)=fields.capture_owned(&store,&stage)?;*empty=Some(producer.clone());(producer,key)}
+  }else{fields.capture_owned(&store,&stage)?};
+  children.push(key);Some(fields)
+ }else{None};
  #[derive(Serialize)]
  struct Wire<'a>{identity:&'a str,owners:&'a [(String,Arc<default_plans::OwnerDeclarationPlan>)],globals:&'a [(String,Field)],global_slots:&'a Option<Vec<SourceGlobalSlot>>,global_fields:&'a Option<GlobalFields>,owner_slots:&'a BTreeMap<String,Vec<usize>>,frontier_only:bool,plan_rows:&'a [SourcePlanRow]}
  let _wire_lease=reserve_source(8*1024*1024).ok_or("source roster encoding exceeds working admission")?;

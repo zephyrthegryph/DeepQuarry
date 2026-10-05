@@ -343,6 +343,7 @@ fn prepare_archive_inner(root:&Path,requests:&[ResourceRequest],prepared:Option<
         );
     }
     let jobs: Vec<_> = inputs.iter().zip(&catalog.entries).zip(&cached).collect();
+    let entry_started = std::time::Instant::now();
     let entries = dm_work::map_ordered(
         &jobs,
         dm_work::WorkLimits::configured(),
@@ -352,6 +353,8 @@ fn prepare_archive_inner(root:&Path,requests:&[ResourceRequest],prepared:Option<
     .map_err(input_cache::work_error)?
     .into_iter()
     .collect::<io::Result<Vec<_>>>()?;
+    let entry_seconds = entry_started.elapsed().as_secs_f64();
+    let composition_started = std::time::Instant::now();
     fs::create_dir_all(staging_path.parent().unwrap())?;
     let tmp = temporary(&staging_path);
     let mut writer = BufWriter::with_capacity(
@@ -400,6 +403,7 @@ fn prepare_archive_inner(root:&Path,requests:&[ResourceRequest],prepared:Option<
     let archive_path = root.join("project-rsc-v1").join(&digest[..2]).join(&digest);
     fs::create_dir_all(archive_path.parent().unwrap())?;
     promote(&tmp, &archive_path, &digest, len)?;
+    let composition_seconds = composition_started.elapsed().as_secs_f64();
     let stamp = capture(&archive_path)
         .ok_or_else(|| io::Error::other("archive strong stamp unavailable"))?;
     let mut changes = Vec::new();
@@ -422,6 +426,7 @@ fn prepare_archive_inner(root:&Path,requests:&[ResourceRequest],prepared:Option<
     ));
     store.commit(&[], &changes, None)?;
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
+        eprintln!("DM_BUILD_TRACE archive components: entry_seconds={entry_seconds:.3} composition_seconds={composition_seconds:.3}");
         eprintln!(
             "DM_BUILD_TRACE streamed resource archive: {} entries, {} new, {} bytes, {:.3}s",
             entries.len(),

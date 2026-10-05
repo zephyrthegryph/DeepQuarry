@@ -26,9 +26,9 @@ pub(super) fn publish(store:&Store,file:&Path,entry:&CachedUnit,stage:&ProducerS
  let mut disk=DiskEntry::from(entry);disk.output_text.clear();let mut complete=Vec::new();
  if !entry.child_recipes.is_empty(){let(root,rows)=child_results_disk::publish_owned(store,&entry.child_recipes,&entry.recipe_project,stage)?;disk.recipe_transport=root;complete.extend(rows);if let Some(node)=&entry.dependency_node{disk.dependencies=node.flatten(&entry.recipe_project,MAX_CACHED_PATHS).ok_or("unit recipe closure exceeds bound")?;}}
  let fallback;let segments=if entry.segments.is_empty()&&!entry.output_text.is_empty(){let text:Arc<str>=Arc::from(entry.output_text.as_ref());fallback=vec![output_segments::PieceLayout::from_text(&text).segment(text,None)];fallback.as_slice()}else{entry.segments.as_ref()};
- let published=piece_publication::publish_segments(store,segments,entry.output_extent)?;
+ let published=piece_publication::publish_segments_into(store,segments,entry.output_extent,stage)?;
  let mut children=published.descriptors.iter().map(|row|row.locator()).collect::<Vec<_>>();
- for keys in children.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("unit piece handoff conflict".into())}}
+
  complete.extend(published.complete.iter().cloned());
  let started=std::time::Instant::now();let bytes=encode(&disk)?;encoding_ns.fetch_add(started.elapsed().as_nanos().min(u64::MAX as u128)as u64,Ordering::Relaxed);
  let(metadata,rows,new)=query_results::publish_owned(store,file,&disk,&bytes,stage)?;children.extend(rows);complete.extend(new);

@@ -2,15 +2,17 @@
 use super::*;
 const PAGE:usize=512*1024;
 pub(super) struct Published{pub descriptors:Vec<dm_store::QueryResultDescriptor>,pub layouts:Vec<output_segments::PieceLayout>,pub bytes:usize,pub complete:Vec<dm_store::Key>,pub stage:dm_store::ProducerStage}
-pub(super) fn publish(store:&dm_store::Store,result:&ordered_blocks::BlockResult)->Result<Published,String>{
+pub(super) fn publish(store:&dm_store::Store,result:&ordered_blocks::BlockResult)->Result<Published,String>{let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;publish_into(store,result,&stage)}
+pub(super) fn publish_into(store:&dm_store::Store,result:&ordered_blocks::BlockResult,stage:&dm_store::ProducerStage)->Result<Published,String>{
  let segments=if !result.segments.is_empty(){result.segments.clone()}else if result.layouts.len()==result.backing.len()&&!result.backing.is_empty(){let pin=result.pin.as_ref().ok_or("addressed block lacks pin")?;result.layouts.iter().zip(&result.backing).map(|(layout,descriptor)|output_segments::addressed(layout,Arc::from(""),descriptor,store,pin)).collect()}else{
   let mut rows=Vec::new();for piece in &result.pieces{let mut at=0;while at<piece.len(){let mut end=(at+PAGE).min(piece.len());while !piece.is_char_boundary(end){end-=1;}let text:Arc<str>=Arc::from(&piece[at..end]);rows.push(output_segments::PieceLayout::from_text(&text).segment(text,None));at=end;}}rows
  };
- publish_segments(store,&segments,result.receipt.output_extent)
+ publish_segments_into(store,&segments,result.receipt.output_extent,stage)
 }
-pub(super) fn publish_segments(store:&dm_store::Store,segments:&[dm_syntax::SourceSegment],extent:usize)->Result<Published,String>{
+pub(super) fn publish_segments(store:&dm_store::Store,segments:&[dm_syntax::SourceSegment],extent:usize)->Result<Published,String>{let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;publish_segments_into(store,segments,extent,&stage)}
+pub(super) fn publish_segments_into(store:&dm_store::Store,segments:&[dm_syntax::SourceSegment],extent:usize,stage:&dm_store::ProducerStage)->Result<Published,String>{
  if segments.len()>1022{return Err("ordered piece fanout bound".into());}let bytes=segments.iter().try_fold(0usize,|total,row|total.checked_add(row.len)).ok_or("ordered piece extent overflow")?;if bytes>8*1024*1024||bytes!=extent{return Err("ordered piece extent bound".into());}
- let stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;let query=dm_store::QueryResults::new(store.clone(),"preprocess-ordered-pieces-v1").map_err(|error|error.to_string())?;
+ let stage=stage.clone();let query=dm_store::QueryResults::new(store.clone(),"preprocess-ordered-pieces-v1").map_err(|error|error.to_string())?;
  let mut complete=Vec::new();let mut descriptors=vec![None;segments.len()];let mut reused=Vec::new();let mut pending=Vec::<dm_store::QueryResultRecord>::new();let mut positions=Vec::new();let mut pending_bytes=0usize;
  fn flush(query:&dm_store::QueryResults,stage:&dm_store::ProducerStage,pending:&mut Vec<dm_store::QueryResultRecord>,positions:&mut Vec<usize>,descriptors:&mut[Option<dm_store::QueryResultDescriptor>],complete:&mut Vec<dm_store::Key>,segments:&[dm_syntax::SourceSegment])->Result<(),String>{if pending.is_empty(){return Ok(());}let rows=query.publish_owned(pending,stage,None).map_err(|error|error.to_string())?;for(index,descriptor)in positions.drain(..).zip(rows){if *descriptor.digest().as_bytes()!=segments[index].digest{return Err("published piece disagrees with producer receipt".into());}complete.push(descriptor.locator());descriptors[index]=Some(descriptor);}pending.clear();Ok(())}
  for(index,segment)in segments.iter().enumerate(){let layout=output_segments::layout(segment);if segment.len>PAGE||!layout.valid(){return Err("ordered piece shape bound".into());}

@@ -7,16 +7,18 @@ pub(super) const ELIGIBLE:&str="retirable-named-roots-v1";
 #[derive(Clone,Debug)]
 pub struct RootPin(Arc<Pin>);
 #[derive(Debug)]
-struct Pin{store:Store,source:ReadWitness,witness:ReadWitness}
+struct Pin{store:Store,source:ReadWitness,_release:Arc<PinRelease>}
+#[derive(Debug)]
+struct PinRelease{store:Store,witnesses:Vec<ReadWitness>}
 impl RootPin{
  pub fn root(&self)->&Key{&self.0.source.key}
  pub(crate) fn matches_source(&self,store:&Store,source:&ReadWitness)->bool{self.0.store.same_store(store)&&self.0.source==*source}
  /// Canonical store location for explicit cross-store lifetime handoffs only.
  pub fn database_path(&self)->&std::path::Path{self.0.store.database_path()}
  /// Conservative inclusive metadata charge; clones share one backing owner.
- pub fn retained_bytes(&self)->usize{std::mem::size_of::<Pin>()+4096+self.0.source.key.namespace.capacity()+self.0.source.key.name.capacity()+self.0.source.value_digest.as_ref().map_or(0,String::capacity)+self.0.witness.key.namespace.capacity()+self.0.witness.key.name.capacity()+self.0.witness.value_digest.as_ref().map_or(0,String::capacity)}
+ pub fn retained_bytes(&self)->usize{std::mem::size_of::<Pin>()+4096+self.0.source.key.namespace.capacity()+self.0.source.key.name.capacity()+self.0.source.value_digest.as_ref().map_or(0,String::capacity)+self.0._release.witnesses.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)+std::mem::size_of::<ReadWitness>()).sum::<usize>()}
 }
-impl Drop for Pin{fn drop(&mut self){match self.store.retire_named_root(&self.witness,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE root pin release retained protection: root={:?} result={result:?}",self.source.key)}}}
+impl Drop for PinRelease{fn drop(&mut self){let changes=self.witnesses.iter().map(|row|Change::Delete(row.key.clone())).collect::<Vec<_>>();match self.store.commit(&self.witnesses,&changes,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE root pin window retained protection: roots={} result={result:?}",self.witnesses.len())}}}
 #[derive(Default,Debug)]
 pub struct RootRetirementStats{pub scanned:usize,pub metadata_bytes:usize,pub complete_pass:bool,pub deleted:usize,pub protected:usize,pub conflicts:usize,pub absent:usize}
 pub(super) fn marker(key:&Key)->io::Result<Key>{Ok(Key::new(ELIGIBLE,format!("{:x}",Sha256::digest(key.encode()?.as_bytes()))))}
@@ -26,22 +28,26 @@ impl Store{
     /// head conflicts; callers must reacquire their producer descriptor. While
     /// pinned, the store rejects content or dependency changes to this key.
     pub fn pin_named_root(&self,root:&ReadWitness,cancel:Option<&AtomicBool>)->io::Result<RootPin>{
-        present(root)?;let counter=Key::new(PIN_NAMESPACE,"counter");
+        self.pin_named_roots(std::slice::from_ref(root),cancel)?.pop().ok_or_else(||invalid_data("reader pin missing"))
+    }
+    /// Acquire a bounded immutable-root window atomically. All returned handles
+    /// share one release owner: the complete window remains pinned until its last
+    /// handle drops, then all exact pin rows retire in one durable transaction.
+    pub fn pin_named_roots(&self,roots:&[ReadWitness],cancel:Option<&AtomicBool>)->io::Result<Vec<RootPin>>{
+        if roots.len()>64{return Err(io::Error::new(io::ErrorKind::InvalidInput,"reader pin window exceeds64"));}
+        if roots.is_empty(){return Ok(Vec::new());}
+        let mut payloads=Vec::with_capacity(roots.len());let mut bytes=0usize;
+        for root in roots{present(root)?;let estimate=root.key.namespace.len().saturating_add(root.key.name.len()).saturating_mul(48).saturating_add(2048);if bytes.saturating_add(estimate)>4*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"reader pin metadata exceeds window"));}let payload=serde_json::to_vec(root).map_err(error)?;bytes=bytes.saturating_add(payload.len()*8+1024);if payload.len()>64*1024||bytes>4*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"reader pin metadata exceeds window"));}payloads.push(payload);}
+        let counter=Key::new(PIN_NAMESPACE,"counter");
         for _ in 0..32{
             let state=self.read_many_bounded(std::slice::from_ref(&counter),8,8+32,cancel)?;
             let current=match state.values[0].as_deref(){None=>0,Some(bytes)=>u64::from_le_bytes(bytes.try_into().map_err(|_|invalid_data("invalid reader pin counter"))?)};
-            let next=current.checked_add(1).ok_or_else(||invalid_data("reader pin counter exhausted"))?;
-            let key=Key::new(PIN_NAMESPACE,format!("pin:{next:016x}"));
-            let payload=serde_json::to_vec(root).map_err(error)?;
-            if payload.len()>64*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"reader pin metadata exceeds64KiB"));}
-            let mut witnesses=state.witnesses;witnesses.push(root.clone());witnesses.push(ReadWitness{key:key.clone(),value_digest:None});
-            let changes=[Change::Put(counter.clone(),next.to_le_bytes().to_vec()),Change::Put(key.clone(),payload.clone())];
-            let dependencies=BTreeMap::from([(key.clone(),vec![root.key.clone()])]);
-            if matches!(self.commit_with_dependencies(&witnesses,&changes,&dependencies,cancel)?,Commit::Applied){
-                let witness=ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(&payload)))};
-                return Ok(RootPin(Arc::new(Pin{store:self.clone(),source:root.clone(),witness})));
-            }
-            if matches!(self.commit(std::slice::from_ref(root),&[],cancel)?,Commit::Conflict){return Err(io::Error::new(io::ErrorKind::WouldBlock,"reader root changed during pin acquisition"));}
+            let next=current.checked_add(roots.len()as u64).ok_or_else(||invalid_data("reader pin counter exhausted"))?;
+            let mut witnesses=state.witnesses;witnesses.extend_from_slice(roots);
+            let mut changes=vec![Change::Put(counter.clone(),next.to_le_bytes().to_vec())];let mut dependencies=BTreeMap::new();let mut issued=Vec::with_capacity(roots.len());
+            for(index,(root,payload))in roots.iter().zip(&payloads).enumerate(){let key=Key::new(PIN_NAMESPACE,format!("pin:{:016x}",current+index as u64+1));witnesses.push(ReadWitness{key:key.clone(),value_digest:None});dependencies.insert(key.clone(),vec![root.key.clone()]);changes.push(Change::Put(key.clone(),payload.clone()));issued.push(ReadWitness{key,value_digest:Some(format!("{:x}",Sha256::digest(payload)))});}
+            if matches!(self.commit_with_dependencies(&witnesses,&changes,&dependencies,cancel)?,Commit::Applied){let release=Arc::new(PinRelease{store:self.clone(),witnesses:issued});return Ok(roots.iter().map(|root|RootPin(Arc::new(Pin{store:self.clone(),source:root.clone(),_release:release.clone()}))).collect());}
+            if matches!(self.commit(roots,&[],cancel)?,Commit::Conflict){return Err(io::Error::new(io::ErrorKind::WouldBlock,"reader roots changed during pin acquisition"));}
         }
         Err(io::Error::new(io::ErrorKind::WouldBlock,"reader pin counter publication conflicted"))
     }

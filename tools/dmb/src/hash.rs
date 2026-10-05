@@ -2,7 +2,7 @@
 use std::sync::OnceLock;
 
 pub fn nqcrc(mut state: u32, bytes: &[u8]) -> u32 {
-    static TABLE: OnceLock<[u32; 256]> = OnceLock::new();
+    static TABLE: OnceLock<[[u32; 256]; 4]> = OnceLock::new();
     let table = TABLE.get_or_init(|| {
         let mut values = [0; 256];
         for (index, entry) in values.iter_mut().enumerate() {
@@ -12,10 +12,29 @@ pub fn nqcrc(mut state: u32, bytes: &[u8]) -> u32 {
             }
             *entry = value;
         }
-        values
+        let mut slices = [[0; 256]; 4];
+        slices[0] = values;
+        for slice in 1..4 {
+            for byte in 0..256 {
+                let previous = slices[slice - 1][byte];
+                slices[slice][byte] = (previous << 8) ^ values[(previous >> 24) as usize];
+            }
+        }
+        slices
     });
-    for &byte in bytes {
-        state = (state << 8) ^ table[((state >> 24) as u8 ^ byte) as usize];
+    // Four zero-byte transitions distribute over XOR. This is the same
+    // big-endian polynomial recurrence, with four independent lookups rather
+    // than a dependency on the previous state for every input byte.
+    let mut chunks = bytes.chunks_exact(4);
+    for chunk in &mut chunks {
+        let word = state ^ u32::from_be_bytes(chunk.try_into().unwrap());
+        state = table[3][(word >> 24) as usize]
+            ^ table[2][((word >> 16) & 255) as usize]
+            ^ table[1][((word >> 8) & 255) as usize]
+            ^ table[0][(word & 255) as usize];
+    }
+    for &byte in chunks.remainder() {
+        state = (state << 8) ^ table[0][((state >> 24) as u8 ^ byte) as usize];
     }
     state
 }

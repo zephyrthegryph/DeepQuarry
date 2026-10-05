@@ -61,10 +61,20 @@ impl OrderedBlocks {
     pub fn start(&mut self){self.attempted.clear();}
     pub fn pending(&self)->bool{!self.dirty.is_empty()}
     pub fn publish_pending(&mut self,store:&dm_store::Store)->Result<(),String>{
+        let mut pending=Vec::new();let mut keys=Vec::new();let mut bytes=0usize;
         for key in self.dirty.iter().copied().collect::<Vec<_>>(){
-            if let Some(rows)=self.entries.get(&key){ordered_blocks_disk::publish(store,key,rows)?;}
-            self.dirty.remove(&key);
-        }Ok(())
+            if let Some(rows)=self.entries.get(&key){
+                let row=ordered_blocks_disk::prepare(store,key,rows)?;
+                let charge=row.retained_bytes();
+                if !pending.is_empty()&&(pending.len()==32||bytes.saturating_add(charge)>8*1024*1024){
+                    ordered_blocks_disk::finish_many(store,std::mem::take(&mut pending))?;
+                    for key in keys.drain(..){self.dirty.remove(&key);}bytes=0;
+                }
+                bytes=bytes.saturating_add(charge);pending.push(row);keys.push(key);
+            }else{self.dirty.remove(&key);}
+        }
+        if !pending.is_empty(){ordered_blocks_disk::finish_many(store,pending)?;for key in keys{self.dirty.remove(&key);}}
+        Ok(())
     }
     pub fn reset_completed(&mut self){self.completed=None;}
     pub fn take_completed(&mut self)->Option<Arc<BlockResult>>{self.completed.take()}

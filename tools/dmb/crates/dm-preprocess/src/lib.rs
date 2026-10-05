@@ -712,8 +712,8 @@ impl PreprocessCache {
         let entries = &self.entries;
         let publish = |files:&[PathBuf]|->Result<(BTreeMap<PathBuf,Vec<String>>,BTreeMap<PathBuf,dm_store::Key>,Vec<dm_store::ProducerStage>),String>{
             let mut published=BTreeMap::new();let mut directories=BTreeMap::new();let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
-            for file in files{let Some(units)=entries.get(file)else{continue;};let start=std::time::Instant::now();let(keys,directory,pin)=unit_publication::publish(&store,file,units,&encoding_ns)?;publication_ns.fetch_add(start.elapsed().as_nanos().min(u64::MAX as u128)as u64,Ordering::Relaxed);
-                if let Some(pin)=pin{let witnesses=store.witness_many(&[pin.root().clone()],4096,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("unit worker directory handoff conflict".into())}drop(pin);}if let Some(directory)=directory{directories.insert(file.clone(),directory);}published.insert(file.clone(),keys);
+            for file in files{let Some(units)=entries.get(file)else{continue;};let start=std::time::Instant::now();let(keys,directory)=unit_publication::publish(&store,file,units,&encoding_ns,&stage)?;publication_ns.fetch_add(start.elapsed().as_nanos().min(u64::MAX as u128)as u64,Ordering::Relaxed);
+                if let Some(directory)=directory{directories.insert(file.clone(),directory);}published.insert(file.clone(),keys);
             }Ok((published,directories,vec![stage]))
         };
         let mut directories=if current_disk{self.disk_directories.clone()}else{BTreeMap::new()};let mut pins=Vec::new();

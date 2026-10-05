@@ -140,13 +140,13 @@ impl<V:AddressedValue> AddressedMap<V>{
   }Ok(changed)
  }
 
- pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.overlay_bytes+1024+self.reader.as_ref().map_or(0,|reader|reader.metadata_bytes+reader.pin.retained_bytes()+reader.directory_account.live_bytes()+reader.leaf_account.live_bytes())}
+ pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+PartitionedStringMap::<Option<V>>::empty_node_bytes()+self.overlay_bytes+1024+self.reader.as_ref().map_or(0,|reader|reader.metadata_bytes+reader.pin.retained_bytes()+reader.directory_account.live_bytes()+reader.leaf_account.live_bytes())}
  /// Snapshot registration: overlay/frontier is immutable for this ledger
  /// lifetime; decoded reader caches are shared live accounts, including leases.
  /// Keep this map snapshot alive and unchanged until removing its registration;
  /// mutable producers register a retained clone, never a moving overlay charge.
  pub fn charge_retained(&self,ledger:&mut RetainedMemoryLedger){
-  ledger.add_owned(std::mem::size_of::<Self>()+self.overlay_bytes+1024);
+  ledger.add_owned(std::mem::size_of::<Self>()+PartitionedStringMap::<Option<V>>::empty_node_bytes()+self.overlay_bytes+1024);
   if let Some(reader)=&self.reader{
    ledger.add_shared(Arc::as_ptr(reader),reader.metadata_bytes+reader.pin.retained_bytes());
    reader.directory_account.charge(ledger);reader.leaf_account.charge(ledger);
@@ -449,7 +449,7 @@ impl<V:AddressedValue> AddressedMap<V>{
    retain(store.witness_many(keys,64*1024,None)?,keys.len())?;
   }
  }
- for id in 0..256u16{if self.overlay.partition(id as u8).is_empty(){if let Some(reader)=&self.reader{let descriptor=reader.root.shards[id as usize].clone();shards.push(descriptor);continue;}}
+ for id in 0..256u16{if self.overlay.partition(id as u8).is_empty(){shards.push(self.reader.as_ref().and_then(|reader|reader.root.shards[id as usize].clone()));continue;}
  let _capture_metadata=self.reader.as_ref().map(|reader|reader.directory_account.reserve(META+2*1024*1024+PAGE));
  let local=store.begin_producer_stage(None)?;let mut pages=Vec::new();let mut rows=Vec::<(String,V)>::new();let mut bytes=0usize;let mut total=0usize;let mut pending=Vec::new();let mut pending_bytes=0usize;let mut row_dependencies=BTreeSet::<Key>::new();let mut dependency_bytes=0usize;let mut external=BTreeSet::<Key>::new();let mut external_bytes=0usize;let mut flush=|rows:&mut Vec<(String,V)>,pages:&mut Vec<PageRef>,row_dependencies:&mut BTreeSet<Key>,dependency_bytes:&mut usize|->io::Result<()>{if rows.is_empty(){return Ok(())}let mut encoded=BoundedBytes::new(PAGE);serde_json::to_writer(&mut encoded,&*rows).map_err(error)?;let payload=encoded.into_inner();let first=rows.first().unwrap().0.clone();let last=rows.last().unwrap().0.clone();let count=rows.len();let key=format!("leaf:{:x}",Sha256::digest(&payload));let children:Vec<_>=row_dependencies.iter().cloned().collect();for group in children.chunks(64){let witnessed=store.witness_many(group,1024*1024,None)?;if witnessed.iter().any(|row|row.value_digest.is_none())||local.retain_named(&witnessed,None)?!=Commit::Applied{return Err(bad("map value dependency ownership conflict"));}}for child in &children{if !external.contains(child){let charge=child.namespace.capacity()+child.name.capacity()+128;if external_bytes.saturating_add(charge)>2*1024*1024{return Err(std::io::Error::new(std::io::ErrorKind::Unsupported,"map external dependency metadata bound"));}external_bytes+=charge;external.insert(child.clone());}}let record=QueryResultRecord{key,payload,dependencies:children};let result=results.planned_descriptor(&record)?;pending_bytes+=record.payload.len()+512+record.dependencies.iter().map(|key|key.namespace.capacity()+key.name.capacity()+128).sum::<usize>();pending.push(record);if pending_bytes>=2*1024*1024||pending.len()>=4{results.publish_owned(&pending,&local,None)?;pending.clear();pending_bytes=0;}if pages.len()>=1023{return Err(bad("map shard page bound"));}let max_key_bytes=rows.iter().map(|row|row.0.len()).max().unwrap_or(0);pages.push(PageRef{first,last,count,result,max_key_bytes});rows.clear();row_dependencies.clear();*dependency_bytes=0;Ok(())};
  // Physical page boundaries are transport only; logical ordered rows remain exact.
