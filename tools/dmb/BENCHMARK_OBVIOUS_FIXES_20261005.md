@@ -98,6 +98,8 @@ The subsequent harness option `--fixture-prefix` allows explicitly recreating th
 
 Run e tested source `d492` with compiler SHA-256 `0c7e7fc524ea5c29575b515937736605e912175e77f7265c93f6e2d1ffd2fa41`. It reused run c's fixture prefix `__dm_iteration_31324_1791213524811339800` and preprocessing cache family. This is a cached restart, **not a cold-run comparison** with c. Earlier attempts using new timestamped fixture names had selected different preprocessing families despite sharing the cache directory.
 
+Compiler source edits also change `DM_EMISSION_FINGERPRINT`, which namespaces semantic and emission artifacts. Run e therefore reused compatible preprocessing/resource data but did not establish restart speed for an unchanged compiler binary. Retained unchanged/edit cases and the fresh-process phase of a completed run are needed for that measurement.
+
 Baseline returned a typed source failure after **2,457.3536863 s**: `required immutable source read: packed receipt window or store exceeds bounds`. Total process time was **2,474.0354226 s**. Earlier in the same trace, optional declaration-base publication and string snapshot publication were rejected with `required immutable source read: typed source witness SHA`. These are separate observed errors; the trace alone does not establish a common cause.
 
 | Run e observation | Value |
