@@ -173,3 +173,12 @@ This is an existing-cache start with a new preprocessing/compiler fingerprint, n
 The compiler reached default-plan prefetch. Full compilation, output publication and edit timings are still pending. No successful DMB or performance improvement is claimed from these partial measurements.
 
 - [Run h trace](E:/dmb-bench-obvious-fixes-20261005-h/retained.stderr.log)
+
+
+### Run h lowering progress (not a completed measurement)
+
+The compiler reached 8,195 / 65,002 procedures after 98.849 s of lowering, passing g's failed 6,147-procedure frontier. Private memory was 1,870.6 MiB at that progress mark, with peak commit 1,920.6 MiB. Body fragments reported 8,159 built and zero reused, encoding 4.853 s and flush 2.062 s. These counters are nested; the remaining procedure count and final output were not complete at the time of recording.
+
+Preparation regressed in this run: symbolic declaration model preparation took 509.288 s; type defaults took 516.696 s (544.263 to 1,060.959 s). Compared with g's 361.931 s default interval, operations transactions rose only 4.5% (73,431 to 76,755), while average transaction duration rose from 3.745 to 5.270 ms. About 9,830 operations checkpoints reported 276.523 s, overlapping transaction time. The trace supports increased storage/checkpoint latency, not proof of its underlying host or filesystem cause.
+
+Later unbenchmarked commits batch source/default/preprocessing ownership, coalesce bounded cache checkpoints across 32 commits, release derivation caches earlier, preserve required final-source errors and batch snapshot list adoption. These changes are excluded from run h.
