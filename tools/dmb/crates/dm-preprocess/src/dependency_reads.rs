@@ -14,6 +14,28 @@ pub(super) struct ReadNode {pub identity:[u8;32],roots:Vec<ReadRoot>,pub charge:
 impl ReadNode{
     pub fn parts(&self)->impl Iterator<Item=ReadPart<'_>>{self.roots.iter().map(|root|match root{ReadRoot::Source(path,digest)=>ReadPart::Source(path,*digest),ReadRoot::Child{base,relative}=>ReadPart::Legacy(base,relative),ReadRoot::Node(node)=>ReadPart::Child(node),ReadRoot::Result(result)=>ReadPart::Result(result)})}
     pub fn flatten(&self,base:&Path,limit:usize)->Option<BTreeMap<PathBuf,[u8;32]>>{DependencyReads{roots:self.roots.clone()}.bounded_since(0,base,limit)}
+    /// Compare complete observed source content, never runtime result-slot IDs.
+    /// Both temporary inventories together stay within four MiB; pressure or
+    /// conflicting observations decline the optional no-op optimization.
+    pub fn same_sources(&self,other:&Self)->bool{
+        fn inventory(node:&ReadNode)->Option<BTreeMap<PathBuf,[u8;32]>>{
+            let mut rows=BTreeMap::new();let mut bytes=0usize;let mut observations=0usize;
+            for root in &node.roots{
+                if visit(root,0,&mut |path,digest|{
+                    observations=observations.saturating_add(1);
+                    if observations>32768{return Err("source comparison work bound".into());}
+                    if let Some(old)=rows.get(&path){return if *old==digest{Ok(())}else{Err("conflicting source observations".into())};}
+                    let charge=path.as_os_str().len().saturating_mul(2).saturating_add(256);
+                    bytes=bytes.saturating_add(charge);
+                    if rows.len()>=8192||bytes>2*1024*1024{return Err("source comparison bound".into());}
+                    rows.insert(path,digest);Ok(())
+                }).is_err(){return None;}
+            }Some(rows)
+        }
+        let Some(left)=inventory(self)else{return false;};
+        let Some(right)=inventory(other)else{return false;};left==right
+    }
+
 }
 pub(super) enum ReadPart<'a>{Source(&'a Path,[u8;32]),Legacy(&'a Path,&'a BTreeMap<PathBuf,[u8;32]>),Child(&'a Arc<ReadNode>),Result(&'a Arc<super::child_results::ChildResult>)}
 fn visit(root:&ReadRoot,depth:usize,add:&mut dyn FnMut(PathBuf,[u8;32])->Result<(),String>)->Result<(),String>{

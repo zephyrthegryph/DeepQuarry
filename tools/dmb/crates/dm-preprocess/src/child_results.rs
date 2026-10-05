@@ -83,8 +83,15 @@ impl<P:SourceProvider> Context<'_,P>{
             // mutate the caller's recipe inventory or emitted output.
             fork.recipe_frames.push(Frame::new(0,0));fork.visit_inner(recipe.path.clone());let outcome=fork.last_unit_outcome.take();self.cache=fork.cache.take();
             let Some(outcome)=outcome else{return false;};if outcome.effect!=recipe.result.effect{return false;}
-            let changed=recipe.result.current().identity!=outcome.reads.identity||recipe.result.license().expected!=outcome.license.expected;
-            if !recipe.result.rebind(outcome.reads,outcome.license){return false;}
+            let previous_reads=recipe.result.current();let previous_license=recipe.result.license();
+            let same_license=previous_license.expected==outcome.license.expected&&previous_license.names==outcome.license.names;
+            // Ordinary execution above has validated the current child effect
+            // and its observations. Fresh runtime slots are not durable source
+            // changes: keep the already-owned read tree when its complete
+            // observed source inventory and exact macro license are unchanged.
+            let unchanged=same_license&&(Arc::ptr_eq(&previous_reads,&outcome.reads)||previous_reads.same_sources(&outcome.reads));
+            let changed=!unchanged;
+            if changed&&!recipe.result.rebind(outcome.reads,outcome.license){return false;}
             if let Some(cache)=self.cache.as_deref_mut(){cache.include_queries.refresh_result(&recipe.result);if changed{cache.child_rebindings=cache.child_rebindings.saturating_add(1);}}
         }true
     }
