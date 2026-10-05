@@ -82,7 +82,10 @@ pub(super) fn read_shared_transaction(tx:&redb::ReadTransaction,keys:&[Key],enco
                 let len=identity.as_ref().map_or(0,|(_,len)|*len);
                 let cost=if head.is_some(){len.checked_add(32).ok_or_else(||invalid_data("shared read size overflow"))?}else{0};
                 if len>max_record_bytes.min(MAX_RECORD)||cost>max_group_bytes.saturating_sub(group_bytes)||cost>max_session_bytes.min(128*1024*1024).saturating_sub(bytes) {
-                    if prefix{break;}return Err(io::Error::new(io::ErrorKind::InvalidInput,"shared read exceeds stage byte limit"));
+                    if prefix{break;}return Err(io::Error::new(io::ErrorKind::InvalidInput,format!(
+                        "shared read exceeds stage byte limit: namespace={} key={} row={}/{} payload_bytes={} wire_bytes={} record_limit={} group_remaining={} session_remaining={} group_records={}",
+                        key.namespace,key.name,ordinal+1,keys.len(),len,cost,max_record_bytes.min(MAX_RECORD),
+                        max_group_bytes.saturating_sub(group_bytes),max_session_bytes.min(128*1024*1024).saturating_sub(bytes),group_records)));
                 }
                 bytes+=cost;group_bytes+=cost;
                 let value=if let Some((identity,len))=identity {

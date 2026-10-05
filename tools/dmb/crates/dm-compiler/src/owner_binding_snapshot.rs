@@ -136,7 +136,7 @@ impl OwnerBindingQueries {
  }
  fn publish_descriptor_root(&self,store:&Store,identity:&str)->io::Result<dm_store::RootPin>{
   let key=locator(store.clone(),identity)?;
-  let observed=store.read_many_bounded(std::slice::from_ref(&key),36,36,None)?;
+  let observed=store.read_many_bounded(std::slice::from_ref(&key),36,36+32,None)?;
   let root=observed.witnesses.first().filter(|root|root.value_digest.is_some()).ok_or_else(||io::Error::new(io::ErrorKind::NotFound,"owner descriptor root missing before publication"))?;
   self.producer.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"owner binding producer scope missing"))?.lock().unwrap_or_else(|e|e.into_inner()).publish(root,None)
  }

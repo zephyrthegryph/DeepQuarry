@@ -28,7 +28,7 @@ impl Store{
     pub fn pin_named_root(&self,root:&ReadWitness,cancel:Option<&AtomicBool>)->io::Result<RootPin>{
         present(root)?;let counter=Key::new(PIN_NAMESPACE,"counter");
         for _ in 0..32{
-            let state=self.read_many_bounded(std::slice::from_ref(&counter),8,8,cancel)?;
+            let state=self.read_many_bounded(std::slice::from_ref(&counter),8,8+32,cancel)?;
             let current=match state.values[0].as_deref(){None=>0,Some(bytes)=>u64::from_le_bytes(bytes.try_into().map_err(|_|invalid_data("invalid reader pin counter"))?)};
             let next=current.checked_add(1).ok_or_else(||invalid_data("reader pin counter exhausted"))?;
             let key=Key::new(PIN_NAMESPACE,format!("pin:{next:016x}"));

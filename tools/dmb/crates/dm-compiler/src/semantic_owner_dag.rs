@@ -978,7 +978,7 @@ fn persist_frontier(model:&SemanticDeclarations,authored_changed:&BTreeSet<Strin
         }
         let name=format!("head:{:x}",Sha256::digest(&head));let key=packed.locator_key(&name);roots.extend(capsule_names.iter().map(|name|packed.locator_key(name)));dependencies.insert(key.clone(),roots);records.push((name,head));
         if packed.write_many_owned(&records,&dependencies,&stage,None).ok()?!=dm_store::Commit::Applied{return None;}
-        let observed=store.read_many_bounded(&[key],36,36,None).ok()?;
+        let observed=store.read_many_bounded(&[key],36,36+32,None).ok()?;
         let pin=match publisher.lock().unwrap_or_else(|error|error.into_inner()).publish(observed.witnesses.first()?,None){Ok(pin)=>pin,Err(error)=>{eprintln!("DM_STORE semantic frontier scoped publication retained prior root: {error}");return None;}};
         // Eligibility is maintenance, not semantic authority. Once the alias
         // accepted this root, the model must retain its pin even if marking an

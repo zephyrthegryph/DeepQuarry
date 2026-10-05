@@ -44,7 +44,7 @@ impl Checkpoint{
   for group in children.chunks(512){let payload=rmp_serde::to_vec(group).map_err(|e|e.to_string())?;let name=format!("fanout:{:x}",Sha256::digest(&payload));let key=self.records.locator_key(&name);edges.insert(key.clone(),group.to_vec());roots.push(key);records.push((name,payload));}
   let name=format!("forest:{:x}",Sha256::digest(&bytes));let key=self.records.locator_key(&name);edges.insert(key.clone(),roots);records.push((name,bytes));
   if self.records.write_many_owned(&records,&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("checkpoint immutable publication conflicted".into());}
-  let observed=self.store.read_many_bounded(&[key],36,36,None).map_err(|e|e.to_string())?;
+  let observed=self.store.read_many_bounded(&[key],36,36+32,None).map_err(|e|e.to_string())?;
   let root=observed.witnesses.first().ok_or("checkpoint root witness missing")?;
   self.pin=Some(self.publisher.publish(root,None).map_err(|e|e.to_string())?);
   stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;Ok(())

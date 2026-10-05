@@ -802,7 +802,7 @@ impl SourceOwnership{
     next.push(name);
    }
    if next.len()==1{
-    let key=self.records.locator_key(&next[0]);let batch=self.store.read_many_bounded(&[key],36,36,None).map_err(|e|e.to_string())?;
+    let key=self.records.locator_key(&next[0]);let batch=self.store.read_many_bounded(&[key],36,36+32,None).map_err(|e|e.to_string())?;
     let witness=batch.witnesses.first().ok_or("source index root witness missing")?;
     let pin=publisher.publish(witness,None).map_err(|e|e.to_string())?;
     self.outer.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
