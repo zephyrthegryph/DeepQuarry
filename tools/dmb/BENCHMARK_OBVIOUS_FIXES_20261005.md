@@ -226,3 +226,16 @@ Discovery/expansion32.191 s; preprocessing persistence253.663 s; prepared persis
 Admission:current_disk=true,published_paths5610,missing_index2,read_failed0,missing_blob0,unsupported_blob0,transport_rejected0,shape_rejected0,restored5612,fresh_capture5616,rebind_dirty0,child_rebindings4. All index paths restored, but all5610 were republished through fresh capture. Added counters distinguish replay gate causes before persistence; no validity check was bypassed.
 
 Separate diagnostic stage executable source746b08b24d built in55.07 s, SHA25652214fbe10197c99b0d5f746e04cfd715d181983bbcb13b5a452a5f6ea9e8b52. It runs original deepquarry.dme preprocessing plus persistence and disk reload under one300-second hard watchdog and2048 MiB process guard. It uses FileSystem provider (no verified journal), DM_VERSION516/DM_BUILD1687, and a fresh isolated cache; its timings are NOT complete native compiler timings. Cargo check -j1 -pdm-compiler passed54.50 s for the source-plan batching and owner-inventory guard; no tests were run.
+
+
+## Bounded diagnostic follow-up
+
+The production benchmark now has one shared 300-second budget, with the child stopped at 295.013 seconds to reserve receipt and fixture cleanup. It did not complete a DMB.
+
+The isolated real-project preprocessing probe completed initial expansion/persistence in 224.290 seconds and disk reload in 32.128 seconds (256.417 seconds combined). Initial persistence alone cost 206.708 seconds. This is a stage measurement, not a full compiler timing.
+
+A subsequent verified-source snapshot replay completed in 34.255 seconds with zero fresh captures and zero dirty paths, versus its filesystem replay at 46.730 seconds. Both used the existing cache; host variation and snapshot setup are included. This shows the generic verified-source path can reuse the cache, but does not establish why production republished all paths.
+
+Increasing checkpoint count from 32 to 128 reduced singleton publication checkpoints from 257 to 67, but the 8192-row run took 15.912 seconds versus 14.469 seconds previously. No total-time speedup is claimed from this single noisy measurement. True 32-row publication batching previously took 0.758 seconds; reducing transaction count remains the demonstrated lever.
+
+Production-style root-only verification was then replayed without weakening any SHA, macro, or dependency gate. Filesystem replay took 23.828 seconds; root-only verified replay took 25.389 seconds, with two dirty paths, two fresh captures, zero source/hash/child/dependency mismatches, and 0.212 seconds persistence. Combined run was 49.217 seconds under a 150-second hard watchdog. The partial frontier hypothesis does not reproduce the production all-file republishing failure. Production root cause remains unresolved; no full successful DMB or edit timing is claimed.
