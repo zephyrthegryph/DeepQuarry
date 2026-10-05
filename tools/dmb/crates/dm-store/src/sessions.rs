@@ -1,6 +1,6 @@
 //! Short shared connection leases amortize redb recovery/allocator publication.
 //! Derived cache commits are atomic but coalesce durable checkpoints over at
-//! most eight commits, one MiB of logical writes, or 100 ms. This is not a
+//! most 32 commits, one MiB of logical writes, or 100 ms. This is not a
 //! physical-memory bound. Existing redb cache/admission limits remain in force.
 //! A crash may discard the uncheckpointed derived suffix; authoritative source
 //! and emitted output files do not use this write path. Every lease handoff
@@ -9,7 +9,7 @@ use super::*;
 use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicUsize};
 const IDLE: Duration = Duration::from_millis(100);
 const OWNERSHIP: Duration = Duration::from_millis(250);
-const COMMIT_WINDOW: usize = 8;
+const COMMIT_WINDOW: usize = 32;
 const BYTE_WINDOW: usize = 1024 * 1024;
 const CHECKPOINT_AGE: Duration = Duration::from_millis(100);
 const CACHE_LIMIT: usize = 64 * 1024 * 1024;
