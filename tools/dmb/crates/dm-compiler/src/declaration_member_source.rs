@@ -97,12 +97,14 @@ impl MemberSet {
     /// Caller has acquired the exact immutable parent payload into this stage
     /// before decoding its complete member inventory. A locator alone is no license.
     pub(crate) fn metadata_reservation_bound(locators:&[MemberLocator])->usize{
-        locators.iter().fold(std::mem::size_of::<Source>()+64*1024,|total,row|total.saturating_add(row.key.capacity().saturating_mul(2)).saturating_add(row.page.capacity().saturating_mul(2)).saturating_add(512))
+        // One member can occupy one page: include every page-index/string copy
+        // and conservative tree-node/Vec growth overhead before allocating.
+        locators.iter().fold(std::mem::size_of::<Source>()+4096,|total,row|total.saturating_add(row.key.capacity().saturating_mul(2)).saturating_add(row.page.capacity().saturating_mul(8)).saturating_add(2048))
     }
     pub(crate) fn open(records: PackedRecords, ownership: Arc<ProducerStage>, locators: Vec<MemberLocator>) -> io::Result<Self> {
         if locators.len() > MEMBERS { return Err(pressure("owner member count")); }
         let projected=Self::metadata_reservation_bound(&locators);
-        let account=account();let lease=account.try_reserve(projected,LIVE_BYTES).ok_or_else(||pressure("owner member shared metadata budget"))?;
+        let account=account();let mut lease=account.try_reserve(projected,LIVE_BYTES).ok_or_else(||pressure("owner member shared metadata budget"))?;
         let mut total = 0usize; let mut pages = BTreeSet::new(); let mut entries = BTreeMap::new();let mut bindings=BTreeMap::<String,Vec<(u16,usize,[u8;32])>>::new();let mut page_summaries=BTreeMap::new();
         let mut metadata = std::mem::size_of::<Source>() + 4096;
         for row in locators {
@@ -124,13 +126,28 @@ impl MemberSet {
             if minimum>bytes||(rows.len()==count&&minimum!=bytes){return Err(invalid("owner member page framing summary"));}
         }}
         let keys=pages.iter().map(|page|records.locator_key(page)).collect::<Vec<_>>();
+        // The bounded wire window is transient, not a permanent per-owner
+        // allocation. Keep it charged until its returned scaffolding is gone.
+        let wire_lease=account.try_reserve(64*1024,LIVE_BYTES).ok_or_else(||pressure("owner member witness scratch budget"))?;
         let observed=records.store().witness_many(&keys,64*1024,None).map_err(dm_store::source_error::required)?;
         if observed.iter().any(|row|row.value_digest.is_none()){return Err(invalid("owner member source page missing"));}
         if ownership.retain_named(&observed,None).map_err(dm_store::source_error::required)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member source retention conflict"));}
         metadata=metadata.saturating_add(observed.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)+256).sum::<usize>());
         if metadata>projected{return Err(pressure("owner member metadata allowance"));}
-        let witnesses=pages.into_iter().zip(observed).collect();
-        Ok(Self(Arc::new(Source { entries, records: Some(records), ownership: Some(ownership), account, _metadata: lease, witnesses,metadata_bytes:projected,bindings,page_summaries,cache: Default::default() })))
+        let witnesses:BTreeMap<String,dm_store::ReadWitness>=pages.into_iter().zip(observed).collect();
+        // Charge retained capacities and conservative BTree node overhead. The
+        // empty payload cache owns no bucket allocation until a demanded read.
+        let mut retained=std::mem::size_of::<Source>()+4096;
+        for(key,entry)in &entries{if let Entry::Addressed(row)=entry{
+            retained=retained.saturating_add(key.capacity()+row.key.capacity()+row.page.capacity()+std::mem::size_of::<(String,Entry)>()+256);
+        }}
+        for(page,rows)in &bindings{retained=retained.saturating_add(page.capacity()+rows.capacity()*std::mem::size_of::<(u16,usize,[u8;32])>()+std::mem::size_of::<(String,Vec<(u16,usize,[u8;32])>)>()+256);}
+        for(page,_)in &page_summaries{retained=retained.saturating_add(page.capacity()+std::mem::size_of::<(String,(usize,usize))>()+256);}
+        for(page,row)in &witnesses{retained=retained.saturating_add(page.capacity()+row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)+std::mem::size_of::<(String,dm_store::ReadWitness)>()+256);}
+        if retained>projected{return Err(pressure("owner member retained metadata allowance"));}
+        // Release temporary key/wire inventories before shrinking the lease.
+        drop(keys);drop(wire_lease);lease.resize(retained);
+        Ok(Self(Arc::new(Source { entries, records: Some(records), ownership: Some(ownership), account, _metadata: lease, witnesses,metadata_bytes:retained,bindings,page_summaries,cache: Default::default() })))
     }
     pub(crate) fn get(&self, key: &str) -> io::Result<Option<Arc<MemberBytes>>> {self.get_inner(key).map_err(required)}
     fn get_inner(&self, key: &str) -> io::Result<Option<Arc<MemberBytes>>> {

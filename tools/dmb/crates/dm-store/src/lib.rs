@@ -317,6 +317,9 @@ impl Store {
     }
 
     /// All witness comparisons and writes occur in one transaction. A conflict writes nothing.
+    /// Durably checkpoint all prior derived-cache writes before an explicit handoff.
+    pub fn flush_durable(&self)->io::Result<()> {self.session.flush(self)}
+
     pub fn commit(
         &self,
         witnesses: &[ReadWitness],
@@ -395,8 +398,8 @@ impl Store {
         }
         let dependency_updates=dependency_gc::prepare(changes,locator_namespace,dependencies,admissions)?;
         let trace = std::env::var_os("DM_BUILD_TRACE").is_some();
-        let (object_leaves,object_bytes)=if trace {objects.map_or((0,0),object_records::Prepared::publication_stats)}else{(0,0)};
-        let encoded_bytes = if trace {encoded.iter().map(|(key,value)|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)} else {0};
+        let (object_leaves,object_bytes)=objects.map_or((0,0),object_records::Prepared::publication_stats);
+        let encoded_bytes = {encoded.iter().map(|(key,value)|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)};
         let transaction_started = Instant::now();
         let publish = |tx:&redb::WriteTransaction| {
             {
@@ -445,7 +448,7 @@ impl Store {
             }
             Ok(Commit::Applied)
         };
-        let result=match transaction{Some(tx)=>publish(tx),None=>self.access(cancel,|db|{let tx=db.begin_write().map_err(error)?;let result=publish(&tx)?;if matches!(result,Commit::Applied){tx.commit().map_err(error)?;}Ok(result)})};
+        let result=match transaction{Some(tx)=>publish(tx),None=>self.session.commit(self,cancel,encoded_bytes,publish)};
         if trace {
             eprintln!("DM_BUILD_TRACE store transaction: {} changes={} witnesses={} encoded_bytes={} elapsed={:.3}s outcome={:?} object_leaves={} object_bytes={} committed_here={}",
                 self.path.display(),changes.len(),witnesses.len(),encoded_bytes,transaction_started.elapsed().as_secs_f64(),result.as_ref().map_err(|failure|failure.kind()),object_leaves,object_bytes,transaction.is_none());

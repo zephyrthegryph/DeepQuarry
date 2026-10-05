@@ -1,9 +1,17 @@
 //! Short shared connection leases amortize redb recovery/allocator publication.
-//! The database is always dropped before its advisory lock is released.
+//! Derived cache commits are atomic but coalesce durable checkpoints over at
+//! most eight commits, one MiB of logical writes, or 100 ms. This is not a
+//! physical-memory bound. Existing redb cache/admission limits remain in force.
+//! A crash may discard the uncheckpointed derived suffix; authoritative source
+//! and emitted output files do not use this write path. Every lease handoff
+//! checkpoints before releasing the advisory lock.
 use super::*;
 use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicUsize};
 const IDLE: Duration = Duration::from_millis(100);
 const OWNERSHIP: Duration = Duration::from_millis(250);
+const COMMIT_WINDOW: usize = 8;
+const BYTE_WINDOW: usize = 1024 * 1024;
+const CHECKPOINT_AGE: Duration = Duration::from_millis(100);
 const CACHE_LIMIT: usize = 64 * 1024 * 1024;
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static SESSIONS: OnceLock<Mutex<BTreeMap<PathBuf,Weak<Session>>>> = OnceLock::new();
@@ -11,6 +19,7 @@ static SESSIONS: OnceLock<Mutex<BTreeMap<PathBuf,Weak<Session>>>> = OnceLock::ne
 pub(super) struct Session { state:Mutex<Option<Lease>>, open_failure:Mutex<Option<(Instant,String)>> }
 struct Lease {
     db:Option<Database>, lock:Option<Lock>, permit:CachePermit,
+    pending_commits:usize, pending_bytes:usize, checkpoint_at:Instant,
     opened:Instant, touched:Instant, path:PathBuf, close_reason:&'static str,
 }
 impl std::fmt::Debug for Lease {
@@ -18,9 +27,28 @@ impl std::fmt::Debug for Lease {
 }
 struct CachePermit(usize);
 impl Drop for CachePermit {fn drop(&mut self){CACHE_BYTES.fetch_sub(self.0,Ordering::AcqRel);}}
+impl Lease {
+    fn checkpoint(&mut self)->io::Result<()> {
+        if self.pending_commits==0{return Ok(());}
+        let started=Instant::now();
+        let tx=self.db.as_ref().unwrap().begin_write().map_err(error)?;
+        tx.commit().map_err(error)?;
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} commits={} logical_bytes={} elapsed={:.3}s",self.path.display(),self.pending_commits,self.pending_bytes,started.elapsed().as_secs_f64());}
+        self.pending_commits=0;self.pending_bytes=0;self.checkpoint_at=Instant::now();Ok(())
+    }
+}
 impl Drop for Lease {
     fn drop(&mut self) {
         let started=Instant::now();
+        if let Err(failure)=self.checkpoint(){
+            eprintln!("DM_STORE durable checkpoint failed; retaining database ownership: {}: {}",self.path.display(),failure);
+            // A destructor cannot report sync failure. Keep the lock and database
+            // alive rather than release an uncheckpointed cross-process lease.
+            if let Some(db)=self.db.take(){std::mem::forget(db);}
+            if let Some(lock)=self.lock.take(){std::mem::forget(lock);}
+            std::mem::forget(std::mem::replace(&mut self.permit,CachePermit(0)));
+            return;
+        }
         drop(self.db.take());
         drop(self.lock.take());
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
@@ -28,8 +56,10 @@ impl Drop for Lease {
         }
     }
 }
-fn close_lease(state:&mut Option<Lease>,reason:&'static str) {
+fn close_lease(state:&mut Option<Lease>,reason:&'static str)->io::Result<()> {
+    if let Some(lease)=state.as_mut(){lease.checkpoint()?;}
     if let Some(mut lease)=state.take(){lease.close_reason=reason;drop(lease);}
+    Ok(())
 }
 pub(super) fn canonical_path(path:&Path)->io::Result<PathBuf> {
     let absolute=if path.is_absolute(){path.to_owned()}else{std::env::current_dir()?.join(path)};
@@ -49,11 +79,16 @@ pub(super) fn session(path:&Path)->Arc<Session> {
             };
             for session in sessions {
                 if let Ok(mut state)=session.state.try_lock() {
+                    if let Some(lease)=state.as_mut(){
+                        if lease.pending_commits>0 && lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{
+                            if let Err(failure)=lease.checkpoint(){eprintln!("DM_STORE background checkpoint failed: {failure}");continue;}
+                        }
+                    }
                     if state.as_ref().is_some_and(|lease|lease.touched.elapsed()>=IDLE || lease.opened.elapsed()>=OWNERSHIP) {
                         // Drop outside the registry lock: redb close can publish
                         // allocator state, but cannot block unrelated DB owners.
                         let reason=if state.as_ref().is_some_and(|lease|lease.opened.elapsed()>=OWNERSHIP){"ownership"}else{"idle"};
-                        close_lease(&mut state,reason);
+                        if let Err(failure)=close_lease(&mut state,reason){eprintln!("DM_STORE lease checkpoint failed: {failure}");}
                     }
                 }
             }
@@ -82,10 +117,29 @@ fn evict_oldest_idle(requester:&Session)->bool {
     // lease or block its owner; retry admission/selection instead.
     let Ok(mut state)=session.state.try_lock() else{return false;};
     if state.as_ref().is_none_or(|lease|lease.touched!=observed){return false;}
-    close_lease(&mut state,"pressure");true
+    close_lease(&mut state,"pressure").is_ok()
 }
 impl Session {
     pub(super) fn access<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&Database)->io::Result<T>)->io::Result<T> {
+        self.access_lease(store,cancel,|lease|f(lease.db.as_ref().unwrap()))
+    }
+    pub(super) fn flush(&self,store:&Store)->io::Result<()> {self.access_lease(store,None,|lease|lease.checkpoint())}
+    pub(super) fn commit(&self,store:&Store,cancel:Option<&AtomicBool>,bytes:usize,f:impl FnOnce(&redb::WriteTransaction)->io::Result<Commit>)->io::Result<Commit> {
+        self.access_lease(store,cancel,|lease|{
+            if lease.pending_commits>0 && lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{lease.checkpoint()?;}
+            let mut tx=lease.db.as_ref().unwrap().begin_write().map_err(error)?;
+            tx.set_durability(redb::Durability::None);
+            let result=f(&tx)?;
+            if matches!(result,Commit::Applied){
+                tx.commit().map_err(error)?;
+                if lease.pending_commits==0{lease.checkpoint_at=Instant::now();}
+                lease.pending_commits+=1;lease.pending_bytes=lease.pending_bytes.saturating_add(bytes);
+                if lease.pending_commits>=COMMIT_WINDOW || lease.pending_bytes>=BYTE_WINDOW || lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{lease.checkpoint()?;}
+            }
+            Ok(result)
+        })
+    }
+    fn access_lease<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&mut Lease)->io::Result<T>)->io::Result<T> {
         let started=Instant::now();
         let mut state=loop {
             if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {return Err(io::Error::new(io::ErrorKind::Interrupted,"store acquisition cancelled"));}
@@ -108,7 +162,7 @@ impl Session {
         }
         if state.as_ref().is_some_and(|lease|lease.opened.elapsed()>=OWNERSHIP || lease.permit.0!=store.cache_bytes) {
             let reason=if state.as_ref().is_some_and(|lease|lease.permit.0!=store.cache_bytes){"cache-configuration"}else{"ownership"};
-            close_lease(&mut state,reason);
+            close_lease(&mut state,reason)?;
             // Give an already waiting independent process a lock handoff point.
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -132,14 +186,14 @@ impl Session {
                 }
             };
             let now=Instant::now();
-            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,opened:now,touched:now,path:store.path.clone(),close_reason:"last-owner"});
+            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,pending_commits:0,pending_bytes:0,checkpoint_at:now,opened:now,touched:now,path:store.path.clone(),close_reason:"last-owner"});
         }
         let lease=state.as_mut().unwrap();
-        let result=f(lease.db.as_ref().unwrap());
+        let result=f(lease);
         lease.touched=Instant::now();
         // Failed transactions must not keep a poisoned connection across calls.
         if result.as_ref().is_err_and(|error| !matches!(error.kind(),io::ErrorKind::InvalidInput|io::ErrorKind::InvalidData|io::ErrorKind::NotFound)) {
-            close_lease(&mut state,"access-error");
+            close_lease(&mut state,"access-error")?;
         }
         result
     }
