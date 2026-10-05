@@ -129,6 +129,21 @@ impl CodePayloadAdopter{
   let _scratch=self.account.try_reserve(3*LIMIT+metadata+64*2048,8*LIMIT).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"code adoption workspace budget"))?;
   let bases=rows.iter().map(VerifiedCodeHandle::base_handle).collect::<Vec<_>>();
   let origin=|base:&VerifiedCodeHandle|->io::Result<(dm_store::Store,String)>{if let Some(source)=&base.source{let store=source.store.as_ref().filter(|store|store.database_path()==source.database).ok_or_else(||crate::source_error::required(invalid("code source producer unavailable")))?;if source.namespace!="owned-wire-list-object-v1"{return Err(crate::source_error::required(invalid("code source producer policy")));}Ok((store.clone(),source.namespace.clone()))}else{let code=code.ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"code source producer unavailable"))?;Ok((code.store.clone(),"raw-code-producer-v2".into()))}};
+  // Adoption order is independent of emitted list order. Group this bounded
+  // window by actual producer, so interleaved owned/raw sources do not force
+  // tiny transactions. Keep original order within each producer group.
+  let mut producers=Vec::<(dm_store::Store,String)>::new();
+  let mut grouped=Vec::with_capacity(bases.len());
+  for base in bases{
+   let (source,namespace)=origin(&base)?;
+   let group=match producers.iter().position(|(store,kind)|store.same_store(&source)&&kind==&namespace){
+    Some(index)=>index,
+    None=>{let index=producers.len();producers.push((source,namespace));index},
+   };
+   grouped.push((group,base));
+  }
+  grouped.sort_by_key(|(group,_)|*group);
+  let bases=grouped.into_iter().map(|(_,base)|base).collect::<Vec<_>>();
   let mut at=0;
   while at<bases.len(){let base=&bases[at];let (source,namespace)=origin(base)?;
    if let Some((accepted,kind,words,width))=self.receipts.get(base.digest()){if accepted.same_store(&source)&&kind==&namespace{if *words!=base.words||*width!=base.width{return Err(invalid("code receipt shape"));}self.reused+=1;at+=1;continue;}}
