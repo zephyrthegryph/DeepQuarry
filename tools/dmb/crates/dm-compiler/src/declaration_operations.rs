@@ -525,7 +525,10 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
  if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)&&!inherited.contains_key(key)){return Ok(());}
  let mut required_failure=None;
  let result=(||->Result<(),String>{
-  let _producer_scratch=member_source::reserve_scratch(1024*1024+expected.len().saturating_mul(256)+4096).map_err(|e|e.to_string())?;
+  let _producer_scratch={
+   let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
+   reserve_owner_scratch(&mut cache,1024*1024+expected.len().saturating_mul(256)+4096).map_err(|e|e.to_string())?
+  };
   let mut changed=HashMap::new();let mut total=0usize;
   for key in expected {
    let bytes=if let Some(bytes)=encoded.get(key){Some(Arc::<[u8]>::from(bytes.as_slice()))}
@@ -538,9 +541,24 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
   let records=context.records.clone();
   let stage=Arc::new(records.store().begin_producer_stage(None).map_err(|e|e.to_string())?);
   let mut seen=HashSet::new();let unique_expected:Vec<_>=expected.iter().filter(|key|seen.insert(key.as_str())).cloned().collect();
-  let (members,locators,mut children)=member_source::MemberSet::capture_owned(&records,&stage,&unique_expected,&changed,inherited).map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?;
+  let (members,locators,mut children)=loop{
+   match member_source::MemberSet::capture_owned(&records,&stage,&unique_expected,&changed,inherited){
+    Ok(value)=>break value,
+    Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
+     // Only optional cache references are released. Inherited/escaped sources
+     // keep their actual leases; deterministic partial writes remain stage-owned.
+     let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
+     let Some(key)=cache.group_order.pop_front()else{return Err(error.to_string());};
+     if let Some((_,_,_,_,charge))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+    },
+    Err(error)=>{if member_source::is_required_source_error(&error){required_failure=Some(error.to_string());}return Err(error.to_string());},
+   }
+  };
   drop(changed);drop(unique_expected);drop(seen);drop(_producer_scratch);
-  let _metadata_scratch=member_source::reserve_scratch(1024*1024+locators.len().saturating_mul(256)+4096).map_err(|e|e.to_string())?;
+  let _metadata_scratch={
+   let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
+   reserve_owner_scratch(&mut cache,1024*1024+locators.len().saturating_mul(256)+4096).map_err(|e|e.to_string())?
+  };
   let mut output=output;
   if let Some(output)=output.as_mut(){children.extend(Arc::make_mut(output).physical.adopt_payloads(records.store(),&stage).map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?);}
   children.sort();children.dedup();
