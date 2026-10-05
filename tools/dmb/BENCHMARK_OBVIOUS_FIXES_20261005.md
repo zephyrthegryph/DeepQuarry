@@ -87,3 +87,9 @@ There was still **no successful DMB, runtime verification, or edit timing**. Low
 
 - [Run c coordinator receipt](E:/dmb-bench-obvious-fixes-20261005-c/iteration.json)
 - [Run c full trace](E:/dmb-bench-obvious-fixes-20261005-c/retained.stderr.log)
+
+## Run d — cancelled duplicate cold preparation
+
+Run d used source `32b6d5fb0a`, executable SHA-256 `e9642de457f5eec7d5ceb37870b87d2a901346c877bd21db6924b47ab9b2f4ba`, and run c's cache directory. Investigation found that the harness's new temporary manifest filename selects a different preprocessing cache family. This was therefore not a warm retry of c's preprocessing. The child was deliberately stopped during preparation; its failed receipt is not a compiler failure or a completed timing. No DMB or edit timings were produced.
+
+The subsequent harness option `--fixture-prefix` allows explicitly recreating the same absent fixture paths and baseline bytes for a meaningful cache retry. It rejects existing files and keeps cleanup restricted to files it creates. Default unique fixture naming remains unchanged.

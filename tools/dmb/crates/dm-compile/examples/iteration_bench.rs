@@ -39,7 +39,7 @@ struct OwnedProject {
     created: Vec<PathBuf>,
 }
 impl OwnedProject {
-    fn new(original: &Path) -> io::Result<Self> {
+    fn new(original: &Path, fixture_prefix: Option<&str>) -> io::Result<Self> {
         let directory = original
             .parent()
             .ok_or_else(|| error("project has no parent"))?;
@@ -47,7 +47,22 @@ impl OwnedProject {
             .duration_since(UNIX_EPOCH)
             .map_err(error)?
             .as_nanos();
-        let prefix = format!("__dm_iteration_{}_{}", std::process::id(), nonce);
+        let prefix = match fixture_prefix {
+            Some(prefix) if prefix.starts_with("__dm_iteration_") && prefix.len() <= 128
+                && prefix.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') => prefix.to_owned(),
+            Some(_) => return Err(error("fixture-prefix must start __dm_iteration_, contain only ASCII letters/digits/underscore, and be at most 128 bytes")),
+            None => format!("__dm_iteration_{}_{}", std::process::id(), nonce),
+        };
+        // A requested identity reuses cache keys, never existing fixture files.
+        // Check all paths before creation; create_new also closes races below.
+        for suffix in [".dme", ".dm", "_asset.txt", "_added.txt"] {
+            let path = directory.join(format!("{prefix}{suffix}"));
+            match fs::symlink_metadata(&path) {
+                Ok(_) => return Err(error(format!("fixture path already exists: {}", path.display()))),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {},
+                Err(error) => return Err(error),
+            }
+        }
         let mut owned = Self {
             manifest: directory.join(format!("{prefix}.dme")),
             overlay: directory.join(format!("{prefix}.dm")),
@@ -500,6 +515,7 @@ fn run() -> io::Result<()> {
     let mut output = None;
     let mut builtins = None;
     let mut cache = None;
+    let mut fixture_prefix = None;
     let mut defines = BTreeMap::new();
     let mut workers = 2usize;
     let mut memory_mib = 2048usize;
@@ -529,6 +545,7 @@ fn run() -> io::Result<()> {
             "--output" => output = Some(PathBuf::from(value(&mut args)?)),
             "--builtins" => builtins = Some(PathBuf::from(value(&mut args)?)),
             "--cache-root" => cache = Some(PathBuf::from(value(&mut args)?)),
+            "--fixture-prefix" => fixture_prefix = Some(value(&mut args)?),
             "--workers" => workers = value(&mut args)?.parse().map_err(error)?,
             "--memory-mib" => memory_mib = value(&mut args)?.parse().map_err(error)?,
             "--timeout-seconds" => timeout = value(&mut args)?.parse().map_err(error)?,
@@ -544,7 +561,7 @@ fn run() -> io::Result<()> {
                     return Err(error("invalid or duplicate build define"));
                 }
             }
-            _ => return Err(error("usage: iteration_bench --project REAL.dme --output NEW_DIR [--builtins SCHEMA.bin] [--cache-root DIR] [-DNAME] [--cases baseline,unchanged,body-edit,add-proc,add-var,change-default,asset-edit,add-resource] [--skip-cold] [--cold-body-edit]")),
+            _ => return Err(error("usage: iteration_bench --project REAL.dme --output NEW_DIR [--builtins SCHEMA.bin] [--cache-root DIR] [--fixture-prefix __dm_iteration_NAME] [-DNAME] [--cases baseline,unchanged,body-edit,add-proc,add-var,change-default,asset-edit,add-resource] [--skip-cold] [--cold-body-edit]")),
         }
     }
     if !(1..=4).contains(&workers)
@@ -603,7 +620,7 @@ fn run() -> io::Result<()> {
     let cache = cache.unwrap_or_else(|| dm_compiled::default_cache_root(&original));
     fs::create_dir_all(&cache)?;
     let cache = cache.canonicalize()?;
-    let owned = OwnedProject::new(&original)?;
+    let owned = OwnedProject::new(&original, fixture_prefix.as_deref())?;
     let config = Configuration {
         original,
         manifest: owned.manifest.clone(),

@@ -4510,6 +4510,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         trace(&format!("semantic invocation groups: reused={} derived={} rejected={}",session.invocation_queries.semantic_groups_reused,session.invocation_queries.semantic_groups_derived,session.invocation_queries.semantic_groups_rejected));
         trace(&format!("invocation templates: reused={} derived={} metadata_restored={} metadata_reused={} metadata_derived={} metadata_projected={} persistence_batches={} persistence_seconds={:.3} resident_bytes={}",session.invocation_queries.hits,session.invocation_queries.misses,session.invocation_queries.metadata_restored,session.invocation_queries.metadata_reused,session.invocation_queries.metadata_derived,session.invocation_queries.metadata_projected,session.invocation_queries.persistence_batches,session.invocation_queries.persistence_seconds,session.invocation_queries.resident_bytes()));
         drop(metadata_context);
+        session.trace_retained_breakdown("invocation preparation complete");
         trace("invocation plans complete; wire metadata start");
         apply_mouse_proc_flags(&mut dmb, &pending, &invocation_plans)?;
         if std::env::var_os("DM_BUILD_TRACE").is_some() {

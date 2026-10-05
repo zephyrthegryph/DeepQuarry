@@ -1306,6 +1306,43 @@ impl CanonicalSession {
                     .div_ceil(Arc::strong_count(prefix).max(1))
             }))
     }
+    /// Diagnostic categories use the same resident accounting as the pool;
+    /// they never demand producer payloads or reconstruct a metadata graph.
+    pub(crate) fn trace_retained_breakdown(&self,stage:&str){
+        if std::env::var_os("DM_BUILD_TRACE").is_none(){return;}
+        let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
+        let code_store=self.procedure_fragments.code_store();
+        if let Some(store)=&code_store{store.charge_retained(&mut ledger);}
+        self.output_composition.charge_retained(&mut ledger);
+        let fragments=self.procedure_fragments.resident_bytes().saturating_sub(code_store.as_ref().map_or(0,|store|store.resident_bytes()));
+        let rows=[
+            ("graph",self.graph.resident_bytes()),
+            ("declaration_base",self.declaration_base.as_ref().map_or(0,|(_,value)|value.resident_bytes())),
+            ("maps",self.maps.resident_bytes()),
+            ("declaration_inputs",self.declaration_inputs.as_ref().map_or(0,DeclarationInputs::resident_bytes)),
+            ("semantic_model",self.semantic_declarations.as_ref().map_or(0,|model|model.resident_bytes().div_ceil(Arc::strong_count(model).max(1)))),
+            ("semantic_context",self.semantic_artifacts.as_ref().map_or(0,|context|context.resident_bytes().div_ceil(Arc::strong_count(context).max(1)))),
+            ("owner_context",self.owner_artifacts.as_ref().map_or(0,|context|context.resident_bytes().div_ceil(Arc::strong_count(context).max(1)))),
+            ("output_validation",self.output_validation.resident_bytes()),
+            ("constant_closures",self.constant_closures.resident_bytes()),
+            ("output_projections",self.output_projections.resident_bytes()),
+            ("emission_plans",self.emission_plans.resident_bytes()),
+            ("procedure_fragments",fragments),
+            ("output_sources",ledger.bytes()),
+            ("invocation_fragments",self.invocation_fragments.resident_bytes()),
+            ("invocation_queries",self.invocation_queries.resident_bytes()),
+            ("declaration_receipts",self.declaration_source_receipts.resident_bytes()),
+            ("physical_rows",self.physical_rows.resident_bytes()),
+            ("member_finalization",self.member_finalization.retained_bytes()),
+            ("physical_projection",self.physical_projection.resident_bytes()),
+            ("owner_bindings",self.skeleton.as_ref().map_or_else(||self.owner_bindings.resident_bytes(),|(_,prefix)|self.owner_bindings.resident_bytes_excluding(&prefix.metadata.shared))),
+            ("owner_frames",self.owner_frames.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes()),
+            ("frozen_prefix",self.skeleton.as_ref().map_or(0,|(_,prefix)|(prefix.resident_charge.load(Ordering::Relaxed)+prefix.directory_bytes()).div_ceil(Arc::strong_count(prefix).max(1)))),
+        ];
+        let total=rows.iter().fold(0usize,|sum,(_,bytes)|sum.saturating_add(*bytes));
+        eprintln!("DM_BUILD_TRACE canonical retention breakdown: stage={stage} total_bytes={total}");
+        for(name,bytes)in rows{eprintln!("DM_BUILD_TRACE canonical retention component: stage={stage} component={name} bytes={bytes}");}
+    }
     pub(crate) fn flush_derived(&mut self) {
         self.emission_plans.flush();
         self.procedure_fragments.flush();
@@ -1328,6 +1365,7 @@ impl CanonicalSession {
                 self.owner_frames.lock().unwrap_or_else(|error|error.into_inner()).resident_bytes(),
                 self.semantic_declarations.as_ref().map_or(0,|model|model.resident_bytes()),
                 self.declaration_inputs.as_ref().map_or(0,DeclarationInputs::resident_bytes),self.maps.resident_bytes());
+            self.trace_retained_breakdown("derived cleanup");
         }
     }
     /// Release duplicated encoding buffers before compact reuse handles and
