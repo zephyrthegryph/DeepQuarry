@@ -8,6 +8,47 @@ const PAGE_ROWS:usize=1024;
 const BATCH_BYTES:usize=32*1024*1024;
 const INDEX_BYTES:usize=64*1024*1024;
 const KEY_BYTES:usize=16*1024;
+fn publisher_account()->&'static std::sync::Arc<dm_work::retained_memory::AllocationAccount>{
+    static ACCOUNT:std::sync::OnceLock<std::sync::Arc<dm_work::retained_memory::AllocationAccount>>=std::sync::OnceLock::new();
+    ACCOUNT.get_or_init(||std::sync::Arc::new(Default::default()))
+}
+// Packing owns copies in addition to the caller's payload window. Admit those
+// copies through the existing process budget, independently of producer limits.
+fn reserve_writer_scratch<'a>(records:impl Iterator<Item=(&'a str,&'a [u8])>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<dm_work::retained_memory::AllocationReservation>{
+    fn add(total:&mut usize,bytes:usize)->io::Result<()>{*total=total.checked_add(bytes).ok_or_else(||invalid_data("packed scratch size overflow"))?;Ok(())}
+    let mut raw=12usize;let mut metadata=4096usize;let mut count=0usize;
+    for (key,value) in records{
+        count=count.checked_add(1).ok_or_else(||invalid_data("packed scratch count overflow"))?;
+        if count>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
+        let size=12usize.checked_add(key.len()).and_then(|n|n.checked_add(value.len())).ok_or_else(||invalid_data("packed record size overflow"))?;
+        if key.len()>KEY_BYTES||size>PAGE_BYTES-12{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record exceeds page limits"));}
+        // Include duplicate inputs conservatively; last-wins semantics stay in
+        // the ordinary writer. No allocation is needed to estimate this bound.
+        add(&mut raw,12)?;add(&mut raw,key.len())?;add(&mut raw,value.len())?;
+        add(&mut metadata,2048)?;add(&mut metadata,key.len().checked_mul(8).ok_or_else(||invalid_data("packed scratch key overflow"))?)?;
+    }
+    if let Some(dependencies)=dependencies{
+        if dependencies.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source count exceeds64000"));}
+        let mut dependency_bytes=0usize;
+        for (source,targets) in dependencies{
+        if targets.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed logical child count exceeds1023"));}
+        for key in std::iter::once(source).chain(targets.iter()){
+            if key.namespace.len()>KEY_BYTES||key.name.len()>KEY_BYTES{return Err(io::Error::new(io::ErrorKind::InvalidInput,"external packed dependency key exceeds limit"));}
+            add(&mut dependency_bytes,key.namespace.len()+key.name.len()+96)?;
+            if dependency_bytes>64*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed external dependency batch exceeds64MiB"));}
+            add(&mut metadata,512)?;
+            add(&mut metadata,key.namespace.len().checked_add(key.name.len()).and_then(|n|n.checked_mul(4)).ok_or_else(||invalid_data("packed scratch dependency overflow"))?)?;
+        }
+    }}
+    // Sealed page capacity/envelopes occupy at most twice framed input.
+    // Only one active page overlaps compression and conversion buffers: charge
+    // its Vec growth, LZ4 worst-case output and converted envelope separately.
+    let active=raw.min(PAGE_BYTES);
+    let compression=lz4_flex::block::get_maximum_output_size(active);
+    let peak=raw.checked_mul(2).and_then(|n|n.checked_add(active.checked_mul(3)?)).and_then(|n|n.checked_add(compression)).and_then(|n|n.checked_add(metadata)).and_then(|n|n.checked_add(256*1024)).ok_or_else(||invalid_data("packed scratch peak overflow"))?;
+    publisher_account().try_reserve(peak,usize::MAX)
+        .ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"packed publisher scratch admission pressure"))
+}
 // Aggregate process cap, shared by namespaces and clones. Handles can only be
 // reused after Store observes the current authenticated head in a fresh transaction.
 #[derive(Default)]
@@ -215,14 +256,19 @@ impl PackedRecords {
     }
     fn write_external(&self,records:&[(String,Vec<u8>)],dependencies:&BTreeMap<Key,Vec<Key>>,stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if records.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
+        let _scratch=reserve_writer_scratch(records.iter().map(|(key,value)|(key.as_str(),value.as_slice())),Some(dependencies))?;
         let borrowed=records.iter().map(|(key,value)|(key.as_str(),value.as_slice())).collect::<Vec<_>>();
-        self.write_external_borrowed(&borrowed,dependencies,stage,cancel)
+        self.write_external_admitted(&borrowed,dependencies,stage,cancel)
     }
     /// Consume immutable producer payloads synchronously without an intermediate
     /// owned record window. Admission and actual packed publication are shared.
     pub fn write_many_borrowed_owned(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,stage:&ProducerStage,cancel:Option<&AtomicBool>)->io::Result<Commit>{self.write_external_borrowed(records,dependencies,Some(stage),cancel)}
     pub(crate) fn write_many_borrowed_with_external_dependencies(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{self.write_external_borrowed(records,dependencies,None,cancel)}
     fn write_external_borrowed(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
+        let _scratch=reserve_writer_scratch(records.iter().copied(),Some(dependencies))?;
+        self.write_external_admitted(records,dependencies,stage,cancel)
+    }
+    fn write_external_admitted(&self,records:&[(&str,&[u8])],dependencies:&BTreeMap<Key,Vec<Key>>,stage:Option<&ProducerStage>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if dependencies.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed dependency source count exceeds64000"));}
         let mut bytes=0usize;
         for (source,targets) in dependencies{
@@ -262,7 +308,7 @@ impl PackedRecords {
         // One current verified page is bounded by8MiB encoded+8MiB decoded
         // plus<=1024 offsets. It never survives this read transaction; page
         // authority/existence is observed afresh in every later snapshot.
-        let mut current_page:Option<(Key,crate::VerifiedRecord,DecodedPage)>=None;
+        let mut current_page:Option<(Key,crate::VerifiedRecord,DecodedPage,dm_work::retained_memory::AllocationReservation)>=None;
         for (index,(name,wanted)) in records.iter().enumerate(){
             if last.get(*name)!=Some(&index){continue;}
             if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed admission cancelled"));}
@@ -273,8 +319,12 @@ impl PackedRecords {
             let page=Key::new(&self.pages,&locator_value.page);
             let charge=source.namespace.len()+source.name.len()+page.namespace.len()+page.name.len()+256;
             if charge>(64*1024*1024usize).saturating_sub(proof_bytes){continue;}
-            if current_page.as_ref().is_none_or(|(key,_,_)|key!=&page){
+            if current_page.as_ref().is_none_or(|(key,_,_,_)|key!=&page){
                 current_page=None;
+                // Admission may demand an existing full page even for a tiny
+                // requested value. Reserve that workspace only when a locator
+                // actually exists, rather than on every fresh publication.
+                let _page_scratch=publisher_account().try_reserve(3*PAGE_BYTES+PAGE_ROWS*32,usize::MAX).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"packed admission page scratch pressure"))?;
                 let batch=match self.read_pages(snapshot,std::slice::from_ref(&page),PAGE_BYTES+32,cancel){
                     Ok(batch)=>batch,
                     // Absence licenses repair; corrupt SHA/shape remains error.
@@ -284,9 +334,9 @@ impl PackedRecords {
                 let Some(payload)=batch.values.into_iter().next().flatten() else{continue;};
                 if payload.identity()!=page.name{return Err(invalid_data("packed admission page SHA mismatch"));}
                 let decoded=self.decode_cached_page(&page,&payload)?;
-                current_page=Some((page.clone(),payload,decoded));
+                current_page=Some((page.clone(),payload,decoded,_page_scratch));
             }
-            let (_,payload,decoded)=current_page.as_ref().unwrap();
+            let (_,payload,decoded,_)=current_page.as_ref().unwrap();
             let Some(&(key_start,key_end,start,end))=decoded.offsets.get(locator_value.slot as usize) else{continue;};
             if &decoded.bytes[key_start..key_end]!=name.as_bytes()||&decoded.bytes[start..end]!=*wanted{continue;}
             let mut targets=dependencies.get(&source).into_iter().flatten().map(Key::encode).collect::<io::Result<Vec<_>>>()?;targets.sort();targets.dedup();let physical=page.encode()?;targets.retain(|target|target!=&physical);
@@ -299,6 +349,7 @@ impl PackedRecords {
     }
     fn write_many_inner(&self,records:&[(String,Vec<u8>)],dependencies:Option<&BTreeMap<Key,Vec<Key>>>,cancel:Option<&AtomicBool>)->io::Result<Commit>{
         if records.len()>64000{return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed record count exceeds64000"));}
+        let _scratch=reserve_writer_scratch(records.iter().map(|(key,value)|(key.as_str(),value.as_slice())),dependencies)?;
         let borrowed=records.iter().map(|(key,value)|(key.as_str(),value.as_slice())).collect::<Vec<_>>();
         self.write_many_admitted(&borrowed,dependencies,&[],None,cancel)
     }
