@@ -388,11 +388,10 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
    return Err("owner metadata source identity mismatch".into());
   }
   if let Some(output)=value.output.as_mut(){output.physical.bind_payload_source(records.store()).map_err(|e|format!("owner output payload source: {e}"))?;}
-  let future=match reserve_owner_scratch(cache,member_source::MemberSet::metadata_reservation_bound(&value.members)){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>continue,Err(error)=>return Err(error.to_string())};
-  // open rechecks the same live account. This pre-admission evicts cache refs
-  // without retaining an estimate as source truth or double-charging the row.
-  drop(future);
-  let members=match member_source::MemberSet::open(records.clone(),Arc::clone(&stage),value.members) {
+  let future=match reserve_owner_scratch(cache,member_source::MemberSet::metadata_reservation_bound(&value.members).saturating_add(64*1024)){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>continue,Err(error)=>return Err(error.to_string())};
+  // Transfer the whole admitted metadata/witness frontier into the escaped
+  // source; no drop/reacquire gap and no second reservation during allocation.
+  let members=match member_source::MemberSet::open_admitted(records.clone(),Arc::clone(&stage),value.members,future) {
    Ok(members)=>members,
    Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>continue,
    Err(error)=>return Err(format!("owner member source: {error}")),

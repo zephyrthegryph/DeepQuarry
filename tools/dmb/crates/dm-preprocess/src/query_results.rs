@@ -63,13 +63,13 @@ pub(super) fn input_root_into(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm
  if stage.write_named_owned(&changes,&edges,None).map_err(PublicationError::from)?!=Commit::Applied{return Err("input closure publication conflict".into());}
  Ok(root)
 }
-pub(super) fn publish_owned(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8],stage:&dm_store::ProducerStage)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),String>{
+pub(super) fn publish_owned(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8],stage:&dm_store::ProducerStage)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),PublicationError>{
  if bytes.len()>PUBLICATION_BYTES{return Err("expansion result exceeds bound".into());}
  let input=input_root_into(store,path,entry,stage)?;
- let digest:[u8;32]=Sha256::digest(bytes).into();let name=format!("{:x}",Sha256::digest(bytes));let query=QueryResults::new(store.clone(),RESULTS).map_err(|e|e.to_string())?;
+ let digest:[u8;32]=Sha256::digest(bytes).into();let name=format!("{:x}",Sha256::digest(bytes));let query=QueryResults::new(store.clone(),RESULTS).map_err(PublicationError::from)?;
  let mut dependencies=vec![input];if let Some(recipe)=&entry.recipe_transport{dependencies.push(recipe.locator());}
  let records=bytes.chunks(512*1024).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{name}:{ordinal}"),payload:payload.to_vec(),dependencies:dependencies.clone()}).collect::<Vec<_>>();
- let chunks=query.publish_owned(&records,stage,None).map_err(|e|e.to_string())?;let children=chunks.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();let mut header=MAGIC.to_vec();header.extend(serde_json::to_vec(&ResultRoot{version:1,digest,length:bytes.len(),chunks}).map_err(|e|e.to_string())?);if header.len()>32*1024{return Err("include result descriptor exceeds bound".into());}Ok((header,children.clone(),children))
+ let chunks=query.publish_owned(&records,stage,None).map_err(PublicationError::from)?;let children=chunks.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();let mut header=MAGIC.to_vec();header.extend(serde_json::to_vec(&ResultRoot{version:1,digest,length:bytes.len(),chunks}).map_err(|e|e.to_string())?);if header.len()>32*1024{return Err("include result descriptor exceeds bound".into());}Ok((header,children.clone(),children))
 }
 pub(super) fn read(store:&Store,bytes:&[u8])->Result<Vec<u8>,String>{
  if !bytes.starts_with(MAGIC){return Ok(bytes.to_vec());}

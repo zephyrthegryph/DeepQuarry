@@ -103,8 +103,18 @@ impl MemberSet {
     }
     pub(crate) fn open(records: PackedRecords, ownership: Arc<ProducerStage>, locators: Vec<MemberLocator>) -> io::Result<Self> {
         if locators.len() > MEMBERS { return Err(pressure("owner member count")); }
+        let admitted=reserve_scratch(Self::metadata_reservation_bound(&locators).saturating_add(64*1024))?;
+        Self::open_admitted(records,ownership,locators,admitted)
+    }
+    pub(crate) fn open_admitted(records:PackedRecords,ownership:Arc<ProducerStage>,locators:Vec<MemberLocator>,mut lease:AllocationReservation)->io::Result<Self>{
+        if locators.len()>MEMBERS{return Err(pressure("owner member count"));}
         let projected=Self::metadata_reservation_bound(&locators);
-        let account=account();let mut lease=account.try_reserve(projected,LIVE_BYTES).ok_or_else(||pressure("owner member shared metadata budget"))?;
+        let account=account();
+        if !Arc::ptr_eq(lease.account(),&account){return Err(invalid("owner member admission account"));}
+        let wire_lease=lease.split_off(64*1024).ok_or_else(||invalid("owner member witness admission"))?;
+        // Verify the caller admitted the full metadata frontier before allocation.
+        let probe=lease.split_off(projected).ok_or_else(||invalid("owner member metadata admission"))?;
+        drop(lease);let mut lease=probe;
         let mut total = 0usize; let mut pages = BTreeSet::new(); let mut entries = BTreeMap::new();let mut bindings=BTreeMap::<String,Vec<(u16,usize,[u8;32])>>::new();let mut page_summaries=BTreeMap::new();
         let mut metadata = std::mem::size_of::<Source>() + 4096;
         for row in locators {
@@ -128,7 +138,6 @@ impl MemberSet {
         let keys=pages.iter().map(|page|records.locator_key(page)).collect::<Vec<_>>();
         // The bounded wire window is transient, not a permanent per-owner
         // allocation. Keep it charged until its returned scaffolding is gone.
-        let wire_lease=account.try_reserve(64*1024,LIVE_BYTES).ok_or_else(||pressure("owner member witness scratch budget"))?;
         let observed=records.store().witness_many(&keys,64*1024,None).map_err(dm_store::source_error::required)?;
         if observed.iter().any(|row|row.value_digest.is_none()){return Err(invalid("owner member source page missing"));}
         if ownership.retain_named(&observed,None).map_err(dm_store::source_error::required)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member source retention conflict"));}

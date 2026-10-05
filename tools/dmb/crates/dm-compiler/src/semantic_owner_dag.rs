@@ -23,12 +23,89 @@ pub(crate) struct SemanticArtifactContext {
     packed:BTreeMap<String,dm_store::PackedRecords>,
     publisher:Option<Arc<Mutex<dm_store::ScopedRootPublisher>>>,
     empty_fields:Mutex<Option<GlobalFields>>,
+    source_writer:Mutex<Option<Arc<SourcePublication>>>,
+    source_publication_gate:Mutex<()>,
+}
+struct SourcePublication {
+    store:Store,
+    state:Mutex<SourcePublicationState>,
+}
+struct SourcePublicationState {
+    stage:Option<Arc<dm_store::ProducerStage>>,
+    roots:Vec<Key>,
+    pins:Vec<dm_store::RootPin>,
+    lease:SourceLease,
+    bytes:usize,
+}
+impl SourcePublication {
+    fn stage(&self)->Result<Arc<dm_store::ProducerStage>,String>{
+        self.state.lock().unwrap_or_else(|e|e.into_inner()).stage.clone().ok_or_else(||"source publication window already closed".into())
+    }
+    fn bytes(&self)->usize{self.state.lock().unwrap_or_else(|e|e.into_inner()).bytes}
+    fn owns(&self,key:&Key)->bool{
+        let state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        state.stage.as_ref().is_some_and(|stage|stage.owns(key))||state.pins.iter().any(|pin|pin.root()==key)
+    }
+    fn pin(&self,key:&Key)->Option<dm_store::RootPin>{self.state.lock().unwrap_or_else(|e|e.into_inner()).pins.iter().find(|pin|pin.root()==key).cloned()}
+    fn record(&self,key:Key)->Result<(),String>{
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        if !state.roots.contains(&key){state.roots.push(key);}
+        let next=state.stage.as_ref().map_or(0,|stage|stage.retained_bytes())+state.roots.capacity()*std::mem::size_of::<Key>()+state.roots.iter().map(|key|key.namespace.capacity()+key.name.capacity()).sum::<usize>()+256;
+        let old=state.bytes;
+        if !resize_source(&mut state.lease,old,next){return Err("source publication window exceeds working admission".into());}
+        state.bytes=next;Ok(())
+    }
+    fn finish(&self)->Result<(),String>{
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        let Some(stage)=state.stage.clone()else{return Ok(());};
+        if state.roots.len()>32{return Err("source publication root window exceeds32".into());}
+        let witnesses=self.store.witness_many(&state.roots,128*1024,None).map_err(|e|e.to_string())?;
+        if witnesses.len()!=state.roots.len()||witnesses.iter().any(|row|row.value_digest.is_none()){return Err("published source window disappeared".into());}
+        let next=state.bytes+state.roots.iter().map(|key|key.namespace.len()+key.name.len()+2048).sum::<usize>()+8192;
+        let old=state.bytes;
+        if !resize_source(&mut state.lease,old,next){return Err("source pin window exceeds working admission".into());}
+        state.bytes=next;
+        let pins=self.store.pin_named_roots(&witnesses,None).map_err(|e|e.to_string())?;
+        if pins.len()!=state.roots.len(){return Err("source pin window incomplete".into());}
+        // All issued pins share one release owner. Charge that common backing
+        // once, plus each additional Pin's source witness and fixed structure.
+        let pin_bytes=pins.first().map_or(0,dm_store::RootPin::retained_bytes)+pins.iter().skip(1).map(|pin|256+pin.root().namespace.capacity()+pin.root().name.capacity()+64).sum::<usize>()+pins.capacity()*std::mem::size_of::<dm_store::RootPin>()+256;
+        state.pins=pins;
+        stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+        state.stage=None;state.roots=Vec::new();
+        drop(stage);
+        let old=state.bytes;
+        if !resize_source(&mut state.lease,old,pin_bytes){return Err("source pin metadata exceeds working admission".into());}
+        state.bytes=pin_bytes;Ok(())
+    }
 }
 impl SemanticArtifactContext {
     pub(crate) fn resident_bytes(&self)->usize {
         std::mem::size_of::<Self>()+self.packed.iter().map(|(key,records)|key.capacity()+96+records.retained_index_bytes()).sum::<usize>()
             +self.publisher.as_ref().map_or(0,|publisher|publisher.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes())
             +self.empty_fields.lock().unwrap_or_else(|error|error.into_inner()).as_ref().map_or(0,GlobalFields::retained_bytes)
+            +self.source_writer.lock().unwrap_or_else(|e|e.into_inner()).as_ref().map_or(0,|window|window.bytes())
+    }
+    fn source_publication(&self)->Result<Arc<SourcePublication>,String>{
+        let mut writer=self.source_writer.lock().unwrap_or_else(|e|e.into_inner());
+        if let Some(current)=writer.as_ref(){
+            let state=current.state.lock().unwrap_or_else(|e|e.into_inner());
+            let rotate=state.stage.is_none()||state.roots.len()>=32||state.stage.as_ref().is_some_and(|stage|stage.owned_member_count()>=2048||stage.retained_bytes()>=4*1024*1024);
+            drop(state);
+            if !rotate{return Ok(Arc::clone(current));}
+            current.finish()?;
+        }
+        let stage=Arc::new(self.store.begin_producer_stage(None).map_err(|e|e.to_string())?);
+        let bytes=stage.retained_bytes()+256;
+        let lease=reserve_source(bytes).ok_or("source publication stage exceeds working admission")?;
+        let current=Arc::new(SourcePublication{store:self.store.clone(),state:Mutex::new(SourcePublicationState{stage:Some(stage),roots:Vec::new(),pins:Vec::new(),lease,bytes})});
+        *writer=Some(Arc::clone(&current));Ok(current)
+    }
+    fn finish_source_publication(&self)->Result<(),String>{
+        let _operation=self.source_publication_gate.lock().unwrap_or_else(|e|e.into_inner());
+        let mut writer=self.source_writer.lock().unwrap_or_else(|e|e.into_inner());
+        if let Some(current)=writer.as_ref(){current.finish()?;}
+        *writer=None;Ok(())
     }
     fn accepts_shard(&self,shard:&SourceShard)->bool {
         shard.source_store.as_ref().is_none_or(|store|self.store.same_store(store))
@@ -44,7 +121,7 @@ pub(super) fn bind(root:&std::path::Path,scope:Option<&str>)->Option<Arc<Semanti
         Some(scope)=>Some(Arc::new(Mutex::new(dm_store::ScopedRootPublisher::new(store.clone(),format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()?))),
         None=>None,
     };
-    let context=Arc::new(SemanticArtifactContext{store:store.clone(),packed:packed.clone(),publisher,empty_fields:Mutex::new(None)});
+    let context=Arc::new(SemanticArtifactContext{store:store.clone(),packed:packed.clone(),publisher,empty_fields:Mutex::new(None),source_writer:Mutex::new(None),source_publication_gate:Mutex::new(())});
     // This registry serves content-addressed answers only. Publication authority
     // always travels with the captured context, never with this mutable binding.
     let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
@@ -181,6 +258,7 @@ struct SourceShard {
     #[serde(skip)] source_store:Option<Store>,
     #[serde(skip)] source_receipt:Option<dm_store::OwnedPackedReceipt>,
     #[serde(skip)] source_stage:Option<Arc<dm_store::ProducerStage>>,
+    #[serde(skip)] source_publication:Option<Arc<SourcePublication>>,
     #[serde(skip)] source_read_lease:Option<Arc<SourceLease>>,
 }
 #[derive(Clone,Serialize,Deserialize)]
@@ -209,9 +287,11 @@ impl SourceShard {
  }
  fn owned_source(&self)->Result<SourceShard,String>{
    let store=self.source_store.clone().ok_or("prior source store unavailable")?;
-   if !self.source_pin.as_ref().is_some_and(|pin|pin.database_path()==store.database_path()){return Err("prior source ownership unavailable".into());}
    let packed=dm_store::PackedRecords::new(store.clone(),format!("{}-packed-v1",shard_namespace())).map_err(|e|e.to_string())?;
-   let pin=packed.pin(&self.identity,None).map_err(|e|e.to_string())?.ok_or("owned prior source head absent")?;
+   let key=packed.locator_key(&self.identity);
+   let publication=self.source_publication.as_ref().filter(|lease|lease.store.same_store(&store)&&lease.owns(&key));
+   if !self.source_pin.as_ref().is_some_and(|pin|pin.database_path()==store.database_path())&&publication.is_none(){return Err("prior source ownership unavailable".into());}
+   let pin=match publication.and_then(|lease|lease.pin(&key)){Some(pin)=>pin,None=>packed.pin(&self.identity,None).map_err(|e|e.to_string())?.ok_or("owned prior source head absent")?};
    let _raw=reserve_source(8*1024*1024).ok_or("prior source read exceeds working admission")?;
    let bytes=packed.read_many(&[self.identity.clone()],8*1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("owned prior source payload absent")?;
    let allowance=source_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("prior source framing unsupported")?;
@@ -304,7 +384,7 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Op
             global_fields.insert(slot.to_string(),field)?;
         }
     }
-    let mut shard=SourceShard {identity,owners:Vec::new(),globals:Vec::new(),global_slots:Some(global_slots),global_fields:Some(global_fields),owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None,source_read_lease:None};
+    let mut shard=SourceShard {identity,owners:Vec::new(),globals:Vec::new(),global_slots:Some(global_slots),global_fields:Some(global_fields),owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None,source_publication:None,source_read_lease:None};
     publish_source_plans(&mut shard,&types,workers,previous,context)?;
     // Cache-free source derivation owns current resident plans; it is never serialized as a historical shard.
     if shard.plan_rows.is_none(){shard.owners=types.chunks(128).flat_map(|items|items.iter().zip(default_plans::owner_batch(items,workers)).map(|(item,plan)|(item.header.trim().to_owned(),plan))).collect();}
@@ -396,7 +476,7 @@ fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[&Item],previous
  };
  for (at,(path,input))in owners.iter().enumerate(){if let Some(routes)=index.owners.get(path){for route in routes.iter(){
   let source=&route.shard;
-  if !source.source_store.as_ref().is_some_and(|old|old.same_store(store))||source.source_pin.is_none()&&source.source_receipt.is_none()&&!source.source_stage.as_ref().is_some_and(|stage|stage.owns(&packed.locator_key(&source.identity))){continue;}
+  if !source.source_store.as_ref().is_some_and(|old|old.same_store(store))||source.source_pin.is_none()&&source.source_receipt.is_none()&&!source.source_stage.as_ref().is_some_and(|stage|stage.owns(&packed.locator_key(&source.identity)))&&!source.source_publication.as_ref().is_some_and(|lease|lease.owns(&packed.locator_key(&source.identity))){continue;}
   if let Some(row)=source.plan_rows.as_ref().and_then(|rows|rows.get(route.slot)){
    if let Some(result)=accept(row,path,input)?{carried[at]=Some(result);break;}
   }
@@ -443,7 +523,13 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  let(store,packed)=context.map(|context|(Some(context.store.clone()),context.packed.get(&shard_namespace()).cloned())).unwrap_or_default();
  let(Some(store),Some(packed))=(store,packed)else{return Ok(());};
  if types.len()>65536{return Err("source owner roster count exceeds bound".into());}
- let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+ let context=context.ok_or("source publication context absent")?;
+ // Keep one shard publication indivisible with respect to stage rotation and
+ // final pin acquisition. Pure owner_batch derivation still uses its workers;
+ // source_publication's internal rotation calls finish without reacquiring this.
+ let _operation=context.source_publication_gate.lock().unwrap_or_else(|e|e.into_inner());
+ let publication=context.source_publication()?;
+ let stage=publication.stage()?;
  let mut stage_bytes=stage.retained_bytes()+128;
  let mut stage_lease=reserve_source(stage_bytes).ok_or("source ownership stage exceeds working admission")?;
  let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;
@@ -451,7 +537,10 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  let mut roster_lease=reserve_source(roster_bytes).ok_or("source compact roster exceeds working admission")?;
  let mut roster=Vec::with_capacity(types.len());let mut children=Vec::new();let mut reused=0usize;let mut published=0usize;let mut carry_window=SourceCarryWindow::new();
  for items in types.chunks(128){
-  let leaf_stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+  // Ordinary small source fragments publish their plan rows directly into the
+  // bounded shared window. Large files still collapse128-row leaf closures,
+  // preventing the outer stage from retaining an entire huge plan roster.
+  let leaf_stage=if types.len()<=128{Arc::clone(&stage)}else{Arc::new(store.begin_producer_stage(None).map_err(|e|e.to_string())?)};
   let first=roster.len();
   // Current input keys are the exact existing authored owner projection.
   // Complete prior source rows can license reuse without decoding or deriving
@@ -518,7 +607,7 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
    if prior!=bytes{return Err("source plan group content mismatch".into());}
   }else if packed.write_many_owned(&[(name.clone(),bytes)],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
   // The parent stage now owns the entire child closure before leaf eligibility.
-  leaf_stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+  if !Arc::ptr_eq(&leaf_stage,&stage){leaf_stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;}
   children.push(packed.locator_key(&name));
   let next=stage.retained_bytes()+128+children.capacity()*std::mem::size_of::<Key>()+children.iter().map(|key|key.name.capacity()+key.namespace.capacity()).sum::<usize>();
   if !resize_source(&mut stage_lease,stage_bytes,next){return Err("source ownership stage exceeds working admission".into());}stage_bytes=next;
@@ -531,7 +620,6 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  // of rebuilding the same 256-partition directory for every source fragment.
  let global_fields=if let Some(fields)=&shard.global_fields{
   let(fields,key)=if fields.is_empty(){
-   let context=context.ok_or("source field publication context absent")?;
    let mut empty=context.empty_fields.lock().unwrap_or_else(|error|error.into_inner());
    if let Some(producer)=empty.as_ref(){producer.capture_owned(&store,&stage)?}
    else{let(producer,key)=fields.capture_owned(&store,&stage)?;*empty=Some(producer.clone());(producer,key)}
@@ -548,13 +636,11 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  // into the source handle before any optional retirement work, and release the
  // temporary generated payloads even when subsequent pin/eligibility fails.
  shard.plan_rows=Some(roster);shard.global_fields=global_fields;shard.source_store=Some(store);
- shard.source_stage=Some(Arc::new(stage));
+ shard.source_publication=Some(Arc::clone(&publication));
  shard.owners.clear();shard.owners.shrink_to_fit();
- let pin=packed.pin(&shard.identity,None).map_err(|e|e.to_string())?.ok_or("published source shard absent")?;
- shard.source_pin=Some(pin);
- shard.source_stage.as_ref().ok_or("source publication lease absent")?.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
- // The exact immutable head pin now owns the complete result closure.
- shard.source_stage=None;
+ publication.record(packed.locator_key(&shard.identity))?;
+ // The actual shared writer lease owns this immutable source immediately.
+ // Its bounded root window acquires exact pins before retirement/release.
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE source owner plan publication: reused={reused} published={published} retained_resident_plans={}",shard.owners.len());}
  Ok(())
 
@@ -709,6 +795,7 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
             result.push(shard);
         }
     }
+    if let Some(context)=context{context.finish_source_publication()?;}
     Ok(result)
 }
 // A frontier is a directory over existing owner/shard query artifacts, not a
@@ -1055,7 +1142,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
                     FrontierRowHeader::Source {identity,owner_slots,globals}=> {
                         if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit())||owner_slots.len()>65536||owner_slots.values().map(Vec::len).sum::<usize>()>65536||globals.len()>65536 {valid=false;failure.get_or_insert_with(||format!("source schema: identity_len={} owners={} slots={} globals={}",identity.len(),owner_slots.len(),owner_slots.values().map(Vec::len).sum::<usize>(),globals.len()));continue;}
                         let mut shard=SourceShard {identity,owners:Vec::new(),owner_slots,
-                            globals:Vec::new(),global_slots:Some(globals.into_iter().map(|name|SourceGlobalSlot{name,identity:String::new()}).collect()),global_fields:None,retained_bytes:0,frontier_only:true,plan_rows:None,source_pin:frontier_pin.clone(),source_store:Some(store.clone()),source_receipt:None,source_stage:None,source_read_lease:None};
+                            globals:Vec::new(),global_slots:Some(globals.into_iter().map(|name|SourceGlobalSlot{name,identity:String::new()}).collect()),global_fields:None,retained_bytes:0,frontier_only:true,plan_rows:None,source_pin:frontier_pin.clone(),source_store:Some(store.clone()),source_receipt:None,source_stage:None,source_publication:None,source_read_lease:None};
                         shard.retained_bytes=shard_charge(&shard);shards.push(Arc::new(shard));
                     }
                 }
@@ -1120,6 +1207,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
 
 pub(super) fn build(items:&[Item],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize,context:Option<Arc<SemanticArtifactContext>>)->Result<Arc<SemanticDeclarations>,String> {
     let shard=derive_shard(items,shard_identity(items),workers,previous,context.as_ref())?;
+    if let Some(context)=context.as_ref(){context.finish_source_publication()?;}
     compose_shards(&[shard],modified,builtin,builtin_image,previous,workers,context)
 }
 pub(super) fn build_fragments(fragments:&[dm_analysis::FrontendFragment],modified:&[Item],builtin:&Dmb,builtin_image:&[u8],previous:Option<&Arc<SemanticDeclarations>>,workers:usize,context:Option<Arc<SemanticArtifactContext>>)->Result<Arc<SemanticDeclarations>,String> {
@@ -1175,7 +1263,8 @@ impl SourceDeclarationIndex {
     pub(super) fn resident_bytes(&self)->usize {
         let mut seen=HashSet::new();let mut stages=HashSet::new();
         let context_bytes=self.context.as_ref().map_or(0,|context|context.resident_bytes().div_ceil(Arc::strong_count(context).max(1)));
-        let stage_bytes=self.shards.iter().filter_map(|shard|shard.source_stage.as_ref()).filter(|stage|stages.insert(Arc::as_ptr(stage) as usize)).map(|stage|stage.retained_bytes()).sum::<usize>();
+        let publication_bytes=self.shards.iter().filter_map(|shard|shard.source_publication.as_ref()).filter(|lease|stages.insert(Arc::as_ptr(lease) as usize)).map(|lease|lease.bytes()).sum::<usize>();
+        let stage_bytes=publication_bytes+self.shards.iter().filter_map(|shard|shard.source_stage.as_ref()).filter(|stage|stages.insert(Arc::as_ptr(stage) as usize)).map(|stage|stage.retained_bytes()).sum::<usize>();
         let position_bytes=|rows:&BTreeMap<(String,usize),usize>|rows.len()*128+rows.keys().map(|(key,_)|key.capacity()).sum::<usize>();
         let reader_bytes=self.route_reader.as_ref().map_or(0,|reader|{
             reader.pin.retained_bytes()+256+reader.shards.len()*std::mem::size_of::<Arc<SourceShard>>()
@@ -1206,6 +1295,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut globals=previous.map(|model|model.globals.clone()).unwrap_or_else(||GlobalFields::from_resident(builtins.globals.clone()));
     let mut recipes=previous.map(|model|model.recipes.clone()).unwrap_or_default();
     let modified_shard=derive_shard(modified,shard_identity(modified),workers,previous,context.as_ref())?;
+    if let Some(context)=context.as_ref(){context.finish_source_publication()?;}
     let current:Vec<_>=shards.iter().cloned().chain(std::iter::once(modified_shard)).collect();
     let old_index=previous.and_then(|model|model.source_index.as_ref());
     // Occurrence keys preserve repeated includes and source-order overrides.

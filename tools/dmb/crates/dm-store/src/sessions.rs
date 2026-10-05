@@ -33,7 +33,8 @@ impl Lease {
         let started=Instant::now();
         let tx=self.db.as_ref().unwrap().begin_write().map_err(error)?;
         tx.commit().map_err(error)?;
-        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} commits={} logical_bytes={} elapsed={:.3}s",self.path.display(),self.pending_commits,self.pending_bytes,started.elapsed().as_secs_f64());}
+        crate::store_trace::checkpoint(self.pending_commits,self.pending_bytes,started.elapsed());
+        if crate::store_trace::detailed(){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} commits={} logical_bytes={} elapsed={:.3}s",self.path.display(),self.pending_commits,self.pending_bytes,started.elapsed().as_secs_f64());}
         self.pending_commits=0;self.pending_bytes=0;self.checkpoint_at=Instant::now();Ok(())
     }
 }
@@ -51,8 +52,9 @@ impl Drop for Lease {
         }
         drop(self.db.take());
         drop(self.lock.take());
-        if std::env::var_os("DM_BUILD_TRACE").is_some() {
-            crate::producer_stage::trace_lifecycle();
+        if crate::store_trace::enabled(){crate::producer_stage::trace_lifecycle();}
+        crate::store_trace::closed(&self.path);
+        if crate::store_trace::detailed() {
             eprintln!("DM_BUILD_TRACE store connection close: {} {:.3}s cache_bytes={} reason={}",self.path.display(),started.elapsed().as_secs_f64(),self.permit.0,self.close_reason);
         }
     }

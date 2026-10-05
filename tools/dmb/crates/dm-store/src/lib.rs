@@ -36,6 +36,7 @@ pub use payload_gc::PayloadGcStats;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
 pub use packed_records::{OwnedPackedReceipt,PackedRecords,PackedReadStats,packed_page_resident_bytes,clear_packed_pages};
 mod sessions;
+mod store_trace;
 use redb::{Database, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -265,7 +266,8 @@ impl Store {
                 tx.commit().map_err(error)?;
             }
         }
-        if std::env::var_os("DM_BUILD_TRACE").is_some() {
+        store_trace::opened();
+        if store_trace::detailed() {
             eprintln!("DM_BUILD_TRACE store connection open: {} {:.3}s",self.path.display(),started.elapsed().as_secs_f64());
         }
         Ok(db)
@@ -401,7 +403,7 @@ impl Store {
             encoded.insert(key.encode()?,value);
         }
         let dependency_updates=dependency_gc::prepare(changes,locator_namespace,dependencies,admissions)?;
-        let trace = std::env::var_os("DM_BUILD_TRACE").is_some();
+        let trace = store_trace::enabled();
         let (object_leaves,object_bytes)=objects.map_or((0,0),object_records::Prepared::publication_stats);
         let encoded_bytes = {encoded.iter().map(|(key,value)|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)};
         let transaction_started = Instant::now();
@@ -453,7 +455,8 @@ impl Store {
             Ok(Commit::Applied)
         };
         let result=match transaction{Some(tx)=>publish(tx),None=>self.session.commit(self,cancel,encoded_bytes,publish)};
-        if trace {
+        store_trace::transaction(changes.len(),witnesses.len(),encoded_bytes,transaction_started.elapsed(),&result);
+        if trace&&(store_trace::detailed()||!matches!(result,Ok(Commit::Applied))) {
             eprintln!("DM_BUILD_TRACE store transaction: {} changes={} witnesses={} encoded_bytes={} elapsed={:.3}s outcome={:?} object_leaves={} object_bytes={} committed_here={}",
                 self.path.display(),changes.len(),witnesses.len(),encoded_bytes,transaction_started.elapsed().as_secs_f64(),result.as_ref().map_err(|failure|failure.kind()),object_leaves,object_bytes,transaction.is_none());
         }

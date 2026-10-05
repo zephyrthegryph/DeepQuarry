@@ -21,7 +21,7 @@ impl std::io::Write for Sink{
  fn flush(&mut self)->std::io::Result<()>{Ok(())}
 }
 fn encode<T:Serialize>(value:&T)->Result<Vec<u8>,String>{let mut sink=Sink(Vec::new());serde_json::to_writer(&mut sink,value).map_err(|e|e.to_string())?;Ok(sink.0)}
-pub(super) fn publish(store:&Store,file:&Path,entry:&CachedUnit,stage:&ProducerStage,encoding_ns:&AtomicU64)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),String>{
+pub(super) fn publish(store:&Store,file:&Path,entry:&CachedUnit,stage:&ProducerStage,encoding_ns:&AtomicU64)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),PublicationError>{
  if entry.output_extent>MAX_CACHED_LEAF_BYTES{return Err("unit output extent exceeds bound".into());}
  let mut disk=DiskEntry::from(entry);disk.output_text.clear();let mut complete=Vec::new();
  if !entry.child_recipes.is_empty(){let(root,rows)=child_results_disk::publish_owned(store,&entry.child_recipes,&entry.recipe_project,stage)?;disk.recipe_transport=root;complete.extend(rows);if let Some(node)=&entry.dependency_node{disk.dependencies=node.flatten(&entry.recipe_project,MAX_CACHED_PATHS).ok_or("unit recipe closure exceeds bound")?;}}

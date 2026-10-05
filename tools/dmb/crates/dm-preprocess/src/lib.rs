@@ -721,14 +721,53 @@ impl PreprocessCache {
         // database batches. Each retains at most two MiB of serialized values;
         // the deterministic index is committed after both workers succeed.
         let entries = &self.entries;
-        let publish = |files:&[PathBuf]|->Result<(BTreeMap<PathBuf,Vec<String>>,BTreeMap<PathBuf,dm_store::Key>,Vec<dm_store::ProducerStage>),String>{
-            let mut published=BTreeMap::new();let mut directories=BTreeMap::new();let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
-            for file in files{let Some(units)=entries.get(file)else{continue;};let start=std::time::Instant::now();let(keys,directory)=unit_publication::publish(&store,file,units,&encoding_ns,&stage)?;publication_ns.fetch_add(start.elapsed().as_nanos().min(u64::MAX as u128)as u64,Ordering::Relaxed);
-                if let Some(directory)=directory{directories.insert(file.clone(),directory);}published.insert(file.clone(),keys);
-            }Ok((published,directories,vec![stage]))
+        type UnitPublication=(BTreeMap<PathBuf,Vec<String>>,BTreeMap<PathBuf,dm_store::Key>,Vec<dm_store::ProducerStage>,Arc<dm_work::retained_memory::AllocationReservation>);
+        let publish = |files:&[PathBuf]|->Result<UnitPublication,String>{
+            // Each cohort authors payloads directly, then one batched handoff
+            // lets the worker's compact directory frontier own their closure.
+            // Only that frontier survives until the final index is Applied.
+            let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+            let lease=Arc::new(account.try_reserve(18*1024*1024,18*1024*1024).ok_or("unit publication ownership workspace pressure")?);
+            let publisher=unit_publication::Publisher::new(&store)?;
+            let parent=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
+            let finish_cohort=|stage:&dm_store::ProducerStage,keys:&mut Vec<dm_store::Key>|->Result<(),String>{
+                if !keys.is_empty(){
+                    let witnesses=store.witness_many(keys,64*1024,None).map_err(|error|error.to_string())?;
+                    if witnesses.len()!=keys.len()||witnesses.iter().zip(keys.iter()).any(|(witness,key)|&witness.key!=key||witness.value_digest.is_none()){return Err("unit cohort directory witness missing".into());}
+                    if parent.retain_named(&witnesses,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("unit cohort directory handoff conflict".into());}
+                }
+                // Applied receiver ownership precedes eligibility and release.
+                stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;keys.clear();Ok(())
+            };
+            let mut published=BTreeMap::new();let mut directories=BTreeMap::new();let mut directory_keys=Vec::with_capacity(32);
+            let mut stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;let mut files_in_stage=0usize;let mut cohorts=0usize;
+            for file in files{let Some(units)=entries.get(file)else{continue;};
+                if files_in_stage>=32||stage.owned_member_count()>=2048||stage.retained_bytes()>=2*1024*1024{
+                    finish_cohort(&stage,&mut directory_keys)?;cohorts+=1;
+                    stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;files_in_stage=0;
+                }
+                let start=std::time::Instant::now();
+                let result=publisher.publish_into(&store,file,units,&encoding_ns,&stage);
+                let(keys,directory)=match result{
+                    Err(error)if error.is_capacity()&&files_in_stage!=0=>{
+                        // Only actual stage capacity authorizes this single
+                        // fresh-stage retry; individual hard limits stay intact.
+                        finish_cohort(&stage,&mut directory_keys)?;cohorts+=1;
+                        stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;files_in_stage=0;
+                        publisher.publish_into(&store,file,units,&encoding_ns,&stage)?
+                    },
+                    result=>result?,
+                };
+                publication_ns.fetch_add(start.elapsed().as_nanos().min(u64::MAX as u128)as u64,Ordering::Relaxed);
+                files_in_stage+=1;
+                if let Some(directory)=directory{directory_keys.push(directory.clone());directories.insert(file.clone(),directory);}published.insert(file.clone(),keys);
+            }
+            if files_in_stage!=0{finish_cohort(&stage,&mut directory_keys)?;cohorts+=1;}
+            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE preprocessing unit cohorts: paths={} cohorts={} retained_bytes={}",published.len(),cohorts,parent.retained_bytes());}
+            Ok((published,directories,vec![parent],lease))
         };
-        let mut directories=if current_disk{self.disk_directories.clone()}else{BTreeMap::new()};let mut pins=Vec::new();
-        let mut accept=|(published,new_directories,new_pins):(BTreeMap<PathBuf,Vec<String>>,BTreeMap<PathBuf,dm_store::Key>,Vec<dm_store::ProducerStage>)|{for file in published.keys(){directories.remove(file);}index.extend(published);directories.extend(new_directories);pins.extend(new_pins);};
+        let mut directories=if current_disk{self.disk_directories.clone()}else{BTreeMap::new()};let mut pins=Vec::new();let mut publication_leases=Vec::new();
+        let mut accept=|(published,new_directories,new_pins,lease):UnitPublication|{for file in published.keys(){directories.remove(file);}index.extend(published);directories.extend(new_directories);pins.extend(new_pins);publication_leases.push(lease);};
         if paths.len()<32{accept(publish(&paths)?);}else{let(first,second)=paths.split_at(paths.len()/2);let published=std::thread::scope(|scope|{let worker=scope.spawn(||publish(first));let second=publish(second);let first=worker.join().map_err(|_|"preprocess unit publisher panicked".to_owned())?;Ok::<_,String>((first?,second?))})?;accept(published.0);accept(published.1);}
         while index.len() > MAX_CACHED_PATHS {
             index.pop_first();
@@ -739,7 +778,9 @@ impl PreprocessCache {
         // The accepted same-store index owns directories before the worker
         // stages or prior current index release them. Stages are bounded to
         // 8192 members/8MiB each; no per-file pin vector remains resident.
-        self.disk_pin=Some(pin);self.disk_directories=directories;drop(pins);
+        self.disk_pin=Some(pin);self.disk_directories=directories;
+        for stage in &pins{stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;}
+        drop(pins);drop(publication_leases);
         self.disk_store=Some((directory.clone(),store));
         self.disk = Some((directory, index));
         self.dirty.clear();
