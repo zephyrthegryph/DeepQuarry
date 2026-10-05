@@ -120,3 +120,29 @@ There was **no successful DMB, runtime verification, or edit timing**. Cached ar
 
 - [Run e coordinator receipt](E:/dmb-bench-obvious-fixes-20261005-e/iteration.json)
 - [Run e full trace](E:/dmb-bench-obvious-fixes-20261005-e/retained.stderr.log)
+
+
+## Run f — cancelled during baseline lowering
+
+Run f used source `5a304` and compiler SHA-256 `4478fe82957fc89f229131d4ec9841db9d43622ec358271e066293b9c0b3180a`. It reused c/e's exact fixture prefix and cache family. Root deliberately cancelled the process after confirming that a CodeStore physical-path mismatch caused false missing-source results and repeated arena publication at flush. The corresponding fix is pending verification; this run does not demonstrate its effect.
+
+The retained process ran for **2,803.6856348 s** and produced **no completed measurements or DMB**. Its cancellation exit code is not a completed compiler baseline failure. A concurrent bounded Cargo build also contended with the run, so these observations are not a clean performance benchmark.
+
+| Run f observation | Value |
+|---|---:|
+| Peak private bytes | 2,088,562,688 |
+| Peak working set bytes | 2,064,240,640 |
+| Logical read bytes | 159,092,674,875 |
+| Logical write bytes | 123,446,980,981 |
+| Completed preparation | 209.349 s |
+| Declaration base capture interval | 167.321 s |
+| Preprocessing publication paths | 5,610 |
+| Preprocessing staged producer worker time | 341.998 s |
+| Preprocessing persistence wall time | 204.178 s |
+
+Preparation and declaration-base capture were shorter than e's observed 363.950 s and 256.766 s, respectively. These are observations, not causal evidence: compiler fingerprints changed, cache state differed, and the concurrent build added contention. In particular, the equivalent-read-tree change did not reduce the observed publication path count on this first new-fingerprint run; unchanged-binary repetition is still needed to measure that behavior.
+
+Lowering passed e's first-procedure receipt-bound failure. The last aggregate progress mark was **3,074 of 65,002 procedures**, with lowering elapsed **74.761 s**, before a prolonged constant/publication path. It reported 3,074 built and zero reused procedures, 31.672 s in the broad fragment encoding timer, and 31.958 s in fragment handling. The encoding timer includes payload adoption and binding, so it is not a serializer-only CPU measurement. No runtime verification, retained edit cases, or fresh-process completed phase ran.
+
+- [Run f coordinator receipt](E:/dmb-bench-obvious-fixes-20261005-f/iteration.json)
+- [Run f full trace](E:/dmb-bench-obvious-fixes-20261005-f/retained.stderr.log)
