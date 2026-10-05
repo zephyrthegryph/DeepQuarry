@@ -146,3 +146,19 @@ Lowering passed e's first-procedure receipt-bound failure. The last aggregate pr
 
 - [Run f coordinator receipt](E:/dmb-bench-obvious-fixes-20261005-f/iteration.json)
 - [Run f full trace](E:/dmb-bench-obvious-fixes-20261005-f/retained.stderr.log)
+
+
+## Run g: bounded lowering reached the memory limit
+
+Run g used frozen source `191ad423f2`, executable SHA-256 `3814125435f3d72471406ce2913d978942a14cd83a77f94fbd4c62f2d826cf1c`, the same fixture prefix and cache directory as f, one worker, and a 2,048 MiB child private-memory limit. No Cargo build ran alongside this benchmark. Preprocessing identity was compatible; emission artifacts used a new compiler namespace. This was not a fully empty-cache cold run.
+
+The child aborted after **2,332.0620611 s** with exit `0xc0000409` and `memory allocation of 1048576 bytes failed`. Peak private bytes were **2,147,340,288**; peak working set **2,130,362,368**. Logical reads were **158,437,727,570 bytes**, writes **115,406,421,682 bytes**. The receipt contains no completed measurements, successful DMB, edit timings, or runtime verification.
+
+The last aggregate lowering report was **6,147 / 65,002 procedures**, 553.247 s into lowering. Fragment retention accounted for 449.510 s, reported encoding 0.995 s and flushes 124.763 s; these nested counters do not partition total time. Only 4,067 fragments had entered the optional cache. Lowering started near 1.9 GiB private memory and reached 2,044.2 MiB at the last aggregate report.
+
+The corrected physical backing check was exercised: the trace now reported **7,298 durable staging skips** and batches of 64 raw objects, instead of treating the existing versioned database as absent. This does not establish overall speed improvement: the full build still failed.
+
+Repeated `named producer dependency source/fanout invalid` messages were traced to range parents with more than 1,024 adopted payload children. Pending fixes route those children through bounded owning nodes and release declaration-only preparation caches before lowering. The shared packed-page cache also retains up to 64 MiB outside the existing allocation reservations; accounting that cache is pending. These repairs are not yet benchmark-verified.
+
+- [Run g receipt](E:/dmb-bench-obvious-fixes-20261005-g/iteration.json)
+- [Run g trace](E:/dmb-bench-obvious-fixes-20261005-g/retained.stderr.log)
