@@ -388,6 +388,7 @@ fn attach_trace(measurements: &mut [Measurement], path: &Path) -> io::Result<()>
             continue;
         };
         let routine = line.starts_with("DM_BUILD_TRACE store transaction:")
+            || line.starts_with("DM_BUILD_TRACE store durable checkpoint:")
             || line.starts_with("DM_BUILD_TRACE store connection open:")
             || line.starts_with("DM_BUILD_TRACE store connection close:");
         if !routine && line.len() <= REPORT_BYTES.saturating_sub(retained) {

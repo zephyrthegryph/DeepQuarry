@@ -133,11 +133,15 @@ impl InitializerSources {
                 if witnesses[0].value_digest.as_deref()!=Some(digest.as_str()){return Err("initializer source window witness mismatch".into());}
                 let pin=store.pin_named_root(&witnesses[0],None).map_err(|error|error.to_string())?;
                 let body_keys:Vec<_>=pending.iter().filter(|(key,_)|key.namespace=="initializer-source-v2").map(|(key,_)|key.clone()).collect();
-                let mut complete=witnesses;
-                let body_witnesses=store.witness_many(&body_keys,128*1024,None).map_err(|error|error.to_string())?;
-                if body_witnesses.iter().any(|row|row.value_digest.as_deref()!=Some(row.key.name.as_str())){return Err("initializer source body witness mismatch".into());}
-                complete.extend(body_witnesses);
-                if store.mark_retirable_roots(&complete,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("initializer source window eligibility conflicted".into());}
+                // The accepted pin owns the complete archive window. Read
+                // witnesses/eligibility in bounded metadata windows rather
+                // than fitting all 512 SHA keys into a 128KiB request.
+                for group in body_keys.chunks(128){
+                    let body_witnesses=store.witness_many(group,128*1024,None).map_err(|error|format!("initializer source body witnesses: {error}"))?;
+                    if body_witnesses.len()!=group.len()||body_witnesses.iter().any(|row|row.value_digest.as_deref()!=Some(row.key.name.as_str())){return Err("initializer source body witness mismatch".into());}
+                    if store.mark_retirable_roots(&body_witnesses,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("initializer source body eligibility conflicted".into());}
+                }
+                if store.mark_retirable_roots(&witnesses,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("initializer source window eligibility conflicted".into());}
                 pins.push(pin);
                 // The exact pin owns new v2 bodies before their eligibility.
                 // Legacy v1 rows remain protected; the snapshot owns these body

@@ -67,3 +67,23 @@ The subsequent checkpoint/member-accounting patch `3de171674b` and lazy persiste
 
 - [Run b coordinator receipt](E:/dmb-bench-obvious-fixes-20261005-b/iteration.json)
 - [Run b full trace](E:/dmb-bench-obvious-fixes-20261005-b/retained.stderr.log)
+
+## Run c — invocation preparation completed; source-bound failure
+
+Run c tested source `d614` with compiler SHA-256 `403527cb2b0aa499cfbf746f29d07c67bb9dd54c24a0eeb7b3d9bc47c12215e6`. The baseline coordinator returned a typed **source failure**: `witness metadata exceeds bound`, after **2,134.2168904 s**. Total process time was **2,152.7237619 s**. This differs from runs a/b: the child returned a failed baseline measurement rather than terminating with an allocation-failure message.
+
+| Run c observation | Value |
+|---|---:|
+| Peak private bytes | 2,058,366,976 |
+| Peak working set bytes | 2,031,370,240 |
+| Logical read bytes | 91,053,859,023 |
+| Logical write bytes | 103,598,899,771 |
+| Discovery/preprocessing | 359.049 s |
+| Resource archive preparation/bytecode lookup | 37.001 s |
+
+Invocation preparation reached completion: `invocation plans complete; wire metadata start` at compiler trace time **1,701.385 s**. The trace reports 61,924 derived invocation templates, 3,075 reused templates, and 42,609,912 resident template bytes. Initializer recipe planning started at 1,701.450 s; authored-result demand reported 65,002 rows, 61,687 requests and 8,150 page reads. The failure was traced to `initializer_pipeline.rs`: 512 body keys were requested under a 128 KiB witness metadata bound, while their framing and row overhead require about 190 KiB. A subsequent fix batches 128 keys; it has not been benchmarked. Owner-member page transport was not implicated.
+
+There was still **no successful DMB, runtime verification, or edit timing**. Lower preprocessing time and completed invocation preparation are partial progress, not a completed migration benchmark.
+
+- [Run c coordinator receipt](E:/dmb-bench-obvious-fixes-20261005-c/iteration.json)
+- [Run c full trace](E:/dmb-bench-obvious-fixes-20261005-c/retained.stderr.log)
