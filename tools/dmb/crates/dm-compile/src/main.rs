@@ -145,7 +145,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let path=PathBuf::from(args.next().ok_or("usage: dm-compile cache-maintain STORE.redb [STEPS]")?);
             let steps=args.next().map(|value|value.parse::<usize>()).transpose()?.unwrap_or(1);
             if steps==0||steps>4096||args.next().is_some(){return Err("cache-maintain requires 1..4096 bounded steps".into());}
-            if !path.is_file(){return Err("cache-maintain requires an existing Store database".into());}
+            if !dm_store::Store::resolved_database_path(&path)?.is_file(){return Err("cache-maintain requires an existing Store database".into());}
             let store=dm_store::Store::open(&path)?;
             let mut heads=0;let mut payloads=0;let mut deleted=0;let mut bytes=0;let mut complete=false;
             let mut named_scanned=0;let mut named_deleted=0;let mut named_protected=0;let mut named_conflicts=0;let mut named_complete=false;let mut named_pass_deleted=0;

@@ -259,7 +259,10 @@ impl CodeObjectStore {
     pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger) {self.account.charge(ledger);}
     pub fn allocation_account(&self)->Arc<AllocationAccount>{self.account.clone()}
     pub fn open(root:&Path)->io::Result<Arc<Self>> {
-        if !root.join("wire-list-objects.redb").exists() {
+        let requested=root.join("wire-list-objects.redb");
+        let backing_present=dm_store::Store::resolved_database_path(&requested)?.exists();
+        let store=dm_store::Store::open(&requested)?;
+        if !backing_present {
             let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
             arena.rows.retain(|(key,_),_|key.as_path()!=root);arena.order.retain(|(key,_)|key.as_path()!=root);
             arena.roots.retain(|key,_|key.as_path()!=root);arena.payload_bytes=arena.rows.values().map(|bytes|bytes.len()).sum();arena.rows.shrink_to_fit();arena.order.shrink_to_fit();arena.roots.shrink_to_fit();arena.bytes=arena.rows.iter().map(|((key,digest),bytes)|payload_charge(key,digest,bytes.len())).sum::<usize>()+arena.roots.keys().map(|key|payload_root_charge(key)).sum::<usize>();
@@ -267,7 +270,7 @@ impl CodeObjectStore {
         let root=root.to_owned();let arena_root=Arc::new(root.clone());let account=Arc::new(AllocationAccount::default());
         let metadata=account.reserve(std::mem::size_of::<Self>()+32+root.capacity()*2+arena_root.capacity()*2+std::mem::size_of::<PathBuf>()+32);
         Ok(Arc::new(Self {
-        store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,root,arena_root,payload_owners:AccountedMutex::new(PayloadOwners(Vec::new()),&account),repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(VerifiedHandles(Vec::new()),&account),account,_metadata:metadata}))}
+        store,root,arena_root,payload_owners:AccountedMutex::new(PayloadOwners(Vec::new()),&account),repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(VerifiedHandles(Vec::new()),&account),account,_metadata:metadata}))}
     fn facet_key(handle:&VerifiedCodeHandle,schema:crate::list_projection::Schema)->io::Result<dm_store::Key>{
         let identity=rmp_serde::to_vec(&(1u8,schema,handle.digest(),handle.word_count(),handle.object_width(),&handle.projection)).map_err(io::Error::other)?;
         if identity.len()>crate::list_projection::MAX_BYTES{return Err(invalid("list projection identity bound"));}
@@ -382,7 +385,7 @@ impl CodeObjectStore {
             validate_bytes(&handle,bytes)?;handles.push(handle);
         }
         if handles.is_empty(){return Ok(handles);}
-        let backing_present=self.root.join("wire-list-objects.redb").exists();
+        let backing_present=self.store.database_path().exists();
         if !backing_present{self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
         let mut durable=vec![false;handles.len()];let mut skipped_bytes=0usize;let mut skipped=0usize;
         if backing_present&&!self.repair_backing.load(std::sync::atomic::Ordering::Relaxed) {
@@ -563,7 +566,7 @@ impl CodeObjectStore {
         // A removed derived database can be rebuilt from exact authenticated
         // bytes before publishing another locator. Existing corrupt databases
         // retain the store's normal error path; they are never declared valid.
-        if self.repair_backing.load(std::sync::atomic::Ordering::Relaxed)||!self.root.join("wire-list-objects.redb").exists() {
+        if self.repair_backing.load(std::sync::atomic::Ordering::Relaxed)||!self.store.database_path().exists() {
             let rows:Vec<_>={let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());arena.rows.iter().filter(|((root,_),_)|root.as_path()==self.root.as_path()).map(|((_,digest),bytes)|(digest.clone(),bytes.clone())).collect()};
             let mut batch=Vec::new();let mut bytes=0usize;
             for (digest,value) in &rows {
@@ -601,7 +604,7 @@ impl CodeObjectStore {
         let wire_bytes=unique.iter().try_fold(0usize,|sum,handle|sum.checked_add(2+handle.words*handle.width)).ok_or_else(||invalid("wire read byte overflow"))?;
         if wire_bytes>BUDGET{return Err(invalid("combined pending/durable wire read exceeds budget"));}
 
-        if !self.root.join("wire-list-objects.redb").exists(){self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
+        if !self.store.database_path().exists(){self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
         let mut next=ReadWindow::default();
         for handle in &unique {if let Some(source)=&handle.source{if source.namespace!="owned-wire-list-object-v1"{return Err(invalid("code source schema"));}let store=source.store.as_ref().filter(|store|store.database_path()==source.database).ok_or_else(||invalid("code source producer unavailable"))?;let key=source.key(handle.digest());let witness=store.witness_many(std::slice::from_ref(&key),BUDGET,None)?.pop().ok_or_else(||invalid("code source witness"))?;let _pin=store.pin_named_root(&witness,None)?;let bytes=store.read_many_bounded(&[key],2+u16::MAX as usize*4,BUDGET,None)?.values.pop().flatten().ok_or_else(||invalid("owned code source missing"))?;validate_bytes(handle,&bytes)?;next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),Arc::from(bytes));}}
         {let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());

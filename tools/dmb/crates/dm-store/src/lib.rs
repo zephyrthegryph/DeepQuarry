@@ -145,11 +145,15 @@ impl Store {
     pub fn same_store(&self,other:&Self)->bool {
         self.path==other.path&&std::sync::Arc::ptr_eq(&self.session,&other.session)
     }
-    /// `path` names the database, not a directory. Memory cache defaults to 16 MiB.
-    pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
+    /// Resolve the physical database path without opening or creating it.
+    pub fn resolved_database_path(path: impl AsRef<Path>) -> io::Result<PathBuf> {
         let requested=path.as_ref();
         let path=if requested.file_name().is_some_and(|name|name.to_string_lossy().ends_with(".v8.redb")){requested.to_path_buf()}else{requested.with_extension("v8.redb")};
-        let path = sessions::canonical_path(&path)?;
+        sessions::canonical_path(&path)
+    }
+    /// `path` names the database, not a directory. Memory cache defaults to 16 MiB.
+    pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
+        let path = Self::resolved_database_path(path)?;
         let store = Self {
             session: sessions::session(&path),
             path,
