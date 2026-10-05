@@ -41,3 +41,29 @@ The subsequent direct-parent preprocessing publication patch `0a7d0621e2` and ow
 - [Previous failed migration runs](BENCHMARK_FULL_MIGRATION_20261004.md)
 
 No medians or completed-generation performance claims are available from this failed run.
+
+## Run b — subsequent patches, still failed
+
+Run b tested commit `80f5b1b9df`, including direct-parent preprocessing publication, optional owner-cache eviction, and release of cold invocation templates after publication. Compiler SHA-256: `c78f03c4e6370d76ae1714adff826d1ab70ff77db93f8ef85ff27569e6a98b3a`.
+
+The process failed after **2,437.9223894 seconds** (40 min 37.922 s), with exit code `0xc0000409`. Its last invocation progress was **47,104 of 65,002**, at 401.392 seconds within that stage, followed by `memory allocation of 13762576 bytes failed`. No baseline measurement, successful DMB, runtime verification, or edit timing was produced.
+
+| Run b observation | Value |
+|---|---:|
+| Peak private bytes | 2,144,116,736 |
+| Peak working set bytes | 2,112,598,016 |
+| Logical read bytes | 85,152,947,486 |
+| Logical write bytes | 93,549,009,458 |
+| Preprocessing preparation | 403.085 s |
+| Discovery including preparation | 431.558 s |
+| Preprocessing transactions | 49,928 |
+| All traced transactions | 267,453 |
+| Source-owner publications | 5,270 |
+| Owner metadata publication fallbacks | 33,350 |
+
+These are nested trace stages and counters, not additive timing partitions. Preprocessing transactions declined from run a's 54,061, but overall process time increased and compilation still failed. There is no measured overall improvement. Owner metadata fallback returned after initial successful admission; cache eviction alone did not resolve sustained source/memory pressure.
+
+The subsequent checkpoint/member-accounting patch `3de171674b` and lazy persistent-map shard patch `e1fe425695` are **unbenchmarked**. A bound for retained `MetadataContext` state remains pending. No successful full-project or runtime result is established by these source fixes.
+
+- [Run b coordinator receipt](E:/dmb-bench-obvious-fixes-20261005-b/iteration.json)
+- [Run b full trace](E:/dmb-bench-obvious-fixes-20261005-b/retained.stderr.log)
