@@ -5,6 +5,9 @@ use super::*;
 use std::sync::{Arc,Mutex,atomic::AtomicU64};
 const NAMESPACE:&str="producer-stage-roots-v1";
 const MEMBERS:usize=8192;
+// Small append windows rewrite fewer old member keys. The compact owner
+// directory grows to at most128 roots, within existing1024 edge fanout.
+const BUCKET:usize=64;
 const METADATA:usize=8*1024*1024;
 static APPEND_COMMITS:AtomicU64=AtomicU64::new(0);
 static RESERIALIZED_KEYS:AtomicU64=AtomicU64::new(0);
@@ -191,9 +194,9 @@ impl ProducerStage{
 
         let mut bucket_changes=Vec::new();let mut changed_witnesses=Vec::new();let mut bucket_witnesses=state.buckets.clone();let mut edges=dependencies.clone();
         if !additions.is_empty(){
-            let start=state.ordered.len()/512;let suffix_start=start*512;
+            let start=state.ordered.len()/BUCKET;let suffix_start=start*BUCKET;
             let suffix=state.ordered[suffix_start..].iter().chain(additions.iter()).collect::<Vec<_>>();
-            for(offset,group)in suffix.chunks(512).enumerate(){
+            for(offset,group)in suffix.chunks(BUCKET).enumerate(){
                 let ordinal=start+offset;let key=Key::new(NAMESPACE,format!("{}/group:{ordinal:04x}",state.witness.key.name));
                 changed_witnesses.push(state.buckets.get(ordinal).cloned().unwrap_or_else(||ReadWitness{key:key.clone(),value_digest:None}));
                 let payload=serde_json::to_vec(group).map_err(error)?;
@@ -213,7 +216,7 @@ impl ProducerStage{
         let mut witnesses=Vec::with_capacity(bucket_changes.len()+1+observed.len());witnesses.push(state.witness.clone());witnesses.extend_from_slice(observed);
         witnesses.extend(changed_witnesses);
         let result=store.commit_admitted_publication_transaction(&witnesses,&publication,cancel,65_042,namespace,Some(&edges),None,admissions,transaction)?;
-        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{reserialized:if additions.is_empty(){0}else{state.ordered.len()%512},witness_digest:(!additions.is_empty()).then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
+        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{reserialized:if additions.is_empty(){0}else{state.ordered.len()%BUCKET},witness_digest:(!additions.is_empty()).then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
         Ok((result,delta))
     }
 }
