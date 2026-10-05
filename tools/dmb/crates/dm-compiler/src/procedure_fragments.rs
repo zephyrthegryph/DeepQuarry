@@ -728,11 +728,11 @@ impl ProcedureFragments {
         // payload window. Escaped handles retain their own exact stage lease;
         // the durable active inventory is handed off separately at finish.
         if self.body_stage.as_ref().is_some_and(|stage|stage.retained_bytes()>=4*1024*1024||self.body_stage_rows.saturating_add(rows.len())>4096) {
-            if let Err(error)=self.flush_checked(){eprintln!("DM_STORE body window publication fallback: {error}");return Ok(());}
+            if let Err(error)=self.flush_checked(){if dm_store::source_error::is_required_source_error(&error){return Err(error.to_string());}eprintln!("DM_STORE body window publication fallback: {error}");return Ok(());}
             // An optional encode miss may have left a stage with no pending
             // parent rows, so the empty flush path does not consume it.
             if let Some(stage)=&self.body_stage {
-                if let Err(error)=stage.mark_complete_packed_members(None){eprintln!("DM_STORE body window eligibility fallback: {error}");return Ok(());}
+                if let Err(error)=stage.mark_complete_packed_members(None){if dm_store::source_error::is_required_source_error(&error){return Err(error.to_string());}eprintln!("DM_STORE body window eligibility fallback: {error}");return Ok(());}
             }
             self.body_stage=None;
             self.body_stage_rows=0;
