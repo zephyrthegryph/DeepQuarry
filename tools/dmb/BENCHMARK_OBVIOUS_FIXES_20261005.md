@@ -215,3 +215,14 @@ A new publication_bench executable publishes8192 records of2048 bytes, rotating 
 | Updated store, batches32 |0.757919 s|264|18|1|
 
 Store-only singleton improvement is7.5%; batching same rows is19.1x faster than updated singleton. This demonstrates transaction granularity overhead in this workload; it does not establish whole compiler improvement. Updated singleton checkpoint elapsed10.378747 s overlaps transaction time14.079386 s. Default-owner metadata/selector caller batching is pending build verification.
+
+
+## Run j: five-minute budget verified; preprocessing blocks lowering
+
+Source2b9f7ee155; executable SHA25605f15bf56504de690ad964bb5c0d574724458ef0a9548ada8c7a8f80eb9cc53e. Compiler example build10m02. One worker,2048 MiB child budget,300-second shared overall run budget. Child stopped at295.0125006 s, preserving diagnostics/fixture cleanup, no DMB or completed measurements. Peak private503148544 bytes; logicalreads11162632696,writes7611356453. Other unrelated Rust builds were observed onhost; this is not an isolated host comparison. Root ran no Cargo alongside the benchmark.
+
+Discovery/expansion32.191 s; preprocessing persistence253.663 s; prepared persistence6.151 s; broad preparation persistence259.870 s. Stage times overlap. Lowering and semantic/default-stage timing were not reached, so owner metadata batching is not performance-verified here.
+
+Admission:current_disk=true,published_paths5610,missing_index2,read_failed0,missing_blob0,unsupported_blob0,transport_rejected0,shape_rejected0,restored5612,fresh_capture5616,rebind_dirty0,child_rebindings4. All index paths restored, but all5610 were republished through fresh capture. Added counters distinguish replay gate causes before persistence; no validity check was bypassed.
+
+Separate diagnostic stage executable source746b08b24d built in55.07 s, SHA25652214fbe10197c99b0d5f746e04cfd715d181983bbcb13b5a452a5f6ea9e8b52. It runs original deepquarry.dme preprocessing plus persistence and disk reload under one300-second hard watchdog and2048 MiB process guard. It uses FileSystem provider (no verified journal), DM_VERSION516/DM_BUILD1687, and a fresh isolated cache; its timings are NOT complete native compiler timings. Cargo check -j1 -pdm-compiler passed54.50 s for the source-plan batching and owner-inventory guard; no tests were run.

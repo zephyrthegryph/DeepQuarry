@@ -246,6 +246,7 @@ dependencies = [
 name = "dm-preprocess"
 version = "0.1.0"
 dependencies = [
+ "dm-host",
  "dm-store",
  "dm-syntax",
  "dm-work",
