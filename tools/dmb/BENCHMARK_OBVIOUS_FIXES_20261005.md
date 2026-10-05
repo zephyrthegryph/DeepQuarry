@@ -162,3 +162,14 @@ Repeated `named producer dependency source/fanout invalid` messages were traced 
 
 - [Run g receipt](E:/dmb-bench-obvious-fixes-20261005-g/iteration.json)
 - [Run g trace](E:/dmb-bench-obvious-fixes-20261005-g/retained.stderr.log)
+
+
+## Run h: in progress
+
+Run h uses frozen source `2d80e44bc1`, executable SHA-256 `c614d7f281a9d54bb75e4949bf83d2e65c672a6ffcab7411e86e3233a2c50f34`, one worker and a 2,048 MiB child limit. The executable built successfully in 9m 26s. No Cargo build runs alongside this benchmark. Later Rust source edits and commit `5b5a6f7bf1` are not included in this executable.
+
+This is an existing-cache start with a new preprocessing/compiler fingerprint, not an empty-cache cold measurement. The new admission summary reports `current_disk=false`, 5,613 missing-index lookups, zero restored units and 5,610 published paths. Preprocessing persistence took 245.548 s; complete staged producer worker time was 406.275 s. Overall discovery/preprocessing took 270.084 s, including 16.728 s in discovery/expansion pieces. This first new-fingerprint publication does not measure same-binary cache reuse.
+
+The compiler reached default-plan prefetch. Full compilation, output publication and edit timings are still pending. No successful DMB or performance improvement is claimed from these partial measurements.
+
+- [Run h trace](E:/dmb-bench-obvious-fixes-20261005-h/retained.stderr.log)
