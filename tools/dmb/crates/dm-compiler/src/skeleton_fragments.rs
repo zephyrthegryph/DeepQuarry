@@ -179,14 +179,17 @@ impl Writes {
   let rows:Vec<_>=unique.into_iter().collect();
   let edges:BTreeMap<_,_>=self.dependencies.iter().filter(|(key,_)|members.binary_search(key).is_ok()).map(|(key,children)|(key.clone(),children.clone())).collect();
   let mut reused:Vec<_>=edges.values().flatten().filter(|key|members.binary_search(key).is_err()).cloned().collect();reused.sort();reused.dedup();
-  for keys in reused.chunks(512){let witnesses=self.store.witness_many(keys,128*1024,None)?;applied(stage.retain_named(&witnesses,None)?)?;}
+  for keys in reused.chunks(128){let witnesses=self.store.witness_many(keys,128*1024,None)?;applied(stage.retain_named(&witnesses,None)?)?;}
   applied(stage.write_named_borrowed(&rows,&edges,None)?)?;
   let mut payload=dm_store::BoundedBytes::new(128*1024);serde_json::to_writer(&mut payload,&members).map_err(io::Error::other)?;let payload=payload.into_inner();
   let root=Key::new("declaration-snapshot-windows-v2",format!("{:x}",Sha256::digest(&payload)));
   applied(stage.write_named_borrowed(&[(&root,payload.as_slice())],&BTreeMap::from([(root.clone(),members.clone())]),None)?)?;
   let root_witness=self.store.witness_many(&[root],128*1024,None)?;let pin=self.store.pin_named_root(&root_witness[0],None)?;
   let charge=pin.retained_bytes()+2*std::mem::size_of::<dm_store::RootPin>();if self.pin_bytes.saturating_add(charge)>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidData,"snapshot publication pin window"));}
-  let mut complete=root_witness;complete.extend(self.store.witness_many(&members,128*1024,None)?);applied(self.store.mark_retirable_roots(&complete,None)?)?;
+  // The accepted window pin owns all 512 children; metadata observation
+  // and retirement use smaller windows without changing that parent topology.
+  for group in members.chunks(128){let witnessed=self.store.witness_many(group,128*1024,None)?;applied(self.store.mark_retirable_roots(&witnessed,None)?)?;}
+  applied(self.store.mark_retirable_roots(&root_witness,None)?)?;
   self.pin_bytes+=charge;self.pins.push(pin);for key in &members{self.dependencies.remove(key);}self.pending.clear();self.bytes=0;Ok(())
  }
 }
@@ -424,8 +427,12 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let final_stage=writes.store.begin_producer_stage(None).ok()?;
     for chunk in children.chunks(512){
         let local=writes.store.begin_producer_stage(None).ok()?;
-        let witnesses=writes.store.witness_many(chunk,128*1024,None).ok()?;
-        applied(local.retain_named(&witnesses,None).ok()?).ok()?;
+        // Preserve the 512-child immutable parent, but never request its
+        // entire SHA-key inventory within one 128KiB witness window.
+        for window in chunk.chunks(128){
+            let witnesses=writes.store.witness_many(window,128*1024,None).ok()?;
+            applied(local.retain_named(&witnesses,None).ok()?).ok()?;
+        }
         let payload=serde_json::to_vec(chunk).ok()?;
         let name=format!("owned:{:x}",Sha256::digest(&payload));
         let edges=BTreeMap::from([(packed.locator_key(&name),chunk.to_vec())]);
