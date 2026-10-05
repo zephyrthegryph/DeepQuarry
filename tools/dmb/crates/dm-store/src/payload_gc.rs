@@ -28,7 +28,7 @@ fn adjust(table:&mut redb::Table<'_,&str,u64>,identity:&str,add:bool)->io::Resul
     let next=if add{old.checked_add(1)}else{old.checked_sub(1)}.ok_or_else(||invalid_data("payload reference count overflow/underflow"))?;
     table.insert(identity,next).map_err(error)?;Ok(())
 }
-pub(super) fn replace(table:&mut redb::Table<'_,&str,u64>,_state:&State,_key:&str,old:Option<&str>,new:Option<&str>)->io::Result<()> {
+pub(super) fn replace(table:&mut redb::Table<'_,&str,u64>,_key:&str,old:Option<&str>,new:Option<&str>)->io::Result<()> {
     if old==new {
         if let Some(identity)=old {
             if table.get(identity).map_err(error)?.is_none_or(|value|value.value()==0){return Err(invalid_data("live payload has no positive reference count"));}

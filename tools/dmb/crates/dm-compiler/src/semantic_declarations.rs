@@ -171,7 +171,7 @@ impl SemanticDeclarations {
     }
     pub(super) fn authored_owner_plans(&self,items:&[&Item],workers:usize)->Result<Vec<Arc<default_plans::OwnerDeclarationPlan>>,String>{
         self.check_source_error()?;
-        let mut plans=items.iter().map(|item|match &self.source_index{Some(index)=>index.owner_plan(item),None=>Ok(None)}).collect::<Result<Vec<_>,String>>()?;
+        let mut plans=match &self.source_index{Some(index)=>index.owner_plans(items)?,None=>vec![None;items.len()]};
         let missing:Vec<_>=items.iter().zip(&plans).filter_map(|(item,plan)|plan.is_none().then_some(*item)).collect();
         let mut derived=default_plans::owner_batch(&missing,workers).into_iter();
         Ok(plans.iter_mut().map(|plan|plan.take().unwrap_or_else(||derived.next().expect("missing ordered authored owner plan"))).collect())

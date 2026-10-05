@@ -263,6 +263,7 @@ struct AdmissionCounts {
     missing_index:u64, read_failed:u64, missing_blob:u64,
     unsupported_blob:u64, transport_rejected:u64, shape_rejected:u64,
     restored:u64, fresh_capture:u64, rebind_dirty:u64,
+    replay_no_candidate:u64,replay_length_mismatch:u64,replay_source_mismatch:u64,replay_input_mismatch:u64,replay_children_mismatch:u64,replay_dependency_mismatch:u64,
 }
 #[derive(Clone)]
 struct CachedUnit {
@@ -698,6 +699,11 @@ impl PreprocessCache {
     /// version; source/environment fingerprints still gate every replay.
     pub fn has_pending_publication(&self)->bool{!self.dirty.is_empty()||self.ordered_blocks.pending()||self.transitions.pending()}
     pub fn save_incremental(&mut self, path: &Path) -> Result<(), String> {
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){
+            let c=&self.admission_counts;
+            eprintln!("DM_BUILD_TRACE preprocessing replay gates: no_candidate={} length_mismatch={} source_sha_mismatch={} input_mismatch={} children_mismatch={} dependency_mismatch={}",c.replay_no_candidate,c.replay_length_mismatch,c.replay_source_mismatch,c.replay_input_mismatch,c.replay_children_mismatch,c.replay_dependency_mismatch);
+            eprintln!("DM_BUILD_TRACE preprocessing admission before persistence: dirty_paths={} missing_index={} read_failed={} missing_blob={} unsupported_blob={} transport_rejected={} shape_rejected={} restored={} fresh_capture={} rebind_dirty={} child_rebindings={}",self.dirty.len(),c.missing_index,c.read_failed,c.missing_blob,c.unsupported_blob,c.transport_rejected,c.shape_rejected,c.restored,c.fresh_capture,c.rebind_dirty,self.child_rebindings);
+        }
         let started=std::time::Instant::now();
         let encoding_ns=AtomicU64::new(0);
         let publication_ns=AtomicU64::new(0);
@@ -728,22 +734,38 @@ impl PreprocessCache {
             // Only that frontier survives until the final index is Applied.
             let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
             let lease=Arc::new(account.try_reserve(18*1024*1024,18*1024*1024).ok_or("unit publication ownership workspace pressure")?);
-            let publisher=unit_publication::Publisher::new(&store)?;
+            let mut publisher=unit_publication::Publisher::new(&store)?;
             let parent=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
-            let finish_cohort=|stage:&dm_store::ProducerStage,keys:&mut Vec<dm_store::Key>|->Result<(),String>{
+            let finish_cohort=|publisher:&mut unit_publication::Publisher,stage:&mut dm_store::ProducerStage,keys:&mut Vec<dm_store::Key>|->Result<(),String>{
+                let mut prior=None;let mut retry_lease=None;
+                if let Err(error)=publisher.flush(stage){
+                    if !error.is_capacity(){return Err(error.into());}
+                    // A rare capacity retry overlaps one additional bounded
+                    // stage while the previous producer still protects children.
+                    let retry_account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+                    retry_lease=Some(retry_account.try_reserve(8*1024*1024,8*1024*1024).ok_or("unit cohort retry ownership workspace pressure")?);
+                    let fresh=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
+                    // The old stage remains live until exact queued dependencies
+                    // and final directory roots are owned by their receivers.
+                    publisher.retain_pending(&store,&fresh)?;
+                    publisher.flush(&fresh)?;
+                    prior=Some(std::mem::replace(stage,fresh));
+                }
                 if !keys.is_empty(){
                     let witnesses=store.witness_many(keys,64*1024,None).map_err(|error|error.to_string())?;
                     if witnesses.len()!=keys.len()||witnesses.iter().zip(keys.iter()).any(|(witness,key)|&witness.key!=key||witness.value_digest.is_none()){return Err("unit cohort directory witness missing".into());}
                     if parent.retain_named(&witnesses,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("unit cohort directory handoff conflict".into());}
                 }
                 // Applied receiver ownership precedes eligibility and release.
-                stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;keys.clear();Ok(())
+                stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;
+                if let Some(prior)=prior{prior.mark_complete_packed_members(None).map_err(|error|error.to_string())?;}
+                drop(retry_lease);keys.clear();Ok(())
             };
             let mut published=BTreeMap::new();let mut directories=BTreeMap::new();let mut directory_keys=Vec::with_capacity(32);
             let mut stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;let mut files_in_stage=0usize;let mut cohorts=0usize;
             for file in files{let Some(units)=entries.get(file)else{continue;};
                 if files_in_stage>=32||stage.owned_member_count()>=2048||stage.retained_bytes()>=2*1024*1024{
-                    finish_cohort(&stage,&mut directory_keys)?;cohorts+=1;
+                    finish_cohort(&mut publisher,&mut stage,&mut directory_keys)?;cohorts+=1;
                     stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;files_in_stage=0;
                 }
                 let start=std::time::Instant::now();
@@ -752,7 +774,7 @@ impl PreprocessCache {
                     Err(error)if error.is_capacity()&&files_in_stage!=0=>{
                         // Only actual stage capacity authorizes this single
                         // fresh-stage retry; individual hard limits stay intact.
-                        finish_cohort(&stage,&mut directory_keys)?;cohorts+=1;
+                        finish_cohort(&mut publisher,&mut stage,&mut directory_keys)?;cohorts+=1;
                         stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;files_in_stage=0;
                         publisher.publish_into(&store,file,units,&encoding_ns,&stage)?
                     },
@@ -762,7 +784,7 @@ impl PreprocessCache {
                 files_in_stage+=1;
                 if let Some(directory)=directory{directory_keys.push(directory.clone());directories.insert(file.clone(),directory);}published.insert(file.clone(),keys);
             }
-            if files_in_stage!=0{finish_cohort(&stage,&mut directory_keys)?;cohorts+=1;}
+            if files_in_stage!=0{finish_cohort(&mut publisher,&mut stage,&mut directory_keys)?;cohorts+=1;}
             if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE preprocessing unit cohorts: paths={} cohorts={} retained_bytes={}",published.len(),cohorts,parent.retained_bytes());}
             Ok((published,directories,vec![parent],lease))
         };
@@ -1352,26 +1374,18 @@ impl<P: SourceProvider> Context<'_, P> {
             }}}
             if let Some(cache) = self.cache.take() {
                 let queries=&mut cache.include_queries;
+                let counts=&mut cache.admission_counts;
+                if !cache.entries.contains_key(cache_key){counts.replay_no_candidate+=1;}
                 if let Some(entry) = cache.entries.get(cache_key).and_then(|entries| {
                     entries.iter().find(|entry| {
-                        entry.source_len == source_len
-                            && children_current
-                            && entry.source_digest == source_digest
-                            && queries.current_receipt(include_queries::node_key(&path,entry.source_digest,entry.input_digest,*entry.query_readset.get_or_init(||include_queries::dependency_identity(&entry.dependencies))),&entry.dependencies,&self.project_dir,&self.stack,entry.dependency_node.as_ref()).unwrap_or_else(||entry.dependencies.iter().all(|(relative, digest)| {
-                                let dependency = normalize(self.project_dir.join(relative));
-                                !self.stack.contains(&dependency)
-                                    && self
-                                        .provider
-                                        .fingerprint(&dependency)
-                                        .is_ok_and(|current| current == *digest)
-                            }))
-                            && entry.input_digest
-                                == dependency_digest(
-                                    entry.macro_dependencies.as_deref(),
-                                    &self.macros,
-                                    self.macros.digest(),
-                                    directory_digest,
-                                )
+                        if entry.source_len!=source_len{counts.replay_length_mismatch+=1;return false;}
+                        if entry.source_digest!=source_digest{counts.replay_source_mismatch+=1;return false;}
+                        if entry.input_digest!=dependency_digest(entry.macro_dependencies.as_deref(),&self.macros,self.macros.digest(),directory_digest){counts.replay_input_mismatch+=1;return false;}
+                        if !children_current{counts.replay_children_mismatch+=1;return false;}
+                        let current=queries.current_receipt(include_queries::node_key(path,entry.source_digest,entry.input_digest,*entry.query_readset.get_or_init(||include_queries::dependency_identity(&entry.dependencies))),&entry.dependencies,&self.project_dir,&self.stack,entry.dependency_node.as_ref()).unwrap_or_else(||entry.dependencies.iter().all(|(relative,digest)|{
+                            let dependency=normalize(self.project_dir.join(relative));!self.stack.contains(&dependency)&&self.provider.fingerprint(&dependency).is_ok_and(|current|current==*digest)
+                        }));
+                        if !current{counts.replay_dependency_mismatch+=1;}current
                     })
                 }) {
                     self.last_unit_outcome=entry.effect_identity(None).map(|effect|child_results::Outcome{effect,license:child_results::MacroLicense{names:entry.macro_dependencies.clone(),expected:entry.input_digest},reads:dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Source(path.clone(),exact_source_digest),dependency_reads::ReadRoot::Node(entry.dependency_node.as_ref().cloned().unwrap_or_else(||dependency_reads::DependencyReads::compose(vec![dependency_reads::ReadRoot::Child{base:Arc::new(self.project_dir.clone()),relative:Arc::clone(&entry.dependencies)}])))] )});

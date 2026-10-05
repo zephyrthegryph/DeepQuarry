@@ -423,7 +423,6 @@ impl Store {
             {
                                 let mut heads=tx.open_table(HEADS).map_err(error)?;
                 let mut payloads=tx.open_table(PAYLOADS).map_err(error)?;
-                let gc_state=payload_gc::load(&tx)?;
                 let mut gc_counts=tx.open_table(payload_gc::COUNTS).map_err(error)?;
                 for witness in witnesses {
                     let name=witness.key.encode()?;
@@ -447,7 +446,7 @@ impl Store {
                     object_records::replace_owner(&tx,&mut gc_counts,&key,objects)?;
                     let old_identity=heads.get(key.as_str()).map_err(error)?.map(|head|immutable_records::decode_head(head.value()).map(|identity|identity.0)).transpose()?;
                     let new_identity=value.as_ref().map(|value|immutable_records::hex(value.token().identity().as_bytes()));
-                    payload_gc::replace(&mut gc_counts,&gc_state,&key,old_identity.as_deref(),new_identity.as_deref())?;
+                    payload_gc::replace(&mut gc_counts,&key,old_identity.as_deref(),new_identity.as_deref())?;
                     match value {
                         Some(value) => {
                             let value=value.token().envelope();

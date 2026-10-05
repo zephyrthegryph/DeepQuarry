@@ -372,14 +372,14 @@ impl Store{
                     if refs==0&&size<=max_bytes.saturating_sub(bytes){bytes+=size;removals.push((key.to_owned(),size));}
                     state.sweep=Some(key.to_owned());stats.scanned+=1;
                 }drop(pages);drop(counts);
-                let gc=payload_gc::load(&tx)?;let mut payload_counts=tx.open_table(payload_gc::COUNTS).map_err(error)?;
+                let mut payload_counts=tx.open_table(payload_gc::COUNTS).map_err(error)?;
                 let mut heads=tx.open_table(HEADS).map_err(error)?;let mut pages=tx.open_table(PAGES).map_err(error)?;
                 let mut edges=tx.open_table(EDGES).map_err(error)?;let mut counts=tx.open_table(COUNTS).map_err(error)?;
                 for (key,size) in removals{
                     // A page can also be an explicit dependency source.
                     replace(&mut edges,&mut counts,&key,&[],true)?;
                     let old=heads.get(key.as_str()).map_err(error)?.map(|h|immutable_records::decode_head(h.value()).map(|h|h.0)).transpose()?;
-                    payload_gc::replace(&mut payload_counts,&gc,&key,old.as_deref(),None)?;
+                    payload_gc::replace(&mut payload_counts,&key,old.as_deref(),None)?;
                     heads.remove(key.as_str()).map_err(error)?;pages.remove(key.as_str()).map_err(error)?;
                     stats.pages_deleted+=1;stats.reclaimed_bytes+=size;
                 }if exhausted{state.sweep=None;}

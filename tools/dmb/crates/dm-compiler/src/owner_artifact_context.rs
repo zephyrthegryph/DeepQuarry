@@ -106,6 +106,11 @@ impl OwnerArtifactContext {
         let charge=bytes.capacity()+group.len()*8+root.capacity()*8+children.capacity()*std::mem::size_of::<Key>()*3+children.iter().map(|key|(key.namespace.capacity()+key.name.capacity())*3+128).sum::<usize>()+1024+(group.len()+root.len()+192)*4+1024;
         if charge>1024*1024{return Err(io::Error::new(io::ErrorKind::Unsupported,"owner publication row budget"));}
         if !state.queued.is_empty()&&(state.queued.len()>=32||state.queued.iter().any(|row|row.group==group)||state.queued_bytes.saturating_add(charge)>1024*1024){self.flush_queued(&mut state)?;}
+        if !state.selected.contains_key(group)&&state.selected.len().saturating_add(state.queued.len())>=65536 {
+            state.complete=false;
+            eprintln!("DM_STORE owner current generation retained prior root: selected owner bound");
+            return Err(io::Error::new(io::ErrorKind::Unsupported,"owner generation inventory bound"));
+        }
         let lease=super::member_source::reserve_scratch(charge)?;
         state.queued_bytes+=charge;state.queued.push(QueuedOwner{group:group.to_owned(),root,bytes,children,_lease:lease});
         if state.queued.len()>=32{self.flush_queued(&mut state)?;}
