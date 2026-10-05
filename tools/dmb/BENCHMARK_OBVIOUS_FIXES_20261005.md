@@ -182,3 +182,14 @@ The compiler reached 8,195 / 65,002 procedures after 98.849 s of lowering, passi
 Preparation regressed in this run: symbolic declaration model preparation took 509.288 s; type defaults took 516.696 s (544.263 to 1,060.959 s). Compared with g's 361.931 s default interval, operations transactions rose only 4.5% (73,431 to 76,755), while average transaction duration rose from 3.745 to 5.270 ms. About 9,830 operations checkpoints reported 276.523 s, overlapping transaction time. The trace supports increased storage/checkpoint latency, not proof of its underlying host or filesystem cause.
 
 Later unbenchmarked commits batch source/default/preprocessing ownership, coalesce bounded cache checkpoints across 32 commits, release derivation caches earlier, preserve required final-source errors and batch snapshot list adoption. These changes are excluded from run h.
+
+
+### Run h final failure
+
+The baseline child aborted after **2,665.5832345 s** with exit `0xc0000409` and `memory allocation of 1982512 bytes failed`. Peak private bytes were **2,147,434,496**, peak working set **2,132,045,824**; logical reads were **160,781,077,469 bytes**, writes **139,804,157,518 bytes**. There are no completed measurements, DMB, unchanged/edit timings or runtime results.
+
+The last aggregate lowering report was **17,412 / 65,002**, with lowering elapsed **286.550 s**, 17,372 cached fragments built, encoding 17.482 s and flush 6.844 s. This passes g's failed frontier and improves observed lowering progress, but the full baseline remains unsuccessful. Private memory reached 2,033.4 MiB; graph residency was only 2.5 MiB plus 25.9 MiB metadata. Graph payload eviction did not stop process memory growth.
+
+The release hook reported 72,360,981 invocation bytes and 108,010,651 owner-builder bytes released before lowering; private memory still began lowering around 1,795 MiB. Those accounting totals do not imply equal OS memory returned. A sparse lowerer component census is now committed for the next executable; the remaining escaped output/image or allocator growth has not been fully attributed.
+
+- [Run h receipt](E:/dmb-bench-obvious-fixes-20261005-h/iteration.json)
