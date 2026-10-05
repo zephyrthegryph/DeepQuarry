@@ -72,7 +72,7 @@ impl MetadataReceipt{
 }
 pub(super) struct PublishedRoots {pub descriptors:Vec<QueryResultDescriptor>,pub pin:dm_store::RootPin}
 fn publisher(store:&Store,project:&Path,family:[u8;32])->Result<dm_store::ScopedRootPublisher,String>{let scope=format!("{}:{:x}",project.to_string_lossy(),Sha256::digest(family));dm_store::ScopedRootPublisher::new(store.clone(),ALIASES,&scope).map_err(|e|e.to_string())}
-fn retain(store:&Store,stage:&dm_store::ProducerStage,keys:&[Key])->Result<(),String>{for keys in keys.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered child retention conflict".into())}}Ok(())}
+fn retain(store:&Store,stage:&dm_store::ProducerStage,keys:&[Key])->Result<(),PublicationError>{for keys in keys.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(PublicationError::from)?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered child retention conflict".into())}}Ok(())}
 type MintedMetadata=(Arc<std::sync::Mutex<Option<Arc<MetadataReceipt>>>>,[u8;32],usize,[u8;32],Option<[u8;32]>,QueryResultDescriptor,Vec<QueryResultDescriptor>);
 pub(super) struct PendingRoots{pub descriptors:Vec<QueryResultDescriptor>,stage:dm_store::ProducerStage,witness:dm_store::ReadWitness,publisher:Option<dm_store::ScopedRootPublisher>,minted:Vec<MintedMetadata>}
 impl PendingRoots{
@@ -89,17 +89,17 @@ pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
 }
 /// This complete source root was issued to the same immutable BlockResult by
 /// its successful writer/reader. Every receipt-changing clone clears metadata.
-pub(super) fn carry_block(store:&Store,family:[u8;32],result:&ordered_blocks::BlockResult,parent:&dm_store::ProducerStage)->Result<Option<QueryResultDescriptor>,String>{
+pub(super) fn carry_block(store:&Store,family:[u8;32],result:&ordered_blocks::BlockResult,parent:&dm_store::ProducerStage)->Result<Option<QueryResultDescriptor>,PublicationError>{
  let source=result.metadata.lock().map_err(|_|"ordered metadata receipt poisoned")?.clone();
  let Some(source)=source.filter(|row|row.store.same_store(store)&&row.family==family)else{return Ok(None);};
  let Some(stamp)=source_stamp(result)else{return Ok(None);};
  if source.source_stamp!=Some(stamp){return Ok(None);}
- if parent.retain_named(std::slice::from_ref(&source.block_witness),None).map_err(|e|e.to_string())?!=Commit::Applied{return Err("owned ordered block handoff conflict".into());}
+ if parent.retain_named(std::slice::from_ref(&source.block_witness),None).map_err(PublicationError::from)?!=Commit::Applied{return Err("owned ordered block handoff conflict".into());}
  Ok(Some(source.block.clone()))
 }
-pub(super) fn prepare(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<PendingRoots,String>{
-    if results.is_empty()||results.len()>2{return Err("ordered variant bound".into());}
-    let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+pub(super) fn prepare_roots_into(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>],stage:&dm_store::ProducerStage)->Result<Vec<QueryResultDescriptor>,PublicationError>{let(roots,_)=build_roots_into(store,family,results,stage)?;Ok(roots)}
+fn build_roots_into(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>],stage:&dm_store::ProducerStage)->Result<(Vec<QueryResultDescriptor>,Vec<MintedMetadata>),PublicationError>{
+ if results.is_empty()||results.len()>2{return Err("ordered variant bound".into());}
     let mut roots=Vec::new();let mut minted=Vec::new();
     for result in results{
         let prior=result.metadata.lock().map_err(|_|"ordered metadata receipt poisoned")?.clone().filter(|receipt|receipt.store.same_store(store));
@@ -109,25 +109,23 @@ pub(super) fn prepare(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         let mut entry=DiskEntry::from(&result.receipt);
         let (recipes,_recipe_keys)=child_results_disk::publish_owned(store,&result.receipt.child_recipes,&result.project,&stage)?;entry.recipe_transport=recipes;
         if let Some(node)=&result.receipt.dependency_node{entry.dependencies=node.flatten(&result.project,MAX_CACHED_PATHS).ok_or("current ordered readset exceeds publication bound")?;}
-        let tree=match result.receipt.dependency_node.as_ref(){Some(node)=>Some(readset_transport::publish(store,node,&result.project)?),None=>None};
+        let tree=match result.receipt.dependency_node.as_ref(){Some(node)=>Some(readset_transport::publish_owned(store,node,&result.project,stage)?),None=>None};
         let saved=if tree.is_some(){Some(std::mem::take(&mut entry.dependencies))}else{None};
         let input=query_results::input_root_into(store,&result.owner,&entry,&stage)?;
         if let Some(dependencies)=saved{entry.dependencies=dependencies;}
-        let mut license=License::take(&mut entry);license.physical_start=result.physical_start;license.line_sensitive=result.line_sensitive;license.tree=tree.as_ref().map(|lease|lease.descriptor.clone());
+        let mut license=License::take(&mut entry);license.physical_start=result.physical_start;license.line_sensitive=result.line_sensitive;license.tree=tree.clone();
         let license_bytes=serde_json::to_vec(&license).map_err(|e|e.to_string())?;
         if license_bytes.len()>PUBLICATION_BYTES{return Err("ordered license exceeds2MiB".into());}
         let license_sha:[u8;32]=Sha256::digest(&license_bytes).into();
         let mut license_children=vec![input.clone()];if let Some(tree)=&license.tree{license_children.push(tree.locator());}
         if let Some(recipe)=&license.recipes{license_children.push(recipe.locator());}
-        retain(store,&stage,&license_children)?;
         let license_rows=license_bytes.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&license_bytes)),payload:payload.to_vec(),dependencies:license_children.clone()}).collect::<Vec<_>>();
-        let licensed=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.publish_owned(&license_rows,&stage,None).map_err(|e|e.to_string())?;
-        if let Some(lease)=tree{lease.parent_published()?;}
+        let licensed=QueryResults::new(store.clone(),LICENSES).map_err(|e|e.to_string())?.publish_owned(&license_rows,stage,None).map_err(PublicationError::from)?;
         let (digest,metadata_len,addressed)=if let Some(prior)=prior{
             let children=prior.pages.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
             let observed=store.witness_many(&children,64*1024,None).map_err(|error|error.to_string())?;
             if observed.len()!=prior.witnesses.len()||observed.iter().zip(&prior.witnesses).any(|(current,saved)|current.key!=saved.key||current.value_digest!=saved.value_digest){return Err("ordered metadata receipt source changed".into());}
-            match stage.retain_named(&observed,None).map_err(|error|error.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered metadata receipt retention conflict".into())}
+            match stage.retain_named(&observed,None).map_err(PublicationError::from)?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered metadata receipt retention conflict".into())}
             (prior.sha,prior.len,prior.pages.clone())
         }else{
             let published=published.as_ref().ok_or("ordered piece publication absent")?;
@@ -142,7 +140,7 @@ pub(super) fn prepare(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         let children=piece_descriptors.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
         // Chunk metadata too; no whole-project expansion is serialized here.
         let metadata_rows=metadata.chunks(PAGE).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{:x}:{ordinal}",Sha256::digest(&metadata)),payload:payload.to_vec(),dependencies:children.clone()}).collect::<Vec<_>>();
-        let addressed=QueryResults::new(store.clone(),METADATA).map_err(|e|e.to_string())?.publish_owned(&metadata_rows,&stage,None).map_err(|e|e.to_string())?;
+        let addressed=QueryResults::new(store.clone(),METADATA).map_err(|e|e.to_string())?.publish_owned(&metadata_rows,stage,None).map_err(PublicationError::from)?;
 
             (digest,metadata.len(),addressed)
         };
@@ -151,8 +149,14 @@ pub(super) fn prepare(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
         let dependencies=root.metadata.iter().chain(&root.license).map(QueryResultDescriptor::locator).collect();
         let payload=serde_json::to_vec(&root).map_err(|e|e.to_string())?;
         let record=QueryResultRecord{key:format!("{:x}:{:x}:{:x}",Sha256::digest(family),Sha256::digest(root.input),Sha256::digest(&payload)),payload,dependencies};
-        let issued=QueryResults::new(store.clone(),ROOTS).map_err(|e|e.to_string())?.publish_owned(&[record],&stage,None).map_err(|e|e.to_string())?.pop().ok_or("ordered root publication absent")?;minted.push((result.metadata.clone(),digest,metadata_len,family,source_stamp(result),issued.clone(),metadata_pages));roots.push(issued);
+        let issued=QueryResults::new(store.clone(),ROOTS).map_err(|e|e.to_string())?.publish_owned(&[record],stage,None).map_err(PublicationError::from)?.pop().ok_or("ordered root publication absent")?;minted.push((result.metadata.clone(),digest,metadata_len,family,source_stamp(result),issued.clone(),metadata_pages));roots.push(issued);
     }
+    Ok((roots,minted))
+}
+pub(super) fn prepare(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<PendingRoots,String>{
+    if results.is_empty()||results.len()>2{return Err("ordered variant bound".into());}
+    let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+    let(roots,minted)=build_roots_into(store,family,results,&stage)?;
     let payload=serde_json::to_vec(&roots).map_err(|e|e.to_string())?;if payload.len()>32*1024{return Err("ordered directory bound".into());}
     let name=format!("{:x}",Sha256::digest(&payload));let packed=dm_store::PackedRecords::new(store.clone(),DIRECTORIES).map_err(|e|e.to_string())?;let key=packed.locator_key(&name);
     let edges=BTreeMap::from([(key.clone(),roots.iter().map(QueryResultDescriptor::locator).collect())]);

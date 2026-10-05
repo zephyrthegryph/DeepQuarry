@@ -42,10 +42,10 @@ pub(super) fn input_root_owned(store:&Store,path:&Path,entry:&DiskEntry)->Result
 }
 /// Publish the common small input closure as one bounded transaction in the
 /// caller's stage. Larger source inventories keep the bounded fanout writer.
-pub(super) fn input_root_into(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm_store::ProducerStage)->Result<Key,String>{
+pub(super) fn input_root_into(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm_store::ProducerStage)->Result<Key,PublicationError>{
  if entry.dependencies.len()>128{
   let input=input_root_owned(store,path,entry)?;let witnesses=store.witness_many(&[input.root.clone()],4096,None).map_err(|e|e.to_string())?;
-  if stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?!=Commit::Applied{return Err("input root handoff conflict".into());}
+  if stage.retain_named(&witnesses,None).map_err(PublicationError::from)?!=Commit::Applied{return Err("input root handoff conflict".into());}
   let root=input.root.clone();input.parent_published(store)?;return Ok(root);
  }
  let mut changes=Vec::new();let mut roots=Vec::new();let mut children=Vec::new();let mut edges=BTreeMap::new();let mut bytes=0usize;
@@ -59,8 +59,8 @@ pub(super) fn input_root_into(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm
  let payload=serde_json::to_vec(&roots).map_err(|e|e.to_string())?;let root=Key::new(INPUTS,format!("{:x}",Sha256::digest(&payload)));bytes=bytes.saturating_add(payload.len()+512);edges.insert(root.clone(),roots);changes.push(Change::Put(root.clone(),payload));
  // The worst allowed path spelling can exceed the small window. Preserve the
  // streaming fanout path instead of increasing its publication allowance.
- if bytes>2*1024*1024{let input=input_root_owned(store,path,entry)?;let witnesses=store.witness_many(&[input.root.clone()],4096,None).map_err(|e|e.to_string())?;if stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?!=Commit::Applied{return Err("input root handoff conflict".into());}let root=input.root.clone();input.parent_published(store)?;return Ok(root);}
- if stage.write_named_owned(&changes,&edges,None).map_err(|e|e.to_string())?!=Commit::Applied{return Err("input closure publication conflict".into());}
+ if bytes>2*1024*1024{let input=input_root_owned(store,path,entry)?;let witnesses=store.witness_many(&[input.root.clone()],4096,None).map_err(|e|e.to_string())?;if stage.retain_named(&witnesses,None).map_err(PublicationError::from)?!=Commit::Applied{return Err("input root handoff conflict".into());}let root=input.root.clone();input.parent_published(store)?;return Ok(root);}
+ if stage.write_named_owned(&changes,&edges,None).map_err(PublicationError::from)?!=Commit::Applied{return Err("input closure publication conflict".into());}
  Ok(root)
 }
 pub(super) fn publish_owned(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8],stage:&dm_store::ProducerStage)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),String>{

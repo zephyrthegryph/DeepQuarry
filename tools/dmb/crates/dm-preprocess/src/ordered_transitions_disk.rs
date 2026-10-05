@@ -26,14 +26,14 @@ fn wire_bytes(wire:&Wire)->usize{
 fn publisher(store:&Store,project:&Path,family:[u8;32])->Result<dm_store::ScopedRootPublisher,String>{
  let scope=format!("{}:{:x}",project.to_string_lossy(),Sha256::digest(family));dm_store::ScopedRootPublisher::new(store.clone(),ALIASES,&scope).map_err(|e|e.to_string())
 }
-struct Writer<'a>{store:&'a Store,query:QueryResults,stage:dm_store::ProducerStage,memo:BTreeMap<usize,Descriptor>,pending:Vec<Record>,bytes:usize,total:usize}
+struct Writer<'a>{store:&'a Store,query:QueryResults,stage:dm_store::ProducerStage,memo:BTreeMap<usize,Descriptor>,pending:Vec<Record>,bytes:usize,total:usize,direct_leaf:bool}
 impl Writer<'_>{
- fn flush(&mut self)->Result<(),String>{if !self.pending.is_empty(){self.query.publish_owned(&self.pending,&self.stage,None).map_err(|e|e.to_string())?;self.pending.clear();self.bytes=0;}Ok(())}
- fn node(&mut self,node:&Arc<Transition>,depth:usize)->Result<Descriptor,String>{
+ fn flush(&mut self)->Result<(),PublicationError>{if !self.pending.is_empty(){self.query.publish_owned(&self.pending,&self.stage,None).map_err(PublicationError::from)?;self.pending.clear();self.bytes=0;}Ok(())}
+ fn node(&mut self,node:&Arc<Transition>,depth:usize)->Result<Descriptor,PublicationError>{
   let address=Arc::as_ptr(node)as usize;if let Some(value)=self.memo.get(&address){return Ok(value.clone());}
   if depth>32||self.memo.len()>=MAX_OWNED_NODES{return Err("transition DAG bound".into());}
   let(output,dependencies)=match &node.output{
-   Output::Leaf{family,value}=>{let block=if let Some(block)=ordered_blocks_disk::carry_block(self.store,*family,value,&self.stage)?{block}else{let pending=ordered_blocks_disk::prepare(self.store,*family,std::slice::from_ref(value))?;pending.transfer(self.store,&self.stage)?.pop().ok_or("transition leaf root missing")?};(WireOutput::Leaf{family:*family,block:block.clone()},vec![block.locator()])},
+   Output::Leaf{family,value}=>{let block=if let Some(block)=ordered_blocks_disk::carry_block(self.store,*family,value,&self.stage)?{block}else if self.direct_leaf{ordered_blocks_disk::prepare_roots_into(self.store,*family,std::slice::from_ref(value),&self.stage)?.pop().ok_or("transition leaf root missing")?}else{let pending=ordered_blocks_disk::prepare(self.store,*family,std::slice::from_ref(value))?;pending.transfer(self.store,&self.stage)?.pop().ok_or("transition leaf root missing")?};(WireOutput::Leaf{family:*family,block:block.clone()},vec![block.locator()])},
    Output::Branch(left,right)=>{let l=self.node(&left.node,depth+1)?;let r=self.node(&right.node,depth+1)?;(WireOutput::Branch{left:l.clone(),right:r.clone(),left_offset:left.offset,right_offset:right.offset},vec![l.locator(),r.locator()])}
   };
   let wire=Wire{unit_emission:node.unit_emission,literals:node.literals.to_vec(),flat_unit:node.flat_unit,version:1,compiler:cache_compiler_fingerprint(),effect:node.result.effect,license:node.result.license(),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),output};
@@ -44,7 +44,7 @@ impl Writer<'_>{
   self.bytes+=record.payload.len()+1024;self.pending.push(record);self.memo.insert(address,descriptor.clone());Ok(descriptor)
  }
 }
-fn writer(store:&Store)->Result<Writer<'_>,String>{Ok(Writer{store,query:QueryResults::new(store.clone(),NODES).map_err(|e|e.to_string())?,stage:store.begin_producer_stage(None).map_err(|e|e.to_string())?,memo:BTreeMap::new(),pending:Vec::new(),bytes:0,total:0})}
+fn writer(store:&Store)->Result<Writer<'_>,String>{Ok(Writer{store,query:QueryResults::new(store.clone(),NODES).map_err(|e|e.to_string())?,stage:store.begin_producer_stage(None).map_err(|e|e.to_string())?,memo:BTreeMap::new(),pending:Vec::new(),bytes:0,total:0,direct_leaf:true})}
 fn finish_window(writer:&mut Writer<'_>,publishers:&mut Vec<dm_store::ScopedRootPublisher>,witnesses:&mut Vec<dm_store::ReadWitness>)->Result<(),String>{
  if witnesses.is_empty(){return Ok(());}
  let _pins=dm_store::ScopedRootPublisher::publish_many(publishers,witnesses,None).map_err(|e|e.to_string())?;
@@ -60,11 +60,15 @@ pub(super) fn publish_many(store:&Store,requests:&[(PathBuf,[u8;32],Vec<Arc<Tran
   if !witnesses.is_empty()&&(witnesses.len()==32||writer.stage.retained_bytes().saturating_add(writer.memo.len()*1024)>4*1024*1024){finish_window(&mut writer,&mut publishers,&mut witnesses)?;writer=self::writer(store)?;}
   let roots=match rows.iter().map(|row|writer.node(row,0)).collect::<Result<Vec<_>,_>>(){
    Ok(roots)=>roots,
-   Err(error)if !witnesses.is_empty()&&(error=="transition DAG bound"||error=="transition encoded DAG bound"||error=="producer stage ownership exceeds bounds")=>{
-    finish_window(&mut writer,&mut publishers,&mut witnesses)?;writer=self::writer(store)?;
+   Err(error)if error.is_capacity()||( !witnesses.is_empty()&&matches!(&error,PublicationError::Message(message)if message=="transition DAG bound"||message=="transition encoded DAG bound"))=>{
+    // Complete accepted families before rotating; the rejected partial stage
+    // is never advertised. A single large family collapses leaf closures in
+    // bounded local stages on this one retry, retaining only their roots.
+    let collapse=error.is_capacity();
+    finish_window(&mut writer,&mut publishers,&mut witnesses)?;writer=self::writer(store)?;writer.direct_leaf=!collapse;
     rows.iter().map(|row|writer.node(row,0)).collect::<Result<Vec<_>,_>>()?
    },
-   Err(error)=>return Err(error),
+   Err(error)=>return Err(error.into()),
   };writer.flush()?;
   let directory=Directory{version:1,compiler:cache_compiler_fingerprint(),family:*family,roots};let payload=serde_json::to_vec(&directory).map_err(|e|e.to_string())?;if payload.len()>32*1024{return Err("transition directory bound".into());}
   let name=format!("{:x}",Sha256::digest(&payload));let packed=dm_store::PackedRecords::new(store.clone(),DIRECTORIES).map_err(|e|e.to_string())?;let key=packed.locator_key(&name);

@@ -5,6 +5,8 @@
 //! in-memory fixtures, and the filesystem without hiding reads from the incremental engine.
 
 mod emission_identity;
+mod publication_error;
+use publication_error::PublicationError;
 mod include_queries;
 pub use include_queries::SourceFrontier;
 mod macro_environment;

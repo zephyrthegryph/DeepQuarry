@@ -15,7 +15,15 @@ struct Stage{store:Store,state:Mutex<State>}
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,written:BTreeMap<Key,Digest256>,written_bytes:usize,bytes:usize}
 struct OwnershipDelta{witness_digest:Option<String>,buckets:Vec<ReadWitness>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
 impl OwnershipDelta{fn apply(self,state:&mut State){if let Some(digest)=self.witness_digest{state.witness.value_digest=Some(digest);state.buckets=self.buckets;}for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
+#[derive(Debug)]
+struct CapacityError(&'static str);
+impl std::fmt::Display for CapacityError{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.write_str(self.0)}}
+impl std::error::Error for CapacityError{}
+fn capacity_error(message:&'static str)->io::Error{io::Error::new(io::ErrorKind::InvalidInput,CapacityError(message))}
 impl ProducerStage{
+    /// Only bounded stage admission exhaustion permits producer-window rotation.
+    /// Source IO, corrupt witnesses and dependency policy errors never match.
+    pub fn is_capacity_error(error:&io::Error)->bool{error.get_ref().is_some_and(|inner|inner.is::<CapacityError>())}
     pub(crate) fn same_store(&self,store:&Store)->bool{self.0.store.same_store(store)}
     pub fn members(&self)->Vec<Key>{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.iter().cloned().collect()}
     /// Producer assertion: actual written result members have complete child
@@ -27,9 +35,11 @@ impl ProducerStage{
         let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
         while !state.written.is_empty(){
             let expected=state.written.iter().take(512).map(|(key,digest)|ReadWitness{key:key.clone(),value_digest:Some(crate::immutable_records::hex(digest.as_bytes()))}).collect::<Vec<_>>();
-            let keys=expected.iter().map(|row|row.key.clone()).collect::<Vec<_>>();
-            let observed=self.0.store.witness_many_bounded(&keys,2*1024*1024,4096,cancel)?;
-            if observed!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged writer member changed before eligibility"));}
+            // These are actual Applied writer receipts. The eligibility commit
+            // compares their exact HEADs atomically; a preceding read snapshot
+            // repeats that check without granting any additional authority.
+            let mut metadata=0usize;
+            for row in &expected{let encoded=row.key.encode()?;metadata=metadata.saturating_add(encoded.len()).saturating_add(row.key.namespace.len()).saturating_add(row.key.name.len());if metadata>2*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"witness metadata exceeds bound"));}}
             if !matches!(self.0.store.mark_retirable_roots(&expected,cancel)?,Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged member eligibility conflicted"));}
             for witness in expected{if state.written.remove(&witness.key).is_some(){state.written_bytes=state.written_bytes.saturating_sub(witness.key.namespace.len()+witness.key.name.len()+128);}}
         }Ok(())
@@ -122,17 +132,17 @@ impl ProducerStage{
         let mut additions=std::collections::BTreeSet::new();let mut bytes=state.bytes;
         for key in members{if !state.members.contains(key)&&!additions.contains(key){
             let next_bytes=bytes.saturating_add((key.namespace.len()+key.name.len()).saturating_mul(2)+320);
-            if state.members.len().saturating_add(additions.len())>=MEMBERS||next_bytes.saturating_add(state.written_bytes)>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage ownership exceeds bounds"));}
+            if state.members.len().saturating_add(additions.len())>=MEMBERS||next_bytes.saturating_add(state.written_bytes)>METADATA{return Err(capacity_error("producer stage ownership exceeds bounds"));}
             additions.insert(key.clone());bytes=next_bytes;
         }}
-        if state.members.len().saturating_add(additions.len())>MEMBERS||bytes>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage ownership exceeds bounds"));}
+        if state.members.len().saturating_add(additions.len())>MEMBERS||bytes>METADATA{return Err(capacity_error("producer stage ownership exceeds bounds"));}
         let additions=additions.into_iter().collect::<Vec<_>>();
         // Only actual result-member writes issue eligibility receipts. Carried
         // and snapshot-admitted members preserve their previous lifecycle policy.
         let mut written=Vec::new();let mut written_bytes=state.written_bytes;
         for change in changes{if state.members.contains(&change.key)||additions.binary_search(&change.key).is_ok(){
             if !state.written.contains_key(&change.key){written_bytes=written_bytes.saturating_add(change.key.namespace.len()+change.key.name.len()+128);}
-            if bytes.saturating_add(written_bytes)>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer writer frontier exceeds bounds"));}
+            if bytes.saturating_add(written_bytes)>METADATA{return Err(capacity_error("producer writer frontier exceeds bounds"));}
             written.push((change.key.clone(),change.payload.identity()));
         }}
 
