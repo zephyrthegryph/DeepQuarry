@@ -140,13 +140,13 @@ impl<V:AddressedValue> AddressedMap<V>{
   }Ok(changed)
  }
 
- pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+PartitionedStringMap::<Option<V>>::empty_node_bytes()+self.overlay_bytes+1024+self.reader.as_ref().map_or(0,|reader|reader.metadata_bytes+reader.pin.retained_bytes()+reader.directory_account.live_bytes()+reader.leaf_account.live_bytes())}
+ pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.overlay.backing_metadata_bytes()+self.overlay_bytes+1024+self.reader.as_ref().map_or(0,|reader|reader.metadata_bytes+reader.pin.retained_bytes()+reader.directory_account.live_bytes()+reader.leaf_account.live_bytes())}
  /// Snapshot registration: overlay/frontier is immutable for this ledger
  /// lifetime; decoded reader caches are shared live accounts, including leases.
  /// Keep this map snapshot alive and unchanged until removing its registration;
  /// mutable producers register a retained clone, never a moving overlay charge.
  pub fn charge_retained(&self,ledger:&mut RetainedMemoryLedger){
-  ledger.add_owned(std::mem::size_of::<Self>()+PartitionedStringMap::<Option<V>>::empty_node_bytes()+self.overlay_bytes+1024);
+  ledger.add_owned(std::mem::size_of::<Self>()+self.overlay.backing_metadata_bytes()+self.overlay_bytes+1024);
   if let Some(reader)=&self.reader{
    ledger.add_shared(Arc::as_ptr(reader),reader.metadata_bytes+reader.pin.retained_bytes());
    reader.directory_account.charge(ledger);reader.leaf_account.charge(ledger);
