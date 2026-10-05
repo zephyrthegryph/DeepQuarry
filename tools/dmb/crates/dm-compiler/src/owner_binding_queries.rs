@@ -45,6 +45,17 @@ impl OwnerBindingQueries {
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding allocation census: standalone_bytes={} unique_after_frozen_bytes={} shared_bytes={}",self.bytes,bytes,self.bytes.saturating_sub(bytes));}
   *cached=Some((Arc::downgrade(shared),bytes));bytes.saturating_add(live)
  }
+ /// Release derivation-only caches once the current shared resolver owns its
+ /// published directory and pin. Keep all descriptor publication state intact.
+ pub(super) fn release_derivation_caches(&mut self,shared:&SharedLowerBindings){
+  let Some(resolver)=shared.lazy_owners.resolver.as_ref()else{return;};
+  let accepted={let publisher=self.publisher.lock().unwrap_or_else(|e|e.into_inner());publisher.pin.is_some()&&publisher.dirty.is_empty()&&publisher.identity.as_ref().is_some_and(|identity|identity==resolver.identity())};
+  if !accepted{return;}
+  self.roots=Default::default();self.snapshot=SharedLowerBindings::default();
+  self.projections.clear();self.field_type_outputs=Default::default();self.summaries.clear();
+  self.recency=Default::default();self.bytes=0;self.snapshot_ready=false;
+  *self.overlap_cache.lock().unwrap_or_else(|e|e.into_inner())=None;
+ }
  pub(super) fn clear(&mut self){self.field_type_outputs=Default::default();self.summaries.clear();self.oracle.clear();self.directory.clear();self.directory_buckets.clear();self.directory_bytes=0;self.restore_attempted=false;*self.publisher.lock().unwrap_or_else(|e|e.into_inner())=Default::default();self.projections.clear();self.roots.clear();self.snapshot=SharedLowerBindings::default();self.bytes=0;self.snapshot_ready=false;self.recency.clear();*self.overlap_cache.lock().unwrap_or_else(|error|error.into_inner())=None;}
  pub(crate) fn build(&mut self,dmb:&impl AssemblyImage,mut types:HashMap<String,HashMap<String,String>>,pending:&[PendingProc<'_>],shared:&mut SharedLowerBindings,source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>)->Result<HashMap<String,u32>,String> {
   self.build_with_receipts(dmb,OwnerFieldTypes::legacy(types)?,pending,shared,source_debug,None,None)

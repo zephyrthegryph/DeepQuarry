@@ -1395,6 +1395,11 @@ impl CanonicalSession {
     }
     /// Accepted shared readers retain their own Store, descriptor directory and
     /// root pin. These declaration builders are not consumed during lowering.
+    pub(crate) fn release_owner_derivation_caches(&mut self,shared:&SharedLowerBindings)->usize{
+        let before=self.resident_bytes();
+        self.owner_bindings.release_derivation_caches(shared);
+        before.saturating_sub(self.resident_bytes())
+    }
     pub(crate) fn release_declaration_builders(&mut self) -> usize {
         let before=self.resident_bytes();
         self.owner_bindings.clear();

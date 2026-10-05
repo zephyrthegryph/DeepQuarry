@@ -4175,6 +4175,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     semantic_types.extend(std::mem::take(&mut shared_bindings.global_types))?;
     shared_bindings.lazy_declarations=dm_codegen_byond::LazyDeclarationBindings::new(skeleton_key.clone(),semantic_globals.producer().clone(),semantic_types.producer().clone()).with_procedures(global_proc_ids.producer().clone())?;
     if let Some(frontier)=type_metadata.binding_receipts.take(){let frontier=frontier.lock().unwrap_or_else(|e|e.into_inner());let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();frontier.charge_retained(&mut ledger);let(hits,derived)=frontier.stats();trace(&format!("owner binding producer receipts: hits={hits} derived={derived} charged_bytes={}",ledger.bytes()));}
+    let released_owner_derivation=session.release_owner_derivation_caches(&shared_bindings);
+    trace(&format!("owner binding derivation caches released before invocation: bytes={released_owner_derivation}"));
     trace("owner binding roots complete");
     let mut return_annotations=Vec::new();
     // Owner-local annotations are cached in immutable roots. Only diagnostics'
