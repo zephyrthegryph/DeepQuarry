@@ -3,7 +3,6 @@
 use super::*;
 #[path="project_graph_certificate_source.rs"]
 mod source;
-const PAGE_MAGIC: &[u8; 8] = b"DMCERT01";
 const PAGE_RAW_BYTES: usize = 8 * 1024 * 1024;
 const PAGE_DECODED_BYTES: usize = 32 * 1024 * 1024;
 
@@ -58,21 +57,23 @@ pub(super) fn publish_pending(p:&mut Persistence,changes:&mut Vec<dm_store::Chan
 
   }
  }}
- // Oversized legacy readset/header rows remain protected through their old path.
+ // Oversized prepared payloads use the current paged producer above. A
+ // certificate page which cannot fit the bounded owned writer is an optional
+ // publication miss, never a protected historical raw-row publication.
+ if raw.iter().any(|change|matches!(change,dm_store::Change::Put(key,bytes)if key.namespace==p.certificate_pages_namespace&&payload_pages::oversized(key,bytes))){return Err(io::Error::new(io::ErrorKind::Unsupported,"certificate page exceeds owned publication window"));}
  let mut owned:Vec<_>=raw.iter().filter(|change|matches!(change,dm_store::Change::Put(key,bytes)if (key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&bytes.len()+key.namespace.len()+key.name.len()+256<=7*1024*1024)).cloned().collect();
  owned.sort_by_key(|change|match change{dm_store::Change::Put(_,bytes)=>bytes.starts_with(source::MAGIC),_=>false});
- let legacy:Vec<_>=raw.iter().filter(|change|!matches!(change,dm_store::Change::Put(key,bytes)if ((key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&!payload_pages::oversized(key,bytes))||key.namespace==p.payloads_namespace&&paged.contains_key(&key.name))).cloned().collect();
- let protected:BTreeSet<_>=legacy.iter().filter_map(|change|match change{dm_store::Change::Put(key,_)=>Some(key.clone()),_=>None}).collect();
- if !protected.is_empty()&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE graph leaf lifecycle protected fallback: rows={}",protected.len());}
+ let auxiliary:Vec<_>=raw.iter().filter(|change|!matches!(change,dm_store::Change::Put(key,bytes)if ((key.namespace==p.payloads_namespace||key.namespace==p.certificate_pages_namespace)&&!payload_pages::oversized(key,bytes))||key.namespace==p.payloads_namespace&&paged.contains_key(&key.name))).cloned().collect();
+ let protected:BTreeSet<_>=auxiliary.iter().filter_map(|change|match change{dm_store::Change::Put(key,_)=>Some(key.clone()),_=>None}).collect();
  let mut window=Vec::new();let mut charge=0;
  for change in owned{let dm_store::Change::Put(key,bytes)=&change else{unreachable!()};let size=bytes.len()+key.namespace.len()+key.name.len()+256;
   if !window.is_empty()&&(charge+size>7*1024*1024||window.len()==1024){context::require_applied(write_source_window(p,&raw_stage,&window)?,"certificate leaf stage conflicted")?;window.clear();charge=0;}
   charge+=size;window.push(change);
  }
  if !window.is_empty(){context::require_applied(write_source_window(p,&raw_stage,&window)?,"certificate leaf stage conflicted")?;}
- let legacy_keys:BTreeSet<_>=legacy.iter().map(|change|match change{dm_store::Change::Put(key,_)|dm_store::Change::Delete(key)=>key}).collect();
- let legacy_edges=p.pending_dependencies.iter().filter(|(key,_)|legacy_keys.contains(key)).map(|(key,value)|(key.clone(),value.clone())).collect();
- if !legacy.is_empty()&&!matches!(p.store.commit_with_dependencies(&[],&legacy,&legacy_edges,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
+ let auxiliary_keys:BTreeSet<_>=auxiliary.iter().map(|change|match change{dm_store::Change::Put(key,_)|dm_store::Change::Delete(key)=>key}).collect();
+ let auxiliary_edges=p.pending_dependencies.iter().filter(|(key,_)|auxiliary_keys.contains(key)).map(|(key,value)|(key.clone(),value.clone())).collect();
+ if !auxiliary.is_empty()&&!matches!(p.store.commit_with_dependencies(&[],&auxiliary,&auxiliary_edges,None)?,dm_store::Commit::Applied){return Ok(dm_store::Commit::Conflict);}
  let results=query_results(p)?;
  // Compact selectors are published in <=1MiB windows. They retain exact arena
  // and prepared payload children, not a second witness validity database.
@@ -137,16 +138,11 @@ fn seal_group(p: &mut Persistence, group: &[PendingCertificate]) {
         }
         page.headers.push(PackedHeader { header: certificate.header.clone(), witnesses });
     }
-    let (digest,mut records)=if let Some(encoded)=source::encode(p,&page){(encoded.name,encoded.records)}else{
-        let Ok(raw)=rmp_serde::to_vec(&page)else{return;};
-        if raw.len()>PAGE_RAW_BYTES{
-            if group.len()>1{let middle=group.len()/2;seal_group(p,&group[..middle]);seal_group(p,&group[middle..]);}
-            return;
-        }
-        let mut encoded=PAGE_MAGIC.to_vec();encoded.extend(lz4_flex::compress_prepend_size(&raw));
-        let digest=format!("{:x}",Sha256::digest(&encoded));
-        (digest.clone(),vec![(dm_store::Key::new(&p.certificate_pages_namespace,&digest),encoded)])
+    let Some(encoded)=source::encode(p,&page)else{
+        if group.len()>1{let middle=group.len()/2;seal_group(p,&group[..middle]);seal_group(p,&group[middle..]);}
+        return;
     };
+    let (digest,mut records)=(encoded.name,encoded.records);
     for (slot, certificate) in group.iter().enumerate() {
         let Ok(key_bytes) = serde_json::to_vec(&certificate.header.key) else { continue; };
         let name = format!("{:x}", Sha256::digest(key_bytes));
@@ -269,14 +265,8 @@ impl ProjectProcedureGraph {
                 Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE selective certificate restore fallback: {error}");}
             }
         }
-        let page=if bytes.starts_with(source::MAGIC){
-            let Some(p)=self.persistence.as_ref()else{return;};let Ok(page)=source::full(p,bytes)else{return;};page
-        }else{
-            if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12{return;}
-            let raw_len=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;if raw_len>PAGE_RAW_BYTES{return;}
-            let Ok(raw)=lz4_flex::decompress_size_prepended(&bytes[8..])else{return;};
-            let Ok(page)=rmp_serde::from_slice::<CertificatePage>(&raw)else{return;};page
-        };
+        if !bytes.starts_with(source::MAGIC){return;}
+        let Some(p)=self.persistence.as_ref()else{return;};let Ok(page)=source::full(p,bytes)else{return;};
         if page.version!=1 || page.headers.len()>1024 || page.facts.len()>64_000 || page.values.len()>64_000 { return; }
         let facts: Option<Vec<BindingFact>>=page.facts.iter().map(|bytes|serde_json::from_slice(bytes).ok()).collect();
         let values: Option<Vec<FactValue>>=page.values.iter().map(|bytes|serde_json::from_slice(bytes).ok()).collect();
@@ -368,16 +358,8 @@ impl WitnessVisitSession {
         let bytes=p.store.read_many_bounded(&[key],wire_limit,wire_limit.saturating_add(32),None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
         self.reads+=1;self.wire+=bytes.len();
         if format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
-        let page=if bytes.starts_with(source::MAGIC){source::full(p,&bytes)?}else{
-            if !bytes.starts_with(PAGE_MAGIC)||bytes.len()<12{return Err(invalid());}
-            if u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize>PAGE_RAW_BYTES{return Err(invalid());}
-            let raw_len=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
-            let limit=14*1024*1024usize;
-            if bounded&&self.bytes.saturating_add(bytes.len()).saturating_add(raw_len)>limit{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range arena budget"));}
-            let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;
-            if bounded&&!msgpack_budget::preflight(&raw,limit.saturating_sub(self.bytes).saturating_sub(bytes.len()).saturating_sub(raw.len()))?{return Err(io::Error::new(io::ErrorKind::InvalidInput,"optional range decoded arena budget"));}
-            rmp_serde::from_slice::<CertificatePage>(&raw).map_err(|_|invalid())?
-        };
+        if !bytes.starts_with(source::MAGIC){return Err(invalid());}
+        let page=source::full(p,&bytes)?;
         if page.version!=1||page.headers.len()>1024||page.facts.len()>64000||page.values.len()>64000{return Err(invalid());}
         let facts:Vec<BindingFact>=page.facts.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
         let values:Vec<FactValue>=page.values.iter().map(|bytes|serde_json::from_slice(bytes).map_err(|_|invalid())).collect::<io::Result<_>>()?;
@@ -501,97 +483,20 @@ pub(super) fn queue_recorded_range(p:&mut Persistence,row:dm_store::Key,bytes:Ve
     p.pending.insert(row,bytes);p.pending_bytes=next;Ok(true)
 }
 
-/// Selects only current requested immutable rows from the existing arena. The
-/// codec buffer is unavoidable v1 source shape; unselected dictionaries remain
-/// borrowed MessagePack slices and never become decoded Rust/JSON payloads.
+/// Selects current requested rows from the authenticated source columns.
 fn visit_selected_page(
     session:&mut WitnessVisitSession,p:&Persistence,name:&str,
     requested:&[(&ProcKey,u32,Option<[u8;32]>)],
     visit:&mut impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>
 )->io::Result<usize>{
-    let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid selected certificate arena");
-    let pressure=||io::Error::new(io::ErrorKind::InvalidInput,"optional selected certificate budget");
+    let invalid=||io::Error::new(io::ErrorKind::InvalidData,"invalid selected certificate source");
     let source_key=dm_store::Key::new(&p.certificate_pages_namespace,name);
     let bytes=p.store.read_many_bounded(&[source_key.clone()],PAGE_RAW_BYTES+16,PAGE_RAW_BYTES+48,None)?.values.into_iter().next().flatten().ok_or_else(invalid)?;
     session.reads+=1;session.wire+=bytes.len();
-    if bytes.starts_with(source::MAGIC){
-        if format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
-        let slots=requested.iter().map(|(_,slot,_)|*slot).collect();
-        let selected=source::selected(p,&bytes,&slots,2*1024*1024,2048)?;
-        return visit_selected_columns(source_key,name,requested,selected,visit);
-    }
-    if bytes.len()<12||!bytes.starts_with(PAGE_MAGIC)||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
-    let extent=u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
-    if extent>PAGE_RAW_BYTES{return Err(invalid());}
-    if bytes.len().saturating_add(extent)>14*1024*1024{return Err(pressure());}
-    let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|_|invalid())?;drop(bytes);
-    let mut page=msgpack_budget::Array::new(&raw,4)?;
-    if page.len()!=4{return Err(invalid());}
-    let version=page.next()?.ok_or_else(invalid)?;
-    if rmp_serde::from_slice::<u8>(version).map_err(|_|invalid())?!=1{return Err(invalid());}
-    let facts=page.next()?.ok_or_else(invalid)?;
-    let values=page.next()?.ok_or_else(invalid)?;
-    let headers=page.next()?.ok_or_else(invalid)?;page.finish()?;
-    let mut wanted:BTreeMap<u32,Vec<(&ProcKey,Option<[u8;32]>)>>=BTreeMap::new();
-    for(key,slot,root)in requested{wanted.entry(*slot).or_default().push((*key,*root));}
-    let mut rows=BTreeMap::new();let mut fact_ids=BTreeSet::new();let mut value_ids=BTreeSet::new();
-    let mut charge=0usize;let mut pairs=0usize;
-    let mut header_array=msgpack_budget::Array::new(headers,1024)?;
-    for slot in 0..header_array.len(){
-        let encoded=header_array.next()?.ok_or_else(invalid)?;
-        if !wanted.contains_key(&(slot as u32)){continue;}
-        let mut fields=msgpack_budget::Array::new(encoded,2)?;if fields.len()!=2{return Err(invalid());}
-        let head=fields.next()?.ok_or_else(invalid)?;let refs=fields.next()?.ok_or_else(invalid)?;fields.finish()?;
-        let allocation=head.len().saturating_mul(4).saturating_add(1024);
-        if charge.saturating_add(allocation)>2*1024*1024||!msgpack_budget::preflight(head,2*1024*1024)?{return Err(pressure());}
-        charge+=allocation;
-        let header:DiskHeader=rmp_serde::from_slice(head).map_err(|_|invalid())?;
-        let mut refs=msgpack_budget::Array::new(refs,2048)?;
-        pairs=pairs.saturating_add(refs.len());if pairs>2048{return Err(pressure());}
-        let mut witnesses=Vec::with_capacity(refs.len());
-        while let Some(pair)=refs.next()?{
-            let mut pair=msgpack_budget::Array::new(pair,2)?;if pair.len()!=2{return Err(invalid());}
-            let fact=rmp_serde::from_slice::<u32>(pair.next()?.ok_or_else(invalid)?).map_err(|_|invalid())?;
-            let value=rmp_serde::from_slice::<u32>(pair.next()?.ok_or_else(invalid)?).map_err(|_|invalid())?;pair.finish()?;
-            fact_ids.insert(fact);value_ids.insert(value);witnesses.push((fact,value));
-        }refs.finish()?;
-        rows.insert(slot as u32,PackedHeader{header,witnesses});
-    }header_array.finish()?;
-    if rows.len()!=wanted.len(){return Err(invalid());}
-    let mut selected_facts=BTreeMap::new();let mut selected_values=BTreeMap::new();
-    let mut row_charge=0usize;
-    let mut fact_array=msgpack_budget::Array::new(facts,64000)?;
-    for ordinal in 0..fact_array.len(){
-        let encoded=fact_array.next()?.ok_or_else(invalid)?;
-        if !fact_ids.contains(&(ordinal as u32)){continue;}
-        let remaining=(128*1024usize).saturating_sub(row_charge)/4;
-        let bytes=msgpack_budget::bytes(encoded,remaining)?;row_charge=row_charge.saturating_add(bytes.len()*4+256);if row_charge>128*1024{return Err(pressure());}
-        let fact:BindingFact=serde_json::from_slice(&bytes).map_err(|_|invalid())?;
-        let digest=crate::content_hash::text(Sha256::digest(&bytes).into());
-        selected_facts.insert(ordinal as u32,(fact,digest));
-    }fact_array.finish()?;
-    let mut value_array=msgpack_budget::Array::new(values,64000)?;
-    for ordinal in 0..value_array.len(){
-        let encoded=value_array.next()?.ok_or_else(invalid)?;
-        if !value_ids.contains(&(ordinal as u32)){continue;}
-        let remaining=(128*1024usize).saturating_sub(row_charge)/4;
-        let bytes=msgpack_budget::bytes(encoded,remaining)?;row_charge=row_charge.saturating_add(bytes.len()*4+256);if row_charge>128*1024{return Err(pressure());}
-        let value:FactValue=serde_json::from_slice(&bytes).map_err(|_|invalid())?;
-        selected_values.insert(ordinal as u32,(binding_value_identity(&value)?,crate::content_hash::text(Sha256::digest(&bytes).into())));
-    }value_array.finish()?;
-    if selected_facts.len()!=fact_ids.len()||selected_values.len()!=value_ids.len(){return Err(invalid());}
-    let source=dm_store::ReadWitness{key:source_key,value_digest:Some(name.to_owned())};
-    let mut count=0;
-    for(slot,requests)in wanted{
-        let row=rows.get(&slot).ok_or_else(invalid)?;
-        let names=row.witnesses.iter().map(|(fact,value)|Ok((selected_facts.get(fact).ok_or_else(invalid)?.1.as_str(),selected_values.get(value).ok_or_else(invalid)?.1.as_str()))).collect::<io::Result<Vec<_>>>()?;
-        let root=crate::content_hash::compact(b"dm-recorded-readset-v1",&names).ok_or_else(invalid)?;
-        let witnesses=row.witnesses.iter().map(|(fact,value)|Ok(RecordedWitnessIdentity{fact:&selected_facts.get(fact).ok_or_else(invalid)?.0,value:selected_values.get(value).ok_or_else(invalid)?.0})).collect::<io::Result<Vec<_>>>()?;
-        for(key,expected_root)in requests{
-            if row.header.key!=*key||expected_root.is_some_and(|expected|expected!=root){return Err(invalid());}
-            visit(key,&row.header.descriptor,&row.header.payload,&witnesses,root,&source)?;count+=1;
-        }
-    }Ok(count)
+    if !bytes.starts_with(source::MAGIC)||format!("{:x}",Sha256::digest(&bytes))!=name{return Err(invalid());}
+    let slots=requested.iter().map(|(_,slot,_)|*slot).collect();
+    let selected=source::selected(p,&bytes,&slots,2*1024*1024,2048)?;
+    visit_selected_columns(source_key,name,requested,selected,visit)
 }
 
 fn write_source_window(p:&Persistence,stage:&dm_store::ProducerStage,changes:&[dm_store::Change])->io::Result<dm_store::Commit>{
@@ -617,7 +522,7 @@ fn visit_selected_columns(
     }Ok(requested.len())
 }
 
-/// Current wrapped selectors and legacy raw locators share one source loader.
+/// Current wrapped selectors resolve through their owned immutable artifacts.
 /// The selector observation and immutable artifact are witnessed together before
 /// result payload demand; the returned stage owns that exact closure through
 /// the caller's arena visit/transfer, even if the mutable selector later changes.
@@ -628,10 +533,9 @@ fn read_source_locators(p:&Persistence,names:&[dm_store::Key])->io::Result<(Vec<
     let results=query_results(p)?;let mut values=Vec::with_capacity(names.len());let mut descriptors=Vec::new();let mut ordinals=Vec::new();
     for(ordinal,(key,value))in names.iter().zip(&heads.values).enumerate(){
         let Some(bytes)=value else{values.push(None);continue;};
-        if let Ok(descriptor)=rmp_serde::from_slice::<dm_store::QueryResultDescriptor>(bytes){
-            if descriptor.key()!=key.name{return Err(invalid());}results.validate_descriptor(&descriptor)?;
-            descriptors.push(descriptor);ordinals.push(ordinal);values.push(None);
-        }else{values.push(rmp_serde::from_slice::<Locator>(bytes).ok());}
+        let descriptor=rmp_serde::from_slice::<dm_store::QueryResultDescriptor>(bytes).map_err(|_|invalid())?;
+        if descriptor.key()!=key.name{return Err(invalid());}results.validate_descriptor(&descriptor)?;
+        descriptors.push(descriptor);ordinals.push(ordinal);values.push(None);
     }
     if descriptors.is_empty(){return Ok((values,None));}
     let stage=p.store.begin_producer_stage(None)?;

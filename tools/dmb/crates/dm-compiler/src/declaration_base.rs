@@ -1,11 +1,10 @@
 //! Reusable physical declaration prefix, independent of procedure overlays.
 //! Current transport streams bounded compressed chunks under one pinned head.
-//! Addressed strings stay in the same owned store; v3 envelopes are read-only
-//! compatibility. Current procedure syntax is replayed from source handles.
+//! Addressed strings stay in the same owned store. Procedure syntax is replayed
+//! from current source handles.
 use super::*;
 const MAX_ENCODED:usize=32*1024*1024;
 const MAX_DECODED:usize=256*1024*1024;
-const NAMESPACE:&str="declaration-allocation-base-v3";
 #[path="declaration_base_receipts.rs"]
 mod source_receipts;
 pub(super) use source_receipts::{Receipts,OwnerAllocationPolicy};
@@ -83,8 +82,7 @@ pub(super) fn encode(base:&mut DeclarationBase,cache_root:&Path,input:&str,scope
  // result rather than rewriting an eligible selector for a different physical
  // encoding of the same logical prefix. The scoped alias owns this generation.
  if observed.value_digest.is_none(){let payload=rmp_serde::to_vec(&descriptor).map_err(std::io::Error::other)?;let dependencies=BTreeMap::from([(selector,vec![descriptor.locator()])]);applied(selectors.write_many_owned(&[(input.to_owned(),payload)],&dependencies,&sink.stage,None)?)?;}
- // Complete head and scoped pin now own both stages. Legacy cross-store code
- // and typed page roots remain explicitly protected by their existing policy.
+ // Complete head and scoped pin now own both stages.
  string_stage.mark_complete_packed_members(None)?;sink.stage.mark_complete_packed_members(None)?;base.class_paths=class_paths;base.globals=globals;base.global_types=global_types;base.proc_paths=proc_paths;
  Ok(EncodedBase{bytes:Arc::new(bytes),store:Some(store),head:Some(head),pin:Some(pin)})
 }
@@ -93,16 +91,16 @@ impl std::io::Read for Reader<'_>{fn read(&mut self,out:&mut[u8])->std::io::Resu
  let length=out.len().min(self.buffer.len()-self.at);out[..length].copy_from_slice(&self.buffer[self.at..self.at+length]);self.hash.update(&out[..length]);self.at+=length;self.consumed+=length;Ok(length)}}
 fn validate(head:&Head,input:&str)->std::io::Result<()>{if head.version!=4||head.input!=input||head.raw>MAX_DECODED||head.encoded>MAX_ENCODED||head.chunks.is_empty()||head.chunks.len()>MAX_DECODED/CHUNK||head.chunks.iter().any(|chunk|chunk.raw==0||chunk.raw>CHUNK||chunk.encoded>1024*1024)||head.chunks.iter().fold(0usize,|sum,chunk|sum.saturating_add(chunk.raw))!=head.raw||head.chunks.iter().fold(0usize,|sum,chunk|sum.saturating_add(chunk.encoded))!=head.encoded{return Err(invalid("declaration head shape"));}Ok(())}
 pub(super) fn decode(encoded:&EncodedBase,code:Arc<dm_output::wire_image::CodeObjectStore>)->std::io::Result<DeclarationBase>{
- let mut wire:BaseWire=if let(Some(store),Some(head))=(&encoded.store,&encoded.head){validate(head,&head.input)?;let mut reader=Reader{results:dm_store::QueryResults::new(store.clone(),RESULTS)?,head,chunk:0,buffer:Vec::new(),at:0,consumed:0,hash:Sha256::new(),checked:false};let wire=BaseWire::deserialize(&mut rmp_serde::Deserializer::new(&mut reader)).map_err(std::io::Error::other)?;let mut trailing=[0;1];if std::io::Read::read(&mut reader,&mut trailing)?!=0{return Err(invalid("declaration trailing bytes"));}wire}else{let bytes=encoded.bytes.as_slice();if bytes.len()>MAX_ENCODED||bytes.len()<4||u32::from_le_bytes(bytes[..4].try_into().map_err(|_|invalid("legacy declaration prefix"))?)as usize>MAX_DECODED{return Err(invalid("legacy declaration extent"));}let raw=lz4_flex::decompress_size_prepended(bytes).map_err(std::io::Error::other)?;rmp_serde::from_slice(&raw).map_err(std::io::Error::other)?};
+ let store=encoded.store.as_ref().ok_or_else(||invalid("declaration source store missing"))?;let head=encoded.head.as_ref().ok_or_else(||invalid("declaration source head missing"))?;let mut wire:BaseWire={validate(head,&head.input)?;let mut reader=Reader{results:dm_store::QueryResults::new(store.clone(),RESULTS)?,head,chunk:0,buffer:Vec::new(),at:0,consumed:0,hash:Sha256::new(),checked:false};let wire=BaseWire::deserialize(&mut rmp_serde::Deserializer::new(&mut reader)).map_err(std::io::Error::other)?;let mut trailing=[0;1];if std::io::Read::read(&mut reader,&mut trailing)?!=0{return Err(invalid("declaration trailing bytes"));}wire};
  if let Some(store)=&encoded.store{wire.class_paths.bind(store)?;wire.globals.bind(store)?;wire.global_types.bind(store)?;wire.proc_paths.bind(store)?;wire.metadata.bind_maps(store)?;}
- let image=if let Some(store)=&encoded.store{dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(wire.image,code,store)?}else{dm_output::wire_image::WireImageBuilder::restore_snapshot(wire.image,code)?};if let (Some(store),Some(mut directory))=(&encoded.store,wire.named_directory_v2){directory.bind(store)?;let mut frontier=BindingReceiptFrontier::default();frontier.attach_base_directory(&image,directory).map_err(std::io::Error::other)?;wire.metadata.binding_receipts=Some(Arc::new(std::sync::Mutex::new(frontier)));}Ok(DeclarationBase{image,strings:wire.strings,proc_paths:wire.proc_paths,class_paths:wire.class_paths,metadata:wire.metadata,dynamic:wire.dynamic,globals:wire.globals,global_types:wire.global_types,field_types:wire.field_types,type_order:wire.type_order})
+ let image=dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(wire.image,code,store)?;if let (Some(store),Some(mut directory))=(&encoded.store,wire.named_directory_v2){directory.bind(store)?;let mut frontier=BindingReceiptFrontier::default();frontier.attach_base_directory(&image,directory).map_err(std::io::Error::other)?;wire.metadata.binding_receipts=Some(Arc::new(std::sync::Mutex::new(frontier)));}Ok(DeclarationBase{image,strings:wire.strings,proc_paths:wire.proc_paths,class_paths:wire.class_paths,metadata:wire.metadata,dynamic:wire.dynamic,globals:wire.globals,global_types:wire.global_types,field_types:wire.field_types,type_order:wire.type_order})
 }
 pub(super) fn load(cache_root:&Path,input:&str,scope:&str)->std::io::Result<Option<EncodedBase>>{
  let store=Store::open(cache_root.join("declaration-fragments.redb"))?;
  let current=dm_store::ScopedRootPublisher::new(store.clone(),SCOPES,scope)?;
  if let Some(pin)=current.pin_current(None)?{let packed=dm_store::PackedRecords::new(store.clone(),RESULTS)?;if packed.locator_key(&pin.root().name)!=*pin.root(){return Err(invalid("declaration scoped head namespace"));}let bytes=packed.read_many(&[pin.root().name.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||invalid("declaration scoped head missing"))?;let head:Head=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;validate(&head,&head.input)?;if head.input==input{return Ok(Some(EncodedBase{bytes:Arc::new(bytes),store:Some(store),head:Some(head),pin:Some(pin)}));}}
  let selectors=dm_store::PackedRecords::new(store.clone(),SELECTORS)?;let selector_key=selectors.locator_key(input);let selector_witness=store.witness_many(std::slice::from_ref(&selector_key),4096,None)?.pop().ok_or_else(||invalid("declaration selector witness"))?;
- if selector_witness.value_digest.is_none(){let legacy=Store::open(cache_root.join("declaration-base.redb"))?;return Ok(legacy.read_many_bounded(&[Key::new(NAMESPACE,input)],MAX_ENCODED,MAX_ENCODED,None)?.values.pop().flatten().map(|bytes|EncodedBase{bytes:Arc::new(bytes),store:None,head:None,pin:None}));}
+ if selector_witness.value_digest.is_none(){return Ok(None);}
  let Some(bytes)=selectors.read_many(&[input.to_owned()],4096,4096,None)?.pop().flatten()else{return Ok(None)};let descriptor:dm_store::QueryResultDescriptor=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;let results=dm_store::QueryResults::new(store.clone(),RESULTS)?;results.validate_descriptor(&descriptor)?;let witness=store.witness_many(&[descriptor.locator()],4096,None)?.pop().ok_or_else(||invalid("declaration head witness"))?;if witness.value_digest.is_none(){return Ok(None);}let stage=store.begin_producer_stage(None)?;if stage.retain_named(&[selector_witness,witness.clone()],None)?!=dm_store::Commit::Applied{return Ok(None);}
  let bytes=results.read_many(&[descriptor.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||invalid("declaration head missing"))?;if descriptor.key()!=format!("head:{:x}",Sha256::digest(&bytes)){return Err(invalid("declaration head identity"));}let head:Head=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;validate(&head,input)?;let mut publisher=dm_store::ScopedRootPublisher::new(store.clone(),SCOPES,scope)?;let pin=publisher.publish(&witness,None)?;Ok(Some(EncodedBase{bytes:Arc::new(bytes),store:Some(store),head:Some(head),pin:Some(pin)}))
 }
@@ -129,7 +127,7 @@ fn declaration_base_key_roots(roots:&[&[Item]],modified:&ModifiedTypes,builtins:
    rows(hash,&item.children,references);hash.update([255]);
   }
  }
- let mut hash=Sha256::new();hash.update(NAMESPACE);hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update(Sha256::digest(builtins));field(&mut hash,world);hash.update([u8::from(debug)]);
+ let mut hash=Sha256::new();hash.update(b"declaration-allocation-input-v4");hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update(Sha256::digest(builtins));field(&mut hash,world);hash.update([u8::from(debug)]);
  let mut references=Vec::new();for items in roots {rows(&mut hash,items,&mut references);}rows(&mut hash,&modified.declarations,&mut references);
  // Implicit classes are allocated in first-observed top-level owner order.
  // Repeated procedures on an existing owner do not change this allocation.

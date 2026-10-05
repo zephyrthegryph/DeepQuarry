@@ -35,7 +35,7 @@ impl SemanticArtifactContext {
 pub(super) fn bind(root:&std::path::Path,scope:Option<&str>)->Option<Arc<SemanticArtifactContext>> {
     let store=Store::open(root.join("resolved-declarations.redb")).ok()?;
     let mut packed=BTreeMap::new();
-    for namespace in [namespace(),shard_namespace(),frontier_namespace()]{
+    for namespace in [namespace(),shard_namespace(),frontier_namespace(),seeds_namespace()]{
         packed.insert(namespace.clone(),dm_store::PackedRecords::new(store.clone(),format!("{namespace}-packed-v1")).ok()?);
     }
     let publisher=match scope {
@@ -61,9 +61,7 @@ fn flush_locked(cache:&mut Artifacts) {
 pub(super) fn flush() {flush_locked(&mut artifacts().lock().unwrap_or_else(|error|error.into_inner()));}
 fn queue(cache:&mut Artifacts,key:Key,bytes:Vec<u8>) {
  let charge=bytes.len()+key.name.len()+key.namespace.len()+96;
- // Native schema seeds and unusually large source shards remain bounded single
- // legacy records. Ordinary owner/shard rows use the same packed authority.
- if !cache.packed.contains_key(&key.namespace)||charge>4*1024*1024 {flush_locked(cache);if let Some(store)=&cache.store{let _=store.commit(&[],&[Change::Put(key,bytes)],None);}return;}
+ if !cache.packed.contains_key(&key.namespace)||charge>4*1024*1024{return;}
  if cache.pending_bytes.saturating_add(charge)>4*1024*1024{flush_locked(cache);}
  if cache.pending_bytes.saturating_add(charge)>4*1024*1024{return;}cache.pending_bytes+=charge;cache.pending.push((key,bytes));
 }
@@ -128,11 +126,9 @@ fn builtin_model(image:&Dmb,identity:&str)->Arc<BuiltinModel> {
     {
         let cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
         if let Some((model,_))=cache.seeds.get(identity) {return Arc::clone(model);}
-        if let Some(store)=&cache.store {
-            if let Ok(read)=store.read_many_bounded(&[Key::new(seeds_namespace(),identity)],16*1024*1024,16*1024*1024,None) {
-                if let Some(bytes)=read.values.first().and_then(Option::as_deref) {
-                    if let Ok(model)=rmp_serde::from_slice::<BuiltinModel>(bytes) {return Arc::new(model);}
-                }
+        if let Some(packed)=cache.packed.get(&seeds_namespace()){
+            if let Ok(mut rows)=packed.read_many(&[identity.to_owned()],16*1024*1024,16*1024*1024,None){
+                if let Some(bytes)=rows.pop().flatten(){if let Ok(model)=rmp_serde::from_slice::<BuiltinModel>(&bytes){return Arc::new(model);}}
             }
         }
     }
@@ -328,14 +324,10 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Op
     }
     let mut shard=SourceShard {identity,owners:Vec::new(),globals:Vec::new(),global_slots:Some(global_slots),global_fields:Some(global_fields),owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None,source_read_lease:None};
     publish_source_plans(&mut shard,&types,workers,previous,context)?;
-    // Only unavailable modern transport uses the explicit resident legacy
-    // representation. Successful publication never accumulates a whole file's plans.
+    // Cache-free source derivation owns current resident plans; it is never serialized as a historical shard.
     if shard.plan_rows.is_none(){shard.owners=types.chunks(128).flat_map(|items|items.iter().zip(default_plans::owner_batch(items,workers)).map(|(item,plan)|(item.header.trim().to_owned(),plan))).collect();}
     shard.retained_bytes=shard_charge(&shard);
     let shard=Arc::new(shard);
-    if shard.plan_rows.is_none(){if let Ok(bytes)=rmp_serde::to_vec_named(shard.as_ref()){
-        if bytes.len()<=8*1024*1024 {queue(&mut artifacts().lock().unwrap_or_else(|e|e.into_inner()),Key::new(shard_namespace(),&shard.identity),bytes);}
-    }}
     Ok(shard)
 }
 fn bounded_encode<T:Serialize>(value:&T,limit:usize)->Result<Vec<u8>,String>{
@@ -633,7 +625,7 @@ fn produced_owner_route(item:&Item)->Option<OwnerPlanRoute>{
 fn decode_source_roster(bytes:&[u8],identity:&str,store:&Store)->Result<SourceShard,String>{
  if !source_budget::preflight(bytes,LIMIT).map_err(|e|e.to_string())?{return Err("source roster decode exceeds bound".into());}
  let mut shard:SourceShard=rmp_serde::from_slice(bytes).map_err(|e|format!("source roster: {e}"))?;
- if shard.identity!=identity||shard.frontier_only||shard.len()>65536||shard.global_len()>65536{return Err("source roster identity/count mismatch".into());}
+ if shard.identity!=identity||shard.frontier_only||!shard.owners.is_empty()||shard.plan_rows.is_none()||shard.global_slots.is_none()||shard.global_fields.is_none()||shard.len()>65536||shard.global_len()>65536{return Err("source roster identity/count mismatch".into());}
  if let Some(rows)=&shard.global_slots{
   if !shard.globals.is_empty(){return Err("source global producer mixed with legacy fields".into());}
   let fields=shard.global_fields.as_mut().ok_or("source global producer absent")?;
@@ -759,7 +751,6 @@ where D:serde::Deserializer<'de>,T:Deserialize<'de> {
 fn frontier_keys<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<String>,D::Error>{frontier_bounded::<D,String,4096>(d)}
 #[derive(Serialize,Deserialize)]
 enum FrontierRow {
-    Owner(String,String),Global(String,Field),AuthoredGlobal(String,Field),
     Source {identity:String,owner_slots:BTreeMap<String,Vec<usize>>,globals:Vec<String>},
     OwnerRoutes {path:String,key:String,roster:[u8;32],count:usize,#[serde(deserialize_with="source_route_slots")] routes:Vec<SourceRouteSlot>},
 }
@@ -769,7 +760,6 @@ fn source_route_slots<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<SourceRou
 /// Header-only restore deliberately ignores route arrays after framing preflight.
 #[derive(Deserialize)]
 enum FrontierRowHeader {
- Owner(String,String),Global(String,Field),AuthoredGlobal(String,Field),
  Source {identity:String,owner_slots:BTreeMap<String,Vec<usize>>,globals:Vec<String>},
  OwnerRoutes {path:String,key:String,roster:[u8;32],count:usize,routes:serde::de::IgnoredAny},
 }
@@ -904,8 +894,8 @@ fn persist_frontier(model:&SemanticDeclarations,authored_changed:&BTreeSet<Strin
         let mut logical=BTreeMap::new();
         for (name,_) in pending.iter() {
             let mut children=Vec::new();
-            for (target,legacy) in dependencies.get(name).into_iter().flatten() {
-                children.push(if available.contains(target){target.clone()}else{legacy.clone()});
+            for (target,_) in dependencies.get(name).into_iter().flatten() {
+                if !available.contains(target){return None;}children.push(target.clone());
             }
             children.sort();children.dedup();logical.insert(packed.locator_key(name),children);
         }
@@ -930,7 +920,6 @@ fn persist_frontier(model:&SemanticDeclarations,authored_changed:&BTreeSet<Strin
             let begin=pages.len();let begin_bytes=page_encoded_total;
         let mut append=|row:FrontierRow|->Option<()> {
             let dependencies=match &row {
-                FrontierRow::Owner(_,identity)=>vec![(owner_records.locator_key(identity),Key::new(namespace(),identity))],
                 FrontierRow::OwnerRoutes{key,routes,..}=>{
                     let mut edges=vec![(owner_records.locator_key(key),Key::new(namespace(),key))];
                     for source in routes.iter().map(|row|row.source.as_str()).collect::<BTreeSet<_>>(){edges.push((source_records.locator_key(source),Key::new(shard_namespace(),source)));}edges
@@ -1013,17 +1002,13 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
         let name=&pin.root().name;if packed.locator_key(name)!=*pin.root(){rejected("scoped root namespace");return None;}
         let bytes=match packed.read_many(std::slice::from_ref(name),512*1024,512*1024,None){Ok(mut rows)=>rows.pop().flatten(),Err(error)=>{rejected(&format!("scoped head read: {error}"));return None;}}?;
         if name!=&format!("head:{:x}",Sha256::digest(&bytes)){rejected("scoped head identity");return None;}bytes
-    }else{
-        // Legacy unscoped roots remain protected and are never rewritten here.
-        let read=match store.read_many_bounded(&[Key::new(frontier_namespace(),"latest")],512*1024,512*1024,None){Ok(read)=>read,Err(error)=>{rejected(&format!("legacy head read: {error}"));return None;}};
-        let Some(head)=read.values.into_iter().next().flatten()else{rejected("head absent");return None;};head
-    };
+    }else{return None;};
     let head:FrontierHead=match rmp_serde::from_slice(&head){Ok(head)=>head,Err(error)=>{rejected(&format!("head schema: {error}"));return None;}};
-    if !matches!(head.version,1|2|3|4)||(head.version==1&&!head.parts.is_empty()) {rejected("head version");return None;}
-    if head.version>=3&&head.source_roster.is_none(){rejected("source route roster absent");return None;}
+    if head.version!=4 {rejected("head version");return None;}
+    if head.source_roster.is_none(){rejected("source route roster absent");return None;}
     if head.builtin!=identity {rejected("builtin identity");return None;}
     if head.pages.is_empty()||head.pages.len()>4096 {rejected("head page count");return None;}
-    let mut directory=if head.version>=2{Some(FrontierDirectory::default())}else{None};
+    let mut directory=Some(FrontierDirectory::default());
     let mut page_parts=Vec::new();
     if let Some(directory)=&mut directory{
         let mut next=0usize;let mut previous=None;
@@ -1036,8 +1021,8 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
         if next!=head.pages.len(){rejected("partition directory extent");return None;}
     }
     let mut source_parts=BTreeMap::<(u8,u16),Vec<String>>::new();let mut page_ordinal=0usize;
-    let builtins=builtin_model(builtin,&identity);let mut recipes=im::HashMap::new();let mut globals=im::HashMap::new();
-    let mut authored=im::HashMap::new();let mut route_rows=Vec::new();let mut shards=Vec::new();let mut total=0usize;let mut valid=true;let mut failure:Option<String>=None;
+    let builtins=builtin_model(builtin,&identity);let mut recipes=im::HashMap::new();
+    let mut route_rows=Vec::new();let mut shards=Vec::new();let mut total=0usize;let mut valid=true;let mut failure:Option<String>=None;
     for pages in head.pages.chunks(8) {
         let keys:Vec<_>=pages.iter().map(|page|Key::new(frontier_namespace(),page)).collect();
         // Frontier pages have no legacy producer. Preserve packed integrity
@@ -1057,19 +1042,16 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
                 if !source_budget::preflight(&bytes,LIMIT).unwrap_or(false){rejected("frontier row allocation/framing bound");return None;}
                 let row=match rmp_serde::from_slice::<FrontierRowHeader>(&bytes){Ok(row)=>row,Err(error)=>{valid=false;failure.get_or_insert_with(||format!("row schema: {error}"));continue;}};
                 if let (Some(directory),Some(part_key))=(&mut directory,part_key){
-                    let (role,name)=match &row{FrontierRowHeader::Owner(name,_)=>(0,Some(name.as_str())),FrontierRowHeader::OwnerRoutes{path,..}=>(0,Some(path.as_str())),FrontierRowHeader::Global(name,_)=>(1,Some(name.as_str())),FrontierRowHeader::AuthoredGlobal(name,_)=>(2,Some(name.as_str())),FrontierRowHeader::Source{identity,..}=>{source_parts.entry(part_key).or_default().push(identity.clone());(3,None)}};
+                    let (role,name)=match &row{FrontierRowHeader::OwnerRoutes{path,..}=>(0,Some(path.as_str())),FrontierRowHeader::Source{identity,..}=>{source_parts.entry(part_key).or_default().push(identity.clone());(3,None)}};
                     if role!=part_key.0||name.is_some_and(|name|FrontierDirectory::bucket(name)!=part_key.1){rejected("partition row domain");return None;}
                     if let Some(name)=name{directory.update(role,name,true);}
 
                 }
                 match row {
                     FrontierRowHeader::OwnerRoutes{path,key,roster,count,routes:_}=>{
-                        if head.version<3||count==0||count>65536||key.len()!=64||!key.bytes().all(|byte|byte.is_ascii_hexdigit())||recipes.insert(path.clone(),key.clone()).is_some(){valid=false;continue;}
+                        if count==0||count>65536||key.len()!=64||!key.bytes().all(|byte|byte.is_ascii_hexdigit())||recipes.insert(path.clone(),key.clone()).is_some(){valid=false;continue;}
                         route_rows.push((path,key,roster,count,page_name,selected_ordinal));
                     },
-                    FrontierRowHeader::Owner(path,key)=>{if head.version>=3{valid=false;continue;}if key.len()!=64||!key.bytes().all(|byte|byte.is_ascii_hexdigit())||recipes.insert(path,key).is_some(){valid=false;}},
-                    FrontierRowHeader::Global(name,field)=>{if globals.insert(name,field).is_some(){valid=false;}},
-                    FrontierRowHeader::AuthoredGlobal(name,field)=>{if authored.insert(name,field).is_some(){valid=false;}},
                     FrontierRowHeader::Source {identity,owner_slots,globals}=> {
                         if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit())||owner_slots.len()>65536||owner_slots.values().map(Vec::len).sum::<usize>()>65536||globals.len()>65536 {valid=false;failure.get_or_insert_with(||format!("source schema: identity_len={} owners={} slots={} globals={}",identity.len(),owner_slots.len(),owner_slots.values().map(Vec::len).sum::<usize>(),globals.len()));continue;}
                         let mut shard=SourceShard {identity,owners:Vec::new(),owner_slots,
@@ -1081,7 +1063,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
             if let Err(error)=rows.finish(){rejected(&format!("page extent: {error}"));return None;}
         }
         if !valid {rejected(failure.as_deref().unwrap_or("row identity or duplicate key"));return None;}
-        if recipes.len()>128000||globals.len()>65536||shards.len()>8192 {rejected("directory count bound");return None;}
+        if recipes.len()>128000||shards.len()>8192 {rejected("directory count bound");return None;}
     }
     if !valid{return None;}
     if let Some(directory)=&directory{
@@ -1092,7 +1074,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
         }}
     }
     let positions=Arc::new(source_positions(&shards));let mut stored_routes=im::HashMap::new();let mut route_reader=None;
-    if head.version>=3{
+    {
         let roster=source_roster_identity(&shards);
         if head.source_roster!=Some(roster)||route_rows.len()!=recipes.len(){rejected("source route complete roster mismatch");return None;}
         let expected=shards.iter().flat_map(|shard|shard.owner_slots.keys().map(String::as_str)).collect::<BTreeSet<_>>();
@@ -1103,9 +1085,9 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
         route_reader=Some(reader);
         if let Some(directory)=&mut directory{directory.routes_complete=true;}
     }
-    let (globals,authored)=if head.version==4 {
+    let (globals,authored)={
         let names=head.global_capsules.as_ref()?;
-        if frontier_pin.is_none()||!globals.is_empty()||!authored.is_empty(){rejected("global capsules require unmixed owned head");return None;}
+        if frontier_pin.is_none(){rejected("global capsules require unmixed owned head");return None;}
         for(name,prefix)in names.iter().zip(["global-selected:","global-authored:"]){
             let Some(digest)=name.strip_prefix(prefix)else{rejected("global capsule role");return None;};
             if digest.len()!=64||!digest.bytes().all(|byte|byte.is_ascii_hexdigit()){rejected("global capsule key");return None;}
@@ -1127,10 +1109,10 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
             maps.push(map);
         }
         let authored=maps.pop()?;let globals=maps.pop()?;(globals,authored)
-    }else{(GlobalFields::from_resident(globals),GlobalFields::from_resident(authored))};
+    };
     let owners=builtins.owners.iter().filter(|(path,_)|!recipes.contains_key(*path)).map(|(path,owner)|(path.clone(),Arc::clone(owner))).collect();
     let model=Arc::new(SemanticDeclarations {generation:next_model_generation(),frontier_pin,frontier_directory:directory.map(Arc::new),owners,globals,recipes,
-        builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {context:Some(Arc::clone(&context)),shards,owners:im::HashMap::new(),authored_globals:authored,global_routes:None,occurrence_routes:head.version>=3,stored_routes,positions,route_reader})),
+        builtin_identity:identity,builtins,source_index:Some(Arc::new(SourceDeclarationIndex {context:Some(Arc::clone(&context)),shards,owners:im::HashMap::new(),authored_globals:authored,global_routes:None,occurrence_routes:true,stored_routes,positions,route_reader})),
         source_error:Mutex::new(None),previous_generation:None,changes:DeclarationChanges::default()});
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE semantic owner frontier restored: owners={} metadata_bytes={total} resident_bytes={} seconds={:.3}",model.recipes.len(),model.resident_bytes(),started.elapsed().as_secs_f64());}
     Some(model)

@@ -28,7 +28,7 @@ impl ProducerStage{
         while !state.written.is_empty(){
             let expected=state.written.iter().take(512).map(|(key,digest)|ReadWitness{key:key.clone(),value_digest:Some(crate::immutable_records::hex(digest.as_bytes()))}).collect::<Vec<_>>();
             let keys=expected.iter().map(|row|row.key.clone()).collect::<Vec<_>>();
-            let observed=self.0.store.witness_many_legacy_bounded(&keys,2*1024*1024,4096,cancel)?;
+            let observed=self.0.store.witness_many_bounded(&keys,2*1024*1024,4096,cancel)?;
             if observed!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged writer member changed before eligibility"));}
             if !matches!(self.0.store.mark_retirable_roots(&expected,cancel)?,Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged member eligibility conflicted"));}
             for witness in expected{if state.written.remove(&witness.key).is_some(){state.written_bytes=state.written_bytes.saturating_sub(witness.key.namespace.len()+witness.key.name.len()+128);}}

@@ -13,7 +13,7 @@ pub(super) struct InputProof {
     namespace_covered: bool,
     #[serde(default)]
     namespace_digest: Option<String>,
-    /// None means the journal covers every file (legacy serialized proofs).
+    /// None means the producer journal covers every file.
     #[serde(default)]
     journal_files: Option<std::collections::BTreeSet<PathBuf>>,
 }
@@ -128,7 +128,7 @@ impl InputProof {
         let merged=self.journal.as_ref().zip(other.journal.as_ref()).and_then(|(left,right)|left.merged(right));
         // Namespace identity belongs to the journal selected below, never to
         // an unrelated side of a failed merge. File-only proofs contribute no
-        // namespace identity; legacy empty-candidate hashes are normalized out.
+        // namespace identity; empty-candidate hashes are normalized out.
         let left_namespace=self.retained_namespace_digest();
         let right_namespace=other.retained_namespace_digest();
         let (journal,coverage,namespace)=if let Some(merged)=merged {

@@ -97,13 +97,13 @@ fn load_family(store:&Store,key:&str,version:u8)->io::Result<Option<(String,Vec<
 fn decode(store:&Store,records:PackedRecords,key:&str,selector:String,root:String,bytes:&[u8],ownership:Ownership)->io::Result<(String,Vec<MetadataEvent>,Rows,dm_output::retained_memory::AllocationReservation)>{
  let allowance=preflight(bytes)?;let lease=reserve(allowance.saturating_add(bytes.len()))?;if root!=format!("group:{}",crate::content_hash::text(Sha256::digest(bytes).into())){return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation group content identity"));}
  let group:Group=rmp_serde::from_slice(bytes).map_err(io::Error::other)?;
- if !(1..=2).contains(&group.version)||group.key!=key||group.rows.is_empty()||group.rows.len()>128{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation group shape"));}
+ if group.version!=2||group.key!=key||group.rows.is_empty()||group.rows.len()>128{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation group shape"));}
  let identity=crate::content_hash::named(b"semantic-invocation-group-source-v1",&(key,&group.events,&group.rows)).map(crate::content_hash::text);
  if identity.as_deref()!=Some(group.identity.as_str()){return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation group semantic identity"));}
- let source=Arc::new(Source{records,store:store.clone(),ownership,root,selector,rows:group.rows,headers:group.headers,summaries:group.summaries,emission_metadata:group.version>=2});
+ let source=Arc::new(Source{records,store:store.clone(),ownership,root,selector,rows:group.rows,headers:group.headers,summaries:group.summaries,emission_metadata:true});
  Ok((group.identity,group.events,Rows{source},lease))
 }
-pub(crate) fn load(store:&Store,key:&str)->io::Result<Option<(String,Vec<MetadataEvent>,Rows,dm_output::retained_memory::AllocationReservation)>>{match load_family(store,key,2)?{Some(row)=>Ok(Some(row)),None=>load_family(store,key,1)}}
+pub(crate) fn load(store:&Store,key:&str)->io::Result<Option<(String,Vec<MetadataEvent>,Rows,dm_output::retained_memory::AllocationReservation)>>{load_family(store,key,2)}
 
 /// A bounded address/payload window, not an independent semantic result cache.
 pub(crate) struct Window {records:PackedRecords,stage:Arc<SharedStage>,rows:HashMap<String,Option<(String,Vec<u8>,OwnedPackedReceipt,dm_output::retained_memory::AllocationReservation)>>,selectors:HashMap<String,String>,bytes:usize}
@@ -111,13 +111,13 @@ impl Window {
  pub(crate) fn retained_bytes(&self)->usize{self.bytes+self.stage.stage.retained_bytes()+self.rows.len()*128+self.selectors.iter().map(|(key,value)|key.capacity()+value.capacity()+96).sum::<usize>()}
  pub(crate) fn selected(&self,key:&str)->bool{self.selectors.contains_key(key)}
  pub(crate) fn raw_bytes(&self)->usize{self.bytes}
- fn load_direct(&mut self,store:&Store,key:&str,legacy:bool)->io::Result<Option<(String,Vec<MetadataEvent>,Rows,dm_output::retained_memory::AllocationReservation)>>{
-  let result=if legacy{load_family(store,key,1)}else{load(store,key)};
-  match result{Err(error)if error.get_ref().is_some_and(|error|error.is::<WorkingSetPressure>())=>{self.rows.clear();self.bytes=0;if legacy{load_family(store,key,1)}else{load(store,key)}},result=>result}
+ fn load_direct(&mut self,store:&Store,key:&str)->io::Result<Option<(String,Vec<MetadataEvent>,Rows,dm_output::retained_memory::AllocationReservation)>>{
+  let result=load(store,key);
+  match result{Err(error)if error.get_ref().is_some_and(|error|error.is::<WorkingSetPressure>())=>{self.rows.clear();self.bytes=0;load(store,key)},result=>result}
  }
  pub(crate) fn load(&mut self,store:&Store,key:&str)->io::Result<Option<(String,Vec<MetadataEvent>,Rows,dm_output::retained_memory::AllocationReservation)>>{
-  let Some(row)=self.rows.remove(key)else{return self.load_direct(store,key,false)};
-  let Some((root,bytes,receipt,raw_lease))=row else{return self.load_direct(store,key,true)};
+  let Some(row)=self.rows.remove(key)else{return self.load_direct(store,key)};
+  let Some((root,bytes,receipt,raw_lease))=row else{return Ok(None)};
   self.bytes=self.bytes.saturating_sub(bytes.capacity()+key.len()+root.len()+receipt.retained_bytes()+128);
   drop(raw_lease);
   let ownership=Ownership::Owned(receipt,self.stage.clone());
@@ -153,16 +153,8 @@ pub(crate) fn prefetch(store:&Store,keys:&[String])->io::Result<Window>{
  }read(&records,&requests,&mut window)?;Ok(window)
 }
 
-#[derive(Clone,PartialEq,Serialize)]
+#[derive(Clone,PartialEq,Serialize,Deserialize)]
 struct TemplateRoute {family:u8,key:[u8;32],group:[u8;32],ordinal:u8,count:u16}
-impl<'de> Deserialize<'de> for TemplateRoute{
- fn deserialize<D:serde::Deserializer<'de>>(deserializer:D)->Result<Self,D::Error>{
-  #[derive(Deserialize)]#[serde(untagged)]enum Digest{Fixed([u8;32]),Legacy(String)}
-  impl Digest{fn required<E:serde::de::Error>(self)->Result<[u8;32],E>{match self{Self::Fixed(value)=>Ok(value),Self::Legacy(value)=>InvocationFragments::digest_bytes(value.strip_prefix("group:").unwrap_or(&value)).ok_or_else(||E::custom("invocation route digest"))}}}
-  #[derive(Deserialize)]struct Wire{family:u8,key:Digest,group:Digest,ordinal:u8,count:u16}
-  let wire=Wire::deserialize(deserializer)?;Ok(Self{family:wire.family,key:wire.key.required()?,group:wire.group.required()?,ordinal:wire.ordinal,count:wire.count})
- }
-}
 impl TemplateRoute{fn group_name(&self)->String{format!("group:{}",crate::content_hash::text(self.group))}fn key_name(&self)->String{crate::content_hash::text(self.key)}}
 impl dm_store::AddressedValue for TemplateRoute{fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()}}
 #[derive(Serialize,Deserialize)]
@@ -184,8 +176,7 @@ impl Publisher {
  pub(crate) fn new(store:Store,scope:&str)->io::Result<Self>{Ok(Self{records:records(store.clone())?,directory:directory(store.clone())?,scope:ScopedRootPublisher::new(store.clone(),format!("invocation-group-current-v2-{}",env!("DM_EMISSION_FINGERPRINT")),scope)?,previous:None,local:store.begin_producer_stage(None)?,outer:store.begin_producer_stage(None)?,store,source_pending:Vec::new(),directory_pending:Vec::new(),groups:Vec::new(),bytes:0,selected:Vec::new(),pages:Vec::new(),active:false,routes:Default::default(),previous_routes:None,previous_route_encoding:0})}
  pub(crate) fn begin(&mut self)->io::Result<()>{let previous=self.scope.pin_current(None)?;let local=self.store.begin_producer_stage(None)?;let outer=self.store.begin_producer_stage(None)?;let mut previous_route_encoding=0;let previous_routes=if let Some(pin)=&previous{
  let bytes=self.records.read_many(&[pin.root().name.clone()],LIMIT,LIMIT,None)?.pop().flatten().ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"pinned invocation generation missing"))?;let bound=preflight(&bytes)?;let _lease=reserve(bound.saturating_add(bytes.capacity()))?;if pin.root().name!=format!("generation:{}",crate::content_hash::text(Sha256::digest(&bytes).into())){return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation generation content identity"));}
- if bytes.first().is_some_and(|byte|(*byte&0xf0)==0x90||*byte==0xdc||*byte==0xdd){let pages:Vec<String>=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;if pages.len()>1023{return Err(io::Error::new(io::ErrorKind::InvalidData,"legacy invocation generation extent"));}None}
- else{let mut head:Generation=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;if head.version!=2||head.route_encoding>1||head.pages.len()>1022||head.count>2_000_000{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation generation schema"));}previous_route_encoding=head.route_encoding;head.routes.bind(&self.store)?;if head.routes.len()!=head.count{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation route complete count"));}Some(head.routes)}
+ let mut head:Generation=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;if head.version!=2||head.route_encoding!=1||head.pages.len()>1022||head.count>2_000_000{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation generation schema"));}previous_route_encoding=head.route_encoding;head.routes.bind(&self.store)?;if head.routes.len()!=head.count{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation route complete count"));}Some(head.routes)
  }else{None};self.routes=Default::default();self.previous_routes=previous_routes;self.previous_route_encoding=previous_route_encoding;self.previous=previous;self.local=local;self.outer=outer;self.source_pending.clear();self.directory_pending.clear();self.groups.clear();self.selected.clear();self.pages.clear();self.bytes=0;self.active=true;Ok(())}
  pub(crate) fn retained_bytes(&self)->usize{self.routes.retained_bytes()+self.previous_routes.as_ref().map_or(0,dm_store::AddressedMap::retained_bytes)+self.scope.retained_bytes()+self.previous.as_ref().map_or(0,RootPin::retained_bytes)+self.local.retained_bytes()+self.outer.retained_bytes()+self.bytes+self.selected.capacity()*std::mem::size_of::<Selection>()+self.selected.iter().map(|row|row.selector.namespace.capacity()+row.selector.name.capacity()+row.root.namespace.capacity()+row.root.name.capacity()+match &row._ownership{Some(Ownership::Pinned(pin))=>pin.retained_bytes(),Some(Ownership::Owned(receipt,_))=>receipt.retained_bytes(),None=>0}).sum::<usize>()+self.pages.capacity()*std::mem::size_of::<String>()+self.pages.iter().map(|name|name.capacity()+32).sum::<usize>()}
  fn leaves(&mut self)->io::Result<()>{if !self.source_pending.is_empty(){applied(self.records.write_many_owned(&self.source_pending,&BTreeMap::new(),&self.local,None)?)?;self.bytes=self.bytes.saturating_sub(self.source_pending.iter().map(leaf_charge).sum::<usize>());self.source_pending.clear();}if !self.directory_pending.is_empty(){applied(self.directory.write_many_owned(&self.directory_pending,&BTreeMap::new(),&self.local,None)?)?;self.bytes=self.bytes.saturating_sub(self.directory_pending.iter().map(leaf_charge).sum::<usize>());self.directory_pending.clear();}Ok(())}
@@ -206,11 +197,11 @@ impl Publisher {
   if requests.len()>4096{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation route request extent"));}
   let request_bytes=requests.iter().map(|(path,decl)|path.capacity()+decl.capacity()+256).sum::<usize>();if request_bytes>LIMIT{return Ok(output)};
   let keys=requests.iter().map(|(path,decl)|route_key(path,decl)).collect::<Vec<_>>();let mut selected=Vec::new();
-  for(first,chunk)in keys.chunks(1024).enumerate(){let borrowed=chunk.iter().map(String::as_str).collect::<Vec<_>>();for(at,row)in routes.get_many(&borrowed)?.into_iter().enumerate(){if let Some(row)=row{if !(1..=2).contains(&row.family)||row.count==0||row.count>128||u16::from(row.ordinal)>=row.count{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation template route"));}selected.push((first*1024+at,row));}}}
+  for(first,chunk)in keys.chunks(1024).enumerate(){let borrowed=chunk.iter().map(String::as_str).collect::<Vec<_>>();for(at,row)in routes.get_many(&borrowed)?.into_iter().enumerate(){if let Some(row)=row{if row.family!=2||row.count==0||row.count>128||u16::from(row.ordinal)>=row.count{return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation template route"));}selected.push((first*1024+at,row));}}}
   let stage=Arc::new(SharedStage{stage:self.store.begin_producer_stage(None)?});let mut groups=BTreeMap::<(u8,String,String),Vec<(usize,TemplateRoute)>>::new();
   for(at,row)in selected{groups.entry((row.family,row.group_name(),row.key_name())).or_default().push((at,row));}
   let mut bytes_live=0usize;
-  for family_id in [1,2]{let records=family(self.store.clone(),family_id)?;let family_groups=groups.iter().filter(|((id,_,_),_)|*id==family_id).collect::<Vec<_>>();
+  for family_id in [2]{let records=family(self.store.clone(),family_id)?;let family_groups=groups.iter().filter(|((id,_,_),_)|*id==family_id).collect::<Vec<_>>();
    fn read(publisher:&Publisher,records:&PackedRecords,groups:&[(&(u8,String,String),&Vec<(usize,TemplateRoute)>)],stage:&Arc<SharedStage>,requests:&[(String,String)],keys:&[String],output:&mut HashMap<String,Handle>,bytes_live:&mut usize)->io::Result<()>{
     if groups.is_empty()||*bytes_live>=LIMIT{return Ok(())}let names=groups.iter().map(|((_,name,_),_)|name.clone()).collect::<Vec<_>>();
     let rows=match records.read_many_owned_receipts(&names,LIMIT,LIMIT.saturating_sub(*bytes_live),&stage.stage,None){Ok(rows)=>rows,Err(error)if error.kind()==io::ErrorKind::InvalidInput&&groups.len()>1=>{let mid=groups.len()/2;read(publisher,records,&groups[..mid],stage,requests,keys,output,bytes_live)?;return read(publisher,records,&groups[mid..],stage,requests,keys,output,bytes_live)},Err(error)if error.kind()==io::ErrorKind::InvalidInput&&*bytes_live>0=>return Ok(()),Err(error)=>return Err(error)};
@@ -225,7 +216,7 @@ impl Publisher {
   }Ok(output)
  }
  pub(crate) fn boundary(&mut self)->io::Result<()>{if self.selected.len()==32{self.page()?;}Ok(())}
- pub(crate) fn carry(&mut self,rows:&Rows)->io::Result<()>{if !self.active{return Err(io::Error::other("invocation source generation not active"));}if self.selected.len()==32{self.page()?;}let source=&rows.source;let family=if source.records.locator_key(&source.root).namespace==self.records.locator_key(&source.root).namespace{2}else{1};self.routes(source.selector.strip_prefix("selector:").ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"source selector key"))?,&source.root,family,&source.rows)?;self.selected.push(Selection{selector:source.records.locator_key(&source.selector),root:source.records.locator_key(&source.root),_ownership:Some(source.ownership.clone())});Ok(())}
+ pub(crate) fn carry(&mut self,rows:&Rows)->io::Result<()>{if !self.active{return Err(io::Error::other("invocation source generation not active"));}if self.selected.len()==32{self.page()?;}let source=&rows.source;let family=2;self.routes(source.selector.strip_prefix("selector:").ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"source selector key"))?,&source.root,family,&source.rows)?;self.selected.push(Selection{selector:source.records.locator_key(&source.selector),root:source.records.locator_key(&source.root),_ownership:Some(source.ownership.clone())});Ok(())}
  fn page(&mut self)->io::Result<()>{self.flush()?;if self.selected.is_empty(){return Ok(())}if self.pages.len()>=1022{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation source generation page bound"));}let keys=self.selected.iter().flat_map(|row|[row.selector.clone(),row.root.clone()]).collect::<Vec<_>>();let witnesses=self.store.witness_many(&keys,128*1024,None)?;if witnesses.len()!=keys.len()||witnesses.iter().any(|row|row.value_digest.is_none()){return Err(io::Error::new(io::ErrorKind::InvalidData,"current invocation source selection missing"));}applied(self.local.retain_named(&witnesses,None)?)?;let bytes=encode(&(&keys,&witnesses))?;let name=format!("generation-page:{}",crate::content_hash::text(Sha256::digest(&bytes).into()));applied(self.records.write_many_owned(&[(name.clone(),bytes)],&BTreeMap::from([(self.records.locator_key(&name),keys)]),&self.outer,None)?)?;self.pages.push(name);self.selected.clear();self.local.mark_complete_packed_members(None)?;self.local=self.store.begin_producer_stage(None)?;Ok(())}
  pub(crate) fn finish(&mut self)->io::Result<()>{if !self.active{return Ok(())}self.page()?;if self.pages.len()>1022{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation source generation page bound"));}let reconciled=if self.previous_route_encoding==1{if let Some(previous)=&self.previous_routes{previous.reconcile_complete(&self.routes)?}else{self.routes.clone()}}else{self.routes.clone()};
  let (routes,route_root)=reconciled.capture_owned_with_dependencies(&self.store,&self.outer,&|_,route|Ok(vec![family(self.store.clone(),route.family)?.locator_key(&route.group_name())]))?;
@@ -234,7 +225,7 @@ impl Publisher {
  if !self.active{return Err(io::Error::other("invocation source generation not active"));}
  if self.selected.len()==32{self.page()?;}
  if plans.is_empty()||plans.len()>128{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation group count"));}
- if plans.iter().any(|plan|plan.authored_header.is_some()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"legacy authored invocation requires resident group"));}
+
  for plan in plans{if let TemplateSource::Lazy(handle)=&plan.template{if !handle.source.store.same_store(&self.store){return Err(io::Error::new(io::ErrorKind::InvalidInput,"invocation template source store mismatch"));}}}
  let carried=plans.iter().filter_map(|plan|match &plan.template{TemplateSource::Lazy(handle)if handle.source.records.locator_key(&handle.projection().template).namespace==self.records.locator_key(&handle.projection().template).namespace=>Some(handle),_=>None}).collect::<Vec<_>>();
  // Accepted source handles remain alive throughout exact locator retention.
@@ -249,9 +240,7 @@ impl Publisher {
    if handle.source.records.locator_key(&projection.template).namespace==self.records.locator_key(&projection.template).namespace{
     children.push(handle.source.records.locator_key(&projection.template));rows.push(projection.clone());
    }else{
-    // Explicit protected v1 compatibility: migrate actual bytes into the v2 family.
-    let template=handle.template()?;let bytes=encode(template.as_ref())?;preflight(&bytes)?;let name=format!("template:{}",crate::content_hash::text(Sha256::digest(&bytes).into()));
-    children.push(self.records.locator_key(&name));rows.push(Projection::from_template(&template,name.clone()));self.leaf(false,name,bytes)?;
+    return Err(io::Error::new(io::ErrorKind::InvalidData,"invocation template source family mismatch"));
    }
   }else{
    let template=plan.template_required()?;let bytes=encode(template.as_ref())?;preflight(&bytes)?;let name=format!("template:{}",crate::content_hash::text(Sha256::digest(&bytes).into()));

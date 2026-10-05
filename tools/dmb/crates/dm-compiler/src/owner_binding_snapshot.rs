@@ -199,14 +199,14 @@ fn open_reader(store:Store,identity:&str)->io::Result<Arc<Reader>>{
  let bytes=rows.first().and_then(Option::as_ref).ok_or_else(invalid)?;
  if format!("{:x}",Sha256::digest(bytes))!=identity{return Err(invalid());}
  let index:Index=rmp_serde::from_slice(bytes).map_err(|_|invalid())?;
- if !matches!(index.version,2|3|4|5|6)||index.count==0||index.count>100000||index.pages.is_empty()||index.pages.len()>512||index.count>index.pages.len().saturating_mul(512)||index.summary_pages.len()>196||index.pages.len()+index.summary_pages.len()>1023||index.summary_pages.iter().any(|name|!name.strip_prefix("summary-ownership:").is_some_and(valid))||index.summary_pages.iter().collect::<BTreeSet<_>>().len()!=index.summary_pages.len()||(index.version==2&&!index.summary_pages.is_empty()){return Err(invalid());}
+ if index.version!=6||index.count==0||index.count>100000||index.pages.is_empty()||index.pages.len()>512||index.count>index.pages.len().saturating_mul(512)||index.summary_pages.len()>196||index.pages.len()+index.summary_pages.len()>1023||index.summary_pages.iter().any(|name|!name.strip_prefix("summary-ownership:").is_some_and(valid))||index.summary_pages.iter().collect::<BTreeSet<_>>().len()!=index.summary_pages.len(){return Err(invalid());}
  let page_names:Vec<_>=index.pages.iter().map(|(_,name)|name.clone()).collect();let mut unique=BTreeSet::new();let mut entries=Vec::with_capacity(index.count);let mut metadata_bytes=std::mem::size_of::<Reader>();
  for (page_window,window) in index.pages.chunks(64).zip(page_names.chunks(64)){
   let rows=records.read_many(window,1024*1024,8*1024*1024,None)?;if rows.len()!=window.len(){return Err(invalid());}
   for((bucket,name),bytes)in page_window.iter().zip(rows){
    let Some(digest)=name.strip_prefix("page:")else{return Err(invalid())};if !valid(digest)||!unique.insert(name.clone()){return Err(invalid());}
    let bytes=bytes.ok_or_else(invalid)?;if format!("{:x}",Sha256::digest(&bytes))!=digest{return Err(invalid());}
-   let rows:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>,Option<[u8;32]>)>=if index.version==6{rmp_serde::from_slice(&bytes).map_err(|_|invalid())?}else if index.version==5{let legacy:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>)>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;legacy.into_iter().map(|(owner,root,topology,field)|(owner,root,topology,field,None)).collect()}else if index.version==4{let legacy:Vec<(String,[u8;32],Option<(bool,Option<String>)>)>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;legacy.into_iter().map(|(owner,root,topology)|(owner,root,topology,None,None)).collect()}else{let legacy:Vec<(String,[u8;32])>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;legacy.into_iter().map(|(owner,root)|(owner,root,None,None,None)).collect()};
+   let rows:Vec<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>,Option<[u8;32]>)>=rmp_serde::from_slice(&bytes).map_err(|_|invalid())?;
    if rows.len()>512||rows.windows(2).any(|rows|rows[0].0>=rows[1].0)||rows.iter().any(|(owner,_,topology,_,_)|topology.as_ref().and_then(|(_,parent)|parent.as_ref()).is_some_and(|parent|parent.len()>16384)||owner.len()>16384||Sha256::digest(owner.as_bytes())[0]!=*bucket){return Err(invalid());}
    metadata_bytes=metadata_bytes.saturating_add(rows.iter().map(|(owner,_,topology,_,_)|owner.capacity()+std::mem::size_of::<(String,[u8;32],Option<(bool,Option<String>)>,Option<[u8;32]>,Option<[u8;32]>)>()+topology.as_ref().and_then(|(_,parent)|parent.as_ref()).map_or(0,String::capacity)).sum::<usize>());if metadata_bytes>8*1024*1024{return Err(invalid());}entries.extend(rows);
   }
@@ -246,7 +246,7 @@ impl dm_codegen_byond::OwnerBindingResolver for Reader{
  }
  fn receipt(&self,owner:&str)->Result<Option<dm_codegen_byond::OwnerBindingReceipt>,String>{
   let row=if let Some(current)=&self.current{current.get(owner).map(|entry|(entry.root,entry.topology.as_ref()))}else{self.entries.binary_search_by(|(path,_,_,_,_)|path.as_str().cmp(owner)).ok().map(|at|(self.entries[at].1,self.entries[at].2.as_ref()))};
-  let Some((root,topology))=row else{return Ok(None)};let Some((physical,parent))=topology else{return Err("legacy owner topology unavailable".into())};
+  let Some((root,topology))=row else{return Ok(None)};let Some((physical,parent))=topology else{return Err("owner topology unavailable".into())};
   Ok(Some(dm_codegen_byond::OwnerBindingReceipt{root,physical:*physical,parent:parent.clone()}))
  }
  fn identity(&self)->&str{&self.identity}

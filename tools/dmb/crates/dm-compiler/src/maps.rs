@@ -246,7 +246,7 @@ impl MapInitializerSession {
                 continue;
             }
             let (source, bindings) = map_initializer_source(assignment)?;
-            let digest = crate::incremental::digest(source.as_bytes());
+            let digest = crate::source_outline::digest(source.as_bytes());
             let key = crate::ProcKey {
                 path: format!("@map|{digest}"),
                 occurrence: 0,

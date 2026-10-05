@@ -38,7 +38,6 @@ use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -285,7 +284,6 @@ struct CachedUnit {
     file_dir_changes: Vec<FileDirChange>,
 }
 
-const CACHE_FORMAT_VERSION: u32 = 13;
 const PREFETCH_BYTES: usize = 4 * 1024 * 1024;
 const PUBLICATION_BYTES: usize = 2 * 1024 * 1024;
 const BLOB_NAMESPACE: &str = "preprocess-expansion-v13";
@@ -294,7 +292,6 @@ const MAX_CACHED_ORIGINS: usize = 8192;
 const MAX_CACHED_PATHS: usize = 8192;
 // Keep the station's current include closure resident across ordinary edits.
 const MAX_CACHE_RESIDENT_BYTES: usize = 160 * 1024 * 1024;
-const MAX_CACHE_FILE_BYTES: u64 = 128 * 1024 * 1024;
 
 fn macro_hash(name: &str, definition: &Macro) -> [u8; 32] {
     let mut hasher = Sha256::new();
@@ -320,6 +317,7 @@ fn xor_digest(state: &mut [u8; 32], entry: [u8; 32]) {
         *byte ^= change;
     }
 }
+#[cfg(test)]
 static CACHE_TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 // Parser/preprocessor fixes must invalidate saved expansions as well as source edits.
@@ -338,13 +336,7 @@ fn cache_compiler_fingerprint() -> String {
         .clone()
 }
 
-#[derive(Serialize, Deserialize)]
-struct CacheFile {
-    version: u32,
-    #[serde(default)]
-    compiler_fingerprint: String,
-    entries: BTreeMap<PathBuf, Vec<DiskEntry>>,
-}
+
 
 #[derive(Serialize, Deserialize)]
 struct DiskEntry {
@@ -535,15 +527,6 @@ impl CachedUnit {
             &&self.segments.iter().try_fold(0usize,|sum,segment|sum.checked_add(segment.len))==Some(self.output_extent)
     }
 
-    /// Explicit legacy flat export boundary; production incremental storage
-    /// writes addressed source segments and never calls this materializer.
-    fn legacy_disk_entry(&self)->Result<DiskEntry,String>{
-        let mut disk=DiskEntry::from(self);if self.segments.is_empty(){return Ok(disk);}
-        if !self.valid_digests(){return Err("invalid segment-backed unit export".into());}
-        let mut text=String::with_capacity(self.output_extent);
-        for segment in self.segments.iter(){let piece=if segment.text.len()==segment.len{Arc::clone(&segment.text)}else{dm_syntax::read_verified_segment(segment.backing.as_ref().ok_or("unit export lacks backing")?.as_ref(),segment.len,Some(segment.digest))?};text.push_str(&piece);}
-        if text.len()!=self.output_extent{return Err("unit export extent mismatch".into());}disk.output_text=text;Ok(disk)
-    }
     fn resident_bytes(&self) -> usize {
         let paths = self
             .units
@@ -617,12 +600,7 @@ impl CachedUnit {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-struct CacheIndex {
-    version: u32,
-    compiler_fingerprint: String,
-    entries: BTreeMap<PathBuf, Vec<String>>,
-}
+
 
 
 impl PreprocessCache {
@@ -640,38 +618,8 @@ impl PreprocessCache {
     /// are visited. Chunks are immutable SHA-256 addressed and shared by worktrees.
     pub fn load_incremental(path: &Path) -> Self {
         let database=path.with_extension("parts.redb");
-        if database.exists(){if let Ok(store)=dm_store::Store::open(&database){match unit_index_disk::restore(&store,path){Ok(Some((index,directories,pin)))=>return Self{disk:Some((database.clone(),index)),disk_store:Some((database,store)),disk_pin:Some(pin),disk_directories:directories,..Default::default()},Ok(None)=>{},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scoped unit index rejected: {error}");}}}}}
-        let index_path = path.with_extension("index.json");
-        let Ok(metadata) = fs::metadata(&index_path) else {
-            return Self::load(path);
-        };
-        if metadata.len() > 4 * 1024 * 1024 {
-            return Self::default();
-        }
-        let Ok(bytes) = fs::read(&index_path) else {
-            return Self::default();
-        };
-        let Ok(index) = serde_json::from_slice::<CacheIndex>(&bytes) else {
-            return Self::default();
-        };
-        if index.version != CACHE_FORMAT_VERSION
-            || index.compiler_fingerprint != cache_compiler_fingerprint()
-            || index.entries.len() > MAX_CACHED_PATHS
-        {
-            return Self::default();
-        }
-        if index.entries.values().any(|keys| {
-            keys.len() > 2
-                || keys
-                    .iter()
-                    .any(|key| key.len() != 64 || !key.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        }) {
-            return Self::default();
-        }
-        Self {
-            disk: Some((path.with_extension("parts.redb"), index.entries)),
-            ..Default::default()
-        }
+        if let Ok(store)=dm_store::Store::open(&database){match unit_index_disk::restore(&store,path){Ok(Some((index,directories,pin)))=>return Self{disk:Some((database.clone(),index)),disk_store:Some((database,store)),disk_pin:Some(pin),disk_directories:directories,..Default::default()},Ok(None)=>{},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scoped unit index rejected: {error}");}}}}
+        Self::default()
     }
 
     fn load_unit(&mut self, path: &Path, project:&Path) {
@@ -712,20 +660,9 @@ impl PreprocessCache {
         let mut units = Vec::new();
         for key in &keys {
             let Some(Some(bytes)) = self.raw_prefetch.get(key) else { continue; };
-            let unit_result=if bytes.starts_with(unit_transport::MAGIC){
-                let (Some((_,store)),Some(pin))=(&self.disk_store,&self.disk_pin)else{continue;};
-                unit_transport::read(store,bytes,project,pin)
-            }else{
-            let decoded=if bytes.starts_with(b"DMPPQ01"){let Some((_,store))=&self.disk_store else{continue;};match query_results::read(store,bytes){Ok(bytes)=>bytes,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE include result rejected: {error}");}continue;}}}else{bytes.to_vec()};
-            let Ok(entry) = serde_json::from_slice::<DiskEntry>(&decoded) else{continue;};
-                if !entry.origins.valid() {continue;}
-                let mut unit = CachedUnit::from(entry);unit.recipe_project=project.to_path_buf();
-                if let Some(descriptor)=&unit.recipe_transport{
-                    let Some((_,store))=&self.disk_store else{continue;};
-                    match child_results_disk::read(store,descriptor,project,&unit.dependencies){Ok((recipes,node))=>{unit.child_recipes=recipes;unit.dependency_node=Some(node);},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE unit child recipe rejected: {error}");}continue;}}
-                }
-                Ok(unit)
-            };
+            if !bytes.starts_with(unit_transport::MAGIC){continue;}
+            let (Some((_,store)),Some(pin))=(&self.disk_store,&self.disk_pin)else{continue;};
+            let unit_result=unit_transport::read(store,bytes,project,pin);
             if let Ok(unit)=unit_result{
                 if unit.output_extent <= MAX_CACHED_LEAF_BYTES
                     && unit.origins.len() <= MAX_CACHED_ORIGINS
@@ -841,122 +778,6 @@ impl PreprocessCache {
         }
     }
 
-    /// Invalid or outdated files are ignored; source and macro keys are checked
-    /// again before every replay, even after a successful disk load.
-    pub fn load(path: &Path) -> Self {
-        if fs::metadata(path).is_ok_and(|metadata| metadata.len() > MAX_CACHE_FILE_BYTES) {
-            return Self::default();
-        }
-        let Ok(bytes) = fs::read(path) else {
-            return Self::default();
-        };
-        if bytes.len() as u64 > MAX_CACHE_FILE_BYTES {
-            return Self::default();
-        }
-        // Saved files have a deterministic envelope. Reject compiler/schema
-        // changes before allocating and decoding all cached source bodies.
-        // Full JSON validation below remains mandatory for matching envelopes.
-        let expected_prefix = format!(
-            "{{\"version\":{},\"compiler_fingerprint\":\"{}\",\"entries\":",
-            CACHE_FORMAT_VERSION,
-            cache_compiler_fingerprint()
-        );
-        if !bytes.starts_with(expected_prefix.as_bytes()) {
-            return Self::default();
-        }
-        let Ok(file) = serde_json::from_slice::<CacheFile>(&bytes) else {
-            return Self::default();
-        };
-        if file.version != CACHE_FORMAT_VERSION
-            || file.compiler_fingerprint != cache_compiler_fingerprint()
-        {
-            return Self::default();
-        }
-        let mut cache = Self {
-            child_rebindings:0,
-            include_queries:Default::default(),
-            ordered_blocks:Default::default(),
-            transitions:Default::default(),
-            entries: file
-                .entries
-                .into_iter()
-                .take(MAX_CACHED_PATHS)
-                .map(|(path, entries)| {
-                    (
-                        path,
-                        entries
-                            .into_iter()
-                            .take(2)
-                            .filter(|entry|entry.origins.valid())
-                            .map(CachedUnit::from)
-                            .filter(CachedUnit::valid_digests)
-                            .collect(),
-                    )
-                })
-                .collect(),
-            resident_bytes: 0,
-            disk: None,
-            disk_store: None,
-            disk_pin:None,
-            disk_directories:BTreeMap::new(),
-            dirty: BTreeSet::new(),
-            hits: 0,
-            misses: 0,
-            raw_prefetch: BTreeMap::new(),
-            raw_prefetch_bytes: 0,
-        };
-        cache.resident_bytes = cache
-            .entries
-            .iter()
-            .map(|(path, entries)| {
-                path.as_os_str().len()
-                    + entries
-                        .iter()
-                        .map(CachedUnit::resident_bytes)
-                        .sum::<usize>()
-            })
-            .sum();
-        cache.enforce_budget(MAX_CACHE_RESIDENT_BYTES);
-        cache
-    }
-
-    pub fn save(&self, path: &Path) -> Result<(), String> {
-        let file = CacheFile {
-            version: CACHE_FORMAT_VERSION,
-            compiler_fingerprint: cache_compiler_fingerprint(),
-            entries: self
-                .entries
-                .iter()
-                .map(|(path, entries)| {
-                    Ok::<_,String>((path.clone(), entries.iter().map(CachedUnit::legacy_disk_entry).collect::<Result<Vec<_>,_>>()?))
-                })
-                .collect::<Result<BTreeMap<_,_>,_>>()?,
-        };
-        let bytes = serde_json::to_vec(&file).map_err(|error| error.to_string())?;
-        if bytes.len() as u64 > MAX_CACHE_FILE_BYTES {
-            return Err("preprocess cache exceeds disk size limit".into());
-        }
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        }
-        let sequence = CACHE_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let temp = path.with_extension(format!("tmp-{}-{sequence}", std::process::id()));
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)
-            .map_err(|error| error.to_string())?;
-        file.write_all(&bytes)
-            .and_then(|()| file.sync_all())
-            .map_err(|error| error.to_string())?;
-        drop(file);
-        let result = atomic_replace(&temp, path);
-        if result.is_err() {
-            let _ = fs::remove_file(&temp);
-        }
-        result.map_err(|error| error.to_string())
-    }
-
     pub fn clear(&mut self) {
         self.include_queries=Default::default();
         self.entries.clear();
@@ -968,44 +789,6 @@ impl PreprocessCache {
         self.hits = 0;
         self.misses = 0;
     }
-}
-
-fn atomic_replace(source: &Path, destination: &Path) -> std::io::Result<()> {
-    atomic_replace_mode(source, destination, true)
-}
-
-#[cfg(windows)]
-fn atomic_replace_mode(source: &Path, destination: &Path, durable: bool) -> std::io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    #[link(name = "Kernel32")]
-    unsafe extern "system" {
-        fn MoveFileExW(source: *const u16, destination: *const u16, flags: u32) -> i32;
-    }
-    let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
-    let destination: Vec<u16> = destination
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
-    // Same-directory move with replacement leaves readers seeing either the
-    // previous complete file or the new complete file.
-    let ok = unsafe {
-        MoveFileExW(
-            source.as_ptr(),
-            destination.as_ptr(),
-            0x1 | if durable { 0x8 } else { 0 },
-        )
-    };
-    if ok == 0 {
-        Err(std::io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
-}
-
-#[cfg(not(windows))]
-fn atomic_replace_mode(source: &Path, destination: &Path, _durable: bool) -> std::io::Result<()> {
-    fs::rename(source, destination)
 }
 
 /// Preprocess a DME root. Each include occurrence is expanded in source order, even when a
@@ -3313,36 +3096,6 @@ mod tests {
     }
 
     #[test]
-    fn leaf_disk_cache_replays_across_project_roots() {
-        let first = PathBuf::from("C:/first/game.dme");
-        let second = PathBuf::from("C:/second/game.dme");
-        let first_leaf = PathBuf::from("C:/first/code/test.dm");
-        let second_leaf = PathBuf::from("C:/second/code/test.dm");
-        let files = Memory(BTreeMap::from([
-            (first.clone(), "#include \"code/test.dm\"\n".into()),
-            (second.clone(), "#include \"code/test.dm\"\n".into()),
-            (first_leaf.clone(), "/obj/test\n  file = __FILE__\n".into()),
-            (second_leaf.clone(), "/obj/test\n  file = __FILE__\n".into()),
-        ]));
-        let mut cache = PreprocessCache::default();
-        let left = preprocess_project_cached(&first, &files, &BTreeMap::new(), &mut cache);
-        let path = std::env::temp_dir().join(format!(
-            "dm-preprocess-roots-test-{}-{}.json",
-            std::process::id(),
-            CACHE_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        cache.save(&path).unwrap();
-        let mut restored = PreprocessCache::load(&path);
-        let right = preprocess_project_cached(&second, &files, &BTreeMap::new(), &mut restored);
-        assert_eq!(right.text, left.text);
-        assert_eq!(right.text, "/obj/test\n  file = \"code/test.dm\"\n");
-        assert_eq!(restored.hits, 1);
-        assert_eq!(right.origins[0].path.as_path(), second_leaf.as_path());
-        assert_eq!(right.units[0].path, second_leaf);
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
     fn conditional_macro_name_allows_trailing_comment() {
         let files = fixture(&[
             ("game.dme", "#include \"leaf.dm\"\n"),
@@ -3680,228 +3433,6 @@ mod tests {
     }
 
     #[test]
-    fn cached_macro_delta_replays_define_and_undef() {
-        let files = fixture(&[
-            (
-                "game.dme",
-                "#define OLD 1\n#include \"a.dm\"\n#include \"b.dm\"\n",
-            ),
-            ("a.dm", "#undef OLD\n#define NEW 7\n#define NEW 8\n"),
-            ("b.dm", "/obj/b\n  x = NEW\n"),
-        ]);
-        let mut cache = PreprocessCache::default();
-        let first =
-            preprocess_project_cached(Path::new("game.dme"), &files, &BTreeMap::new(), &mut cache);
-        let second =
-            preprocess_project_cached(Path::new("game.dme"), &files, &BTreeMap::new(), &mut cache);
-        assert_eq!(first, second);
-        assert_eq!(cache.hits, 2);
-        assert!(!second.final_macros.contains_key("OLD"));
-        assert_eq!(second.final_macros["NEW"].replacement, "8");
-        assert!(second.text.contains("x = 8"));
-        assert_eq!(cache.entries[Path::new("a.dm")][0].macro_changes.len(), 2);
-        let path = std::env::temp_dir().join(format!(
-            "dm-preprocess-delta-test-{}-{}.json",
-            std::process::id(),
-            CACHE_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        cache.save(&path).unwrap();
-        let mut restored = PreprocessCache::load(&path);
-        let from_disk = preprocess_project_cached(
-            Path::new("game.dme"),
-            &files,
-            &BTreeMap::new(),
-            &mut restored,
-        );
-        assert_eq!(from_disk, first);
-        assert_eq!(restored.hits, 2);
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn source_digest_rejects_same_length_edits_and_obsolete_or_corrupt_cache() {
-        let first_files = fixture(&[
-            ("game.dme", "#include \"a.dm\"\n"),
-            ("a.dm", "/obj/a\n  x = 7\n"),
-        ]);
-        let second_files = fixture(&[
-            ("game.dme", "#include \"a.dm\"\n"),
-            ("a.dm", "/obj/a\n  x = 8\n"),
-        ]);
-        let mut cache = PreprocessCache::default();
-        let first = preprocess_project_cached(
-            Path::new("game.dme"),
-            &first_files,
-            &BTreeMap::new(),
-            &mut cache,
-        );
-        let path = std::env::temp_dir().join(format!(
-            "dm-source-digest-{}-{}.json",
-            std::process::id(),
-            CACHE_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        cache.save(&path).unwrap();
-        let bytes = fs::read(&path).unwrap();
-        let mut restored = PreprocessCache::load(&path);
-        let second = preprocess_project_cached(
-            Path::new("game.dme"),
-            &second_files,
-            &BTreeMap::new(),
-            &mut restored,
-        );
-        assert_eq!(restored.hits, 0);
-        assert_eq!(restored.misses, 1);
-        assert_ne!(first.text, second.text);
-        assert!(second.text.contains("x = 8"));
-        let mut file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        file["version"] = serde_json::json!(7);
-        fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
-        assert!(PreprocessCache::load(&path).entries.is_empty());
-        file["version"] = serde_json::json!(CACHE_FORMAT_VERSION);
-        file["compiler_fingerprint"] = serde_json::json!("obsolete");
-        fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
-        assert!(PreprocessCache::load(&path).entries.is_empty());
-        fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
-        assert!(PreprocessCache::load(&path).entries.is_empty());
-        fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn sharded_cache_is_lazy_rewrites_only_changed_chunks_and_checks_corruption() {
-        let mut files = fixture(&[
-            ("game.dme", "#include \"a.dm\"\n#include \"b.dm\"\n"),
-            ("a.dm", "/proc/a()\n return 1\n"),
-            ("b.dm", "/proc/b()\n return 2\n"),
-        ]);
-        let directory = std::env::temp_dir().join(format!(
-            "dm-shards-{}-{}",
-            std::process::id(),
-            CACHE_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&directory).unwrap();
-        let path = directory.join("cache.json");
-        let mut cache = PreprocessCache::default();
-        preprocess_project_cached(Path::new("game.dme"), &files, &BTreeMap::new(), &mut cache);
-        cache.save_incremental(&path).unwrap();
-        let first_index: CacheIndex =
-            serde_json::from_slice(&fs::read(path.with_extension("index.json")).unwrap()).unwrap();
-        let b_key = first_index.entries[Path::new("b.dm")][0].clone();
-        let store = dm_store::Store::open(path.with_extension("parts.redb")).unwrap();
-        let b_record = dm_store::Key::new(BLOB_NAMESPACE, b_key);
-        let b_bytes = store.read_many(&[b_record.clone()], None).unwrap().values.remove(0).unwrap();
-        let mut restored = PreprocessCache::load_incremental(&path);
-        assert!(restored.entries.is_empty(), "load decodes only the index");
-        files
-            .0
-            .insert(PathBuf::from("a.dm"), "/proc/a()\n return 3\n".into());
-        let changed = preprocess_project_cached(
-            Path::new("game.dme"),
-            &files,
-            &BTreeMap::new(),
-            &mut restored,
-        );
-        assert_eq!(
-            changed,
-            preprocess_project(Path::new("game.dme"), &files, &BTreeMap::new())
-        );
-        assert_eq!(restored.hits, 1);
-        restored.save_incremental(&path).unwrap();
-        assert_eq!(store.read_many(&[b_record.clone()], None).unwrap().values[0].as_ref().unwrap(), &b_bytes);
-        store.put_many(vec![(b_record, b"corrupt".to_vec())], None).unwrap();
-        let mut restarted = PreprocessCache::load_incremental(&path);
-        let again = preprocess_project_cached(
-            Path::new("game.dme"),
-            &files,
-            &BTreeMap::new(),
-            &mut restarted,
-        );
-        assert_eq!(again, changed);
-        assert_eq!(restarted.misses, 1);
-        restarted.save_incremental(&path).unwrap();
-        let mut index: CacheIndex =
-            serde_json::from_slice(&fs::read(path.with_extension("index.json")).unwrap()).unwrap();
-        let old = dm_store::Key::new(BLOB_NAMESPACE,index.entries[Path::new("b.dm")][0].clone());
-        let raw = store.read_many(&[old], None).unwrap().values.remove(0).unwrap();
-        let mut chunk: serde_json::Value = serde_json::from_slice(&raw).unwrap();
-        chunk["unit_digests"][0] = serde_json::to_value([0u8; 32]).unwrap();
-        let bytes = serde_json::to_vec(&chunk).unwrap();
-        let changed_key = format!("{:x}", Sha256::digest(&bytes));
-        store.put_many(vec![(dm_store::Key::new(BLOB_NAMESPACE,changed_key.clone()),bytes)],None).unwrap();
-        index.entries.get_mut(Path::new("b.dm")).unwrap()[0] = changed_key;
-        fs::write(
-            path.with_extension("index.json"),
-            serde_json::to_vec(&index).unwrap(),
-        )
-        .unwrap();
-        let mut mismatched_digest = PreprocessCache::load_incremental(&path);
-        let exact = preprocess_project_cached(
-            Path::new("game.dme"),
-            &files,
-            &BTreeMap::new(),
-            &mut mismatched_digest,
-        );
-        assert_eq!(exact, changed);
-        assert_eq!(
-            mismatched_digest.misses, 1,
-            "a checksum-valid chunk with incorrect semantic content identity must be rejected"
-        );
-        fs::remove_dir_all(directory).unwrap();
-    }
-
-    #[test]
-    fn persisted_cache_replays_exact_leaf_expansion() {
-        let files = fixture(&[
-            ("game.dme", "#define VALUE 7\n#include \"a.dm\"\n"),
-            ("a.dm", "/obj/a\n  x = VALUE\n"),
-        ]);
-        let mut cache = PreprocessCache::default();
-        let original =
-            preprocess_project_cached(Path::new("game.dme"), &files, &BTreeMap::new(), &mut cache);
-        let dir =
-            std::env::temp_dir().join(format!("dm-preprocess-cache-test-{}", std::process::id()));
-        let path = dir.join("cache.json");
-        cache.save(&path).unwrap();
-        let mut restored = PreprocessCache::load(&path);
-        let replayed = preprocess_project_cached(
-            Path::new("game.dme"),
-            &files,
-            &BTreeMap::new(),
-            &mut restored,
-        );
-        assert_eq!(restored.hits, 1);
-        assert_eq!(original, replayed);
-        std::fs::remove_file(path).unwrap();
-        std::fs::remove_dir(dir).unwrap();
-    }
-
-    #[test]
-    fn file_dirs_keep_active_order_through_leaf_disk_replay() {
-        let files = fixture(&[
-            ("game.dme", "#define FILE_DIR icons/gen\n#include \"leaf.dm\"\n#define FILE_DIR icons\n#if 0\n#define FILE_DIR ignored\n#endif\n"),
-            ("leaf.dm", "#undef FILE_DIR\n#define FILE_DIR sound\n/obj/test\n"),
-        ]);
-        let mut cache = PreprocessCache::default();
-        let original =
-            preprocess_project_cached(Path::new("game.dme"), &files, &BTreeMap::new(), &mut cache);
-        assert_eq!(
-            original.file_dirs,
-            [PathBuf::from("sound"), PathBuf::from("icons")]
-        );
-        let path = std::env::temp_dir().join(format!(
-            "dm-file-dir-cache-{}-{}.json",
-            std::process::id(),
-            CACHE_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        cache.save(&path).unwrap();
-        let mut replay = PreprocessCache::load(&path);
-        let restored =
-            preprocess_project_cached(Path::new("game.dme"), &files, &BTreeMap::new(), &mut replay);
-        assert_eq!(replay.hits, 1);
-        assert_eq!(restored.file_dirs, original.file_dirs);
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
     fn undef_file_dir_restores_previous_definition() {
         let files = fixture(&[("game.dme", "#define FILE_DIR first\n#define FILE_DIR second\n#undef FILE_DIR\n#ifdef FILE_DIR\n#include \"leaf.dm\"\n#endif\n"), ("leaf.dm", "/obj/active\n")]);
         let output = preprocess_project(Path::new("game.dme"), &files, &BTreeMap::new());
@@ -3928,34 +3459,6 @@ mod tests {
         assert_eq!(second.final_macros["FILE_DIR"].replacement, "first");
         assert_eq!(second.file_dirs, [PathBuf::from("first")]);
         assert_eq!(cache.hits, 1);
-    }
-
-    #[test]
-    fn disk_cache_compacts_repeated_origin_paths() {
-        let directory = "very_long_worktree_name_".repeat(8);
-        let project = format!("{directory}/game.dme");
-        let leaf = format!("{directory}/leaf.dm");
-        let source = (0..1_000)
-            .map(|index| format!("value = {index}\n"))
-            .collect::<String>();
-        let files = fixture(&[(&project, "#include \"leaf.dm\"\n"), (&leaf, &source)]);
-        let mut cache = PreprocessCache::default();
-        let original =
-            preprocess_project_cached(Path::new(&project), &files, &BTreeMap::new(), &mut cache);
-        assert_eq!(original.origins.len(), 1_000);
-        let path = std::env::temp_dir().join(format!(
-            "dm-compact-origins-{}-{}.json",
-            std::process::id(),
-            CACHE_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        cache.save(&path).unwrap();
-        assert!(std::fs::metadata(&path).unwrap().len() < 100_000);
-        let mut restored = PreprocessCache::load(&path);
-        let replayed =
-            preprocess_project_cached(Path::new(&project), &files, &BTreeMap::new(), &mut restored);
-        assert_eq!(restored.hits, 1);
-        assert_eq!(replayed, original);
-        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

@@ -219,15 +219,17 @@ from earlier executables do not measure this implementation.
 All native project builds use physical canonical assembly, payload-free
 resource catalogs and bounded archive preparation. The daemon no longer has
 an eager noncanonical project-build route; `legacy-history` is unsupported.
-Explicit logical library and prototype commands can still request materialized
-DMB/RSC objects as their API contract. They are not production build fallbacks.
+Explicit file-format inspection and materialization exports remain available.
+They consume the current physical producer; obsolete bootstrap and global-proc
+patch commands have been removed.
 
 Persisted modern output parents adopt their typed and code payloads into the
 parent's actual transactional Store before publication. Parent dependency edges
 own the complete local payload closure. Exact unchanged local witnesses carry
-without decoding the payload. Historical formats retain their protected legacy
-source policy until migrated; no unpinned historical source is retired. Final
-output publication still writes a new deterministic generation.
+without decoding the payload. Previous cache formats are no longer read or
+upgraded. The current Store generation selects separate versioned databases;
+existing old cache files are left untouched. Final output publication writes a
+new deterministic generation.
 
 Allocation accounts share process admission through `AdmissionBudget`. Bounded
 reservations atomically acquire both aggregate and local allowance; release,
@@ -255,3 +257,24 @@ session's producer authorities rather than retaining the previous Store.
 
 This final ownership migration passed the coherent bounded Cargo check for the dm-compile CLI, dm-compiled production daemon, and iteration_bench example (-j1, CARGO_INCREMENTAL=0, sccache, existing E: target). The final check exited 0 in 37.50 seconds; this is compilation evidence only.
 Correctness gates and current performance measurements remain unrun.
+
+### Removal of previous compiler and cache implementations
+
+The linked-checkpoint compiler and its incremental session are deleted. Current
+source-outline data lives in its own module. CLI bootstrap/global-procedure patch
+commands, loose syntax/lowering cache files, old expansion JSON indexes, old
+invocation template groups, historical owner schemas, and resident output
+snapshot transport have been removed. Missing current artifacts derive from
+current source through the canonical pipeline.
+
+The transactional Store uses one current immutable-record representation and
+explicit dependency ownership. Previous record-table readers, locator inventories,
+and compatibility namespace protection are removed. Cache paths select a new
+schema generation instead of upgrading existing databases. Current packed
+locators retain their real implicit dependency edges under the new representation.
+
+Current node kinds, bounded source derivation, BYOND binary version fields, and
+file-format inspection are part of the active implementation. They are not
+previous cache compatibility. This removal batch passed the bounded CLI, daemon, iteration_bench and
+materialization_bench Cargo check (-j1, incremental disabled). Runtime
+correctness, GC behavior and timings have not been measured.

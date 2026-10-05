@@ -319,15 +319,15 @@ type Restored=(State,Publication,Option<(ResolvedMap,usize)>);
 fn restore(store:&Store,records:&PackedRecords)->Result<Option<Restored>,String>{
  let rows=records.read_many(&["head".into()],1024,1024,None).map_err(|e|e.to_string())?;let Some(bytes)=rows.into_iter().next().flatten()else{return Ok(None)};let name:String=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;
  let pin=pin_part(store,records,&name)?;
- let Some(bytes)=read_part(records,&name,"state")?else{return Ok(None)};let index:Index=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;if !matches!(index.version,2|3|4)||index.owner_count>100000||index.owners.len()+index.counts.len()>512||index.resolved.len()>512{return Err("owner oracle index bounds".into());}
- if (index.version>=3&&index.counts.len()!=index.resolved.len())||(index.version==2&&!index.resolved.is_empty()){return Err("oracle projection version/coverage".into());}
+ let Some(bytes)=read_part(records,&name,"state")?else{return Ok(None)};let index:Index=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;if index.version!=4||index.owner_count>100000||index.owners.len()+index.counts.len()>512||index.resolved.len()>512{return Err("owner oracle index bounds".into());}
+ if index.counts.len()!=index.resolved.len(){return Err("oracle projection version/coverage".into());}
  if index.counts.iter().any(|name|name.strip_prefix("counts:").and_then(snapshot::parse_digest).is_none()){return Err("oracle count source identity".into());}
  let mut state=State::default();
  let mut owners:[Vec<String>;256]=std::array::from_fn(|_|Vec::new());let mut counts:[Vec<String>;256]=std::array::from_fn(|_|Vec::new());
  let mut resolved:[Vec<String>;256]=std::array::from_fn(|_|Vec::new());let mut result=im::OrdMap::new();let mut result_bytes=0usize;
  let mut owner_extents=[0usize;256];let mut count_extents=[0usize;256];let mut owner_bucket=None;let mut count_bucket=None;
  for page in index.owners{
-  let Some(bytes)=read_part(records,&page,if index.version>=4{"owners-readsets"}else{"owners"})?else{return Ok(None)};let decoded:PageRows<(BoundedText,[u8;32])>=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;
+  let Some(bytes)=read_part(records,&page,"owners-readsets")?else{return Ok(None)};let decoded:PageRows<(BoundedText,[u8;32])>=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;
   let rows:Vec<_>=decoded.0.into_iter().map(|(name,proof)|(name.0,proof)).collect();
   if rows.is_empty()||rows.len()>512{return Err("owner oracle owner extent".into());}
   let bucket=PartitionedStringMap::<[u8;32]>::partition_for(&rows[0].0);
@@ -337,17 +337,7 @@ fn restore(store:&Store,records:&PackedRecords)->Result<Option<Restored>,String>
   for(owner,proof)in rows{let charge=owner.capacity()+128;if state.bytes.saturating_add(charge)>24*1024*1024{return Err("owner oracle frontier bound".into());}if owner.len()>16384||PartitionedStringMap::<[u8;32]>::partition_for(&owner)!=bucket||state.proofs.insert(owner,proof).is_some(){return Err("owner oracle duplicate or mispartitioned owner".into());}state.bytes+=charge;}
   owners[bucket as usize].push(page);
  }
- if index.version==2{for page in index.counts{
-  let Some(bytes)=read_part(records,&page,"counts")?else{return Ok(None)};let decoded:PageRows<(BoundedText,Count)>=rmp_serde::from_slice(&bytes).map_err(|e|e.to_string())?;
-  let rows:Vec<_>=decoded.0.into_iter().map(|(name,count)|(name.0,count)).collect();
-  if rows.is_empty()||rows.len()>512{return Err("owner oracle count extent".into());}
-  let bucket=PartitionedStringMap::<Count>::partition_for(&rows[0].0);
-  if count_bucket.is_some_and(|old|old>bucket)||(!counts[bucket as usize].is_empty()&&count_extents[bucket as usize]!=512)||state.counts.partition(bucket).iter().next_back().is_some_and(|(key,_)|key>=&rows[0].0){return Err("owner oracle count partition order".into());}
-  count_bucket=Some(bucket);count_extents[bucket as usize]=rows.len();
-  if rows.windows(2).any(|rows|rows[0].0>=rows[1].0){return Err("owner oracle count page order".into());}
-  for(name,count)in rows{let charge=count_charge(&name,&count);if state.bytes.saturating_add(charge)>24*1024*1024{return Err("owner oracle frontier bound".into());}if name.len()>16384||PartitionedStringMap::<Count>::partition_for(&name)!=bucket||count.symbols.keys().any(|symbol|symbol.len()>16384)||count.symbols.values().any(|count|*count==0)||state.counts.insert(name,count).is_some(){return Err("owner oracle invalid count row".into());}state.bytes+=charge;state.count_bytes+=charge;}
-  counts[bucket as usize].push(page);
- }}else{
+ {
   let mut previous_name=None;
   for (group,batch)in index.resolved.chunks(4).enumerate(){
    let payloads=records.read_many(batch,2*1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?;
@@ -372,8 +362,8 @@ fn restore(store:&Store,records:&PackedRecords)->Result<Option<Restored>,String>
  }
  if state.proofs.len()!=index.owner_count{return Err("owner oracle count mismatch".into());}
  state.proofs.clear_touched();state.counts.clear_touched();
- let publication=Publication{owners:owners.map(Arc::from),counts:counts.map(Arc::from),resolved:resolved.map(Arc::from),projected:index.version>=3,readsets:index.version>=4,pin};
+ let publication=Publication{owners:owners.map(Arc::from),counts:counts.map(Arc::from),resolved:resolved.map(Arc::from),projected:true,readsets:true,pin};
  if publication.projected{state.address_counts(&publication);}
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner oracle cold restore: lazy_counts={} count_pages={} eager_count_rows={} resolved_names={}",publication.projected,publication.counts.iter().map(|pages|pages.len()).sum::<usize>(),state.counts.len(),result.len());}
- Ok(Some((state,publication,(index.version>=3).then_some((result,result_bytes)))))
+ Ok(Some((state,publication,Some((result,result_bytes)))))
 }

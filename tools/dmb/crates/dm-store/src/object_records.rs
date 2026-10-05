@@ -44,15 +44,12 @@ pub(super) fn validate_changes(witnesses:&[ReadWitness],changes:&[PublicationCha
     }
     Ok(())
 }
-pub(super) fn immutable_root_matches(prepared:&Prepared,heads:&redb::Table<'_,&str,&[u8]>,records:&redb::Table<'_,&str,&[u8]>,payloads:&redb::Table<'_,&str,&[u8]>)->io::Result<bool>{
+pub(super) fn immutable_root_matches(prepared:&Prepared,heads:&redb::Table<'_,&str,&[u8]>,payloads:&redb::Table<'_,&str,&[u8]>)->io::Result<bool>{
     let existing=if let Some(head)=heads.get(prepared.root.as_str()).map_err(error)?{
         let (identity,len)=immutable_records::decode_head(head.value())?;
         if len>12+32*MAX_OBJECTS{return Err(invalid_data("existing content root exceeds extent bound"));}
         let raw=payloads.get(identity.as_str()).map_err(error)?.ok_or_else(||invalid_data("existing content root payload missing"))?;
         Some(immutable_records::verify_payload(raw.value(),Some((&identity,len)))?.identity().to_owned())
-    }else if let Some(raw)=records.get(prepared.root.as_str()).map_err(error)?{
-        if raw.value().len()>12+32*MAX_OBJECTS+32{return Err(invalid_data("existing content root exceeds extent bound"));}
-        Some(immutable_records::verify_payload(raw.value(),None)?.identity().to_owned())
     }else{None};
     Ok(existing.is_none_or(|identity|identity==prepared.root_identity))
 }
@@ -83,7 +80,7 @@ pub(super) fn replace_owner(tx:&redb::WriteTransaction,counts:&mut redb::Table<'
     let mut owners=tx.open_table(OWNERS).map_err(error)?;
     let old=owners.get(source).map_err(error)?.map(|value|decode_owner(value.value())).transpose()?.unwrap_or_default();
     let new=prepared.filter(|prepared|prepared.root==source).map(|prepared|prepared.identities.as_slice()).unwrap_or_default();
-    // Ownership contributions are always counted, independently of legacy
+    // Ownership contributions are always counted, independently of
     // HEAD migration's cursor. Its later scan adds only each HEAD contribution.
     for identity in &old{if counts.get(identity.as_str()).map_err(error)?.is_none_or(|value|value.value()==0){return Err(invalid_data("live content owner has no payload count"));}}
     if old==new{return Ok(());}
@@ -132,7 +129,7 @@ impl Store{
         self.commit_publication(&[],&changes,cancel,1,None,None,Some(&prepared))
     }
     /// One bounded read snapshot authenticates raw object bytes. Missing leaves
-    /// return None for a caller-owned legacy/cache-miss recovery path; corruption
+    /// return None for a caller-owned cache-miss recovery path; corruption
     /// returns an error. The named producer root must remain live for later reads.
     pub fn read_objects(&self,identities:&[Digest256],max_record_bytes:usize,max_batch_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<Vec<Option<VerifiedRecord>>>{
         if identities.len()>MAX_OBJECTS||max_record_bytes>MAX_RECORD||max_batch_bytes>128*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"content read limits"));}

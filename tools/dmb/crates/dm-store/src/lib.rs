@@ -49,14 +49,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-const RECORDS: TableDefinition<&str, &[u8]> = TableDefinition::new("records");
+const METADATA: TableDefinition<&str, &[u8]> = TableDefinition::new("schema_v8");
 const SCHEMA_KEY: &str = "@schema";
-const LEGACY_SCHEMA: &[u8] = b"dm-store-v2-sha256";
-const PREVIOUS_SCHEMA: &[u8] = b"dm-store-v3-immutable-heads";
-const PAYLOAD_SCHEMA: &[u8] = b"dm-store-v4-payload-refs";
-const DEPENDENCY_SCHEMA: &[u8] = b"dm-store-v5-explicit-dependencies";
-const CONTENT_SCHEMA: &[u8] = b"dm-store-v6-rooted-content-objects";
-const SCHEMA: &[u8] = b"dm-store-v7-implicit-locator-edges";
+const SCHEMA: &[u8] = b"dm-store-v8-current-heads";
 const HEADS: TableDefinition<&str, &[u8]> = TableDefinition::new("named_heads_v3");
 const PAYLOADS: TableDefinition<&str, &[u8]> = TableDefinition::new("immutable_payloads_v3");
 const MAX_RECORD: usize = 256 * 1024 * 1024;
@@ -152,7 +147,9 @@ impl Store {
     }
     /// `path` names the database, not a directory. Memory cache defaults to 16 MiB.
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
-        let path = sessions::canonical_path(path.as_ref())?;
+        let requested=path.as_ref();
+        let path=if requested.file_name().is_some_and(|name|name.to_string_lossy().ends_with(".v8.redb")){requested.to_path_buf()}else{requested.with_extension("v8.redb")};
+        let path = sessions::canonical_path(&path)?;
         let store = Self {
             session: sessions::session(&path),
             path,
@@ -231,7 +228,7 @@ impl Store {
         })?;
         let schema = {
             let tx = db.begin_read().map_err(error)?;
-            let schema=match tx.open_table(RECORDS) {
+            let schema=match tx.open_table(METADATA) {
                 Ok(table) => table.get(SCHEMA_KEY).map_err(error)?.map(|v| v.value().to_vec()),
                 Err(redb::TableError::TableDoesNotExist(_)) => None,
                 Err(e) => return Err(error(e)),
@@ -239,7 +236,7 @@ impl Store {
             if schema.is_none(){
                 // Immediate implicit accounting is licensed only by an empty
                 // database, never by a missing tag on pre-existing cache data.
-                for definition in [RECORDS,HEADS,PAYLOADS]{
+                for definition in [METADATA,HEADS,PAYLOADS]{
                     let table=match tx.open_table(definition){
                         Ok(table)=>table,
                         Err(redb::TableError::TableDoesNotExist(_))=>continue,
@@ -251,18 +248,15 @@ impl Store {
             }
             schema
         };
-        let fresh=schema.is_none();
-        let had_dependencies=schema.as_deref()==Some(DEPENDENCY_SCHEMA)||schema.as_deref()==Some(CONTENT_SCHEMA);
-        let had_payload_refs=had_dependencies||schema.as_deref()==Some(PAYLOAD_SCHEMA);
         match schema {
-            Some(value) if value != SCHEMA && value != PREVIOUS_SCHEMA && value != LEGACY_SCHEMA && value != PAYLOAD_SCHEMA && value != DEPENDENCY_SCHEMA && value != CONTENT_SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
-            Some(value) if value == SCHEMA => {},
-            _ => {
+            Some(value) if value != SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
+            Some(_) => {},
+            None => {
                 let tx=db.begin_write().map_err(error)?;
-                { let mut table=tx.open_table(RECORDS).map_err(error)?; table.insert(SCHEMA_KEY,SCHEMA).map_err(error)?; }
-                {tx.open_table(HEADS).map_err(error)?;tx.open_table(PAYLOADS).map_err(error)?;}
-                if !had_payload_refs{payload_gc::initialize(&tx)?;}
-                if !had_dependencies{dependency_gc::initialize(&tx,fresh)?;}else{dependency_gc::upgrade_implicit(&tx)?;}
+                {let mut table=tx.open_table(METADATA).map_err(error)?;table.insert(SCHEMA_KEY,SCHEMA).map_err(error)?;}
+                tx.open_table(HEADS).map_err(error)?;tx.open_table(PAYLOADS).map_err(error)?;
+                payload_gc::initialize(&tx)?;
+                dependency_gc::initialize(&tx)?;
                 object_records::initialize(&tx)?;
                 tx.commit().map_err(error)?;
             }
@@ -355,23 +349,23 @@ impl Store {
         if digest.len()!=64||!digest.bytes().all(|byte|byte.is_ascii_hexdigit()) {return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid named-root witness digest"));}
         self.commit(std::slice::from_ref(witness),&[Change::Delete(witness.key.clone())],cancel)
     }
-    fn commit_bounded(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<Commit> {
-        self.commit_content(witnesses,changes,cancel,max_changes,inline_namespace,dependencies,None)
+    fn commit_bounded(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,locator_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>)->io::Result<Commit> {
+        self.commit_content(witnesses,changes,cancel,max_changes,locator_namespace,dependencies,None)
     }
-    fn commit_content(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>)->io::Result<Commit>{
+    fn commit_content(&self,witnesses:&[ReadWitness],changes:&[Change],cancel:Option<&AtomicBool>,max_changes:usize,locator_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>)->io::Result<Commit>{
         if changes.len()>max_changes||witnesses.len()>64_000{return Err(error("batch exceeds record limit"));}
         let changes=changes.iter().map(PublicationChange::Raw).collect::<Vec<_>>();
-        self.commit_publication(witnesses,&changes,cancel,max_changes,inline_namespace,dependencies,objects)
+        self.commit_publication(witnesses,&changes,cancel,max_changes,locator_namespace,dependencies,objects)
     }
-    fn commit_publication(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>)->io::Result<Commit>{
-        self.commit_admitted_publication(witnesses,changes,cancel,max_changes,inline_namespace,dependencies,objects,&[])
+    fn commit_publication(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,locator_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>)->io::Result<Commit>{
+        self.commit_admitted_publication(witnesses,changes,cancel,max_changes,locator_namespace,dependencies,objects,&[])
     }
-    fn commit_admitted_publication(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>,admissions:&[dependency_gc::PackedAdmission])->io::Result<Commit>{
-        self.commit_admitted_publication_transaction(witnesses,changes,cancel,max_changes,inline_namespace,dependencies,objects,admissions,None)
+    fn commit_admitted_publication(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,locator_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>,admissions:&[dependency_gc::PackedAdmission])->io::Result<Commit>{
+        self.commit_admitted_publication_transaction(witnesses,changes,cancel,max_changes,locator_namespace,dependencies,objects,admissions,None)
     }
     // A supplied transaction belongs to this Store. Its caller commits before
     // accepting any ownership state delta; this executor never commits it.
-    fn commit_admitted_publication_transaction(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,inline_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>,admissions:&[dependency_gc::PackedAdmission],transaction:Option<&redb::WriteTransaction>)->io::Result<Commit>{
+    fn commit_admitted_publication_transaction(&self,witnesses:&[ReadWitness],changes:&[PublicationChange<'_>],cancel:Option<&AtomicBool>,max_changes:usize,locator_namespace:Option<&str>,dependencies:Option<&BTreeMap<Key,Vec<Key>>>,objects:Option<&object_records::Prepared>,admissions:&[dependency_gc::PackedAdmission],transaction:Option<&redb::WriteTransaction>)->io::Result<Commit>{
         object_records::validate_changes(witnesses,changes,objects)?;
         if changes.len() > max_changes || witnesses.len() > 64_000 || admissions.len()>64_000 {
             return Err(error("batch exceeds record limit"));
@@ -397,17 +391,16 @@ impl Store {
                 if key.namespace=="blob-v1"&&immutable_records::hex(value.token().identity().as_bytes())!=key.name{return Err(error("blob key does not match content"));}
                 Some(value)
             }else{None};
-            encoded.insert(key.encode()?,(value,inline_namespace==Some(key.namespace.as_str())));
+            encoded.insert(key.encode()?,value);
         }
-        let dependency_updates=dependency_gc::prepare(changes,inline_namespace,dependencies,admissions)?;
+        let dependency_updates=dependency_gc::prepare(changes,locator_namespace,dependencies,admissions)?;
         let trace = std::env::var_os("DM_BUILD_TRACE").is_some();
         let (object_leaves,object_bytes)=if trace {objects.map_or((0,0),object_records::Prepared::publication_stats)}else{(0,0)};
-        let encoded_bytes = if trace {encoded.iter().map(|(key,(value,_))|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)} else {0};
+        let encoded_bytes = if trace {encoded.iter().map(|(key,value)|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)} else {0};
         let transaction_started = Instant::now();
         let publish = |tx:&redb::WriteTransaction| {
             {
-                let mut table = tx.open_table(RECORDS).map_err(error)?;
-                let mut heads=tx.open_table(HEADS).map_err(error)?;
+                                let mut heads=tx.open_table(HEADS).map_err(error)?;
                 let mut payloads=tx.open_table(PAYLOADS).map_err(error)?;
                 let gc_state=payload_gc::load(&tx)?;
                 let mut gc_counts=tx.open_table(payload_gc::COUNTS).map_err(error)?;
@@ -415,34 +408,26 @@ impl Store {
                     let name=witness.key.encode()?;
                     let actual=if let Some(head)=heads.get(name.as_str()).map_err(error)? {
                         Some(immutable_records::decode_head(head.value())?.0)
-                    } else {table.get(name.as_str()).map_err(error)?.map(|v|decode_record(v.value()).map(|value|digest(&value))).transpose()?};
+                    } else {None};
                     if actual != witness.value_digest {
                         return Ok(Commit::Conflict);
                     }
                 }
-                if !dependency_gc::validate_packed_admissions(&tx,admissions,&heads,&table)?{return Ok(Commit::Conflict);}
+                if !dependency_gc::validate_packed_admissions(&tx,admissions,&heads)?{return Ok(Commit::Conflict);}
                 if let Some(objects)=objects{
-                    if !object_records::immutable_root_matches(objects,&heads,&table,&payloads)?{return Ok(Commit::Conflict);}
+                    if !object_records::immutable_root_matches(objects,&heads,&payloads)?{return Ok(Commit::Conflict);}
                     object_records::publish_payloads(objects,&mut payloads,cancel)?;
                 }
-                dependency_gc::publish(&tx,&dependency_updates,&heads,&table,&payloads)?;
-                for (key, (value,inline)) in encoded {
+                dependency_gc::publish(&tx,&dependency_updates,&heads,&payloads)?;
+                for (key, value) in encoded {
                     if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {
                         return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));
                     }
                     object_records::replace_owner(&tx,&mut gc_counts,&key,objects)?;
                     let old_identity=heads.get(key.as_str()).map_err(error)?.map(|head|immutable_records::decode_head(head.value()).map(|identity|identity.0)).transpose()?;
-                    let new_identity=if inline{None}else{value.as_ref().map(|value|immutable_records::hex(value.token().identity().as_bytes()))};
+                    let new_identity=value.as_ref().map(|value|immutable_records::hex(value.token().identity().as_bytes()));
                     payload_gc::replace(&mut gc_counts,&gc_state,&key,old_identity.as_deref(),new_identity.as_deref())?;
                     match value {
-                        Some(value) if inline => {
-                            let value=value.token().envelope();
-                            // Tiny named locators need one indexed row, not a
-                            // named head and a separate content-addressed row.
-                            let unchanged=table.get(key.as_str()).map_err(error)?.is_some_and(|old|old.value()==value);
-                            if !unchanged {table.insert(key.as_str(),value).map_err(error)?;}
-                            heads.remove(key.as_str()).map_err(error)?;
-                        }
                         Some(value) => {
                             let value=value.token().envelope();
                             let name=immutable_records::hex(&value[..32]);
@@ -451,10 +436,8 @@ impl Store {
                             let head=immutable_records::encode_head(&value[..32],value.len()-32);
                             let same_head=heads.get(key.as_str()).map_err(error)?.is_some_and(|old|old.value()==head.as_slice());
                             if !same_head {heads.insert(key.as_str(),head.as_slice()).map_err(error)?;}
-                            if table.get(key.as_str()).map_err(error)?.is_some() {table.remove(key.as_str()).map_err(error)?;}
                         }
                         None => {
-                            table.remove(key.as_str()).map_err(error)?;
                             heads.remove(key.as_str()).map_err(error)?;
                         }
                     }
@@ -491,30 +474,27 @@ impl Store {
         self.access(cancel, |db| {
             let tx=db.begin_read().map_err(error)?;
             let heads=tx.open_table(HEADS).map_err(error)?;
-            let legacy=tx.open_table(RECORDS).map_err(error)?;
             let payloads=tx.open_table(PAYLOADS).map_err(error)?;
             let mut records=BTreeMap::new();let mut bytes=0usize;let mut complete=true;
-            for use_heads in [true,false] {
-                let table=if use_heads {&heads}else{&legacy};
+            {
+                let table=&heads;
                 for row in table.range(prefix.as_str()..upper.as_str()).map_err(error)? {
                     if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"store snapshot cancelled"));}
                     let (name,raw)=row.map_err(error)?;
-                    if !use_heads&&heads.get(name.value()).map_err(error)?.is_some(){continue;}
                     let key:Key=serde_json::from_str(name.value()).map_err(error)?;
                     if key.namespace!=namespace{return Err(invalid_data("namespace index mismatch"));}
-                    let size=if use_heads {immutable_records::decode_head(raw.value())?.1}else{raw.value().len().saturating_sub(32)};
+                    let size=immutable_records::decode_head(raw.value())?.1;
                     let cost=size.saturating_add(32).saturating_add(key.namespace.len()).saturating_add(key.name.len());
                     if records.len()==max_records||cost>max_bytes.saturating_sub(bytes){complete=false;break;}
-                    let value=if use_heads {
+                    let value={
                         let (identity,len)=immutable_records::decode_head(raw.value())?;
                         let payload=payloads.get(identity.as_str()).map_err(error)?.ok_or_else(||invalid_data("snapshot immutable payload missing"))?;
                         if payload.value().len()!=len.saturating_add(32){return Err(invalid_data("snapshot immutable payload wire length mismatch"));}
                         let value=decode_record(payload.value())?;
                         if value.len()!=len||immutable_records::hex(&payload.value()[..32])!=identity{return Err(invalid_data("snapshot payload/head mismatch"));}value
-                    } else {decode_record(raw.value())?};
+                    };
                     bytes+=cost;records.insert(key,value);
                 }
-                if !complete {break;}
             }
             Ok(NamespaceSnapshot {records:records.into_iter().collect(),complete})
         })
@@ -593,7 +573,7 @@ mod tests {
                     .unwrap()
                     .as_nanos()
             ))
-            .join("store.redb")
+            .join("store.v8.redb")
     }
     #[test]
     fn witnesses_detect_update_delete_and_new_negative_dependency_atomically() {
@@ -676,7 +656,7 @@ mod tests {
             let db = Database::create(&path).unwrap();
             let tx = db.begin_write().unwrap();
             {
-                let mut table = tx.open_table(RECORDS).unwrap();
+                let mut table = tx.open_table(METADATA).unwrap();
                 table
                     .insert(SCHEMA_KEY, b"future-schema".as_slice())
                     .unwrap();
@@ -755,7 +735,7 @@ mod tests {
             let db = Database::create(&path).unwrap();
             let tx = db.begin_write().unwrap();
             {
-                let mut table = tx.open_table(RECORDS).unwrap();
+                let mut table = tx.open_table(HEADS).unwrap();
                 table
                     .insert(a.encode().unwrap().as_str(), b"corrupt payload".as_slice())
                     .unwrap();

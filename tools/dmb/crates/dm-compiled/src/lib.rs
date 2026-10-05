@@ -11,8 +11,7 @@ use dm_compiler::bootstrap::{
 };
 use dm_compiler::{load_map_set_from_paths, CompilerSession};
 use dm_output::generation::{
-    current_generation, publish_generation_reusing_archive, publish_generation_with_archive,
-    publish_generation_with_verified_bytecode, verified_archive, verify_generation_digest,
+    current_generation, verified_archive, verify_generation_digest,
     VerifiedArchive, VerifiedBytecode,
 };
 #[cfg(test)]
@@ -258,16 +257,6 @@ impl ArtifactKey {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-#[cfg(test)]
-struct IncrementalRecord {
-    version: u32,
-    abi_digest: String,
-    checkpoint_digest: String,
-    dmb_digest: String,
-    rsc_digest: String,
-    emitted_procs: usize,
-}
 enum PreparedImage {
     Wire(dm_output::wire_image::WireImage),
 }
@@ -281,7 +270,6 @@ impl PreparedImage {
 }
 struct PreparedBuild {
     dmb: PreparedImage,
-    rsc_bytes: Vec<u8>,
     archive: Option<VerifiedArchive>,
     emitted_procs: usize,
     lowered_procs: usize,
@@ -294,44 +282,6 @@ struct ArchiveCatalogRecord {
     version: u32,
     archive_digest: String,
     catalog: dm_resources::ResourceCatalog,
-}
-
-#[cfg(test)]
-struct RetainedWorld {
-    family: PathBuf,
-    record: IncrementalRecord,
-    checkpoint: dm_compiler::incremental::EmissionCheckpoint,
-    dmb: byond_dmb::dmb::Dmb,
-    indexed: dm_output::list_image::ListImage,
-}
-
-#[cfg(test)]
-fn world_resident_bytes(dmb: &byond_dmb::dmb::Dmb, image: &[u8], checkpoint_bytes: usize) -> usize {
-    // Historical test fixture checkpoint size is charged twice to cover owned strings/maps and
-    // their allocations. DMB records and list/string buffers are charged directly.
-    checkpoint_bytes.saturating_mul(2)
-        + image.len()
-        + dmb.lists.capacity() * std::mem::size_of::<byond_dmb::list_words::ListWords>()
-        + dmb
-            .lists
-            .iter()
-            .map(|list| list.capacity() * 4)
-            .sum::<usize>()
-        + dmb.strings.capacity() * std::mem::size_of::<byond_dmb::dmb::DmString>()
-        + dmb
-            .strings
-            .iter()
-            .map(|string| string.data.capacity())
-            .sum::<usize>()
-        + dmb.classes.capacity() * std::mem::size_of::<byond_dmb::dmb::Class>()
-        + dmb.procs.capacity() * std::mem::size_of::<byond_dmb::dmb::Proc>()
-        + dmb.variables.capacity() * std::mem::size_of::<byond_dmb::dmb::Variable>()
-        + dmb.mobs.capacity() * std::mem::size_of::<byond_dmb::dmb::MobType>()
-        + dmb.grid.capacity() * std::mem::size_of::<byond_dmb::dmb::GridRun>()
-        + dmb.instances.capacity() * std::mem::size_of::<byond_dmb::dmb::Instance>()
-        + dmb.map_objects.capacity() * std::mem::size_of::<byond_dmb::dmb::MapObject>()
-        + dmb.resources.capacity() * std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
-        + dmb.lists.len() * std::mem::size_of::<std::ops::Range<usize>>()
 }
 
 /// Rename the exact invalid file opened by this handle. Denying writes and
@@ -688,31 +638,7 @@ impl ContentStore {
                 .get("artifact-payload-v1", &pointer.payload_digest)
                 .map(Some);
         }
-        self.legacy_get_artifact(key)
-    }
-
-    fn legacy_get_artifact(&self, key: &ArtifactKey) -> io::Result<Option<Vec<u8>>> {
-        let key_digest = key.digest()?;
-        let path = self
-            .root
-            .join("artifact-index-v1")
-            .join(&key_digest[..2])
-            .join(&key_digest);
-        let pointer_bytes = match fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        let pointer: ArtifactPointer = serde_json::from_slice(&pointer_bytes)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        if pointer.key != *key || !valid_digest(&pointer.payload_digest) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "artifact pointer mismatch",
-            ));
-        }
-        self.get("artifact-payload-v1", &pointer.payload_digest)
-            .map(Some)
+        Ok(None)
     }
 
     fn get_json_artifact<T: serde::de::DeserializeOwned>(
@@ -752,17 +678,7 @@ impl ContentStore {
             ))],
             None,
         )?;
-        let digest = key.digest()?;
-        let path = self
-            .root
-            .join("artifact-index-v1")
-            .join(&digest[..2])
-            .join(digest);
-        match fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error),
-        }
+        Ok(())
     }
 }
 
@@ -868,11 +784,7 @@ pub struct Coordinator {
     asset_inventory: HashMap<SessionKey, Arc<AssetInventory>>,
     // One bounded discovery cache per worker; switching projects releases it.
     frontend_pool: frontend_pool::FrontendPool,
-    #[cfg(test)]
-    retained_world: Option<RetainedWorld>,
     serialization_wire: byond_dmb::dmb::DmbWireCache,
-    #[cfg(test)]
-    retained_world_hits: usize,
     clock: u64,
     limits: CoordinatorLimits,
 }
@@ -969,7 +881,7 @@ impl AssetInventory {
     }
 }
 fn asset_inventory_key(key: &SessionKey) -> String {
-    dm_compiler::incremental::digest(&serde_json::to_vec(key).unwrap())
+    dm_compiler::source_outline::digest(&serde_json::to_vec(key).unwrap())
 }
 
 #[derive(Clone)]
@@ -1063,49 +975,6 @@ impl ContentStore {
                 Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
                 Err(_) => Ok(None),
             };
-        }
-        self.legacy_load_receipt(key)
-    }
-
-    fn legacy_load_receipt(&self, key: &ArtifactKey) -> io::Result<Option<BuildReceipt>> {
-        let directory = self.root.join("build-receipts-v1").join(key.digest()?);
-        let mut paths = match fs::read_dir(directory) {
-            Ok(entries) => entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| {
-                    path.extension()
-                        .is_some_and(|extension| extension == "json")
-                })
-                .collect::<Vec<_>>(),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        paths.sort();
-        for path in paths.iter().rev().take(4) {
-            let Some(bytes) = fs::metadata(path)
-                .ok()
-                .filter(|m| m.len() <= 4096)
-                .and_then(|_| fs::read(path).ok())
-            else {
-                continue;
-            };
-            let Ok(pointer) = serde_json::from_slice::<ArtifactPointer>(&bytes) else {
-                continue;
-            };
-            if pointer.key != *key {
-                continue;
-            }
-            let Ok(bytes) = self.get_bounded(
-                "build-receipt-v1",
-                &pointer.payload_digest,
-                16 * 1024 * 1024,
-            ) else {
-                continue;
-            };
-            if let Ok(receipt) = serde_json::from_slice(&bytes) {
-                return Ok(Some(receipt));
-            }
         }
         Ok(None)
     }
@@ -1600,7 +1469,7 @@ impl Coordinator {
             )?;
             (PreparedBuild {
                 dmb:PreparedImage::Wire(compiled.dmb),
-                rsc_bytes:compiled.rsc_bytes,archive:None,emitted_procs:compiled.emitted.len(),
+                archive:None,emitted_procs:compiled.emitted.len(),
                 lowered_procs:compiled.artifact_reuse.authored_lowered,
                 reused_procs:compiled.artifact_reuse.authored_reused(),artifact_reuse:compiled.artifact_reuse,
             },compiled.resource_fingerprint,compiled.map_fingerprint,compiled.resource_catalog)
@@ -1624,7 +1493,7 @@ impl Coordinator {
                 archive_digest: reused_archive
                     .as_ref()
                     .map(|archive| archive.digest().to_owned())
-                    .unwrap_or_else(|| format!("{:x}", Sha256::digest(&build.rsc_bytes))),
+                    .ok_or("native archive receipt missing")?,
                 catalog: resource_catalog,
             };
             if let Ok(bytes) = serde_json::to_vec(&record) {
@@ -1654,11 +1523,7 @@ impl Coordinator {
             projects: HashMap::new(),
             blobs: ContentStore::new(cache_root)?,
             frontend_pool: frontend_pool::FrontendPool::default(),
-            #[cfg(test)]
-            retained_world: None,
             serialization_wire: Default::default(),
-            #[cfg(test)]
-            retained_world_hits: 0,
             syntax_cache: HashMap::new(),
             build_cache: HashMap::new(),
             build_inputs: HashMap::new(),
@@ -2146,7 +2011,7 @@ impl Coordinator {
         output_root: Option<PathBuf>,
     ) -> Response {
         if output_root.is_none(){return failed_project("immutable output generation root required".into());}
-        if key.build_mode=="legacy-history"{return failed_project("legacy-history native production is unsupported; use canonical mode".into());}
+        if key.build_mode!="canonical"{return failed_project("native project builds require canonical mode".into());}
         let trace = std::env::var("DM_BUILD_TRACE").is_ok_and(|value| value != "0");
         if key.compiler_version != BUILD_FINGERPRINT {
             return failed_project(
@@ -2692,7 +2557,7 @@ impl Coordinator {
                     Ok(Some((file,receipt,manifest.emitted_procs,archive.clone())))
                 })();
                 match modern {
-                    Ok(Some((file,receipt,count,archive)))=>{if trace{eprintln!("DM_BUILD_TRACE native cache: guarded DMB file hit, bytes={} resources={}",file.len(),receipt.resource_tail().map_or(0,|tail|tail.count));}cached_file=Some(file);cached_receipt=Some(receipt);cached_pair_archive=Some(archive);Some((Vec::new(),Vec::new(),count))},
+                    Ok(Some((file,receipt,count,archive)))=>{if trace{eprintln!("DM_BUILD_TRACE native cache: guarded DMB file hit, bytes={} resources={}",file.len(),receipt.resource_tail().map_or(0,|tail|tail.count));}cached_file=Some(file);cached_receipt=Some(receipt);cached_pair_archive=Some(archive);Some(count)},
                     Ok(None)=>None,
                     Err(error) if matches!(error.kind(),io::ErrorKind::InvalidData|io::ErrorKind::NotFound|io::ErrorKind::Unsupported)=>{if let Err(error)=self.blobs.discard_corrupt_artifact(&artifact){return failed_internal(error);}None},
                     Err(error)=>return failed_internal(error),
@@ -2748,7 +2613,7 @@ impl Coordinator {
                             let updated=CachedBytecodeManifest{version:2,pair:manifest,catalog:archive.catalog().clone()};
                             if let Err(error)=serde_json::to_vec(&updated).map_err(io::Error::other).and_then(|bytes|self.blobs.put_artifact(&independent,&bytes)){return failed_internal(error);}
                             cached_file=Some(file);cached_receipt=Some(receipt);cached_pair_archive=Some(verified);
-                            cached_pair=Some((Vec::new(),Vec::new(),record.pair.emitted_procs));
+                            cached_pair=Some(record.pair.emitted_procs);
                         },Ok(None)=>{},Err(error) if matches!(error.kind(),io::ErrorKind::InvalidData|io::ErrorKind::NotFound|io::ErrorKind::Unsupported)=>{},Err(error)=>return failed_internal(error),
                     }
                 }
@@ -2772,9 +2637,9 @@ impl Coordinator {
         let mut verified_bytecode = cached_receipt;
         let mut stored_bytecode = None;
         let mut verified_bytecode_file = cached_file;
-        let (dmb_bytes, mut rsc_bytes, emitted_procs, cache_hit, lowered_procs, reused_procs) =
-            if let Some((dmb, rsc, count)) = cached_pair {
-                (dmb, rsc, count, true, 0, count)
+        let (emitted_procs, cache_hit, lowered_procs, reused_procs) =
+            if let Some(count) = cached_pair {
+                (count, true, 0, count)
             } else {
                 let compile_started = Instant::now();
                 let archive_hint = cached_archive_hint;
@@ -2823,25 +2688,20 @@ impl Coordinator {
                 let lowered_procs = prepared.lowered_procs;
                 let reused_procs = prepared.reused_procs;
                 let dmb=prepared.dmb;
-                let rsc_bytes=prepared.rsc_bytes;
                 reused_archive=prepared.archive;
                 if reused_archive.is_none(){return failed_internal("physical native build lost its verified streaming archive");}
                 let wire_started=Instant::now();
                 let PreparedImage::Wire(image)=&dmb;
                 let (stored,receipt)=match VerifiedBytecode::serialize_wire_stored(image,&mut self.serialization_wire,&self.blobs.root){Ok(value)=>value,Err(error)=>return failed_internal(error)};
                 verified_bytecode=Some(receipt);stored_bytecode=Some(stored);
-                let dmb_bytes=Vec::new();
                 trace_build(trace, "bytecode validation/serialization", wire_started);
                 let cache_write_started = Instant::now();
                 let mut write_pair = || -> io::Result<()> {
-                    let dmb_digest = if let Some(stored) = &stored_bytecode {
-                        {let file=self.blobs.put_dmb_pages(stored)?;let digest=file.digest().to_owned();verified_bytecode_file=Some(file);digest}
-                    } else { self.blobs.put("project-dmb-v1", &dmb_bytes)? };
-                    let rsc_digest = if let Some(archive) = &reused_archive {
-                        archive.digest().to_owned()
-                    } else {
-                        self.blobs.put("project-rsc-v1", &rsc_bytes)?
-                    };
+                    let stored=stored_bytecode.as_ref().ok_or_else(||io::Error::other("stored bytecode missing"))?;
+                    let file=self.blobs.put_dmb_pages(stored)?;
+                    let dmb_digest=file.digest().to_owned();
+                    verified_bytecode_file=Some(file);
+                    let rsc_digest=reused_archive.as_ref().ok_or_else(||io::Error::other("verified archive missing"))?.digest().to_owned();
                     let manifest = CachedPairManifest {
                         dmb_len:verified_bytecode.as_ref().map(|receipt|receipt.len()),resource_tail:verified_bytecode.as_ref().and_then(|receipt|receipt.resource_tail().cloned()),
                         version: PAIR_MANIFEST_VERSION,
@@ -2862,8 +2722,6 @@ impl Coordinator {
                 }
                 trace_build(trace, "artifact CAS write", cache_write_started);
                 (
-                    dmb_bytes,
-                    rsc_bytes,
                     emitted_procs,
                     false,
                     lowered_procs,
@@ -2877,32 +2735,11 @@ impl Coordinator {
             return failed_project("project sources changed during build; retry".into());
         }
         let (generation_id, dmb_path, rsc_path) = if let Some(root) = output_root {
-            let previous_archive = current_generation(&root)
-                .ok()
-                .flatten()
-                .map(|generation| generation.rsc);
             let publish_started = Instant::now();
-            let published = if let Some(archive) = &reused_archive {
-                let publication = match (&verified_bytecode_file, &stored_bytecode, &verified_bytecode) {
-                    (Some(file), _, Some(receipt)) => dm_output::generation::publish_generation_with_verified_dmb_file(&root,file,archive,receipt),
-                    (None, Some(stored), Some(receipt)) => dm_output::generation::publish_generation_with_chunked_bytecode(&root, stored, archive, receipt),
-                    (None, None, Some(receipt)) => publish_generation_with_verified_bytecode(
-                        &root, &dmb_bytes, archive, receipt,
-                    ),
-                    _ => publish_generation_with_archive(&root, &dmb_bytes, archive),
-                };
-                // A failed authenticated archive publication is an internal
-                // error, not authority to hydrate a historical full-pair blob.
-                // Retrying uses a fresh guarded archive through normal discovery.
-                publication
-            } else {
-                publish_generation_reusing_archive(
-                    &root,
-                    &dmb_bytes,
-                    &rsc_bytes,
-                    previous_archive.as_deref(),
-                )
+            let (Some(file),Some(archive),Some(receipt))=(&verified_bytecode_file,&reused_archive,&verified_bytecode) else{
+                return failed_internal("native output lost verified file/archive receipts");
             };
+            let published=dm_output::generation::publish_generation_with_verified_dmb_file(&root,file,archive,receipt);
             let generation = match published {
                 Ok(generation) => generation,
                 Err(error) => return failed_internal(error),
@@ -3088,55 +2925,6 @@ fn failed_internal(error: impl ToString) -> Response {
     let mut response = failed_project(error.to_string());
     response.failure_kind = Some(FailureKind::Internal);
     response
-}
-
-#[cfg(test)]
-#[cfg(test)]
-fn decode_cached_pair(store: &ContentStore, bytes: &[u8]) -> io::Result<(Vec<u8>, Vec<u8>, usize)> {
-    decode_cached_pair_with_archive(store, bytes, None)
-        .map(|(dmb, rsc, count, _)| (dmb, rsc, count))
-}
-#[cfg(test)]
-fn decode_cached_pair_with_archive(
-    store: &ContentStore,
-    bytes: &[u8],
-    archive: Option<&VerifiedArchive>,
-) -> io::Result<(Vec<u8>, Vec<u8>, usize, Option<VerifiedArchive>)> {
-    let manifest: CachedPairManifest = serde_json::from_slice(bytes).map_err(|error| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("invalid pair manifest: {error}"),
-        )
-    })?;
-    if manifest.version != PAIR_MANIFEST_VERSION
-        || !valid_digest(&manifest.dmb_digest)
-        || !valid_digest(&manifest.rsc_digest)
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "invalid pair manifest",
-        ));
-    }
-    let dmb = store.get("project-dmb-v1", &manifest.dmb_digest)?;
-    let reusable = archive
-        .filter(|archive| archive.digest() == manifest.rsc_digest)
-        .cloned();
-    let rsc = if reusable.is_some() {
-        Vec::new()
-    } else {
-        store.get("project-rsc-v1", &manifest.rsc_digest)?
-    };
-    Ok((dmb, rsc, manifest.emitted_procs, reusable))
-}
-
-fn pair_generation_id(dmb: &[u8], rsc: &[u8]) -> String {
-    let mut hash = Sha256::new();
-    hash.update(b"dm-output-generation-v1\0");
-    hash.update((dmb.len() as u64).to_le_bytes());
-    hash.update(dmb);
-    hash.update((rsc.len() as u64).to_le_bytes());
-    hash.update(rsc);
-    format!("{:x}", hash.finalize())
 }
 
 fn trace_build(enabled: bool, stage: &str, started: Instant) {
@@ -3732,155 +3520,10 @@ mod tests {
     }
 
     #[test]
-    fn retained_body_edit_avoids_disk_decode_and_updates_growth_spans() {
-        let root = std::env::temp_dir().join(format!(
-            "dm-live-world-{}-{}",
-            std::process::id(),
-            TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
-        let manifest = root.join("world.dme");
-        let source = root.join("code.dm");
-        let schema = root.join("schema.dmb");
-        let cache = root.join("cache");
-        fs::write(&manifest, "#include \"code.dm\"\n").unwrap();
-        fs::write(
-            &source,
-            "/proc/a()\n    return 1\n/proc/b()\n    return 7\n",
-        )
-        .unwrap();
-        fs::write(
-            &schema,
-            include_bytes!("../../../fixtures/native_template.bin"),
-        )
-        .unwrap();
-        let request = || Request::BuildProject {
-            key: SessionKey::new(&root, &manifest, "516.1687", vec![], "legacy-history").unwrap(),
-            builtins: schema.clone(),
-            output_root: root.join("output"),
-        };
-        let mut daemon = Coordinator::new(&cache).unwrap();
-        let first = daemon.handle(request());
-        assert!(first.ok, "{first:?}");
-        let old_digest = daemon
-            .retained_world
-            .as_ref()
-            .unwrap()
-            .record
-            .dmb_digest
-            .clone();
-        // A disk decode cannot succeed, but the retained immutable world can.
-        fs::remove_file(
-            cache
-                .join("project-dmb-v1")
-                .join(&old_digest[..2])
-                .join(&old_digest),
-        )
-        .unwrap();
-        for body in ["    sleep(1)\n    return 9", "    return 3"] {
-            fs::write(
-                &source,
-                format!("/proc/a()\n{body}\n/proc/b()\n    return 7\n"),
-            )
-            .unwrap();
-            let response = daemon.handle(request());
-            assert!(response.ok, "{response:?}");
-            let result = response.build.unwrap();
-            assert_eq!((result.lowered_procs, result.reused_procs), (1, 1));
-            let world = daemon.retained_world.as_ref().unwrap();
-            assert_eq!(world.indexed.bytes(), world.dmb.to_bytes().unwrap());
-            let (_, spans) =
-                byond_dmb::dmb::Dmb::from_bytes_with_list_spans(world.indexed.bytes()).unwrap();
-            assert_eq!(world.indexed.spans(), spans);
-        }
-        assert_eq!(daemon.retained_world_hits, 2);
-        assert!(
-            world_resident_bytes(
-                &daemon.retained_world.as_ref().unwrap().dmb,
-                daemon.retained_world.as_ref().unwrap().indexed.bytes(),
-                0
-            ) < 320 * 1024 * 1024
-        );
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn body_generation_reuses_archive_without_resource_cas_blob() {
-        let root = std::env::temp_dir().join(format!(
-            "dm-live-archive-{}-{}",
-            std::process::id(),
-            TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&root).unwrap();
-        let manifest = root.join("world.dme");
-        let source = root.join("code.dm");
-        let schema = root.join("schema.dmb");
-        let cache = root.join("cache");
-        let output = root.join("output");
-        fs::write(&manifest, "#include \"code.dm\"\n").unwrap();
-        fs::write(
-            &source,
-            "/proc/a()\n    return 1\n/proc/b()\n    return 7\n",
-        )
-        .unwrap();
-        fs::write(
-            &schema,
-            include_bytes!("../../../fixtures/native_template.bin"),
-        )
-        .unwrap();
-        let request = || Request::BuildProject {
-            key: SessionKey::new(&root, &manifest, "516.1687", vec![], "legacy-history").unwrap(),
-            builtins: schema.clone(),
-            output_root: output.clone(),
-        };
-        let mut daemon = Coordinator::new(&cache).unwrap();
-        let first = daemon.handle(request());
-        assert!(first.ok, "{first:?}");
-        let original = current_generation(&output).unwrap().unwrap();
-        let old_archive = fs::read(&original.rsc).unwrap();
-        let digest = daemon
-            .retained_world
-            .as_ref()
-            .unwrap()
-            .record
-            .rsc_digest
-            .clone();
-        let blob = cache
-            .join("project-rsc-v1")
-            .join(&digest[..2])
-            .join(&digest);
-        fs::remove_file(&blob).unwrap();
-        fs::write(
-            &source,
-            "/proc/a()\n    sleep(1)\n    return 9\n/proc/b()\n    return 7\n",
-        )
-        .unwrap();
-        let response = daemon.handle(request());
-        assert!(response.ok, "{response:?}");
-        let result = response.build.unwrap();
-        assert_eq!((result.lowered_procs, result.reused_procs), (1, 1));
-        assert!(
-            !blob.exists(),
-            "body generation must not reconstruct the RSC CAS blob"
-        );
-        let generation = current_generation(&output).unwrap().unwrap();
-        assert_ne!(original.id, generation.id);
-        assert_eq!(fs::read(&generation.rsc).unwrap(), old_archive);
-        assert!(verified_archive(&output, &generation).is_ok());
-        let world = daemon.retained_world.as_ref().unwrap();
-        assert_eq!(
-            fs::read(&generation.dmb).unwrap(),
-            world.dmb.to_bytes().unwrap()
-        );
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn cold_body_edit_uses_linked_checkpoint_and_preserves_proc_ids() {
+    fn cold_body_edit_uses_current_artifacts_and_preserves_proc_ids() {
         use super::*;
         let root = std::env::temp_dir().join(format!(
-            "dm-body-checkpoint-{}-{}",
+            "dm-body-current-artifacts-{}-{}",
             std::process::id(),
             TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
         ));
@@ -3901,7 +3544,7 @@ mod tests {
         )
         .unwrap();
         let request = || Request::BuildProject {
-            key: SessionKey::new(&root, &manifest, "516.1687", vec![], "legacy-history").unwrap(),
+            key: SessionKey::new(&root, &manifest, "516.1687", vec![], "canonical").unwrap(),
             builtins: schema.clone(),
             output_root: root.join("output"),
         };
@@ -3936,31 +3579,6 @@ mod tests {
             after.procs[a].code_locals_args[2],
             before.procs[a].code_locals_args[2]
         );
-        let indexes = fs::read_dir(cache.join("incremental-checkpoints-v1"))
-            .unwrap()
-            .flat_map(|entry| fs::read_dir(entry.unwrap().path()).unwrap())
-            .collect::<Vec<_>>();
-        assert_eq!(indexes.len(), 2);
-        // Damaged persisted checkpoints cannot prevent a correct full fallback.
-        let records = indexes
-            .into_iter()
-            .map(|entry| {
-                serde_json::from_slice::<IncrementalRecord>(
-                    &fs::read(entry.unwrap().path()).unwrap(),
-                )
-                .unwrap()
-            })
-            .collect::<Vec<_>>();
-        for record in records {
-            fs::write(
-                cache
-                    .join("native-checkpoint-v1")
-                    .join(&record.checkpoint_digest[..2])
-                    .join(record.checkpoint_digest),
-                b"corrupt",
-            )
-            .unwrap();
-        }
         fs::write(
             &source,
             "/proc/a()\n    return 3\n/proc/b(value=7)\n    return value\n",
@@ -4002,53 +3620,6 @@ mod tests {
         assert_eq!(streamed, ordinary);
         assert_eq!(streamed, format!("{:x}", Sha256::digest(&joined)));
         assert_eq!(store.get_artifact(&key).unwrap().unwrap(), joined);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn cached_pair_manifest_reuses_rsc_and_detects_corruption() {
-        use super::*;
-        let root = std::env::temp_dir().join(format!(
-            "dm-split-pair-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let store = ContentStore::new(&root).unwrap();
-        let rsc_digest = store.put("project-rsc-v1", b"unchanged assets").unwrap();
-        let first_dmb = store.put("project-dmb-v1", b"first bytecode").unwrap();
-        let second_dmb = store.put("project-dmb-v1", b"second bytecode").unwrap();
-        assert_ne!(first_dmb, second_dmb);
-        assert_eq!(
-            rsc_digest,
-            store.put("project-rsc-v1", b"unchanged assets").unwrap()
-        );
-        let resource_directory = root.join("project-rsc-v1").join(&rsc_digest[..2]);
-        assert_eq!(fs::read_dir(&resource_directory).unwrap().count(), 1);
-        let manifest = CachedPairManifest {
-            dmb_len:None,resource_tail:None,
-            version: PAIR_MANIFEST_VERSION,
-            emitted_procs: 17,
-            dmb_digest: second_dmb,
-            rsc_digest: rsc_digest.clone(),
-        };
-        let payload = serde_json::to_vec(&manifest).unwrap();
-        let (dmb, rsc, count) = decode_cached_pair(&store, &payload).unwrap();
-        assert_eq!(
-            (dmb.as_slice(), rsc.as_slice(), count),
-            (
-                b"second bytecode".as_slice(),
-                b"unchanged assets".as_slice(),
-                17
-            )
-        );
-        fs::write(resource_directory.join(&rsc_digest), b"corrupted").unwrap();
-        assert_eq!(
-            decode_cached_pair(&store, &payload).unwrap_err().kind(),
-            io::ErrorKind::InvalidData
-        );
         fs::remove_dir_all(root).unwrap();
     }
 

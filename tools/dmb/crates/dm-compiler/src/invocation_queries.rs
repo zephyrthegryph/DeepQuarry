@@ -4,10 +4,10 @@ use super::*;
 #[path="invocation_group_source.rs"]
 pub(crate) mod invocation_group_source;
 pub(crate) use invocation_group_source::Projection as InvocationProjection;
-pub(crate) enum InvocationGroupRows {Addressed(invocation_group_source::Rows),Legacy(Vec<Arc<InvocationTemplate>>)}
+pub(crate) enum InvocationGroupRows {Addressed(invocation_group_source::Rows)}
 impl InvocationGroupRows {
- pub(crate) fn len(&self)->usize{match self{Self::Addressed(rows)=>rows.len(),Self::Legacy(rows)=>rows.len()}}
- pub(crate) fn row(&self,index:usize)->Result<InvocationPlan,String>{match self{Self::Addressed(rows)=>rows.row(index),Self::Legacy(rows)=>{let template=rows.get(index).ok_or("legacy invocation group ordinal")?.clone();Ok(InvocationPlan{template:template.into(),authored_header:None,authored_receipt:None,static_ids:HashMap::new()})}}}
+ pub(crate) fn len(&self)->usize{match self{Self::Addressed(rows)=>rows.len()}}
+ pub(crate) fn row(&self,index:usize)->Result<InvocationPlan,String>{match self{Self::Addressed(rows)=>rows.row(index)}}
 }
 use crate::frontend::OutlineSession;
 use std::collections::VecDeque;
@@ -116,7 +116,6 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
 #[derive(Default)]
 pub(crate) struct InvocationQueries {
     descriptor_cache:HashMap<usize,DescriptorShard>,descriptor_bytes:usize,
-    group_window:HashMap<String,Option<Vec<u8>>>,group_window_bytes:usize,
     templates: HashMap<String, (Arc<InvocationTemplate>,usize)>,
     handles: HashMap<[u8;32], std::sync::Weak<InvocationTemplate>>,
     order: VecDeque<String>, bytes:usize,
@@ -156,13 +155,13 @@ impl InvocationQueries {
         Self {store,packed_metadata,source_results,source_selectors,source_publisher,group_sources,group_source_error,..Default::default()}
     }
     pub(crate) fn reset_counters(&mut self){self.semantic_groups_reused=0;self.semantic_groups_derived=0;self.semantic_groups_rejected=0;self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
-    pub(crate) fn clear(&mut self){self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.group_window.clear();self.group_window_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
+    pub(crate) fn clear(&mut self){self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
     pub(crate) fn release_decoded(&mut self) {
-        self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.group_window.clear();self.group_window_bytes=0;self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
+        self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
         self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.validity.clear();
         // Weak handles continue selecting templates retained by frozen plans.
     }
-    pub(crate) fn resident_bytes(&self)->usize {let mut sources=HashSet::new();let mut stages=HashSet::new();let routed=self.routed_source_candidates.iter().map(|(key,handle)|key.capacity()+128+if sources.insert(Arc::as_ptr(&handle.source)as usize){handle.source.retained_bytes(&mut stages)}else{0}).sum::<usize>();routed+self.rejected_source_group.as_ref().map_or(0,|rows|rows.source.retained_bytes(&mut HashSet::new()))+self.group_sources.as_ref().map_or(0,invocation_group_source::Publisher::retained_bytes)+self.source_group_window.as_ref().map_or(0,invocation_group_source::Window::retained_bytes)+self.group_source_error.as_ref().map_or(0,String::capacity)+self.source_publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.group_window_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
+    pub(crate) fn resident_bytes(&self)->usize {let mut sources=HashSet::new();let mut stages=HashSet::new();let routed=self.routed_source_candidates.iter().map(|(key,handle)|key.capacity()+128+if sources.insert(Arc::as_ptr(&handle.source)as usize){handle.source.retained_bytes(&mut stages)}else{0}).sum::<usize>();routed+self.rejected_source_group.as_ref().map_or(0,|rows|rows.source.retained_bytes(&mut HashSet::new()))+self.group_sources.as_ref().map_or(0,invocation_group_source::Publisher::retained_bytes)+self.source_group_window.as_ref().map_or(0,invocation_group_source::Window::retained_bytes)+self.group_source_error.as_ref().map_or(0,String::capacity)+self.source_publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.bytes+self.metadata_bytes+self.pending_bytes+self.descriptor_bytes+self.packed_metadata.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.source_results.as_ref().map_or(0,dm_store::QueryResults::retained_index_bytes)+self.source_selectors.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+self.handles.len()*96+self.validity.bytes+self.requested_metadata_bytes+(self.metadata_negative.len()+self.template_negative.len())*48}
     pub(crate) fn flush(&mut self){
         if self.pending.is_empty()&&self.pending_metadata.is_empty(){return;}
         let started=std::time::Instant::now();
@@ -172,7 +171,7 @@ impl InvocationQueries {
                 if let Change::Put(key,bytes)=change {records.push((format!("template:{}",key.name),bytes));}
             }
             if !records.is_empty(){let _=packed.write_many(&records,None);}
-        }else if !self.pending.is_empty(){if let Some(store)=&self.store{let _=store.commit(&[],&self.pending,None);}}
+        }
         self.persistence_seconds+=started.elapsed().as_secs_f64();self.persistence_batches+=1;
         self.pending.clear();self.pending_metadata.clear();self.pending_bytes=0;
     }
@@ -192,14 +191,9 @@ impl InvocationQueries {
             }
             keys.retain(|key|!restored.contains(&key.name));
         }
-        default_plans::read_stage_batch(&store,&keys,1024*1024,8*1024*1024,&mut |key,bytes| {
-            if let Some(bytes)=bytes {if let Ok(template)=rmp_serde::from_slice::<InvocationTemplate>(&bytes) {if template.declaration_identity==key.name {self.admit(Arc::new(template),bytes.len());}}}
-            else if self.template_negative.len()<72_000 {if let Some(digest)=InvocationFragments::digest_bytes(&key.name){self.template_negative.insert(digest);}}
-        });
+
     }
 
-    fn metadata_namespace()->String {format!("invocation-metadata-v2-{}",env!("DM_EMISSION_FINGERPRINT"))}
-    fn metadata_addresses()->String {format!("invocation-metadata-addresses-v2-{}",env!("DM_EMISSION_FINGERPRINT"))}
     /// Hydrate only named parent queries requested by this ordered window. Both
     /// locator and immutable record reads are grouped; no namespace scans or
     /// per-ancestor database opens occur during semantic resolution.
@@ -243,28 +237,7 @@ impl InvocationQueries {
                 });
             }
         }
-        let addresses:Vec<_>=requested.keys().map(|key|Key::new(Self::metadata_addresses(),key)).collect();
-        let mut records=BTreeMap::new();
-        default_plans::read_stage_batch(&store,&addresses,128,1024*1024,&mut |key,bytes| {
-            if let Some(identity)=bytes.and_then(|bytes|String::from_utf8(bytes).ok()).filter(|identity|InvocationFragments::digest_bytes(identity).is_some()) {
-                if let Some(query)=requested.get(&key.name){records.insert(identity,query.clone());}
-            }else if self.metadata_negative.len()<128_000 {if let Some(digest)=InvocationFragments::digest_bytes(&key.name){self.metadata_negative.insert(digest);}}
-        });
-        let keys:Vec<_>=records.keys().map(|key|Key::new(Self::metadata_namespace(),key)).collect();
-        default_plans::read_stage_batch(&store,&keys,1024*1024,8*1024*1024,&mut |key,bytes| {
-            if let Some(bytes)=bytes {
-                let charge=bytes.len().saturating_mul(3)+192;
-                if self.requested_metadata_bytes+charge>Self::LIMIT{return;}
-                if let Ok(record)=rmp_serde::from_slice::<MetadataRecord>(&bytes) {
-                    // The portable witness/value checksum rejects damaged rows;
-                    // consuming queries still validate every observed input.
-                    let identity=crate::lower_cache::shared_binding_fingerprint(&(&record.reads,&record.parent_identity,record.value.as_ref()));
-                    if record.identity==key.name&&identity==key.name&&record.semantic_identity==crate::lower_cache::shared_binding_fingerprint(&record.value) {
-                        if let Some(query)=records.get(&key.name){self.requested_metadata_bytes+=charge;self.metadata_restored+=1;self.requested_metadata.insert(query.clone(),Arc::new(record));}
-                    }
-                }
-            }
-        });
+
     }
     fn admit(&mut self,template:Arc<InvocationTemplate>,wire:usize) {
         let key=template.declaration_identity.clone();
@@ -407,12 +380,7 @@ impl InvocationQueries {
                     let address=crate::lower_cache::shared_binding_fingerprint(&key);
                     if let Some(digest)=InvocationFragments::digest_bytes(&address){self.metadata_negative.remove(&digest);}
                     self.pending_bytes+=bytes.len()+address.len();
-                    if self.packed_metadata.is_some() {
-                        self.pending_metadata.push((address,bytes));
-                    }else {
-                        self.pending.push(Change::Put(Key::new(Self::metadata_namespace(),&record.identity),bytes));
-                        self.pending.push(Change::Put(Key::new(Self::metadata_addresses(),address),record.identity.as_bytes().to_vec()));
-                    }
+                    if self.packed_metadata.is_some(){self.pending_metadata.push((address,bytes));}
                 }
             }
             record
@@ -514,8 +482,6 @@ fn contains_invocation_metadata(items:&[Item])->bool {
 
 #[derive(Clone,Serialize,Deserialize)]
 enum MetadataEvent {Observe(MetadataRead,String),Published(Named,String),Publish(Named,String)}
-#[derive(Serialize,Deserialize)]
-struct SemanticGroup {key:String,identity:String,events:Vec<MetadataEvent>,templates:Vec<Arc<InvocationTemplate>>}
 impl MetadataContext<'_,'_> {
     pub(crate) fn begin_group(&mut self){self.program=Some(Vec::new());}
     fn record_dependencies(&mut self,key:&Named,record:&MetadataRecord,seen:&mut HashSet<Named>){
@@ -558,7 +524,7 @@ impl InvocationQueries {
                 None=>{},
             }
         }
-        Ok(self.legacy_group(key,context)?.map(InvocationGroupRows::Legacy))
+        Ok(None)
     }
     /// The caller must have just resolved the current inherited source query.
     /// This is the standalone template criterion, applied to owned compact rows.
@@ -578,17 +544,6 @@ impl InvocationQueries {
     /// Current base query, not the transport directory, certifies reuse.
     pub(crate) fn rejected_source_candidate(&self,path:&str,declaration:&str,inherited:&str)->Result<Option<InvocationPlan>,String>{
         Ok(self.rejected_authored_candidate(path,declaration)?.filter(|row|row.inherited_identity==inherited))
-    }
-    fn legacy_group(&mut self,key:&str,context:&mut MetadataContext)->Result<Option<Vec<Arc<InvocationTemplate>>>,String> {
-        let name=format!("semantic-group-v2:{key}");
-        let bytes=if let Some(row)=self.group_window.remove(&name){self.group_window_bytes=self.group_window_bytes.saturating_sub(name.len()+96+row.as_ref().map_or(0,Vec::capacity));row}else{self.packed_metadata.as_ref().and_then(|packed|packed.read_many(&[name],8*1024*1024,8*1024*1024,None).ok()).and_then(|mut rows|rows.pop().flatten())};
-        let Some(bytes)=bytes else{return Ok(None)};
-        self.semantic_groups_rejected+=1;
-        let Ok(group)=rmp_serde::from_slice::<SemanticGroup>(&bytes)else{return Ok(None)};
-        if group.key!=key||group.templates.len()>128||Some(group.identity.as_str())!=semantic_group_identity(&group.key,&group.events,&group.templates).as_deref(){return Ok(None);}
-        if !self.validate_group(&group.identity,&group.events,context)?{return Ok(None)}
-        self.semantic_groups_rejected-=1;self.semantic_groups_reused+=1;
-        Ok(Some(group.templates))
     }
     fn validate_group(&mut self,identity:&str,events:&[MetadataEvent],context:&mut MetadataContext)->Result<bool,String>{
         let mut observed=BTreeMap::new();
@@ -617,15 +572,7 @@ impl InvocationQueries {
         // Namespace inputs are immutable within the model. Keep one recorded
         // read per key; named publication observations retain their timeline.
         events.retain(|event|match event {MetadataEvent::Observe(key,value)=>seen.insert(key.clone(),value.clone()).is_none(),_=>true});
-        // Only the explicit historical authored-header representation uses the
-        // old full group codec. Modern durability/ownership errors are required.
-        if !plans.iter().any(|plan|plan.authored_header.is_some()){if let Some(source)=&mut self.group_sources{source.publish(key,events,plans).map_err(|error|error.to_string())?;return Ok(());}}
-        let templates:Vec<_>=plans.iter().map(InvocationPlan::template_required).collect::<Result<_,_>>().map_err(|e|e.to_string())?;
-        let Some(identity)=semantic_group_identity(key,&events,&templates)else{return Ok(());};
-        let group=SemanticGroup {key:key.to_owned(),identity,events,templates};
-        let Ok(bytes)=rmp_serde::to_vec_named(&group)else{return Ok(());};if bytes.len()>8*1024*1024{return Ok(());}
-        if self.pending_bytes+bytes.len()>Self::WRITE_BATCH {self.flush();}
-        self.pending_bytes+=bytes.len();self.pending_metadata.push((format!("semantic-group-v2:{key}"),bytes));
+        if let Some(source)=&mut self.group_sources{source.publish(key,events,plans).map_err(|error|error.to_string())?;}
         Ok(())
     }
 }
@@ -807,23 +754,10 @@ impl InvocationQueries {
     }
     pub(crate) fn prefetch_groups(&mut self,keys:&[String])->Result<(),String> {
         if let Some(source)=&mut self.group_sources{source.boundary().map_err(|error|error.to_string())?;}
-        self.group_window.clear();self.group_window_bytes=0;self.source_group_window=self.store.as_ref().map(|store|invocation_group_source::prefetch(store,keys)).transpose().map_err(|error|error.to_string())?;
-        let Some(packed)=self.packed_metadata.as_ref()else{return Ok(());};
-        // A modern source selection never prefetches the legacy full-template
-        // payload. Failed modern demand can still use the exact legacy reader.
-        let names:Vec<_>=keys.iter().filter(|key|!self.source_group_window.as_ref().is_some_and(|window|window.selected(key))).map(|key|format!("semantic-group-v2:{key}")).collect();
-        let cache_limit=(8*1024*1024usize).saturating_sub(self.source_group_window.as_ref().map_or(0,invocation_group_source::Window::raw_bytes));
-        fn read(packed:&dm_store::PackedRecords,names:&[String],outputs:&mut HashMap<String,Option<Vec<u8>>>,bytes:&mut usize,cache_limit:usize){
-            match packed.read_many(names,8*1024*1024,8*1024*1024,None){
-                Ok(rows)=>for (name,row) in names.iter().zip(rows){let charge=name.len()+96+row.as_ref().map_or(0,Vec::capacity);if *bytes+charge<=cache_limit {*bytes+=charge;outputs.insert(name.clone(),row);}},
-                Err(error) if names.len()>1&&error.kind()==std::io::ErrorKind::InvalidInput=>{let middle=names.len()/2;read(packed,&names[..middle],outputs,bytes,cache_limit);read(packed,&names[middle..],outputs,bytes,cache_limit);},
-                _=>{},
-            }
-        }read(packed,&names,&mut self.group_window,&mut self.group_window_bytes,cache_limit);Ok(())
+        self.source_group_window=self.store.as_ref().map(|store|invocation_group_source::prefetch(store,keys)).transpose().map_err(|error|error.to_string())?;
+        Ok(())
     }
 }
-
-fn semantic_group_identity(key:&str,events:&[MetadataEvent],templates:&[Arc<InvocationTemplate>])->Option<String> {crate::content_hash::named(b"semantic-invocation-group-v2",&(key,events,templates)).map(crate::content_hash::text)}
 
 #[derive(Serialize,Deserialize)]
 struct SourceQueryRow { header:Arc<AuthoredInvocationHeader>,requires_recipe:bool }

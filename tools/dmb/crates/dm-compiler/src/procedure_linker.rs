@@ -46,7 +46,7 @@ where F:FnMut(&RangeOperand,u32)->Result<u32,String>,P:FnMut(&range_recipe::Stri
  let membership=crate::content_hash::compact(b"observed-before-object-membership-v1",&memberships).map(crate::content_hash::text).ok_or("observed membership encoding")?;
  let scalars=vec![(header_flags&0x4000_0000)as u64];
  let policy=crate::content_hash::compact(b"observed-physical-scalar-policy-v1",&scalars).map(crate::content_hash::text).ok_or("observed policy encoding")?;
- Ok(ObservedLinks{recipe_key,inputs,symbols,strings,debug,reads:vec![crate::incremental::digest(b"observed-physical-links-v2"),portable.proof.clone(),recipe,membership,addition_identity,policy],scalars})
+ Ok(ObservedLinks{recipe_key,inputs,symbols,strings,debug,reads:vec![crate::source_outline::digest(b"observed-physical-links-v2"),portable.proof.clone(),recipe,membership,addition_identity,policy],scalars})
 }
 pub(super) fn captured_observations(portable:&range_recipe::PortableRange,source:&dm_output::wire_image::PhysicalRange)->Result<ObservedLinks,String>{
  let start=source.start();let additions=crate::content_hash::compact(b"observed-string-additions-v1",source.strings()).map(crate::content_hash::text).ok_or("observed addition encoding")?;

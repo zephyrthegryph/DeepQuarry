@@ -713,7 +713,6 @@ pub struct CompiledProject {
     pub map_fingerprint: [u8; 32],
     pub lowering_cache_stats: crate::lower_cache::CacheStats,
     pub artifact_reuse: ArtifactReuseStats,
-    pub checkpoint: Option<crate::incremental::EmissionCheckpoint>,
 }
 #[derive(Clone)]
 pub struct PhysicalEmittedProc {pub path:String,pub proc_index:usize}
@@ -829,7 +828,6 @@ pub fn compile_preprocessed_project_with_resources_cached(
         &maps,
         &resources,
         pipeline_started,
-        true,
     )
 }
 
@@ -843,22 +841,6 @@ pub fn compile_preprocessed_project_with_resources_prepared(
     frontend: &mut crate::frontend::OutlineSession,
     maps: &crate::maps::MapSet,
     resource_requests: &[ResourceRequest],
-) -> Result<CompiledProject, String> {
-    compile_preprocessed_project_with_resources_prepared_mode(dme_path, preprocessed,
-        builtin_image, world_name, frontend, maps, resource_requests, true)
-}
-
-/// Canonical project assembly reuses symbolic code but never a previous wire
-/// allocation history. Checkpoints are optional and unnecessary for this path.
-pub fn compile_preprocessed_project_with_resources_prepared_mode(
-    dme_path: &Path,
-    preprocessed: &PreprocessedProject,
-    builtin_image: &[u8],
-    world_name: &str,
-    frontend: &mut crate::frontend::OutlineSession,
-    maps: &crate::maps::MapSet,
-    resource_requests: &[ResourceRequest],
-    capture_checkpoint: bool,
 ) -> Result<CompiledProject, String> {
     let pipeline_started = std::time::Instant::now();
     if !preprocessed.diagnostics.is_empty() {
@@ -878,7 +860,6 @@ pub fn compile_preprocessed_project_with_resources_prepared_mode(
         maps,
         &resources,
         pipeline_started,
-        capture_checkpoint,
     )
 }
 
@@ -891,73 +872,13 @@ fn compile_preprocessed_project_with_loaded_resources(
     maps: &crate::maps::MapSet,
     resources: &ResourceSet,
     pipeline_started: std::time::Instant,
-    capture_checkpoint: bool,
 ) -> Result<CompiledProject, String> {
-    let cache_root = frontend.cache_root().map(Path::to_path_buf)
-        .unwrap_or_else(|| crate::lower_cache::default_cache_root(dme_path));
-    frontend.canonical.bind_project(dme_path, &cache_root);
-    let mut lowering_cache = crate::lower_cache::ProcLoweringCache::open(cache_root);
-    if std::env::var_os("DM_BUILD_TRACE").is_some() {
-        eprintln!(
-            "DM_BUILD_TRACE project map/resource loading {:.3}s",
-            pipeline_started.elapsed().as_secs_f64()
-        );
-    }
-    let mut checkpoint = None;
-    let segmented = frontend.segmented_source().cloned();
-    let source_debug = (!capture_checkpoint && preprocessed.origin_count() != 0).then(||
-        if let Some(source) = &segmented { crate::source_debug::SourceDebugIndex::new_segmented(preprocessed, dme_path.parent().unwrap_or_else(|| Path::new(".")), source) }
-        else { crate::source_debug::SourceDebugIndex::new(preprocessed, dme_path.parent().unwrap_or_else(|| Path::new("."))) });
-    let (mut dmb, emitted, rsc_bytes) = emit_global_procs_mode_with_frontend_catalog(
-        &preprocessed.text,
-        builtin_image,
-        world_name,
-        Some(resources),
-        &mut lowering_cache,
-        None,
-        capture_checkpoint.then_some(&mut checkpoint),
-        procedure_pipeline::worker_count(),
-        Some(&mut *frontend),
-        None,
-        source_debug.as_ref(),
-        None,
-    )?;
-    if let Some(skin) = preprocessed.skin_includes.last() {
-        let root = dme_path.parent().unwrap_or_else(|| Path::new("."));
-        let archive_name = skin_archive_name(root, skin)?;
-        let input = resources
-            .inputs
-            .iter()
-            .find(|input| input.archive_name == archive_name)
-            .ok_or_else(|| format!("selected skin missing from resources: {archive_name}"))?;
-        dmb.world.hub_channel_skin[2] = dmb
-            .resources
-            .iter()
-            .position(|resource| resource.id == input.named.id && resource.kind == input.named.kind)
-            .ok_or_else(|| format!("selected skin not attached: {archive_name}"))?
-            as u32;
-    }
-    let map_started = std::time::Instant::now();
-    let current_class_paths = frontend.canonical.current_class_paths();
-    crate::maps::emit_maps_with_resources_cached_current(&mut dmb, maps, resources, &mut frontend.canonical.maps, &mut frontend.canonical.output_validation, current_class_paths.as_ref())?;
-    if std::env::var_os("DM_BUILD_TRACE").is_some() {
-        eprintln!(
-            "DM_BUILD_TRACE project map emission {:.3}s; total {:.3}s",
-            map_started.elapsed().as_secs_f64(),
-            pipeline_started.elapsed().as_secs_f64()
-        );
-    }
-    Ok(CompiledProject {
-        dmb,
-        emitted,
-        rsc_bytes,
-        resource_fingerprint: resources.fingerprint,
-        resource_catalog: resources.catalog().map_err(|error| error.to_string())?,
-        map_fingerprint: maps.fingerprint,
-        lowering_cache_stats: lowering_cache.stats(),
-        artifact_reuse: frontend.canonical.emission_stats,
-        checkpoint,
-    })
+    let catalog=resources.catalog().map_err(|error|error.to_string())?;
+    let mut compiled=compile_preprocessed_project_with_resource_catalog(dme_path,preprocessed,builtin_image,world_name,frontend,maps,&catalog)?;
+    let archive=resources.inputs.iter().map(|input|&input.named).collect::<Vec<_>>();
+    compiled.rsc_bytes=byond_dmb::rsc::named_archive_bytes(&archive).map_err(|error|error.to_string())?;
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE requested project materialization: {:.3}s",pipeline_started.elapsed().as_secs_f64());}
+    Ok(compiled)
 }
 
 /// Canonical assembly with an unchanged, independently verified archive. This
@@ -976,10 +897,10 @@ pub fn compile_preprocessed_project_with_resource_catalog(
     }).collect::<Result<Vec<_>,String>>()?;
     Ok(CompiledProject {dmb,emitted,rsc_bytes:compiled.rsc_bytes,resource_fingerprint:compiled.resource_fingerprint,
         resource_catalog:compiled.resource_catalog,map_fingerprint:compiled.map_fingerprint,
-        lowering_cache_stats:compiled.lowering_cache_stats,artifact_reuse:compiled.artifact_reuse,checkpoint:None})
+        lowering_cache_stats:compiled.lowering_cache_stats,artifact_reuse:compiled.artifact_reuse})
 }
 /// Canonical physical assembly keeps unchanged procedure code addressed until
-/// ordered output composition. Logical consumers use the compatibility entry.
+/// ordered output composition. Explicit materialization exports use the same physical producer.
 pub fn compile_preprocessed_project_with_resource_catalog_physical(
     dme_path:&Path,preprocessed:&PreprocessedProject,builtin_image:&[u8],world_name:&str,
     frontend:&mut crate::frontend::OutlineSession,maps:&crate::maps::MapSet,resources:&dm_resources::ResourceCatalog,
@@ -995,7 +916,7 @@ pub fn compile_preprocessed_project_with_resource_catalog_physical(
         if let Some(source) = &segmented { crate::source_debug::SourceDebugIndex::new_segmented(preprocessed, dme_path.parent().unwrap_or_else(|| Path::new(".")), source) }
         else { crate::source_debug::SourceDebugIndex::new(preprocessed, dme_path.parent().unwrap_or_else(|| Path::new("."))) });
     let (mut dmb, emitted, rsc_bytes) = emit_global_procs_mode_with_frontend_catalog_physical(
-        &preprocessed.text, builtin_image, world_name, None, &mut lowering_cache, None, None,
+        &preprocessed.text, builtin_image, world_name, None, &mut lowering_cache, None,
         procedure_pipeline::worker_count(), Some(&mut *frontend), Some(resources), source_debug.as_ref(), None)?;
     if let Some(skin) = preprocessed.skin_includes.last() {
         let root = dme_path.parent().unwrap_or_else(|| Path::new("."));
@@ -2242,19 +2163,17 @@ fn replay_procedure_fragment<I:AssemblyImage>(
     Ok(Some((proc_index, Some(words), relocated,false)))
 }
 
-/// Exact inputs of the five invocation-private binding_fact branches. Shared
-/// legacy namespaces hash lazily; current observations hash their resolved value.
+/// Exact inputs of the invocation-private binding_fact branches.
+/// Current observations hash their resolved value.
 fn hash_private_scope<T:serde::Serialize+?Sized>(domain:&[u8],value:&T,bytes:&mut usize)->Option<[u8;32]> {
     let (digest,count)=crate::content_hash::compact_with_bytes(domain,value)?;*bytes=bytes.saturating_add(count);Some(digest)
 }
 struct PrivateScopeHasher {
-    shared:[Option<[u8;32]>;5],
-    shared_model:Arc<SharedLowerBindings>,
     calls:usize,hashed_kinds:usize,seconds:f64,bytes:usize,
 }
 impl PrivateScopeHasher {
-    fn new(shared:&Arc<SharedLowerBindings>)->Self {
-        Self {shared:[None;5],shared_model:Arc::clone(shared),calls:0,hashed_kinds:0,seconds:0.0,bytes:0}
+    fn new(_shared:&Arc<SharedLowerBindings>)->Self {
+        Self {calls:0,hashed_kinds:0,seconds:0.0,bytes:0}
     }
     // Invocation facts contain semantic Boolean/Text observations. Physical IDs
     // belong to the later projection; they cannot invalidate this named value.
@@ -2279,25 +2198,7 @@ impl PrivateScopeHasher {
             scopes.insert(read.fact.clone(),scope);
         }}Ok(scopes)
     }
-    fn scopes(&mut self,bindings:&LowerBindings,mask:[bool;5])->[Option<[u8;32]>;5] {
-        if !mask.iter().any(|needed|*needed){return [None;5];}
-        let started=std::time::Instant::now();self.calls+=1;self.hashed_kinds+=mask.iter().filter(|needed|**needed).count();
-        let Some(shared)=&bindings.shared else{return [None;5];};
-        if !Arc::ptr_eq(shared,&self.shared_model){return Self::new(shared).scopes(bindings,mask);}
-        // Only legacy certificates ask for whole namespace scopes. Do not
-        // build/hash them eagerly on the named semantic observation path.
-        if mask[1]&&self.shared[1].is_none(){self.shared[1]=hash_private_scope(b"private-global-shared-v2",&(shared.lazy_declarations.identity(),&shared.globals),&mut self.bytes);}
-        if mask[2]&&self.shared[2].is_none(){self.shared[2]=hash_private_scope(b"private-proc-shared-v2",&(shared.lazy_declarations.identity(),&shared.global_procs),&mut self.bytes);}
-        if mask[4]&&self.shared[4].is_none(){let types:BTreeMap<_,_>=shared.global_types.iter().collect();self.shared[4]=hash_private_scope(b"private-globaltype-shared-v2",&(shared.lazy_declarations.identity(),&types),&mut self.bytes);}
-        let global_types:BTreeMap<_,_>=if mask[4]{bindings.global_types.iter().collect()}else{BTreeMap::new()};
-        let result=[
-            None,
-            self.shared[1].filter(|_|mask[1]).and_then(|root|hash_private_scope(b"private-global-scope-v1",&(root,&bindings.globals),&mut self.bytes)),
-            self.shared[2].filter(|_|mask[2]).and_then(|root|hash_private_scope(b"private-proc-scope-v1",&(root,&bindings.global_procs),&mut self.bytes)),
-            None,
-            self.shared[4].filter(|_|mask[4]).and_then(|root|hash_private_scope(b"private-globaltype-scope-v1",&(root,&global_types),&mut self.bytes)),
-        ];self.seconds+=started.elapsed().as_secs_f64();result
-    }
+
 }
 
 fn attach_emitted_proc<I:AssemblyImage>(dmb:&mut I,owner:Option<u32>,owner_path:&str,verb:bool,proc_index:usize)->Result<(),String> {
@@ -2678,7 +2579,7 @@ fn compact_declaration_item_in(item: &Item, base_offset: usize, containing_owner
 /// Exact non-procedure bytes and unsafe procedure bodies remain in the ABI hash.
 pub fn incremental_source_outline(
     source: &str,
-) -> Result<crate::incremental::SourceOutline, String> {
+) -> Result<crate::source_outline::SourceOutline, String> {
     let ast = declaration_snapshot(source)?;
     source_outline_from_snapshot(source, &ast)
 }
@@ -2754,7 +2655,7 @@ pub(crate) fn outline_descriptors(
 fn source_outline_from_snapshot(
     source: &str,
     ast: &dm_syntax::AstFile,
-) -> Result<crate::incremental::SourceOutline, String> {
+) -> Result<crate::source_outline::SourceOutline, String> {
     let declarations = outline_descriptors(ast)?;
     let mut counts = HashMap::<String, usize>::new();
     for declaration in &declarations {
@@ -2788,16 +2689,16 @@ fn source_outline_from_snapshot(
         }
         procedures.insert(
             path,
-            crate::incremental::ProcedureSource {
+            crate::source_outline::ProcedureSource {
                 source: std::sync::Arc::from(raw),
-                digest: crate::incremental::digest(raw.as_bytes()),
+                digest: crate::source_outline::digest(raw.as_bytes()),
                 patchable,
             },
         );
         previous = end;
     }
     abi.update(source[previous..].as_bytes());
-    Ok(crate::incremental::SourceOutline {
+    Ok(crate::source_outline::SourceOutline {
         abi_digest: format!("{:x}", abi.finalize()),
         procedures,
     })
@@ -3128,7 +3029,7 @@ pub fn audit_canonical_lowering(dme_path: &Path, preprocessed: &PreprocessedProj
     let source_debug = (preprocessed.origin_count() != 0).then(||
         crate::source_debug::SourceDebugIndex::new(preprocessed, dme_path.parent().unwrap_or_else(|| Path::new("."))));
     let discarded = emit_global_procs_mode_with_frontend_catalog(&preprocessed.text, builtin_image,
-        "audit", None, &mut cache, None, None, workers.clamp(1, 2), Some(frontend), None,
+        "audit", None, &mut cache, None, workers.clamp(1, 2), Some(frontend), None,
         source_debug.as_ref(), Some(&mut report))?;
     drop(discarded);
     let stats = cache.stats();
@@ -3251,7 +3152,7 @@ pub fn audit_lowering(
             if global_member {
                 let alias = format!(
                     "__dm_audit_global_{}",
-                    crate::incremental::digest(format!("{owner}/{}", var.name).as_bytes())
+                    crate::source_outline::digest(format!("{owner}/{}", var.name).as_bytes())
                 );
                 shared
                     .member_globals
@@ -3473,7 +3374,6 @@ fn emit_global_procs_inner(
         resources,
         lowering_cache,
         None,
-        None,
     )
 }
 
@@ -3506,7 +3406,6 @@ pub fn audit_initializers(source: &str, builtin_image: &[u8]) -> Result<Initiali
         None,
         &mut cache,
         Some(&mut audit),
-        None,
     )?;
     audit.classes = dmb.classes.len();
     audit.variables = dmb.variables.len();
@@ -3520,7 +3419,6 @@ fn emit_global_procs_mode(
     resources: Option<&ResourceSet>,
     lowering_cache: &mut crate::lower_cache::ProcLoweringCache,
     audit: Option<&mut InitializerAudit>,
-    capture: Option<&mut Option<crate::incremental::EmissionCheckpoint>>,
 ) -> Result<(Dmb, Vec<EmittedProc>, Vec<u8>), String> {
     emit_global_procs_mode_with_workers(
         source,
@@ -3529,7 +3427,6 @@ fn emit_global_procs_mode(
         resources,
         lowering_cache,
         audit,
-        capture,
         procedure_pipeline::worker_count(),
     )
 }
@@ -3541,7 +3438,6 @@ fn emit_global_procs_mode_with_workers(
     resources: Option<&ResourceSet>,
     lowering_cache: &mut crate::lower_cache::ProcLoweringCache,
     audit: Option<&mut InitializerAudit>,
-    capture: Option<&mut Option<crate::incremental::EmissionCheckpoint>>,
     workers: usize,
 ) -> Result<(Dmb, Vec<EmittedProc>, Vec<u8>), String> {
     emit_global_procs_mode_with_frontend(
@@ -3551,7 +3447,6 @@ fn emit_global_procs_mode_with_workers(
         resources,
         lowering_cache,
         audit,
-        capture,
         workers,
         None,
     )
@@ -3564,12 +3459,11 @@ fn emit_global_procs_mode_with_frontend(
     resources: Option<&ResourceSet>,
     lowering_cache: &mut crate::lower_cache::ProcLoweringCache,
     audit: Option<&mut InitializerAudit>,
-    capture: Option<&mut Option<crate::incremental::EmissionCheckpoint>>,
     workers: usize,
     frontend: Option<&mut crate::frontend::OutlineSession>,
 ) -> Result<(Dmb, Vec<EmittedProc>, Vec<u8>), String> {
     emit_global_procs_mode_with_frontend_catalog(source, builtin_image, world_name, resources,
-        lowering_cache, audit, capture, workers, frontend, None, None, None)
+        lowering_cache, audit, workers, frontend, None, None, None)
 }
 
 fn source_error(index: Option<&crate::source_debug::SourceDebugIndex<'_>>, offset: usize,
@@ -3581,14 +3475,13 @@ fn source_error(index: Option<&crate::source_debug::SourceDebugIndex<'_>>, offse
 
 fn emit_global_procs_mode_with_frontend_catalog(
     source: &str, builtin_image: &[u8], world_name: &str, resources: Option<&ResourceSet>,
-    lowering_cache: &mut crate::lower_cache::ProcLoweringCache, audit: Option<&mut InitializerAudit>,
-    capture: Option<&mut Option<crate::incremental::EmissionCheckpoint>>, workers: usize,
+    lowering_cache: &mut crate::lower_cache::ProcLoweringCache, audit: Option<&mut InitializerAudit>, workers: usize,
     frontend: Option<&mut crate::frontend::OutlineSession>, catalog: Option<&dm_resources::ResourceCatalog>,
     source_debug: Option<&crate::source_debug::SourceDebugIndex<'_>>,
     lowering_audit: Option<&mut CanonicalLoweringAudit>,
 ) -> Result<(Dmb, Vec<EmittedProc>, Vec<u8>), String> {
     let (image,records,archive)=emit_global_procs_mode_with_frontend_catalog_physical(source,builtin_image,world_name,
-        resources,lowering_cache,audit,capture,workers,frontend,catalog,source_debug,lowering_audit)?;
+        resources,lowering_cache,audit,workers,frontend,catalog,source_debug,lowering_audit)?;
     let native=image.materialize().map_err(|error|error.to_string())?;
     let emitted=records.into_iter().map(|record| {
         let proc=native.procs.get(record.proc_index).ok_or("emitted procedure missing")?;
@@ -3599,15 +3492,14 @@ fn emit_global_procs_mode_with_frontend_catalog(
 }
 fn emit_global_procs_mode_with_frontend_catalog_physical(
     source:&str,builtin_image:&[u8],world_name:&str,resources:Option<&ResourceSet>,
-    lowering_cache:&mut crate::lower_cache::ProcLoweringCache,audit:Option<&mut InitializerAudit>,
-    capture:Option<&mut Option<crate::incremental::EmissionCheckpoint>>,workers:usize,
+    lowering_cache:&mut crate::lower_cache::ProcLoweringCache,audit:Option<&mut InitializerAudit>,workers:usize,
     mut frontend:Option<&mut crate::frontend::OutlineSession>,catalog:Option<&dm_resources::ResourceCatalog>,
     source_debug:Option<&crate::source_debug::SourceDebugIndex<'_>>,lowering_audit:Option<&mut CanonicalLoweringAudit>,
 ) ->Result<(dm_output::wire_image::WireImageBuilder,Vec<PhysicalEmittedProc>,Vec<u8>),String> {
     let mut session = frontend.as_deref_mut().map(|frontend| std::mem::take(&mut frontend.canonical)).unwrap_or_default();
     session.emission_stats = ArtifactReuseStats::default();
     let result = emit_global_procs_mode_with_frontend_catalog_inner(source, builtin_image, world_name,
-        resources, lowering_cache, audit, capture, workers, frontend.as_deref_mut(), catalog,
+        resources, lowering_cache, audit, workers, frontend.as_deref_mut(), catalog,
         source_debug, lowering_audit, &mut session);
     if result.is_ok() {
         let flush_started = std::time::Instant::now();
@@ -3622,8 +3514,7 @@ fn emit_global_procs_mode_with_frontend_catalog_physical(
 
 fn emit_global_procs_mode_with_frontend_catalog_inner(
     source: &str, builtin_image: &[u8], world_name: &str, resources: Option<&ResourceSet>,
-    lowering_cache: &mut crate::lower_cache::ProcLoweringCache, mut audit: Option<&mut InitializerAudit>,
-    capture: Option<&mut Option<crate::incremental::EmissionCheckpoint>>, workers: usize,
+    lowering_cache: &mut crate::lower_cache::ProcLoweringCache, mut audit: Option<&mut InitializerAudit>, workers: usize,
     mut frontend: Option<&mut crate::frontend::OutlineSession>, catalog: Option<&dm_resources::ResourceCatalog>,
     source_debug: Option<&crate::source_debug::SourceDebugIndex<'_>>,
     mut lowering_audit: Option<&mut CanonicalLoweringAudit>,
@@ -3658,15 +3549,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         }
     };
     let mut shared_declarations = None;
-    let (mut ast, cached_outline, procedure_digests) = if let Some(frontend) = frontend.as_deref_mut() {
+    let (mut ast, _cached_outline, procedure_digests) = if let Some(frontend) = frontend.as_deref_mut() {
         if let Some(segmented) = &segmented_source {
-            if capture.is_none() {
-                shared_declarations = Some(frontend.declaration_fragments_segmented(segmented)?);
-                (dm_syntax::AstFile::default(), None, None)
-            } else {
-                let (ast, outline) = frontend.compact_snapshot_segmented(segmented)?;
-                (ast, Some(outline), None)
-            }
+            shared_declarations = Some(frontend.declaration_fragments_segmented(segmented)?);
+            (dm_syntax::AstFile::default(), None, None)
         } else {
             let (ast, outline) = frontend.compact_snapshot(source)?;
             let digests = frontend.procedure_digests(source);
@@ -3675,16 +3561,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     } else {
         (declaration_snapshot(source)?, None, None)
     };
-    let outline = if capture.is_some() {
-        Some(if let Some(outline) = cached_outline {
-            outline
-        } else {
-            source_outline_from_snapshot(source, &ast)?
-        })
-    } else {
-        None
-    };
-    let mut captured_procedures = BTreeMap::new();
     trace("declaration snapshot complete");
     let modified_started=std::time::Instant::now();
     let modified = if let Some(segmented) = &segmented_source {
@@ -3733,7 +3609,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE skeleton key hashing: seconds={:.3}",skeleton_key_started.elapsed().as_secs_f64());}
     trace("skeleton identity complete");
     let current_resource_refs = dmb.resources.clone();
-    let reusable = capture.is_none() && audit.is_none() && lowering_audit.is_none();
+    let reusable = audit.is_none() && lowering_audit.is_none();
     // A whole-session eviction may leave the physical skeleton on disk while
     // its semantic owner graph is absent. Restore only the compact query
     // frontier, keeping existing owner payloads addressed until actually read.
@@ -4267,25 +4143,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let authored_binding_headers=session.invocation_queries.authored_headers(&pending,shared_declarations.as_deref(),source_debug,frontend.as_deref())?;
     // The output producer owns the finalized physical prefix index. Current
     // authored receipts extend it with exact planned dense allocations below.
-    let mut global_proc_ids=match dmb.named_procedure_ids(){
-        Ok(rows)=>ProcedureIds::from_producer(rows),
-        Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>{
-            trace("named procedure producer unsupported; bounded legacy prefix scan");
-            let mut rows=HashMap::new();let mut retained=0usize;
-            dmb.visit_procedure_path_strings(&mut |id,string|{
-                let value=dmb.string_row(string as usize)?;
-                let path=std::str::from_utf8(&value.data).map_err(std::io::Error::other)?;
-                if path.len()>16384{return Err(std::io::Error::other("legacy procedure key bound"));}
-                if !rows.contains_key(path){
-                    retained=retained.checked_add(path.len()+128).ok_or_else(||std::io::Error::other("legacy procedure memory overflow"))?;
-                    if rows.len()>=100000||retained>32*1024*1024{return Err(std::io::Error::other("legacy procedure roster bound"));}
-                }
-                rows.insert(path.to_owned(),id as u32);Ok(())
-            }).map_err(|error|error.to_string())?;
-            ProcedureIds::from(rows)
-        }
-        Err(error)=>return Err(error.to_string()),
-    };
+    let mut global_proc_ids=ProcedureIds::from_producer(dmb.named_procedure_ids().map_err(|error|error.to_string())?);
     for ordinal in 0..pending.len() {
         let path=authored_binding_headers.source_receipt(ordinal)?.path;
         let raw_id = dmb.proc_count() as u32 + ordinal as u32;
@@ -5002,7 +4860,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 // it never loads per-procedure recipes or computes physical-row
                 // fingerprints. Argument-source helpers retain normal replay
                 // because they also update the deferred helper work queue.
-                if range_capture.is_none()&&reusable&&lowering_audit.is_none()&&outline.is_none() {
+                if range_capture.is_none()&&reusable&&lowering_audit.is_none() {
                     if let (Some(context),Some(incoming_strings))=(&range_link_context,strings.range_identity()) {
                         let coarse_group=coarse_groups[range_boundary_index];
                         if coarse_plans.len()>=512&&!coarse_plans.contains_key(&coarse_group){coarse_plans.clear();}
@@ -5029,7 +4887,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     for index in start..end{let span=parser_spans[index];
                                         let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned)
                                             .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
-                                            .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
+                                            .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::source_outline::digest(raw.as_bytes())))?;
                                         descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
                                     }Ok(descriptors)
                                 };
@@ -5167,7 +5025,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 let span=parser_spans[index];
                                 let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned)
                                     .or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned())
-                                    .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
+                                    .map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::source_outline::digest(raw.as_bytes())))?;
                                 descriptors.push(crate::ProcDescriptor {body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});
                             }
                             }
@@ -5246,7 +5104,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                             }}
                                         }
                                     }}}
-                                    let portable=if valid{None}else{portable.or_else(||portable_proof.as_ref().and_then(|key|session.procedure_fragments.read_range_addressed::<range_recipe::PortableRange>(key)))}
+                                    let portable=if valid{None}else{portable}
                                         .filter(|(row,_)|row.version==2&&Some(&row.proof)==portable_proof.as_ref()&&row.emitted.len()==end-start);
                                     if let Some((portable,artifact))=portable {
                                         {
@@ -5335,7 +5193,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                                 // Original symbolic backing is only demanded on a real link miss.
                                                 // Exact observed-ID query hits above consume their authenticated
                                                 // already-linked result without decoding this older source range.
-                                                let source=if let Some(key)=portable_physical.as_ref(){session.procedure_fragments.read_physical_range(key)?}else{session.procedure_fragments.read_range::<procedure_fragments::ProcedureRange>(&portable.physical_proof)}
+                                                let source=if let Some(key)=portable_physical.as_ref(){session.procedure_fragments.read_physical_range(key)?}else{None}
                                                     .filter(|source|source.version==2&&source.proof==portable.physical_proof&&source.emitted.len()==end-start)
                                                     .ok_or("portable original physical source unavailable")?;
                                                 if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable original backing demanded: start={start} end={end} linked_query_reuse=false");}
@@ -5431,7 +5289,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     continue;
                                 }
                                 if capture.descriptors.is_empty(){
-                                    for index in start..end {let span=parser_spans[index];let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned).or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned()).map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;capture.descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});}
+                                    for index in start..end {let span=parser_spans[index];let body_digest=invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend|frontend.procedure_digest_at(span))).map(str::to_owned).or_else(||procedure_digests.as_ref().and_then(|digests|digests.get(&(span.start,span.end))).cloned()).map(Ok).unwrap_or_else(||source_range(span).map(|raw|crate::source_outline::digest(raw.as_bytes())))?;capture.descriptors.push(crate::ProcDescriptor{body_digest,frame_digest:invocations.frame(index).map_err(|error|error.to_string())?});}
                                 }
                                 range_capture=Some(capture);
                             }
@@ -5490,12 +5348,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         // Existing output handles take the validated replay
                         // path below. Do not probe their witnesses twice merely
                         // to prefetch a parser they normally never need.
-                        if reusable && lowering_audit.is_none() && outline.is_none()
+                        if reusable && lowering_audit.is_none()
                             && session.procedure_fragments.has_handle(&procedure_keys[index]) { continue; }
                         let span = parser_spans[index];
                         let digest = invocations.body_digest(index).or_else(||frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(span))).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(span.start,span.end))).cloned())
-                            .map(Ok).unwrap_or_else(|| source_range(span).map(|raw|crate::incremental::digest(raw.as_bytes())))?;
+                            .map(Ok).unwrap_or_else(|| source_range(span).map(|raw|crate::source_outline::digest(raw.as_bytes())))?;
                         let descriptor = crate::ProcDescriptor { body_digest:digest.clone(), frame_digest:invocations.frame(index).map_err(|error|error.to_string())? };
                         if !reusable || session.graph.probe_validity(&procedure_keys[index],&descriptor).is_none() {
                             parse_keys.push(digest);
@@ -5506,14 +5364,14 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 // Reusable output nodes compose directly before entering the
                 // lower/prepared pipeline. A miss uses the same ordered path,
                 // and only its small neighboring worker window is decoded.
-                if reusable && lowering_audit.is_none() && outline.is_none() {
+                if reusable && lowering_audit.is_none() {
                     let (ordinal, next) = pending.peek().unwrap();
                     let ordinal = *ordinal;
                     let key = &procedure_keys[ordinal];
                     let descriptor = crate::ProcDescriptor {
                         body_digest: invocations.body_digest(ordinal).or_else(||frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(next.span()))).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(next.span().start, next.span().end))).cloned())
-                            .map(Ok).unwrap_or_else(|| source_range(next.span()).map(|raw| crate::incremental::digest(raw.as_bytes())))?,
+                            .map(Ok).unwrap_or_else(|| source_range(next.span()).map(|raw| crate::source_outline::digest(raw.as_bytes())))?,
                         frame_digest: invocations.frame(ordinal).map_err(|error|error.to_string())?,
                     };
                     if let Some(candidate) = session.graph.probe_validity(key, &descriptor) {
@@ -5578,7 +5436,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let descriptor = crate::ProcDescriptor {
                         body_digest: invocations.body_digest(ordinal).or_else(||frontend.as_ref().and_then(|frontend| frontend.procedure_digest_at(pending.span()))).map(str::to_owned)
                             .or_else(|| procedure_digests.as_ref().and_then(|digests| digests.get(&(pending.span().start, pending.span().end))).cloned())
-                            .map(Ok).unwrap_or_else(|| source_range(pending.span()).map(|raw| crate::incremental::digest(raw.as_bytes())))?,
+                            .map(Ok).unwrap_or_else(|| source_range(pending.span()).map(|raw| crate::source_outline::digest(raw.as_bytes())))?,
                         frame_digest: summary.frame_digest.clone(),
                     };
                     let cached = if reusable { session.graph.probe(&key, &descriptor) } else { crate::ProcedureProbe::Miss };
@@ -5629,7 +5487,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 // with at most one next window. Frames/static slots are frozen
                 // before this stage; linking changes output rows only. Never
                 // speculate across a composition boundary or audit/outline mode.
-                if workers>1&&submitted==lowering_window&&submitted>0&&lowering_audit.is_none()&&outline.is_none(){
+                if workers>1&&submitted==lowering_window&&submitted>0&&lowering_audit.is_none(){
                     let boundary=range_capture.as_ref().map_or(next_range_boundary,|capture|capture.end);
                     for (next_ordinal,next) in pending.clone().take(procedure_pipeline::LOWERING_WINDOW){
                         if next_ordinal>=boundary{break;}
@@ -5829,7 +5687,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 let mut frame_identity = source_bindings.clone();
                                 frame_identity.shared = None; frame_identity.owner = None;
                                 let helper_descriptor = crate::ProcDescriptor {
-                                    body_digest: crate::incremental::digest(source.as_bytes()),
+                                    body_digest: crate::source_outline::digest(source.as_bytes()),
                                     frame_digest: crate::lower_cache::shared_binding_fingerprint(&frame_identity),
                                 };
                                 output_helper_proofs.insert(*index, (helper_key.clone(), helper_descriptor.clone()));
@@ -5988,7 +5846,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                     old_variable_base: output_variable_base as u32,
                                     locals: local_offsets.into(), arguments: argument_offsets.into(),
                                     record: relative_record, relocations, debug,
-                                    helpers: output_helpers, linked, code_digest:None, code_word_count:None, allocated_rows:Some(allocated_rows),wire_code:fresh_wire_code.clone(), words: Arc::clone(&linked_words),
+                                    helpers: output_helpers, linked, code_word_count:None, allocated_rows:Some(allocated_rows),wire_code:fresh_wire_code.clone(), words: Arc::clone(&linked_words),
                                 };
                                 if let Some(capture)=range_capture.as_mut() {
                                     if let Some(linked)=&fragment.linked {
@@ -6003,33 +5861,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     }
                     attach_emitted_proc(&mut dmb, pending.owner, &pending.owner_path, pending.verb, proc_index)?;
                     parent_fragment_seconds += fragment_started.elapsed().as_secs_f64();
-                    if let Some(outline) = &outline {
-                        if let Some(entry) = outline.procedures.get(&path) {
-                            let frame = LowerBindings {
-                                current_proc_path: bindings.current_proc_path.clone(),
-                                current_type_path: bindings.current_type_path.clone(),
-                                parameters: bindings.parameters.clone(),
-                                parameter_type_flags: bindings.parameter_type_flags.clone(),
-                                parameter_value_sources: bindings.parameter_value_sources.clone(),
-                                parameter_defaults: bindings.parameter_defaults.clone(),
-                                parameter_types: bindings.parameter_types.clone(),
-                                globals: bindings.globals.clone(),
-                                global_types: bindings.global_types.clone(),
-                                global_procs: bindings.global_procs.clone(),
-                                ..LowerBindings::default()
-                            };
-                            captured_procedures.insert(
-                                path.clone(),
-                                crate::incremental::ProcedureCheckpoint {
-                                    proc_id: proc_index as u32,
-                                    owner_path: pending.owner_path.clone(),
-                                    source_digest: entry.digest.clone(),
-                                    bindings: frame,
-                                    patchable: entry.patchable,
-                                },
-                            );
-                        }
-                    }
                     emitted.push(PhysicalEmittedProc {
                         path,
                         proc_index,
@@ -6243,16 +6074,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         }
                     }
                 }
-                Err(error) if error.kind()==std::io::ErrorKind::Unsupported=>{
-                    trace("procedure constant names unsupported; legacy typed facet scan");
-                    dmb.visit_procedure_path_strings(&mut |index,string|{
-                        if let Some(path)=dmb.string_value(string)?{
-                            if std::str::from_utf8(&path).ok().is_some_and(|name|strings.2.contains_key(name)){
-                                procedure_ids.insert(path.to_vec(),index as u32);
-                            }
-                        }Ok(())
-                    }).map_err(|error|error.to_string())?;
-                }
                 Err(error)=>return Err(error.to_string()),
             }
         }
@@ -6311,32 +6132,6 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         byond_dmb::rsc::named_archive_bytes(&archive).map_err(|error| error.to_string())?
     };
     trace("assembly complete");
-    if let (Some(target), Some(outline)) = (capture, outline) {
-        let mut symbols = BTreeMap::new();
-        initializer_globals.visit(&mut |name,id|{symbols.insert(Symbol::new(Table::Variable,name),*id);Ok(())})?;
-        for (name, id) in &resource_ids {
-            symbols.insert(Symbol::new(Table::Resource, name), *id);
-        }
-        global_proc_ids.visit(&mut|name,id|{symbols.insert(Symbol::new(Table::Proc,name),*id);Ok(())})?;
-        for (name, id) in &strings.4 {
-            symbols.insert(Symbol::new(Table::Instance, name), *id);
-        }
-        if let Some(id) = strings.5 {
-            symbols.insert(
-                Symbol::new(
-                    Table::Variable,
-                    dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL,
-                ),
-                id,
-            );
-        }
-        *target = Some(crate::incremental::EmissionCheckpoint {
-            abi_digest: outline.abi_digest,
-            procedures: captured_procedures,
-            shared: shared_bindings.as_ref().clone(),
-            symbols: symbols.into_iter().collect(),
-        });
-    }
     if let (Some(scope),Some((store,_)))=(session.producer_scope(),session.procedure_fragments.composition_store()) {
         dmb.bind_native_wire_windows(store,scope);
     }
@@ -8355,17 +8150,16 @@ fn collect_variable_range<I:AssemblyImage>(dmb:&I,start:usize,end:usize)->Result
     Ok(rows)
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone)]
 pub(super) struct StringIndex(
-    #[serde(with = "byte_string_index")]
     persistent_strings::LiteralLookup,
     HashMap<String, u32>,
     HashMap<String, u32>,
     HashMap<String, u32>,
     HashMap<String, u32>,
     Option<u32>,
-    #[serde(skip)] Option<StringTrace>,
-    #[serde(skip)] Option<[u8;32]>,
+    Option<StringTrace>,
+    Option<[u8;32]>,
 );
 #[derive(Clone, Default)]
 struct StringTrace {
@@ -8378,25 +8172,6 @@ pub(super) struct StringTransition {incoming:[u8;32],outgoing:[u8;32],lookup:per
 impl StringTransition {
     pub(super) fn compose(parts:&[&Self])->Option<Self>{let first=*parts.first()?;let mut previous=first.outgoing;for part in &parts[1..]{if part.incoming!=previous{return None;}previous=part.outgoing;}Some(Self{incoming:first.incoming,outgoing:previous,lookup:parts.last()?.lookup.clone()})}
     pub(super) fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger,seen:&mut HashSet<usize>){self.lookup.charge_retained(ledger,seen);}
-}
-
-mod byte_string_index {
-    use super::*;
-    use serde::{Deserialize, Deserializer, Serializer};
-    pub(super) fn serialize<S: Serializer>(values: &persistent_strings::LiteralLookup, serializer: S) -> Result<S::Ok, S::Error> {
-        let ordered=values.legacy_rows().map_err(<S::Error as serde::ser::Error>::custom)?;
-        serde::Serialize::serialize(&ordered, serializer)
-    }
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<persistent_strings::LiteralLookup, D::Error> {
-        let values = Vec::<(Vec<u8>, u32)>::deserialize(deserializer)?;
-        let mut index = HashMap::with_capacity(values.len());
-        for (name, id) in values {
-            if index.insert(name, id).is_some() {
-                return Err(serde::de::Error::custom("duplicate cached string identity"));
-            }
-        }
-        Ok(index.into())
-    }
 }
 
 fn range_string_append_identity(previous:[u8;32],bytes:&[u8],id:u32)->[u8;32]{
@@ -8845,7 +8620,6 @@ mod tests {
                 "parallel-proof",
                 None,
                 &mut crate::lower_cache::ProcLoweringCache::disabled(),
-                None,
                 None,
                 workers,
             )
@@ -10446,7 +10220,7 @@ mod tests {
         let catalog = resources.catalog().unwrap();
         let (cached, _, omitted_archive) = emit_global_procs_mode_with_frontend_catalog(
             source, BUILTINS, "catalog", None, &mut crate::lower_cache::ProcLoweringCache::disabled(),
-            None, None, 1, None, Some(&catalog), None, None).unwrap();
+            None, 1, None, Some(&catalog), None, None).unwrap();
         assert_eq!(full.to_bytes().unwrap(), cached.to_bytes().unwrap());
         assert!(!archive.is_empty());
         assert!(omitted_archive.is_empty());
@@ -12623,37 +12397,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn incremental_checkpoint_restores_inherited_owner_fields_without_per_proc_copies() {
-        let source = "/datum/incremental_base\n    var/datum/typed\n    var/value = 3\n/datum/incremental_base/child/proc/run(x)\n    return value + x\n";
-        let mut cache = crate::lower_cache::ProcLoweringCache::disabled();
-        let mut capture = None;
-        let (dmb, _, _) = emit_global_procs_mode(
-            source,
-            include_bytes!("../../../fixtures/native_template.bin"),
-            "incremental",
-            None,
-            &mut cache,
-            None,
-            Some(&mut capture),
-        )
-        .unwrap();
-        let checkpoint = capture.unwrap();
-        let proc = &checkpoint.procedures["/datum/incremental_base/child/proc/run"];
-        assert!(proc.patchable);
-        assert!(proc.bindings.fields.is_empty());
-        assert!(proc.bindings.field_types.is_empty());
-        assert!(proc.bindings.shared.is_none());
-        let mut restored = proc.bindings.clone();
-        restored.shared = Some(Arc::new(checkpoint.shared));
-        restore_owner_bindings(&dmb, &proc.owner_path, &mut restored).unwrap();
-        assert!(restored.fields.contains("value"));
-        assert_eq!(
-            restored.field_types.get("typed").map(String::as_str),
-            Some("/datum")
-        );
-        assert_eq!(restored.parameters, ["x"]);
-    }
     #[test]
     fn raw_constant_strings_preserve_native_bytes_and_concatenation() {
         let source =

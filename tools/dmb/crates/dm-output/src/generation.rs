@@ -55,7 +55,7 @@ fn generation_id(dmb: &[u8], rsc: &[u8]) -> String {
 }
 
 /// Framed content digests make unchanged archives reusable without hashing
-/// their complete payload on every procedure edit. Version-one IDs still read.
+/// their complete payload on every procedure edit. Published IDs use the current framed digest format.
 pub fn generation_id_from_digests(
     dmb_len: u64,
     dmb_digest: &str,
@@ -826,7 +826,6 @@ struct VerificationReceipt {
     generation: String,
     stamps: GenerationStamps,
     checksum: String,
-    #[serde(default)]
     content: Option<ContentDigests>,
 }
 
@@ -846,10 +845,7 @@ fn receipt_checksum(
     stamps: &GenerationStamps,
     content: Option<&ContentDigests>,
 ) -> Option<String> {
-    let bytes = match content {
-        Some(content) => serde_json::to_vec(&(2u32, id, stamps, content)).ok()?,
-        None => serde_json::to_vec(&(1u32, id, stamps)).ok()?,
-    };
+    let bytes=serde_json::to_vec(&(2u32,id,stamps,content?)).ok()?;
     Some(format!("{:x}", Sha256::digest(bytes)))
 }
 
@@ -860,7 +856,7 @@ fn verification_receipt_matches(generation: &Generation, stamps: &GenerationStam
     let Ok(receipt) = serde_json::from_reader::<_, VerificationReceipt>(file.take(8192)) else {
         return false;
     };
-    receipt.version == (if receipt.content.is_some() { 2 } else { 1 })
+    receipt.version == 2 && receipt.content.is_some()
         && receipt.generation == generation.id
         && &receipt.stamps == stamps
         && receipt_checksum(
@@ -880,7 +876,7 @@ fn save_verification_receipt(
     let checksum = receipt_checksum(&generation.id, &stamps, content.as_ref())
         .ok_or_else(|| invalid("receipt serialization failed"))?;
     let receipt = VerificationReceipt {
-        version: if content.is_some() { 2 } else { 1 },
+        version: 2,
         generation: generation.id.clone(),
         stamps,
         checksum,
@@ -919,14 +915,8 @@ fn verify_generation_inner(
     File::open(&generation.dmb)?.read_to_end(&mut dmb)?;
     let rsc = File::open(&generation.rsc)?;
     let rsc_len = rsc.metadata()?.len();
-    let mut hash = Sha256::new();
-    hash.update(b"dm-output-generation-v1\0");
-    hash.update((dmb.len() as u64).to_le_bytes());
-    hash.update(&dmb);
-    hash.update(rsc_len.to_le_bytes());
     let mut reader = HashingReader {
         inner: BufReader::new(rsc),
-        hash,
         read_bytes: 0,
         content_hash: Sha256::new(),
     };
@@ -945,13 +935,12 @@ fn verify_generation_inner(
         pair_validated: validate_structure,
     };
     if reader.read_bytes != rsc_len
-        || (format!("{:x}", reader.hash.finalize()) != generation.id
-            && generation_id_from_digests(
+        || generation_id_from_digests(
                 content.dmb_len,
                 &content.dmb_digest,
                 content.rsc_len,
                 &content.rsc_digest,
-            ) != generation.id)
+            ) != generation.id
     {
         return Err(invalid("generation bytes do not match its ID"));
     }
@@ -960,7 +949,6 @@ fn verify_generation_inner(
 
 struct HashingReader<R> {
     inner: R,
-    hash: Sha256,
     read_bytes: u64,
     content_hash: Sha256,
 }
@@ -968,7 +956,6 @@ struct HashingReader<R> {
 impl<R: Read> Read for HashingReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let count = self.inner.read(buf)?;
-        self.hash.update(&buf[..count]);
         self.content_hash.update(&buf[..count]);
         self.read_bytes += count as u64;
         Ok(count)
@@ -1007,34 +994,6 @@ mod tests {
                 &format!("{:x}", Sha256::digest([]))
             )
         );
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn legacy_generation_ids_remain_readable() {
-        let root = std::env::temp_dir().join(format!(
-            "dm-generation-legacy-{}-{}",
-            std::process::id(),
-            NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
-        ));
-        let mut world = byond_dmb::dmb::Dmb::from_bytes(include_bytes!(
-            "../../../fixtures/native_template.bin"
-        ))
-        .unwrap();
-        world.resources.clear();
-        let bytes = world.to_bytes().unwrap();
-        let mut hash = Sha256::new();
-        hash.update(b"dm-output-generation-v1\0");
-        hash.update((bytes.len() as u64).to_le_bytes());
-        hash.update(&bytes);
-        hash.update(0u64.to_le_bytes());
-        let legacy = generation(&root, format!("{:x}", hash.finalize()));
-        fs::create_dir_all(legacy.dmb.parent().unwrap()).unwrap();
-        fs::write(&legacy.dmb, bytes).unwrap();
-        fs::write(&legacy.rsc, []).unwrap();
-        fs::write(root.join("HEAD"), format!("{}\n", legacy.id)).unwrap();
-        assert_eq!(current_generation(&root).unwrap(), Some(legacy.clone()));
-        verify_generation(&root, &legacy).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1229,7 +1188,7 @@ mod tests {
 
     #[test]
     #[cfg(windows)]
-    fn merkle_generation_reuses_guarded_archive_and_reads_legacy_generation() {
+    fn merkle_generation_reuses_guarded_archive() {
         let root = std::env::temp_dir().join(format!(
             "dm-output-merkle-{}-{}",
             std::process::id(),

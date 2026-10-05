@@ -42,7 +42,7 @@ fn object_identity(hex:&str)->io::Result<dm_store::Digest256> {
     Ok(dm_store::Digest256::new(bytes))
 }
 #[derive(Clone,Serialize,Deserialize)]
-pub struct VerifiedCodeHandle {digest:String,words:usize,width:usize,#[serde(default,skip_serializing_if="Option::is_none")] projection:Option<Arc<SparseCodeProjection>>,#[serde(default,skip_serializing_if="crate::typed_pages::omit_page_source")]source:Option<crate::typed_pages::PageSource>}
+pub struct VerifiedCodeHandle {digest:String,words:usize,width:usize, projection:Option<Arc<SparseCodeProjection>>,source:Option<crate::typed_pages::PageSource>}
 const MAX_PROJECTION_SITES:usize=8192;
 /// Byte identities and symbolic plans are disjoint cache/publication domains.
 #[derive(Clone,Debug,Eq,PartialEq,Hash)]
@@ -54,7 +54,7 @@ fn projection_digest(base:&str,words:usize,width:usize,sites:&[crate::wire_reloc
 }
 fn projection_identity(base:&str,words:usize,width:usize,sites:&[crate::wire_relocation::RelocationSite])->String{let digest=projection_digest(base,words,width,sites);let mut value=String::with_capacity(82);value.push_str("projected-plan-v2:");for byte in digest{std::fmt::Write::write_fmt(&mut value,format_args!("{byte:02x}")).expect("String formatting");}value}
 #[derive(Serialize,Deserialize)]
-struct SparseCodeProjection {#[serde(skip)]source_lease:Option<Arc<AllocationReservation>>,#[serde(skip)]identity:std::sync::OnceLock<(usize,usize,[u8;32])>,version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>,#[serde(default)] base_words:usize,#[serde(default,deserialize_with="decode_extension_words")] prefix:Vec<u32>,#[serde(default,deserialize_with="decode_extension_words")] suffix:Vec<u32>}
+struct SparseCodeProjection {#[serde(skip)]source_lease:Option<Arc<AllocationReservation>>,#[serde(skip)]identity:std::sync::OnceLock<(usize,usize,[u8;32])>,version:u8,base_digest:String,#[serde(deserialize_with="decode_projection_sites")] sites:Vec<crate::wire_relocation::RelocationSite>, base_words:usize,#[serde(deserialize_with="decode_extension_words")] prefix:Vec<u32>,#[serde(deserialize_with="decode_extension_words")] suffix:Vec<u32>}
 // Cache state is neither serialized nor part of recipe equality. A deep clone
 // starts empty, so future changes to owned fields cannot inherit stale proof.
 impl Clone for SparseCodeProjection{fn clone(&self)->Self{Self{source_lease:None,version:self.version,base_digest:self.base_digest.clone(),sites:self.sites.clone(),base_words:self.base_words,prefix:self.prefix.clone(),suffix:self.suffix.clone(),identity:Default::default()}}}
@@ -97,7 +97,7 @@ impl VerifiedCodeHandle {
       let base=self.base_handle();let key=dm_store::Key::new("owned-wire-list-object-v1",base.digest());
       if let Some(source)=&base.source{if source.namespace!="owned-wire-list-object-v1"||source.store.as_ref().is_none_or(|old|old.database_path()!=source.database){return Err(crate::source_error::required(invalid("code source producer policy")));}}
       if let Some(source)=&base.source{if source.store.as_ref().is_some_and(|old|old.same_store(store)){let witnesses=store.witness_many(std::slice::from_ref(&key),BUDGET,None).map_err(crate::source_error::required)?;if witnesses.iter().any(|row|row.value_digest.as_deref()!=Some(base.digest())){return Err(crate::source_error::required(invalid("owned code payload missing or changed")));}if stage.retain_named(&witnesses,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"code payload handoff conflict"));}self.source=base.source;return Ok(key);}}
-      let bytes:Arc<[u8]>=if let Some(source)=&base.source{let old=source.store.as_ref().filter(|old|old.database_path()==source.database).ok_or_else(||crate::source_error::required(invalid("code source producer unavailable")))?;let old_key=source.key(base.digest());let witness=old.witness_many(std::slice::from_ref(&old_key),BUDGET,None).map_err(crate::source_error::required)?.pop().ok_or_else(||crate::source_error::required(invalid("code source witness")))?;if witness.value_digest.as_deref()!=Some(base.digest()){return Err(crate::source_error::required(invalid("code source digest")));}let _pin=old.pin_named_root(&witness,None).map_err(crate::source_error::required)?;old.read_many_bounded(&[old_key],BUDGET,BUDGET,None).map_err(crate::source_error::required)?.values.pop().flatten().ok_or_else(||crate::source_error::required(invalid("code source payload missing")))?.into()}else{let code=code.ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"legacy code source producer unavailable"))?;code.restore(&base).map_err(crate::source_error::required)?};validate_bytes(&base,&bytes).map_err(crate::source_error::required)?;
+      let bytes:Arc<[u8]>=if let Some(source)=&base.source{let old=source.store.as_ref().filter(|old|old.database_path()==source.database).ok_or_else(||crate::source_error::required(invalid("code source producer unavailable")))?;let old_key=source.key(base.digest());let witness=old.witness_many(std::slice::from_ref(&old_key),BUDGET,None).map_err(crate::source_error::required)?.pop().ok_or_else(||crate::source_error::required(invalid("code source witness")))?;if witness.value_digest.as_deref()!=Some(base.digest()){return Err(crate::source_error::required(invalid("code source digest")));}let _pin=old.pin_named_root(&witness,None).map_err(crate::source_error::required)?;old.read_many_bounded(&[old_key],BUDGET,BUDGET,None).map_err(crate::source_error::required)?.values.pop().flatten().ok_or_else(||crate::source_error::required(invalid("code source payload missing")))?.into()}else{let code=code.ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"code source producer unavailable"))?;code.restore(&base).map_err(crate::source_error::required)?};validate_bytes(&base,&bytes).map_err(crate::source_error::required)?;
       if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes.to_vec())],&std::collections::BTreeMap::new(),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"code payload adoption conflict"));}
       self.source=Some(crate::typed_pages::PageSource{database:store.database_path().to_owned(),namespace:"owned-wire-list-object-v1".into(),store:Some(store.clone()),pin:None,stage:Some(stage.clone())});Ok(key)
     }
@@ -111,7 +111,6 @@ impl VerifiedCodeHandle {
         match &self.projection {
             None=>hex(&self.digest),
             Some(recipe)=>hex(&recipe.base_digest)&&recipe.sites.len()<=MAX_PROJECTION_SITES&&match recipe.version {
-                1=>recipe.base_words==0&&recipe.prefix.is_empty()&&recipe.suffix.is_empty()&&hex(&self.digest),
                 2=>recipe.base_words==0&&recipe.prefix.is_empty()&&recipe.suffix.is_empty()&&recipe.matches_identity(&self.digest,self.words,self.width),
                 3=>recipe.base_words.checked_add(recipe.prefix.len()).and_then(|n|n.checked_add(recipe.suffix.len()))==Some(self.words)&&recipe.prefix.iter().chain(&recipe.suffix).all(|word|self.width==4||*word<=u16::MAX as u32)&&extension_identity(recipe,self.words,self.width)==self.digest&&crate::wire_relocation::RelocationPlan::new(&self.base_handle(),recipe.sites.clone()).is_ok(),
                 _=>false,
@@ -270,7 +269,7 @@ impl CodeObjectStore {
     }
     pub fn cache_root(&self)->&Path {&self.root}
     pub fn io_stats(&self)->CodeIoStats {*self.io_stats.lock().unwrap_or_else(|error|error.into_inner())}
-    fn namespace()->&'static str {"wire-list-object-v1"}
+    fn namespace()->&'static str {"wire-list-staging-input-v2"}
     pub fn resident_bytes(&self)->usize {self.account.live_bytes()}
     pub fn clear(&self) { *self.window.lock().unwrap_or_else(|e|e.into_inner())=ReadWindow::default(); }
     pub fn set_lookahead(&self,handles:Vec<VerifiedCodeHandle>)->io::Result<()> {
@@ -389,8 +388,9 @@ impl CodeObjectStore {
         let base=source.base_handle();if crate::wire_relocation::RelocationPlan::new(&base,sites.clone()).is_err(){return self.stage_encoded(output,source.width);}
         let digest=format!("{:x}",Sha256::digest(&output));
         if sites.is_empty(){if digest!=base.digest{return Err(invalid("composed projection base mismatch"));}return Ok(base);}
+        let digest=projection_identity(&base.digest,source.words,source.width,&sites);
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
-        Ok(VerifiedCodeHandle {source:source.source.clone(),digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {source_lease:None,identity:Default::default(),version:1,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
+        Ok(VerifiedCodeHandle {source:source.source.clone(),digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {source_lease:None,identity:Default::default(),version:2,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
     }
     /// Relocate complete extension segments without rendering the unchanged
     /// base. Base operand witnesses remain deferred until actual consumption.
@@ -424,7 +424,6 @@ impl CodeObjectStore {
         if !source.valid(){return Err(invalid("invalid deferred projection source"));}plan.validate_layout(source)?;if source.projection.as_ref().is_some_and(|recipe|recipe.version==3){if let Some(output)=self.project_extension(source,plan)?{return Ok(output);}let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
         // Legacy v1 binds an encoded-output SHA. Authenticate that historical
         // obligation once before replacing it with a structural v2 recipe.
-        if source.projection.as_ref().is_some_and(|recipe|recipe.version==1){self.restore(source)?;}
         let mut sites=std::collections::BTreeMap::new();
         if let Some(recipe)=&source.projection {for site in &recipe.sites {sites.insert(site.offset(),site.clone());}}
         for next in plan.sites() {
@@ -448,7 +447,6 @@ impl CodeObjectStore {
     }
     fn extend_handle(&self,source:&VerifiedCodeHandle,added:&[u32],prepend:bool)->io::Result<VerifiedCodeHandle>{
         if !source.valid(){return Err(invalid("list extension source invalid"));}let words=source.words.checked_add(added.len()).ok_or_else(||invalid("list extension count overflow"))?;if words>u16::MAX as usize||added.iter().any(|word|source.width==2&&*word>u16::MAX as u32){return Err(invalid("list extension width/count"));}if added.is_empty(){return Ok(source.clone());}
-        if source.projection.as_ref().is_some_and(|recipe|recipe.version==1){let bytes=self.restore(source)?;let raw=self.stage_encoded(bytes.to_vec(),source.width)?;return self.extend_handle(&raw,added,prepend);}
         let mut recipe=match &source.projection{Some(recipe)=>recipe.as_ref().clone(),None=>SparseCodeProjection{source_lease:None,identity:Default::default(),version:3,base_digest:source.digest.clone(),sites:Vec::new(),base_words:source.words,prefix:Vec::new(),suffix:Vec::new()}};
         if recipe.version!=3{recipe.base_words=source.words;recipe.version=3;}if prepend{let mut prefix=Vec::with_capacity(added.len()+recipe.prefix.len());prefix.extend_from_slice(added);prefix.extend_from_slice(&recipe.prefix);recipe.prefix=prefix;}else{recipe.suffix.extend_from_slice(added);}recipe.identity=Default::default();let digest=extension_identity(&recipe,words,source.width);let output=VerifiedCodeHandle{source:source.source.clone(),digest,words,width:source.width,projection:Some(Arc::new(recipe))};if !output.valid(){return Err(invalid("list extension producer shape"));}Ok(output)
     }
@@ -579,24 +577,12 @@ impl CodeObjectStore {
             let identities:Vec<_>=missing.iter().map(|handle|object_identity(&handle.digest)).collect::<io::Result<_>>()?;
             let started=std::time::Instant::now();
             let mut values=self.store.read_objects(&identities,2+u16::MAX as usize*4,BUDGET+WINDOW*32,None)?;
-            // Existing caches retain their named records. Only absent immutable
-            // leaves use that legacy path; corruption remains an error.
-            let legacy_ids:Vec<_>=values.iter().enumerate().filter_map(|(id,value)|value.is_none().then_some(id)).collect();
-            let mut legacy_values=HashMap::new();
-            if !legacy_ids.is_empty() {
-                let keys:Vec<_>=legacy_ids.iter().map(|&id|dm_store::Key::new(Self::namespace(),&missing[id].digest)).collect();
-                let legacy=self.store.read_many_bounded(&keys,2+u16::MAX as usize*4,BUDGET,None)?;
-                for ((id,value),witness) in legacy_ids.into_iter().zip(legacy.values).zip(legacy.witnesses) {
-                    if value.is_some()&&witness.value_digest.as_deref()!=Some(missing[id].digest.as_str()){return Err(invalid("wire list digest mismatch"));}
-                    if let Some(bytes)=value{legacy_values.insert(id,Arc::<[u8]>::from(bytes));}
-                }
-            }
             let mut read_bytes=0usize;
             for (id,handle) in missing.into_iter().enumerate() {
                 let bytes=if let Some(record)=values[id].take() {
                     if record.identity()!=handle.digest{return Err(invalid("immutable wire list digest mismatch"));}
                     record.shared_bytes()
-                }else{legacy_values.remove(&id).ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,format!("missing wire list object: digest={} words={} width={}",handle.digest,handle.words,handle.width)))?};
+                }else{return Err(io::Error::new(io::ErrorKind::InvalidData,format!("missing wire list object: digest={} words={} width={}",handle.digest,handle.words,handle.width)));};
                 validate_bytes(&handle,&bytes)?;read_bytes+=bytes.len();
                 next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes);
             }
@@ -638,7 +624,7 @@ impl CodeObjectStore {
             else if next.rows.contains_key(handle.digest()){continue;}
             let output=if let Some(output)=completed.get(handle.digest()).cloned(){output}else{
             let base=handle.base_handle();let input=base_window.rows.get(base.digest()).ok_or_else(||invalid("projected base missing"))?;
-            let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;let output=if recipe.version==3{let mut values=Vec::with_capacity(handle.words);values.extend_from_slice(&recipe.prefix);values.extend(output[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}));values.extend_from_slice(&recipe.suffix);encode(&values,handle.width)?}else{output};rendered+=1;if recipe.version==1&&format!("{:x}",Sha256::digest(&output))!=handle.digest{return Err(invalid("projected output digest mismatch"));}Arc::<[u8]>::from(output)}else{input.clone()};
+            let output=if let Some(recipe)=&handle.projection {let plan=crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?;let output=plan.apply(&base,input)?;let output=if recipe.version==3{let mut values=Vec::with_capacity(handle.words);values.extend_from_slice(&recipe.prefix);values.extend(output[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}));values.extend_from_slice(&recipe.suffix);encode(&values,handle.width)?}else{output};rendered+=1;Arc::<[u8]>::from(output)}else{input.clone()};
             validate_bytes(&handle,&output)?;
             if let (Some(source),Some(key))=(outputs.as_deref_mut(),Self::projection_output_key(handle)){source.record(key,&output)?;}
             output};
@@ -1053,17 +1039,12 @@ impl WireListSource for PipelinedLists<'_> {
     }
 }
 #[derive(Serialize,Deserialize)]
-pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb,classes:Vec<crate::typed_table::PageSliceRef>,lists:Vec<SnapshotList>,procs:Vec<crate::typed_table::PageSliceRef>,variables:Vec<crate::typed_table::PageSliceRef>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_strings:Option<crate::string_snapshot::AddressedStrings>,#[serde(default,skip_serializing_if="Option::is_none")] named_procedures:Option<crate::procedure_names::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_lists:Option<crate::list_snapshot::Handle>,#[serde(default,skip_serializing_if="Option::is_none")] addressed_typed:Option<crate::typed_snapshot::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")]addressed_scalars:Option<crate::scalar_snapshot::Snapshot>,#[serde(default,skip_serializing_if="Option::is_none")]addressed_sections:Option<crate::scalar_snapshot::Sections>}
+pub struct PhysicalSnapshot {version:u32,mutation_count:usize,metadata:Dmb, addressed_strings:Option<crate::string_snapshot::AddressedStrings>, named_procedures:Option<crate::procedure_names::Snapshot>, addressed_lists:Option<crate::list_snapshot::Handle>, addressed_typed:Option<crate::typed_snapshot::Snapshot>,addressed_scalars:Option<crate::scalar_snapshot::Snapshot>,addressed_sections:Option<crate::scalar_snapshot::Sections>}
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) enum SnapshotList {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 impl PhysicalSnapshot{
     pub fn ownership_keys(&self)->Vec<dm_store::Key>{let mut keys=Vec::new();keys.extend(self.string_ownership_key());keys.extend(self.list_ownership_key());keys.extend(self.named_procedure_ownership_keys());if let Some(typed)=&self.addressed_typed{keys.extend(typed.keys());}if let Some(scalars)=&self.addressed_scalars{keys.extend(scalars.keys());}if let Some(sections)=&self.addressed_sections{keys.extend(sections.keys());}keys.sort();keys.dedup();keys}
     pub fn list_ownership_key(&self)->Option<dm_store::Key>{self.addressed_lists.as_ref().map(crate::list_snapshot::Handle::ownership_key)}
-    pub fn address_strings(&mut self,store:&dm_store::Store)->io::Result<dm_store::ProducerStage>{
-        if self.version!=3||self.addressed_strings.is_some(){return Err(invalid("string snapshot source shape"));}
-        let (handle,stage)=crate::string_snapshot::publish(store,&self.metadata.strings)?;
-        self.metadata.strings=Vec::new();self.addressed_strings=Some(handle);self.version=4;Ok(stage)
-    }
     pub fn string_ownership_key(&self)->Option<dm_store::Key>{self.addressed_strings.as_ref().map(crate::string_snapshot::AddressedStrings::ownership_key)}
     pub fn named_procedure_ownership_key(&self)->Option<dm_store::Key>{self.named_procedures.as_ref().and_then(|names|names.map.ownership_key())}
     pub fn named_procedure_ownership_keys(&self)->Vec<dm_store::Key>{let mut keys=Vec::new();if let Some(names)=&self.named_procedures{keys.extend(names.map.ownership_key());if let Some(occurrences)=&names.occurrences{keys.extend(occurrences.ownership_key());}}keys.sort();keys.dedup();keys}
@@ -1071,10 +1052,10 @@ impl PhysicalSnapshot{
 #[derive(Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Hash)]
 pub(crate) enum OwnerTarget {Class {class:u32,slot:u8},World,VariableFooter}
 #[derive(Clone,Serialize,Deserialize)]
-pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool,#[serde(default)] pub variable_flags:Option<u32>,#[serde(skip)] pub before_identity:Option<ListReferenceIdentity>,#[serde(default)] pub tagged_value:Option<Vec<u32>>}
+pub(crate) struct OwnerAttachment {pub target:OwnerTarget,pub before:u32,pub after:u32,pub before_len:usize,pub proc_index:u32,pub prepend:bool, pub variable_flags:Option<u32>,#[serde(skip)] pub before_identity:Option<ListReferenceIdentity>, pub tagged_value:Option<Vec<u32>>}
 impl OwnerAttachment {pub(crate) fn word_len(&self)->usize {if let Some(value)=&self.tagged_value{1+value.len()}else if self.variable_flags.is_some(){2}else{1}}fn words(&self)->Vec<u32> {if let Some(value)=&self.tagged_value{let mut words=vec![self.proc_index];words.extend_from_slice(value);words}else{match self.variable_flags {Some(flags)=>vec![self.proc_index,flags],None=>vec![self.proc_index]}}}fn valid_tagged(&self)->bool{match &self.tagged_value{Some(words)=>self.variable_flags.is_none()&&!self.prepend&&matches!(self.target,OwnerTarget::Class{slot:3,..})&&byond_dmb::operands::Value::decode(words).is_ok_and(|(_,count)|count==words.len()),None=>true}}}
 #[derive(Clone,Serialize,Deserialize)]
-pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>,#[serde(default)] pub(crate) variable_pairs:bool,#[serde(default)] pub(crate) before_identity:Option<ListReferenceIdentity>,#[serde(default)] pub(crate) before_source:Option<VerifiedCodeHandle>}
+pub(crate) struct OwnerListPatch {pub(crate) id:u32,pub(crate) before_len:usize,pub(crate) before_digest:[u8;32],pub(crate) prepend:bool,pub(crate) words:Vec<u32>, pub(crate) variable_pairs:bool, pub(crate) before_identity:Option<ListReferenceIdentity>, pub(crate) before_source:Option<VerifiedCodeHandle>}
 impl OwnerListPatch{
  pub(crate) fn source_words(&self,store:&CodeObjectStore)->io::Result<Option<Vec<u32>>>{
   match(&self.before_identity,&self.before_source){(None,None)=>Ok(None),(Some(identity),Some(handle))=>{let kind=match handle.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity};if !handle.valid()||handle.words!=self.before_len||handle.words!=identity.words||handle.width!=identity.width||handle.digest!=identity.digest||kind!=identity.kind||self.before_digest!=[0;32]{return Err(invalid("owner prefix source binding"));}let bytes=store.restore(handle)?;Ok(Some(bytes[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}).collect()))},_=>Err(invalid("owner prefix source incomplete"))}
@@ -1485,7 +1466,7 @@ impl WireImageBuilder {
                 if identity.width==width{if let Some(before)=self.lists.extension_prefix_handle(patch.id as usize,identity,&patch.words,patch.prepend)?{let ListObject::Addressed(after)=self.lists.rows.get_owned(patch.id as usize)?else{return Err(invalid("prepared owner source disappeared"));};bytes=bytes.checked_add(before.resident_bytes()+after.resident_bytes()+512).ok_or_else(||invalid("prepared owner source charge overflow"))?;if bytes>BUDGET{return Err(invalid("prepared owner sources exceed bound"));}owners.push((patch.id,before,after));continue;}}
                 return Err(invalid("prepared owner source prefix mismatch"));
             }
-            let legacy_charge=self.lists.word_count(patch.id as usize)?.saturating_add(patch.before_len).saturating_mul(4).saturating_add(512);if bytes.saturating_add(legacy_charge)>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"prepared owner word snapshots budget"));}
+            let resident_charge=self.lists.word_count(patch.id as usize)?.saturating_add(patch.before_len).saturating_mul(4).saturating_add(512);if bytes.saturating_add(resident_charge)>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"prepared owner word snapshots budget"));}
             let words=self.lists.read_words(patch.id as usize)?;
             if words.len()!=patch.before_len+patch.words.len(){return Err(invalid("prepared owner final length mismatch"));}
             let (before,added)=if patch.prepend{(&words[patch.words.len()..],&words[..patch.words.len()])}else{(&words[..patch.before_len],&words[patch.before_len..])};
@@ -1696,7 +1677,6 @@ impl WireImageBuilder {
         let rows=self.lists.rows.clone();
         Ok(Self {native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),grid:self.grid.clone(),mobs:self.mobs.clone(),map_objects:self.map_objects.clone(),resources:self.resources.clone(),references:self.references.clone(),instances:self.instances.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
-    pub fn export_snapshot(&mut self)->io::Result<PhysicalSnapshot>{self.export_snapshot_strings(None,None,None,None,None)}
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
     pub fn export_snapshot_addressed_strings(&mut self,store:&dm_store::Store)->io::Result<(PhysicalSnapshot,dm_store::ProducerStage)>{
         let(handle,stage)=self.strings.publish(store)?;
@@ -1715,37 +1695,28 @@ impl WireImageBuilder {
         Ok((snapshot,stage))
     }
     fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>,addressed_lists:Option<crate::list_snapshot::Handle>,addressed_typed:Option<crate::typed_snapshot::Snapshot>,addressed_scalars:Option<crate::scalar_snapshot::Snapshot>,addressed_sections:Option<crate::scalar_snapshot::Sections>)->io::Result<PhysicalSnapshot> {
-        self.freeze_resident_lists();let (classes,procs,variables)=if addressed_typed.is_some(){(Vec::new(),Vec::new(),Vec::new())}else{self.classes.address_resident_segments()?;self.procs.address_resident_segments()?;self.variables.address_resident_segments()?;(self.classes.export_page_slices(0,self.classes.len())?,self.procs.export_page_slices(0,self.procs.len())?,self.variables.export_page_slices(0,self.variables.len())?)};
-        let mut lists=Vec::new();
-        let width=if self.metadata.header.flags&0x4000_0000!=0 {4}else {2};
-        if addressed_lists.is_none(){if let Some(store)=self.lists.store.clone(){let count=self.lists.len();self.lists.stage_resident_range(0..count,width,&store)?;}
-        for row in self.lists.rows.iter() {let row=row?;
-            lists.push(match row {ListObject::Resident(words)=>SnapshotList::Resident(words.clone()),ListObject::Addressed(handle)=>SnapshotList::Addressed(handle.clone())});
-        }
-        }if let Some(store)=&self.lists.store {store.flush()?;}
-        let mut metadata=self.metadata.clone();if addressed_sections.is_none(){metadata.grid=self.grid.materialize()?;metadata.mobs=self.mobs.materialize()?;metadata.map_objects=self.map_objects.materialize()?;metadata.resources=self.resources.materialize()?;}if addressed_scalars.is_none(){metadata.proc_references=self.references.materialize()?;metadata.instances=self.instances.materialize()?;}let version=if addressed_strings.is_some(){4}else{metadata.strings=self.strings.materialize()?;3};
-        Ok(PhysicalSnapshot {version,mutation_count:self.mutation_count,metadata,classes,lists,procs,variables,addressed_lists,addressed_strings,named_procedures:None,addressed_typed,addressed_scalars,addressed_sections})
+        if addressed_strings.is_none()||addressed_lists.is_none()||addressed_typed.is_none()||addressed_scalars.is_none()||addressed_sections.is_none(){return Err(io::Error::new(io::ErrorKind::Unsupported,"incomplete owned physical snapshot"));}
+        let mut metadata=self.metadata.clone();metadata.strings.clear();metadata.grid.clear();metadata.mobs.clear();metadata.map_objects.clear();metadata.resources.clear();metadata.proc_references.clear();metadata.instances.clear();
+        Ok(PhysicalSnapshot{version:5,mutation_count:self.mutation_count,metadata,addressed_lists,addressed_strings,named_procedures:None,addressed_typed,addressed_scalars,addressed_sections})
     }
-    pub fn restore_snapshot_addressed(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>,strings_store:&dm_store::Store)->io::Result<Self>{
-        let sections=snapshot.addressed_sections.take();if sections.is_some()&&(!snapshot.metadata.grid.is_empty()||!snapshot.metadata.mobs.is_empty()||!snapshot.metadata.map_objects.is_empty()||!snapshot.metadata.resources.is_empty()){return Err(invalid("scalar section mixed rows"));}let scalars=snapshot.addressed_scalars.take();if scalars.is_some()&&(!snapshot.metadata.proc_references.is_empty()||!snapshot.metadata.instances.is_empty()){return Err(invalid("scalar directory mixed rows"));}let typed=snapshot.addressed_typed.take();if typed.is_some()&&(!snapshot.classes.is_empty()||!snapshot.procs.is_empty()||!snapshot.variables.is_empty()){return Err(invalid("typed directory mixed rows"));}let named=snapshot.named_procedures.take();let addressed_lists=snapshot.addressed_lists.take();if addressed_lists.is_some()&&!snapshot.lists.is_empty(){return Err(invalid("addressed list snapshot mixed rows"));}
-        if let Some(handle)=snapshot.addressed_strings.take(){if snapshot.version!=4||!snapshot.metadata.strings.is_empty(){return Err(invalid("addressed string snapshot shape"));}let strings=crate::string_table::StringObjectTable::addressed(strings_store.clone(),handle)?;snapshot.version=3;let mut image=Self::restore_snapshot(snapshot,store)?;image.strings=strings;if let Some(sections)=sections{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};image.grid=crate::scalar_snapshot::Column::open(strings_store,sections.grid,width)?;image.mobs=crate::scalar_snapshot::Column::open(strings_store,sections.mobs,width)?;image.map_objects=crate::scalar_snapshot::Column::open(strings_store,sections.map_objects,width)?;image.resources=crate::scalar_snapshot::Column::open(strings_store,sections.resources,width)?;}if let Some(scalars)=scalars{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};image.references=crate::scalar_snapshot::Column::open(strings_store,scalars.references,width)?;image.instances=crate::scalar_snapshot::Column::open(strings_store,scalars.instances,width)?;}if let Some(typed)=typed{let width=if image.metadata.header.flags&0x4000_0000!=0{4}else{2};let class_store=image.classes.backing_store().ok_or_else(||invalid("typed class backing missing"))?;let proc_store=image.procs.backing_store().ok_or_else(||invalid("typed proc backing missing"))?;let variable_store=image.variables.backing_store().ok_or_else(||invalid("typed variable backing missing"))?;image.classes=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.classes,"wire-class-v1",width)?,class_store)?;image.procs=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.procs,"wire-proc-v1",width)?,proc_store)?;image.variables=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(strings_store,typed.variables,"wire-variable-v1",width)?,variable_store)?;}if let Some(handle)=addressed_lists{image.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(strings_store,handle)?,image.lists.store.clone())?;}
-            if let Some(mut names)=named{if names.procs!=image.procs.len()||names.strings!=image.strings.len()||names.map.len()>names.procs||names.occurrences.as_ref().is_some_and(|rows|rows.len()!=names.map.len()){return Err(invalid("named procedure snapshot extent"));}names.map.bind(strings_store)?;if let Some(rows)=&mut names.occurrences{rows.bind(strings_store)?;}image.named_procedures.install(&image,names.map,names.occurrences)?;}
-            return Ok(image);}
-        if sections.is_some()||scalars.is_some()||typed.is_some()||named.is_some()||addressed_lists.is_some(){return Err(invalid("named procedure snapshot requires addressed strings"));}
-        Self::restore_snapshot(snapshot,store)
-    }
-    pub fn restore_snapshot(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>)->io::Result<Self> {
-        if snapshot.version!=3||snapshot.addressed_sections.is_some()||snapshot.addressed_scalars.is_some()||snapshot.addressed_typed.is_some()||snapshot.named_procedures.is_some()||snapshot.addressed_strings.is_some()||snapshot.addressed_lists.is_some()||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty() {return Err(invalid("invalid physical snapshot metadata"));}
+    pub fn restore_snapshot_addressed(mut snapshot:PhysicalSnapshot,store:Arc<CodeObjectStore>,source_store:&dm_store::Store)->io::Result<Self>{
+        if snapshot.version!=5||!snapshot.metadata.classes.is_empty()||!snapshot.metadata.procs.is_empty()||!snapshot.metadata.variables.is_empty()||!snapshot.metadata.lists.is_empty()||!snapshot.metadata.strings.is_empty()||!snapshot.metadata.grid.is_empty()||!snapshot.metadata.mobs.is_empty()||!snapshot.metadata.map_objects.is_empty()||!snapshot.metadata.resources.is_empty()||!snapshot.metadata.proc_references.is_empty()||!snapshot.metadata.instances.is_empty(){return Err(invalid("invalid owned physical snapshot metadata"));}
+        let sections=snapshot.addressed_sections.take().ok_or_else(||invalid("missing scalar sections"))?;
+        let scalars=snapshot.addressed_scalars.take().ok_or_else(||invalid("missing scalar columns"))?;
+        let typed=snapshot.addressed_typed.take().ok_or_else(||invalid("missing typed directory"))?;
+        let lists=snapshot.addressed_lists.take().ok_or_else(||invalid("missing list directory"))?;
+        let strings=crate::string_table::StringObjectTable::addressed(source_store.clone(),snapshot.addressed_strings.take().ok_or_else(||invalid("missing string directory"))?)?;
+        let width=if snapshot.metadata.header.flags&0x4000_0000!=0{4}else{2};
         let class_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)));
-        let mut classes=crate::typed_table::TypedTable::default().with_backing(Some(class_store.clone()));classes.append_page_slices(class_store,snapshot.classes)?;
         let proc_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_NAMES)));
         let variable_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_VALUES)));
-        let mut procs=crate::typed_table::TypedTable::default().with_backing(Some(proc_store.clone()));procs.append_page_slices(proc_store,snapshot.procs)?;
-        let mut variables=crate::typed_table::TypedTable::default().with_backing(Some(variable_store.clone()));variables.append_page_slices(variable_store,snapshot.variables)?;
-        let mut lists=ListObjectTable::new(Some(store));for row in snapshot.lists {match row {SnapshotList::Resident(words)=>{lists.append_resident(words);},SnapshotList::Addressed(handle)=>{lists.append_verified(handle)?;}}}
-        let grid=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.grid));let mobs=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.mobs));let map_objects=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.map_objects));let resources=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.resources));let references=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.proc_references));let instances=crate::scalar_snapshot::Column::resident(std::mem::take(&mut snapshot.metadata.instances));
-        let strings=crate::string_table::StringObjectTable::from_rows(std::mem::take(&mut snapshot.metadata.strings));
-        Ok(Self {native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),strings,string_prefix:Default::default(),mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists,classes,procs,variables})
+        let classes=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(source_store,typed.classes,"wire-class-v1",width)?,class_store)?;
+        let procs=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(source_store,typed.procs,"wire-proc-v1",width)?,proc_store)?;
+        let variables=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(source_store,typed.variables,"wire-variable-v1",width)?,variable_store)?;
+        let mut list_table=ListObjectTable::new(Some(store));list_table.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(source_store,lists)?,list_table.store.clone())?;
+        let image=Self{native_windows:None,scalar_references:Default::default(),grid:crate::scalar_snapshot::Column::open(source_store,sections.grid,width)?,mobs:crate::scalar_snapshot::Column::open(source_store,sections.mobs,width)?,map_objects:crate::scalar_snapshot::Column::open(source_store,sections.map_objects,width)?,resources:crate::scalar_snapshot::Column::open(source_store,sections.resources,width)?,references:crate::scalar_snapshot::Column::open(source_store,scalars.references,width)?,instances:crate::scalar_snapshot::Column::open(source_store,scalars.instances,width)?,named_procedures:Default::default(),strings,string_prefix:Default::default(),mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists:list_table,classes,procs,variables};
+        if let Some(mut names)=snapshot.named_procedures{if names.procs!=image.procs.len()||names.strings!=image.strings.len()||names.map.len()>names.procs||names.occurrences.as_ref().is_some_and(|rows|rows.len()!=names.map.len()){return Err(invalid("named procedure snapshot extent"));}names.map.bind(source_store)?;if let Some(rows)=&mut names.occurrences{rows.bind(source_store)?;}image.named_procedures.install(&image,names.map,names.occurrences)?;}
+        Ok(image)
     }
     pub fn append_verified_code(&mut self,handle:VerifiedCodeHandle)->io::Result<u32> {
         if self.lists.len()==0xffff {self.lists.append_resident(Vec::new());}
@@ -1859,7 +1830,7 @@ impl WireImage {
 /// Exact map stage result. Appended records replay against the CURRENT prefix;
 /// only the map columns/dimensions are replaced by their immutable producers.
 /// The local head owns grid/object and adopted code/typed payload children.
-/// Historical compatibility roots retain their existing policy.
+/// Every carried payload is adopted into the actual parent ownership closure.
 pub struct MapRangeStart{cursor:PhysicalRangeCursor,source:[u8;32],stable:[u8;32],strings:crate::typed_table::PrefixLicense,instances:crate::typed_table::RowVersions,references:crate::typed_table::RowVersions}
 impl MapRangeStart{pub fn identity(&self)->[u8;32]{self.source}}
 pub struct MapRange {source:[u8;32],input:[u8;32],range:Arc<PhysicalRange>,grid:crate::scalar_snapshot::Column<byond_dmb::dmb::GridRun>,objects:crate::scalar_snapshot::Column<byond_dmb::dmb::MapObject>,dimensions:[u16;3],pin:Option<dm_store::RootPin>,account:Arc<AllocationAccount>,_lease:AllocationReservation}
@@ -1904,7 +1875,7 @@ impl MapRange {
   if descriptor.key()!=format!("map:{:x}",Sha256::digest(&payload)){return Err(invalid("map output result identity"));}
   let allowance=crate::list_snapshot::allocation_bound(&payload)?.filter(|n|n.saturating_add(payload.len())<=BUDGET).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"map output decode bound"))?;
   let lease=account.reserve(allowance+payload.len());
-  let mut saved:StoredMapRange=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;if saved.version==1{return Ok(None);}if saved.version!=2{return Err(invalid("map output schema"));}saved.range.bind_payload_source(store)?;if saved.input!=input{return Ok(None);}
+  let mut saved:StoredMapRange=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;if saved.version!=2{return Err(invalid("map output schema"));}saved.range.bind_payload_source(store)?;if saved.input!=input{return Ok(None);}
   let width=if saved.range.end.header_flags&0x4000_0000!=0{4}else{2};
   Ok(Some(Self{source:saved.source,input,range:Arc::new(saved.range),grid:crate::scalar_snapshot::Column::open(store,saved.grid,width)?,objects:crate::scalar_snapshot::Column::open(store,saved.objects,width)?,dimensions:saved.dimensions,pin:Some(pin),account,_lease:lease}))
  }

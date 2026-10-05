@@ -56,23 +56,23 @@ impl InitializerReaders {
 }
 /// Portable content identity; decoded text is optional and never needed on a
 /// prepared graph hit. The generated text is an immutable declaration output;
-/// legacy/in-memory-only paths retain authored assignments as a fallback.
+/// Fresh source derivation can retain the authored text until publication.
 #[derive(Clone,serde::Serialize,serde::Deserialize)]
 pub(super) struct InitializerSourceHandle {
     pub digest:String,
     pub bytes:usize,
-    #[serde(default,deserialize_with="source_transport_version")]
+    #[serde(deserialize_with="source_transport_version")]
     pub transport_version:u8,
     #[serde(skip)]
     resident:Option<Arc<str>>,
 }
 fn source_transport_version<'de,D:serde::Deserializer<'de>>(deserializer:D)->Result<u8,D::Error>{
  let value=<u8 as serde::Deserialize>::deserialize(deserializer)?;
- if value>2{return Err(serde::de::Error::custom("unknown initializer source transport version"));}Ok(value)
+ if value!=2{return Err(serde::de::Error::custom("unknown initializer source transport version"));}Ok(value)
 }
 impl InitializerSourceHandle{
  pub(super) fn owned_transport(&self)->bool{self.transport_version==2}
- pub(super) fn namespace(&self)->&'static str{if self.transport_version==2{"initializer-source-v2"}else{"initializer-source-v1"}}
+ pub(super) fn namespace(&self)->&'static str{"initializer-source-v2"}
 }
 #[derive(Default)]
 pub(super) struct InitializerSources {store:Option<dm_store::Store>}
@@ -95,7 +95,7 @@ impl InitializerSources {
                     let charge=source.len().saturating_add(recipe.source.digest.len()).saturating_add(recipe.source.namespace().len()).saturating_add(128);
                     if !seen.contains(&(recipe.source.namespace(),recipe.source.digest.as_str()))&&(!pending.is_empty())&&
                         (pending.len()==512||bytes.saturating_add(charge)>8*1024*1024){break;}
-                    if source.len()!=recipe.source.bytes||crate::incremental::digest(source.as_bytes())!=recipe.source.digest {
+                    if source.len()!=recipe.source.bytes||crate::source_outline::digest(source.as_bytes())!=recipe.source.digest {
                         return Err("initializer source producer identity mismatch".into());
                     }
                     if seen.insert((recipe.source.namespace(),recipe.source.digest.as_str())){
@@ -111,11 +111,11 @@ impl InitializerSources {
                     // Preserve the existing <=8MiB source contract when only
                     // stage metadata exceeds its stricter transaction window.
                     if pending.len()!=1{return Err("initializer archive window exceeds bounds".into());}
-                    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer archive legacy singleton: {} source bytes",pending[0].1.len());}
+                    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer archive maximum-size singleton: {} source bytes",pending[0].1.len());}
                     let commit=store.commit(&[],&[dm_store::Change::Put(pending[0].0.clone(),pending[0].1.to_vec())],None).map_err(|error|error.to_string())?;
                     if commit!=dm_store::Commit::Applied{return Err("initializer source publication conflicted".into());}
                     let witnesses=store.witness_many(&[pending[0].0.clone()],128*1024,None).map_err(|error|error.to_string())?;
-                    if witnesses[0].value_digest.as_deref()!=Some(crate::incremental::digest(pending[0].1).as_str()){return Err("initializer source singleton witness mismatch".into());}
+                    if witnesses[0].value_digest.as_deref()!=Some(crate::source_outline::digest(pending[0].1).as_str()){return Err("initializer source singleton witness mismatch".into());}
                     stage.retain_named(&witnesses,None)
                 }else{
                     let borrowed:Vec<_>=pending.iter().map(|(key,value)|(key,*value)).collect();
@@ -125,7 +125,7 @@ impl InitializerSources {
                 let mut children:Vec<_>=pending.iter().map(|(key,_)|key.clone()).collect();children.sort();
                 let mut encoded=dm_store::BoundedBytes::new(128*1024);
                 serde_json::to_writer(&mut encoded,&children).map_err(|error|error.to_string())?;
-                let encoded=encoded.into_inner();let digest=crate::incremental::digest(&encoded);
+                let encoded=encoded.into_inner();let digest=crate::source_outline::digest(&encoded);
                 let root=dm_store::Key::new("initializer-source-windows-v1",&digest);
                 let edges=BTreeMap::from([(root.clone(),children)]);
                 if stage.write_named_borrowed(&[(&root,encoded.as_slice())],&edges,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("initializer source window publication conflicted".into());}
@@ -159,7 +159,7 @@ impl InitializerSources {
         let read=store.read_many_bounded(&keys,8*1024*1024,8*1024*1024,None).map_err(|error|format!("initializer source read failed: {error}"))?;
         for ((index,plan),bytes) in missing.into_iter().zip(read.values) {
             if let Some(bytes)=bytes {
-                if bytes.len()!=plan.source.bytes||crate::incremental::digest(&bytes)!=plan.source.digest {
+                if bytes.len()!=plan.source.bytes||crate::source_outline::digest(&bytes)!=plan.source.digest {
                     return Err(format!("initializer source identity mismatch: {}",plan.source.digest));
                 }
                 let source=String::from_utf8(bytes).map_err(|error|format!("invalid initializer source UTF-8: {error}"))?;
@@ -181,7 +181,7 @@ pub(super) fn recipes(groups:&[(Option<u32>,Vec<PendingDynamic>)],dmb:&impl dm_o
         let source=initializer_source(assignments,owner.is_none(),dmb,strings)?;
         let path=owner.map(|id|dmb.class(id as usize).map_err(|e|e.to_string()).and_then(|row|dmb.string_value(row.path_string_id()).map_err(|e|e.to_string()))).transpose()?.flatten();
         let owner_path=path.as_ref().map(|path|String::from_utf8_lossy(path.as_ref())).unwrap_or_default();
-        let digest=crate::incremental::digest(source.as_bytes());
+        let digest=crate::source_outline::digest(source.as_bytes());
         let receiver=match owner{None=>Some(None),Some(_)=>path.as_ref().and_then(|path|std::str::from_utf8(path.as_ref()).ok()).map(|path|Some(path.to_owned()))};
         let descriptor=crate::ProcDescriptor{body_digest:digest.clone(),frame_digest:"initializer-invocation-v2".into()};
         let source=InitializerSourceHandle{digest:digest.clone(),bytes:source.len(),transport_version:2,resident:Some(Arc::from(source))};
@@ -313,7 +313,7 @@ pub(super) fn emit_initializer_groups_with_pool(
             let source=if let Some(source)=plan.source.resident.clone().or_else(||hydrated_sources.remove(&ordinal)){source}
                 else if assignments.is_empty(){return Err(format!("initializer source unavailable: {}",plan.source.digest));}
                 else{Arc::from(initializer_source(&assignments,owner.is_none(),dmb,strings)?)};
-            if source.len()!=plan.source.bytes||crate::incremental::digest(source.as_bytes())!=plan.source.digest {return Err("initializer source identity mismatch".into());}
+            if source.len()!=plan.source.bytes||crate::source_outline::digest(source.as_bytes())!=plan.source.digest {return Err("initializer source identity mismatch".into());}
             let parse_started = std::time::Instant::now();
             let mut ast = parse(&source);
             if !ast.diagnostics.is_empty() {

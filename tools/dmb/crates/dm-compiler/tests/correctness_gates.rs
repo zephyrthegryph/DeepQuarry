@@ -6,7 +6,6 @@ use byond_dmb::{
 use dm_compiler::{
     bootstrap,
     frontend::OutlineSession,
-    incremental::{self, IncrementalSession},
 };
 use std::{
     path::PathBuf,
@@ -128,7 +127,7 @@ fn canonical_cached_assembly_matches_empty_cache_across_edit_shapes() {
         let fresh_project = IsolatedProject::new();
         std::fs::write(fresh_project.0.join("asset.txt"), asset).unwrap();
         let compile = |project: &IsolatedProject, frontend: &mut OutlineSession| {
-            bootstrap::compile_preprocessed_project_with_resources_prepared_mode(
+            bootstrap::compile_preprocessed_project_with_resources_prepared(
                 &project.0.join("probe.dme"),
                 &dm_preprocess::PreprocessedProject {
                     text: source.clone(),
@@ -154,13 +153,11 @@ fn canonical_cached_assembly_matches_empty_cache_across_edit_shapes() {
                     archive_name: "asset.txt".into(),
                     disk_path: project.0.join("asset.txt"),
                 }],
-                false,
             )
             .unwrap_or_else(|error| panic!("{label}: {error}"))
         };
         let incremental = compile(&project, &mut frontend);
         let fresh = compile(&fresh_project, &mut OutlineSession::new(None));
-        assert!(incremental.checkpoint.is_none());
         if label == "upstream source shift" {
             assert!(incremental.lowering_cache_stats.hits > 0);
         }
@@ -201,49 +198,6 @@ fn fresh_compilation_has_deterministic_bytes() {
     first.validate_references().unwrap();
     second.validate_references().unwrap();
     assert_eq!(first.to_bytes().unwrap(), second.to_bytes().unwrap());
-}
-
-#[test]
-fn body_edits_and_revert_match_fresh_semantic_output() {
-    let original = "/datum/parity\n    var/value = 3\n/proc/edited()\n    return 1\n/proc/stable()\n    return 17\n";
-    let project = IsolatedProject::new();
-    let baseline = project.compile(original);
-    let mut dmb = baseline.dmb;
-    let mut checkpoint = baseline.checkpoint.unwrap();
-    let stable = checkpoint.procedures["/proc/stable"].proc_id as usize;
-    let original_stable = dmb.procs[stable].clone();
-    let mut session = IncrementalSession::default();
-    for source in [
-        original.replace(
-            "return 1\n",
-            "var/value = \"new literal\"\n    return value\n",
-        ),
-        original.replace(
-            "return 1\n",
-            "var/list/values = list(2, 3)\n    return values[2]\n",
-        ),
-        original.to_owned(),
-    ] {
-        session.set_baseline_identity(incremental::digest(&dmb.to_bytes().unwrap()));
-        let next = incremental::try_emit(&source, dmb, checkpoint, &mut session)
-            .unwrap()
-            .expect("ordinary body edit");
-        assert_eq!(next.changed_procs, 1);
-        assert_eq!(next.dmb.procs[stable], original_stable);
-        let fresh = project.compile(&source);
-        let options = CompareOptions {
-            authored_prefixes: vec!["/proc/".into(), "/datum/parity".into()],
-            max_discrepancies: 64,
-            ..Default::default()
-        };
-        let discrepancies = compare::compare_dmbs(&fresh.dmb, &next.dmb, &options);
-        assert!(
-            discrepancies.is_empty(),
-            "incremental/fresh: {discrepancies:#?}"
-        );
-        dmb = next.dmb;
-        checkpoint = next.checkpoint;
-    }
 }
 
 #[test]

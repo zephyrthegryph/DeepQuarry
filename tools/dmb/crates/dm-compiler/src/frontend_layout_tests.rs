@@ -14,7 +14,7 @@ fn procedure_digests_follow_current_spans_without_path_aliases() {
         for descriptor in descriptors {
             assert_eq!(
                 digests.get(&(descriptor.start, descriptor.end)),
-                Some(&crate::incremental::digest(
+                Some(&crate::source_outline::digest(
                     source[descriptor.start..descriptor.end].as_bytes()
                 ))
             );
@@ -77,13 +77,13 @@ fn resource_inventory_restarts_from_disk_syntax() {
     let mut restarted = OutlineSession::new(Some(directory.clone()));
     assert_eq!(restarted.resource_literals(source).unwrap(), expected);
     assert_eq!(restarted.stats().disk_hits, 1);
-    let path = super::shard_path(&directory, &crate::incremental::digest(source.as_bytes()));
+    let path = super::shard_path(&directory, &crate::source_outline::digest(source.as_bytes()));
     let bytes = std::fs::read(&path).unwrap();
     let newline = bytes.iter().position(|byte| *byte == b'\n').unwrap();
     let mut stored: super::StoredChunk = serde_json::from_slice(&bytes[newline + 1..]).unwrap();
     stored.resources[0][1] = source.len() + 1;
     let payload = serde_json::to_vec(&stored).unwrap();
-    let mut bytes = crate::incremental::digest(&payload).into_bytes();
+    let mut bytes = crate::source_outline::digest(&payload).into_bytes();
     bytes.push(b'\n');
     bytes.extend(payload);
     std::fs::write(&path, bytes).unwrap();
@@ -271,7 +271,7 @@ fn disk_outline_restarts_repair_corruption_and_reject_invalid_boundaries() {
     oracle(source, &mut restarted);
     assert_eq!(restarted.stats().disk_hits, 1);
     assert_eq!(restarted.stats().parsed_chunks, 0);
-    let path = super::shard_path(&directory, &crate::incremental::digest(source.as_bytes()));
+    let path = super::shard_path(&directory, &crate::source_outline::digest(source.as_bytes()));
     std::fs::write(&path, b"corrupt").unwrap();
     let mut repaired = OutlineSession::new(Some(directory.clone()));
     oracle(source, &mut repaired);
@@ -284,7 +284,7 @@ fn disk_outline_restarts_repair_corruption_and_reject_invalid_boundaries() {
     let mut stored: super::StoredChunk = serde_json::from_slice(&bytes[newline + 1..]).unwrap();
     stored.descriptors[0].end = source.len() + 10;
     let payload = serde_json::to_vec(&stored).unwrap();
-    let mut invalid = crate::incremental::digest(&payload).into_bytes();
+    let mut invalid = crate::source_outline::digest(&payload).into_bytes();
     invalid.push(b'\n');
     invalid.extend(payload);
     std::fs::write(&path, invalid).unwrap();

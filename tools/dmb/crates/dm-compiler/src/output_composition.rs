@@ -205,12 +205,11 @@ impl OutputComposition {
  fn committed_objects(&self)->usize{self.regions.iter().map(|region|region.source.rows().len()).sum()}
  pub fn bind(&mut self,store:Option<(dm_store::Store,String)>){
   self.clear_component(PreparationKind::Transition);self.clear_component(PreparationKind::Sidecar);self.clear_component(PreparationKind::Physical);
-  *self=Self::default();let Some((store,name))=store else{return;};let key=dm_store::Key::new("ordered-output-checkpoints-v2",name.clone());let directory=CompositionDirectory::new(store.clone());
+  *self=Self::default();let Some((store,name))=store else{return;};let directory=CompositionDirectory::new(store.clone());
   let mut checkpoint=match Checkpoint::new(store.clone(),&name){Ok(checkpoint)=>checkpoint,Err(error)=>{eprintln!("DM_STORE ordered checkpoint binding unavailable: {error}");self.directory=Some(directory);return;}};
   let current=match checkpoint.restore(){Ok(bytes)=>bytes,Err(error)=>{eprintln!("DM_STORE ordered checkpoint restore missed: {error}");None}};
   let restored=(||->Option<Vec<Region>>{
-   // Old mutable checkpoints remain a protected read-only compatibility path.
-   let bytes=current.or_else(||store.read_many_bounded(&[key.clone()],CHECKPOINT_LIMIT,CHECKPOINT_LIMIT,None).ok()?.values.into_iter().next().flatten())?;
+   let bytes=current?;
    let forest:ForestCheckpoint=rmp_serde::from_slice(&bytes).ok()?;if forest.version!=1{return None;}
    let mut regions=Vec::new();let mut extent=0usize;let mut index_remaining=16*1024*1024usize;
    for locator in forest.regions{if locator.start!=extent||locator.end<=locator.start||locator.end>BLOCK_LIMIT{return None;}
@@ -220,7 +219,7 @@ impl OutputComposition {
     let root=source.root().clone();regions.push(Region{start:locator.start,end:locator.end,root,lookup,source,edits:None});
    }Some(regions)
   })();
-  if let Some(regions)=restored{if std::env::var_os("DM_BUILD_TRACE").is_some(){let objects:usize=regions.iter().map(|region|region.source.rows().len()).sum();let legacy=regions.iter().flat_map(|region|region.source.rows()).filter(|object|object.is_legacy_inline()).count();eprintln!("DM_BUILD_TRACE composition roster restored: objects={objects} inline_legacy={legacy} addressed_witness_decode=false");}self.regions=regions;}
+  if let Some(regions)=restored{if std::env::var_os("DM_BUILD_TRACE").is_some(){let objects:usize=regions.iter().map(|region|region.source.rows().len()).sum();eprintln!("DM_BUILD_TRACE composition roster restored: objects={objects} addressed_witness_decode=false");}self.regions=regions;}
   self.directory=Some(directory);self.checkpoint=Some(checkpoint);
  }
  /// Only this exact arena is owned/accounted by the parent session. A weak
@@ -356,12 +355,12 @@ impl OutputComposition {
  }
  /// The caller has authenticated the descriptor and compared every recorded current tracked role, then preflighted the exact physical payload. Only unchanged complete row metadata can forward its saved witness locator.
  pub fn certify_linked_locator(&mut self,row:&super::procedure_fragments::ProcedureRange,locator:&ObjectLocator)->bool{
-  if locator.is_legacy_inline()||locator.pages.physical_manifest!=row.proof||!locator.valid_ranges()||counts(row.physical.start()).as_ref()!=Some(&locator.start)||counts(row.physical.end()).as_ref()!=Some(&locator.end){return false;}
+  if locator.pages.physical_manifest!=row.proof||!locator.valid_ranges()||counts(row.physical.start()).as_ref()!=Some(&locator.start)||counts(row.physical.end()).as_ref()!=Some(&locator.end){return false;}
   self.certified_locator=Some(locator.clone());true
  }
  pub fn carry_observed_links(&mut self,proof:&str)->bool{
   if self.certified_locator.as_ref().is_some_and(|row|row.pages.physical_manifest==proof){return true;}
-  let Some(locator)=self.previous_proof(proof).find(|object|object.read_marker.as_ref().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))).cloned()else{return false;};
+  let Some(locator)=self.previous_proof(proof).find(|object|object.read_marker.as_ref().is_some_and(|marker|marker==&crate::source_outline::digest(b"observed-physical-links-v2"))).cloned()else{return false;};
   let Some(directory)=&self.directory else{return false;};
   self.observe_selection(|stats|stats.witness_demands=stats.witness_demands.saturating_add(1));
   let object=match directory.load_object(&locator){Ok(object)=>object,Err(error)=>{eprintln!("DM_STORE observed composition witness carry rejected: {error}");return false;}};
@@ -372,7 +371,7 @@ impl OutputComposition {
   for (kind,name) in object.pages.typed_manifests.iter().filter(|(kind,_)|kind==PROJECTION_INPUT_MANIFEST||kind=="portable-range-v2"){self.attach_manifest(index,kind,name);}
   // The receipt comes from an authenticated full payload, not a subset hash.
   // Future effect hooks revoke it on every changed field before publication.
-  if !locator.is_legacy_inline()&&self.current[index].object()==Some(&object){self.current_receipts[index]=Some(locator);}true
+  if self.current[index].object()==Some(&object){self.current_receipts[index]=Some(locator);}true
  }
  /// Descriptor locators are part of the ordinary linked object's ownership,
  /// never a second mutable recipe selector. Only the actual fragment store's
@@ -389,8 +388,7 @@ impl OutputComposition {
    let row=fragments.read_physical_range(&key)?.ok_or("owned physical immutable range missing")?;
    if row.version!=2||row.proof!=proof{return Err("owned physical immutable range proof mismatch".into());}return Ok(Some((Arc::new(row),Some(key))));
   }
-  // Legacy mutable proof aliases are read-only compatibility authority.
-  Ok(fragments.read_range::<super::procedure_fragments::ProcedureRange>(proof).map(|row|(Arc::new(row),None)))
+  Ok(None)
  }
  pub fn record_portable_source(&mut self,proof:&str,key:&dm_store::Key,fragments:&super::procedure_fragments::ProcedureFragments)->bool{
   if fragments.portable_source_key(&key.name).ok().as_ref()!=Some(key){return false;}
@@ -407,7 +405,7 @@ impl OutputComposition {
  }
  pub fn prior_symbolic_object(&self,key:&str,semantic:&str)->Option<&ObjectLocator>{self.previous_key(key).find(|object|object.semantic_identity==semantic&&object.valid_ranges())}
  pub fn prior_observed_object(&self,key:&str,semantic:&str)->Result<Option<Arc<LinkedObject>>,String>{
-  let Some(locator)=self.previous_key(key).find(|object|object.semantic_identity==semantic&&object.read_marker.as_ref().is_some_and(|marker|marker==&crate::incremental::digest(b"observed-physical-links-v2"))&&object.valid_ranges())else{return Ok(None)};
+  let Some(locator)=self.previous_key(key).find(|object|object.semantic_identity==semantic&&object.read_marker.as_ref().is_some_and(|marker|marker==&crate::source_outline::digest(b"observed-physical-links-v2"))&&object.valid_ranges())else{return Ok(None)};
   let directory=self.directory.as_ref().ok_or("composition witness directory unbound")?;
   self.observe_selection(|stats|stats.witness_demands=stats.witness_demands.saturating_add(1));
   Ok(Some(Arc::new(directory.load_object(locator).map_err(|error|format!("composition witness demand failed: {error}"))?)))
@@ -423,7 +421,7 @@ impl OutputComposition {
   // Only the exact same immutable row can reuse a recipe byte identity. Equal
   // semantic/layout keys alone do not prove equal owner-prefix recipe bytes.
   let recipe=if retained_row{self.previous_proof(&proof).find(|object|object.key==key).map(|object|object.recipe_identity.clone())}else{None}.or_else(||range.relocation_identity().ok())?;
-  let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new().into(),string_ids:Vec::new().into(),debug_ids:Vec::new().into(),read_identities:vec![crate::incremental::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::incremental::digest(context.as_bytes())].into(),scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64].into(),unresolved_debug:Vec::new().into()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
+  let object=LinkedObject{key,witness:ObjectWitness{semantic_identity:semantic,recipe_identity:recipe,start:start.clone(),allocation_mask:AllocationMask::ALL,symbol_ids:Vec::new().into(),string_ids:Vec::new().into(),debug_ids:Vec::new().into(),read_identities:vec![crate::source_outline::digest(debug.as_bytes()),crate::content_hash::text(incoming),crate::source_outline::digest(context.as_bytes())].into(),scalar_reads:vec![range.start().mutations as u64,range.start().header_flags as u64,range.end().mutations as u64,range.end().header_flags as u64].into(),unresolved_debug:Vec::new().into()},end:end.clone(),pages:ObjectPages{physical_manifest:proof.clone(),typed_manifests:Vec::new(),ranges:vec![ObjectRange{section:0,start:start.procedures,count:end.procedures.checked_sub(start.procedures)?},ObjectRange{section:1,start:start.variables,count:end.variables.checked_sub(start.variables)?},ObjectRange{section:2,start:start.lists,count:end.lists.checked_sub(start.lists)?}]}};
   if !object.valid_ranges()||self.current.len()==BLOCK_LIMIT{self.rejected+=1;return None;}
   self.index_current_proof(&proof,self.current.len());self.mutable_ordinals.insert(self.current.len());self.current.push(CurrentObject::Mutable(object));self.finalized.push(false);self.current_receipts.push(None);
   // Exact ordinary hits, including coarse replay, retain the same producer

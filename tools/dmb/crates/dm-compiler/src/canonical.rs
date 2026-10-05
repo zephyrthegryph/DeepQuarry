@@ -37,8 +37,6 @@ pub(super) struct OwnedPendingProc {
 /// only needed while allocating a generation, not while retaining a frontend.
 #[derive(Clone,Serialize,Deserialize)]
 pub(super) enum StringIndexRecipe {
-    Packed(Arc<Vec<u8>>),
-    Decoded(Arc<StringIndex>),
     Indexed(Arc<StringIndexDirectory>),
 }
 /// Exact lookup IDs borrow the matching physical string payload at consumption.
@@ -52,17 +50,6 @@ fn bounded_literal_ids<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<u32>,D::
  struct Ids;impl<'de>serde::de::Visitor<'de> for Ids{type Value=Vec<u32>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded literal ID directory")}
  fn visit_seq<A:serde::de::SeqAccess<'de>>(self,mut seq:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while let Some(row)=seq.next_element()?{if rows.len()>=2_000_000{return Err(serde::de::Error::custom("literal ID count bound"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(Ids)
 }
-impl From<StringIndex> for StringIndexRecipe {
-    fn from(index:StringIndex)->Self {
-        if let Ok(bytes)=rmp_serde::to_vec_named(&index) {
-            if bytes.len()<=256*1024*1024 {
-                let packed=lz4_flex::compress_prepend_size(&bytes);
-                if packed.len()<bytes.len() {return Self::Packed(Arc::new(packed));}
-            }
-        }
-        Self::Decoded(Arc::new(index))
-    }
-}
 impl StringIndexRecipe {
     pub(super) fn capture(index:StringIndex,image:&impl AssemblyImage)->Result<Self,String>{
         if image.string_count()>2_000_000{return Err("literal source row bound".into());}
@@ -71,37 +58,15 @@ impl StringIndexRecipe {
         Ok(Self::Indexed(Arc::new(StringIndexDirectory{version:2,literals:Vec::new(),source_count:Some(image.string_count()),source_identity:Some(source.identity()),maps:[index.1.into_iter().collect(),index.2.into_iter().collect(),index.3.into_iter().collect(),index.4.into_iter().collect()],special:index.5})))
     }
     pub(super) fn decode_for(&self,image:&impl AssemblyImage)->Result<StringIndex,String>{
-        let Self::Indexed(directory)=self else{return self.decode();};
-        if !matches!(directory.version,1|2)||directory.literals.len()>2_000_000{return Err("literal index directory shape".into());}
+        let Self::Indexed(directory)=self;
+        if directory.version!=2||directory.literals.len()>2_000_000{return Err("literal index directory shape".into());}
         let lookup=persistent_strings::LiteralLookup::from_image(image)?;
-        if directory.version==2{
-            if !directory.literals.is_empty()||directory.source_count!=Some(image.string_count())||directory.source_identity!=Some(lookup.identity()){return Err("literal source producer identity mismatch".into());}
-        }else{
-            // Legacy transport validates its old byte-order directory explicitly;
-            // current membership still comes from the actual pinned image.
-            let mut previous:Option<Vec<u8>>=None;
-            for id in &directory.literals{let row=image.string_row(*id as usize).map_err(|error|error.to_string())?;
-                if previous.as_ref().is_some_and(|bytes|bytes.as_slice()>=row.data.as_slice())||lookup.get(row.data.as_slice())?!=Some(*id){return Err("legacy literal index order/first-ID mismatch".into());}previous=Some(row.data.to_vec());
-            }
-        }
+        if !directory.literals.is_empty()||directory.source_count!=Some(image.string_count())||directory.source_identity!=Some(lookup.identity()){return Err("literal source producer identity mismatch".into());}
         Ok(StringIndex(lookup,directory.maps[0].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[1].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[2].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.maps[3].iter().map(|(key,id)|(key.clone(),*id)).collect(),directory.special,None,None))
-    }
-    pub(super) fn decode(&self)->Result<StringIndex,String> {
-        match self {
-            Self::Indexed(_)=>Err("indexed strings require current physical image".into()),
-            Self::Decoded(index)=>Ok(index.as_ref().clone()),
-            Self::Packed(bytes)=>{
-                if bytes.len()<4||u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize>256*1024*1024 {return Err("invalid string-index recipe size".into());}
-                let decoded=lz4_flex::decompress_size_prepended(bytes).map_err(|error|error.to_string())?;
-                rmp_serde::from_slice(&decoded).map_err(|error|error.to_string())
-            }
-        }
     }
     fn resident_bytes(&self)->usize {
         match self {
             Self::Indexed(directory)=>std::mem::size_of::<StringIndexDirectory>()+64+directory.literals.capacity()*4+directory.maps.iter().flat_map(|map|map.keys()).map(|key|key.capacity()+80).sum::<usize>(),
-            Self::Packed(bytes)=>bytes.capacity()+64,
-            Self::Decoded(index)=>rmp_serde::to_vec_named(index.as_ref()).map_or(0,|bytes|bytes.len()*3),
         }
     }
 }
@@ -302,25 +267,16 @@ impl InvocationFragments {
             .is_some_and(|record|record.values.first().is_some_and(Option::is_some));
         cache
     }
-    /// Restore only requested records, using generic packed pages with optional
-    /// legacy rows. Split oversized requests rather than widening memory bounds.
+    /// Restore current packed records only, splitting oversized source windows.
     fn read_records(store:&Store,packed:Option<&dm_store::PackedRecords>,keys:&[Key],prefix:&str,max_record:usize,max_bytes:usize,visit:&mut impl FnMut(&Key,Option<Vec<u8>>)) {
         if keys.is_empty(){return;}
-        let mut legacy=Vec::new();
-        if let Some(packed)=packed {
-            let names:Vec<_>=keys.iter().map(|key|format!("{prefix}{}",key.name)).collect();
-            match packed.read_many(&names,max_record,max_bytes,None) {
-                Ok(rows)=>for (key,row) in keys.iter().zip(rows) {if row.is_some(){visit(key,row);}else{legacy.push(key.clone());}},
-                Err(error) if error.kind()==std::io::ErrorKind::InvalidInput&&keys.len()>1=>{
-                    let middle=keys.len()/2;
-                    Self::read_records(store,Some(packed),&keys[..middle],prefix,max_record,max_bytes,visit);
-                    Self::read_records(store,Some(packed),&keys[middle..],prefix,max_record,max_bytes,visit);
-                    return;
-                }
-                Err(_)=>legacy.extend_from_slice(keys),
-            }
-        }else{legacy.extend_from_slice(keys);}
-        default_plans::read_stage_batch(store,&legacy,max_record,max_bytes,visit);
+        let Some(packed)=packed else {for key in keys{visit(key,None);}return;};
+        let names:Vec<_>=keys.iter().map(|key|format!("{prefix}{}",key.name)).collect();
+        match packed.read_many(&names,max_record,max_bytes,None) {
+            Ok(rows)=>for(key,row)in keys.iter().zip(rows){visit(key,row);},
+            Err(error)if error.kind()==std::io::ErrorKind::InvalidInput&&keys.len()>1=>{let middle=keys.len()/2;Self::read_records(store,Some(packed),&keys[..middle],prefix,max_record,max_bytes,visit);Self::read_records(store,Some(packed),&keys[middle..],prefix,max_record,max_bytes,visit);},
+            Err(_)=>for key in keys{visit(key,None);}
+        }
     }
     fn read_record(&self,key:Key,prefix:&str)->Option<Vec<u8>> {
         let store=self.store.as_ref()?;let mut row=None;
@@ -686,15 +642,8 @@ impl InvocationFragments {
         let applied=if let Some(packed)=&self.packed {
             let records:Vec<_>=std::mem::take(&mut self.pending).into_iter().collect();
             packed.write_many(&records,None).is_ok_and(|commit|commit==dm_store::Commit::Applied)
-        }else {
-            let updates:Vec<_>=self.pending.iter().map(|(key,bytes)| {
-                if let Some(key)=key.strip_prefix("parameters:"){Change::Put(Key::new(Self::parameter_namespace(),key),bytes.clone())}
-                else if let Some(key)=key.strip_prefix("signature:"){Change::Put(Key::new(Self::signature_namespace(),key),bytes.clone())}
-                else if let Some(key)=key.strip_prefix("handle:"){Change::Put(Key::new(Self::handles_namespace(),key),bytes.clone())}
-                else {Change::Put(Key::new(Self::namespace(),key),bytes.clone())}
-            }).collect();
-            store.commit(&[],&updates,None).is_ok_and(|commit|commit==dm_store::Commit::Applied)
-        };
+        }else {false}
+        ;
         if applied&&!self.disk_syntax_ready {
             if store.commit(&[],&[Change::Put(Key::new("declaration-fragment-ready",Self::namespace()),vec![1])],None).is_ok_and(|commit|commit==dm_store::Commit::Applied){self.disk_syntax_ready=true;}
         }
@@ -1653,7 +1602,6 @@ mod tests {
             "canonical-probe",
             None,
             cache,
-            None,
             None,
             2,
             Some(frontend),

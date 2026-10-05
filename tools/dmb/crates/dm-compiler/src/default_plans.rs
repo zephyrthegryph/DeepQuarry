@@ -430,19 +430,6 @@ pub(super) fn owner_batch(items: &[&Item], workers:usize) -> Vec<Arc<OwnerDeclar
 
 /// Amortize database ownership over many small records while keeping the same
 /// strict byte bound. Large records split the requested window, never omit rows.
-pub(super) fn read_stage_batch(store:&dm_store::Store,keys:&[dm_store::Key],max_record:usize,max_bytes:usize,visit:&mut impl FnMut(&dm_store::Key,Option<Vec<u8>>)) {
-    if keys.is_empty() {return;}
-    match store.read_grouped_bounded(keys,128,max_record,max_bytes,max_bytes.saturating_mul(8).min(64*1024*1024),None) {
-        Ok(read)=>for (key,bytes) in keys.iter().zip(read.values) {visit(key,bytes);},
-        Err(error) if error.kind()==std::io::ErrorKind::InvalidInput && keys.len()>1=>{
-            let middle=keys.len()/2;
-            read_stage_batch(store,&keys[..middle],max_record,max_bytes,visit);
-            read_stage_batch(store,&keys[middle..],max_record,max_bytes,visit);
-        }
-        _=>{}
-    }
-}
-
 fn packed_ready(packed:Option<&dm_store::PackedRecords>)->bool{packed.and_then(|store|store.read_many(&["__ready".into()],16,16,None).ok()).is_some_and(|rows|rows.first().is_some_and(Option::is_some))}
 fn flush_named(pending:&mut Vec<(String,Vec<u8>)>,bytes:&mut usize,packed:Option<dm_store::PackedRecords>){
  if pending.is_empty(){return;}let Some(packed)=packed else{pending.clear();*bytes=0;return;};
@@ -457,19 +444,15 @@ fn queue_named(pending:&mut Vec<(String,Vec<u8>)>,bytes:&mut usize,packed:Option
  // Disk failures cannot turn optional derived artifacts into unbounded memory.
  if bytes.saturating_add(charge)>4*1024*1024{return;}*bytes+=charge;pending.push((key,payload));
 }
-pub(super) fn read_named_stage(packed:Option<&dm_store::PackedRecords>,legacy:&dm_store::Store,keys:&[dm_store::Key],max_record:usize,max_bytes:usize,visit:&mut impl FnMut(&dm_store::Key,Option<Vec<u8>>)){
+pub(super) fn read_named_stage(packed:Option<&dm_store::PackedRecords>,store:&dm_store::Store,keys:&[dm_store::Key],max_record:usize,max_bytes:usize,visit:&mut impl FnMut(&dm_store::Key,Option<Vec<u8>>)){
  if keys.is_empty(){return;}
  let names:Vec<_>=keys.iter().map(|key|key.name.clone()).collect();
  let result=packed.map(|store|store.read_many(&names,max_record,max_bytes,None));
- if matches!(&result,Some(Err(error)) if error.kind()==std::io::ErrorKind::InvalidInput)&&keys.len()>1{let mid=keys.len()/2;read_named_stage(packed,legacy,&keys[..mid],max_record,max_bytes,visit);read_named_stage(packed,legacy,&keys[mid..],max_record,max_bytes,visit);return;}
- let mut rows=result.and_then(Result::ok).unwrap_or_else(||vec![None;keys.len()]);
- let missing:Vec<_>=keys.iter().zip(&rows).enumerate().filter(|(_,(_,row))|row.is_none()).map(|(index,(key,_))|(index,key.clone())).collect();
- let legacy_keys:Vec<_>=missing.iter().map(|(_,key)|key.clone()).collect();let mut cursor=0;
- let remaining=max_bytes.saturating_sub(rows.iter().filter_map(Option::as_ref).map(Vec::len).sum::<usize>());
- if remaining>0{read_stage_batch(legacy,&legacy_keys,max_record,remaining,&mut |_,row|{rows[missing[cursor].0]=row;cursor+=1;});}
+ if matches!(&result,Some(Err(error)) if error.kind()==std::io::ErrorKind::InvalidInput)&&keys.len()>1{let mid=keys.len()/2;read_named_stage(packed,store,&keys[..mid],max_record,max_bytes,visit);read_named_stage(packed,store,&keys[mid..],max_record,max_bytes,visit);return;}
+ let rows=result.and_then(Result::ok).unwrap_or_else(||vec![None;keys.len()]);
  for (key,row) in keys.iter().zip(rows){visit(key,row);}
 }
-fn read_named_one(packed:Option<&dm_store::PackedRecords>,legacy:&dm_store::Store,key:dm_store::Key,max_record:usize)->Option<Vec<u8>>{let mut row=None;read_named_stage(packed,legacy,&[key],max_record,max_record,&mut |_,value|row=value);row}
+fn read_named_one(packed:Option<&dm_store::PackedRecords>,store:&dm_store::Store,key:dm_store::Key,max_record:usize)->Option<Vec<u8>>{let mut row=None;read_named_stage(packed,store,&[key],max_record,max_record,&mut |_,value|row=value);row}
 pub(super) fn persistent_index_bytes()->usize{let defaults=cache().lock().unwrap_or_else(|e|e.into_inner());let owners=owner_cache().lock().unwrap_or_else(|e|e.into_inner());defaults.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+owners.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)}
 pub(super) fn trim_persistent_indexes(){if let Some(store)=cache().lock().unwrap_or_else(|e|e.into_inner()).packed.as_ref(){store.clear_index_cache();}if let Some(store)=owner_cache().lock().unwrap_or_else(|e|e.into_inner()).packed.as_ref(){store.clear_index_cache();}}
 

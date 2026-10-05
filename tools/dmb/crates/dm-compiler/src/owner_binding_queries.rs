@@ -148,31 +148,17 @@ impl OwnerBindingQueries {
   if self.store.is_some()&&!self.directory.is_empty(){drop(projections);return self.finish_lazy(dmb,inputs,types,&authored,shared,source_debug,started,input_seconds,headers);}
   let mut next=self.roots.clone();let present:HashSet<_>=inputs.iter().map(|(_,owner,_)|*owner).collect();
   let removed:BTreeSet<_>=self.snapshot.member_types.keys().chain(next.keys()).filter(|owner|!present.contains(owner.as_str())).cloned().collect();for owner in removed{next.remove(&owner);shared.member_types.remove(&owner);shared.member_globals.remove(&owner);shared.known_member_fields.remove(&owner);shared.member_procs.remove(&owner);shared.known_member_procs.remove(&owner);shared.member_proc_return_types.remove(&owner);shared.parent_types.remove(&owner);}
-  let mut aliases=HashMap::new();let mut writes=Vec::new();let mut write_bytes=0;let mut leaf_receipts=Vec::new();let mut hits=0;let mut misses=0;
+  let mut aliases=HashMap::new();let mut hits=0;let mut misses=0;
   let mut input_iter=inputs.into_iter();
   loop {
    let window:Vec<_>=input_iter.by_ref().take(1024).collect();if window.is_empty(){break;}
-  let restore_started=std::time::Instant::now();let mut restored=HashMap::new();let mut restored_bytes=0usize;
-  if let Some(store)=self.store.clone(){
-   let keys:Vec<_>=window.iter().filter(|(_,owner,key)|self.roots.get(*owner).is_none_or(|(old,_)|old!=key)).map(|(_,_,key)|Key::new(Self::namespace(),key.as_ref())).collect();
-   default_plans::read_stage_batch(&store,&keys,1024*1024,8*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {let charge=bytes.len().saturating_mul(3);if restored_bytes.saturating_add(charge)<=16*1024*1024 {if let Ok(root)=rmp_serde::from_slice::<Root>(&bytes){restored_bytes+=charge;let digest=canonical_leaf_digest(&root,&bytes);restored.insert(key.name.clone(),(root,digest));}}}});
-  }
-  restore_seconds+=restore_started.elapsed().as_secs_f64();
   for (class_id,owner,key) in window {
 
    self.clock=self.clock.wrapping_add(1);
    if let Some(recency)=self.recency.get_mut(owner){*recency=self.clock;}else{self.recency.insert(owner.to_owned(),self.clock);}
    let unchanged=self.snapshot_ready&&self.roots.get(owner).is_some_and(|(old,_)|old==&key);
    let root=if let Some((old,root))=self.roots.get(owner).filter(|(old,_)|old==&key){let _=old;hits+=1;root.clone()}
-    else if let Some((root,digest))=restored.remove(key.as_ref()){hits+=1;record_leaf(&mut self.directory,owner,key.as_ref(),digest)?;next.insert(owner.to_owned(),(key.clone(),root.clone()));root}
     else {misses+=1;let root=derive(dmb,class_id,owner,types.values(owner)?,authored.get(owner).map(Vec::as_slice).unwrap_or(&[]),source_debug,&mut projections,headers)?;
-     if let Some(store)=&self.store{
-      let bytes=rmp_serde::to_vec_named(&root).map_err(|error|format!("owner binding root encode {owner}: {error}"))?;
-      if bytes.len()>1024*1024{return Err("owner binding root payload limit".into());}
-      leaf_receipts.push((owner.to_owned(),key.to_string(),Sha256::digest(&bytes).into()));
-      write_bytes+=bytes.len();writes.push(Change::Put(Key::new(Self::namespace(),key.as_ref()),bytes));
-      if write_bytes>=1024*1024{publish_leaves(store,&mut self.directory,&mut writes,&mut leaf_receipts)?;write_bytes=0;}
-     }
      next.insert(owner.to_owned(),(key.clone(),root.clone()));root};
    let has_statics=!root.globals.is_empty();
    if !unchanged {
@@ -187,7 +173,6 @@ impl OwnerBindingQueries {
    }}
   }
   }
-  if !writes.is_empty(){if let Some(store)=&self.store{publish_leaves(store,&mut self.directory,&mut writes,&mut leaf_receipts)?;}}
   drop(projections);
   // Optional owner recipes use bounded LRU admission, rather than discarding
   // the complete inventory when one owner pushes it over budget.

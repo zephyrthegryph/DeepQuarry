@@ -158,10 +158,10 @@ impl PackedRecords {
                 if scratch.saturating_add(cost)>7*1024*1024&&!names.is_empty(){break;}
                 scratch=scratch.saturating_add(cost);names.push(self.locator_key(&keys[at]));at+=1;
             }
-            let table=snapshot.open_table(RECORDS).map_err(error)?;
+            let heads=snapshot.open_table(HEADS).map_err(error)?;let payloads=snapshot.open_table(PAYLOADS).map_err(error)?;
             let values=names.iter().map(|key|{
                 if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed locator read cancelled"));}
-                let name=key.encode()?;table.get(name.as_str()).map_err(error)?.map(|v|{if v.value().len()!=68{return Err(invalid_data("invalid inline locator envelope length"));}decode_record(v.value())}).transpose()
+                let name=key.encode()?;immutable_records::read_named_payload(&heads,&payloads,&name)?.map(|value|{if value.bytes().len()!=36{return Err(invalid_data("invalid locator extent"));}Ok(value.bytes().to_vec())}).transpose()
             }).collect::<io::Result<Vec<_>>>()?;
             for bytes in values {result.push(bytes.map(|bytes|decode_locator(&bytes)).transpose()?);}
         }
@@ -196,11 +196,11 @@ impl PackedRecords {
         }
         self.write_many_with_external_dependencies(records,&named,cancel)
     }
-    /// Publish prepared pages, inline locators and exact cross-namespace child
+    /// Publish prepared pages, immutable locators and exact cross-namespace child
     /// edges in one existing Store transaction. Sources must be this writer's
     /// locator_key(name) and occur in records. Targets may use other namespaces
     /// in the same Store; no cross-database atomicity is implied. Rewriting a
-    /// legacy named HEAD locator repairs it to the authoritative inline layout.
+    /// exact named HEAD identifies the current immutable locator.
     /// Exact payload+logical-edge matches are snapshot admitted. Entirely
     /// unchanged batches finish at that snapshot; mixed batches transactionally
     /// recheck proofs and return Conflict on concurrent changes. Only changed
@@ -255,9 +255,9 @@ impl PackedRecords {
         self.write_many_admitted(records,Some(dependencies),&admissions,stage,cancel)
     }
     /// Snapshot admission is provisional until the ordinary write transaction
-    /// rechecks the exact inline locator, page identity and logical edge proof.
+    /// rechecks the exact immutable locator, page identity and logical edge proof.
     fn admit_exact(&self,snapshot:&redb::ReadTransaction,records:&[(&str,&[u8])],last:&std::collections::HashMap<&str,usize>,dependencies:&BTreeMap<Key,Vec<Key>>,cancel:Option<&AtomicBool>)->io::Result<Vec<dependency_gc::PackedAdmission>>{
-        let inline=snapshot.open_table(RECORDS).map_err(error)?;let heads=snapshot.open_table(HEADS).map_err(error)?;
+        let heads=snapshot.open_table(HEADS).map_err(error)?;let payloads=snapshot.open_table(PAYLOADS).map_err(error)?;
         let mut proofs=Vec::new();let mut proof_bytes=0usize;
         // One current verified page is bounded by8MiB encoded+8MiB decoded
         // plus<=1024 offsets. It never survives this read transaction; page
@@ -267,11 +267,9 @@ impl PackedRecords {
             if last.get(*name)!=Some(&index){continue;}
             if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"packed admission cancelled"));}
             let source=self.locator_key(name);let encoded=source.encode()?;
-            // A legacy CAS-backed locator must be repaired by the real writer.
-            if heads.get(encoded.as_str()).map_err(error)?.is_some(){continue;}
-            let Some(locator)=inline.get(encoded.as_str()).map_err(error)? else{continue;};
-            if locator.value().len()!=68{return Err(invalid_data("invalid inline admission locator envelope"));}
-            let body=decode_record(locator.value())?;let locator_value=decode_locator(&body)?;
+            let Some(locator)=immutable_records::read_named_payload(&heads,&payloads,&encoded)? else{continue;};
+            if locator.bytes().len()!=36{return Err(invalid_data("invalid admission locator extent"));}
+            let locator_value=decode_locator(locator.bytes())?;
             let page=Key::new(&self.pages,&locator_value.page);
             let charge=source.namespace.len()+source.name.len()+page.namespace.len()+page.name.len()+256;
             if charge>(64*1024*1024usize).saturating_sub(proof_bytes){continue;}
@@ -294,7 +292,7 @@ impl PackedRecords {
             let mut targets=dependencies.get(&source).into_iter().flatten().map(Key::encode).collect::<io::Result<Vec<_>>>()?;targets.sort();targets.dedup();let physical=page.encode()?;targets.retain(|target|target!=&physical);
             let wanted_identity=dependency_gc::logical_identity(&targets)?;
             proof_bytes+=charge;
-            proofs.push(dependency_gc::PackedAdmission {source,source_identity:immutable_records::hex(&locator.value()[..32]),page_identity:payload.identity().to_owned(),page,logical_identity:wanted_identity});
+            proofs.push(dependency_gc::PackedAdmission {source,source_identity:locator.identity().to_owned(),page_identity:payload.identity().to_owned(),page,logical_identity:wanted_identity});
         }
         dependency_gc::retain_logical_admissions(snapshot,&mut proofs,cancel)?;
         Ok(proofs)

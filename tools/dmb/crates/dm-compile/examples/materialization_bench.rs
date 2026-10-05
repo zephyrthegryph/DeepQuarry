@@ -2,7 +2,7 @@
 use dm_compiler::{
     bootstrap::{
         compile_preprocessed_project_with_resource_catalog,
-        compile_preprocessed_project_with_resources_prepared_mode,
+        compile_preprocessed_project_with_resources_prepared,
         resolved_resource_requests_with_literals,
     },
     frontend::OutlineSession,
@@ -256,8 +256,8 @@ fn materialize(
     let preparation_s = start.elapsed().as_secs_f64();
     let start = Instant::now();
     // No project-pair receipt, previous DMB, ledger checkpoint or patch shortcut.
-    let compiled = compile_preprocessed_project_with_resources_prepared_mode(
-        project, &expanded, builtins, "world", frontend, &maps, &requests, false,
+    let compiled = compile_preprocessed_project_with_resources_prepared(
+        project, &expanded, builtins, "world", frontend, &maps, &requests,
     )
     .map_err(err)?;
     let materialization_s = start.elapsed().as_secs_f64();

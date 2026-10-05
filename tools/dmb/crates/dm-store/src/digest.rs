@@ -1,8 +1,8 @@
 //! Portable fixed-width SHA-256 identities for immutable cache records.
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// Exactly 32 digest bytes. New wire encodings use a binary value; legacy byte
-/// sequences remain readable without allocating a sequence-sized buffer.
+/// Exactly 32 digest bytes. Binary codecs use a byte value; human-readable codecs use
+/// exact byte sequences without allocating a sequence-sized buffer.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct Digest256([u8; 32]);
 impl Digest256 {

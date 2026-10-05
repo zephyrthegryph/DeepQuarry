@@ -4,7 +4,7 @@
 //! immutable syntax identities; changed bodies create only changed chunk inputs.
 //! Disk shards share syntax across CLI processes and worktrees.
 use crate::bootstrap::{outline_descriptors, OutlineDescriptor};
-use crate::incremental::{ProcedureSource, SourceOutline};
+use crate::source_outline::{ProcedureSource, SourceOutline};
 use dm_preprocess::PreprocessedProject;
 use dm_syntax::{AstFile, Item, ItemKind, Span};
 use serde::{Deserialize, Serialize};
@@ -28,7 +28,6 @@ mod layout_tests;
 const CHUNK_TARGET: usize = 32 * 1024;
 // Includes expanded source and the complete structural chunk layout.
 const MAX_CACHE_BYTES: usize = 128 * 1024 * 1024;
-const MAX_SHARD_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct OutlineStats {
@@ -146,7 +145,7 @@ fn parse_fragment(source: &str, digest: &str, cache_root: Option<&Path>) -> Resu
         }, |cached| cached.locally_patchable);
         fragments.push(Fragment {
             source: None,
-            digest: cached.map_or_else(|| crate::incremental::digest(raw.as_bytes()), |cached| cached.digest.clone()),
+            digest: cached.map_or_else(|| crate::source_outline::digest(raw.as_bytes()), |cached| cached.digest.clone()),
             locally_patchable,
             descriptor,
         });
@@ -623,7 +622,7 @@ impl OutlineSession {
                     return;
                 }
                 self.stats.chunks += 1;
-                let digest = crate::incremental::digest(text.as_bytes());
+                let digest = crate::source_outline::digest(text.as_bytes());
                 let parsed = if let Some(cached) = self.chunks.get(&digest) {
                     self.stats.memory_hits += 1;
                     Arc::clone(&cached.parsed)
@@ -745,7 +744,7 @@ impl OutlineSession {
     /// invalidate an unchanged AST.
     pub fn cached_ast(&self, source: &str) -> Option<Arc<AstFile>> {
         self.chunks
-            .get(&crate::incremental::digest(source.as_bytes()))
+            .get(&crate::source_outline::digest(source.as_bytes()))
             .map(|chunk| Arc::clone(&chunk.parsed.ast))
     }
 }
@@ -934,42 +933,12 @@ impl StoredChunk {
     }
 }
 
-fn shard_path(root: &Path, digest: &str) -> PathBuf {
-    root.join("frontend-outline-v1")
-        .join(env!("DM_EMISSION_FINGERPRINT"))
-        .join(format!("{digest}.json"))
-}
-
 fn read_shard(root: &Path, digest: &str, source_len: usize) -> Result<Option<StoredChunk>, String> {
     match artifacts::read(root,digest,source_len) {
-        Ok(Some(stored)) if valid_stored_chunk(&stored,digest,source_len)=>return Ok(Some(stored)),
-        Err(error) if std::env::var_os("DM_BUILD_TRACE").is_some()=>eprintln!("DM_BUILD_TRACE structural artifact miss: {error}"),
-        _=>{},
+        Ok(Some(stored)) if valid_stored_chunk(&stored,digest,source_len)=>Ok(Some(stored)),
+        Ok(_)=>Ok(None),
+        Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE structural artifact miss: {error}");} Ok(None)}
     }
-    // Old loose shards are a read-only compatibility source. New publication
-    // always uses the common transactional artifact ownership graph.
-    let path = shard_path(root, digest);
-    use std::io::Read;
-    let mut file=match fs::File::open(&path) {
-        Ok(file)=>file,
-        Err(error) if error.kind()==std::io::ErrorKind::NotFound=>return Ok(None),
-        Err(error)=>return Err(error.to_string()),
-    };
-    if file.metadata().map_err(|error|error.to_string())?.len()>MAX_SHARD_BYTES {return Ok(None);}
-    let mut bytes=Vec::new();
-    file.by_ref().take(MAX_SHARD_BYTES+1).read_to_end(&mut bytes).map_err(|error|error.to_string())?;
-    if bytes.len() as u64>MAX_SHARD_BYTES {return Ok(None);}
-    let Some(newline) = bytes.iter().position(|byte| *byte == b'\n') else {
-        return Ok(None);
-    };
-    let checksum = &bytes[..newline];
-    let payload = &bytes[newline + 1..];
-    if checksum != crate::incremental::digest(payload).as_bytes() {
-        return Ok(None);
-    }
-    let stored: StoredChunk = serde_json::from_slice(payload).map_err(|error| error.to_string())?;
-    if !valid_stored_chunk(&stored,digest,source_len) {return Ok(None);}
-    Ok(Some(stored))
 }
 fn valid_stored_chunk(stored:&StoredChunk,digest:&str,source_len:usize)->bool {
     stored.version==3 && stored.compiler==env!("DM_EMISSION_FINGERPRINT")

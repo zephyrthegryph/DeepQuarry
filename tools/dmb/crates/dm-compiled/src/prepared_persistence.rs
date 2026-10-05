@@ -57,10 +57,8 @@ struct Manifest {
     macros: BTreeMap<String, Macro>,
     macro_names: BTreeSet<String>,
     proof: Option<InputProof>,
-    // Append-only because the legacy MessagePack schema is positional.
-    #[serde(default)]
+    // Current MessagePack fields are positional.
     query_segments:Vec<Option<dm_preprocess::PreparedPiece>>,
-    #[serde(default)]
     layout_pages:Vec<dm_store::Key>,
 }
 #[derive(Serialize, Deserialize)]
@@ -327,7 +325,7 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
     inventory.foreign_pins=transfer.accept().map_err(io::Error::other)?.into();
     inventory.layout_database=Some(store.metadata.database_path().to_path_buf());inventory.layouts=layout.layouts;inventory.layout_page_receipts=layout.page_receipts;
     // Only Applied writes enter the stage frontier. Retained old page roots
-    // keep this producer's explicit historical eligibility policy, checked
+    // keep this producer's retained-root eligibility policy, checked
     // against their exact source witnesses after the current head handoff.
     layout.stage.mark_complete_packed_members(None)?;
     if !layout.carried_pages.is_empty()&&!matches!(store.metadata.mark_retirable_roots(&layout.carried_pages,None)?,dm_store::Commit::Applied){return Err(io::Error::other("prepared carried metadata eligibility conflict"));}
@@ -339,17 +337,13 @@ pub(super) fn save(store: &ContentStore, snapshot: &PreparedProject) -> io::Resu
 fn load_manifest(store: &ContentStore, context: &str) -> io::Result<Option<(Manifest,Option<dm_store::RootPin>)>> {
     let publisher=dm_store::ScopedRootPublisher::new(store.metadata.clone(),SCOPED_HEADS,context)?;
     let pin=publisher.pin_current(None)?;
-    let bytes=if let Some(pin)=&pin{
-        if pin.root().namespace!=IMMUTABLE_HEADS{return Err(io::Error::other("prepared metadata root namespace"));}
-        let batch=store.metadata.read_many_bounded(std::slice::from_ref(pin.root()),64*1024,64*1024,None)?;
-        let bytes=batch.values[0].clone().ok_or_else(||io::Error::other("prepared metadata root missing"))?;
-        if format!("{:x}",Sha256::digest(&bytes))!=pin.root().name{return Err(io::Error::other("prepared metadata root digest"));}bytes
-    }else{
-        let read=store.metadata.read_many(&[dm_store::Key::new("prepared-project-head-v2",context)],None)?;
-        let Some(bytes)=read.values[0].clone()else{return Ok(None)};bytes
-    };
+    let Some(pin)=pin else{return Ok(None)};
+    if pin.root().namespace!=IMMUTABLE_HEADS{return Err(io::Error::other("prepared metadata root namespace"));}
+    let batch=store.metadata.read_many_bounded(std::slice::from_ref(pin.root()),64*1024,64*1024,None)?;
+    let bytes=batch.values[0].clone().ok_or_else(||io::Error::other("prepared metadata root missing"))?;
+    if format!("{:x}",Sha256::digest(&bytes))!=pin.root().name{return Err(io::Error::other("prepared metadata root digest"));}
     let head: Head = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
-    if !matches!(head.version,8|9|10|VERSION) || head.context != context {
+    if head.version!=VERSION || head.context != context {
         return Ok(None);
     }
     let manifest:Manifest = decode_snapshot(&store.get_bounded(
@@ -358,7 +352,7 @@ fn load_manifest(store: &ContentStore, context: &str) -> io::Result<Option<(Mani
     if manifest.source_pages.len()!=256 || manifest.source_pages.iter().flatten().any(|digest|digest.len()!=64 || !digest.bytes().all(|byte|byte.is_ascii_hexdigit())) {
         return Err(io::Error::other("invalid prepared source range metadata"));
     }
-    Ok(Some((manifest,pin)))
+    Ok(Some((manifest,Some(pin))))
 }
 
 fn valid_source_range(source:&Source)->bool {
@@ -372,7 +366,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     let Some((mut manifest,layout_pin)) = load_manifest(store, context)? else {
         return Ok(None);
     };
-    if !matches!(manifest.version,8|9|10|VERSION)
+    if manifest.version!=VERSION
         || manifest.context != context
         || manifest.paths.len() > 64_000
         || manifest.origin_count > 4_000_000

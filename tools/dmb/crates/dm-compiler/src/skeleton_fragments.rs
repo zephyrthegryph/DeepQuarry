@@ -5,14 +5,10 @@ use std::io::{self, Read, Write};
 const CHUNK: usize = 4 * 1024 * 1024;
 const MAX_COMPONENT: usize = 512 * 1024 * 1024;
 const MAX_ITEMS: usize = 2_000_000;
-const LEGACY_FRAGMENTS:&str="declaration-snapshot-fragments-v5";
-const PRIOR_FRAGMENTS:&str="declaration-snapshot-fragments-v6";
 const NAMESPACE: &str = "declaration-snapshot-fragments-v7";
-const PRIOR_MANIFESTS:&str="declaration-snapshot-manifest-v7";
 const CURRENT_MANIFESTS:&str="declaration-snapshot-manifest-v8";
 const SCOPES:&str="declaration-snapshot-scopes-v2";
 const SELECTORS:&str="declaration-snapshot-input-selectors-v1";
-const MANIFESTS: &str = "declaration-snapshot-manifest-v5";
 #[derive(Serialize, Deserialize)]
 struct Manifest {
     #[serde(default)] fragment_version:u8,
@@ -353,12 +349,11 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0,pins:Vec::new(),pin_bytes:0,dependencies:BTreeMap::new(),group_roots:Vec::new()};
     let directory=if let Some(directory)=&value.invocation_directory{Some(Arc::clone(directory))}else{match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}}};
     let (physical_roster,roster_stage)=if let Some(directory)=&directory{
-        match value.publish_physical_roster(&writes.store,directory){Ok((descriptor,stage))=>(Some(descriptor),Some(stage)),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical roster legacy fallback: {error}");}(None,None)},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical roster publication rejected: {error}");}return None;}}
+        match value.publish_physical_roster(&writes.store,directory){Ok((descriptor,stage))=>(Some(descriptor),Some(stage)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical roster publication rejected: {error}");}return None;}}
     }else{(None,None)};
     let mut snapshot=value.image.snapshot().ok()?;
     let (image,string_stage)=match snapshot.export_snapshot_addressed_strings(&writes.store){
         Ok((image,stage))=>(image,Some(stage)),
-        Err(error)if error.kind()==io::ErrorKind::Unsupported=>(snapshot.export_snapshot().ok()?,None),
         Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE string snapshot publication rejected: {error}");}return None;}
     };
     let image_roots=image.ownership_keys();
@@ -534,24 +529,11 @@ pub(super) fn load(root:&Path,scope:Option<&str>,key:&str,code_store:Arc<dm_outp
             manifest_pin=Some(pin);selected=Some(bytes);drop(selector_pin);
         }
     }
-    let (store,manifest_bytes)=if let Some(bytes)=selected{(current,bytes)}else{
-        // Older per-input scopes remain protected and are read-only fallback.
-        let publisher=dm_store::ScopedRootPublisher::new(current.clone(),"declaration-snapshot-scopes-v1",key).ok()?;
-        manifest_pin=publisher.pin_current(None).ok()?;
-        if let Some(pin)=&manifest_pin{(current.clone(),manifest_bytes(&current,pin,PRIOR_MANIFESTS)?)}else{
-            let packed=dm_store::PackedRecords::new(current.clone(),"declaration-snapshot-manifest-v6").ok()?;
-            let name=format!("manifest:{key}");manifest_pin=packed.pin(&name,None).ok()?;
-            let rows=packed.read_many(&[name],2*1024*1024,2*1024*1024,None).ok()?;
-            if let Some(bytes)=rows.into_iter().next().flatten(){if manifest_pin.is_none(){return None;}(current,bytes)}else{
-                if manifest_pin.is_some(){return None;}let legacy=Store::open(root.join("skeleton.redb")).ok()?;
-                let mut rows=legacy.read_many_bounded(&[Key::new(MANIFESTS,key)],2*1024*1024,2*1024*1024,None).ok()?.values;(legacy,rows.pop()??)
-            }
-        }
-    };
+    let (store,manifest_bytes)=(current,selected?);
     let manifest_bytes=manifest_bytes.as_slice();
     let binding_identity:[u8;32]=Sha256::digest(manifest_bytes).into();
     let manifest:Manifest=serde_json::from_slice(manifest_bytes).ok()?;
-    let namespace=match manifest.fragment_version{0|5=>LEGACY_FRAGMENTS,6=>PRIOR_FRAGMENTS,7=>NAMESPACE,_=>return None};
+    if manifest.fragment_version!=7{return None;}let namespace=NAMESPACE;
     let directory=if let Some(identity)=&manifest.invocation_directory{Some(Arc::new(InvocationDirectory::open(root,identity).ok()??))}else{None};
     let image=dm_output::wire_image::WireImageBuilder::restore_snapshot_addressed(get(&store,namespace,&manifest.image)?,code_store,&store).ok()?;
     let mut class_paths:ClassPaths=get(&store,namespace,&manifest.class_paths)?;

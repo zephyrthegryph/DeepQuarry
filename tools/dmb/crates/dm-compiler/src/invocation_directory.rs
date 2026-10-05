@@ -244,7 +244,7 @@ impl InvocationDirectory {
         for names in index.parts.chunks(2) {let rows=records.read_many(names,PAGE_BYTES,2*PAGE_BYTES,None)?;for (name,row) in names.iter().zip(rows) {let row=row.ok_or_else(||invalid("invocation manifest part missing"))?;if name.strip_prefix("manifest-part:")!=Some(digest(&row).as_str())||bytes.len()+row.len()>index.bytes {return Err(invalid("invocation manifest part checksum/extent"));}bytes.extend_from_slice(&row);}}
         if bytes.len()!=index.bytes||digest(&bytes)!=key {return Err(invalid("invocation manifest checksum"));}
         let manifest:Manifest=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;
-        if manifest.version!=9||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
+        if manifest.version!=9||manifest.helper_slots.is_none()||manifest.count>2_000_000 {return Err(invalid("invocation manifest schema/count"));}
         if crate::content_hash::compact(b"",&manifest.order).map(dm_store::Digest256::from)!=Some(manifest.order_digest){return Err(invalid("invocation order digest"));}
         if manifest.order.len()!=manifest.count||manifest.frames.len()!=manifest.count||manifest.helpers.len()!=manifest.count.div_ceil(8){return Err(invalid("invocation order projection extent"));}
         if let Some(rows)=&manifest.private_receivers{if rows.len()!=manifest.count||rows.iter().flatten().any(|path|path.len()>16384){return Err(invalid("private receiver inventory"));}}
@@ -278,12 +278,11 @@ impl InvocationDirectory {
     /// observes authored keys only, not lowering frames or procedure bodies.
     pub(in crate::bootstrap) fn physical_roster_order_identity(&self)->[u8;32]{self.manifest.order_digest.into_bytes()}
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if index>=self.len(){return Err(invalid("invocation helper index"));}Ok(self.manifest.helpers[index/8]&(1<<(index%8))!=0)}
-    /// Immutable authored helper query output. Legacy manifests discover only
-    /// actual helper rows; current generations never decode a summary for this.
+    /// Immutable authored helper query output from the complete producer slots.
     pub(in crate::bootstrap) fn helper_parameters(&self,index:usize)->std::io::Result<Vec<usize>>{
         if !self.helper(index)?{return Ok(Vec::new());}
-        if let Some(rows)=&self.manifest.helper_slots{return rows.binary_search_by_key(&index,|(ordinal,_)|*ordinal).ok().map(|at|rows[at].1.clone()).ok_or_else(||invalid("invocation helper projection missing"));}
-        Ok(self.summary(index)?.argument_sources.clone())
+        let rows=self.manifest.helper_slots.as_ref().ok_or_else(||invalid("invocation helper producer slots missing"))?;
+        rows.binary_search_by_key(&index,|(ordinal,_)|*ordinal).ok().map(|at|rows[at].1.clone()).ok_or_else(||invalid("invocation helper projection missing"))
     }
     pub(in crate::bootstrap) fn body_digest(&self,index:usize)->Option<&str>{self.manifest.body_digests.as_ref()?.get(index).map(String::as_str)}
     pub(in crate::bootstrap) fn descriptor_span(&self,start:usize,end:usize)->Option<DescriptorSpanIdentity>{
@@ -399,13 +398,13 @@ impl InvocationHeader {
         LowerBindings {current_proc_path:Some(self.path.clone()),current_type_path:self.bindings.current_type_path.clone(),parameters:self.params.iter().map(|p|p.name.clone()).collect(),parameter_type_flags:self.params.iter().map(|p|p.type_flags).collect(),parameter_value_sources:self.params.iter().map(|p|p.value_source).collect(),parameter_defaults:self.params.iter().map(|p|p.default.clone()).collect(),parameter_types:self.params.iter().filter_map(|p|p.type_path.as_ref().map(|ty|(p.name.clone(),ty.clone()))).collect(),fields:self.bindings.fields.iter().cloned().collect(),globals:self.bindings.globals.iter().cloned().collect(),field_types:self.bindings.field_types.iter().cloned().collect(),global_types:self.bindings.global_types.iter().cloned().collect(),global_procs:self.bindings.global_procs.iter().cloned().collect(),hidden_owner_fields:self.bindings.hidden_owner_fields.iter().cloned().collect(),..Default::default()}
     }
 }
-pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>,fresh:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>)>>,calls:std::sync::atomic::AtomicU64,helper_calls:std::sync::atomic::AtomicU64,helper_legacy:std::sync::atomic::AtomicU64,projection_ns:std::sync::atomic::AtomicU64,before:[u64;5],before_packed:dm_store::PackedReadStats}
+pub(in crate::bootstrap) struct InvocationView<'a> {plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>,fresh:Mutex<Option<(usize,Vec<Arc<InvocationSummary>>)>>,calls:std::sync::atomic::AtomicU64,helper_calls:std::sync::atomic::AtomicU64,projection_ns:std::sync::atomic::AtomicU64,before:[u64;5],before_packed:dm_store::PackedReadStats}
 impl<'a> InvocationView<'a> {
-    pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory,fresh:Mutex::new(None),calls:Default::default(),helper_calls:Default::default(),helper_legacy:Default::default(),projection_ns:Default::default(),before:directory.map_or([0;5],|directory|directory.summary_stats.snapshot()),before_packed:directory.map_or_else(Default::default,|directory|directory.records.read_stats())}}
+    pub(in crate::bootstrap) fn new(plans:&'a [InvocationPlan],directory:Option<&'a InvocationDirectory>)->Self {Self {plans,directory,fresh:Mutex::new(None),calls:Default::default(),helper_calls:Default::default(),projection_ns:Default::default(),before:directory.map_or([0;5],|directory|directory.summary_stats.snapshot()),before_packed:directory.map_or_else(Default::default,|directory|directory.records.read_stats())}}
     /// Producer-owned sparse helper contract. Current manifests expose their
     /// authenticated index directly; old inline output derives it once.
     pub(in crate::bootstrap) fn helper_inventory(&self)->std::io::Result<std::borrow::Cow<'_,[(usize,Vec<usize>)]>>{
-        if let Some(directory)=self.directory{if let Some(slots)=&directory.manifest.helper_slots{return Ok(std::borrow::Cow::Borrowed(slots));}}
+        if let Some(directory)=self.directory{return directory.manifest.helper_slots.as_deref().map(std::borrow::Cow::Borrowed).ok_or_else(||invalid("invocation helper producer slots missing"));}
         let mut slots=Vec::new();
         for ordinal in 0..self.len(){if self.helper(ordinal)?{let parameters=self.helper_parameters(ordinal)?;if !parameters.is_empty(){slots.push((ordinal,parameters));}}}
         Ok(std::borrow::Cow::Owned(slots))
@@ -452,7 +451,7 @@ impl<'a> InvocationView<'a> {
     pub(in crate::bootstrap) fn helper(&self,index:usize)->std::io::Result<bool>{if let Some(directory)=self.directory{return directory.helper(index);}self.plans.get(index).map(|plan|!plan.helpers.is_empty()).ok_or_else(||invalid("invocation helper index"))}
     pub(in crate::bootstrap) fn frame(&self,index:usize)->std::io::Result<String>{if let Some(directory)=self.directory{return directory.frame(index);}self.plans.get(index).map(|plan|plan.frame_digest.clone()).ok_or_else(||invalid("invocation frame index"))}
     pub(in crate::bootstrap) fn range_identity(&self,start:usize,end:usize)->Option<[u8;32]>{self.directory.and_then(|directory|directory.range_identity(start,end))}
-    pub(in crate::bootstrap) fn helper_parameters(&self,index:usize)->std::io::Result<Vec<usize>>{use std::sync::atomic::Ordering::Relaxed;self.helper_calls.fetch_add(1,Relaxed);if let Some(directory)=self.directory{if directory.manifest.helper_slots.is_none()&&directory.helper(index)?{self.helper_legacy.fetch_add(1,Relaxed);}return directory.helper_parameters(index);}let plan=self.plans.get(index).ok_or_else(||invalid("invocation helper query index"))?;Ok(plan.helpers.clone())}
+    pub(in crate::bootstrap) fn helper_parameters(&self,index:usize)->std::io::Result<Vec<usize>>{use std::sync::atomic::Ordering::Relaxed;self.helper_calls.fetch_add(1,Relaxed);if let Some(directory)=self.directory{return directory.helper_parameters(index);}let plan=self.plans.get(index).ok_or_else(||invalid("invocation helper query index"))?;Ok(plan.helpers.clone())}
     pub(in crate::bootstrap) fn summary(&self,index:usize)->std::io::Result<Arc<InvocationSummary>> {
         use std::sync::atomic::Ordering::Relaxed;self.calls.fetch_add(1,Relaxed);
         if let Some(directory)=self.directory{return directory.summary(index);}
@@ -506,7 +505,7 @@ impl Drop for InvocationView<'_> {
         use std::sync::atomic::Ordering::Relaxed;
         let now=self.directory.map_or([0;5],|directory|directory.summary_stats.snapshot());
         let delta:Vec<_>=now.iter().zip(self.before).map(|(now,before)|now.saturating_sub(before)).collect();
-        eprintln!("DM_BUILD_TRACE invocation summary view: helper_queries={} helper_legacy_summary_reads={} calls={} read_batches={} read_bytes={} read_seconds={:.3} hash_seconds={:.3} decode_seconds={:.3} fresh_projection_seconds={:.3}",self.helper_calls.load(Relaxed),self.helper_legacy.load(Relaxed),self.calls.load(Relaxed),delta[0],delta[1],delta[2] as f64/1e9,delta[3] as f64/1e9,delta[4] as f64/1e9,self.projection_ns.load(Relaxed) as f64/1e9);
+        eprintln!("DM_BUILD_TRACE invocation summary view: helper_queries={} calls={} read_batches={} read_bytes={} read_seconds={:.3} hash_seconds={:.3} decode_seconds={:.3} fresh_projection_seconds={:.3}",self.helper_calls.load(Relaxed),self.calls.load(Relaxed),delta[0],delta[1],delta[2] as f64/1e9,delta[3] as f64/1e9,delta[4] as f64/1e9,self.projection_ns.load(Relaxed) as f64/1e9);
         if let Some(directory)=self.directory {
             let now=directory.records.read_stats();let before=&self.before_packed;
             eprintln!("DM_BUILD_TRACE invocation packed reads: calls={} records={} pages={} cached_pages={} decoded_hits={} decoded_bytes={} physical_bytes={} requested_bytes={} locator_seconds={:.3} read_seconds={:.3} verification_seconds={:.3}",

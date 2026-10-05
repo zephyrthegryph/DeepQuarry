@@ -4,3 +4,4 @@ changes:
   - experiment: "Added native Rust DM compiler tooling with persistent incremental caches, daemon support, and DMB/RSC output."
   - code_imp: "Keep rule-test fixture exclusions confined to test builds so production builds do not reference an undefined type."
   - code_imp: "Use the canonical incremental pipeline for native project builds, with scoped artifact ownership and shared cache memory admission."
+  - code_imp: "Removed historical native compiler and cache compatibility paths; native builds use the current incremental pipeline."

@@ -1,28 +1,18 @@
-//! Bounded transactional procedure syntax, with read-only legacy pack migration.
+//! Bounded transactional procedure syntax.
 use dm_syntax::{Diagnostic, Item, ItemKind, Span};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
-use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom};
+use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 #[cfg(test)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_ENTRY: u64 = 2 * 1024 * 1024;
-const MAX_PACK: u64 = 256 * 1024 * 1024;
 const MAX_NODES: usize = 100_000;
-const MAX_INDEX: u64 = 16 * 1024 * 1024;
-const MAX_SEGMENTS: usize = 32;
 const MAX_PENDING: usize = 16 * 1024 * 1024;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct Entry {
-    offset: u64,
-    length: u64,
-    checksum: String,
-}
 #[derive(Serialize, Deserialize)]
 struct Node {
     kind: u8,
@@ -30,50 +20,6 @@ struct Node {
     spans: [usize; 4],
     indent: usize,
     children: Vec<usize>,
-}
-#[derive(Clone)]
-struct Located {
-    pack: PathBuf,
-    entry: Entry,
-}
-/// Legacy pack metadata is a shared, demand-created compatibility view. A
-/// transactional hit neither reads these indexes nor clones them per worker.
-struct LegacyDirectory {
-    root:PathBuf,
-    entries:std::sync::OnceLock<HashMap<String,Located>>,
-}
-impl LegacyDirectory {
-    fn entries(&self)->&HashMap<String,Located> {
-        self.entries.get_or_init(|| {
-            let mut entries=HashMap::new();
-            let mut indices:Vec<_>=fs::read_dir(&self.root).into_iter().flatten()
-                .filter_map(Result::ok).filter(|entry|entry.path().extension().is_some_and(|extension|extension=="idx"))
-                .take(256).map(|entry|entry.path()).collect();
-            indices.sort();let mut budget=MAX_PACK;
-            for index in indices.into_iter().rev().take(MAX_SEGMENTS) {
-                if entries.len()>=MAX_NODES {break;}
-                let pack=index.with_extension("pack");
-                let Ok(size)=fs::metadata(&pack).map(|metadata|metadata.len()) else {continue;};
-                if size>budget||fs::metadata(&index).map_or(true,|metadata|metadata.len()>MAX_INDEX){continue;}
-                let Ok(file)=File::open(&index) else {continue;};let mut bytes=Vec::new();
-                if file.take(MAX_INDEX+1).read_to_end(&mut bytes).is_err()||bytes.len() as u64>MAX_INDEX {continue;}
-                let Ok(records)=serde_json::from_slice::<BTreeMap<String,Entry>>(&bytes) else {continue;};
-                if records.len()>MAX_NODES {continue;}
-                budget-=size;
-                for (key,entry) in records {
-                    if entries.len()>=MAX_NODES {break;}
-                    // The legacy writer used fixed SHA-256 identities. Reject
-                    // malformed keys before retaining their allocations.
-                    let digest=|text:&str|text.len()==64&&text.bytes().all(|byte|byte.is_ascii_hexdigit());
-                    if digest(&key)&&digest(&entry.checksum)&&entry.length<=MAX_ENTRY
-                        &&entry.offset.checked_add(entry.length).is_some_and(|end|end<=size) {
-                        entries.entry(key).or_insert_with(||Located{pack:pack.clone(),entry});
-                    }
-                }
-            }
-            entries
-        })
-    }
 }
 #[derive(Default, Clone, Copy, Debug)]
 pub struct ParseCacheStats {
@@ -90,8 +36,6 @@ struct RequestedSyntax {
 }
 pub struct ProcParseCache {
     root: Option<PathBuf>,
-    legacy: Option<std::sync::Arc<LegacyDirectory>>,
-    readers: HashMap<PathBuf, File>,
     store: Option<dm_store::Store>,
     snapshot: std::sync::Arc<std::sync::Mutex<RequestedSyntax>>,
     pending: BTreeMap<String, Vec<u8>>,
@@ -107,8 +51,6 @@ impl ProcParseCache {
         });
         let mut cache = Self {
             root,
-            legacy: None,
-            readers: HashMap::new(),
             store: None,
             snapshot: Default::default(),
             pending: BTreeMap::new(),
@@ -130,7 +72,6 @@ impl ProcParseCache {
                 cache.store = Some(store);
             }
         }
-        cache.legacy=Some(std::sync::Arc::new(LegacyDirectory{root:root.clone(),entries:std::sync::OnceLock::new()}));
         cache
     }
     fn namespace() -> String {
@@ -144,8 +85,6 @@ impl ProcParseCache {
     pub fn fork(&self) -> Self {
         Self {
             root: self.root.clone(),
-            legacy: self.legacy.clone(),
-            readers: HashMap::new(),
             store: self.store.clone(),
             snapshot: std::sync::Arc::clone(&self.snapshot),
             disk_ready:self.disk_ready,
@@ -188,31 +127,6 @@ impl ProcParseCache {
             let result = decode(bytes, span.start, raw.len());
             self.stats.read_time += started.elapsed();
             if let Some(item) = result {
-                self.stats.hits += 1;
-                return Ok(item);
-            }
-            self.stats.corrupt += 1;
-        }
-        if let Some(located) = self.legacy.as_ref().and_then(|legacy|legacy.entries().get(&key)).cloned() {
-            let result = (|| {
-                if !self.readers.contains_key(&located.pack) {
-                    self.readers
-                        .insert(located.pack.clone(), File::open(&located.pack).ok()?);
-                }
-                let file = self.readers.get_mut(&located.pack)?;
-                file.seek(SeekFrom::Start(located.entry.offset)).ok()?;
-                let mut bytes = vec![0; located.entry.length as usize];
-                file.read_exact(&mut bytes).ok()?;
-                if format!("{:x}", Sha256::digest(&bytes)) != located.entry.checksum {
-                    return None;
-                }
-                decode(&bytes, span.start, raw.len())
-            })();
-            self.stats.read_time += started.elapsed();
-            if let Some(item) = result {
-                if let Some(bytes) = encode(&item, span.start) {
-                    self.store(key.clone(), bytes);
-                }
                 self.stats.hits += 1;
                 return Ok(item);
             }
@@ -473,48 +387,6 @@ mod tests {
                 .extension()
                 .is_none_or(|e| e != "pack" && e != "idx")));
     }
-    #[test]
-    fn legacy_pack_is_read_only_and_migrates_to_transactional_store() {
-        let root = root("legacy");
-        let source = "/proc/test()\n    return 42\n";
-        let expected = dm_syntax::parse_proc_at_span(source, Span::new(0, source.len())).unwrap();
-        let bytes = encode(&expected, 0).unwrap();
-        let key = format!("{:x}", Sha256::digest(source.as_bytes()));
-        let cache = ProcParseCache::open(Some(&root));
-        let directory = cache.root.as_ref().unwrap().clone();
-        let pack = directory.join("fixture.pack");
-        let index = directory.join("fixture.idx");
-        let metadata = serde_json::to_vec(&BTreeMap::from([(
-            key,
-            Entry {
-                offset: 0,
-                length: bytes.len() as u64,
-                checksum: format!("{:x}", Sha256::digest(&bytes)),
-            },
-        )]))
-        .unwrap();
-        fs::write(&pack, &bytes).unwrap();
-        fs::write(&index, &metadata).unwrap();
-        drop(cache);
-        let mut legacy = ProcParseCache::open(Some(&root));
-        assert_eq!(
-            legacy.parse(source, Span::new(0, source.len())).unwrap(),
-            expected
-        );
-        assert_eq!(legacy.stats().hits, 1);
-        drop(legacy);
-        assert_eq!(fs::read(&pack).unwrap(), bytes);
-        assert_eq!(fs::read(&index).unwrap(), metadata);
-        fs::remove_file(pack).unwrap();
-        fs::remove_file(index).unwrap();
-        let mut migrated = ProcParseCache::open(Some(&root));
-        assert_eq!(
-            migrated.parse(source, Span::new(0, source.len())).unwrap(),
-            expected
-        );
-        assert_eq!(migrated.stats().hits, 1);
-    }
-
     #[test]
     fn external_header_indentation_matches_direct_slice_parser() {
         let root = root("indent");

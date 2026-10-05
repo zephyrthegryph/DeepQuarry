@@ -7,12 +7,11 @@ use crate::retained_memory::{AccountedMutex,AllocationAccount,AllocationReservat
 const MAX_ROWS: usize=256;
 const MAX_ENCODED: usize=1024*1024;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct PageHandle {pub digest:String,pub rows:usize,pub encoded_bytes:usize,pub resident_bytes:usize,#[serde(default,skip_serializing_if="omit_page_source")]pub source:Option<PageSource>}
+pub struct PageHandle {pub digest:String,pub rows:usize,pub encoded_bytes:usize,pub resident_bytes:usize,pub source:Option<PageSource>}
 #[derive(Clone,Serialize,Deserialize)]
 pub struct PageSource {pub database:std::path::PathBuf,pub namespace:String,#[serde(skip)]pub(crate) store:Option<dm_store::Store>,#[serde(skip)]pub(crate) pin:Option<dm_store::RootPin>,#[serde(skip)]pub(crate) stage:Option<dm_store::ProducerStage>}
 impl std::fmt::Debug for PageSource{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.debug_struct("PageSource").field("database",&self.database).field("namespace",&self.namespace).finish()}}
 impl PartialEq for PageSource{fn eq(&self,other:&Self)->bool{self.database==other.database&&self.namespace==other.namespace}}impl Eq for PageSource{}
-pub(crate) fn omit_page_source(source:&Option<PageSource>)->bool{source.is_none()}
 impl PageHandle{
  pub fn adopt_payload(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<dm_store::Key>{adopt_page(self,store,stage)}
  pub fn bind_payload_source_with_ownership(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<()>{let source=self.source.as_mut().ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"unowned typed artifact compatibility"))?;if source.database!=store.database_path()||!source.namespace.strip_prefix("owned-typed-page-v1-").is_some_and(valid_digest){return Err(invalid("typed payload parent policy"));}source.store=Some(store.clone());source.stage=Some(stage.clone());Ok(())}
@@ -47,8 +46,8 @@ pub struct TypedPages<T> {
 }
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
 pub(crate) fn adopt_page(page:&mut PageHandle,target:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<dm_store::Key>{
- let source=page.source.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"legacy typed source producer unavailable"))?;
- let namespace=source.namespace.strip_prefix("owned-").unwrap_or(&source.namespace);let legacy;if let Some(suffix)=namespace.strip_prefix("typed-page-stage-v2-"){legacy=format!("typed-page-v1-{suffix}");}else{legacy=namespace.to_owned();}let namespace=legacy.as_str();if !namespace.strip_prefix("typed-page-v1-").is_some_and(valid_digest){return Err(invalid("typed source namespace"));}
+ let source=page.source.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"typed source producer unavailable"))?;
+ let namespace=if let Some(suffix)=source.namespace.strip_prefix("typed-page-stage-v2-").filter(|value|valid_digest(value)){format!("typed-page-v1-{suffix}")}else if let Some(value)=source.namespace.strip_prefix("owned-").filter(|value|value.strip_prefix("typed-page-v1-").is_some_and(valid_digest)){value.to_owned()}else{return Err(invalid("typed source namespace"));};
  let key=dm_store::Key::new(format!("owned-{namespace}"),&page.digest);let store=source.store.as_ref().filter(|store|store.database_path()==source.database).ok_or_else(||invalid("typed source producer unavailable"))?;
  let old_key=source.key(&page.digest);let witness=store.witness_many(std::slice::from_ref(&old_key),MAX_ENCODED,None).map_err(crate::source_error::required)?.pop().ok_or_else(||crate::source_error::required(invalid("typed source witness")))?;if witness.value_digest.as_deref()!=Some(page.digest.as_str()){return Err(crate::source_error::required(invalid("typed source digest")));}let _pin=store.pin_named_root(&witness,None).map_err(crate::source_error::required)?;
  if store.same_store(target)&&old_key==key{if stage.retain_named(std::slice::from_ref(&witness),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed payload carry conflict"));}}else{
@@ -93,7 +92,7 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         Ok(output)
     }
     fn namespace(&self)->String {format!("typed-page-stage-v2-{}",format!("{:x}",Sha256::digest(self.schema.as_bytes())))}
-    fn legacy_namespace(&self)->String{format!("typed-page-v1-{:x}",Sha256::digest(self.schema.as_bytes()))}
+    fn payload_namespace(&self)->String{format!("typed-page-v1-{:x}",Sha256::digest(self.schema.as_bytes()))}
     pub fn resident_bytes(&self)->usize {self.account.live_bytes().saturating_add(self.ownership.retained_bytes())}
     pub(crate) fn page_source(&self)->PageSource{PageSource{database:self.store.database_path().to_owned(),namespace:self.namespace(),store:Some(self.store.clone()),pin:None,stage:Some(self.ownership.clone())}}
     pub fn allocation_account(&self)->Arc<AllocationAccount>{self.account.clone()}
@@ -136,7 +135,7 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         if dependencies.is_empty(){
             if self.ownership.write_named_owned(&records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>(),&dependencies,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"));}self.ownership.mark_complete_packed_members(None)?;return Ok(());
         }
-        // Optional facet nodes, unlike legacy raw typed pages, have a complete
+        // Optional facet nodes have a complete
         // dependency closure. Stage protects exact writer heads until their
         // eligibility is recorded. No namespace-wide source migration occurs.
         let stage_bytes=records.iter().fold(0usize,|sum,(key,bytes)|sum.saturating_add(bytes.len()+key.namespace.len()+key.name.len()+128));
@@ -193,7 +192,8 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             || handle.encoded_bytes>MAX_ENCODED || handle.resident_bytes>self.budget {
             return Err(invalid("invalid typed page handle"));
         }
-        if let Some(source)=&handle.source{if source.database.as_os_str().len()>16384||source.namespace.len()>256||!(source.namespace==self.namespace()||source.namespace==format!("owned-{}",self.legacy_namespace())||source.namespace==self.legacy_namespace())||source.store.as_ref().map_or(self.store.database_path()!=source.database,|store|store.database_path()!=source.database){return Err(invalid("typed page source producer policy"));}}
+        if handle.source.is_none(){return Err(invalid("typed page lacks producer source"));}
+        if let Some(source)=&handle.source{if source.database.as_os_str().len()>16384||source.namespace.len()>256||!(source.namespace==self.namespace()||source.namespace==format!("owned-{}",self.payload_namespace()))||source.store.as_ref().map_or(self.store.database_path()!=source.database,|store|store.database_path()!=source.database){return Err(invalid("typed page source producer policy"));}}
         {let mut guard=self.decoded.lock().unwrap_or_else(|error|error.into_inner());let decoded=&mut *guard;
         if let Some(entry)=decoded.cache.get_mut(&handle.digest) {
             if entry.page.len()!=handle.rows || entry.charge!=handle.resident_bytes.saturating_add(256)
@@ -201,16 +201,15 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             decoded.lru.remove(&(entry.tick,handle.digest.clone()));decoded.clock+=1;entry.tick=decoded.clock;
             decoded.lru.insert((entry.tick,handle.digest.clone()));return Ok(Arc::clone(&entry.page));
         }}
-        let key=dm_store::Key::new(self.legacy_namespace(),&handle.digest);
         let pending_bytes=self.pending.lock().unwrap_or_else(|error|error.into_inner()).rows.get(&handle.digest).cloned();
         let bytes=if let Some(bytes)=pending_bytes {bytes}else {
             if let Some(source)=&handle.source {
-                if source.database.as_os_str().len()>16384||source.namespace.len()>256||!(source.namespace==self.namespace()||source.namespace==format!("owned-{}",self.legacy_namespace())||source.namespace==self.legacy_namespace()){return Err(invalid("typed page source policy"));}
+                if source.database.as_os_str().len()>16384||source.namespace.len()>256||!(source.namespace==self.namespace()||source.namespace==format!("owned-{}",self.payload_namespace())){return Err(invalid("typed page source policy"));}
                 let store=source.store.as_ref().filter(|store|store.database_path()==source.database).or_else(||(self.store.database_path()==source.database).then_some(&self.store)).ok_or_else(||invalid("typed payload source has no producer"))?;let key=source.key(&handle.digest);
                 let witness=store.witness_many(std::slice::from_ref(&key),MAX_ENCODED,None)?.pop().ok_or_else(||invalid("typed page witness"))?;
                 let _pin=store.pin_named_root(&witness,None)?;
                 store.read_many_bounded(&[key],MAX_ENCODED,MAX_ENCODED,None)?.values.into_iter().next().flatten().ok_or_else(||invalid("missing owned typed page"))?
-            }else{self.store.read_many_bounded(&[key],MAX_ENCODED,MAX_ENCODED,None)?.values.into_iter().next().flatten().ok_or_else(||invalid("missing typed page"))?}};
+            }else{return Err(invalid("typed page has no producer source"));}};
         if bytes.len()!=handle.encoded_bytes || format!("{:x}",Sha256::digest(&bytes))!=handle.digest {
             return Err(invalid("typed page content mismatch"));
         }

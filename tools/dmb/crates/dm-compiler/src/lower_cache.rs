@@ -10,7 +10,6 @@ use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -184,7 +183,6 @@ pub struct ProcLoweringCache {
     pending: BTreeMap<String, Vec<u8>>,
     pending_bytes: usize,
     profiling: bool,
-    legacy_loose: bool,
     disk_ready: bool,
 }
 
@@ -246,7 +244,6 @@ impl ProcLoweringCache {
             pending: BTreeMap::new(),
             pending_bytes: 0,
             profiling: std::env::var_os("DM_BUILD_TRACE").is_some(),
-            legacy_loose: false,
             disk_ready: false,
         }
     }
@@ -254,10 +251,6 @@ impl ProcLoweringCache {
     pub fn open(root: PathBuf) -> Self {
         let root = fs::create_dir_all(&root).ok().map(|()| root);
         let mut cache = Self::disabled();
-        cache.legacy_loose = root.as_ref().is_some_and(|root| fs::read_dir(root).ok().is_some_and(|entries| entries.flatten().any(|entry| {
-            let name=entry.file_name();let name=name.to_string_lossy();
-            name.len()==2 && name.bytes().all(|byte|byte.is_ascii_hexdigit()) && entry.file_type().is_ok_and(|kind|kind.is_dir())
-        })));
         cache.root = root;
         if let Some(root) = &cache.root {
             if let Ok(store) = dm_store::Store::open(root.join("symbolic.redb")) {
@@ -278,7 +271,6 @@ impl ProcLoweringCache {
         cache.store = self.store.clone();
         cache.snapshot = std::sync::Arc::clone(&self.snapshot);
         cache.profiling = self.profiling;
-        cache.legacy_loose = self.legacy_loose;
         cache.disk_ready = self.disk_ready;
         cache
     }
@@ -438,48 +430,6 @@ impl ProcLoweringCache {
                 self.stats.corrupt_entries += 1;
             }
         }
-        let path = self.root.as_ref().unwrap().join(&key[..2]).join(&key);
-        let timer = StageTimer::start(self.profiling);
-        let file = if self.legacy_loose {fs::File::open(&path)} else {Err(std::io::Error::from(std::io::ErrorKind::NotFound))};
-        if let Ok(file) = file {
-            // Bound the read even for corrupt records. A separate metadata
-            // request doubles filesystem operations across large projects.
-            let mut bytes = Vec::new();
-            let read = file
-                .take((MAX_ENTRY_BYTES + RECORD_HEADER_BYTES + 1) as u64)
-                .read_to_end(&mut bytes)
-                .ok()
-                .filter(|_| bytes.len() <= MAX_ENTRY_BYTES + RECORD_HEADER_BYTES);
-            timer.record(&mut self.stats.timing.loose_read);
-            let timer = StageTimer::start(self.profiling);
-            let payload = read.and_then(|_| decode_record(&key, &bytes));
-            timer.record(&mut self.stats.timing.record_decode);
-            let timer = StageTimer::start(self.profiling);
-            let cached = payload.and_then(|payload| {
-                self.stats.decoded_bytes += payload.len();
-                serde_json::from_slice::<crate::semantic_queries::SemanticMemo>(payload.as_ref())
-                    .ok()
-                    .map(|memo| (memo, payload.to_vec()))
-            });
-            timer.record(&mut self.stats.timing.memo_decode);
-            if let Some((memo, payload)) = cached {
-                if self.valid_memo(&memo, bindings) {
-                    if self.store.is_some() {
-                        let timer = StageTimer::start(self.profiling);
-                        let bytes = encode_record(&key, &payload);
-                        timer.record(&mut self.stats.timing.record_encode);
-                        self.buffer(key.clone(), bytes);
-                    }
-                    self.remember(key, payload);
-                    self.stats.hits += 1;
-                    return Ok(memo);
-                }
-            } else {
-                self.stats.corrupt_entries += 1;
-            }
-        } else {
-            timer.record(&mut self.stats.timing.loose_read);
-        }
         self.stats.misses += 1;
         let memo = self.query(body, bindings)?;
         let timer = StageTimer::start(self.profiling);
@@ -493,8 +443,7 @@ impl ProcLoweringCache {
                 timer.record(&mut self.stats.timing.record_encode);
                 if self.store.is_some() {
                     self.buffer(key.clone(), bytes);
-                } else {
-                    let _ = atomic_write(&path, &bytes);
+
                 }
                 self.remember(key, payload);
             }
@@ -914,33 +863,6 @@ fn hash_json(hash: &mut Sha256, value: &serde_json::Value) {
             hash.update(bytes);
         }
     }
-}
-
-fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let parent = path.parent().unwrap();
-    fs::create_dir_all(parent)?;
-    let temporary = parent.join(format!(
-        ".proc-{}-{}.tmp",
-        std::process::id(),
-        TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    let result = (|| {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
-        file.write_all(bytes)?;
-        // These are disposable derived records, verified before every reuse.
-        // Closing before rename publishes a complete file to other processes;
-        // a power-loss truncation falls back to lowering. Avoid one disk barrier
-        // per procedure when a large project populates tens of thousands.
-        drop(file);
-        fs::rename(&temporary, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temporary);
-    }
-    result
 }
 
 #[cfg(test)]

@@ -208,7 +208,7 @@ pub fn index_project(
 }
 
 pub mod bootstrap;
-pub mod incremental;
+pub mod source_outline;
 pub use bootstrap::{audit_initializers, InitializerAudit, ArtifactReuseStats};
 pub mod declarations;
 
@@ -405,7 +405,7 @@ impl ProjectSession {
 
     /// Reuse syntax identities across edits without retaining procedure token
     /// trees. Declaration changes still invalidate the semantic linking guard.
-    pub fn source_outline(&self) -> Result<incremental::SourceOutline, String> {
+    pub fn source_outline(&self) -> Result<source_outline::SourceOutline, String> {
         let preprocessed = self.preprocess_incremental();
         if !preprocessed.diagnostics.is_empty() {
             return Err(format!(

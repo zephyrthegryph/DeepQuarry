@@ -1,5 +1,5 @@
 //! Structural syntax results share the common addressed store and ownership DAG.
-//! Legacy loose JSON shards are read-only compatibility inputs in the parent.
+//! Only current owned structural results are accepted.
 use super::StoredChunk;
 use dm_store::{Change,Commit,Key,QueryResultDescriptor,QueryResultRecord,QueryResults,Store};
 use serde::{Deserialize,Serialize};
@@ -10,8 +10,6 @@ const MAX_PIECES:usize=16;
 const HEAD_BYTES:usize=32*1024;
 const RESULTS:&str="frontend-structural-results-v2";
 const SELECTORS:&str="frontend-structural-selectors-v2";
-const LEGACY_RESULTS:&str="frontend-structural-results-v1";
-const LEGACY_SELECTORS:&str="frontend-structural-selectors-v1";
 #[derive(Serialize,Deserialize)]
 struct Header {
  version:u32,compiler:String,source:String,source_len:usize,payload_len:usize,
@@ -38,20 +36,15 @@ fn selector(digest:&str)->io::Result<Key>{selector_in(SELECTORS,digest)}
 pub(super) fn open(root:&Path)->io::Result<Store>{Store::open(root.join("frontend-artifacts.redb"))}
 pub(super) fn read(root:&Path,digest:&str,len:usize)->io::Result<Option<StoredChunk>>{
  let store=open(root)?;let key=selector(digest)?;
- let mut selected=store.read_many_bounded(std::slice::from_ref(&key),HEAD_BYTES,HEAD_BYTES,None)?;
- let current=selected.values[0].is_some();
- if !current {
-  let legacy=selector_in(LEGACY_SELECTORS,digest)?;
-  selected=store.read_many_bounded(std::slice::from_ref(&legacy),HEAD_BYTES,HEAD_BYTES,None)?;
- }
+ let selected=store.read_many_bounded(std::slice::from_ref(&key),HEAD_BYTES,HEAD_BYTES,None)?;
  let Some(bytes)=selected.values[0].as_ref()else{return Ok(None)};
  // An exact selector pin protects all immutable children until eager AST restore
  // finishes. No deferred reader escapes this adapter or bypasses the pin.
  let _pin=store.pin_named_root(&selected.witnesses[0],None)?;
  let header:Header=rmp_serde::from_slice(bytes).map_err(io::Error::other)?;
- if header.version!=(if current{2}else{1})||header.compiler!=env!("DM_EMISSION_FINGERPRINT")||header.source!=digest||header.source_len!=len
+ if header.version!=2||header.compiler!=env!("DM_EMISSION_FINGERPRINT")||header.source!=digest||header.source_len!=len
   ||header.payload_len>MAX_BYTES||header.pieces.is_empty()||header.pieces.len()!=header.payload_len.div_ceil(PIECE){return Err(invalid("invalid structural result header"));}
- let results=QueryResults::new(store,if current{RESULTS}else{LEGACY_RESULTS})?;
+ let results=QueryResults::new(store,RESULTS)?;
  let mut payload=Vec::with_capacity(header.payload_len);
  for (ordinal,descriptor) in header.pieces.iter().enumerate(){
   if descriptor.key()!=format!("{digest}:{ordinal}"){return Err(invalid("structural result piece order changed"));}
@@ -109,7 +102,7 @@ impl Publication {
   if !changes.is_empty()&&stage.write_named_owned(&changes,&edges,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"structural selector window conflicted"));}
   // This versioned family has only eager pinned readers. Retire only exact
   // selector/result witnesses authored by this successful producer window;
-  // legacy roots remain protected and no namespace-wide sweep is performed.
+  // No namespace-wide sweep is performed.
   // The producer stage protects the complete DAG through eligibility handoff.
   let mut children=self.descriptors.values().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
   children.extend(changes.iter().filter_map(|change|match change{Change::Put(key,_)=>Some(key.clone()),_=>None}));

@@ -25,7 +25,7 @@ pub(super) struct Descriptor {
  #[serde(default)] observed_license:Option<dm_store::Digest256>,
 }
 impl Descriptor {
- pub fn locator(proof:&str)->String{crate::incremental::digest(format!("portable-projection-v1:{proof}").as_bytes())}
+ pub fn locator(proof:&str)->String{crate::source_outline::digest(format!("portable-projection-v1:{proof}").as_bytes())}
  pub fn capture(portable:&range_recipe::PortableRange,artifact:&str,observed:&procedure_linker::ObservedLinks,queries:&Queries)->Result<Self,String>{
   let artifact=receipt_digest(artifact).ok_or("projection artifact receipt invalid")?;
   let sources=queries.read_sources(observed.recipe_key).ok_or("projection producer inventory missing")?;
@@ -40,9 +40,9 @@ impl Descriptor {
  }
  pub fn set_physical(&mut self,receipt:&str)->Result<(),String>{self.physical=Some(receipt_digest(receipt).ok_or("projection physical receipt invalid")?.into());Ok(())}
  pub fn valid(&self,proof:&str,count:usize)->bool{
-  matches!(self.version,3|4|5)&&self.physical.is_some()&&self.proof==proof&&proof.len()==64&&self.emitted.len()==count&&count<=1024&&self.roots.len()==6
-   &&self.roots[0]==crate::incremental::digest(b"observed-physical-links-v2")&&self.roots[1]==proof&&self.roots[2]==crate::content_hash::text(self.recipe.into_bytes())
-   &&self.sources.len()<=MAX_READS&&self.operands.len()<=MAX_READS&&(self.version<5||self.operands.windows(2).all(|pair|pair[0].0<pair[1].0))
+  self.version==5&&self.physical.is_some()&&self.proof==proof&&proof.len()==64&&self.emitted.len()==count&&count<=1024&&self.roots.len()==6
+   &&self.roots[0]==crate::source_outline::digest(b"observed-physical-links-v2")&&self.roots[1]==proof&&self.roots[2]==crate::content_hash::text(self.recipe.into_bytes())
+   &&self.sources.len()<=MAX_READS&&self.operands.len()<=MAX_READS&&self.operands.windows(2).all(|pair|pair[0].0<pair[1].0)
  }
  pub fn license<F>(&self,previous:&ObjectWitness,image:&dm_output::wire_image::WireImageBuilder,index:&StringIndex,plan:&range_recipe::StringPlan,queries:&mut Queries,receipts:&[DomainReceipt],resolve:F)->Result<String,String>
  where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
@@ -56,7 +56,7 @@ impl Descriptor {
   let Some(receipt)=self.physical else{return false;};let digest=crate::content_hash::text(receipt.into_bytes());
   pages.typed_manifests.iter().filter(|(kind,_)|kind=="physical-range-v1").map(|(_,name)|name).eq(std::iter::once(&digest))
  }
- pub fn expected_license(&self)->Option<String>{if !matches!(self.version,4|5){return None;}self.observed_license.map(|digest|crate::content_hash::text(digest.into_bytes()))}
+ pub fn expected_license(&self)->Option<String>{if self.version!=5{return None;}self.observed_license.map(|digest|crate::content_hash::text(digest.into_bytes()))}
  pub fn current_license<F>(&self,image:&dm_output::wire_image::WireImageBuilder,index:&StringIndex,plan:&range_recipe::StringPlan,queries:&mut Queries,receipts:&[DomainReceipt],mut resolve:F)->Result<String,String>
  where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
   let current_lookup=image.string_lookup_view().map_err(|error|error.to_string())?;
@@ -69,17 +69,16 @@ impl Descriptor {
   let key=self.recipe.into_bytes();
   let base=output_composition::counts(cursor).ok_or("projection allocation overflow")?;
   let before=plan.before_membership(&self.strings,cursor.strings,lookup_identity)?;
-  // Legacy descriptors retain their original unsorted metadata validation.
-  let mut legacy_operands=HashMap::new();if self.version<5{for(locator,operand)in &self.operands{if legacy_operands.insert(locator.as_str(),operand).is_some(){return Err("projection duplicate timeline operand".into());}}}
-  let mut legacy_literals=HashMap::new();if before.is_none(){for read in &self.strings{if legacy_literals.insert(read.old,read.bytes.as_ref()).is_some_and(|old|old!=read.bytes.as_ref()){return Err("projection conflicting literal".into());}}}
-  let operand=|locator:&str|if self.version>=5{self.operands.binary_search_by(|row|row.0.as_str().cmp(locator)).ok().map(|slot|&self.operands[slot].1)}else{legacy_operands.get(locator).copied()};
+  if self.version!=5{return Err("projection descriptor schema".into());}
+  let mut literals=HashMap::new();if before.is_none(){for read in &self.strings{if literals.insert(read.old,read.bytes.as_ref()).is_some_and(|old|old!=read.bytes.as_ref()){return Err("projection conflicting literal".into());}}}
+  let operand=|locator:&str|self.operands.binary_search_by(|row|row.0.as_str().cmp(locator)).ok().map(|slot|&self.operands[slot].1);
   let base_value=|locator:&str|->Result<u32,String>{match locator.strip_prefix("owned-base:"){
    Some("variables")=>Ok(base.variables),Some("lists")=>Ok(base.lists),Some("procedures")=>Ok(base.procedures),Some("references")=>Ok(base.references),Some("instances")=>Ok(base.instances),_=>Err("projection unknown allocation role".into())}};
   let mut value=|read:&PhysicalRead|->Result<Option<u32>,String>{
     if read.locator.starts_with("owned-base:"){Ok(Some(base_value(&read.locator)?))}else if let Some(operand)=operand(&read.locator){
      Ok(Some(match operand{RangeOperand::Owned(reference)=>reference.resolve(&base).ok_or("projection owned overflow")?,RangeOperand::Absent=>0xffff,_=>resolve(operand,plan).map_err(|e|e.to_string())?}))
     }else if let Some(old)=read.locator.rsplit_once(":literal-before:").and_then(|(_,old)|old.parse::<u32>().ok()){
-     match before{Some(before)=>before.get(&old).copied().ok_or_else(||"projection before membership missing".into()),None=>lookup(*legacy_literals.get(&old).ok_or("projection literal missing")?)}
+     match before{Some(before)=>before.get(&old).copied().ok_or_else(||"projection before membership missing".into()),None=>lookup(*literals.get(&old).ok_or("projection literal missing")?)}
     }else if let Some(old)=read.locator.rsplit_once(":literal-assigned:").and_then(|(_,old)|old.parse::<u32>().ok()){
      Ok(Some(*plan.assignments.get(&old).ok_or("projection assigned literal missing")?))
     }else{Err("projection unknown timeline role".into())}
@@ -113,7 +112,7 @@ pub(super) fn receipt_digest(text:&str)->Option<[u8;32]>{
 /// Failure is a normal full-witness fallback; no compact shape authorizes reuse.
 pub(super) fn certify_child<F>(fragments:&procedure_fragments::ProcedureFragments,locator:&dm_output::composition_directory::ObjectLocator,capture:&ProcedureRangeCapture,row:&procedure_fragments::ProcedureRange,lookup:&persistent_strings::LiteralLookup,actual_cursor:dm_output::wire_image::PhysicalRangeCursor,queries:&mut Queries,receipts:&[DomainReceipt],resolve:F)->Result<bool,String>
 where F:FnMut(&RangeOperand,&range_recipe::StringPlan)->std::io::Result<u32>{
- if locator.is_legacy_inline()||locator.pages.physical_manifest!=row.proof||output_composition::counts(capture.cursor).as_ref()!=Some(&locator.start)||output_composition::counts(row.physical.end()).as_ref()!=Some(&locator.end)||row.physical.relocation_identity().map_err(|error|error.to_string())?!=locator.recipe_identity{return Ok(false);}
+ if locator.pages.physical_manifest!=row.proof||output_composition::counts(capture.cursor).as_ref()!=Some(&locator.start)||output_composition::counts(row.physical.end()).as_ref()!=Some(&locator.end)||row.physical.relocation_identity().map_err(|error|error.to_string())?!=locator.recipe_identity{return Ok(false);}
  let Some((_,name))=locator.pages.typed_manifests.iter().find(|(kind,_)|kind=="projection-input-v3")else{return Ok(false);};
  let key=fragments.projection_descriptor_key(name)?;let Some((descriptor,_pin))=fragments.read_projection_descriptor(&key)?else{return Ok(false);};
  let Some(semantic)=capture.semantic_override.as_deref()else{return Ok(false);};let proof=range_recipe::proof(semantic,&capture.debug).ok_or("subtree current symbolic proof")?;

@@ -1,9 +1,7 @@
-//! Developer entry point for the new compiler prototype.
+//! Command-line entry point for the incremental compiler.
 
 use dm_compiled::{default_cache_root, Coordinator, Request, Response, SessionKey};
-use dm_compiler::bootstrap::{emit_global_procs, replace_existing_procs};
 use dm_compiler::{CompilerSession, ProjectSession};
-use dm_output::{apply_pair_in_place, plan_pair, validate_byond_pair, PairPlan, PatchPolicy};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -153,7 +151,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut named_scanned=0;let mut named_deleted=0;let mut named_protected=0;let mut named_conflicts=0;let mut named_complete=false;let mut named_pass_deleted=0;
             let mut dependency_rows=0;let mut pages_deleted=0;let mut orphan_page_bytes=0;let mut dependency_complete=false;
             for _ in 0..steps {
-                // A maximal 8MiB legacy page also carries its key and SHA envelope.
+                // A maximal 8MiB page also carries its key and SHA envelope.
                 // Keep transactions bounded while admitting that complete row.
                 if !named_complete{
                 let named_step=store.maintain_retirable_roots(256,2*1024*1024,None)?;
@@ -383,34 +381,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if !response.ok { return Err("project diagnostics emitted".into()); }
             Ok(())
         }
-        Some("bootstrap-procs") => {
-            let source = PathBuf::from(args.next().ok_or("usage: dm-compile bootstrap-procs SOURCE.dm TEMPLATE.dmb OUTPUT.dmb")?);
-            let template = PathBuf::from(args.next().ok_or("usage: dm-compile bootstrap-procs SOURCE.dm TEMPLATE.dmb OUTPUT.dmb")?);
-            let output = PathBuf::from(args.next().ok_or("usage: dm-compile bootstrap-procs SOURCE.dm TEMPLATE.dmb OUTPUT.dmb")?);
-            if args.next().is_some() { return Err("usage: dm-compile bootstrap-procs SOURCE.dm TEMPLATE.dmb OUTPUT.dmb".into()); }
-            let source_text = fs::read_to_string(source)?;
-            let template_bytes = fs::read(template)?;
-            let (dmb, emitted) = replace_existing_procs(&source_text, &template_bytes)?;
-            if emitted.is_empty() { return Err("source contained no supported procedures".into()); }
-            let bytes = dmb.to_bytes()?;
-            byond_dmb::dmb::Dmb::from_bytes(&bytes)?.validate_references()?;
-            fs::write(&output, bytes)?;
-            println!("lowered {} procedure bodies to {}", emitted.len(), output.display());
-            Ok(())
-        }
-        Some("emit-global-procs") => {
-            let source = PathBuf::from(args.next().ok_or("usage: dm-compile emit-global-procs SOURCE.dm BUILTINS.dmb OUTPUT.dmb")?);
-            let builtins = PathBuf::from(args.next().ok_or("usage: dm-compile emit-global-procs SOURCE.dm BUILTINS.dmb OUTPUT.dmb")?);
-            let output = PathBuf::from(args.next().ok_or("usage: dm-compile emit-global-procs SOURCE.dm BUILTINS.dmb OUTPUT.dmb")?);
-            if args.next().is_some() { return Err("usage: dm-compile emit-global-procs SOURCE.dm BUILTINS.dmb OUTPUT.dmb".into()); }
-            let world_name = source.file_stem().and_then(|stem| stem.to_str()).ok_or("source filename has no world name")?;
-            let (dmb, emitted) = emit_global_procs(&fs::read_to_string(&source)?, &fs::read(builtins)?, world_name)?;
-            let bytes = dmb.to_bytes()?;
-            byond_dmb::dmb::Dmb::from_bytes(&bytes)?.validate_references()?;
-            fs::write(&output, bytes)?;
-            println!("emitted {} global procedures to {}", emitted.len(), output.display());
-            Ok(())
-        }
         Some(command @ ("build-project" | "build-project-json")) => {
             let usage = "usage: dm-compile build-project PROJECT.dme BUILTINS.dmb OUTPUT_DIR";
             let project = PathBuf::from(args.next().ok_or(usage)?);
@@ -501,39 +471,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!("published {} and {} (output cache {}, {} lowered, {} reused)", build.dmb.display(), build.rsc.display(), if build.cache_hit { "hit" } else { "miss" }, build.lowered_procs, build.reused_procs);
             Ok(())
         }
-        Some("patch-global-procs") => {
-            let usage = "usage: dm-compile patch-global-procs SOURCE.dm BUILTINS.dmb OUTPUT.dmb OUTPUT.rsc --exclusive";
-            let source = PathBuf::from(args.next().ok_or(usage)?);
-            let builtins = PathBuf::from(args.next().ok_or(usage)?);
-            let dmb_path = PathBuf::from(args.next().ok_or(usage)?);
-            let rsc_path = PathBuf::from(args.next().ok_or(usage)?);
-            if args.next().as_deref() != Some("--exclusive") || args.next().is_some() { return Err(usage.into()); }
-            let world_name = source.file_stem().and_then(|stem| stem.to_str()).ok_or("source filename has no world name")?;
-            let (world, emitted) = emit_global_procs(&fs::read_to_string(&source)?, &fs::read(builtins)?, world_name)?;
-            if emitted.is_empty() { return Err("source contained no supported procedures".into()); }
-            let new_dmb = world.to_bytes()?;
-            let new_rsc = Vec::new();
-            validate_byond_pair(&new_dmb, &new_rsc)?;
-            let old_dmb = fs::read(&dmb_path)?;
-            let old_rsc = fs::read(&rsc_path)?;
-            match plan_pair(&old_dmb, &old_rsc, &new_dmb, &new_rsc, PatchPolicy::default()) {
-                PairPlan::Unchanged => println!("output is unchanged"),
-                plan @ PairPlan::Patch { .. } => {
-                    let changed_bytes = match &plan {
-                        PairPlan::Patch { dmb, rsc, .. } => dmb.iter().chain(rsc.iter())
-                            .flat_map(|patch| patch.spans.iter())
-                            .map(|span| span.after.len())
-                            .sum::<usize>(),
-                        _ => 0,
-                    };
-                    let journal = dmb_path.with_extension("dmb.undo-journal");
-                    apply_pair_in_place(&dmb_path, &rsc_path, &journal, &plan)?;
-                    println!("patched {} in place ({} bytes written)", dmb_path.display(), changed_bytes);
-                }
-                PairPlan::Rebuild { .. } => return Err("output layout changed; use a new output generation".into()),
-            }
-            Ok(())
-        }
-        _ => Err("prototype commands: integrated-build PROJECT.dme [--mode byond|native|shadow]; analysis-jsonl PROJECT.dme; check FILE.dm|PROJECT.dme; check-daemon ADDRESS FILE.dm; check-project-daemon ADDRESS PROJECT.dme; bootstrap-procs SOURCE.dm TEMPLATE.dmb OUTPUT.dmb; emit-global-procs SOURCE.dm BUILTINS.dmb OUTPUT.dmb; build-project[-json] PROJECT.dme BUILTINS.dmb OUTPUT_DIR; build-project-daemon ADDRESS PROJECT.dme BUILTINS.dmb OUTPUT_DIR; build-project-patch-daemon ADDRESS PROJECT.dme BUILTINS.dmb OUTPUT.dmb OUTPUT.rsc --exclusive; build-project-patch PROJECT.dme BUILTINS.dmb OUTPUT.dmb OUTPUT.rsc --exclusive; patch-global-procs SOURCE.dm BUILTINS.dmb OUTPUT.dmb OUTPUT.rsc --exclusive".into()),
+        _ => Err("commands: integrated-build PROJECT.dme [--mode byond|native|shadow]; analysis-jsonl PROJECT.dme; check FILE.dm|PROJECT.dme; check-daemon ADDRESS FILE.dm; check-project-daemon ADDRESS PROJECT.dme; build-project[-json] PROJECT.dme BUILTINS.dmb OUTPUT_DIR; build-project-daemon ADDRESS PROJECT.dme BUILTINS.dmb OUTPUT_DIR; build-project-patch-daemon ADDRESS PROJECT.dme BUILTINS.dmb OUTPUT.dmb OUTPUT.rsc --exclusive; build-project-patch PROJECT.dme BUILTINS.dmb OUTPUT.dmb OUTPUT.rsc --exclusive".into()),
     }
 }

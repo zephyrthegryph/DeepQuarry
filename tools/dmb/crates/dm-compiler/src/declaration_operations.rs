@@ -37,7 +37,7 @@ impl ReadScope {
 }
 impl DeclarationReadSet {
  pub fn validate(&self,image:&impl AssemblyImage,class:u32)->Result<bool,String>{
-  if !matches!(self.version,1|2|3|4)||self.writes.as_ref().is_some_and(|writes|writes.len()>15)||self.locals.len()>4096||self.sites.iter().any(|site|!matches!(site,byond_dmb::dmb::ClassReferenceSite::Declarations|byond_dmb::dmb::ClassReferenceSite::InitialValues|byond_dmb::dmb::ClassReferenceSite::Overrides)){return Ok(false);}
+  if self.version!=4||self.writes.as_ref().is_some_and(|writes|writes.len()>15)||self.locals.len()>4096||self.sites.iter().any(|site|!matches!(site,byond_dmb::dmb::ClassReferenceSite::Declarations|byond_dmb::dmb::ClassReferenceSite::InitialValues|byond_dmb::dmb::ClassReferenceSite::Overrides)){return Ok(false);}
   let mut bytes=256usize;for read in &self.locals{bytes=bytes.saturating_add(read.owner.len()+read.name.len()+192);if bytes>1024*1024||read.depth>=256{return Ok(false);}let mut current=class;for _ in 0..read.depth{if current==0xffff{return Ok(false);}current=image.class(current as usize).map_err(|error|error.to_string())?.parent_class_id();}if current==0xffff{return Ok(false);}let row=image.class(current as usize).map_err(|error|error.to_string())?;let path=image.string_value(row.path_string_id()).map_err(|error|error.to_string())?.ok_or("declaration read owner path missing")?;if path.as_ref()!=read.owner.as_slice(){return Ok(false);}let found=wire_declarations::local_kind(image,current,&read.name)?;let result=found.map(|(_,flags,kind)|(flags,kind));if result!=read.result{return Ok(false);}}
   Ok(true)
  }
@@ -56,7 +56,7 @@ fn observed_local_kind(image:&impl AssemblyImage,class:u32,name:&str)->Result<Op
 }
 pub(super) fn observed_site(site:byond_dmb::dmb::ClassReferenceSite){READ_RECORDING.with(|active|{if let Some(recording)=active.borrow().as_ref().and_then(std::rc::Weak::upgrade){let mut recording=recording.borrow_mut();if !recording.reads.sites.contains(&site){recording.reads.sites.push(site);}}});}
 pub(super) fn observed_write(site:byond_dmb::dmb::ClassReferenceSite){READ_RECORDING.with(|active|{if let Some(recording)=active.borrow().as_ref().and_then(std::rc::Weak::upgrade){let mut recording=recording.borrow_mut();if let Some(writes)=&mut recording.reads.writes{if !writes.contains(&site){writes.push(site);}}}});}
-pub(super) fn consumed_sites(reads:&[DeclarationReadSet])->Option<Vec<byond_dmb::dmb::ClassReferenceSite>>{if reads.is_empty()||reads.len()>4096{return None;}let mut sites=Vec::new();for read in reads{if !matches!(read.version,2|3|4)||!read.closed_source||read.writes.is_none(){return None;}for site in &read.sites{if !sites.contains(site){sites.push(*site);}}}Some(sites)}
+pub(super) fn consumed_sites(reads:&[DeclarationReadSet])->Option<Vec<byond_dmb::dmb::ClassReferenceSite>>{if reads.is_empty()||reads.len()>4096{return None;}let mut sites=Vec::new();for read in reads{if read.version!=4||!read.closed_source||read.writes.is_none(){return None;}for site in &read.sites{if !sites.contains(site){sites.push(*site);}}}Some(sites)}
 pub(super) fn consumed_input(reads:&[DeclarationReadSet],query:&crate::declaration_queries::LogicalClassInput)->Option<String>{query.consumed_identity(&consumed_sites(reads)?)}
 pub(super) fn fragment_readsets(keys:&[String],plans:&HashMap<String,Arc<Plan>>,entry_variables:usize)->Option<Vec<DeclarationReadSet>>{
  if keys.len()>4096{return None;}
@@ -88,7 +88,7 @@ pub(super) fn fragment_readsets(keys:&[String],plans:&HashMap<String,Arc<Plan>>,
  })();
  compact.map(|row|vec![row]).or_else(original)
 }
-impl DeclarationReadSet{pub fn writes(&self,site:byond_dmb::dmb::ClassReferenceSite)->bool{matches!(self.version,2|3|4)&&self.writes.as_ref().is_some_and(|writes|writes.contains(&site))}pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+(self.sites.capacity()+self.writes.as_ref().map_or(0,Vec::capacity))*std::mem::size_of::<byond_dmb::dmb::ClassReferenceSite>()+self.locals.capacity()*std::mem::size_of::<LocalRead>()+self.locals.iter().map(|read|read.owner.capacity()+read.name.capacity()).sum::<usize>()}}
+impl DeclarationReadSet{pub fn writes(&self,site:byond_dmb::dmb::ClassReferenceSite)->bool{self.version==4&&self.writes.as_ref().is_some_and(|writes|writes.contains(&site))}pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+(self.sites.capacity()+self.writes.as_ref().map_or(0,Vec::capacity))*std::mem::size_of::<byond_dmb::dmb::ClassReferenceSite>()+self.locals.capacity()*std::mem::size_of::<LocalRead>()+self.locals.iter().map(|read|read.owner.capacity()+read.name.capacity()).sum::<usize>()}}
 #[derive(Clone,Serialize,Deserialize)]
 enum ClassProperty {Initial(u8),Text,Maptext,Suffix,Direction,Layer,Geometry(u8),Flags(u64),DefiningList}
 impl ClassProperty {

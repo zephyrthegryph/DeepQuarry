@@ -1,6 +1,6 @@
 //! Compiler facade over the output producer's complete, pinned string lookup.
 //! It never keeps an independent byte index or licenses negative membership.
-use std::collections::{HashMap,HashSet};
+use std::collections::HashSet;
 use byond_dmb::shared_bytes::SharedBytes;
 #[derive(Clone,Default)]
 pub(super) struct LiteralLookup{view:dm_output::string_lookup::LookupView}
@@ -17,16 +17,4 @@ impl LiteralLookup{
  pub fn allocation_bytes(&self)->usize{self.view.allocation_bytes()}
  pub fn shares_account(&self,other:&Self)->bool{self.view.shares_account(&other.view)}
  pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger,_seen:&mut HashSet<usize>){self.view.charge_retained(ledger);}
- /// Only explicit legacy adapters may export payloads. The producer rejects
- /// addressed exports instead of accidentally hydrating the cold native path.
- pub fn legacy_rows(&self)->Result<Vec<(SharedBytes,u32)>,String>{if self.view.extent()>65536{return Err("legacy literal export bound; indexed transport required".into());}self.view.legacy_entries(|id|!crate::native_reserved_string_id(id)).map_err(|e|e.to_string())}
- pub fn from_ordered_shared(values:Vec<(SharedBytes,u32)>)->Result<Self,String>{
-  if values.len()>2_000_000||values.windows(2).any(|pair|pair[0].0>=pair[1].0){return Err("literal lookup order/count bound".into());}
-  let mut values=values;values.sort_unstable_by_key(|(_,id)|*id);
-  let mut view=dm_output::string_lookup::LookupView::default();
-  for(bytes,id)in values{view.append_shared(bytes,id).map_err(|e|e.to_string())?;}
-  Ok(Self{view})
- }
 }
-impl From<HashMap<Vec<u8>,u32>> for LiteralLookup{fn from(values:HashMap<Vec<u8>,u32>)->Self{values.into_iter().map(|(key,id)|(SharedBytes::from(key),id)).collect::<HashMap<SharedBytes,u32>>().into()}}
-impl From<HashMap<SharedBytes,u32>> for LiteralLookup{fn from(values:HashMap<SharedBytes,u32>)->Self{let mut rows:Vec<_>=values.into_iter().collect();rows.sort_unstable_by(|a,b|a.0.cmp(&b.0));Self::from_ordered_shared(rows).expect("validated resident legacy literal assignments")}}
