@@ -49,7 +49,7 @@ impl OwnerBindingQueries {
  /// published directory and pin. Keep all descriptor publication state intact.
  pub(super) fn release_derivation_caches(&mut self,shared:&SharedLowerBindings){
   let Some(resolver)=shared.lazy_owners.resolver.as_ref()else{return;};
-  let accepted={let publisher=self.publisher.lock().unwrap_or_else(|e|e.into_inner());publisher.pin.is_some()&&publisher.dirty.is_empty()&&publisher.identity.as_ref().is_some_and(|identity|identity==resolver.identity())};
+  let accepted={let publisher=self.publisher.lock().unwrap_or_else(|e|e.into_inner());publisher.owns_clean_descriptor(resolver.identity())};
   if !accepted{return;}
   self.roots=Default::default();self.snapshot=SharedLowerBindings::default();
   self.projections.clear();self.field_type_outputs=Default::default();self.summaries.clear();

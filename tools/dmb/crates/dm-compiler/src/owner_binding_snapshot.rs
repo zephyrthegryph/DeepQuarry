@@ -17,6 +17,7 @@ pub(crate) fn locator(store:Store,identity:&str)->io::Result<Key>{if !valid(iden
 #[derive(Default)]
 pub(super) struct Publisher{pages:BTreeMap<u8,Vec<String>>,summary_pages:Vec<String>,summary_witnesses:BTreeMap<String,dm_store::ReadWitness>,dirty:BTreeSet<u8>,identity:Option<String>,pin:Option<dm_store::RootPin>}
 impl Publisher{
+ pub(super) fn owns_clean_descriptor(&self,identity:&str)->bool{self.pin.is_some()&&self.dirty.is_empty()&&self.identity.as_deref()==Some(identity)}
  pub(super) fn owned_summary_pages(&self)->(BTreeMap<String,dm_store::ReadWitness>,Option<dm_store::RootPin>){
   match &self.pin{Some(pin)=>(self.summary_witnesses.clone(),Some(pin.clone())),None=>(BTreeMap::new(),None)}
  }
