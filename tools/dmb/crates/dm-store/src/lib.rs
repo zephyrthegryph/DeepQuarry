@@ -413,7 +413,7 @@ impl Store {
                         return Ok(Commit::Conflict);
                     }
                 }
-                if !dependency_gc::validate_packed_admissions(&tx,admissions,&heads)?{return Ok(Commit::Conflict);}
+                if !dependency_gc::validate_packed_admissions(&tx,admissions,&heads,&payloads)?{return Ok(Commit::Conflict);}
                 if let Some(objects)=objects{
                     if !object_records::immutable_root_matches(objects,&heads,&payloads)?{return Ok(Commit::Conflict);}
                     object_records::publish_payloads(objects,&mut payloads,cancel)?;

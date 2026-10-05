@@ -92,13 +92,12 @@ pub(super) fn retain_logical_admissions(tx:&redb::ReadTransaction,proofs:&mut Ve
         index+=1;
     }Ok(())
 }
-pub(super) fn validate_packed_admissions(tx:&redb::WriteTransaction,proofs:&[PackedAdmission],heads:&redb::Table<'_,&str,&[u8]>)->io::Result<bool>{
+pub(super) fn validate_packed_admissions(tx:&redb::WriteTransaction,proofs:&[PackedAdmission],heads:&redb::Table<'_,&str,&[u8]>,payloads:&redb::Table<'_,&str,&[u8]>)->io::Result<bool>{
     if proofs.is_empty(){return Ok(true);}
     let _state=load(tx)?;let edges=tx.open_table(EDGES).map_err(error)?;let counts=tx.open_table(COUNTS).map_err(error)?;
     for proof in proofs{
         let source=proof.source.encode()?;
-        let payloads=tx.open_table(PAYLOADS).map_err(error)?;
-        let Some(locator)=immutable_records::read_named_payload(heads,&payloads,&source)? else{return Ok(false);};
+        let Some(locator)=immutable_records::read_named_payload(heads,payloads,&source)? else{return Ok(false);};
         if locator.bytes().len()!=36{return Err(invalid_data("invalid admitted locator extent"));}
         if locator.identity()!=proof.source_identity{return Ok(false);}
         if locator_target(&proof.source,locator.bytes())?!=proof.page{return Ok(false);}
