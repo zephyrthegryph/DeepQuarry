@@ -568,14 +568,12 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
   // Both authored rows become visible together. The selector owns the new
   // immutable metadata, whose complete member/output closure is already staged.
   // Borrow the payloads so batching adds no second metadata allocation.
-  let root_key=records.locator_key(&root);
-  let edges=BTreeMap::from([(root_key.clone(),children),(records.locator_key(group),vec![root_key])]);
-  if records.write_many_borrowed_owned(&[(root.as_str(),bytes.as_slice()),(group,root.as_bytes())],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("owner metadata and selector publication conflicted".into());}
-  // The live generation window acquires both immutable result and selector
-  // before this local writer can retire. Only successful scope publication
-  // releases the preceding complete generation.
-  context.select_published(group,&root,&stage).map_err(|e|e.to_string())?;
   let charge=bytes.len().saturating_mul(2).saturating_add(members.resident_bytes());
+  context.queue_publication(group,root,bytes,children,&stage).map_err(|e|e.to_string())?;
+  // The context retains queued payloads and the actual member-owning stage.
+  // Generation selection occurs only after its bounded metadata batch Applied;
+  // no queued selector is treated as a persisted receipt.
+
   let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
   retain_group(&mut cache,group.to_owned(),Arc::new(members),header,output,prefetch,charge);Ok(())
  })();

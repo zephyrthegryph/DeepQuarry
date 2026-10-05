@@ -14,7 +14,9 @@ pub(crate) struct OwnerArtifactContext {
     store: Store,
     state: Mutex<State>,
 }
+struct QueuedOwner {group:String,root:String,bytes:Vec<u8>,children:Vec<Key>,_lease:AllocationReservation}
 struct State {
+    queued:Vec<QueuedOwner>,queued_bytes:usize,
     publisher: ScopedRootPublisher,
     previous: Option<RootPin>,
     generation: Arc<ProducerStage>,
@@ -43,6 +45,7 @@ impl OwnerArtifactContext {
             records,
             store: store.clone(),
             state: Mutex::new(State {
+                queued:Vec::new(),queued_bytes:0,
                 publisher,
                 previous: None,
                 generation: Arc::new(store.begin_producer_stage(None)?),
@@ -71,6 +74,7 @@ impl OwnerArtifactContext {
             .store
             .begin_producer_stage(None)
             .map_err(|e| e.to_string())?);
+        state.queued.clear();state.queued_bytes=0;
         state.selected.clear();
         state.pending.clear();
         state.pages.clear();
@@ -86,12 +90,41 @@ impl OwnerArtifactContext {
         let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
         if !state.active{return Err(io::Error::other("owner generation is not active"));}
         if !state.complete{return Ok(None);}
-        if !state.pending.is_empty() && (state.pending.len()>=32
+        if (!state.pending.is_empty()||!state.queued.is_empty()) && (state.pending.len()+state.queued.len()>=32
             || state.window.owned_member_count()>=2048
             || state.window.retained_bytes()>=4*1024*1024) {
             self.flush_page(&mut state)?;
         }
         Ok(Some(Arc::clone(&state.window)))
+    }
+    /// Metadata is an optional accelerator; live member receipts already own
+    /// their pages. Only an Applied batch may enter the complete generation.
+    pub(super) fn queue_publication(&self,group:&str,root:String,bytes:Vec<u8>,children:Vec<Key>,stage:&Arc<ProducerStage>)->io::Result<()> {
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        if !state.active||!state.complete{return Err(io::Error::other("owner publication generation unavailable"));}
+        if !Arc::ptr_eq(stage,&state.window){return Err(io::Error::other("owner publication window mismatch"));}
+        let charge=bytes.capacity()+group.len()*8+root.capacity()*8+children.capacity()*std::mem::size_of::<Key>()*3+children.iter().map(|key|(key.namespace.capacity()+key.name.capacity())*3+128).sum::<usize>()+1024+(group.len()+root.len()+192)*4+1024;
+        if charge>1024*1024{return Err(io::Error::new(io::ErrorKind::Unsupported,"owner publication row budget"));}
+        if !state.queued.is_empty()&&(state.queued.len()>=32||state.queued.iter().any(|row|row.group==group)||state.queued_bytes.saturating_add(charge)>1024*1024){self.flush_queued(&mut state)?;}
+        let lease=super::member_source::reserve_scratch(charge)?;
+        state.queued_bytes+=charge;state.queued.push(QueuedOwner{group:group.to_owned(),root,bytes,children,_lease:lease});
+        if state.queued.len()>=32{self.flush_queued(&mut state)?;}
+        Ok(())
+    }
+    fn flush_queued(&self,state:&mut State)->io::Result<()> {
+        if state.queued.is_empty(){return Ok(());}
+        let rows=state.queued.iter().flat_map(|row|[(row.root.as_str(),row.bytes.as_slice()),(row.group.as_str(),row.root.as_bytes())]).collect::<Vec<_>>();
+        let mut edges=BTreeMap::new();for row in &state.queued{let root=self.records.locator_key(&row.root);edges.insert(root.clone(),row.children.clone());edges.insert(self.records.locator_key(&row.group),vec![root]);}
+        if self.records.write_many_borrowed_owned(&rows,&edges,&state.window,None)?!=Commit::Applied{return Err(io::Error::other("owner metadata batch publication conflicted"));}
+        drop(rows);drop(edges);
+        for row in state.queued.drain(..){
+            let QueuedOwner{group,root,bytes,children,mut _lease}=row;
+            let extra=group.len()+root.len()+192;
+            drop(bytes);drop(children);_lease.resize(extra*4+1024);
+            state.bytes+=extra;state.leases.push(_lease);state.selected.insert(group.clone(),root.clone());state.pending.push((group,root));
+        }
+        state.queued_bytes=0;
+        Ok(())
     }
     pub(super) fn select_published(&self, group:&str, root:&str, stage:&Arc<ProducerStage>)->io::Result<()> {
         self.select_inner(group,root,Some(stage))
@@ -101,6 +134,7 @@ impl OwnerArtifactContext {
     }
     fn select_inner(&self, group:&str, root:&str, published:Option<&Arc<ProducerStage>>)->io::Result<()> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        self.flush_queued(&mut state)?;
         if !state.active {
             return Err(io::Error::other("owner generation is not active"));
         }
@@ -148,6 +182,7 @@ impl OwnerArtifactContext {
         Ok(())
     }
     fn flush_page(&self, state: &mut State) -> io::Result<()> {
+        self.flush_queued(state)?;
         if state.pending.is_empty() {
             return Ok(());
         }
@@ -199,6 +234,7 @@ impl OwnerArtifactContext {
         }
         if !state.complete {
             state.active = false;
+            state.queued.clear();state.queued_bytes=0;
             state.pending.clear();
             state.pages.clear();
             state.selected.clear();
@@ -271,6 +307,8 @@ impl OwnerArtifactContext {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         std::mem::size_of::<Self>()
             + state.bytes
+            + state.queued_bytes
+            + state.queued.capacity()*std::mem::size_of::<QueuedOwner>()
             + state.pages.capacity() * std::mem::size_of::<Key>()
             + state.pending.capacity() * std::mem::size_of::<(String, String)>()
             + state.generation.retained_bytes()
