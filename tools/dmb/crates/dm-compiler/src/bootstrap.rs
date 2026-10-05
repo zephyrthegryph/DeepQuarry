@@ -1872,6 +1872,12 @@ fn procedure_range_proof(
         link_context,semantic,&capture.debug,capture.cursor,capture.incoming_strings,
     )).map(crate::content_hash::text)
 }
+type FreshFragmentBatch=Vec<(crate::ProcKey,crate::ProcDescriptor,String,procedure_fragments::OutputFragment)>;
+fn flush_fresh_fragments(rows:&mut FreshFragmentBatch,bytes:&mut usize,lease:&mut Option<dm_output::retained_memory::AllocationReservation>,fragments:&mut procedure_fragments::ProcedureFragments)->Result<(),String>{
+    if rows.is_empty(){return Ok(());}
+    fragments.retain_many(std::mem::take(rows))?;*bytes=0;*lease=None;Ok(())
+}
+
 fn persist_procedure_range(
     capture:ProcedureRangeCapture,link_context:&str,keys:&[crate::ProcKey],
     graph:&mut crate::ProjectProcedureGraph,fragments:&mut procedure_fragments::ProcedureFragments,
@@ -4795,6 +4801,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut metadata_start=0usize;
             let mut metadata_window=Vec::new();
             let mut range_capture:Option<ProcedureRangeCapture>=None;
+            let mut fresh_fragments=FreshFragmentBatch::new();let mut fresh_fragment_bytes=0usize;
+            let fresh_fragment_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
+            let mut fresh_fragment_lease=None;
+            let fresh_fragment_frontier=1024*1024+64*std::mem::size_of::<(crate::ProcKey,crate::ProcDescriptor,String,procedure_fragments::OutputFragment)>()+4096;
             let mut range_boundary_index=0usize;
             let mut parser_prefetched_until = 0;
             let mut replay_scratch = ReplayScratch::default();
@@ -4850,6 +4860,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     Ok(())
                 };
 
+                // Range parents and replay snapshots must see every completed
+                // fragment before they inspect or publish its owned payloads.
+                if range_boundaries.get(range_boundary_index).is_some_and(|(start,_)|*start==progress_ordinal)
+                    ||range_capture.as_ref().is_some_and(|capture|progress_ordinal>=capture.end){
+                    flush_fresh_fragments(&mut fresh_fragments,&mut fresh_fragment_bytes,&mut fresh_fragment_lease,&mut session.procedure_fragments)?;
+                }
                 if range_capture.as_ref().is_some_and(|capture|progress_ordinal>=capture.end) {
                     let capture=range_capture.take().unwrap();
                     if progress_ordinal==capture.end&&strings.range_identity().is_some() {
@@ -5333,6 +5349,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                 }
                             }
                         }
+                        flush_fresh_fragments(&mut fresh_fragments,&mut fresh_fragment_bytes,&mut fresh_fragment_lease,&mut session.procedure_fragments)?;
                         metadata_start=ordinal;
                         metadata_window=session.procedure_fragments.read_metadata_batch(&procedure_keys[ordinal..prefetched_until]).map_err(|error|error.to_string())?;
                         session.physical_rows.prefetch(&procedure_keys[ordinal..prefetched_until]).map_err(|error|error.to_string())?;
@@ -5342,6 +5359,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 }
                 let ordinal = pending.peek().unwrap().0;
                 if ordinal >= parser_prefetched_until {
+                    flush_fresh_fragments(&mut fresh_fragments,&mut fresh_fragment_bytes,&mut fresh_fragment_lease,&mut session.procedure_fragments)?;
                     parser_prefetched_until = range_capture.as_ref().map_or(
                         ordinal.saturating_add(procedure_pipeline::LOWERING_WINDOW).min(next_range_boundary),|capture|capture.end);
                     let mut parse_keys = Vec::new();
@@ -5376,6 +5394,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         frame_digest: invocations.frame(ordinal).map_err(|error|error.to_string())?,
                     };
                     if let Some(candidate) = session.graph.probe_validity(key, &descriptor) {
+                        if fresh_fragments.iter().any(|(queued,_,_,_)|queued==key){flush_fresh_fragments(&mut fresh_fragments,&mut fresh_fragment_bytes,&mut fresh_fragment_lease,&mut session.procedure_fragments)?;}
                         let fragment=metadata_window.get(ordinal.saturating_sub(metadata_start)).and_then(|entry|entry.as_ref())
                             .filter(|(saved,identity,_)|*saved==descriptor&&identity==&candidate).map(|(_,_,fragment)|Arc::clone(fragment))
                             .or_else(||session.procedure_fragments.get(key,&descriptor,&candidate));
@@ -5856,7 +5875,24 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         capture.portable.observe(ordinal-capture.start,&fragment,proc_index,&dmb,&symbols,&strings,&linked.debug_ids);
                                     }else{capture.portable.failed=true;}
                                 }
-                                session.procedure_fragments.retain(key.clone(), descriptor.clone(), candidate, fragment)?;
+                                let charge=fragment.charge().saturating_add(key.path.capacity())
+                                    .saturating_add(descriptor.body_digest.capacity()).saturating_add(descriptor.frame_digest.capacity())
+                                    .saturating_add(candidate.capacity()).saturating_add(std::mem::size_of::<(crate::ProcKey,crate::ProcDescriptor,String,procedure_fragments::OutputFragment)>()+64);
+                                if fresh_fragments.len()>=64||fresh_fragment_bytes.saturating_add(charge)>1024*1024 {
+                                    flush_fresh_fragments(&mut fresh_fragments,&mut fresh_fragment_bytes,&mut fresh_fragment_lease,&mut session.procedure_fragments)?;
+                                }
+                                // An oversized current fragment keeps its existing
+                                // synchronous singleton path; it never joins or
+                                // expands this bounded optional batching window.
+                                if charge<=1024*1024&&fresh_fragment_lease.is_none(){
+                                    // Admission uses the existing process budget,
+                                    // before allocating the queue's scaffolding or
+                                    // extending any fragment payload lifetime.
+                                    fresh_fragment_lease=fresh_fragment_account.try_reserve(fresh_fragment_frontier,usize::MAX);
+                                    if fresh_fragment_lease.is_some(){fresh_fragments=Vec::with_capacity(64);}
+                                }
+                                if charge>1024*1024||fresh_fragment_lease.is_none(){session.procedure_fragments.retain(key.clone(),descriptor.clone(),candidate,fragment)?;}
+                                else{fresh_fragment_bytes=fresh_fragment_bytes.saturating_add(charge);fresh_fragments.push((key.clone(),descriptor.clone(),candidate,fragment));}
                             }
                         }
                     }
@@ -5868,6 +5904,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     });
                 }
             }
+            flush_fresh_fragments(&mut fresh_fragments,&mut fresh_fragment_bytes,&mut fresh_fragment_lease,&mut session.procedure_fragments)?;
             pool.cancel_prefetch();
             if let (Some(capture),Some(context))=(range_capture.take(),range_link_context.as_ref()) {
                 if capture.end==procedure_count&&strings.range_identity().is_some() {persist_procedure_range(capture,context,&procedure_keys,

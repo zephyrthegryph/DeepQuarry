@@ -126,7 +126,7 @@ impl OutputFragment {
             &self.debug,&self.helpers,&self.code_word_count,&self.allocated_rows,&self.wire_code))?;
         Some(crate::content_hash::text(digest))
     }
-    fn charge(&self) -> usize {
+    pub(crate) fn charge(&self) -> usize {
         self.words.len() * 4 + self.variables.capacity() * std::mem::size_of::<Variable>()
             + (self.locals.len() + self.arguments.len()) * 4
             + self.strings.iter().map(|recipe| match recipe { StringRecipe::Bytes { bytes, .. } => bytes.len() + 64,
@@ -708,13 +708,26 @@ impl ProcedureFragments {
         else { self.recency.push_back((handle.payload.clone(), self.tick)); }
         Some(Arc::clone(&entry.fragment))
     }
-    pub fn retain(&mut self, key: crate::ProcKey, descriptor: crate::ProcDescriptor, candidate: String, mut fragment: OutputFragment)->Result<(),String> {
-        let encode_start = std::time::Instant::now();
+    pub fn retain(&mut self,key:crate::ProcKey,descriptor:crate::ProcDescriptor,candidate:String,fragment:OutputFragment)->Result<(),String>{
+        self.retain_many(vec![(key,descriptor,candidate,fragment)])
+    }
+    /// Synchronous source-order publication window; no metadata handle becomes
+    /// available until its actual code payload has acquired producer ownership.
+    pub fn retain_many(&mut self,mut rows:Vec<(crate::ProcKey,crate::ProcDescriptor,String,OutputFragment)>)->Result<(),String>{
+        if rows.len()>64{return Err("body retention window exceeds64".into());}
+        if rows.is_empty(){return Ok(());}
         if self.store.is_some()&&self.packed.is_none(){eprintln!("DM_STORE body publication fallback: owned metadata adapter unavailable");return Ok(());}
+        let extent=rows.iter().try_fold(0usize,|total,(_,_,_,fragment)|total.checked_add(fragment.wire_code.as_ref().map_or(fragment.words.len(),|handle|handle.word_count()).checked_mul(4)?.checked_add(34)?));
+        if extent.is_none_or(|bytes|bytes>1024*1024)&&rows.len()>1{
+            let tail=rows.split_off(rows.len()/2);self.retain_many(rows)?;return self.retain_many(tail);
+        }
+        let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+        let scratch=rows.iter().try_fold(64*1024usize,|total,(_,_,_,fragment)|total.checked_add(fragment.wire_code.as_ref().map_or(0,|handle|handle.resident_bytes()))).ok_or_else(||"body window scratch overflow".to_owned())?;
+        let Some(_scratch)=account.try_reserve(scratch,8*1024*1024)else{eprintln!("DM_STORE body publication fallback: window scratch pressure");return Ok(());};
         // Publish completed metadata parents before retiring this bounded raw
         // payload window. Escaped handles retain their own exact stage lease;
         // the durable active inventory is handed off separately at finish.
-        if self.body_stage.as_ref().is_some_and(|stage|stage.retained_bytes()>=4*1024*1024||self.body_stage_rows>=4096) {
+        if self.body_stage.as_ref().is_some_and(|stage|stage.retained_bytes()>=4*1024*1024||self.body_stage_rows.saturating_add(rows.len())>4096) {
             if let Err(error)=self.flush_checked(){eprintln!("DM_STORE body window publication fallback: {error}");return Ok(());}
             // An optional encode miss may have left a stage with no pending
             // parent rows, so the empty flush path does not consume it.
@@ -724,18 +737,31 @@ impl ProcedureFragments {
             self.body_stage=None;
             self.body_stage_rows=0;
         }
-        if fragment.wire_code.is_none() {fragment.wire_code=self.code_store.as_ref().and_then(|store|store.stage_words(&fragment.words,4).ok());}
-        let mut payload_children=Vec::new();
-        if let (Some(handle),Some(store))=(&mut fragment.wire_code,self.store.clone()) {
+        let adoption_started=std::time::Instant::now();
+        for (_,_,_,fragment) in &mut rows{if fragment.wire_code.is_none(){fragment.wire_code=self.code_store.as_ref().and_then(|store|store.stage_words(&fragment.words,4).ok());}}
+        let mut handles=rows.iter().filter_map(|(_,_,_,fragment)|fragment.wire_code.clone()).collect::<Vec<_>>();
+        let keys=if let Some(store)=self.store.clone(){
             if self.body_stage.is_none(){match store.begin_producer_stage(None){Ok(stage)=>self.body_stage=Some(Arc::new(stage)),Err(error)=>{eprintln!("DM_STORE body payload stage fallback: {error}");return Ok(());}}}
-            let stage=self.body_stage.as_ref().unwrap();
-            match handle.adopt_payload(&store,stage,self.code_store.as_deref()) {
-                Ok(key)=>{payload_children.push(key);self.body_stage_rows+=1;},
-                Err(error) if dm_store::source_error::is_required_source_error(&error)=>return Err(error.to_string()),
+            let mut adopter=dm_output::wire_image::CodePayloadAdopter::default();
+            match adopter.adopt(&mut handles,&store,self.body_stage.as_ref().unwrap(),self.code_store.as_deref()){
+                Ok(keys)=>{self.body_stage_rows+=keys.len();keys},
+                Err(error)if dm_store::source_error::is_required_source_error(&error)=>return Err(error.to_string()),
                 Err(error)=>{eprintln!("DM_STORE body payload publication fallback: {error}");return Ok(());}
             }
-            handle.bind_payload_source_with_ownership(&store,stage.clone()).map_err(|error|error.to_string())?;
+        }else{Vec::new()};
+        self.stats.encode_seconds+=adoption_started.elapsed().as_secs_f64();
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE body payload window: rows={} payloads={} extent={} elapsed={:.6}s",rows.len(),handles.len(),extent.unwrap_or(usize::MAX),adoption_started.elapsed().as_secs_f64());}
+        let mut handles=handles.into_iter();let mut keys=keys.into_iter();
+        for (key,descriptor,candidate,mut fragment) in rows{
+            if fragment.wire_code.is_none(){continue;}
+            fragment.wire_code=handles.next();
+            let children=keys.next().into_iter().collect();
+            self.retain_adopted(key,descriptor,candidate,fragment,children)?;
         }
+        Ok(())
+    }
+    fn retain_adopted(&mut self,key:crate::ProcKey,descriptor:crate::ProcDescriptor,candidate:String,mut fragment:OutputFragment,payload_children:Vec<dm_store::Key>)->Result<(),String>{
+        let encode_start=std::time::Instant::now();
         fragment.code_word_count=Some(fragment.wire_code.as_ref().map_or(fragment.words.len(),|handle|handle.word_count()) as u32);
         if fragment.wire_code.is_none(){return Ok(());}
         let Some(recipe_identity)=fragment.recipe_identity() else {return Ok(());};

@@ -119,10 +119,10 @@ impl VerifiedCodeHandle {
     }
 }
 /// Publication-local receipts: never persisted or reused across target stages.
-pub(crate) struct CodePayloadAdopter{receipts:BTreeMap<String,(dm_store::Store,String,usize,usize)>,account:Arc<AllocationAccount>,leases:Vec<AllocationReservation>,pub(crate) adopted:usize,pub(crate) reused:usize,pub(crate) batches:usize}
+pub struct CodePayloadAdopter{receipts:BTreeMap<String,(dm_store::Store,String,usize,usize)>,account:Arc<AllocationAccount>,leases:Vec<AllocationReservation>,pub(crate) adopted:usize,pub(crate) reused:usize,pub(crate) batches:usize}
 impl Default for CodePayloadAdopter{fn default()->Self{Self{receipts:Default::default(),account:Default::default(),leases:Vec::new(),adopted:0,reused:0,batches:0}}}
 impl CodePayloadAdopter{
- pub(crate) fn adopt(&mut self,rows:&mut [VerifiedCodeHandle],target:&dm_store::Store,stage:&dm_store::ProducerStage,code:Option<&CodeObjectStore>)->io::Result<Vec<dm_store::Key>>{
+ pub fn adopt(&mut self,rows:&mut [VerifiedCodeHandle],target:&dm_store::Store,stage:&dm_store::ProducerStage,code:Option<&CodeObjectStore>)->io::Result<Vec<dm_store::Key>>{
   const LIMIT:usize=1024*1024;
   if rows.len()>64||rows.iter().any(|row|!row.valid()){return Err(invalid("code adoption window"));}
   let metadata=rows.iter().map(|row|target.database_path().as_os_str().len()*8+row.source.as_ref().map_or(512,|source|source.database.as_os_str().len()*8+source.namespace.len()*4+1024)).sum::<usize>();
@@ -165,7 +165,7 @@ impl CodePayloadAdopter{
    for &index in &indices{let base=&bases[index];if self.receipts.len()<2048&&!self.receipts.contains_key(base.digest()){let charge=512+source.database_path().as_os_str().len()*4+namespace.len()*2;if let Some(lease)=self.account.try_reserve(charge,8*LIMIT){self.receipts.insert(base.digest.clone(),(source.clone(),namespace.clone(),base.words,base.width));self.leases.push(lease);}}}
    self.reused+=end-at-indices.len();drop(pins);at=end;
   }
-  let keys=bases.iter().map(|base|dm_store::Key::new("owned-wire-list-object-v1",base.digest())).collect();
+  let keys=rows.iter().map(|row|dm_store::Key::new("owned-wire-list-object-v1",row.base_handle().digest())).collect();
   for row in rows{row.source=Some(crate::typed_pages::PageSource{database:target.database_path().to_owned(),namespace:"owned-wire-list-object-v1".into(),store:Some(target.clone()),pin:None,stage:Some(stage.clone())});}Ok(keys)
  }
 }
