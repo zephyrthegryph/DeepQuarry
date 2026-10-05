@@ -1,6 +1,6 @@
 //! Short shared connection leases amortize redb recovery/allocator publication.
 //! Derived cache commits are atomic but coalesce durable checkpoints over at
-//! most 32 commits, one MiB of logical writes, or one second (age-polled). This is not a
+//! most 128 commits, one MiB of logical writes, or one second (age-polled). This is not a
 //! physical-memory bound. Existing redb cache/admission limits remain in force.
 //! A crash may discard the uncheckpointed derived suffix; authoritative source
 //! and emitted output files do not use this write path. Every lease handoff
@@ -12,7 +12,7 @@ const OWNERSHIP: Duration = Duration::from_millis(250);
 // Older callers do not signal the request gate. Keep a conservative periodic
 // handoff for them; current callers receive demand-driven handoffs sooner.
 const COMPATIBILITY_HANDOFF:Duration=Duration::from_secs(2);
-const COMMIT_WINDOW: usize = 32;
+const COMMIT_WINDOW: usize = 128;
 const BYTE_WINDOW: usize = 1024 * 1024;
 const CHECKPOINT_AGE: Duration = Duration::from_secs(1);
 const CACHE_LIMIT: usize = 64 * 1024 * 1024;
