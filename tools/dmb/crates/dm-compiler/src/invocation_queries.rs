@@ -321,10 +321,16 @@ impl InvocationQueries {
         Ok((value.as_ref().clone(),identity))
     }
     fn resolve(&mut self,context:&mut MetadataContext,key:Named,active:&mut HashSet<Named>)->Result<Arc<MetadataRecord>,String> {
-        context.check_source()?;let result=self.resolve_inner(context,key,active);context.check_source()?;result
+        // One synchronous resolve request cannot publish ordered overrides or
+        // trim the context. Share only its recording traversal, never its
+        // validation authority, and discard the set before any publication.
+        self.resolve_recorded(context,key,active,&mut HashSet::new())
     }
-    fn resolve_inner(&mut self,context:&mut MetadataContext,key:Named,active:&mut HashSet<Named>)->Result<Arc<MetadataRecord>,String> {
-        if let Some(record)=context.published.get(&key).or_else(||context.current.get(&key)).cloned(){context.record_dependencies(&key,&record,&mut HashSet::new());return Ok(record);}
+    fn resolve_recorded(&mut self,context:&mut MetadataContext,key:Named,active:&mut HashSet<Named>,recorded:&mut HashSet<Named>)->Result<Arc<MetadataRecord>,String> {
+        context.check_source()?;let result=self.resolve_inner(context,key,active,recorded);context.check_source()?;result
+    }
+    fn resolve_inner(&mut self,context:&mut MetadataContext,key:Named,active:&mut HashSet<Named>,recorded:&mut HashSet<Named>)->Result<Arc<MetadataRecord>,String> {
+        if let Some(record)=context.published.get(&key).or_else(||context.current.get(&key)).cloned(){context.record_dependencies(&key,&record,recorded);return Ok(record);}
         if !active.insert(key.clone()){return Err("cyclic procedure metadata ancestry".into());}
         // Persisted recipes already contain the complete observation program.
         // Restore that DAG directly before constructing a second fresh proof.
@@ -340,14 +346,14 @@ impl InvocationQueries {
                 for (read,_) in &record.reads {
                     if let MetadataRead::Resolved(parent)=read {
                         context.add_dependent(parent.clone(),key.clone());
-                        self.resolve(context,parent.clone(),active)?;
+                        self.resolve_recorded(context,parent.clone(),active,recorded)?;
                     }
                 }
                 if self.validity.validate(&record,context) {
                     self.metadata_reused+=1;
                     active.remove(&key);
                     context.remember_current(key.clone(),Arc::clone(&record));
-                    context.record_dependencies(&key,&record,&mut HashSet::new());return Ok(record);
+                    context.record_dependencies(&key,&record,recorded);return Ok(record);
                 }
             }
         }
@@ -364,7 +370,7 @@ impl InvocationQueries {
             if let Some(owner)=context.parent(&key.0)?.flatten() {
                 let parent_key=(owner,key.1.clone(),key.2);
                 context.add_dependent(parent_key.clone(),key.clone());
-                let parent=self.resolve(context,parent_key.clone(),active)?;
+                let parent=self.resolve_recorded(context,parent_key.clone(),active,recorded)?;
                 crate::observed_dependencies::record(&mut reads,MetadataRead::Resolved(parent_key),parent.semantic_identity.clone());
                 Some(parent)
             }else{None}
@@ -421,7 +427,7 @@ impl InvocationQueries {
             }
             record
         };
-        active.remove(&key);context.remember_current(key.clone(),Arc::clone(&record));context.record_dependencies(&key,&record,&mut HashSet::new());Ok(record)
+        active.remove(&key);context.remember_current(key.clone(),Arc::clone(&record));context.record_dependencies(&key,&record,recorded);Ok(record)
     }
 }
 
