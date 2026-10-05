@@ -15,13 +15,14 @@ pub(super) fn publish_owned(store:&Store,recipes:&[child_results::Recipe],projec
 fn publish_inner(store:&Store,recipes:&[child_results::Recipe],project:&Path,stage:Option<&dm_store::ProducerStage>)->Result<(Option<QueryResultDescriptor>,Vec<dm_store::Key>),String>{
  if recipes.is_empty(){return Ok((None,Vec::new()));}if recipes.len()>1024{return Err("child recipe count bound".into());}
  let query=QueryResults::new(store.clone(),NAMESPACE).map_err(|e|e.to_string())?;
+ let mut readsets=readset_transport::Session::new(store,project);
  let mut pages=Vec::new();let mut rows=Vec::new();let mut bytes=0usize;let mut total=0usize;let mut leases=Vec::<readset_transport::PublishedReads>::new();let mut lease_bytes=0usize;
  let flush=|rows:&mut Vec<Row>,pages:&mut Vec<QueryResultDescriptor>,leases:&mut Vec<readset_transport::PublishedReads>|->Result<(),String>{
   let payload=serde_json::to_vec(rows).map_err(|e|e.to_string())?;if payload.len()>1024*1024{return Err("recipe page payload bound".into());}
   let dependencies=rows.iter().map(|row|row.reads.locator()).collect();pages.push(addressed(&query,payload,dependencies,stage)?);for lease in leases.drain(..){lease.parent_published()?;}rows.clear();Ok(())
  };
  for recipe in recipes{
-  let reads=readset_transport::publish(store,&recipe.result.current(),project)?;
+  let reads=readsets.publish(&recipe.result.current())?;
   if !rows.is_empty()&&lease_bytes.saturating_add(reads.retained_bytes())>8*1024*1024{flush(&mut rows,&mut pages,&mut leases)?;bytes=0;lease_bytes=0;}
   let descriptor=reads.descriptor.clone();
   if let Some(stage)=stage{let witnesses=store.witness_many(&[descriptor.locator()],4096,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("recipe readset handoff conflict".into())}}

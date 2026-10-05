@@ -33,7 +33,7 @@ impl Writer<'_>{
   let address=Arc::as_ptr(node)as usize;if let Some(value)=self.memo.get(&address){return Ok(value.clone());}
   if depth>32||self.memo.len()>=MAX_OWNED_NODES{return Err("transition DAG bound".into());}
   let(output,dependencies)=match &node.output{
-   Output::Leaf{family,value}=>{let pending=ordered_blocks_disk::prepare(self.store,*family,std::slice::from_ref(value))?;let block=pending.transfer(self.store,&self.stage)?.pop().ok_or("transition leaf root missing")?;(WireOutput::Leaf{family:*family,block:block.clone()},vec![block.locator()])},
+   Output::Leaf{family,value}=>{let block=if let Some(block)=ordered_blocks_disk::carry_block(self.store,*family,value,&self.stage)?{block}else{let pending=ordered_blocks_disk::prepare(self.store,*family,std::slice::from_ref(value))?;pending.transfer(self.store,&self.stage)?.pop().ok_or("transition leaf root missing")?};(WireOutput::Leaf{family:*family,block:block.clone()},vec![block.locator()])},
    Output::Branch(left,right)=>{let l=self.node(&left.node,depth+1)?;let r=self.node(&right.node,depth+1)?;(WireOutput::Branch{left:l.clone(),right:r.clone(),left_offset:left.offset,right_offset:right.offset},vec![l.locator(),r.locator()])}
   };
   let wire=Wire{unit_emission:node.unit_emission,literals:node.literals.to_vec(),flat_unit:node.flat_unit,version:1,compiler:cache_compiler_fingerprint(),effect:node.result.effect,license:node.result.license(),physical_start:node.physical_start,source_lines:node.source_lines,line_sensitive:node.line_sensitive,conditionals:node.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect(),output};
@@ -44,16 +44,35 @@ impl Writer<'_>{
   self.bytes+=record.payload.len()+1024;self.pending.push(record);self.memo.insert(address,descriptor.clone());Ok(descriptor)
  }
 }
-pub(super) fn publish(store:&Store,project:&Path,family:[u8;32],rows:&[Arc<Transition>])->Result<(),String>{
- let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
- let mut writer=Writer{store,query:QueryResults::new(store.clone(),NODES).map_err(|e|e.to_string())?,stage,memo:BTreeMap::new(),pending:Vec::new(),bytes:0,total:0};
- let roots=rows.iter().map(|row|writer.node(row,0)).collect::<Result<Vec<_>,_>>()?;writer.flush()?;
- let directory=Directory{version:1,compiler:cache_compiler_fingerprint(),family,roots};let payload=serde_json::to_vec(&directory).map_err(|e|e.to_string())?;if payload.len()>32*1024{return Err("transition directory bound".into());}
- let name=format!("{:x}",Sha256::digest(&payload));let packed=dm_store::PackedRecords::new(store.clone(),DIRECTORIES).map_err(|e|e.to_string())?;let key=packed.locator_key(&name);
- let edges=BTreeMap::from([(key.clone(),directory.roots.iter().map(Descriptor::locator).collect())]);
- match packed.write_many_owned(&[(name,payload)],&edges,&writer.stage,None).map_err(|e|e.to_string())?{dm_store::Commit::Applied=>{},dm_store::Commit::Conflict=>return Err("transition directory publication conflict".into())};
- let batch=store.read_many_bounded(&[key],4096,4096,None).map_err(|e|e.to_string())?;let witness=batch.witnesses.first().ok_or("transition directory witness missing")?;
- let _pin=publisher(store,project,family)?.publish(witness,None).map_err(|e|e.to_string())?;writer.stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;Ok(())
+fn writer(store:&Store)->Result<Writer<'_>,String>{Ok(Writer{store,query:QueryResults::new(store.clone(),NODES).map_err(|e|e.to_string())?,stage:store.begin_producer_stage(None).map_err(|e|e.to_string())?,memo:BTreeMap::new(),pending:Vec::new(),bytes:0,total:0})}
+fn finish_window(writer:&mut Writer<'_>,publishers:&mut Vec<dm_store::ScopedRootPublisher>,witnesses:&mut Vec<dm_store::ReadWitness>)->Result<(),String>{
+ if witnesses.is_empty(){return Ok(());}
+ let _pins=dm_store::ScopedRootPublisher::publish_many(publishers,witnesses,None).map_err(|e|e.to_string())?;
+ writer.stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+ publishers.clear();witnesses.clear();Ok(())
+}
+/// One immutable publication invocation shares exact node descriptors while its
+/// bounded writer stage owns their closures. Window rotation publishes all roots
+/// before releasing that memo; no validity flag or cross-request pointer escapes.
+pub(super) fn publish_many(store:&Store,requests:&[(PathBuf,[u8;32],Vec<Arc<Transition>>)]) ->Result<(),String>{
+ let mut writer=writer(store)?;let mut publishers=Vec::new();let mut witnesses=Vec::new();
+ for(project,family,rows)in requests{
+  if !witnesses.is_empty()&&(witnesses.len()==32||writer.stage.retained_bytes().saturating_add(writer.memo.len()*1024)>4*1024*1024){finish_window(&mut writer,&mut publishers,&mut witnesses)?;writer=self::writer(store)?;}
+  let roots=match rows.iter().map(|row|writer.node(row,0)).collect::<Result<Vec<_>,_>>(){
+   Ok(roots)=>roots,
+   Err(error)if !witnesses.is_empty()&&(error=="transition DAG bound"||error=="transition encoded DAG bound"||error=="producer stage ownership exceeds bounds")=>{
+    finish_window(&mut writer,&mut publishers,&mut witnesses)?;writer=self::writer(store)?;
+    rows.iter().map(|row|writer.node(row,0)).collect::<Result<Vec<_>,_>>()?
+   },
+   Err(error)=>return Err(error),
+  };writer.flush()?;
+  let directory=Directory{version:1,compiler:cache_compiler_fingerprint(),family:*family,roots};let payload=serde_json::to_vec(&directory).map_err(|e|e.to_string())?;if payload.len()>32*1024{return Err("transition directory bound".into());}
+  let name=format!("{:x}",Sha256::digest(&payload));let packed=dm_store::PackedRecords::new(store.clone(),DIRECTORIES).map_err(|e|e.to_string())?;let key=packed.locator_key(&name);
+  let edges=BTreeMap::from([(key.clone(),directory.roots.iter().map(Descriptor::locator).collect())]);
+  if packed.write_many_owned(&[(name,payload)],&edges,&writer.stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("transition directory publication conflict".into());}
+  let observed=store.witness_many(&[key],4096,None).map_err(|e|e.to_string())?;witnesses.push(observed.into_iter().next().ok_or("transition directory witness missing")?);publishers.push(publisher(store,project,*family)?);
+ }
+ finish_window(&mut writer,&mut publishers,&mut witnesses)
 }
 pub(super) fn read(store:&Store,project:&Path,family:[u8;32],queries:&mut include_queries::IncludeQueries)->Result<Vec<Arc<Transition>>,String>{
  let Some(pin)=publisher(store,project,family)?.pin_current(None).map_err(|e|e.to_string())? else{return Ok(Vec::new());};

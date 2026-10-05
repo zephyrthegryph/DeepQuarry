@@ -22,6 +22,28 @@ pub(super) fn publish(store:&Store,node:&Arc<ReadNode>,project:&Path)->Result<Pu
     let stage=store.begin_producer_stage(None).map_err(|e|e.to_string())?;
     let mut writer=Writer{query,stage:stage.clone(),project,memo:BTreeMap::new(),bytes:0,rows:0,pending:Vec::new(),pending_bytes:0};let result=writer.node(node,0)?;writer.flush()?;Ok(PublishedReads{descriptor:result,stage})
 }
+/// A publication-call-local immutable read graph workspace. Each returned lease
+/// retains the actual writer stage; rotating the bounded memo never releases a
+/// source still awaiting its parent handoff.
+pub(super) struct Session<'a>{store:&'a Store,project:&'a Path,writer:Option<Writer<'a>>}
+impl<'a> Session<'a>{
+ pub fn new(store:&'a Store,project:&'a Path)->Self{Self{store,project,writer:None}}
+ fn reset(&mut self)->Result<(),String>{let stage=self.store.begin_producer_stage(None).map_err(|e|e.to_string())?;self.writer=Some(Writer{query:QueryResults::new(self.store.clone(),NAMESPACE).map_err(|e|e.to_string())?,stage,project:self.project,memo:BTreeMap::new(),bytes:0,rows:0,pending:Vec::new(),pending_bytes:0});Ok(())}
+ pub fn publish(&mut self,node:&Arc<ReadNode>)->Result<PublishedReads,String>{
+  if self.writer.is_none(){self.reset()?;}
+  let result=self.writer.as_mut().unwrap().node(node,0);
+  let descriptor=match result{
+   Ok(value)=>value,
+   Err(error)if error=="readset transport byte bound"||error=="readset transport node bound"=>{
+    // Only local capacity rotates. Storage/schema/source failures propagate.
+    // Previously issued leases continue to own the old writer independently.
+    self.reset()?;self.writer.as_mut().unwrap().node(node,0)?
+   },
+   Err(error)=>return Err(error),
+  };
+  let writer=self.writer.as_mut().unwrap();writer.flush()?;Ok(PublishedReads{descriptor,stage:writer.stage.clone()})
+ }
+}
 struct Writer<'a>{query:QueryResults,stage:ProducerStage,project:&'a Path,memo:BTreeMap<[u8;32],QueryResultDescriptor>,bytes:usize,rows:usize,pending:Vec<QueryResultRecord>,pending_bytes:usize}
 impl Writer<'_>{
  fn flush(&mut self)->Result<(),String>{if self.pending.is_empty(){return Ok(());}self.query.publish_owned(&self.pending,&self.stage,None).map_err(|e|e.to_string())?;self.pending.clear();self.pending_bytes=0;Ok(())}
@@ -37,8 +59,9 @@ impl Writer<'_>{
   self.pending_bytes+=charge;self.pending.push(record);Ok(descriptor)
  }
  fn node(&mut self,node:&Arc<ReadNode>,depth:usize)->Result<QueryResultDescriptor,String>{
-  if depth>64||self.memo.len()>=8192{return Err("readset transport node bound".into());}
+  if depth>64{return Err("readset transport node bound".into());}
   if let Some(found)=self.memo.get(&node.identity){return Ok(found.clone());}
+  if self.memo.len()>=8192{return Err("readset transport node bound".into());}
   let mut sources=BTreeMap::new();let mut children=Vec::new();
   for part in node.parts(){match part{
    ReadPart::Source(path,digest)=>{let path=path.strip_prefix(self.project).unwrap_or(path).to_path_buf();if sources.insert(path,digest).is_some_and(|old|old!=digest){return Err("conflicting recorded source".into());}},

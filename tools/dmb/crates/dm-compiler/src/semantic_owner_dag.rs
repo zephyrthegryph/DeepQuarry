@@ -233,46 +233,26 @@ impl SourceShard {
   let account={let window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
    if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Arc::clone(plan));}
    Arc::clone(&window.account)};
-  // Batched bounded payload demand. No shared cache lock spans IO or decode.
+  // Owner composition visits lexical paths, not adjacent source slots. Only
+  // demand the required descriptor: neighboring plans otherwise get decoded
+  // repeatedly after the bounded window evicts them.
+  let _transport=reserve_source(1024*1024).ok_or("source owner transport exceeds working admission")?;
   let store=self.source_store.clone().ok_or("source owner store unavailable")?;
   let query=dm_store::QueryResults::new(store,source_plan_namespace()).map_err(|e|e.to_string())?;
-  let start=slot/64*64;let selected=&rows[start..(start+64).min(rows.len())];
-  let descriptors=selected.iter().map(|row|row.result.clone()).collect::<Vec<_>>();
-  let batch=query.read_many(&descriptors,1024*1024,4*1024*1024,None);
-  let (selected,payloads)=match batch{
-   Ok(payloads)=>(selected,payloads),
-   Err(error)if error.kind()==std::io::ErrorKind::InvalidInput=>{
-    (&rows[slot..slot+1],query.read_many(&[wanted.result.clone()],1024*1024,1024*1024,None).map_err(|e|e.to_string())?)
-   },Err(error)=>return Err(error.to_string()),
-  };
-  // Required row first; optional neighboring rows cannot consume its allowance.
-  let mut demands=selected.iter().zip(payloads).collect::<Vec<_>>();
-  demands.sort_by_key(|(row,_)|row.identity!=wanted.identity);
-  let mut requested=None;
-  for(row,payload)in demands{
-   let required=row.identity==wanted.identity;
-   if row.result.key()!=row.identity{return Err("source owner result key mismatch".into());}
-   let bytes=payload.ok_or("owned source owner payload absent")?;
-   let allowance=source_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("unsupported source owner allocation framing")?;
-   let reservation={let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
-    if let Some(plan)=window.rows.get(&row.identity){if plan.semantic_identity!=row.semantic{return Err("cached source owner semantic mismatch".into());}if required{requested=Some(Arc::clone(plan));}continue;}
-    if account.live_bytes().saturating_add(allowance)>LIMIT||window.rows.len()>=64{window.rows.clear();window.route_pages.clear();}
-    if account.live_bytes().saturating_add(allowance)>LIMIT{
-     if required{return Err("source owner concurrent decode exceeds retained bound".into());}else{continue;}
-    }account.reserve(allowance)};
-   let mut plan:default_plans::OwnerDeclarationPlan=rmp_serde::from_slice(&bytes).map_err(|e|format!("source owner payload: {e}"))?;
-   if plan.identity!=row.identity||plan.semantic_identity!=row.semantic{return Err("source owner payload identity mismatch".into());}
-   let charge=plan_charge(&plan)+row.identity.len()+128;
-   let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());drop(reservation);
-   if let Some(existing)=window.rows.get(&row.identity){if existing.semantic_identity!=row.semantic{return Err("cached source owner semantic mismatch".into());}if required{requested=Some(Arc::clone(existing));}continue;}
-   if window.account.live_bytes().saturating_add(charge)>LIMIT{window.rows.clear();window.route_pages.clear();}
-   if window.account.live_bytes().saturating_add(charge)>LIMIT{
-    if required{return Err("source owner decoded window exceeds retained bound".into());}else{continue;}
-   }
-   plan.source_lease=Some(Arc::new(window.account.reserve(charge)));let plan=Arc::new(plan);
-   if required{requested=Some(Arc::clone(&plan));}window.rows.insert(row.identity.clone(),plan);
-  }
-  requested.ok_or_else(||"source owner required row unresolved".into())
+  let bytes=query.read_many(std::slice::from_ref(&wanted.result),1024*1024,1024*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("owned source owner payload absent")?;
+  let allowance=source_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("unsupported source owner allocation framing")?;
+  let mut reservation={let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+   if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Arc::clone(plan));}
+   if account.live_bytes().saturating_add(allowance)>LIMIT||window.rows.len()>=64{window.rows.clear();window.route_pages.clear();}
+   account.try_reserve(allowance,LIMIT).ok_or("source owner concurrent decode exceeds retained bound")?};
+  let mut plan:default_plans::OwnerDeclarationPlan=rmp_serde::from_slice(&bytes).map_err(|e|format!("source owner payload: {e}"))?;
+  if plan.identity!=wanted.identity||plan.semantic_identity!=wanted.semantic{return Err("source owner payload identity mismatch".into());}
+  let charge=plan_charge(&plan)+wanted.identity.len()+128;
+  let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+  if let Some(existing)=window.rows.get(&wanted.identity){if existing.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Arc::clone(existing));}
+  if charge>allowance{return Err("source owner decoded allocation exceeds admitted bound".into());}
+  reservation.resize(charge);plan.source_lease=Some(Arc::new(reservation));let plan=Arc::new(plan);
+  window.rows.insert(wanted.identity.clone(),Arc::clone(&plan));Ok(plan)
 
  }
 
@@ -495,21 +475,28 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
    let plans=default_plans::owner_batch(&batch,workers);
    let batch_bytes=plans.capacity()*std::mem::size_of::<Arc<default_plans::OwnerDeclarationPlan>>()+plans.iter().map(|plan|plan_charge(plan)).sum::<usize>()+batch.capacity()*std::mem::size_of::<&Item>();
    if !resize_source(&mut batch_lease,allowance,batch_bytes){return Err("source changed plan batch exceeds working admission".into());}
-   for(offset,group)in plans.chunks(4).enumerate(){
-    let base=at+offset*4;
-    let _encoded_lease=carry_window.reserve_required(group.len().saturating_mul(1024*1024+1024)).ok_or("source plan encoding exceeds working admission")?;
-    let mut records=Vec::new();
-    for(local,plan)in group.iter().enumerate(){
-     let index=missing[base+local].0;
+   // Account both the pending publication window and one encoding buffer.
+   // Three MiB pending plus one MiB scratch stays inside the existing four
+   // MiB transport admission; actual charged bytes select the batch boundary.
+   let _encoded_lease=carry_window.reserve_required(4*1024*1024).ok_or("source plan encoding exceeds working admission")?;
+   let mut first=0;
+   while first<plans.len(){
+    let mut records=Vec::new();let mut charge=0usize;let mut last=first;
+    while last<plans.len()&&records.len()<128{
+     let plan=&plans[last];let index=missing[at+last].0;
      if plan.identity!=inputs[index].1{return Err("derived current source owner key mismatch".into());}
-     records.push(dm_store::QueryResultRecord{key:plan.identity.clone(),payload:bounded_encode(plan.as_ref(),1024*1024)?,dependencies:Vec::new()});
+     let payload=bounded_encode(plan.as_ref(),1024*1024)?;
+     let next=charge.saturating_add(payload.capacity()).saturating_add(plan.identity.len()).saturating_add(256);
+     if !records.is_empty()&&next>3*1024*1024{break;}
+     charge=next;records.push(dm_store::QueryResultRecord{key:plan.identity.clone(),payload,dependencies:Vec::new()});last+=1;
     }
     let descriptors=query.publish_owned(&records,&leaf_stage,None).map_err(|e|e.to_string())?;
-    if descriptors.len()!=group.len(){return Err("source plan publication extent mismatch".into());}
-    published+=group.len();
-    for(local,(plan,result))in group.iter().zip(descriptors).enumerate(){let index=missing[base+local].0;
+    if descriptors.len()!=last-first{return Err("source plan publication extent mismatch".into());}
+    published+=descriptors.len();
+    for(local,result)in descriptors.into_iter().enumerate(){let plan=&plans[first+local];let index=missing[at+first+local].0;
      rows[index]=Some(SourcePlanRow{path:inputs[index].0.clone(),identity:plan.identity.clone(),semantic:plan.semantic_identity.clone(),result});
     }
+    first=last;
    }
    at=end;
   }
@@ -652,8 +639,8 @@ fn decode_source_roster(bytes:&[u8],identity:&str,store:&Store)->Result<SourceSh
   if *bit||shard.descriptor(*slot).is_none_or(|row|row.0!=path){return Err("source roster coverage mismatch".into());}*bit=true;
  }}
  if covered.iter().any(|bit|!*bit){return Err("source roster incomplete".into());}
- if let Some(rows)=&shard.plan_rows{for row in rows{if row.result.key()!=row.identity{return Err("source plan descriptor mismatch".into());}
-  dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?.validate_descriptor(&row.result).map_err(|e|e.to_string())?;
+ if let Some(rows)=&shard.plan_rows{let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;for row in rows{if row.result.key()!=row.identity{return Err("source plan descriptor mismatch".into());}
+  query.validate_descriptor(&row.result).map_err(|e|e.to_string())?;
  }}
  Ok(shard)
 }

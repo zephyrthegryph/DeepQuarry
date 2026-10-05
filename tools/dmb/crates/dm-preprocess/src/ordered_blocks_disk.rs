@@ -31,24 +31,52 @@ fn selector(family:[u8;32])->Key{
 // This capability is issued only by the actual complete writer or verified reader.
 // It licenses exact StoredBlock bytes, not the partial semantic `effect` digest.
 pub(super) const METADATA_RECEIPT_BYTES:usize=16*1024;
-pub(super) struct MetadataReceipt{store:Store,_pin:dm_store::RootPin,sha:[u8;32],len:usize,pages:Vec<QueryResultDescriptor>,witnesses:Vec<dm_store::ReadWitness>}
+// Optional carry observation: stream each recipe separately into a bounded
+// digest. No accumulated vector of transitive source maps is retained.
+fn stamp_part<T:Serialize>(value:&T,remaining:&mut usize)->Option<[u8;32]>{
+ struct Sink{hash:Sha256,bytes:usize,limit:usize}
+ impl std::io::Write for Sink{
+  fn write(&mut self,bytes:&[u8])->std::io::Result<usize>{let next=self.bytes.checked_add(bytes.len()).filter(|next|*next<=self.limit).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidInput,"optional source stamp bound"))?;self.hash.update(bytes);self.bytes=next;Ok(bytes.len())}
+  fn flush(&mut self)->std::io::Result<()>{Ok(())}
+ }
+ let mut sink=Sink{hash:Sha256::new(),bytes:0,limit:*remaining};
+ // This serializer performs no source/store reads. Failure only omits this
+ // optional accelerator; mandatory current publication remains unchanged.
+ serde_json::to_writer(&mut sink,value).ok()?;*remaining-=sink.bytes;
+ Some(sink.hash.finalize().into())
+}
+fn source_stamp(result:&ordered_blocks::BlockResult)->Option<[u8;32]>{
+ let mut remaining=PUBLICATION_BYTES;let mut entry=DiskEntry::from(&result.receipt);entry.output_text.clear();entry.recipe_transport=None;
+ if let Some(node)=&result.receipt.dependency_node{entry.dependencies=node.flatten(&result.project,MAX_CACHED_PATHS)?;}
+ let conditionals=result.conditionals.iter().map(|c|[c.parent_active as u8,c.branch_taken as u8,c.active as u8,c.else_seen as u8]).collect::<Vec<_>>();
+ let base=stamp_part(&(entry,&result.owner,&result.project,result.effect,conditionals,result.source_lines,result.physical_start,result.line_sensitive),&mut remaining)?;
+ let mut hash=Sha256::new();hash.update(b"ordered-current-source-observation-v1");hash.update(base);hash.update((result.receipt.child_recipes.len()as u64).to_le_bytes());
+ for row in result.receipt.child_recipes.iter(){
+  let reads=row.result.current();let sources=reads.flatten(&result.project,MAX_CACHED_PATHS)?;
+  let digest=stamp_part(&(&row.path,&row.writes,&row.directories,row.result.effect,sources,row.result.license()),&mut remaining)?;
+  hash.update(digest);
+ }
+ Some(hash.finalize().into())
+}
+pub(super) struct MetadataReceipt{store:Store,_pin:dm_store::RootPin,sha:[u8;32],len:usize,family:[u8;32],source_stamp:Option<[u8;32]>,block:QueryResultDescriptor,block_witness:dm_store::ReadWitness,pages:Vec<QueryResultDescriptor>,witnesses:Vec<dm_store::ReadWitness>}
 impl MetadataReceipt{
- fn new(store:&Store,pin:&dm_store::RootPin,sha:[u8;32],len:usize,pages:Vec<QueryResultDescriptor>,expected:Option<Vec<dm_store::ReadWitness>>)->Result<Option<Arc<Self>>,String>{
+ fn new(store:&Store,pin:&dm_store::RootPin,sha:[u8;32],len:usize,family:[u8;32],source_stamp:Option<[u8;32]>,block:QueryResultDescriptor,pages:Vec<QueryResultDescriptor>,expected:Option<Vec<dm_store::ReadWitness>>)->Result<Option<Arc<Self>>,String>{
   let keys=pages.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
   let witnesses=store.witness_many(&keys,64*1024,None).map_err(|error|error.to_string())?;
   if expected.as_ref().is_some_and(|saved|saved.len()!=witnesses.len()||saved.iter().zip(&witnesses).any(|(old,current)|old.key!=current.key||old.value_digest!=current.value_digest)){return Err("ordered metadata receipt observation changed".into());}
   if witnesses.iter().any(|row|row.value_digest.is_none()){return Err("ordered metadata receipt missing page".into());}
-  let bytes=std::mem::size_of::<Self>()+pin.retained_bytes()+pages.capacity()*std::mem::size_of::<QueryResultDescriptor>()+pages.iter().map(|page|page.key().len()+page.locator().name.len()+512).sum::<usize>()+witnesses.capacity()*std::mem::size_of::<dm_store::ReadWitness>()+witnesses.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()+1024;
-  Ok((bytes<=METADATA_RECEIPT_BYTES).then(||Arc::new(Self{store:store.clone(),_pin:pin.clone(),sha,len,pages,witnesses})))
+  let block_witness=store.witness_many(&[block.locator()],4096,None).map_err(|e|e.to_string())?.pop().filter(|row|row.value_digest.is_some()).ok_or("ordered block receipt root missing")?;
+  let bytes=std::mem::size_of::<Self>()+pin.retained_bytes()+block.key().len()+block.locator().name.len()+block_witness.key.namespace.capacity()+block_witness.key.name.capacity()+block_witness.value_digest.as_ref().map_or(0,String::capacity)+512+pages.capacity()*std::mem::size_of::<QueryResultDescriptor>()+pages.iter().map(|page|page.key().len()+page.locator().name.len()+512).sum::<usize>()+witnesses.capacity()*std::mem::size_of::<dm_store::ReadWitness>()+witnesses.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()+1024;
+  Ok((bytes<=METADATA_RECEIPT_BYTES).then(||Arc::new(Self{store:store.clone(),_pin:pin.clone(),sha,len,family,source_stamp,block,block_witness,pages,witnesses})))
  }
 }
 pub(super) struct PublishedRoots {pub descriptors:Vec<QueryResultDescriptor>,pub pin:dm_store::RootPin}
 fn publisher(store:&Store,project:&Path,family:[u8;32])->Result<dm_store::ScopedRootPublisher,String>{let scope=format!("{}:{:x}",project.to_string_lossy(),Sha256::digest(family));dm_store::ScopedRootPublisher::new(store.clone(),ALIASES,&scope).map_err(|e|e.to_string())}
 fn retain(store:&Store,stage:&dm_store::ProducerStage,keys:&[Key])->Result<(),String>{for keys in keys.chunks(256){let witnesses=store.witness_many(keys,1024*1024,None).map_err(|e|e.to_string())?;match stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?{Commit::Applied=>{},Commit::Conflict=>return Err("ordered child retention conflict".into())}}Ok(())}
-type MintedMetadata=(Arc<std::sync::Mutex<Option<Arc<MetadataReceipt>>>>,[u8;32],usize,Vec<QueryResultDescriptor>);
+type MintedMetadata=(Arc<std::sync::Mutex<Option<Arc<MetadataReceipt>>>>,[u8;32],usize,[u8;32],Option<[u8;32]>,QueryResultDescriptor,Vec<QueryResultDescriptor>);
 pub(super) struct PendingRoots{pub descriptors:Vec<QueryResultDescriptor>,stage:dm_store::ProducerStage,witness:dm_store::ReadWitness,publisher:Option<dm_store::ScopedRootPublisher>,minted:Vec<MintedMetadata>}
 impl PendingRoots{
- pub fn retained_bytes(&self)->usize{self.stage.retained_bytes()+self.publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.minted.iter().map(|(_,_,_,pages)|pages.len()*1024).sum::<usize>()}
+ pub fn retained_bytes(&self)->usize{self.stage.retained_bytes()+self.publisher.as_ref().map_or(0,dm_store::ScopedRootPublisher::retained_bytes)+self.minted.iter().map(|(_,_,_,_,_,_,pages)|pages.len()*1024).sum::<usize>()}
  /// A transition already owns its leaf root. No independent block alias or
  /// reader pin is required for this local producer-to-parent handoff.
  pub fn transfer(self,store:&Store,parent:&dm_store::ProducerStage)->Result<Vec<QueryResultDescriptor>,String>{
@@ -58,6 +86,16 @@ impl PendingRoots{
 }
 pub(super) fn publish(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<PublishedRoots,String>{
  let pending=prepare(store,family,results)?;finish_many(store,vec![pending])?.pop().ok_or("ordered publication missing".into())
+}
+/// This complete source root was issued to the same immutable BlockResult by
+/// its successful writer/reader. Every receipt-changing clone clears metadata.
+pub(super) fn carry_block(store:&Store,family:[u8;32],result:&ordered_blocks::BlockResult,parent:&dm_store::ProducerStage)->Result<Option<QueryResultDescriptor>,String>{
+ let source=result.metadata.lock().map_err(|_|"ordered metadata receipt poisoned")?.clone();
+ let Some(source)=source.filter(|row|row.store.same_store(store)&&row.family==family)else{return Ok(None);};
+ let Some(stamp)=source_stamp(result)else{return Ok(None);};
+ if source.source_stamp!=Some(stamp){return Ok(None);}
+ if parent.retain_named(std::slice::from_ref(&source.block_witness),None).map_err(|e|e.to_string())?!=Commit::Applied{return Err("owned ordered block handoff conflict".into());}
+ Ok(Some(source.block.clone()))
 }
 pub(super) fn prepare(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::BlockResult>])->Result<PendingRoots,String>{
     if results.is_empty()||results.len()>2{return Err("ordered variant bound".into());}
@@ -108,12 +146,12 @@ pub(super) fn prepare(store:&Store,family:[u8;32],results:&[Arc<ordered_blocks::
 
             (digest,metadata.len(),addressed)
         };
-        minted.push((result.metadata.clone(),digest,metadata_len,addressed.clone()));
+        let metadata_pages=addressed.clone();
         let root=Root{version:2,compiler:cache_compiler_fingerprint(),family,input:result.receipt.input_digest,metadata_sha:digest,metadata_len,metadata:addressed,license_sha,license_len:license_bytes.len(),license:licensed};
         let dependencies=root.metadata.iter().chain(&root.license).map(QueryResultDescriptor::locator).collect();
         let payload=serde_json::to_vec(&root).map_err(|e|e.to_string())?;
         let record=QueryResultRecord{key:format!("{:x}:{:x}:{:x}",Sha256::digest(family),Sha256::digest(root.input),Sha256::digest(&payload)),payload,dependencies};
-        roots.extend(QueryResults::new(store.clone(),ROOTS).map_err(|e|e.to_string())?.publish_owned(&[record],&stage,None).map_err(|e|e.to_string())?);
+        let issued=QueryResults::new(store.clone(),ROOTS).map_err(|e|e.to_string())?.publish_owned(&[record],&stage,None).map_err(|e|e.to_string())?.pop().ok_or("ordered root publication absent")?;minted.push((result.metadata.clone(),digest,metadata_len,family,source_stamp(result),issued.clone(),metadata_pages));roots.push(issued);
     }
     let payload=serde_json::to_vec(&roots).map_err(|e|e.to_string())?;if payload.len()>32*1024{return Err("ordered directory bound".into());}
     let name=format!("{:x}",Sha256::digest(&payload));let packed=dm_store::PackedRecords::new(store.clone(),DIRECTORIES).map_err(|e|e.to_string())?;let key=packed.locator_key(&name);
@@ -132,7 +170,7 @@ pub(super) fn finish_many(store:&Store,mut pending:Vec<PendingRoots>)->Result<Ve
  let mut output=Vec::with_capacity(pending.len());
  for(row,pin)in pending.into_iter().zip(pins){
   row.stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
-  for(slot,sha,len,pages)in row.minted{if let Some(receipt)=MetadataReceipt::new(store,&pin,sha,len,pages,None)?{*slot.lock().map_err(|_|"ordered metadata receipt poisoned")?=Some(receipt);}}
+  for(slot,sha,len,family,stamp,block,pages)in row.minted{if let Some(receipt)=MetadataReceipt::new(store,&pin,sha,len,family,stamp,block,pages,None)?{*slot.lock().map_err(|_|"ordered metadata receipt poisoned")?=Some(receipt);}}
   output.push(PublishedRoots{descriptors:row.descriptors,pin});
  }
  Ok(output)
@@ -187,8 +225,8 @@ pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryRe
         if let Some(recipe)=&receipt.recipe_transport{let(recipes,node)=child_results_disk::read(store,recipe,project,&receipt.dependencies)?;receipt.child_recipes=recipes;receipt.dependency_node=Some(node);}
         if !receipt.valid_emissions()||receipt.output_extent!=block.text_bytes||receipt.units.len()!=receipt.unit_digests.len()||receipt.units.len()!=receipt.unit_parents.len()||!receipt.unit_parents.iter().enumerate().all(|(index,parent)|parent.is_none_or(|parent|parent>index&&parent<receipt.units.len())){return Err("ordered child inventory mismatch".into());}
         if receipt.effect_identity(None)!=block.effect{return Err("ordered canonical effect receipt mismatch".into());}
-        let metadata_receipt=MetadataReceipt::new(store,&pin,root.metadata_sha,root.metadata_len,root.metadata.clone(),Some(metadata_witnesses))?;
-        output.push(ordered_blocks::BlockResult{metadata:Arc::new(std::sync::Mutex::new(metadata_receipt)),segments:Vec::new(),effect:block.effect,receipt,pin:Some(pin),layouts:block.layouts,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0});
+        let mut current=ordered_blocks::BlockResult{metadata:Default::default(),segments:Vec::new(),effect:block.effect,receipt,pin:Some(pin),layouts:block.layouts,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0};
+        let metadata_receipt=MetadataReceipt::new(store,current.pin.as_ref().ok_or("ordered source pin missing")?,root.metadata_sha,root.metadata_len,family,source_stamp(&current),descriptor.clone(),root.metadata.clone(),Some(metadata_witnesses))?;current.metadata=Arc::new(std::sync::Mutex::new(metadata_receipt));output.push(current);
     }
     Ok(output)
 }

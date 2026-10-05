@@ -51,9 +51,12 @@ impl Transitions{
  pub fn pending(&self)->bool{!self.dirty.is_empty()}
  pub fn publish_pending(&mut self,store:&dm_store::Store,queries:&mut include_queries::IncludeQueries)->Result<(),String>{
   fn project(node:&Transition)->&Path{match &node.output{Output::Leaf{value,..}=>&value.project,Output::Branch(left,_)=>project(&left.node)}}
+  let mut requests=Vec::new();let mut completed=Vec::new();
   for key in self.dirty.iter().copied().collect::<Vec<_>>(){
-   if let Some(rows)=self.entries.get(&key){let rows=rows.iter().filter(|row|queries.license_identity(&row.result.current(),project(row))==Some(row.certificate)&&queries.current_composed(&row.result.current())==Some(true)).cloned().collect::<Vec<_>>();if let Some(first)=rows.first(){ordered_transitions_disk::publish(store,project(first),key,&rows)?;}}self.dirty.remove(&key);
-  }Ok(())
+   if let Some(rows)=self.entries.get(&key){let rows=rows.iter().filter(|row|queries.license_identity(&row.result.current(),project(row))==Some(row.certificate)&&queries.current_composed(&row.result.current())==Some(true)).cloned().collect::<Vec<_>>();if let Some(first)=rows.first(){requests.push((project(first).to_path_buf(),key,rows));}}completed.push(key);
+  }
+  ordered_transitions_disk::publish_many(store,&requests)?;
+  for key in completed{self.dirty.remove(&key);}Ok(())
  }
  fn insert(&mut self,key:[u8;32],value:Arc<Transition>){
   if value.charge>LIMIT{return;}self.dirty.insert(key);while self.bytes.saturating_add(value.charge)>LIMIT||self.entries.len()>=1024{let Some((removed,old))=self.entries.pop_first()else{break;};self.dirty.remove(&removed);self.bytes=self.bytes.saturating_sub(old.iter().map(|old|old.charge).sum::<usize>());}
