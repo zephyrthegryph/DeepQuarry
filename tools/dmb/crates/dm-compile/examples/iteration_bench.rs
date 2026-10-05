@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -345,16 +345,37 @@ fn child(config_file: &Path, phase: &str, results_file: &Path) -> io::Result<()>
 }
 
 fn attach_trace(measurements: &mut [Measurement], path: &Path) -> io::Result<()> {
+    const LINE_BYTES: usize = 1024 * 1024;
+    const REPORT_BYTES: usize = 32 * 1024 * 1024;
+    let mut reader = BufReader::new(fs::File::open(path)?);
     let mut bytes = Vec::new();
-    fs::File::open(path)?
-        .take(32 * 1024 * 1024 + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > 32 * 1024 * 1024 {
-        return Err(error("trace exceeds 32MiB report bound"));
-    }
-    let text = String::from_utf8_lossy(&bytes);
+    let mut retained = 0usize;
     let mut active = None;
-    for line in text.lines() {
+    loop {
+        bytes.clear();
+        let mut oversized = false;
+        let mut consumed = false;
+        loop {
+            let buffer = reader.fill_buf()?;
+            if buffer.is_empty() { break; }
+            consumed = true;
+            let count = buffer.iter().position(|byte| *byte == b'\n').map_or(buffer.len(), |at| at + 1);
+            let ended = buffer[count - 1] == b'\n';
+            if !oversized && count <= LINE_BYTES.saturating_sub(bytes.len()) {
+                bytes.extend_from_slice(&buffer[..count]);
+            } else {
+                oversized = true;
+                bytes.clear();
+            }
+            reader.consume(count);
+            if ended { break; }
+        }
+        if !consumed { break; }
+        // Discard an oversized line without allocating its remainder. The raw
+        // trace remains available even when a summary line cannot be retained.
+        if oversized { continue; }
+        let text = String::from_utf8_lossy(&bytes);
+        let line = text.trim_end_matches(['\r', '\n']);
         if let Some(case) = line.strip_prefix("ITERATION_BEGIN|") {
             active = measurements.iter().position(|value| value.case == case);
             continue;
@@ -366,7 +387,13 @@ fn attach_trace(measurements: &mut [Measurement], path: &Path) -> io::Result<()>
         let Some(index) = active else {
             continue;
         };
-        measurements[index].trace.push(line.to_owned());
+        let routine = line.starts_with("DM_BUILD_TRACE store transaction:")
+            || line.starts_with("DM_BUILD_TRACE store connection open:")
+            || line.starts_with("DM_BUILD_TRACE store connection close:");
+        if !routine && line.len() <= REPORT_BYTES.saturating_sub(retained) {
+            retained += line.len();
+            measurements[index].trace.push(line.to_owned());
+        }
         if let Some(line) = line.strip_prefix("dm-compiled ") {
             if let Some((name, elapsed)) = line.rsplit_once(": ") {
                 if let Some(seconds) = elapsed
@@ -428,13 +455,19 @@ fn run_phase(
         std::thread::sleep(Duration::from_millis(20));
     };
     let process_seconds = started.elapsed().as_secs_f64();
+    if !status.success() && phase_error.is_none() {
+        phase_error = Some(format!("{name} exited with {status}"));
+    }
     let mut measurements: Vec<Measurement> = if results.exists() {
         serde_json::from_slice(&fs::read(&results)?).map_err(error)?
     } else {
         Vec::new()
     };
     if let Err(error) = attach_trace(&mut measurements, &stderr) {
-        phase_error = Some(error.to_string());
+        phase_error = Some(match phase_error {
+            Some(previous) => format!("{previous}; trace attachment: {error}"),
+            None => error.to_string(),
+        });
     }
     let success = status.success()
         && phase_error.is_none()
