@@ -4558,6 +4558,19 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         if reusable { session.store(skeleton_key.clone(), frozen, lowering_cache.cache_root()) }
         else { Arc::new(frozen) }
     };
+    // Declaration replay buffers and invocation preparation payloads are
+    // optional accelerators for the next structural edit. Current lowering
+    // consumes the accepted frozen prefix/directory, whose source pins remain
+    // live independently; retaining both phases only duplicates their backing.
+    let released_declarations=session.release_declaration_replay_buffer();
+    let released_invocations=session.release_invocation_admissions();
+    // The accepted shared resolver owns its exact descriptor directory, Store
+    // and root pin. Its declaration builder is not consulted during lowering.
+    let owner_builder_before=session.resident_bytes();
+    session.owner_bindings.clear();
+    session.declaration_source_receipts.clear();
+    let released_owner_bindings=owner_builder_before.saturating_sub(session.resident_bytes());
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration preparation buffers released before lowering: declaration_bytes={released_declarations} invocation_bytes={released_invocations} owner_binding_builder_bytes={released_owner_bindings}");}
     trace("declaration snapshot selected; output allocation start");
     session.owner_frames.lock().unwrap_or_else(|e|e.into_inner()).bind_revision(&skeleton_key);
     let mut dmb = frozen.image.snapshot().map_err(|error|error.to_string())?;

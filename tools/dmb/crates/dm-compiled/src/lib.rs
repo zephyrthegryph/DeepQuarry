@@ -1391,6 +1391,10 @@ impl Coordinator {
             .frontend_pool
             .take_or_insert(session_key, self.blobs.root.clone());
         frontend.set_segmented_source(expansion.source());
+        let released_preprocessing = self.frontend_pool.release_preprocessing_admissions(session_key);
+        if std::env::var_os("DM_BUILD_TRACE").is_some() {
+            eprintln!("DM_BUILD_TRACE preprocessing admissions released before compilation: bytes={released_preprocessing}");
+        }
         let result = self.prepare_native_build_with_frontend(
             artifact,
             project,

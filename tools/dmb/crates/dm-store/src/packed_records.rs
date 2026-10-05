@@ -53,10 +53,19 @@ fn reserve_writer_scratch<'a>(records:impl Iterator<Item=(&'a str,&'a [u8])>,dep
 // reused after Store observes the current authenticated head in a fresh transaction.
 #[derive(Default)]
 struct PageCache { bytes:usize, clock:u64, rows:BTreeMap<(PathBuf,Key),CachedPage> }
-struct CachedPage {record:crate::VerifiedRecord,decoded:Option<DecodedPage>,charge:usize,touched:u64}
+struct CachedPage {record:crate::VerifiedRecord,decoded:Option<DecodedPage>,charge:usize,touched:u64,lease:std::sync::Arc<dm_work::retained_memory::AllocationReservation>}
 #[derive(Clone)]
-struct DecodedPage {bytes:std::sync::Arc<[u8]>,offsets:std::sync::Arc<[(usize,usize,usize,usize)]>}
+struct DecodedPage {bytes:std::sync::Arc<[u8]>,offsets:std::sync::Arc<[(usize,usize,usize,usize)]>,_lease:Option<std::sync::Arc<dm_work::retained_memory::AllocationReservation>>,_record_lease:Option<std::sync::Arc<dm_work::retained_memory::AllocationReservation>>}
 impl PageCache {
+    fn admit(&mut self,extra:usize)->Option<std::sync::Arc<dm_work::retained_memory::AllocationReservation>>{
+        self.make_room(extra);
+        if let Some(lease)=page_cache_account().try_reserve(extra,64*1024*1024){return Some(std::sync::Arc::new(lease));}
+        // Global pressure may be caused by unrelated or escaped allocations.
+        // Drop optional cache ownership once rather than repeatedly scanning
+        // every row to find a victim when none can release enough live bytes.
+        self.rows.clear();self.bytes=0;
+        page_cache_account().try_reserve(extra,64*1024*1024).map(std::sync::Arc::new)
+    }
     fn make_room(&mut self,extra:usize) {
         while self.bytes.saturating_add(extra)>64*1024*1024 {
             let Some(key)=self.rows.iter().min_by_key(|(_,row)|row.touched).map(|(key,_)|key.clone())else{break;};
@@ -64,11 +73,15 @@ impl PageCache {
         }
     }
 }
+fn page_cache_account()->&'static std::sync::Arc<dm_work::retained_memory::AllocationAccount>{
+    static ACCOUNT:std::sync::OnceLock<std::sync::Arc<dm_work::retained_memory::AllocationAccount>>=std::sync::OnceLock::new();
+    ACCOUNT.get_or_init(||std::sync::Arc::new(Default::default()))
+}
 fn page_cache()->&'static std::sync::Mutex<PageCache> {
     static CACHE:std::sync::OnceLock<std::sync::Mutex<PageCache>>=std::sync::OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
-pub fn packed_page_resident_bytes()->usize {page_cache().lock().unwrap_or_else(|e|e.into_inner()).bytes}
+pub fn packed_page_resident_bytes()->usize {page_cache_account().live_bytes()}
 pub fn clear_packed_pages(){*page_cache().lock().unwrap_or_else(|e|e.into_inner())=PageCache::default();}
 #[derive(Clone,Copy,Debug,Default)]
 pub struct PackedReadStats {pub calls:u64,pub records:u64,pub pages:u64,pub cached_pages:u64,pub decoded_hits:u64,pub decoded_bytes:u64,pub physical_bytes:u64,pub requested_bytes:u64,pub locator_ns:u64,pub read_ns:u64,pub verification_ns:u64}
@@ -145,8 +158,8 @@ impl PackedRecords {
             if let Some(old)=cache.rows.remove(&identity){cache.bytes=cache.bytes.saturating_sub(old.charge);}
             let cost=value.bytes().len()+identity.0.as_os_str().len()*2+identity.1.namespace.len()+identity.1.name.len()+320;
             if cost>64*1024*1024{continue;}
-            cache.make_room(cost);cache.bytes+=cost;
-            cache.rows.insert(identity,CachedPage{record:value.clone(),decoded:None,charge:cost,touched});
+            let Some(lease)=cache.admit(cost)else{continue;};cache.bytes+=cost;
+            cache.rows.insert(identity,CachedPage{record:value.clone(),decoded:None,charge:cost,touched,lease});
         }
         Ok(batch)
     }
@@ -164,11 +177,16 @@ impl PackedRecords {
         self.reads.decoded_bytes.fetch_add(bytes.len() as u64,std::sync::atomic::Ordering::Relaxed);
         let offsets:std::sync::Arc<[_]>=decode_page(&bytes)?.into();
         let extra=offsets.len()*std::mem::size_of::<(usize,usize,usize,usize)>()+if compressed{bytes.len()}else{0};
-        let decoded=DecodedPage{bytes,offsets};
+        let mut decoded=DecodedPage{bytes,offsets,_lease:None,_record_lease:None};
         let mut cache=page_cache().lock().map_err(|_|invalid_data("packed page cache poisoned"))?;
-        cache.make_room(extra);
+        // Retained copies are optional. A required verified decode still
+        // returns under the caller's transport workspace when admission fails.
+        // Shared leases travel with escaped decoded Arcs after cache eviction.
+        decoded._record_lease=cache.rows.get(&identity).filter(|row|row.record.identity()==record.identity()).map(|row|row.lease.clone());
+        let Some(lease)=cache.admit(extra+std::mem::size_of::<DecodedPage>()+64)else{return Ok(decoded);};
+        decoded._lease=Some(lease);
         if let Some(row)=cache.rows.get_mut(&identity){
-            if row.record.identity()==record.identity()&&row.decoded.is_none(){row.decoded=Some(decoded.clone());row.charge+=extra;cache.bytes+=extra;}
+            if row.record.identity()==record.identity()&&row.decoded.is_none(){row.decoded=Some(decoded.clone());row.charge+=extra+std::mem::size_of::<DecodedPage>()+64;cache.bytes+=extra+std::mem::size_of::<DecodedPage>()+64;}
         }
         Ok(decoded)
     }

@@ -181,6 +181,13 @@ impl FrontendPool {
         self.trace_entry("discovery returned", &key);
         self.trim(0);
     }
+    /// Active compilation owns the prepared expansion and its source receipts.
+    /// The preprocessing database below is only a next-edit accelerator; retain
+    /// its disk inventory/pin while releasing duplicated decoded programs/results.
+    pub(crate) fn release_preprocessing_admissions(&mut self, key: &SessionKey) -> usize {
+        self.entries.get_mut(key).and_then(|entry| entry.discovery.as_mut())
+            .map_or(0, |discovery| discovery.trim_expansions_to(0))
+    }
     pub fn retention_budget(&self) -> usize { self.limits.max_bytes }
     pub fn stats(&self) -> FrontendPoolStats {
         let mut stats = self.stats;

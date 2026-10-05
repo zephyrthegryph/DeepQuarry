@@ -361,7 +361,7 @@ impl ProcedureFragments {
     pub(super) fn begin_range_publication(&mut self)->Result<Option<(dm_store::Store,dm_store::ProducerStage)>,String>{let Some(store)=self.store.clone()else{return Ok(None);};if self.projection_stage.is_none(){self.projection_stage=Some(store.begin_producer_stage(None).map_err(|error|error.to_string())?);}Ok(Some((store,self.projection_stage.as_ref().unwrap().clone())))}
     pub(super) fn retain_owned_range<T:serde::Serialize>(&mut self,proof:String,value:&T,dependencies:Vec<dm_store::Key>,stage:&dm_store::ProducerStage)->Result<dm_store::Key,String>{
       if proof.len()!=64||!proof.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err("range proof invalid".into());}let mut writer=RangeWriter(Vec::new());value.serialize(&mut rmp_serde::Serializer::new(&mut writer)).map_err(|error|error.to_string())?;let mut bytes=b"DMORNG02".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&writer.0));if bytes.len()>8*1024*1024{return Err("range compressed bound".into());}
-      let key=dm_store::Key::new(&self.ranges,proof);let digest=format!("{:x}",Sha256::digest(&bytes));if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&std::collections::BTreeMap::from([(key.clone(),dependencies)]),None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("owned range publication conflict".into());}
+      let key=dm_store::Key::new(&self.ranges,proof);let digest=format!("{:x}",Sha256::digest(&bytes));if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&Self::owned_range_edges(stage,&key,&dependencies).map_err(|error|error.to_string())?,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("owned range publication conflict".into());}
       if self.projection_complete.len()>=8192{return Err("range receipt inventory bound".into());}self.projection_complete.push(dm_store::ReadWitness{key:key.clone(),value_digest:Some(digest)});Ok(key)
     }
     pub(super) fn retain_coarse_range<T:serde::Serialize>(&mut self,proof:String,value:&T,children:&[String])->Result<(),String>{
@@ -425,16 +425,36 @@ impl ProcedureFragments {
         let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|error|error.to_string())?;
         let mut row:ProcedureRange=rmp_serde::from_slice(&raw).map_err(|error|error.to_string())?;Arc::make_mut(&mut row.physical).bind_payload_source(store).map_err(|error|error.to_string())?;self.remember_range_witness(batch.witnesses[0].clone());Ok(Some(row))
     }
+    fn owned_range_edges(stage:&dm_store::ProducerStage,parent:&dm_store::Key,children:&[dm_store::Key])->std::io::Result<std::collections::BTreeMap<dm_store::Key,Vec<dm_store::Key>>>{
+        if children.len()<=1024{return Ok(std::collections::BTreeMap::from([(parent.clone(),children.to_vec())]));}
+        // The immutable range owns every actual payload. Collapse only the
+        // ownership fanout, preserving the named writer's existing hard limit.
+        if children.len()>128*1024{return Err(std::io::Error::new(std::io::ErrorKind::Unsupported,"range ownership fanout bound"));}
+        let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+        let mut peak=0usize;
+        for chunk in children.chunks(128){let bytes=chunk.iter().try_fold(64*1024usize,|sum,key|sum.checked_add(key.namespace.len().checked_add(key.name.len()).and_then(|n|n.checked_mul(4))?)).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidInput,"range ownership scratch overflow"))?;peak=peak.max(bytes);}
+        peak=peak.checked_add(children.len().div_ceil(128)*512).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidInput,"range ownership root scratch overflow"))?;
+        let _lease=account.try_reserve(peak,8*1024*1024).ok_or_else(||std::io::Error::new(std::io::ErrorKind::Unsupported,"range ownership scratch pressure"))?;
+        let mut roots=Vec::with_capacity(children.len().div_ceil(128));
+        for chunk in children.chunks(128){
+            let bytes=rmp_serde::to_vec(chunk).map_err(|error|std::io::Error::new(std::io::ErrorKind::InvalidData,error.to_string()))?;
+            let key=dm_store::Key::new("physical-payload-ownership-v1",format!("{:x}",Sha256::digest(&bytes)));
+            let edges=std::collections::BTreeMap::from([(key.clone(),chunk.to_vec())]);
+            if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&edges,None)?!=dm_store::Commit::Applied{return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"range payload fanout publication conflicted"));}
+            roots.push(key);
+        }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE range payload fanout: children={} groups={}",children.len(),roots.len());}
+        Ok(std::collections::BTreeMap::from([(parent.clone(),roots)]))
+    }
     fn flush_physical_objects(&mut self)->std::io::Result<()>{
         if self.physical_pending.is_empty(){return Ok(());}let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"physical object store unavailable"))?.clone();
         if self.projection_stage.is_none(){self.projection_stage=Some(store.begin_producer_stage(None)?);}let stage=self.projection_stage.as_ref().unwrap().clone();
         for row in &self.physical_pending{
             let bytes=row.bytes.clone();
             if format!("{:x}",Sha256::digest(&bytes))!=row.artifact{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"physical writer receipt changed"));}
-            // PhysicalRange's addressed typed/code backings live in other stores.
-            // Those stores currently preserve their immutable roots; there are
-            // no hidden same-store child references in this encoded row.
-            if !matches!(stage.write_named_owned(&[dm_store::Change::Put(row.key.clone(),bytes)],&std::collections::BTreeMap::from([(row.key.clone(),row.dependencies.clone())]),None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"physical object publication conflicted"));}
+            // Own the adopted same-store payload closure, through bounded
+            // intermediate nodes when a range exceeds direct writer fanout.
+            if !matches!(stage.write_named_owned(&[dm_store::Change::Put(row.key.clone(),bytes)],&Self::owned_range_edges(&stage,&row.key,&row.dependencies)?,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"physical object publication conflicted"));}
             if self.projection_complete.len()>=8192{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"physical object receipt limit"));}
             self.projection_complete.push(dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(row.artifact.clone())});
         }self.physical_pending.clear();Ok(())
