@@ -44,12 +44,19 @@ impl PhysicalRowsDirectory {
   if keys.len()>1024 {return Ok(());}
   let requested:Vec<_>=keys.iter().filter(|key|!self.entries.contains_key(*key)).collect();if requested.is_empty() {return Ok(());}
   let names:Vec<_>=requested.iter().map(|key|Self::name(key)).collect();
-  let stage=disk.store.begin_producer_stage(None)?;let rows=disk.records.read_many_owned_receipts(&names,1024*1024,8*1024*1024,&stage,None).map_err(dm_store::source_error::required)?;
-  for (key,bytes) in requested.into_iter().zip(rows) {let Some((bytes,_receipt))=bytes else {continue;};
+  let stage=disk.store.begin_producer_stage(None)?;
+  // The lookahead roster can contain 1024 procedures; the shared receipt API
+  // admits at most 256 records per snapshot. Consume each bounded window
+  // immediately while the same stage retains all accepted source closures.
+  for (keys,names) in requested.chunks(256).zip(names.chunks(256)) {
+  let rows=disk.records.read_many_owned_receipts(names,1024*1024,8*1024*1024,&stage,None).map_err(dm_store::source_error::required)?;
+  if rows.len()!=keys.len(){return Err(dm_store::source_error::required(io::Error::new(io::ErrorKind::InvalidData,"physical row receipt window extent")));}
+  for (key,bytes) in keys.iter().copied().zip(rows) {let Some((bytes,_receipt))=bytes else {continue;};
    if !source_budget::preflight(&bytes,1024*1024).map_err(dm_store::source_error::required)?{continue;}let Ok(mut row)=rmp_serde::from_slice::<Durable>(&bytes) else {continue;};
    if row.procs.iter().chain(&row.variables).any(|slice|slice.start>slice.end||slice.end>slice.page.rows||slice.page.rows>256) {continue;}
    if row.version!=2||row.procs.len()>2||row.variables.len()>8||row.procs.iter().map(|slice|slice.end.saturating_sub(slice.start)).sum::<usize>()!=1 {continue;}
    for slice in row.procs.iter_mut().chain(&mut row.variables){slice.page.bind_payload_source_with_ownership(&disk.store,&stage).map_err(dm_store::source_error::required)?;}self.known.insert(key.clone(),row.digest);self.restored.insert(key.clone(),row);
+  }
   }
  Ok(())
  }

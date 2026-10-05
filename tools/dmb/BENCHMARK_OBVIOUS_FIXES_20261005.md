@@ -93,3 +93,28 @@ There was still **no successful DMB, runtime verification, or edit timing**. Low
 Run d used source `32b6d5fb0a`, executable SHA-256 `e9642de457f5eec7d5ceb37870b87d2a901346c877bd21db6924b47ab9b2f4ba`, and run c's cache directory. Investigation found that the harness's new temporary manifest filename selects a different preprocessing cache family. This was therefore not a warm retry of c's preprocessing. The child was deliberately stopped during preparation; its failed receipt is not a compiler failure or a completed timing. No DMB or edit timings were produced.
 
 The subsequent harness option `--fixture-prefix` allows explicitly recreating the same absent fixture paths and baseline bytes for a meaningful cache retry. It rejects existing files and keeps cleanup restricted to files it creates. Default unique fixture naming remains unchanged.
+
+## Run e — deterministic cached restart, still source-failed
+
+Run e tested source `d492` with compiler SHA-256 `0c7e7fc524ea5c29575b515937736605e912175e77f7265c93f6e2d1ffd2fa41`. It reused run c's fixture prefix `__dm_iteration_31324_1791213524811339800` and preprocessing cache family. This is a cached restart, **not a cold-run comparison** with c. Earlier attempts using new timestamped fixture names had selected different preprocessing families despite sharing the cache directory.
+
+Baseline returned a typed source failure after **2,457.3536863 s**: `required immutable source read: packed receipt window or store exceeds bounds`. Total process time was **2,474.0354226 s**. Earlier in the same trace, optional declaration-base publication and string snapshot publication were rejected with `required immutable source read: typed source witness SHA`. These are separate observed errors; the trace alone does not establish a common cause.
+
+| Run e observation | Value |
+|---|---:|
+| Peak private bytes | 2,100,498,432 |
+| Peak working set bytes | 2,065,973,248 |
+| Logical read bytes | 131,860,932,072 |
+| Logical write bytes | 126,134,869,340 |
+| Discovery/preprocessing | 363.950 s |
+| Prepared and preprocessing persistence | 339.521 s |
+| Ordered preprocessing | 21.479 s |
+| Resource archive preparation/bytecode lookup | 0.281 s |
+| Declaration base capture interval | 256.766 s |
+
+The declaration-base interval is the difference between trace marks 897.284 s and 1,154.050 s; the stored mark does not negate the publication rejection above. Invocation plans completed at 1,683.519 s. The trace later reported one procedure in the procedure graph at 2,065.593 s, before the failed baseline response. Stage intervals are nested and do not sum to process time.
+
+There was **no successful DMB, runtime verification, or edit timing**. Cached archive reuse and individual shorter stages do not establish overall speed improvement or full migration success.
+
+- [Run e coordinator receipt](E:/dmb-bench-obvious-fixes-20261005-e/iteration.json)
+- [Run e full trace](E:/dmb-bench-obvious-fixes-20261005-e/retained.stderr.log)

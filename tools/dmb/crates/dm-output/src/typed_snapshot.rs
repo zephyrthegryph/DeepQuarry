@@ -50,7 +50,7 @@ pub(crate) fn push_many(&mut self,mut slices:Vec<PageSliceRef>)->io::Result<()>{
    end+=1;
   }
   let witnesses=source_store.witness_many(&keys,MAX,None).map_err(crate::source_error::required)?;
-  if witnesses.len()!=keys.len()||witnesses.iter().zip(&keys).any(|(w,key)|w.value_digest.as_deref()!=Some(key.name.as_str())){return Err(crate::source_error::required(invalid("typed source witness SHA")));}
+  if witnesses.len()!=keys.len(){return Err(crate::source_error::required(invalid("typed source witness extent")));}for(witness,key)in witnesses.iter().zip(&keys){if witness.value_digest.as_deref()!=Some(key.name.as_str()){return Err(crate::source_error::required(io::Error::new(io::ErrorKind::InvalidData,format!("typed source witness SHA: namespace={} key={} actual={:?} rows={} source={}",key.namespace,key.name,witness.value_digest,keys.len(),source_store.database_path().display()))));}}
   let pins=source_store.pin_named_roots(&witnesses,None).map_err(crate::source_error::required)?;
   if local{applied(self.stage.retain_named(&witnesses,None)?)?;}else{
    let batch_limit=bytes.max(MAX); // One legal MAX payload also needs its SHA envelope.

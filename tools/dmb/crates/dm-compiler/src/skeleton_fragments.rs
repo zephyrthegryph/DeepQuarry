@@ -351,6 +351,14 @@ pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bin
     let binding_descriptor=match bindings.publish_descriptor(){Ok(descriptor)=>descriptor,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor fallback: {error}");}None}};
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0,pins:Vec::new(),pin_bytes:0,dependencies:BTreeMap::new(),group_roots:Vec::new()};
     let directory=if let Some(directory)=&value.invocation_directory{Some(Arc::clone(directory))}else{match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}}};
+    // The accepted directory owns its exact manifest closure independently
+    // of the optional snapshot below. Release preparation handles now, even
+    // when a later snapshot accelerator cannot be published.
+    if let Some(directory)=&directory {
+        value.invocation_directory=Some(Arc::clone(directory));
+        value.metadata.invocations=Vec::new();value.metadata.invocation_groups=Vec::new();
+        value.refresh_resident_charge();
+    }
     let (physical_roster,roster_stage)=if let Some(directory)=&directory{
         match value.publish_physical_roster(&writes.store,directory){Ok((descriptor,stage))=>(Some(descriptor),Some(stage)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical roster publication rejected: {error}");}return None;}}
     }else{(None,None)};
