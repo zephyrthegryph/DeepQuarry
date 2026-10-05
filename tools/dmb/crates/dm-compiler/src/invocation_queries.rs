@@ -39,6 +39,7 @@ pub(crate) struct MetadataContext<'a,'debug> {
     published: HashMap<Named, Arc<MetadataRecord>>,
     dependents: HashMap<Named, HashSet<Named>>,
     generation:u64,
+    memo_payload_bytes:usize, published_payload_bytes:usize, memo_groups:usize,
     default_metadata:Arc<ProcMetadata>,
     default_identity:String,
     default_semantic_identity:String,
@@ -62,9 +63,43 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         let default_identity=crate::lower_cache::shared_binding_fingerprint(default_metadata.as_ref());
         let default_semantic_identity=crate::lower_cache::shared_binding_fingerprint(&Some(default_metadata.as_ref()));
         let absent_identity=crate::lower_cache::shared_binding_fingerprint(&Option::<&ProcMetadata>::None);
-        static NEXT_MODEL:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
-        let generation=NEXT_MODEL.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
-        Ok(Self {source_debug,native_source,source_error:Default::default(),declarations,authored,authored_ordinals,observations:HashMap::new(),current:HashMap::new(),published:HashMap::new(),dependents:HashMap::new(),generation,default_metadata,default_identity,default_semantic_identity,absent_identity,program:None})
+        let generation=Self::next_generation();
+        Ok(Self {source_debug,native_source,source_error:Default::default(),declarations,authored,authored_ordinals,observations:HashMap::new(),current:HashMap::new(),published:HashMap::new(),dependents:HashMap::new(),generation,memo_payload_bytes:0,published_payload_bytes:0,memo_groups:0,default_metadata,default_identity,default_semantic_identity,absent_identity,program:None})
+    }
+    fn next_generation()->u64{static NEXT_MODEL:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);NEXT_MODEL.fetch_add(1,std::sync::atomic::Ordering::Relaxed)}
+    fn named_bytes(key:&Named)->usize{key.0.capacity()+key.1.capacity()}
+    fn read_bytes(read:&MetadataRead)->usize{match read{MetadataRead::Parent(owner)=>owner.capacity(),MetadataRead::Declaration(key)|MetadataRead::Native(key)|MetadataRead::Resolved(key)=>Self::named_bytes(key)}}
+    fn record_bytes(record:&MetadataRecord)->usize{
+        let metadata=record.value.as_ref().map_or(0,|value|std::mem::size_of::<ProcMetadata>()+64+value.name.as_ref().map_or(0,Vec::capacity)+value.description.as_ref().map_or(0,Vec::capacity)+value.category.as_ref().map_or(0,Vec::capacity));
+        std::mem::size_of::<MetadataRecord>()+64+record.parent_identity.capacity()+record.identity.capacity()+record.semantic_identity.capacity()+record.reads.capacity()*std::mem::size_of::<(MetadataRead,String)>()+record.reads.iter().map(|(read,value)|Self::read_bytes(read)+value.capacity()).sum::<usize>()+metadata
+    }
+    fn remember_current(&mut self,key:Named,record:Arc<MetadataRecord>){
+        // Count replacement backing conservatively until the next complete
+        // memo reset; shared metadata may be charged more than once.
+        self.memo_payload_bytes=self.memo_payload_bytes.saturating_add(Self::named_bytes(&key)+Self::record_bytes(&record));
+        self.current.insert(key,record);
+    }
+    fn add_dependent(&mut self,parent:Named,child:Named){
+        if !self.dependents.contains_key(&parent){self.memo_payload_bytes=self.memo_payload_bytes.saturating_add(Self::named_bytes(&parent));}
+        let children=self.dependents.entry(parent).or_default();let old=children.capacity();
+        let child_bytes=Self::named_bytes(&child);
+        if children.insert(child){self.memo_payload_bytes=self.memo_payload_bytes.saturating_add(child_bytes);}
+        self.memo_payload_bytes=self.memo_payload_bytes.saturating_add(children.capacity().saturating_sub(old)*(std::mem::size_of::<Named>()+16));
+    }
+    fn memo_bytes(&self)->usize{
+        self.memo_payload_bytes.saturating_add(self.current.capacity()*(std::mem::size_of::<(Named,Arc<MetadataRecord>)>()+16)).saturating_add(self.observations.capacity()*(std::mem::size_of::<(MetadataRead,String)>()+16)).saturating_add(self.dependents.capacity()*(std::mem::size_of::<(Named,HashSet<Named>)>()+16))
+    }
+    fn published_bytes(&self)->usize{self.published_payload_bytes.saturating_add(self.published.capacity()*(std::mem::size_of::<(Named,Arc<MetadataRecord>)>()+16))}
+    fn finish_memo_group(&mut self){
+        const LIMIT:usize=64*1024*1024;
+        self.memo_groups+=1;let bytes=self.memo_bytes();let published=self.published_bytes();
+        if std::env::var_os("DM_BUILD_TRACE").is_some()&&(bytes>=LIMIT||self.memo_groups%32==0){eprintln!("DM_BUILD_TRACE invocation metadata memo: groups={} current={} published={} observations={} parent_buckets={} memo_bytes={} published_bytes={} trim={}",self.memo_groups,self.current.len(),self.published.len(),self.observations.len(),self.dependents.len(),bytes,published,bytes>=LIMIT);}
+        if bytes>=LIMIT{
+            // No recorded group program remains. Drop all dependent memo nodes
+            // together so future cache hits cannot lose ancestor observations.
+            // Published overrides are actual ordered effects and stay intact.
+            self.current=HashMap::new();self.dependents=HashMap::new();self.observations=HashMap::new();self.memo_payload_bytes=0;self.generation=Self::next_generation();
+        }
     }
     pub(crate) fn check_source(&self)->Result<(),String>{match self.source_error.borrow().as_ref(){Some(error)=>Err(error.clone()),None=>Ok(())}}
     fn parent(&self,owner:&str)->Result<Option<Option<String>>,String>{self.native_source.parent(owner)}
@@ -91,7 +126,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
             MetadataRead::Native(key)=>self.source_observation(self.native_value(key).map(|value|value.as_ref().map_or_else(||self.absent_identity.clone(),|value|crate::lower_cache::shared_binding_fingerprint(&Some(value))))),
             MetadataRead::Resolved(key)=>self.published.get(key).or_else(||self.current.get(key)).map(|record|record.semantic_identity.clone()).unwrap_or_default(),
         };
-        if !matches!(key,MetadataRead::Resolved(_)){self.observations.insert(key.clone(),value.clone());}
+        if !matches!(key,MetadataRead::Resolved(_)){self.memo_payload_bytes=self.memo_payload_bytes.saturating_add(Self::read_bytes(key)+value.capacity());self.observations.insert(key.clone(),value.clone());}
         if !matches!(key,MetadataRead::Resolved(_)){if let Some(program)=&mut self.program {program.push(MetadataEvent::Observe(key.clone(),value.clone()));}}value
     }
     pub(crate) fn publish(&mut self,owner:&str,name:&str,verb:bool,metadata:&ProcMetadata) {
@@ -103,6 +138,7 @@ impl<'a,'debug> MetadataContext<'a,'debug> {
         // as proof recipes. Downstream observations consume semantic_identity.
         let record=Arc::new(MetadataRecord {reads:Vec::new(),parent_identity:String::new(),value:Some(value),identity:semantic_identity.clone(),semantic_identity});
         let changed=self.current.get(&key).is_some_and(|old|old.semantic_identity!=record.semantic_identity);
+        self.published_payload_bytes=self.published_payload_bytes.saturating_add(Self::named_bytes(&key)+Self::record_bytes(&record));
         self.published.insert(key.clone(),record);
         if changed {
             let mut queue=vec![key];let mut seen=HashSet::new();
@@ -303,14 +339,14 @@ impl InvocationQueries {
             if local_valid {
                 for (read,_) in &record.reads {
                     if let MetadataRead::Resolved(parent)=read {
-                        context.dependents.entry(parent.clone()).or_default().insert(key.clone());
+                        context.add_dependent(parent.clone(),key.clone());
                         self.resolve(context,parent.clone(),active)?;
                     }
                 }
                 if self.validity.validate(&record,context) {
                     self.metadata_reused+=1;
                     active.remove(&key);
-                    context.current.insert(key.clone(),Arc::clone(&record));
+                    context.remember_current(key.clone(),Arc::clone(&record));
                     context.record_dependencies(&key,&record,&mut HashSet::new());return Ok(record);
                 }
             }
@@ -327,7 +363,7 @@ impl InvocationQueries {
             let read=MetadataRead::Parent(key.0.clone());let value=context.read(&read);crate::observed_dependencies::record(&mut reads,read,value);
             if let Some(owner)=context.parent(&key.0)?.flatten() {
                 let parent_key=(owner,key.1.clone(),key.2);
-                context.dependents.entry(parent_key.clone()).or_default().insert(key.clone());
+                context.add_dependent(parent_key.clone(),key.clone());
                 let parent=self.resolve(context,parent_key.clone(),active)?;
                 crate::observed_dependencies::record(&mut reads,MetadataRead::Resolved(parent_key),parent.semantic_identity.clone());
                 Some(parent)
@@ -385,7 +421,7 @@ impl InvocationQueries {
             }
             record
         };
-        active.remove(&key);context.current.insert(key.clone(),Arc::clone(&record));context.record_dependencies(&key,&record,&mut HashSet::new());Ok(record)
+        active.remove(&key);context.remember_current(key.clone(),Arc::clone(&record));context.record_dependencies(&key,&record,&mut HashSet::new());Ok(record)
     }
 }
 
@@ -566,7 +602,7 @@ impl InvocationQueries {
     }
     pub(crate) fn finish_group(&mut self,key:&str,context:&mut MetadataContext,plans:&mut [InvocationPlan])->Result<(),String>{
         context.check_source()?;
-        let Some(mut events)=context.program.take()else{return Ok(());};
+        let Some(mut events)=context.program.take()else{context.finish_memo_group();return Ok(());};
         self.semantic_groups_derived+=1;
         let mut seen=BTreeMap::new();
         // Namespace inputs are immutable within the model. Keep one recorded
@@ -583,6 +619,7 @@ impl InvocationQueries {
                 plan.template=current.template;
             }
         }
+        context.finish_memo_group();
         Ok(())
     }
 }
