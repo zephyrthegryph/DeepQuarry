@@ -4828,6 +4828,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             let mut parent_record_seconds = 0.0f64;
             let mut parent_fragment_seconds = 0.0f64;
             let mut next_progress = 0usize;
+            let mut next_resident_census = 0usize;
             let mut summary_prefetched_until=0usize;
             let mut dependencies_prepared_until=0usize;
             while pending.peek().is_some() {
@@ -5336,6 +5337,15 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let graph_stats = session.graph.stats();
                     trace(&format!("procedure graph memory: resident_mib={:.1} metadata_mib={:.1} encoded_mib={:.1} procedures={} facts={} refused={}",graph_stats.resident_bytes as f64/1048576.0,graph_stats.metadata_bytes as f64/1048576.0,graph_stats.snapshot_bytes as f64/1048576.0,graph_stats.procedures,graph_stats.facts,graph_stats.refused_installs));
                     if let Some(memory)=dm_host::process_memory_snapshot(){trace(&format!("procedure memory: private_mib={:.1} working_mib={:.1} peak_commit_mib={:.1}",memory.private_bytes as f64/1048576.0,memory.working_set_bytes as f64/1048576.0,memory.peak_commit_bytes as f64/1048576.0));}
+                    if std::env::var_os("DM_BUILD_TRACE").is_some()&&progress_ordinal>=next_resident_census{
+                        // Existing residency methods inspect owned metadata only;
+                        // no artifact reads or hydrated payloads. Components overlap.
+                        let image_bytes=dmb.resident_bytes();
+                        let canonical_bytes=session.resident_bytes();
+                        trace(&format!("lowering residency census: ordinal={progress_ordinal} mutable_image_bytes={image_bytes} canonical_bytes={canonical_bytes} nested_components_not_additive=true"));
+                        session.trace_retained_breakdown("procedure lowering");
+                        next_resident_census=progress_ordinal.saturating_add(8192);
+                    }
                     let (constant_entries,constant_evictions)=const_eval::cache_stats();
                     trace(&format!("procedure output {progress_ordinal}/{procedure_count}: elapsed={:.3}s reused={} built={} encode={:.3}s flush={:.3}s read={:.3}s decode={:.3}s graph_persist={:.3}s graph_install={:.3}s constant_entries={} constant_evictions={}",
                         output_started.elapsed().as_secs_f64(), stats.reused, stats.built,
