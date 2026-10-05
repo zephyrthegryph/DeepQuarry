@@ -557,7 +557,7 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
   drop(changed);drop(unique_expected);drop(seen);drop(_producer_scratch);
   let _metadata_scratch={
    let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
-   reserve_owner_scratch(&mut cache,1024*1024+locators.len().saturating_mul(256)+4096).map_err(|e|e.to_string())?
+   reserve_owner_scratch(&mut cache,1024*1024+locators.len().saturating_mul(256)+4096+group.len().saturating_mul(4)).map_err(|e|e.to_string())?
   };
   let mut output=output;
   if let Some(output)=output.as_mut(){children.extend(Arc::make_mut(output).physical.adopt_payloads(records.store(),&stage).map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?);}
@@ -566,10 +566,12 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
   let barrier=output.as_ref().and_then(|output|output.physical.publication_barrier());
   if let Some(barrier)=&barrier{barrier.commit().map_err(|e|e.to_string())?;}
   let root=format!("owner-metadata:{:x}",Sha256::digest(&bytes));
-  let edges=BTreeMap::from([(records.locator_key(&root),children)]);
-  if records.write_many_borrowed_owned(&[(&root,&bytes)],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("owner metadata publication conflicted".into());}
-  let selector_edges=BTreeMap::from([(records.locator_key(group),vec![records.locator_key(&root)])]);
-  if records.write_many_owned(&[(group.to_owned(),root.as_bytes().to_vec())],&selector_edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("owner metadata selector publication conflicted".into());}
+  // Both authored rows become visible together. The selector owns the new
+  // immutable metadata, whose complete member/output closure is already staged.
+  // Borrow the payloads so batching adds no second metadata allocation.
+  let root_key=records.locator_key(&root);
+  let edges=BTreeMap::from([(root_key.clone(),children),(records.locator_key(group),vec![root_key])]);
+  if records.write_many_borrowed_owned(&[(root.as_str(),bytes.as_slice()),(group,root.as_bytes())],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("owner metadata and selector publication conflicted".into());}
   // The live generation window acquires both immutable result and selector
   // before this local writer can retire. Only successful scope publication
   // releases the preceding complete generation.
