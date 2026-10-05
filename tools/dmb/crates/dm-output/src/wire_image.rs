@@ -3,7 +3,7 @@
 use byond_dmb::dmb::{Dmb,ListWords,ChunkedDmb,DmbWireCache,WireListSource,ListReferenceIdentity,ListReferenceIdentityKind,ReferenceValidatedImage,Class,Proc,Variable,WireRecordSource};
 use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
-use std::{collections::{HashMap,HashSet,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
+use std::{collections::{BTreeMap,HashMap,HashSet,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
 use crate::retained_memory::{AccountedMutex,AllocationAccount,AllocationReservation,RetainedSize};
 // Borrowed relocation identities retain payload and effect fields. Transport
 // Store/namespace ownership locators remain in manifests, outside this proof.
@@ -118,6 +118,43 @@ impl VerifiedCodeHandle {
         }
     }
 }
+/// Publication-local receipts: never persisted or reused across target stages.
+pub(crate) struct CodePayloadAdopter{receipts:BTreeMap<String,(dm_store::Store,String,usize,usize)>,account:Arc<AllocationAccount>,leases:Vec<AllocationReservation>,pub(crate) adopted:usize,pub(crate) reused:usize,pub(crate) batches:usize}
+impl Default for CodePayloadAdopter{fn default()->Self{Self{receipts:Default::default(),account:Default::default(),leases:Vec::new(),adopted:0,reused:0,batches:0}}}
+impl CodePayloadAdopter{
+ pub(crate) fn adopt(&mut self,rows:&mut [VerifiedCodeHandle],target:&dm_store::Store,stage:&dm_store::ProducerStage,code:Option<&CodeObjectStore>)->io::Result<Vec<dm_store::Key>>{
+  const LIMIT:usize=1024*1024;
+  if rows.len()>64||rows.iter().any(|row|!row.valid()){return Err(invalid("code adoption window"));}
+  let metadata=rows.iter().map(|row|target.database_path().as_os_str().len()*8+row.source.as_ref().map_or(512,|source|source.database.as_os_str().len()*8+source.namespace.len()*4+1024)).sum::<usize>();
+  let _scratch=self.account.try_reserve(3*LIMIT+metadata+64*2048,8*LIMIT).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"code adoption workspace budget"))?;
+  let bases=rows.iter().map(VerifiedCodeHandle::base_handle).collect::<Vec<_>>();
+  let origin=|base:&VerifiedCodeHandle|->io::Result<(dm_store::Store,String)>{if let Some(source)=&base.source{let store=source.store.as_ref().filter(|store|store.database_path()==source.database).ok_or_else(||crate::source_error::required(invalid("code source producer unavailable")))?;if source.namespace!="owned-wire-list-object-v1"{return Err(crate::source_error::required(invalid("code source producer policy")));}Ok((store.clone(),source.namespace.clone()))}else{let code=code.ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"code source producer unavailable"))?;Ok((code.store.clone(),"raw-code-producer-v2".into()))}};
+  let mut at=0;
+  while at<bases.len(){let base=&bases[at];let (source,namespace)=origin(base)?;
+   if let Some((accepted,kind,words,width))=self.receipts.get(base.digest()){if accepted.same_store(&source)&&kind==&namespace{if *words!=base.words||*width!=base.width{return Err(invalid("code receipt shape"));}self.reused+=1;at+=1;continue;}}
+   let local=base.source.is_some()&&source.same_store(target);let mut indices=Vec::<usize>::new();let mut extent=0usize;let mut end=at;
+   while end<bases.len(){let row=&bases[end];let (candidate,kind)=origin(row)?;if !candidate.same_store(&source)||kind!=namespace{break;}if self.receipts.get(row.digest()).is_some_and(|(old,kind,_,_)|old.same_store(&source)&&kind==&namespace){break;}
+    if let Some(&first)=indices.iter().find(|&&index|bases[index].digest==row.digest){if bases[first].words!=row.words||bases[first].width!=row.width{return Err(invalid("code duplicate adoption shape"));}}else{let cost=2+row.words*row.width+32;if !indices.is_empty()&&extent.saturating_add(cost)>LIMIT{break;}extent=extent.saturating_add(cost);indices.push(end);}end+=1;
+   }
+   let keys=indices.iter().map(|&index|dm_store::Key::new("owned-wire-list-object-v1",bases[index].digest())).collect::<Vec<_>>();
+   // Owned sources are acquired as one exact HEAD/pin window before reading.
+   let pins=if bases[at].source.is_some(){let observed=source.witness_many(&keys,LIMIT,None).map_err(crate::source_error::required)?;if observed.len()!=keys.len()||observed.iter().zip(&keys).any(|(row,key)|row.value_digest.as_deref()!=Some(key.name.as_str())){return Err(crate::source_error::required(invalid("code adoption source SHA")));}let pins=source.pin_named_roots(&observed,None).map_err(crate::source_error::required)?;if local&&stage.retain_named(&observed,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"code adoption handoff conflict"));}Some(pins)}else{None};
+   if !local{
+    let values=if bases[at].source.is_some(){source.read_many_bounded(&keys,LIMIT,extent,None).map_err(crate::source_error::required)?.values.into_iter().map(|bytes|bytes.ok_or_else(||crate::source_error::required(invalid("code adoption payload missing")))).collect::<io::Result<Vec<_>>>()?}else{
+     let handles=indices.iter().map(|&index|bases[index].clone()).collect::<Vec<_>>();let window=code.unwrap().read_owned(&handles).map_err(crate::source_error::required)?;handles.iter().map(|handle|window.rows.get(handle.digest()).map(|bytes|bytes.to_vec()).ok_or_else(||crate::source_error::required(invalid("code producer payload missing")))).collect::<io::Result<Vec<_>>>()?
+    };
+    if values.len()!=keys.len(){return Err(crate::source_error::required(invalid("code adoption batch extent")));}
+    let mut changes=Vec::with_capacity(keys.len());for ((&index,key),bytes)in indices.iter().zip(&keys).zip(values){validate_bytes(&bases[index],&bytes).map_err(crate::source_error::required)?;if format!("{:x}",Sha256::digest(&bytes))!=bases[index].digest{return Err(crate::source_error::required(invalid("code adoption payload SHA")));}changes.push(dm_store::Change::Put(key.clone(),bytes));}
+    if stage.write_named_owned(&changes,&BTreeMap::new(),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"code adoption publication conflict"));}self.adopted+=keys.len();self.batches+=1;
+   }
+   for &index in &indices{let base=&bases[index];if self.receipts.len()<2048&&!self.receipts.contains_key(base.digest()){let charge=512+source.database_path().as_os_str().len()*4+namespace.len()*2;if let Some(lease)=self.account.try_reserve(charge,8*LIMIT){self.receipts.insert(base.digest.clone(),(source.clone(),namespace.clone(),base.words,base.width));self.leases.push(lease);}}}
+   self.reused+=end-at-indices.len();drop(pins);at=end;
+  }
+  let keys=bases.iter().map(|base|dm_store::Key::new("owned-wire-list-object-v1",base.digest())).collect();
+  for row in rows{row.source=Some(crate::typed_pages::PageSource{database:target.database_path().to_owned(),namespace:"owned-wire-list-object-v1".into(),store:Some(target.clone()),pin:None,stage:Some(stage.clone())});}Ok(keys)
+ }
+}
+
 #[derive(Clone)]
 pub enum ListObject {Resident(ListWords),Addressed(VerifiedCodeHandle)}
 #[derive(Default)]
