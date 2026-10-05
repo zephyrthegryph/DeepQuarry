@@ -88,6 +88,9 @@ impl MemberSet {
     pub(crate) fn contains_key(&self, key: &str) -> bool { self.0.entries.contains_key(key) }
     pub(crate) fn resident_bytes(&self) -> usize { self.0.metadata_bytes }
     pub(crate) fn ownership(&self) -> Option<&Arc<ProducerStage>> { self.0.ownership.as_ref() }
+    pub(crate) fn bound_to(&self,records:&PackedRecords)->bool {
+        self.0.records.as_ref().is_some_and(|source|source.store().same_store(records.store()))
+    }
     pub(crate) fn resident_get(&self, key: &str) -> Option<Arc<MemberBytes>> {
         match self.0.entries.get(key) { Some(Entry::Resident(row)) => Some(row.clone()), _ => None }
     }

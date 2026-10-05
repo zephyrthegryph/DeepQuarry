@@ -660,7 +660,7 @@ fn emit_maps_inner(
         Some(<[u8;32]>::from(hash.finalize()))
     }else{None};
     if let Some(key)=map_key {
-        if session.output.is_none(){if let Some(store)=&session.structure_store{match dm_output::wire_image::MapRange::load(store,&session.output_scope,key){Ok(value)=>session.output=value,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE map output cold miss: {error}");}}}}}
+        if session.output.is_none(){if let Some(store)=&session.structure_store{match dm_output::wire_image::MapRange::load(store,&session.output_scope,key){Ok(value)=>session.output=value,Err(error)=>{if dm_store::source_error::is_required_source_error(&error){return Err(error.to_string());}if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE map output cold miss: {error}");}}}}}
         if let (Some(output),Some(wire))=(&session.output,dmb.wire_builder_mut()) {
             if wire.replay_map_range(output,key).map_err(|e|e.to_string())?{return Ok(());}
         }

@@ -1,0 +1,239 @@
+//! Session-owned current declaration artifacts. Immutable metadata roots are
+//! direct children, so rewriting an input selector cannot release old results.
+use dm_store::{Commit, Key, PackedRecords, ProducerStage, RootPin, ScopedRootPublisher, Store};
+use dm_work::retained_memory::AllocationReservation;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+pub(crate) struct OwnerArtifactContext {
+    pub(super) records: PackedRecords,
+    store: Store,
+    state: Mutex<State>,
+}
+struct State {
+    publisher: ScopedRootPublisher,
+    previous: Option<RootPin>,
+    generation: Arc<ProducerStage>,
+    window: Arc<ProducerStage>,
+    selected: BTreeMap<String, String>,
+    pending: Vec<(String, String)>,
+    pages: Vec<Key>,
+    leases: Vec<AllocationReservation>,
+    bytes: usize,
+    active: bool,
+    complete: bool,
+}
+impl OwnerArtifactContext {
+    pub(crate) fn open(root: &Path, scope: &str) -> io::Result<Arc<Self>> {
+        let store = Store::open(root.join("declaration-operations.redb"))?;
+        let records = PackedRecords::new(store.clone(), "typed-owner-operations-v3")?;
+        let publisher = ScopedRootPublisher::new(
+            store.clone(),
+            format!(
+                "declaration-owner-current-v1-{}",
+                env!("DM_EMISSION_FINGERPRINT")
+            ),
+            scope,
+        )?;
+        Ok(Arc::new(Self {
+            records,
+            store: store.clone(),
+            state: Mutex::new(State {
+                publisher,
+                previous: None,
+                generation: Arc::new(store.begin_producer_stage(None)?),
+                window: Arc::new(store.begin_producer_stage(None)?),
+                selected: BTreeMap::new(),
+                pending: Vec::new(),
+                pages: Vec::new(),
+                leases: Vec::new(),
+                bytes: 0,
+                active: false,
+                complete: true,
+            }),
+        }))
+    }
+    pub(crate) fn begin_generation(&self) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.previous = state
+            .publisher
+            .pin_current(None)
+            .map_err(|e| e.to_string())?;
+        state.generation = Arc::new(self
+            .store
+            .begin_producer_stage(None)
+            .map_err(|e| e.to_string())?);
+        state.window = Arc::new(self
+            .store
+            .begin_producer_stage(None)
+            .map_err(|e| e.to_string())?);
+        state.selected.clear();
+        state.pending.clear();
+        state.pages.clear();
+        state.leases.clear();
+        state.bytes = 0;
+        state.active = true;
+        state.complete = true;
+        Ok(())
+    }
+    pub(super) fn select(&self, group: &str, root: &str) -> io::Result<()> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if !state.active {
+            return Err(io::Error::other("owner generation is not active"));
+        }
+        if !state.complete {
+            return Ok(());
+        }
+        if state.selected.get(group).is_some_and(|old| old == root) {
+            return Ok(());
+        }
+        let extra = group.len() + root.len() + 192;
+        let lease = if state.selected.len() < 65536 {
+            super::member_source::reserve_scratch(extra.saturating_mul(4).saturating_add(1024)).ok()
+        } else {
+            None
+        };
+        let Some(lease) = lease else {
+            state.complete = false;
+            eprintln!("DM_STORE owner current generation retained prior root: metadata pressure");
+            return Ok(());
+        };
+        let keys = [
+            self.records.locator_key(group),
+            self.records.locator_key(root),
+        ];
+        let witnesses = self.store.witness_many(&keys, 64 * 1024, None)?;
+        if witnesses.len() != 2 || witnesses.iter().any(|row| row.value_digest.is_none()) {
+            return Err(io::Error::other("selected owner source disappeared"));
+        }
+        if state.window.retain_named(&witnesses, None)? != Commit::Applied {
+            return Err(io::Error::other("selected owner source changed"));
+        }
+        state.leases.push(lease);
+        state.bytes += extra;
+        state.selected.insert(group.to_owned(), root.to_owned());
+        state.pending.push((group.to_owned(), root.to_owned()));
+        if state.pending.len() >= 128 {
+            self.flush_page(&mut state)?;
+        }
+        Ok(())
+    }
+    fn flush_page(&self, state: &mut State) -> io::Result<()> {
+        if state.pending.is_empty() {
+            return Ok(());
+        }
+        let mut buffer = dm_store::BoundedBytes::new(128 * 1024);
+        serde::Serialize::serialize(&state.pending, &mut rmp_serde::Serializer::new(&mut buffer))
+            .map_err(io::Error::other)?;
+        let bytes = buffer.into_inner();
+        let name = format!("owner-generation-page:{:x}", Sha256::digest(&bytes));
+        let mut children = state
+            .pending
+            .iter()
+            .flat_map(|(group, root)| {
+                [
+                    self.records.locator_key(group),
+                    self.records.locator_key(root),
+                ]
+            })
+            .collect::<Vec<_>>();
+        children.sort();
+        children.dedup();
+        let edges = BTreeMap::from([(self.records.locator_key(&name), children)]);
+        if self.records.write_many_borrowed_owned(
+            &[(&name, &bytes)],
+            &edges,
+            &state.window,
+            None,
+        )? != Commit::Applied
+        {
+            return Err(io::Error::other(
+                "owner generation page publication conflict",
+            ));
+        }
+        let witness =
+            self.store
+                .witness_many(&[self.records.locator_key(&name)], 64 * 1024, None)?;
+        if state.generation.retain_named(&witness, None)? != Commit::Applied {
+            return Err(io::Error::other("owner generation page retention conflict"));
+        }
+        state.window.mark_complete_packed_members(None)?;
+        state.pages.push(self.records.locator_key(&name));
+        state.pending.clear();
+        state.window = Arc::new(self.store.begin_producer_stage(None)?);
+        Ok(())
+    }
+    pub(crate) fn finish_generation(&self) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if !state.active {
+            return Ok(());
+        }
+        if !state.complete {
+            state.active = false;
+            state.pending.clear();
+            state.pages.clear();
+            state.selected.clear();
+            state.leases.clear();
+            state.bytes = 0;
+            return Ok(());
+        }
+        self.flush_page(&mut state).map_err(|e| e.to_string())?;
+        let mut buffer = dm_store::BoundedBytes::new(128 * 1024);
+        serde::Serialize::serialize(
+            &(1u32, state.selected.len(), &state.pages),
+            &mut rmp_serde::Serializer::new(&mut buffer),
+        )
+        .map_err(|e| e.to_string())?;
+        let bytes = buffer.into_inner();
+        let name = format!("owner-generation:{:x}", Sha256::digest(&bytes));
+        let edges = BTreeMap::from([(self.records.locator_key(&name), state.pages.clone())]);
+        if self
+            .records
+            .write_many_borrowed_owned(&[(&name, &bytes)], &edges, &state.generation, None)
+            .map_err(|e| e.to_string())?
+            != Commit::Applied
+        {
+            return Err("owner generation publication conflict".into());
+        }
+        let witness = self
+            .store
+            .witness_many(&[self.records.locator_key(&name)], 64 * 1024, None)
+            .map_err(|e| e.to_string())?
+            .pop()
+            .ok_or("owner generation witness absent")?;
+        let pin = state
+            .publisher
+            .publish(&witness, None)
+            .map_err(|e| e.to_string())?;
+        state
+            .generation
+            .mark_complete_packed_members(None)
+            .map_err(|e| e.to_string())?;
+        state.previous = Some(pin);
+        state.active = false;
+        // The published pin now owns the complete encoded inventory. No current
+        // lookup uses this construction roster after successful handoff.
+        state.selected = BTreeMap::new();
+        state.pending = Vec::new();
+        state.pages = Vec::new();
+        state.leases = Vec::new();
+        state.bytes = 0;
+        Ok(())
+    }
+    pub(crate) fn resident_bytes(&self) -> usize {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::size_of::<Self>()
+            + state.bytes
+            + state.pages.capacity() * std::mem::size_of::<Key>()
+            + state.pending.capacity() * std::mem::size_of::<(String, String)>()
+            + state.generation.retained_bytes()
+            + state.window.retained_bytes()
+            + state.previous.as_ref().map_or(0, RootPin::retained_bytes)
+            + self.records.retained_index_bytes()
+            + state.publisher.retained_bytes()
+    }
+}

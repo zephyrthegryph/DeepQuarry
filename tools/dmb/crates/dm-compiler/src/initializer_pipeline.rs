@@ -737,7 +737,18 @@ fn emit_initializer_chunk(
             crate::content_hash::compact(b"initializer-portable-range-v1",&(identity,attach,&keys)).map(crate::content_hash::text))
     });
     let mut portable_capture=InitializerCapture::default();
-    let candidate=proof.as_ref().and_then(|proof|session.as_deref_mut()?.procedure_fragments.read_range::<InitializerPhysicalRange>(proof));
+    let mut source_binding_error=None;
+    let candidate=proof.as_ref().and_then(|proof|{
+        let fragments=&mut session.as_deref_mut()?.procedure_fragments;
+        let mut row=fragments.read_range::<InitializerPhysicalRange>(proof)?;
+        let(store,_)=fragments.composition_store()?;
+        // This is a candidate proof check before payload acceptance. A foreign
+        // or obsolete transport locator is a cache miss; actual source IO
+        // must escape this optional candidate branch before derivation.
+        if let Err(error)=row.physical.bind_payload_source(&store){if dm_store::source_error::is_required_source_error(&error){source_binding_error.get_or_insert_with(||error.to_string());return None;}if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer source binding miss: {error}");}return None;}
+        Some(row)
+    });
+    if let Some(error)=source_binding_error.take(){return Err(error);}
     let candidate=candidate.filter(|row|row.version==1&&Some(&row.proof)==proof.as_ref()
         &&row.physical.start()==cursor&&row.generated.len()==owners.len()
         &&row.generated.windows(2).all(|p|p[0]<p[1])
@@ -750,7 +761,9 @@ fn emit_initializer_chunk(
         let portable=session.procedure_fragments.read_range::<InitializerPortableRange>(key)?;
         if portable.version!=1||portable.proof!=*key||portable.generated.len()!=owners.len()
             ||portable.strings.len()>65536||portable.generated.len()>65536 {return None;}
-        let source=session.procedure_fragments.read_range::<InitializerPhysicalRange>(&portable.physical_proof)?;
+        let mut source=session.procedure_fragments.read_range::<InitializerPhysicalRange>(&portable.physical_proof)?;
+        let(store,_)=session.procedure_fragments.composition_store()?;
+        if let Err(error)=source.physical.bind_payload_source(&store){if dm_store::source_error::is_required_source_error(&error){source_binding_error.get_or_insert_with(||error.to_string());return None;}if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer portable source binding miss: {error}");}return None;}
         if source.version!=1||source.proof!=portable.physical_proof{return None;}
         let projected=(||->Result<InitializerPhysicalRange,String>{
             use dm_output::range_relocation::RangeOperand;
@@ -771,7 +784,7 @@ fn emit_initializer_chunk(
                 RangeOperand::External{key,..}=>external.get(key).copied()
                     .ok_or_else(||std::io::Error::other("initializer external assignment missing")),
                 _=>Err(std::io::Error::other("unsupported initializer operand")),
-            }).map_err(|error|error.to_string())?;
+            }).map_err(|error|{if dm_store::source_error::is_required_source_error(&error){source_binding_error.get_or_insert_with(||error.to_string());}error.to_string()})?;
             strings.validate_range_strings(projected.range())?;
             let base=dm_output::object_directory::AllocationCounts {
                 strings:cursor.strings.try_into().map_err(|_|"initializer string overflow")?,
@@ -789,8 +802,10 @@ fn emit_initializer_chunk(
         })();
         match projected {Ok(row)=>Some(row),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer portable miss: {error}");}None}}
     });
+    if let Some(error)=source_binding_error.take(){return Err(error);}
     let candidate=match candidate {Some(row)=>match dmb.append_range(&row.physical) {
         Ok(())=>Some(row),
+        Err(error) if dm_store::source_error::is_required_source_error(&error)=>return Err(error.to_string()),
         Err(error) if dmb.range_cursor()==cursor=>{
             // Source preflight may reject an optional stale/corrupt range.
             // Derive only while the logical allocation is still untouched.
@@ -848,11 +863,29 @@ fn emit_initializer_chunk(
                         Ok(InitializerPortableRange{version:1,proof:portable_proof,physical_proof:proof.clone(),recipe,
                             strings:std::mem::take(&mut portable_capture.strings),generated})
                     })();
-                    let row=InitializerPhysicalRange {version:1,proof:proof.clone(),physical,generated:generated.clone()};
-                    session.procedure_fragments.retain_range_with_barrier(proof,&row,barrier);
-                    match portable {Ok(portable)=>{let barrier=row.physical.publication_barrier();
-                        session.procedure_fragments.retain_range_with_barrier(portable.proof.clone(),&portable,barrier);},
-                        Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer portable capture unavailable: {error}");}}
+                    let mut row=InitializerPhysicalRange {version:1,proof:proof.clone(),physical,generated:generated.clone()};
+                    let publication=session.procedure_fragments.begin_range_publication();
+                    match publication {
+                        Ok(Some((store,stage)))=>{
+                            let dependencies=match row.physical.adopt_payloads(&store,&stage){
+                                Ok(keys)=>Some(keys),
+                                Err(error) if dm_store::source_error::is_required_source_error(&error)=>return Err(error.to_string()),
+                                Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer payload publication unavailable: {error}");}None}
+                            };
+                            if let Some(dependencies)=dependencies {
+                                match session.procedure_fragments.retain_owned_range(proof,&row,dependencies,&stage){
+                                    Ok(physical_key)=>match portable {
+                                        Ok(portable)=>{if let Err(error)=session.procedure_fragments.retain_owned_range(portable.proof.clone(),&portable,vec![physical_key],&stage){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer portable publication unavailable: {error}");}}},
+                                        Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer portable capture unavailable: {error}");}
+                                    },
+                                    Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer owned publication unavailable: {error}");}
+                                }
+                            }
+                        },
+                        Ok(None)=>{},
+                        Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer publication unavailable: {error}");}
+                    }
+                    drop(barrier);
                     },
                 Err(error)=>if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE initializer range capture unavailable: {error}");},
             }}

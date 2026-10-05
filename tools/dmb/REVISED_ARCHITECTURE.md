@@ -150,7 +150,7 @@ before accepting their decoded contents. A locator by itself is not authority.
 
 ```text
 current authored owner identity
-  -> protected input selector
+  -> current scoped input selector
   -> immutable metadata head
        ordered member keys, header/output recipes, closed-prefetch observation
        -> immutable member pages
@@ -168,13 +168,17 @@ Required source-read failures use the common `dm-store::source_error` marker.
 Optional publication and cache-capacity failures can derive current source;
 corrupt or unavailable accepted source payloads must reach the output gate as
 errors. The source workspace has a shared admission account for metadata,
-transport, producer scratch and escaped payloads. Separate owner recipe caches
-and other compiler stages keep their existing independent budgets.
+transport, producer scratch and escaped payloads. Owner recipe caches and other
+stages retain their local limits while bounded allocation accounts also acquire
+the common process admission allowance.
 
-The legacy full envelope reader remains an explicit compatibility path when a
-modern selector is absent. Protected per-input selectors retain historical
-artifacts under the existing conservative store policy; this migration does not
-claim complete retirement of those roots.
+Owner-operation transport uses the modern selector family only. A missing
+selector derives the current source; it does not decode a legacy complete-owner
+envelope. A session-owned context accumulates the complete current owner roster
+and publishes a scoped generation head after all source windows succeed. Its
+ownership pages retain exact immutable metadata roots and selector witnesses.
+Metadata admission pressure keeps the preceding complete head instead of
+publishing an incomplete generation.
 
 ### Session and emission ownership
 
@@ -212,20 +216,42 @@ correctness comparisons and native iteration benchmarks have not been rerun;
 Cargo check durations are not compiler iteration timings. Historical measurements
 from earlier executables do not measure this implementation.
 
-The default canonical resource path already streams missing archives with bounded
-buffers and uses payload-free catalogs when an immutable RSC is available. The
-explicit legacy noncanonical native path still loads asset payloads into a
-ResourceSet and assembles an RSC buffer. It is a compatibility path, not the
-production canonical cold path.
+All native project builds use physical canonical assembly, payload-free
+resource catalogs and bounded archive preparation. The daemon no longer has
+an eager noncanonical project-build route; `legacy-history` is unsupported.
+Explicit logical library and prototype commands can still request materialized
+DMB/RSC objects as their API contract. They are not production build fallbacks.
 
-Raw code and externally stored typed pages still use protected producer roots at
-foreign-store boundaries. Local DAG ownership does not imply cross-store garbage
-collection. Final output publication still writes a new deterministic generation.
-Individual cache and hydration admission accounts are local; several bounded
-stages can be resident simultaneously. They do not form one shared internal
-allocation budget. Separately, both the CLI and daemon install a Windows Job
-Object process memory ceiling before compiler work: 2 GiB by default, configured
-with `DM_MEMORY_LIMIT_MB` (zero disables it). This is an operating-system hard
-limit, not graceful shared cache eviction. The non-Windows guard currently has
-no operating-system enforcement, and six separate processes have six independent
-ceilings rather than one combined machine budget.
+Persisted modern output parents adopt their typed and code payloads into the
+parent's actual transactional Store before publication. Parent dependency edges
+own the complete local payload closure. Exact unchanged local witnesses carry
+without decoding the payload. Historical formats retain their protected legacy
+source policy until migrated; no unpinned historical source is retired. Final
+output publication still writes a new deterministic generation.
+
+Allocation accounts share process admission through `AdmissionBudget`. Bounded
+reservations atomically acquire both aggregate and local allowance; release,
+shrink and lease transfers update the same live account. The daemon observes
+aggregate pressure at its cache-trimming boundary. `DM_RETAINED_MEMORY_MB`
+configures the tracked admission allowance (1 GiB by default; zero disables it).
+Mandatory accounting still tracks allocations without making previously infallible
+allocation APIs fail; untracked heaps are not covered by this allowance.
+
+Both the CLI and daemon also install a Windows Job Object process memory ceiling
+before compiler work: 2 GiB by default, configured with `DM_MEMORY_LIMIT_MB`
+(zero disables it). This is an operating-system hard limit. The non-Windows guard
+currently has no operating-system enforcement; separate processes have separate
+limits rather than one combined machine budget.
+
+Relocation identity hashes logical ordered payloads and effects, excluding Store
+paths and ownership locators. Adopting the same payload into a different parent
+Store therefore preserves initializer, owner and named-field relocation proofs.
+Escaped source handles retain the actual source lifetime capability; a path or
+matching checksum alone never replaces the producer lease.
+
+Session binding includes the actual canonical cache root as well as project and
+configuration. Changing cache roots for the same project therefore resets the
+session's producer authorities rather than retaining the previous Store.
+
+This final ownership migration passed the coherent bounded Cargo check for the dm-compile CLI, dm-compiled production daemon, and iteration_bench example (-j1, CARGO_INCREMENTAL=0, sccache, existing E: target). The final check exited 0 in 37.50 seconds; this is compilation evidence only.
+Correctness gates and current performance measurements remain unrun.

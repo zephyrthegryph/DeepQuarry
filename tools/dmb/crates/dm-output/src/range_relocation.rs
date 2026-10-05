@@ -39,7 +39,7 @@ pub struct OwnerPrefixRecipe {pub patch:u32,#[serde(deserialize_with="deserializ
 pub struct RangeRelocationRecipe {pub version:u32,pub payload_digest:String,#[serde(deserialize_with="deserialize_sites")] pub sites:Vec<RangeSite>,#[serde(default,deserialize_with="deserialize_prefixes")] pub owner_prefixes:Vec<OwnerPrefixRecipe>}
 struct HashSink(Sha256);impl io::Write for HashSink {fn write(&mut self,bytes:&[u8])->io::Result<usize>{self.0.update(bytes);Ok(bytes.len())}fn flush(&mut self)->io::Result<()>{Ok(())}}
 impl PhysicalRange {
- pub fn relocation_identity(&self)->io::Result<String>{let mut sink=HashSink(Sha256::new());sink.0.update(b"physical-relocation-range-v1");self.serialize(&mut rmp_serde::Serializer::new(&mut sink)).map_err(io::Error::other)?;Ok(format!("{:x}",sink.0.finalize()))}
+ pub fn relocation_identity(&self)->io::Result<String>{let mut sink=HashSink(Sha256::new());sink.0.update(b"physical-relocation-content-v2");self.serialize_relocation_content(&mut rmp_serde::Serializer::new(&mut sink)).map_err(io::Error::other)?;Ok(format!("{:x}",sink.0.finalize()))}
 }
 /// Opaque fully preflighted projection; allocation and publication still use the
 /// existing append path and the source store's durability barrier.

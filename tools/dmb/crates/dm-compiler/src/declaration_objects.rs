@@ -57,25 +57,25 @@ pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyI
   if let Some(names)=&mut named_fields{names.source=physical.relocation_identity().map_err(|error|error.to_string())?;}
   let output=Arc::new(OwnerOutput{physical,recipe,input,class,strings,resources,dynamic,relocation,string_reads,statics,variable_bindings,binding_receipt,declaration_reads,named_fields});
   *object.output.borrow_mut()=Some(output);object.output_dirty.set(true);object.output_pending.set(false);
-  declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone())?;
+  declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone(),object.context.as_ref())?;
   OUTPUT_RECORDED.fetch_add(1,Ordering::Relaxed);
  }
  Ok(())
 }
-struct OwnerObject {key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
+struct OwnerObject {context:Option<Arc<declaration_operations::OwnerArtifactContext>>,key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
 thread_local! {static ACTIVE:RefCell<Option<Arc<OwnerObject>>>=const {RefCell::new(None)};}
 pub(super) struct OwnerScope(Option<Arc<OwnerObject>>);
 impl OwnerScope {
  pub(super) fn finish(self)->Result<(),String> {
   let current=ACTIVE.with(|active|active.borrow().clone());
   if let Some(current)=current {if !current.output_pending.get()&&(current.dirty||current.header_dirty.get()||current.output_dirty.get()||!current.encoded.borrow().is_empty()) {
-   declaration_operations::publish_owner(&current.key,&current.expected,&current.plans.borrow(),&current.encoded.borrow(),&current.members,current.header.borrow().clone(),current.output.borrow().clone())?;
+   declaration_operations::publish_owner(&current.key,&current.expected,&current.plans.borrow(),&current.encoded.borrow(),&current.members,current.header.borrow().clone(),current.output.borrow().clone(),current.context.as_ref())?;
   }}
   Ok(())
  }
 }
 impl Drop for OwnerScope {fn drop(&mut self){ACTIVE.with(|active|*active.borrow_mut()=self.0.take());}}
-pub(super) fn activate(item:&Item,plan:&super::default_plans::OwnerDeclarationPlan)->Result<OwnerScope,String> {
+pub(super) fn activate(item:&Item,plan:&super::default_plans::OwnerDeclarationPlan,context:Option<Arc<declaration_operations::OwnerArtifactContext>>)->Result<OwnerScope,String> {
  let members:Vec<_>=super::default_plans::declaration_members(item).map(|(index,_)|index).collect();
  let projected=plan.operation_members.as_ref().filter(|rows|{
   rows.len()==plan.operation_keys.len()&&rows.iter().enumerate().all(|(at,(member,key))|*member<members.len()&&*key==at&&(at==0||rows[at-1].0<*member))
@@ -91,9 +91,9 @@ pub(super) fn activate(item:&Item,plan:&super::default_plans::OwnerDeclarationPl
   let mut keys=Vec::new();for(index,child)in item.children.iter().enumerate(){if declaration_operations::eligible(&child.header){keys_by_child[index]=Some(keys.len());keys.push(declaration_operations::key(item.header.trim(),&child.header));}}keys
  };
  let key=declaration_operations::owner_key(&expected);
- let (plans,members,header,output,closed_prefetch,grouped)=declaration_operations::owner_plans(&key,&expected)?;
+ let (plans,members,header,output,closed_prefetch,grouped)=declaration_operations::owner_plans(&key,&expected,context.as_ref())?;
  let expected_set=expected.iter().cloned().collect();
- let object=Arc::new(OwnerObject {key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,closed_prefetch,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
+ let object=Arc::new(OwnerObject {context,key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,closed_prefetch,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
 }
 impl OwnerObject {
  fn plan(&self,key:&str)->Result<Option<Arc<declaration_operations::Plan>>,String> {
@@ -586,7 +586,7 @@ pub(super) fn composition_report(before:[usize;18])->String{let now=composition_
 /// Current independent headers and operation roots authorize every child.
 /// Only the allocation-only physical family may be projected ahead of the
 /// live image: footer/owner-prefix writes keep sequential replay authority.
-pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default_plans::OwnerDeclarationPlan>],image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&ClassPaths,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState)->Result<usize,String>{
+pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default_plans::OwnerDeclarationPlan>],image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&ClassPaths,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState,context:Option<Arc<declaration_operations::OwnerArtifactContext>>)->Result<usize,String>{
  use byond_dmb::dmb::ClassReferenceTable as Table;
  use dm_output::{range_relocation::{RangeOperand,TableKind},wire_image::{PhysicalRange,VirtualRangeView}};
  if items.len()<2||items.len()>64||items.len()!=plans.len(){return Ok(0);}COMPOSED_ATTEMPTS.fetch_add(1,Ordering::Relaxed);
@@ -598,7 +598,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
   let mut validation=metadata.class_receipts.as_ref().map(|frontier|{let frontier=frontier.lock().unwrap_or_else(|error|error.into_inner());crate::declaration_queries::RequestValidation::new(&*image,&metadata.resource_names,&metadata.authored_texts,&frontier)});
   for(item,plan)in items.iter().zip(plans){
    let Ok(Some(class))=classes.get(item.header.trim())else{composition_reject(0);break;};
-   let _scope=activate(item,plan)?;
+   let _scope=activate(item,plan,context.clone())?;
    // Optional lookahead failures return to the normal source-ordered path,
    // which performs required reads and propagates their errors at that owner.
    let Ok(Some(input))=begin_header_with_validation(class,&*image,metadata,validation.as_mut(),true)else{composition_reject(1);break;};
@@ -615,7 +615,7 @@ pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default
  let mut overlay=HashMap::<Arc<[u8]>,u32>::new();let mut static_outputs=Vec::new();let mut charge=header_charge;
  'owners: for ((item,plan),(class,mut input)) in items.iter().zip(plans).zip(headers) {
   let cursor=view.cursor();
-  let _scope=activate(item,plan)?;
+  let _scope=activate(item,plan,context.clone())?;
   let Ok((output,variables))=authorize_output(&input,class,image)else{composition_reject(2);break 'owners;};
   if !output.physical.supports_virtual_declarations(){composition_reject(3);break 'owners;}let Some(relocation)=&output.relocation else{composition_reject(4);break 'owners;};
   // Virtual allocations are dense and ordered; semantic input facts still

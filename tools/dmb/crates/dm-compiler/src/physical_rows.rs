@@ -3,12 +3,13 @@ use std::{collections::BTreeMap,io,path::Path,sync::{Arc,Mutex}};
 use byond_dmb::dmb::{Proc,Variable};
 use dm_output::{assembly::AssemblyImage,typed_table::{TypedTable,PageSliceRef},typed_pages::TypedPages,wire_image::WireImageBuilder};
 use serde::{Serialize,Deserialize};
+#[path="project_graph_msgpack_budget.rs"]mod source_budget;
 use sha2::{Digest,Sha256};
 #[derive(Clone)]
 struct Location {proc_index:usize,variable_start:usize,variables:usize,digest:[u8;32]}
 #[derive(Clone,Serialize,Deserialize)]
 struct Durable {version:u32,digest:[u8;32],procs:Vec<PageSliceRef>,variables:Vec<PageSliceRef>}
-struct Disk {records:dm_store::PackedRecords,store:dm_store::Store,base_namespace:String,selected_namespace:String,procs:Arc<Mutex<TypedPages<Proc>>>,variables:Arc<Mutex<TypedPages<Variable>>>}
+struct Disk {records:dm_store::PackedRecords,store:dm_store::Store,base_namespace:String,selected_namespace:String,inventory:Mutex<crate::bootstrap::scoped_artifact_inventory::ScopeArtifactInventory>,procs:Arc<Mutex<TypedPages<Proc>>>,variables:Arc<Mutex<TypedPages<Variable>>>}
 #[derive(Default)]
 struct Misses {unsupported:usize,noentry:usize,variables:usize,digest:usize,slices:usize}
 #[derive(Default)]
@@ -16,9 +17,9 @@ pub(crate) struct PhysicalRowsDirectory {procs:Option<TypedTable<Proc>>,variable
 fn fingerprint(proc:&Proc,variables:&[Variable])->io::Result<[u8;32]> {crate::content_hash::compact(b"",&(proc,variables)).ok_or_else(||io::Error::other("physical row fingerprint encoding failed"))}
 impl PhysicalRowsDirectory {
  pub fn open(root:&Path,identity:&str)->Self {
-  let disk=(||->io::Result<Disk> {let namespace=format!("physical-rows-v1-{:x}",Sha256::digest(format!("{}\0{}",identity,env!("DM_EMISSION_FINGERPRINT"))));
+  let disk=(||->io::Result<Disk> {let namespace=format!("physical-rows-v2-{:x}",Sha256::digest(format!("{}\0{}",identity,env!("DM_EMISSION_FINGERPRINT"))));
    let store=dm_store::Store::open(root.join("physical-row-directory.redb"))?;
-   Ok(Disk {records:dm_store::PackedRecords::new(store.clone(),namespace.clone())?,store,base_namespace:namespace.clone(),selected_namespace:namespace,
+   Ok(Disk {records:dm_store::PackedRecords::new(store.clone(),namespace.clone())?,inventory:Mutex::new(crate::bootstrap::scoped_artifact_inventory::ScopeArtifactInventory::open(store.clone(),"physical-rows-current-v2",identity)?),store,base_namespace:namespace.clone(),selected_namespace:namespace,
     procs:Arc::new(Mutex::new(TypedPages::open(root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_NAMES))),variables:Arc::new(Mutex::new(TypedPages::open(root,"wire-variable-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_VALUES)))})})();
   Self {disk:disk.ok(),..Default::default()}
  }
@@ -38,18 +39,19 @@ impl PhysicalRowsDirectory {
  }
  pub fn clear(&mut self) {if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical rows pressure/reset clear: entries={} bytes={}",self.entries.len(),self.resident_bytes());}let disk=self.disk.take();if let Some(disk)=&disk {disk.records.clear_index_cache();disk.procs.lock().unwrap_or_else(|e|e.into_inner()).clear_decoded();disk.variables.lock().unwrap_or_else(|e|e.into_inner()).clear_decoded();}*self=Self {disk,..Default::default()};}
  fn name(key:&crate::ProcKey)->String {format!("{:x}",Sha256::digest(format!("{}\0{}",key.path,key.occurrence)))}
- pub fn prefetch(&mut self,keys:&[crate::ProcKey]) {
-  self.restored.clear();let Some(disk)=&self.disk else {return;};
-  if keys.len()>1024 {return;}
-  let requested:Vec<_>=keys.iter().filter(|key|!self.entries.contains_key(*key)).collect();if requested.is_empty() {return;}
+ pub fn prefetch(&mut self,keys:&[crate::ProcKey])->io::Result<()> {
+  self.restored.clear();let Some(disk)=&self.disk else {return Ok(());};
+  if keys.len()>1024 {return Ok(());}
+  let requested:Vec<_>=keys.iter().filter(|key|!self.entries.contains_key(*key)).collect();if requested.is_empty() {return Ok(());}
   let names:Vec<_>=requested.iter().map(|key|Self::name(key)).collect();
-  let Ok(rows)=disk.records.read_many(&names,1024*1024,8*1024*1024,None) else {return;};
-  for (key,bytes) in requested.into_iter().zip(rows) {let Some(bytes)=bytes else {continue;};
-   let Ok(row)=rmp_serde::from_slice::<Durable>(&bytes) else {continue;};
+  let stage=disk.store.begin_producer_stage(None)?;let rows=disk.records.read_many_owned_receipts(&names,1024*1024,8*1024*1024,&stage,None).map_err(dm_store::source_error::required)?;
+  for (key,bytes) in requested.into_iter().zip(rows) {let Some((bytes,_receipt))=bytes else {continue;};
+   if !source_budget::preflight(&bytes,1024*1024).map_err(dm_store::source_error::required)?{continue;}let Ok(mut row)=rmp_serde::from_slice::<Durable>(&bytes) else {continue;};
    if row.procs.iter().chain(&row.variables).any(|slice|slice.start>slice.end||slice.end>slice.page.rows||slice.page.rows>256) {continue;}
-   if row.version!=1||row.procs.len()>2||row.variables.len()>8||row.procs.iter().map(|slice|slice.end.saturating_sub(slice.start)).sum::<usize>()!=1 {continue;}
-   self.known.insert(key.clone(),row.digest);self.restored.insert(key.clone(),row);
+   if row.version!=2||row.procs.len()>2||row.variables.len()>8||row.procs.iter().map(|slice|slice.end.saturating_sub(slice.start)).sum::<usize>()!=1 {continue;}
+   for slice in row.procs.iter_mut().chain(&mut row.variables){slice.page.bind_payload_source_with_ownership(&disk.store,&stage).map_err(dm_store::source_error::required)?;}self.known.insert(key.clone(),row.digest);self.restored.insert(key.clone(),row);
   }
+ Ok(())
  }
  pub fn begin(&mut self) {self.pending.clear();self.hits=0;self.misses=Misses::default();}
  pub fn observe(&mut self,key:&crate::ProcKey,proc_index:usize,start:usize,count:usize) {if self.pending.len()<100_000 {self.pending.insert(key.clone(),(proc_index,start,count));}}
@@ -99,7 +101,7 @@ impl PhysicalRowsDirectory {
  pub fn capture(&mut self,image:&mut WireImageBuilder)->io::Result<()> {
   let started=std::time::Instant::now();let mut procs=image.capture_proc_table()?;let mut variables=image.capture_variable_table()?;
   if self.disk.is_some() {procs.address_resident_segments()?;variables.address_resident_segments()?;}
-  let mut changed=Vec::new();let mut changed_bytes=0usize;let mut published=0usize;let mut entries=BTreeMap::new();
+  let workspace=Arc::new(dm_work::retained_memory::AllocationAccount::default());let _scratch=if self.disk.is_some()&&self.pending.len()<=262144{workspace.try_reserve(64*1024*1024,64*1024*1024)}else{None};let publish_disk=_scratch.is_some();let mut changed=Vec::new();let mut changed_bytes=0usize;let mut source_edges=std::collections::BTreeMap::new();let mut current_stage=self.disk.as_ref().map(|disk|disk.store.begin_producer_stage(None)).transpose()?;if let Some(disk)=&self.disk{disk.inventory.lock().unwrap_or_else(|e|e.into_inner()).begin();}let mut published=0usize;let mut entries=BTreeMap::new();
   // Walk physical order so bounded page caches decode each page once, rather
   // than thrashing them in the unrelated lexical declaration-key order.
   let mut ordered:Vec<_>=self.pending.iter().collect();ordered.sort_unstable_by_key(|(_,location)|location.0);
@@ -115,18 +117,20 @@ impl PhysicalRowsDirectory {
    let variable_end=start.checked_add(*count).ok_or_else(||io::Error::other("physical variable extent overflow"))?;
    let digest=if unchanged {unchanged_rows+=1;self.entries[key].digest}
        else {fingerprint(&procs.get(*proc_index)?,&variables.range(*start,variable_end)?)?};
-   if self.disk.is_some()&&self.known.get(key)!=Some(&digest) {
-    let saved=Durable {version:1,digest,procs:procs.export_page_slices(*proc_index,*proc_index+1)?,variables:variables.export_page_slices(*start,variable_end)?};
-    let bytes=rmp_serde::to_vec(&saved).map_err(io::Error::other)?;
-    if !changed.is_empty()&&(changed.len()>=16_384||changed_bytes.saturating_add(bytes.len()+80)>8*1024*1024) {
-        if let Some(disk)=&self.disk {if !matches!(disk.records.write_many(&changed,None)?,dm_store::Commit::Applied) {return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}
-        published+=changed.len();changed.clear();changed_bytes=0;
+   if publish_disk&&self.known.get(key)!=Some(&digest) {
+    if !changed.is_empty()&&(changed.len()>=256||changed_bytes>7*1024*1024) {
+        if let Some(disk)=&self.disk {if !matches!(disk.records.write_many_with_external_dependencies(&changed,&source_edges,None)?,dm_store::Commit::Applied) {return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}
+        published+=changed.len();changed.clear();source_edges.clear();changed_bytes=0;if let Some(stage)=current_stage.take(){stage.mark_complete_packed_members(None)?;}current_stage=self.disk.as_ref().map(|disk|disk.store.begin_producer_stage(None)).transpose()?;
     }
+    let mut saved=Durable {version:2,digest,procs:procs.export_page_slices(*proc_index,*proc_index+1)?,variables:variables.export_page_slices(*start,variable_end)?};
+    if let (Some(disk),Some(stage))=(&self.disk,&current_stage){let mut keys=std::collections::BTreeSet::new();for slice in saved.procs.iter_mut().chain(&mut saved.variables){keys.insert(slice.page.adopt_payload(&disk.store,stage)?);}source_edges.insert(disk.records.locator_key(&Self::name(key)),keys.into_iter().collect());}
+    let bytes=rmp_serde::to_vec(&saved).map_err(io::Error::other)?;
     changed_bytes+=bytes.len()+80;changed.push((Self::name(key),bytes));self.known.insert(key.clone(),digest);
    }
    entries.insert(key.clone(),Location {proc_index:*proc_index,variable_start:*start,variables:*count,digest});
   }}
-  if !changed.is_empty() {if let Some(disk)=&self.disk {if !matches!(disk.records.write_many(&changed,None)?,dm_store::Commit::Applied) {return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}published+=changed.len();}
+  if !changed.is_empty() {if let Some(disk)=&self.disk {if !matches!(disk.records.write_many_with_external_dependencies(&changed,&source_edges,None)?,dm_store::Commit::Applied) {return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}published+=changed.len();}
+  if let Some(stage)=current_stage.take(){stage.mark_complete_packed_members(None)?;}if publish_disk{if let Some(disk)=&self.disk{let head_stage=disk.store.begin_producer_stage(None)?;let keys=entries.keys().map(|key|disk.records.locator_key(&Self::name(key))).collect::<Vec<_>>();for group in keys.chunks(128){let rows=disk.store.witness_many(group,8*1024*1024,None)?;let mut inventory=disk.inventory.lock().unwrap_or_else(|e|e.into_inner());for row in rows{inventory.remember(row);}}if let Err(error)=disk.inventory.lock().unwrap_or_else(|e|e.into_inner()).publish(&head_stage){eprintln!("DM_STORE physical row ownership head fallback: {error}");}for group in keys.chunks(128){let rows=disk.store.witness_many(group,8*1024*1024,None)?;let rows=rows.into_iter().filter(|row|row.value_digest.is_some()).collect::<Vec<_>>();if !rows.is_empty()&&disk.store.mark_retirable_roots(&rows,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical row retirement conflict"));}}}}
   if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row directory: rows={} published={} capture_seconds={:.3} hits={} unsupported={} noentry={} variable_count={} digest={} slices={}",entries.len(),published,started.elapsed().as_secs_f64(),self.hits,self.misses.unsupported,self.misses.noentry,self.misses.variables,self.misses.digest,self.misses.slices);}
   if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row capture reuse: unchanged_windows={unchanged_windows} unchanged_rows={unchanged_rows} window_rows=64");}
   self.procs=Some(procs);self.variables=Some(variables);self.entries=entries;self.pending.clear();
@@ -150,5 +154,5 @@ impl PhysicalRowsDirectory {
   Ok(procs.range_identity(proc_start,proc_end)?==previous_procs.range_identity(proc_start,proc_end)?
       &&variables.range_identity(variable_start,variable_end)?==previous_variables.range_identity(variable_start,variable_end)?)
  }
- pub fn resident_bytes(&self)->usize {self.procs.as_ref().map_or(0,TypedTable::resident_bytes)+self.variables.as_ref().map_or(0,TypedTable::resident_bytes)+self.entries.iter().map(|(key,_)|key.path.capacity()+std::mem::size_of::<Location>()+96).sum::<usize>()+self.pending.keys().map(|key|key.path.capacity()+120).sum::<usize>()+self.known.keys().map(|key|key.path.capacity()+128).sum::<usize>()+self.restored.iter().map(|(key,row)|key.path.capacity()+256+(row.procs.len()+row.variables.len())*192).sum::<usize>()+self.disk.as_ref().map_or(0,|disk|disk.records.retained_index_bytes()+disk.procs.lock().unwrap_or_else(|e|e.into_inner()).resident_bytes()+disk.variables.lock().unwrap_or_else(|e|e.into_inner()).resident_bytes())}
+ pub fn resident_bytes(&self)->usize {self.procs.as_ref().map_or(0,TypedTable::resident_bytes)+self.variables.as_ref().map_or(0,TypedTable::resident_bytes)+self.entries.iter().map(|(key,_)|key.path.capacity()+std::mem::size_of::<Location>()+96).sum::<usize>()+self.pending.keys().map(|key|key.path.capacity()+120).sum::<usize>()+self.known.keys().map(|key|key.path.capacity()+128).sum::<usize>()+self.restored.iter().map(|(key,row)|key.path.capacity()+256+(row.procs.len()+row.variables.len())*192).sum::<usize>()+self.disk.as_ref().map_or(0,|disk|disk.records.retained_index_bytes()+disk.inventory.lock().unwrap_or_else(|e|e.into_inner()).retained_bytes()+disk.procs.lock().unwrap_or_else(|e|e.into_inner()).resident_bytes()+disk.variables.lock().unwrap_or_else(|e|e.into_inner()).resident_bytes())}
 }

@@ -7,7 +7,17 @@ use crate::retained_memory::{AccountedMutex,AllocationAccount,AllocationReservat
 const MAX_ROWS: usize=256;
 const MAX_ENCODED: usize=1024*1024;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct PageHandle {pub digest:String,pub rows:usize,pub encoded_bytes:usize,pub resident_bytes:usize}
+pub struct PageHandle {pub digest:String,pub rows:usize,pub encoded_bytes:usize,pub resident_bytes:usize,#[serde(default,skip_serializing_if="omit_page_source")]pub source:Option<PageSource>}
+#[derive(Clone,Serialize,Deserialize)]
+pub struct PageSource {pub database:std::path::PathBuf,pub namespace:String,#[serde(skip)]pub(crate) store:Option<dm_store::Store>,#[serde(skip)]pub(crate) pin:Option<dm_store::RootPin>,#[serde(skip)]pub(crate) stage:Option<dm_store::ProducerStage>}
+impl std::fmt::Debug for PageSource{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.debug_struct("PageSource").field("database",&self.database).field("namespace",&self.namespace).finish()}}
+impl PartialEq for PageSource{fn eq(&self,other:&Self)->bool{self.database==other.database&&self.namespace==other.namespace}}impl Eq for PageSource{}
+pub(crate) fn omit_page_source(source:&Option<PageSource>)->bool{source.is_none()}
+impl PageHandle{
+ pub fn adopt_payload(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<dm_store::Key>{adopt_page(self,store,stage)}
+ pub fn bind_payload_source_with_ownership(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<()>{let source=self.source.as_mut().ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"unowned typed artifact compatibility"))?;if source.database!=store.database_path()||!source.namespace.strip_prefix("owned-typed-page-v1-").is_some_and(valid_digest){return Err(invalid("typed payload parent policy"));}source.store=Some(store.clone());source.stage=Some(stage.clone());Ok(())}
+}
+impl PageSource {pub(crate) fn metadata_bytes(&self)->usize{std::mem::size_of::<Self>()+self.database.as_os_str().len()*4+self.namespace.capacity()+512}pub(crate) fn key(&self,digest:&str)->dm_store::Key{dm_store::Key::new(&self.namespace,digest)}}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TableManifest {pub version:u32,pub schema:String,pub pages:Vec<PageHandle>,pub rows:usize}
 pub struct IndexedTable {manifest:TableManifest,starts:Vec<usize>}
@@ -31,18 +41,29 @@ impl RetainedSize for PendingPages{
  fn mutation_bound(&self)->usize {32*1024*1024}
 }
 pub struct TypedPages<T> {
-    store:dm_store::Store,schema:String,budget:usize,
+    store:dm_store::Store,ownership:dm_store::ProducerStage,schema:String,budget:usize,
     decoded:AccountedMutex<DecodedPages<T>>,pending:AccountedMutex<PendingPages>,
     projection:Option<crate::typed_projection::Projection<T>>,row_charge:fn(&T)->usize,account:Arc<AllocationAccount>,_metadata:AllocationReservation,
 }
 fn invalid(message:&'static str)->io::Error {io::Error::new(io::ErrorKind::InvalidData,message)}
+pub(crate) fn adopt_page(page:&mut PageHandle,target:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<dm_store::Key>{
+ let source=page.source.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"legacy typed source producer unavailable"))?;
+ let namespace=source.namespace.strip_prefix("owned-").unwrap_or(&source.namespace);let legacy;if let Some(suffix)=namespace.strip_prefix("typed-page-stage-v2-"){legacy=format!("typed-page-v1-{suffix}");}else{legacy=namespace.to_owned();}let namespace=legacy.as_str();if !namespace.strip_prefix("typed-page-v1-").is_some_and(valid_digest){return Err(invalid("typed source namespace"));}
+ let key=dm_store::Key::new(format!("owned-{namespace}"),&page.digest);let store=source.store.as_ref().filter(|store|store.database_path()==source.database).ok_or_else(||invalid("typed source producer unavailable"))?;
+ let old_key=source.key(&page.digest);let witness=store.witness_many(std::slice::from_ref(&old_key),MAX_ENCODED,None).map_err(crate::source_error::required)?.pop().ok_or_else(||crate::source_error::required(invalid("typed source witness")))?;if witness.value_digest.as_deref()!=Some(page.digest.as_str()){return Err(crate::source_error::required(invalid("typed source digest")));}let _pin=store.pin_named_root(&witness,None).map_err(crate::source_error::required)?;
+ if store.same_store(target)&&old_key==key{if stage.retain_named(std::slice::from_ref(&witness),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed payload carry conflict"));}}else{
+  let bytes=store.read_many_bounded(&[old_key],MAX_ENCODED,MAX_ENCODED,None).map_err(crate::source_error::required)?.values.pop().flatten().ok_or_else(||crate::source_error::required(invalid("typed source missing")))?;if bytes.len()!=page.encoded_bytes||format!("{:x}",Sha256::digest(&bytes))!=page.digest{return Err(crate::source_error::required(invalid("typed source SHA")));}
+  if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&BTreeMap::new(),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed payload adoption conflict"));}
+ }
+ page.source=Some(PageSource{database:target.database_path().to_owned(),namespace:key.namespace.clone(),store:Some(target.clone()),pin:None,stage:Some(stage.clone())});Ok(key)
+}
 fn valid_digest(digest:&str)->bool {digest.len()==64 && digest.bytes().all(|byte|byte.is_ascii_hexdigit())}
 impl<T:Serialize+DeserializeOwned> TypedPages<T> {
     pub fn open(root:&Path,schema:&str,budget:usize,row_charge:fn(&T)->usize)->io::Result<Self> {
         if schema.is_empty() || schema.len()>256 {return Err(invalid("invalid typed page schema"));}
         let schema=schema.to_owned();let account=Arc::new(AllocationAccount::default());
         let metadata=account.reserve(std::mem::size_of::<Self>()+64+schema.capacity());
-        Ok(Self {store:dm_store::Store::open(root.join("typed-output-pages.redb"))?,schema,
+        let store=dm_store::Store::open(root.join("typed-output-pages.redb"))?;let ownership=store.begin_producer_stage(None)?;Ok(Self {store,ownership,schema,
             budget,projection:None,decoded:AccountedMutex::new(DecodedPages{cache:BTreeMap::new(),lru:BTreeSet::new(),bytes:0,clock:0,budget},&account),pending:AccountedMutex::new(PendingPages::default(),&account),row_charge,account,_metadata:metadata})
     }
     pub fn with_projection(mut self,projection:crate::typed_projection::Projection<T>)->Self{self.projection=Some(projection);self}
@@ -59,7 +80,7 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         let pending=self.pending.lock().unwrap_or_else(|e|e.into_inner()).facets.get(&page.digest).cloned().filter(|_|self.projection.is_some_and(|p|p.schema==projection.schema));
         let bytes=match pending {Some(bytes)=>Some(bytes),None=>self.store.read_many_bounded(std::slice::from_ref(&key),16*1024,16*1024,None)?.values.into_iter().next().flatten()};
         let bytes=if let Some(bytes)=bytes{bytes}else{
-            let rows=self.read_page(page)?;let bytes=Self::facet_bytes(&rows,projection)?;
+            let rows=self.read_page(page)?;let bytes=Self::facet_bytes(&rows,projection)?;let current=self.write_page(&rows)?;if current.digest!=page.digest{return Err(invalid("typed facet source identity changed"));}
             // The actual immutable page must be durable before recording the
             // derived result's dependency, including staged cold-build pages.
             self.flush()?;
@@ -71,10 +92,12 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         for(at,value)in entries{let at=at as usize;if at>=count||previous.is_some_and(|old|old>=at){return Err(invalid("typed facet ordinal mismatch"));}previous=Some(at);output.push((at,value));}
         Ok(output)
     }
-    fn namespace(&self)->String {format!("typed-page-v1-{}",format!("{:x}",Sha256::digest(self.schema.as_bytes())))}
-    pub fn resident_bytes(&self)->usize {self.account.live_bytes()}
+    fn namespace(&self)->String {format!("typed-page-stage-v2-{}",format!("{:x}",Sha256::digest(self.schema.as_bytes())))}
+    fn legacy_namespace(&self)->String{format!("typed-page-v1-{:x}",Sha256::digest(self.schema.as_bytes()))}
+    pub fn resident_bytes(&self)->usize {self.account.live_bytes().saturating_add(self.ownership.retained_bytes())}
+    pub(crate) fn page_source(&self)->PageSource{PageSource{database:self.store.database_path().to_owned(),namespace:self.namespace(),store:Some(self.store.clone()),pin:None,stage:Some(self.ownership.clone())}}
     pub fn allocation_account(&self)->Arc<AllocationAccount>{self.account.clone()}
-    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){self.account.charge(ledger);}
+    pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){self.account.charge(ledger);ledger.add_shared(&self.ownership as *const _,self.ownership.retained_bytes());}
     pub fn clear_decoded(&mut self) {let mut decoded=self.decoded.lock().unwrap_or_else(|error|error.into_inner());decoded.cache.clear();decoded.lru.clear();decoded.bytes=0;}
     fn encode_page(&self,rows:&[T])->io::Result<(PageHandle,Vec<u8>)> {
         if rows.is_empty() || rows.len()>MAX_ROWS {return Err(invalid("typed page row bound exceeded"));}
@@ -84,7 +107,7 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             sum.checked_add((self.row_charge)(row))).ok_or_else(||invalid("typed page size overflow"))?;
         if resident_bytes.saturating_add(256)>self.budget {return Err(invalid("typed page exceeds resident budget"));}
         let digest=format!("{:x}",Sha256::digest(&bytes));
-        Ok((PageHandle {digest,rows:rows.len(),encoded_bytes:bytes.len(),resident_bytes},bytes))
+        Ok((PageHandle {digest,rows:rows.len(),encoded_bytes:bytes.len(),resident_bytes,source:Some(PageSource{database:self.store.database_path().to_owned(),namespace:self.namespace(),store:Some(self.store.clone()),pin:None,stage:Some(self.ownership.clone())})},bytes))
     }
     /// One bounded transaction per caller-selected page window, never one
     /// transaction per row. Encoding and hashing occur before DB ownership.
@@ -109,9 +132,9 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         for(key,_)in &records{if key.namespace!=namespace{dependencies.insert(key.clone(),vec![dm_store::Key::new(&namespace,&key.name)]);}}
         let keys=records.iter().map(|(key,_)|key.clone()).collect::<Vec<_>>();
         let current=self.store.read_many_bounded(&keys,MAX_ENCODED,8*1024*1024,None)?;
-        if dependencies.is_empty()&&current.values.len()==records.len()&&current.values.iter().zip(&records).all(|(value,(_,wanted))|value.as_ref()==Some(wanted)){return Ok(());}
+        if dependencies.is_empty()&&current.values.len()==records.len()&&current.values.iter().zip(&records).all(|(value,(_,wanted))|value.as_ref()==Some(wanted)){if self.ownership.retain_named(&current.witnesses,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed existing payload handoff conflicted"));}return Ok(());}
         if dependencies.is_empty(){
-            return match self.store.commit_with_dependencies(&[],&records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>(),&dependencies,None)?{dm_store::Commit::Applied=>Ok(()),dm_store::Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"))};
+            if self.ownership.write_named_owned(&records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect::<Vec<_>>(),&dependencies,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed publication conflicted"));}self.ownership.mark_complete_packed_members(None)?;return Ok(());
         }
         // Optional facet nodes, unlike legacy raw typed pages, have a complete
         // dependency closure. Stage protects exact writer heads until their
@@ -134,6 +157,8 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         let facet_witnesses:Vec<_>=records.iter().filter(|(key,_)|key.namespace!=namespace).map(|(key,bytes)|dm_store::ReadWitness{key:key.clone(),value_digest:Some(format!("{:x}",Sha256::digest(bytes)))}).collect();
         let changes:Vec<_>=records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
         if !matches!(stage.write_named_owned(&changes,&dependencies,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet staged publication conflicted"));}
+        let raw_keys=changes.iter().filter_map(|change|match change{dm_store::Change::Put(key,_)if key.namespace==namespace=>Some(key.clone()),_=>None}).collect::<Vec<_>>();if !raw_keys.is_empty(){let witnesses=self.store.witness_many(&raw_keys,8*1024*1024,None)?;if self.ownership.retain_named(&witnesses,None)?!=dm_store::Commit::Applied{return Err(invalid("typed writer lifetime handoff"));}}
+        stage.mark_complete_packed_members(None)?;
         // Reader snapshots return owned bytes, then owned projection vectors.
         // They never retain raw DB payload references; retirement after the
         // snapshot therefore needs no extra permanent facet reader root.
@@ -168,6 +193,7 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             || handle.encoded_bytes>MAX_ENCODED || handle.resident_bytes>self.budget {
             return Err(invalid("invalid typed page handle"));
         }
+        if let Some(source)=&handle.source{if source.database.as_os_str().len()>16384||source.namespace.len()>256||!(source.namespace==self.namespace()||source.namespace==format!("owned-{}",self.legacy_namespace())||source.namespace==self.legacy_namespace())||source.store.as_ref().map_or(self.store.database_path()!=source.database,|store|store.database_path()!=source.database){return Err(invalid("typed page source producer policy"));}}
         {let mut guard=self.decoded.lock().unwrap_or_else(|error|error.into_inner());let decoded=&mut *guard;
         if let Some(entry)=decoded.cache.get_mut(&handle.digest) {
             if entry.page.len()!=handle.rows || entry.charge!=handle.resident_bytes.saturating_add(256)
@@ -175,10 +201,16 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             decoded.lru.remove(&(entry.tick,handle.digest.clone()));decoded.clock+=1;entry.tick=decoded.clock;
             decoded.lru.insert((entry.tick,handle.digest.clone()));return Ok(Arc::clone(&entry.page));
         }}
-        let key=dm_store::Key::new(self.namespace(),&handle.digest);
+        let key=dm_store::Key::new(self.legacy_namespace(),&handle.digest);
         let pending_bytes=self.pending.lock().unwrap_or_else(|error|error.into_inner()).rows.get(&handle.digest).cloned();
         let bytes=if let Some(bytes)=pending_bytes {bytes}else {
-            self.store.read_many_bounded(&[key],MAX_ENCODED,MAX_ENCODED,None)?.values.into_iter().next().flatten().ok_or_else(||invalid("missing typed page"))?};
+            if let Some(source)=&handle.source {
+                if source.database.as_os_str().len()>16384||source.namespace.len()>256||!(source.namespace==self.namespace()||source.namespace==format!("owned-{}",self.legacy_namespace())||source.namespace==self.legacy_namespace()){return Err(invalid("typed page source policy"));}
+                let store=source.store.as_ref().filter(|store|store.database_path()==source.database).or_else(||(self.store.database_path()==source.database).then_some(&self.store)).ok_or_else(||invalid("typed payload source has no producer"))?;let key=source.key(&handle.digest);
+                let witness=store.witness_many(std::slice::from_ref(&key),MAX_ENCODED,None)?.pop().ok_or_else(||invalid("typed page witness"))?;
+                let _pin=store.pin_named_root(&witness,None)?;
+                store.read_many_bounded(&[key],MAX_ENCODED,MAX_ENCODED,None)?.values.into_iter().next().flatten().ok_or_else(||invalid("missing owned typed page"))?
+            }else{self.store.read_many_bounded(&[key],MAX_ENCODED,MAX_ENCODED,None)?.values.into_iter().next().flatten().ok_or_else(||invalid("missing typed page"))?}};
         if bytes.len()!=handle.encoded_bytes || format!("{:x}",Sha256::digest(&bytes))!=handle.digest {
             return Err(invalid("typed page content mismatch"));
         }

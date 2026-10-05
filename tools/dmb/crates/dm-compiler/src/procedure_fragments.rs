@@ -298,7 +298,7 @@ pub(super) struct FragmentStats {
     pub write_batches: usize,
 }
 struct PendingPortable {key:dm_store::Key,bytes:Vec<u8>,physical:dm_store::Key}
-struct PendingPhysical {key:dm_store::Key,proof:String,artifact:String,bytes:Vec<u8>}
+struct PendingPhysical {key:dm_store::Key,proof:String,artifact:String,bytes:Vec<u8>,dependencies:Vec<dm_store::Key>}
 struct PendingProjection {key:dm_store::Key,bytes:Vec<u8>,artifact:String,portable_proof:String,physical_proof:String,physical_artifact:String}
 struct Resident { fragment: Arc<OutputFragment>, charge: usize, used: u64, admitted: bool, revision: u64 }
 #[derive(Default)]
@@ -313,6 +313,7 @@ pub(super) struct ProcedureFragments {
     portable_pending:Vec<PendingPortable>,
     physical_receipts:HashMap<String,String>,
     projection_stage:Option<dm_store::ProducerStage>,
+    range_inventory:Option<std::sync::Mutex<super::scoped_artifact_inventory::ScopeArtifactInventory>>,
     projection_complete:Vec<dm_store::ReadWitness>,
     pending_bytes: usize,
     publication_dropped: bool,
@@ -330,6 +331,10 @@ pub(super) struct ProcedureFragments {
     store: Option<dm_store::Store>,
     packed: Option<dm_store::PackedRecords>,
     packed_pending: Vec<(String,Vec<u8>)>,
+    body_stage:Option<Arc<dm_store::ProducerStage>>,
+    body_stage_rows:usize,
+    body_edges:std::collections::BTreeMap<dm_store::Key,Vec<dm_store::Key>>,
+    body_inventory:Option<super::scoped_artifact_inventory::ScopeArtifactInventory>,
     namespace: String,
     blobs: String,
     code_blobs: String,
@@ -339,12 +344,14 @@ pub(super) struct ProcedureFragments {
 impl ProcedureFragments {
     pub fn open(root: &std::path::Path, identity: &str) -> Self {
         let store = dm_store::Store::open(root.join("output-fragments.redb")).ok();
+        let body_inventory=store.clone().and_then(|store|super::scoped_artifact_inventory::ScopeArtifactInventory::open(store,"procedure-body-current-v1",&format!("{}:{identity}",env!("DM_EMISSION_FINGERPRINT"))).ok());
+        let range_inventory=store.clone().and_then(|store|super::scoped_artifact_inventory::ScopeArtifactInventory::open(store,"procedure-range-current-v1",&format!("{}:{identity}",env!("DM_EMISSION_FINGERPRINT"))).ok().map(std::sync::Mutex::new));
         let code_store=dm_output::wire_image::CodeObjectStore::open(root).ok();
-        let packed=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("output-recipes-packed-v1-{}-{}",env!("DM_EMISSION_FINGERPRINT"),crate::incremental::digest(identity.as_bytes()))).ok());
-        Self { store, packed, code_store,namespace: format!("output-handles-v3-{}-{}", env!("DM_EMISSION_FINGERPRINT"),
+        let packed=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("output-recipes-packed-v2-{}-{}",env!("DM_EMISSION_FINGERPRINT"),crate::incremental::digest(identity.as_bytes()))).ok());
+        Self { store, packed, code_store,body_inventory,range_inventory,namespace: format!("output-handles-v4-{}-{}", env!("DM_EMISSION_FINGERPRINT"),
             crate::incremental::digest(identity.as_bytes())),
-            blobs: format!("output-blobs-v3-{}", env!("DM_EMISSION_FINGERPRINT")),
-            pages:format!("output-metadata-pages-v1-{}",env!("DM_EMISSION_FINGERPRINT")),
+            blobs: format!("output-blobs-v4-{}", env!("DM_EMISSION_FINGERPRINT")),
+            pages:format!("output-metadata-pages-v2-{}",env!("DM_EMISSION_FINGERPRINT")),
             ranges:format!("output-ranges-v2-{}-{}",env!("DM_EMISSION_FINGERPRINT"),crate::incremental::digest(identity.as_bytes())),
             code_blobs: format!("output-code-v1-{}",env!("DM_EMISSION_FINGERPRINT")), ..Self::default() }
     }
@@ -354,7 +361,11 @@ impl ProcedureFragments {
     }
     pub fn resident_bytes(&self) -> usize {
         self.resident_bytes + self.pending_bytes + self.pending_metadata_bytes
+            +self.body_stage.as_ref().map_or(0,|stage|stage.retained_bytes())
+            +self.body_inventory.as_ref().map_or(0,super::scoped_artifact_inventory::ScopeArtifactInventory::retained_bytes)
+            +self.body_edges.iter().map(|(key,children)|key.namespace.capacity()+key.name.capacity()+128+children.capacity()*std::mem::size_of::<dm_store::Key>()+children.iter().map(|child|child.namespace.capacity()+child.name.capacity()).sum::<usize>()).sum::<usize>()
             +self.projection_stage.as_ref().map_or(0,dm_store::ProducerStage::retained_bytes)
+            +self.range_inventory.as_ref().map_or(0,|inventory|inventory.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes())
             +self.physical_receipts.capacity()*(std::mem::size_of::<(String,String)>()+16)
             +self.physical_receipts.iter().map(|(proof,artifact)|proof.capacity()+artifact.capacity()).sum::<usize>()
             +self.portable_pending.capacity()*std::mem::size_of::<PendingPortable>()
@@ -421,8 +432,10 @@ impl ProcedureFragments {
     }
     pub fn read_range_addressed<T:serde::de::DeserializeOwned>(&mut self,proof:&str)->Option<(T,String)> {
         if proof.len()!=64||!proof.bytes().all(|byte|byte.is_ascii_hexdigit()) {return None;}
-        let store=self.store.as_ref()?;let started=std::time::Instant::now();
-        let batch=store.read_many_bounded(&[dm_store::Key::new(&self.ranges,proof)],8*1024*1024,8*1024*1024,None).ok()?;
+        let (store,stage)=self.begin_range_publication().ok()??;let started=std::time::Instant::now();
+        let key=dm_store::Key::new(&self.ranges,proof);let witnesses=store.witness_many(std::slice::from_ref(&key),8*1024*1024,None).ok()?;
+        if witnesses.iter().any(|row|row.value_digest.is_none())||stage.retain_named(&witnesses,None).ok()?!=dm_store::Commit::Applied{return None;}
+        let batch=store.read_many_bounded(&[key],8*1024*1024,8*1024*1024,None).ok()?;if batch.witnesses!=witnesses{return None;}
         self.stats.read_seconds+=started.elapsed().as_secs_f64();
         let identity=batch.witnesses.first()?.value_digest.clone()?;
         let bytes=batch.values.into_iter().next()??;
@@ -433,7 +446,19 @@ impl ProcedureFragments {
         let started=std::time::Instant::now();
         let raw=lz4_flex::decompress_size_prepended(bytes.get(8..)?).ok()?;
         let row=rmp_serde::from_slice(&raw).ok();
-        self.stats.decode_seconds+=started.elapsed().as_secs_f64();row.map(|row|(row,identity))
+        self.stats.decode_seconds+=started.elapsed().as_secs_f64();if row.is_some(){self.remember_range_witness(witnesses[0].clone());}row.map(|row|(row,identity))
+    }
+    pub(super) fn begin_range_publication(&mut self)->Result<Option<(dm_store::Store,dm_store::ProducerStage)>,String>{let Some(store)=self.store.clone()else{return Ok(None);};if self.projection_stage.is_none(){self.projection_stage=Some(store.begin_producer_stage(None).map_err(|error|error.to_string())?);}Ok(Some((store,self.projection_stage.as_ref().unwrap().clone())))}
+    pub(super) fn retain_owned_range<T:serde::Serialize>(&mut self,proof:String,value:&T,dependencies:Vec<dm_store::Key>,stage:&dm_store::ProducerStage)->Result<dm_store::Key,String>{
+      if proof.len()!=64||!proof.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err("range proof invalid".into());}let mut writer=RangeWriter(Vec::new());value.serialize(&mut rmp_serde::Serializer::new(&mut writer)).map_err(|error|error.to_string())?;let mut bytes=b"DMORNG02".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&writer.0));if bytes.len()>8*1024*1024{return Err("range compressed bound".into());}
+      let key=dm_store::Key::new(&self.ranges,proof);let digest=format!("{:x}",Sha256::digest(&bytes));if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&std::collections::BTreeMap::from([(key.clone(),dependencies)]),None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("owned range publication conflict".into());}
+      if self.projection_complete.len()>=8192{return Err("range receipt inventory bound".into());}self.projection_complete.push(dm_store::ReadWitness{key:key.clone(),value_digest:Some(digest)});Ok(key)
+    }
+    pub(super) fn retain_coarse_range<T:serde::Serialize>(&mut self,proof:String,value:&T,children:&[String])->Result<(),String>{
+        self.flush_physical_objects().map_err(|error|error.to_string())?;
+        let dependencies=children.iter().map(|child|self.physical_receipts.get(child).ok_or_else(||"coarse child physical receipt unavailable".to_owned()).and_then(|artifact|self.physical_range_key(artifact))).collect::<Result<Vec<_>,_>>()?;
+        let Some((_,stage))=self.begin_range_publication()? else{return Ok(());};
+        self.retain_owned_range(proof,value,dependencies,&stage).map(|_|())
     }
     pub fn retain_range_with_barrier<T:serde::Serialize>(&mut self,proof:String,value:&T,barrier:Option<dm_output::wire_image::CodePublicationBarrier>) {
         let _=self.retain_range_addressed(proof,value,barrier);
@@ -463,6 +488,9 @@ impl ProcedureFragments {
         self.projection_descriptor_key(name)?;Ok(dm_store::Key::new(format!("{}-physical-objects-v1",self.ranges),name))
     }
     pub(super) fn retain_physical_range(&mut self,row:&ProcedureRange,barrier:Option<dm_output::wire_image::CodePublicationBarrier>)->Result<dm_store::Key,String>{
+        let Some((store,stage))=self.begin_range_publication()?else{return Err("physical source store unavailable".into());};
+        let mut physical=(*row.physical).clone();let dependencies=physical.adopt_payloads(&store,&stage).map_err(|error|error.to_string())?;
+        let row=ProcedureRange{version:row.version,proof:row.proof.clone(),physical:Arc::new(physical),emitted:row.emitted.clone()};
         let mut writer=RangeWriter(Vec::new());row.serialize(&mut rmp_serde::Serializer::new(&mut writer)).map_err(|error|error.to_string())?;
         let mut bytes=b"DMORNG02".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&writer.0));
         if bytes.len()>8*1024*1024{return Err("physical immutable writer exceeds bound".into());}
@@ -473,7 +501,7 @@ impl ProcedureFragments {
             self.pending_range_barriers.push(barrier);
         }}
         if self.physical_receipts.len()>=4096&&!self.physical_receipts.contains_key(&row.proof){return Err("physical writer receipt directory bound".into());}
-        self.physical_receipts.insert(row.proof.clone(),artifact.clone());self.physical_pending.push(PendingPhysical{key:key.clone(),proof:row.proof.clone(),artifact,bytes});Ok(key)
+        self.physical_receipts.insert(row.proof.clone(),artifact.clone());self.physical_pending.push(PendingPhysical{key:key.clone(),proof:row.proof.clone(),artifact,bytes,dependencies});Ok(key)
     }
     pub(super) fn read_physical_range(&self,key:&dm_store::Key)->Result<Option<ProcedureRange>,String>{
         if self.physical_range_key(&key.name).ok().as_ref()!=Some(key){return Ok(None);}let Some(store)=&self.store else{return Ok(None);};
@@ -485,7 +513,7 @@ impl ProcedureFragments {
         let expanded=u32::from_le_bytes(bytes.get(8..12).ok_or("physical immutable range short header")?.try_into().map_err(|_|"physical range length")?)as usize;
         if expanded>16*1024*1024{return Err("physical immutable range expansion bound".into());}
         let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|error|error.to_string())?;
-        let row=rmp_serde::from_slice(&raw).map_err(|error|error.to_string())?;Ok(Some(row))
+        let mut row:ProcedureRange=rmp_serde::from_slice(&raw).map_err(|error|error.to_string())?;Arc::make_mut(&mut row.physical).bind_payload_source(store).map_err(|error|error.to_string())?;self.remember_range_witness(batch.witnesses[0].clone());Ok(Some(row))
     }
     fn flush_physical_objects(&mut self)->std::io::Result<()>{
         if self.physical_pending.is_empty(){return Ok(());}let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"physical object store unavailable"))?.clone();
@@ -496,7 +524,7 @@ impl ProcedureFragments {
             // PhysicalRange's addressed typed/code backings live in other stores.
             // Those stores currently preserve their immutable roots; there are
             // no hidden same-store child references in this encoded row.
-            if !matches!(stage.write_named_owned(&[dm_store::Change::Put(row.key.clone(),bytes)],&std::collections::BTreeMap::from([(row.key.clone(),Vec::new())]),None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"physical object publication conflicted"));}
+            if !matches!(stage.write_named_owned(&[dm_store::Change::Put(row.key.clone(),bytes)],&std::collections::BTreeMap::from([(row.key.clone(),row.dependencies.clone())]),None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"physical object publication conflicted"));}
             if self.projection_complete.len()>=8192{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"physical object receipt limit"));}
             self.projection_complete.push(dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(row.artifact.clone())});
         }self.physical_pending.clear();Ok(())
@@ -539,7 +567,7 @@ impl ProcedureFragments {
         let expanded=u32::from_le_bytes(bytes.get(8..12).ok_or("portable immutable short header")?.try_into().map_err(|_|"portable source length")?)as usize;if expanded>16*1024*1024{return Err("portable immutable expansion bound".into());}
         let raw=lz4_flex::decompress_size_prepended(&bytes[8..]).map_err(|error|error.to_string())?;let portable:super::range_recipe::PortableRange=rmp_serde::from_slice(&raw).map_err(|error|error.to_string())?;
         let physical=portable.physical_artifact.map(|receipt|self.physical_range_key(&crate::content_hash::text(receipt.into_bytes()))).transpose()?;
-        Ok(Some((portable,key.name.clone(),physical)))
+        self.remember_range_witness(batch.witnesses[0].clone());Ok(Some((portable,key.name.clone(),physical)))
     }
     pub(super) fn projection_descriptor_key(&self,name:&str)->Result<dm_store::Key,String>{
         if name.len()!=64||!name.bytes().all(|byte|byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)){return Err("projection descriptor digest invalid".into());}Ok(dm_store::Key::new(format!("{}-projection-inputs-v3",self.ranges),name))
@@ -574,7 +602,11 @@ impl ProcedureFragments {
             }else{
                 let raw=if let Some(bytes)=self.pending.iter().find_map(|change|match change{dm_store::Change::Put(key,bytes)if *key==physical_key=>Some(bytes.clone()),_=>None}){bytes}else{store.read_many_bounded(&[physical_key],8*1024*1024,8*1024*1024,None)?.values.into_iter().next().flatten().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotFound,"projection physical source absent"))?};
                 if format!("{:x}",Sha256::digest(&raw))!=row.physical_artifact{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"projection physical receipt changed"));}
-                if !matches!(stage.write_named_owned(&[dm_store::Change::Put(immutable_physical.clone(),raw)],&std::collections::BTreeMap::from([(immutable_physical.clone(),Vec::new())]),None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"projection physical source publication conflicted"));}
+                if raw.get(..8)!=Some(b"DMORNG02".as_slice()){return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"physical source codec"));}
+                let expanded=u32::from_le_bytes(raw.get(8..12).ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"physical source extent"))?.try_into().unwrap())as usize;if expanded>16*1024*1024{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"physical source expansion"));}
+                let decoded=lz4_flex::decompress_size_prepended(&raw[8..]).map_err(std::io::Error::other)?;let mut physical:ProcedureRange=rmp_serde::from_slice(&decoded).map_err(std::io::Error::other)?;
+                Arc::make_mut(&mut physical.physical).bind_payload_source(&store)?;let payload_children=Arc::make_mut(&mut physical.physical).adopt_payloads(&store,&stage)?;
+                if !matches!(stage.write_named_owned(&[dm_store::Change::Put(immutable_physical.clone(),raw)],&std::collections::BTreeMap::from([(immutable_physical.clone(),payload_children)]),None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"projection physical source publication conflicted"));}
                 self.projection_complete.push(dm_store::ReadWitness{key:immutable_physical.clone(),value_digest:Some(row.physical_artifact.clone())});
             }
             let edges=std::collections::BTreeMap::from([(source.clone(),vec![immutable_physical])]);
@@ -606,9 +638,19 @@ impl ProcedureFragments {
         let physical=descriptor.physical.map(|digest|self.physical_range_key(&crate::content_hash::text(digest.into_bytes()))).transpose()?;
         Ok(Some((portable,artifact,physical)))
     }
+    pub(super) fn begin_range_generation(&mut self){if let Some(inventory)=&self.range_inventory{inventory.lock().unwrap_or_else(|error|error.into_inner()).begin();}}
+    pub(super) fn remember_range_root(&self,key:dm_store::Key)->Result<(),String>{
+      let Some(store)=&self.store else{return Ok(());};
+      let row=store.witness_many(&[key],64*1024,None).map_err(|error|error.to_string())?.pop().ok_or("range inventory witness absent")?;
+      if let Some(inventory)=&self.range_inventory{inventory.lock().unwrap_or_else(|error|error.into_inner()).remember(row);}Ok(())
+    }
+    pub(super) fn remember_range_witness(&self,row:dm_store::ReadWitness){if let Some(inventory)=&self.range_inventory{inventory.lock().unwrap_or_else(|error|error.into_inner()).remember(row);}}
     pub(super) fn finish_projection_publication(&mut self)->Result<(),String>{
         self.flush_checked().map_err(|error|error.to_string())?;
+        for row in &self.projection_complete{self.remember_range_witness(row.clone());}
         if let Some(store)=&self.store{for rows in self.projection_complete.chunks(512){if !matches!(store.mark_retirable_roots(rows,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("projection eligibility conflicted".into());}}}
+        if let (Some(inventory),Some(stage))=(&self.range_inventory,&self.projection_stage){if let Err(error)=inventory.lock().unwrap_or_else(|error|error.into_inner()).publish(stage){eprintln!("range inventory publication unavailable: {error}");}}
+        if let Some(stage)=&self.projection_stage{stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;}
         self.projection_complete.clear();self.physical_receipts.clear();self.projection_stage=None;Ok(())
     }
     pub(super) fn read_projection_descriptor(&self,key:&dm_store::Key)->Result<Option<(super::portable_projection::Descriptor,dm_store::RootPin)>,String>{
@@ -621,16 +663,16 @@ impl ProcedureFragments {
         let witnesses=store.witness_many(&[source],64*1024,None).map_err(|error|error.to_string())?;
         if witnesses[0].value_digest.as_deref()!=Some(&artifact){return Err("projection source receipt mismatch".into());}
         if let Some(receipt)=descriptor.physical{let digest=crate::content_hash::text(receipt.into_bytes());let physical=self.physical_range_key(&digest)?;let witnesses=store.witness_many(&[physical],64*1024,None).map_err(|error|error.to_string())?;if witnesses[0].value_digest.as_deref()!=Some(digest.as_str()){return Err("projection physical receipt mismatch".into());}}
-        Ok(Some((descriptor,pin)))
+        self.remember_range_witness(batch.witnesses[0].clone());Ok(Some((descriptor,pin)))
     }
     pub fn has_handle(&self, key: &crate::ProcKey) -> bool { self.handles.contains_key(key) }
     /// Addressed metadata-only window for the physical object composer. The
     /// returned selector must match current descriptor/candidate before use;
     /// no PreparedProc or code words are decoded here. Legacy inline-code
     /// fragments deliberately miss and take the normal hydrated fallback.
-    pub fn read_metadata_batch(&mut self,keys:&[crate::ProcKey])->Vec<Option<(crate::ProcDescriptor,String,Arc<OutputFragment>)>> {
-        if keys.len()>OBJECT_WINDOW {return keys.iter().map(|_|None).collect();}
-        let Some(store)=self.store.clone() else {return keys.iter().map(|_|None).collect();};
+    pub fn read_metadata_batch(&mut self,keys:&[crate::ProcKey])->std::io::Result<Vec<Option<(crate::ProcDescriptor,String,Arc<OutputFragment>)>>> {
+        if keys.len()>OBJECT_WINDOW {return Ok(keys.iter().map(|_|None).collect());}
+        let Some(store)=self.store.clone() else {return Ok(keys.iter().map(|_|None).collect());};
         let payloads:Vec<_>=keys.iter().filter_map(|key|self.handles.get(key).map(|handle|handle.payload.clone())).collect();
         let mut decoded=HashMap::new();let mut retained=0usize;
         for payload in &payloads {if let Some(entry)=self.resident.get(payload) {
@@ -639,7 +681,7 @@ impl ProcedureFragments {
                 if entry.admitted&&entry.revision!=self.revision {self.stats.retained_projection_hits+=1;}
             }
         }}
-        self.read_packed_metadata(keys,&mut decoded,&mut retained);
+        self.read_packed_metadata(keys,&mut decoded,&mut retained)?;
         // Current packed rows carry their own selector. Probe them before the
         // legacy addressed handles: new caches never publish those rows, and
         // looking up all legacy names on every cold window duplicates a full
@@ -647,7 +689,8 @@ impl ProcedureFragments {
         let missing:Vec<_>=keys.iter().filter(|key|!self.handles.contains_key(*key)&&!self.known_missing.contains(*key)).cloned().collect();
         if !missing.is_empty() {
             let rows:Vec<_>=missing.iter().map(|key|dm_store::Key::new(&self.namespace,crate::lower_cache::shared_binding_fingerprint(key))).collect();
-            if let Ok(batch)=store.read_many_bounded(&rows,64*1024,1024*1024,None) {
+            let batch=match store.read_many_bounded(&rows,64*1024,1024*1024,None){Ok(batch)=>Some(batch),Err(error) if error.kind()==std::io::ErrorKind::InvalidInput=>None,Err(error)=>return Err(dm_store::source_error::required(error))};
+            if let Some(batch)=batch {
                 for (key,bytes) in missing.into_iter().zip(batch.values) {
                     if let Some(handle)=bytes.as_deref().and_then(|bytes|serde_json::from_slice::<Handle>(bytes).ok()) {self.install_handle(key,handle);}
                     else {
@@ -660,10 +703,10 @@ impl ProcedureFragments {
 
         let packed:Vec<_>=keys.iter().filter_map(|key|self.handles.get(key)).filter(|handle|!decoded.contains_key(&handle.payload))
             .filter_map(|handle|handle.page.as_ref().map(|locator|(handle.payload.clone(),locator.clone()))).collect();
-        self.read_metadata_pages(&store,&packed,&mut decoded,&mut retained);
+        self.read_metadata_pages(&store,&packed,&mut decoded,&mut retained)?;
         let missing:Vec<_>=keys.iter().filter_map(|key|self.handles.get(key).map(|handle|handle.payload.clone()))
             .filter(|payload|!decoded.contains_key(payload)).collect();
-        self.read_metadata_payloads(&store,&missing,&mut decoded,&mut retained);
+        self.read_metadata_payloads(&store,&missing,&mut decoded,&mut retained)?;
         let output:Vec<_>=keys.iter().map(|key| {let handle=self.handles.get(key)?;
             Some((handle.descriptor.clone(),handle.candidate.clone(),Arc::clone(decoded.get(&handle.payload)?)))
         }).collect();
@@ -671,24 +714,26 @@ impl ProcedureFragments {
             let handles=output.iter().filter_map(|entry|entry.as_ref().and_then(|(_,_,fragment)|fragment.wire_code.clone())).collect();
             let _=store.set_lookahead(handles);
         }
-        output
+        Ok(output)
     }
-    fn read_packed_metadata(&mut self,keys:&[crate::ProcKey],decoded:&mut HashMap<String,Arc<OutputFragment>>,retained:&mut usize) {
-        let Some(packed)=self.packed.clone() else {return;};
+    fn read_packed_metadata(&mut self,keys:&[crate::ProcKey],decoded:&mut HashMap<String,Arc<OutputFragment>>,retained:&mut usize)->std::io::Result<()> {
+        let Some(packed)=self.packed.clone() else {return Ok(());};
         let requested:Vec<_>=keys.iter().filter(|key|self.handles.get(*key).is_none_or(|handle|!decoded.contains_key(&handle.payload))).collect();
-        if requested.is_empty() {return;}
+        if requested.is_empty() {return Ok(());}
         let names:Vec<_>=requested.iter().map(|key|crate::lower_cache::shared_binding_fingerprint(*key)).collect();
-        let started=std::time::Instant::now();let result=packed.read_many(&names,8*1024*1024,8*1024*1024,None);self.stats.read_seconds+=started.elapsed().as_secs_f64();
+        let stage=packed.store().begin_producer_stage(None).map_err(dm_store::source_error::required)?;let stage=Arc::new(stage);
+        let started=std::time::Instant::now();let result=packed.read_many_owned_receipts(&names,8*1024*1024,8*1024*1024,&stage,None);self.stats.read_seconds+=started.elapsed().as_secs_f64();
         let rows=match result {
             Ok(rows)=>rows,
             Err(error) if error.kind()==std::io::ErrorKind::InvalidInput&&keys.len()>1=>{
-                let middle=keys.len()/2;self.read_packed_metadata(&keys[..middle],decoded,retained);self.read_packed_metadata(&keys[middle..],decoded,retained);return;
+                let middle=keys.len()/2;self.read_packed_metadata(&keys[..middle],decoded,retained)?;self.read_packed_metadata(&keys[middle..],decoded,retained)?;return Ok(());
             }
-            Err(_)=>return,
+            Err(error) if error.kind()==std::io::ErrorKind::InvalidInput=>return Ok(()),
+            Err(error)=>return Err(dm_store::source_error::required(error)),
         };
         self.stats.batches+=1;
         for (key,bytes) in requested.into_iter().zip(rows) {
-            let Some(bytes)=bytes else {continue;};self.stats.disk_bytes+=bytes.len();
+            let Some((bytes,_receipt))=bytes else {continue;};self.stats.disk_bytes+=bytes.len();
             let started=std::time::Instant::now();
             let decoded_row=(|| {
                 if bytes.get(..8)!=Some(b"DMOREC01".as_slice()) {return None;}
@@ -702,27 +747,49 @@ impl ProcedureFragments {
                 Some((handle,fragment))
             })();
             self.stats.decode_seconds+=started.elapsed().as_secs_f64();
-            let Some((handle,fragment))=decoded_row else {continue;};
+            let Some((handle,mut fragment))=decoded_row else {continue;};
+            if !Self::bind_body_fragment(&mut fragment,packed.store(),stage.clone())?{continue;}
             let payload=handle.payload.clone();self.install_handle(key.clone(),handle);
             if decoded.contains_key(&payload) {continue;}
             let charge=fragment.charge();if retained.saturating_add(charge)>32*1024*1024 {continue;}
             *retained+=charge;let fragment=Arc::new(fragment);self.retain_metadata(payload.clone(),Arc::clone(&fragment));decoded.insert(payload,fragment);
         }
+        Ok(())
     }
-    fn read_metadata_pages(&mut self,store:&dm_store::Store,requested:&[(String,MetadataLocator)],decoded:&mut HashMap<String,Arc<OutputFragment>>,retained:&mut usize) {
-        if requested.is_empty() {return;}
+    fn read_owned_body(store:&dm_store::Store,keys:&[dm_store::Key],record:usize,batch:usize)->std::io::Result<(dm_store::ReadBatch,Arc<dm_store::ProducerStage>)>{
+        let stage=Arc::new(store.begin_producer_stage(None).map_err(dm_store::source_error::required)?);
+        let witnesses=store.witness_many(keys,batch,None).map_err(Self::body_read_error)?;
+        if stage.retain_named(&witnesses,None).map_err(Self::body_read_error)?!=dm_store::Commit::Applied{return Err(dm_store::source_error::required(std::io::Error::new(std::io::ErrorKind::WouldBlock,"body source ownership changed")));}
+        let values=store.read_many_bounded(keys,record,batch,None).map_err(Self::body_read_error)?;
+        if values.witnesses!=witnesses{return Err(dm_store::source_error::required(std::io::Error::new(std::io::ErrorKind::InvalidData,"body source witness changed")));}
+        Ok((values,stage))
+    }
+    fn body_read_error(error:std::io::Error)->std::io::Error {
+        if error.kind()==std::io::ErrorKind::InvalidInput{error}else{dm_store::source_error::required(error)}
+    }
+    fn bind_body_fragment(fragment:&mut OutputFragment,store:&dm_store::Store,stage:Arc<dm_store::ProducerStage>)->std::io::Result<bool>{
+        let Some(code)=&mut fragment.wire_code else{return Ok(true);};
+        match code.bind_payload_source_with_ownership(store,stage){
+            Ok(())=>Ok(true),
+            Err(error) if dm_store::source_error::is_required_source_error(&error)=>Err(error),
+            Err(_)=>Ok(false), // Unsupported transport/policy is a candidate miss.
+        }
+    }
+    fn read_metadata_pages(&mut self,store:&dm_store::Store,requested:&[(String,MetadataLocator)],decoded:&mut HashMap<String,Arc<OutputFragment>>,retained:&mut usize)->std::io::Result<()> {
+        if requested.is_empty() {return Ok(());}
         let names:Vec<_>=requested.iter().map(|(_,locator)|locator.page.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let keys:Vec<_>=names.iter().map(|name|dm_store::Key::new(&self.pages,name)).collect();let started=std::time::Instant::now();
-        let result=store.read_many_bounded(&keys,8*1024*1024,8*1024*1024,None);self.stats.read_seconds+=started.elapsed().as_secs_f64();
+        let result=Self::read_owned_body(store,&keys,8*1024*1024,8*1024*1024);self.stats.read_seconds+=started.elapsed().as_secs_f64();
         match result {
-            Ok(batch)=>{self.stats.batches+=1;
+            Ok((batch,stage))=>{self.stats.batches+=1;
                 for ((name,bytes),witness) in names.iter().zip(batch.values).zip(batch.witnesses) {
                     if witness.value_digest.as_deref()!=Some(name.as_str()) {continue;}let Some(bytes)=bytes else {continue;};self.stats.disk_bytes+=bytes.len();
                     let started=std::time::Instant::now();let Some(rows)=metadata_page_rows(&bytes) else {continue;};
                     for (payload,locator) in requested.iter().filter(|(_,locator)|&locator.page==name) {
                         if decoded.contains_key(payload) {continue;}let Some((identity,range))=rows.get(locator.index as usize) else {continue;};
                         if identity!=payload||format!("{:x}",Sha256::digest(&bytes[range.clone()]))!=*payload {continue;}
-                        let Some(fragment)=OutputFragment::decode(&bytes[range.clone()]) else {continue;};
+                        let Some(mut fragment)=OutputFragment::decode(&bytes[range.clone()]) else {continue;};
+                        if !Self::bind_body_fragment(&mut fragment,store,stage.clone())?{continue;}
                         if !fragment.words.is_empty()||!fragment.validate_metadata() {continue;}
                         let charge=fragment.charge();if retained.saturating_add(charge)>32*1024*1024 {continue;}
                         *retained+=charge;let fragment=Arc::new(fragment);self.retain_metadata(payload.clone(),Arc::clone(&fragment));decoded.insert(payload.clone(),fragment);
@@ -730,8 +797,11 @@ impl ProcedureFragments {
                 }
             },
             Err(error) if error.kind()==std::io::ErrorKind::InvalidInput&&requested.len()>1=>{let middle=requested.len()/2;
-                self.read_metadata_pages(store,&requested[..middle],decoded,retained);self.read_metadata_pages(store,&requested[middle..],decoded,retained);},_=>{}
+                self.read_metadata_pages(store,&requested[..middle],decoded,retained)?;self.read_metadata_pages(store,&requested[middle..],decoded,retained)?;},
+            Err(error) if error.kind()==std::io::ErrorKind::InvalidInput=>{},
+            Err(error)=>return Err(error),
         }
+        Ok(())
     }
     fn seal_metadata_page(&mut self) {
         if self.pending_metadata.is_empty() {return;}
@@ -760,19 +830,20 @@ impl ProcedureFragments {
         }
         self.stats.encode_seconds+=started.elapsed().as_secs_f64();
     }
-    fn read_metadata_payloads(&mut self,store:&dm_store::Store,payloads:&[String],decoded:&mut HashMap<String,Arc<OutputFragment>>,retained:&mut usize) {
-        if payloads.is_empty() {return;}
+    fn read_metadata_payloads(&mut self,store:&dm_store::Store,payloads:&[String],decoded:&mut HashMap<String,Arc<OutputFragment>>,retained:&mut usize)->std::io::Result<()> {
+        if payloads.is_empty() {return Ok(());}
         let rows:Vec<_>=payloads.iter().map(|payload|dm_store::Key::new(&self.blobs,payload)).collect();
         let started=std::time::Instant::now();
-        let result=store.read_many_bounded(&rows,16*1024*1024,8*1024*1024,None);
+        let result=Self::read_owned_body(store,&rows,16*1024*1024,8*1024*1024);
         self.stats.read_seconds+=started.elapsed().as_secs_f64();
         match result {
-            Ok(batch)=>{self.stats.batches+=1;for ((payload,bytes),witness) in payloads.iter().zip(batch.values).zip(batch.witnesses) {
+            Ok((batch,stage))=>{self.stats.batches+=1;for ((payload,bytes),witness) in payloads.iter().zip(batch.values).zip(batch.witnesses) {
                 if decoded.contains_key(payload)||witness.value_digest.as_deref()!=Some(payload.as_str()) {continue;}
                 let Some(bytes)=bytes else {continue;};
                 self.stats.disk_bytes+=bytes.len();
                 let started=std::time::Instant::now();
-                let Some(fragment)=OutputFragment::decode(&bytes) else {continue;};
+                let Some(mut fragment)=OutputFragment::decode(&bytes) else {continue;};
+                if !Self::bind_body_fragment(&mut fragment,store,stage.clone())?{continue;}
                 if !fragment.words.is_empty()||!fragment.validate_metadata() {continue;}
                 self.stats.decode_seconds+=started.elapsed().as_secs_f64();
                 let charge=fragment.charge();if retained.saturating_add(charge)>32*1024*1024 {continue;}
@@ -781,13 +852,16 @@ impl ProcedureFragments {
                 decoded.insert(payload.clone(),fragment);
             }},
             Err(error) if error.kind()==std::io::ErrorKind::InvalidInput&&payloads.len()>1=>{
-                let middle=payloads.len()/2;self.read_metadata_payloads(store,&payloads[..middle],decoded,retained);
-                self.read_metadata_payloads(store,&payloads[middle..],decoded,retained);
-            },_=>{}
+                let middle=payloads.len()/2;self.read_metadata_payloads(store,&payloads[..middle],decoded,retained)?;
+                self.read_metadata_payloads(store,&payloads[middle..],decoded,retained)?;
+            },
+            Err(error) if error.kind()==std::io::ErrorKind::InvalidInput=>{},
+            Err(error)=>return Err(error),
         }
+        Ok(())
     }
-    pub fn prefetch(&mut self, keys: &[crate::ProcKey]) {
-        let Some(store) = self.store.clone() else { return; };
+    pub fn prefetch(&mut self, keys: &[crate::ProcKey])->std::io::Result<()> {
+        let Some(store) = self.store.clone() else { return Ok(()); };
         // One addressed source-order window shares database ownership. Payload
         // byte limits and recursive split remain unchanged; decode work still
         // drains under its separate 64 MiB expanded-memory budget.
@@ -797,7 +871,8 @@ impl ProcedureFragments {
             if !missing.is_empty() {
                 let rows: Vec<_> = missing.iter().map(|key| dm_store::Key::new(&self.namespace,
                     crate::lower_cache::shared_binding_fingerprint(key))).collect();
-                if let Ok(batch) = store.read_many_bounded(&rows, 64 * 1024, 1024 * 1024, None) {
+                let batch=match store.read_many_bounded(&rows,64*1024,1024*1024,None){Ok(batch)=>Some(batch),Err(error) if error.kind()==std::io::ErrorKind::InvalidInput=>None,Err(error)=>return Err(dm_store::source_error::required(error))};
+                if let Some(batch)=batch {
                     self.stats.batches += 1;
                     for (key, bytes) in missing.into_iter().zip(batch.values) {
                         if let Some(handle) = bytes.as_deref().and_then(|bytes| serde_json::from_slice::<Handle>(bytes).ok()) {
@@ -818,26 +893,29 @@ impl ProcedureFragments {
                     self.retain_decoded(payload,fragment);self.stats.shared_projection_hits+=1;
                 } else {missing.push(payload);}
             }
-            self.refill(&store, &missing);
+            self.refill(&store, &missing)?;
         }
+        Ok(())
     }
-    fn refill(&mut self, store: &dm_store::Store, payloads: &[String]) {
-        if payloads.is_empty() { return; }
+    fn refill(&mut self, store: &dm_store::Store, payloads: &[String])->std::io::Result<()> {
+        if payloads.is_empty() { return Ok(()); }
         let rows: Vec<_> = payloads.iter().map(|payload| dm_store::Key::new(&self.blobs, payload)).collect();
         let read_start = std::time::Instant::now();
-        let read = store.read_many_bounded(&rows, 16 * 1024 * 1024, 8 * 1024 * 1024, None);
+        let read = Self::read_owned_body(store,&rows,16*1024*1024,8*1024*1024);
         self.stats.read_seconds += read_start.elapsed().as_secs_f64();
         match read {
-            Ok(batch) => {
+            Ok((batch,stage)) => {
                 self.stats.batches += 1;
                 let inputs: Vec<_> = payloads.iter().cloned().zip(batch.values).zip(batch.witnesses)
                     .map(|((payload,bytes),witness)| {let valid=witness.value_digest.as_deref()==Some(payload.as_str());
                         (payload,if valid {bytes}else{None})}).collect();
                 self.stats.disk_bytes += inputs.iter().filter_map(|(_, bytes)| bytes.as_ref()).map(Vec::len).sum::<usize>();
                 let decode_start = std::time::Instant::now();
-                let decode = |(payload, bytes): &(String, Option<Vec<u8>>)| {
-                    let bytes = bytes.as_deref()?;
-                    OutputFragment::decode(bytes).map(|fragment| (payload.clone(), Arc::new(fragment)))
+                let decode = |(payload, bytes): &(String, Option<Vec<u8>>)| ->std::io::Result<Option<(String,Arc<OutputFragment>)>> {
+                    let Some(bytes)=bytes.as_deref() else{return Ok(None);};
+                    let Some(mut fragment)=OutputFragment::decode(bytes) else{return Ok(None);};
+                    if !Self::bind_body_fragment(&mut fragment,store,stage.clone())?{return Ok(None);}
+                    Ok(Some((payload.clone(),Arc::new(fragment))))
                 };
                 let estimate = |(_, bytes): &(String, Option<Vec<u8>>)| {
                     let Some(bytes)=bytes.as_deref() else {return 0;};
@@ -865,8 +943,8 @@ impl ProcedureFragments {
                     let decoded = dm_work::map_ordered(group,
                         dm_work::WorkLimits { workers: self.workers.max(1), max_active_bytes: 64 * 1024 * 1024 },
                         estimate, decode).unwrap_or_else(|_| group.iter().map(decode).collect());
-                    let decoded: Vec<_> = decoded.into_iter().flatten().collect();
-                    self.hydrate_code(store, decoded);
+                    let decoded: Vec<_> = decoded.into_iter().collect::<std::io::Result<Vec<_>>>()?.into_iter().flatten().collect();
+                    self.hydrate_code(store, decoded)?;
                     start = end;
                 }
                 self.stats.decode_seconds += (decode_start.elapsed().as_secs_f64()
@@ -874,19 +952,21 @@ impl ProcedureFragments {
             }
             Err(error) if error.kind() == std::io::ErrorKind::InvalidInput && payloads.len() > 1 => {
                 let middle = payloads.len() / 2;
-                self.refill(store, &payloads[..middle]); self.refill(store, &payloads[middle..]);
+                self.refill(store, &payloads[..middle])?; self.refill(store, &payloads[middle..])?;
             }
-            _ => {}
+            Err(error) if error.kind()==std::io::ErrorKind::InvalidInput=>{},
+            Err(error)=>return Err(error),
         }
+        Ok(())
     }
-    fn hydrate_code(&mut self, store: &dm_store::Store, fragments: Vec<(String, Arc<OutputFragment>)>) {
+    fn hydrate_code(&mut self, store: &dm_store::Store, fragments: Vec<(String, Arc<OutputFragment>)>)->std::io::Result<()> {
         let hydration_started=std::time::Instant::now();
         let names: Vec<_>=fragments.iter().filter(|(_,fragment)|fragment.wire_code.is_none()).filter_map(|(_,fragment)|fragment.code_digest.clone())
             .collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let mut words=HashMap::new();
-        self.read_code_window(store,&names,&mut words);
+        self.read_code_window(store,&names,&mut words)?;
         let handles:Vec<_>=fragments.iter().filter_map(|(_,fragment)|fragment.wire_code.clone()).collect();
-        self.read_wire_code_window(&handles,&mut words);
+        self.read_wire_code_window(&handles,&mut words)?;
         for (payload,mut fragment) in fragments {
             if let Some(name)=fragment.wire_code.as_ref().map(|handle|handle.digest()).or(fragment.code_digest.as_deref()) {
                 let Some(code)=words.get(name) else { continue; };
@@ -896,11 +976,12 @@ impl ProcedureFragments {
             if fragment.validate() { self.retain_decoded(payload,fragment); }
         }
         self.stats.code_hydration_seconds+=hydration_started.elapsed().as_secs_f64();
+        Ok(())
     }
     /// Explicit compatibility hydration reads the same verified code leaf as
     /// physical publication, rather than persisting a duplicate representation.
-    fn read_wire_code_window(&mut self,handles:&[dm_output::wire_image::VerifiedCodeHandle],words:&mut HashMap<String,Arc<[u32]>>) {
-        let Some(store)=self.code_store.clone() else {return;};
+    fn read_wire_code_window(&mut self,handles:&[dm_output::wire_image::VerifiedCodeHandle],words:&mut HashMap<String,Arc<[u32]>>)->std::io::Result<()> {
+        let Some(store)=self.code_store.clone() else {return Ok(());};
         let mut start=0;
         while start<handles.len() {
             let mut end=start;let mut bytes=0usize;
@@ -910,17 +991,19 @@ impl ProcedureFragments {
             }
             let started=std::time::Instant::now();let result=store.prefetch(&handles[start..end]);
             self.stats.read_seconds+=started.elapsed().as_secs_f64();self.stats.batches+=1;
-            if result.is_ok() {for handle in &handles[start..end] {
+            result.map_err(dm_store::source_error::required)?;
+            for handle in &handles[start..end] {
                 if words.contains_key(handle.digest()) {continue;}
-                let Ok(raw)=store.restore(handle) else {continue;};self.stats.code_read_bytes+=raw.len();self.stats.disk_bytes+=raw.len();
+                let raw=store.restore(handle).map_err(dm_store::source_error::required)?;self.stats.code_read_bytes+=raw.len();self.stats.disk_bytes+=raw.len();
                 let code:Vec<u32>=if handle.object_width()==4 {raw[2..].chunks_exact(4).map(|word|u32::from_le_bytes(word.try_into().unwrap())).collect()}
                     else {raw[2..].chunks_exact(2).map(|word|u16::from_le_bytes(word.try_into().unwrap()) as u32).collect()};
                 words.insert(handle.digest().to_owned(),code.into());
-            }}start=end;
+            }start=end;
         }
+        Ok(())
     }
-    fn read_code_window(&mut self, store: &dm_store::Store, names: &[String], words: &mut HashMap<String,Arc<[u32]>>) {
-        if names.is_empty() { return; }
+    fn read_code_window(&mut self, store: &dm_store::Store, names: &[String], words: &mut HashMap<String,Arc<[u32]>>)->std::io::Result<()> {
+        if names.is_empty() { return Ok(()); }
         let keys: Vec<_>=names.iter().map(|name|dm_store::Key::new(&self.code_blobs,name)).collect();
         let started=std::time::Instant::now();
         let result=store.read_many_bounded(&keys,16+u16::MAX as usize*8,8*1024*1024,None);
@@ -949,11 +1032,13 @@ impl ProcedureFragments {
             }
             Err(error) if error.kind()==std::io::ErrorKind::InvalidInput && names.len()>1 => {
                 let middle=names.len()/2;
-                self.read_code_window(store,&names[..middle],words);
-                self.read_code_window(store,&names[middle..],words);
+                self.read_code_window(store,&names[..middle],words)?;
+                self.read_code_window(store,&names[middle..],words)?;
             }
-            _=>{}
+            Err(error) if error.kind()==std::io::ErrorKind::InvalidInput=>{},
+            Err(error)=>return Err(dm_store::source_error::required(error)),
         }
+        Ok(())
     }
     /// The retained physical projection owns metadata only. Its verified leaf
     /// remains the authority for code; logical hydration is an explicit fallback.
@@ -997,9 +1082,34 @@ impl ProcedureFragments {
         else { self.recency.push_back((handle.payload.clone(), self.tick)); }
         Some(Arc::clone(&entry.fragment))
     }
-    pub fn retain(&mut self, key: crate::ProcKey, descriptor: crate::ProcDescriptor, candidate: String, mut fragment: OutputFragment) {
+    pub fn retain(&mut self, key: crate::ProcKey, descriptor: crate::ProcDescriptor, candidate: String, mut fragment: OutputFragment)->Result<(),String> {
         let encode_start = std::time::Instant::now();
+        if self.store.is_some()&&self.packed.is_none(){eprintln!("DM_STORE body publication fallback: owned metadata adapter unavailable");return Ok(());}
+        // Publish completed metadata parents before retiring this bounded raw
+        // payload window. Escaped handles retain their own exact stage lease;
+        // the durable active inventory is handed off separately at finish.
+        if self.body_stage.as_ref().is_some_and(|stage|stage.retained_bytes()>=4*1024*1024||self.body_stage_rows>=4096) {
+            if let Err(error)=self.flush_checked(){eprintln!("DM_STORE body window publication fallback: {error}");return Ok(());}
+            // An optional encode miss may have left a stage with no pending
+            // parent rows, so the empty flush path does not consume it.
+            if let Some(stage)=&self.body_stage {
+                if let Err(error)=stage.mark_complete_packed_members(None){eprintln!("DM_STORE body window eligibility fallback: {error}");return Ok(());}
+            }
+            self.body_stage=None;
+            self.body_stage_rows=0;
+        }
         if fragment.wire_code.is_none() {fragment.wire_code=self.code_store.as_ref().and_then(|store|store.stage_words(&fragment.words,4).ok());}
+        let mut payload_children=Vec::new();
+        if let (Some(handle),Some(store))=(&mut fragment.wire_code,self.store.clone()) {
+            if self.body_stage.is_none(){match store.begin_producer_stage(None){Ok(stage)=>self.body_stage=Some(Arc::new(stage)),Err(error)=>{eprintln!("DM_STORE body payload stage fallback: {error}");return Ok(());}}}
+            let stage=self.body_stage.as_ref().unwrap();
+            match handle.adopt_payload(&store,stage,self.code_store.as_deref()) {
+                Ok(key)=>{payload_children.push(key);self.body_stage_rows+=1;},
+                Err(error) if dm_store::source_error::is_required_source_error(&error)=>return Err(error.to_string()),
+                Err(error)=>{eprintln!("DM_STORE body payload publication fallback: {error}");return Ok(());}
+            }
+            handle.bind_payload_source_with_ownership(&store,stage.clone()).map_err(|error|error.to_string())?;
+        }
         fragment.code_word_count=Some(fragment.wire_code.as_ref().map_or(fragment.words.len(),|handle|handle.word_count()) as u32);
         let legacy_code=if let Some(handle)=&fragment.wire_code {
             fragment.code_digest=handle.byte_digest().map(str::to_owned);None
@@ -1009,19 +1119,23 @@ impl ProcedureFragments {
             let mut code=b"DMWORD02".to_vec();code.extend(lz4_flex::compress_prepend_size(&raw_code));
             let digest=format!("{:x}",Sha256::digest(&code));fragment.code_digest=Some(digest.clone());Some((digest,code))
         };
-        let Some(recipe_identity)=fragment.recipe_identity() else {return;};
+        let Some(recipe_identity)=fragment.recipe_identity() else {return Ok(());};
         if let Some(linked)=fragment.linked.as_mut() {linked.recipe_identity=recipe_identity;}
-        let Some(bytes) = fragment.encode() else { return; };
+        let Some(bytes) = fragment.encode() else { return Ok(()); };
         self.stats.encode_seconds += encode_start.elapsed().as_secs_f64();
         let payload = format!("{:x}", Sha256::digest(&bytes));
         let handle = Handle { descriptor, candidate, payload: payload.clone(),page:None };
         if let Some((code_digest,code))=legacy_code {self.pending_bytes+=code.len();
             self.pending.push(dm_store::Change::Put(dm_store::Key::new(&self.code_blobs,code_digest),code));}
+        let blob_key=dm_store::Key::new(&self.blobs,&payload);
         if bytes.len()+80>8*1024*1024 {
-            let Ok(handle_bytes)=serde_json::to_vec(&handle) else {return;};self.pending_bytes+=bytes.len()+handle_bytes.len();
+            self.body_edges.insert(blob_key.clone(),payload_children.clone());
+            self.body_edges.insert(dm_store::Key::new(&self.namespace,crate::lower_cache::shared_binding_fingerprint(&key)),vec![blob_key]);
+            let Ok(handle_bytes)=serde_json::to_vec(&handle) else {return Ok(());};self.pending_bytes+=bytes.len()+handle_bytes.len();
             self.pending.push(dm_store::Change::Put(dm_store::Key::new(&self.blobs,&payload),bytes));
             self.pending.push(dm_store::Change::Put(dm_store::Key::new(&self.namespace,crate::lower_cache::shared_binding_fingerprint(&key)),handle_bytes));
         } else {
+            if let Some(packed)=&self.packed{self.body_edges.insert(packed.locator_key(&crate::lower_cache::shared_binding_fingerprint(&key)),payload_children);}
             let charge=bytes.len()+handle_charge(&key,&handle)+80;
             if self.pending_metadata.len()>=1024||self.pending_metadata_bytes.saturating_add(charge)>8*1024*1024 {self.seal_metadata_page();}
             self.pending_metadata_bytes+=charge;self.pending_metadata.push(PendingMetadata {key:key.clone(),handle:handle.clone(),bytes});
@@ -1031,7 +1145,8 @@ impl ProcedureFragments {
         // Keep the byte bound unchanged; tiny immutable fragments can share
         // larger transactions instead of paying a synchronous commit per 1024
         // procedures. Source-order emission and atomicity remain unchanged.
-        if self.pending_bytes.saturating_add(self.pending_metadata_bytes) >= 8 * 1024 * 1024 || self.pending.len() >= 8192 { self.flush(); }
+        if self.pending_bytes.saturating_add(self.pending_metadata_bytes).saturating_add(self.body_edges.len()*1024) >= 8 * 1024 * 1024 || self.pending.len() >= 8192 { self.flush(); }
+        Ok(())
     }
     pub fn flush(&mut self) {let _=self.flush_checked();}
     /// A composition root may be published only after this succeeds. Optional
@@ -1054,7 +1169,8 @@ impl ProcedureFragments {
         if self.pending.is_empty()&&self.packed_pending.is_empty()&&self.projection_pending.is_empty()&&self.physical_pending.is_empty()&&self.portable_pending.is_empty() {return Ok(());}
         if !self.pending.is_empty() {
             let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"output fragment store unavailable"))?;
-            let started=std::time::Instant::now();let write=store.commit(&[],&self.pending,None);
+            let edges=self.body_edges.iter().filter(|(key,_)|self.pending.iter().any(|change|matches!(change,dm_store::Change::Put(current,_) if current==*key))).map(|(key,children)|(key.clone(),children.clone())).collect();
+            let started=std::time::Instant::now();let write=store.commit_with_dependencies(&[],&self.pending,&edges,None);
             self.stats.flush_seconds+=started.elapsed().as_secs_f64();self.stats.write_batches+=1;
             match write {
                 Ok(dm_store::Commit::Applied)=>{},
@@ -1066,7 +1182,8 @@ impl ProcedureFragments {
         }
         if !self.packed_pending.is_empty() {
             let packed=self.packed.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"packed output fragment store unavailable"))?;
-            let started=std::time::Instant::now();let write=packed.write_many(&self.packed_pending,None);
+            let edges=self.body_edges.iter().filter(|(key,_)|self.packed_pending.iter().any(|(name,_)|packed.locator_key(name)==**key)).map(|(key,children)|(key.clone(),children.clone())).collect();
+            let started=std::time::Instant::now();let write=packed.write_many_with_external_dependencies(&self.packed_pending,&edges,None);
             self.stats.flush_seconds+=started.elapsed().as_secs_f64();self.stats.write_batches+=1;
             match write {
                 Ok(dm_store::Commit::Applied)=>{},
@@ -1079,6 +1196,8 @@ impl ProcedureFragments {
         self.flush_physical_objects()?;
         self.flush_portable_sources()?;
         self.flush_projection_descriptors()?;
+        if let Some(stage)=&self.body_stage{stage.mark_complete_packed_members(None)?;}
+        self.body_stage=None;self.body_stage_rows=0;self.body_edges.clear();
         self.packed_pending.clear();self.pending.clear();self.pending_bytes=0;Ok(())
     }
     pub fn finish(&mut self, active: &std::collections::BTreeSet<crate::ProcKey>) {
@@ -1090,7 +1209,32 @@ impl ProcedureFragments {
         self.resident_bytes = self.resident.values().map(|entry| entry.charge).sum();
         self.admitted_bytes = self.resident.values().filter(|entry| entry.admitted).map(|entry| entry.charge).sum();
         self.recency.retain(|(key, tick)| self.resident.get(key).is_some_and(|entry| entry.used == *tick));
-        self.flush();
+        if let Err(error)=self.flush_checked(){eprintln!("DM_STORE body inventory publication deferred: {error}");return;}
+        if let Err(error)=self.publish_body_inventory(active){eprintln!("DM_STORE body inventory publication deferred: {error}");}
+        if let Some(stage)=&self.body_stage{if let Err(error)=stage.mark_complete_packed_members(None){eprintln!("DM_STORE body final eligibility deferred: {error}");return;}}
+        self.body_stage=None;self.body_stage_rows=0;
+    }
+    /// Ownership inventory only: neither existence nor this head licenses a
+    /// semantic cache hit. Each candidate still validates its current inputs.
+    /// Observe only the active roster; range hits may retain their existing body
+    /// artifact without loading its payload or accumulating historical keys.
+    fn publish_body_inventory(&mut self,active:&std::collections::BTreeSet<crate::ProcKey>)->std::io::Result<()> {
+        let (Some(store),Some(packed),Some(inventory))=(&self.store,&self.packed,&mut self.body_inventory) else{return Ok(());};
+        let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+        let Some(_scratch)=account.try_reserve(1024*1024,1024*1024) else{return Ok(());};
+        inventory.begin();
+        let stage=store.begin_producer_stage(None)?;
+        let mut keys=Vec::with_capacity(128);
+        for key in active {
+            keys.push(packed.locator_key(&crate::lower_cache::shared_binding_fingerprint(key)));
+            if keys.len()==128 {
+                for witness in store.witness_many(&keys,1024*1024,None)? {if witness.value_digest.is_some(){inventory.remember(witness);}}
+                keys.clear();
+            }
+        }
+        if !keys.is_empty(){for witness in store.witness_many(&keys,1024*1024,None)? {if witness.value_digest.is_some(){inventory.remember(witness);}}}
+        inventory.publish(&stage)?;
+        Ok(())
     }
 }
 

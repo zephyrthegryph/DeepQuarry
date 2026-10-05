@@ -34,6 +34,8 @@ pub(crate) mod procedure_pipeline;
 pub(crate) mod resource_scan;
 #[path = "procedure_fragments.rs"]
 mod procedure_fragments;
+#[path = "scoped_artifact_inventory.rs"]
+pub(crate) mod scoped_artifact_inventory;
 #[path = "range_recipe.rs"]
 mod range_recipe;
 #[path = "output_composition.rs"]
@@ -3628,6 +3630,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     session: &mut canonical::CanonicalSession,
 ) -> Result<(dm_output::wire_image::WireImageBuilder, Vec<PhysicalEmittedProc>, Vec<u8>), String> {
     session.physical_projection.begin_generation();
+    session.procedure_fragments.begin_range_generation();
     let build_started = std::time::Instant::now();
     let trace = |stage: &str| {
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
@@ -3956,12 +3959,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut default_wire_time=std::time::Duration::ZERO;
     let mut operation_prefetch_time=std::time::Duration::ZERO;
     let mut logical_groups=0usize;let mut logical_group_owners=0usize;let mut logical_group_reused=0usize;let composed_before=declaration_objects::composition_stats();let composed_rejections_before=declaration_objects::composition_rejections();
+    if let Some(context)=session.owner_artifacts.as_ref(){context.begin_generation()?;}
     for window in type_items.chunks(1024) {
     let started=std::time::Instant::now();
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers)?;
     owner_plan_time+=started.elapsed();
     let started=std::time::Instant::now();
-    declaration_operations::prefetch(&owner_plans)?;
+    declaration_operations::prefetch(&owner_plans,session.owner_artifacts.as_ref())?;
     let closed_candidates=declaration_operations::closed_prefetch_candidates(&owner_plans,&resource_ids);
     operation_prefetch_time+=started.elapsed();
     let started=std::time::Instant::now();
@@ -3977,12 +3981,12 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let group=&window[group_start..group_start+group_len];let plans=&owner_plans[group_start..group_start+group_len];
     let prepared_group=prepared_count>0;
     if prepared_group{logical_groups+=1;logical_group_owners+=group.len();}
-    let composed=if prepared_group{declaration_objects::replay_independent_group(group,plans,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)?}else{0};
+    let composed=if prepared_group{declaration_objects::replay_independent_group(group,plans,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata,session.owner_artifacts.clone())?}else{0};
     logical_group_reused+=composed;
     for (item,owner_plan) in group.iter().zip(plans) {
         if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths.get(item.header.trim())?.ok_or("missing allocated type")?) {
             let class=class_paths.get(item.header.trim())?.ok_or("missing allocated type")?;
-            let scope=declaration_objects::activate(item,owner_plan)?;
+            let scope=declaration_objects::activate(item,owner_plan,session.owner_artifacts.clone())?;
             if let Some(input)=declaration_objects::begin_output_header(class,&dmb,&type_metadata)? {
                 if declaration_objects::replay_output(&input,class,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)? {
                     type_metadata.group_preapplied.insert(class);logical_group_reused+=1;
@@ -4004,6 +4008,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             &mut pending_dynamic,
             &mut type_metadata,
             owner_plan,
+            session.owner_artifacts.clone(),
             audit.as_deref_mut(),
         )?;
         for proc in &mut pending[pending_start..] {proc.source_offset=declaration_type_offsets[&(*item as *const Item as usize)];}
@@ -4020,6 +4025,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     declaration_objects::flush_output_window(&mut dmb)?;
     default_wire_time+=wire_started.elapsed();
     }
+    if let Some(context)=session.owner_artifacts.as_ref(){context.finish_generation()?;}
     {let(now_attempts,now_hits,now_owners)=declaration_objects::composition_stats();trace(&format!("declaration allocation compositions: attempts={} hits={} owners={} max_owners=64",now_attempts.saturating_sub(composed_before.0),now_hits.saturating_sub(composed_before.1),now_owners.saturating_sub(composed_before.2)));}
     trace(&format!("declaration allocation composition fallbacks: {}",declaration_objects::composition_report(composed_rejections_before)));
     trace(&format!("declaration logical groups: groups={logical_groups} owners={logical_group_owners} replayed={logical_group_reused} max_owners=64"));
@@ -5469,8 +5475,8 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                             }
                         }
                         metadata_start=ordinal;
-                        metadata_window=session.procedure_fragments.read_metadata_batch(&procedure_keys[ordinal..prefetched_until]);
-                        session.physical_rows.prefetch(&procedure_keys[ordinal..prefetched_until]);
+                        metadata_window=session.procedure_fragments.read_metadata_batch(&procedure_keys[ordinal..prefetched_until]).map_err(|error|error.to_string())?;
+                        session.physical_rows.prefetch(&procedure_keys[ordinal..prefetched_until]).map_err(|error|error.to_string())?;
                         keys.retain(|key| !session.procedure_fragments.has_handle(key));
                         let _ = session.graph.prefetch(&keys);
                     }
@@ -5991,7 +5997,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         capture.portable.observe(ordinal-capture.start,&fragment,proc_index,&dmb,&symbols,&strings,&linked.debug_ids);
                                     }else{capture.portable.failed=true;}
                                 }
-                                session.procedure_fragments.retain(key.clone(), descriptor.clone(), candidate, fragment);
+                                session.procedure_fragments.retain(key.clone(), descriptor.clone(), candidate, fragment)?;
                             }
                         }
                     }
@@ -7100,12 +7106,13 @@ fn emit_type<'a>(
     pending_dynamic: &mut Vec<PendingDynamic>,
     metadata: &mut TypeMetadataState,
     owner_plan: &default_plans::OwnerDeclarationPlan,
+    owner_artifacts: Option<Arc<declaration_operations::OwnerArtifactContext>>,
     mut audit: Option<&mut InitializerAudit>,
 ) -> Result<Result<(), String>, String> {
     let path = item.header.trim();
     let group_preapplied=classes.get(path)?.is_some_and(|class|metadata.group_preapplied.contains(&class));
     let has_owner_program=!owner_plan.operation_keys.is_empty();
-    let owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan)?)};
+    let owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan,owner_artifacts)?)};
     // Initializer diagnostics may be collected by the audit. Accepted source
     // finalization failures use the outer Result and always abort this request.
     let emitted=(||->Result<(),String>{

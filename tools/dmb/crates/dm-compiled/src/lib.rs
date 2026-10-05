@@ -6,7 +6,7 @@
 #[cfg(test)]
 use dm_compiler::bootstrap::resolved_resource_requests;
 use dm_compiler::bootstrap::{
-    compile_preprocessed_project_with_resources_prepared_mode, resolved_resource_disk_path,
+    resolved_resource_disk_path,
     resolved_resource_requests_with_literals,
 };
 use dm_compiler::{load_map_set_from_paths, CompilerSession};
@@ -259,6 +259,7 @@ impl ArtifactKey {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
+#[cfg(test)]
 struct IncrementalRecord {
     version: u32,
     abi_digest: String,
@@ -268,33 +269,24 @@ struct IncrementalRecord {
     emitted_procs: usize,
 }
 enum PreparedImage {
-    Native(byond_dmb::dmb::Dmb),
     Wire(dm_output::wire_image::WireImage),
 }
 impl PreparedImage {
     fn resource_count(&self)->usize {match self {
-        Self::Native(image)=>image.resources.len(),Self::Wire(image)=>image.resource_count(),
+        Self::Wire(image)=>image.resource_count(),
     }}
     fn resource_rows(&self,start:usize,end:usize)->io::Result<Vec<byond_dmb::dmb::ResourceRef>> {match self {
-        Self::Native(image)=>{if start>end||end>image.resources.len()||end-start>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"resource window bound"));}Ok(image.resources[start..end].to_vec())},
         Self::Wire(image)=>image.resource_rows(start,end),
-    }}
-    fn materialize(self)->io::Result<byond_dmb::dmb::Dmb> {match self {
-        Self::Native(image)=>Ok(image),Self::Wire(image)=>image.materialize(),
     }}
 }
 struct PreparedBuild {
     dmb: PreparedImage,
-    serialized_dmb: Option<Vec<u8>>,
-    list_spans: Option<Vec<std::ops::Range<usize>>>,
-    list_image: Option<dm_output::list_image::ListImage>,
     rsc_bytes: Vec<u8>,
     archive: Option<VerifiedArchive>,
     emitted_procs: usize,
     lowered_procs: usize,
     reused_procs: usize,
     artifact_reuse: dm_compiler::ArtifactReuseStats,
-    checkpoint: Option<dm_compiler::incremental::EmissionCheckpoint>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -304,6 +296,7 @@ struct ArchiveCatalogRecord {
     catalog: dm_resources::ResourceCatalog,
 }
 
+#[cfg(test)]
 struct RetainedWorld {
     family: PathBuf,
     record: IncrementalRecord,
@@ -312,8 +305,9 @@ struct RetainedWorld {
     indexed: dm_output::list_image::ListImage,
 }
 
+#[cfg(test)]
 fn world_resident_bytes(dmb: &byond_dmb::dmb::Dmb, image: &[u8], checkpoint_bytes: usize) -> usize {
-    // JSON checkpoint size is charged twice to cover owned strings/maps and
+    // Historical test fixture checkpoint size is charged twice to cover owned strings/maps and
     // their allocations. DMB records and list/string buffers are charged directly.
     checkpoint_bytes.saturating_mul(2)
         + image.len()
@@ -872,11 +866,10 @@ pub struct Coordinator {
     build_cache: HashMap<BuildCacheKey, BuildResult>,
     build_inputs: HashMap<SessionKey, CachedBuildInputs>,
     asset_inventory: HashMap<SessionKey, Arc<AssetInventory>>,
-    incremental: dm_compiler::incremental::IncrementalSession,
     // One bounded discovery cache per worker; switching projects releases it.
     frontend_pool: frontend_pool::FrontendPool,
+    #[cfg(test)]
     retained_world: Option<RetainedWorld>,
-    serialization_validation: byond_dmb::dmb::ReferenceValidationCache,
     serialization_wire: byond_dmb::dmb::DmbWireCache,
     #[cfg(test)]
     retained_world_hits: usize,
@@ -1510,22 +1503,6 @@ struct ProjectSummary {
 }
 
 impl Coordinator {
-    fn incremental_directory(&self, artifact: &ArtifactKey) -> io::Result<PathBuf> {
-        let family = serde_json::to_vec(&(
-            artifact.format_version,
-            &artifact.compiler_version,
-            &artifact.target,
-            &artifact.input_digests[1..],
-            &artifact.dependency_digests,
-        ))
-        .map_err(io::Error::other)?;
-        Ok(self
-            .blobs
-            .root
-            .join("incremental-checkpoints-v1")
-            .join(dm_compiler::incremental::digest(&family)))
-    }
-
     fn prepare_native_build(
         &mut self,
         session_key: &SessionKey,
@@ -1540,29 +1517,11 @@ impl Coordinator {
         archive_hint: Option<&VerifiedArchive>,
         prepared_maps: &dm_compiler::maps::MapSet,
         prepared_resources: &[ResourceRequest],
-        canonical: bool,
     ) -> Result<PreparedBuild, String> {
         let mut frontend = self
             .frontend_pool
             .take_or_insert(session_key, self.blobs.root.clone());
         frontend.set_segmented_source(expansion.source());
-        let compatibility;
-        let preprocessed = if canonical {
-            preprocessed
-        } else {
-            let text = match expansion.materialize() {
-                Ok(text) => text,
-                Err(error) => {
-                    self.frontend_pool.put(session_key.clone(), frontend);
-                    return Err(error);
-                }
-            };
-            compatibility = PreprocessedProject {
-                text,
-                ..preprocessed.clone()
-            };
-            &compatibility
-        };
         let result = self.prepare_native_build_with_frontend(
             artifact,
             project,
@@ -1574,7 +1533,6 @@ impl Coordinator {
             archive_hint,
             prepared_maps,
             prepared_resources,
-            canonical,
             &mut frontend,
         );
         self.frontend_pool.put(session_key.clone(), frontend);
@@ -1593,194 +1551,9 @@ impl Coordinator {
         archive_hint: Option<&VerifiedArchive>,
         prepared_maps: &dm_compiler::maps::MapSet,
         prepared_resources: &[ResourceRequest],
-        canonical: bool,
         frontend: &mut dm_compiler::frontend::OutlineSession,
     ) -> Result<PreparedBuild, String> {
-        if canonical {
-            // Canonical builds are owned by the retained frontend graph. Do
-            // not inspect linked checkpoints or initialize the legacy engine.
-            self.retained_world = None;
-        } else {
-            self.incremental
-                .set_cache_root(dm_compiler::lower_cache::default_cache_root(project));
-            let directory = self
-                .incremental_directory(artifact)
-                .map_err(|error| error.to_string())?;
-            let mut candidates = fs::read_dir(&directory)
-                .ok()
-                .into_iter()
-                .flatten()
-                .filter_map(Result::ok)
-                .filter(|entry| {
-                    entry
-                        .path()
-                        .extension()
-                        .is_some_and(|extension| extension == "json")
-                })
-                .map(|entry| entry.path())
-                .collect::<Vec<_>>();
-            candidates.sort();
-            candidates.reverse();
-            candidates.truncate(32);
-            let retained = self
-                .retained_world
-                .take()
-                .filter(|world| world.family == directory);
-            if retained.is_some() || !candidates.is_empty() {
-                let outline = frontend.update(preprocessed)?;
-                if std::env::var_os("DM_BUILD_TRACE").is_some() {
-                    eprintln!(
-                        "DM_BUILD_TRACE incremental frontend: {:?}, {} retained bytes",
-                        frontend.stats(),
-                        frontend.resident_bytes()
-                    );
-                }
-                enum Candidate {
-                    Live(RetainedWorld),
-                    Disk(PathBuf),
-                }
-                let candidates = retained
-                    .into_iter()
-                    .map(Candidate::Live)
-                    .chain(candidates.into_iter().map(Candidate::Disk));
-                for candidate in candidates {
-                    let live_candidate = matches!(&candidate, Candidate::Live(_));
-                    let (record, checkpoint, dmb, mut indexed) = match candidate {
-                        Candidate::Live(world) => {
-                            if world.record.abi_digest != outline.abi_digest {
-                                continue;
-                            }
-                            let indexed = world.indexed;
-                            if std::env::var_os("DM_BUILD_TRACE").is_some() {
-                                eprintln!("DM_BUILD_TRACE retained linked world hit");
-                            }
-                            (world.record, world.checkpoint, world.dmb, indexed)
-                        }
-                        Candidate::Disk(path) => {
-                            let Some(record) = fs::metadata(&path)
-                                .ok()
-                                .filter(|metadata| metadata.len() <= 4096)
-                                .and_then(|_| fs::read(&path).ok())
-                                .and_then(|bytes| {
-                                    serde_json::from_slice::<IncrementalRecord>(&bytes).ok()
-                                })
-                            else {
-                                continue;
-                            };
-                            if record.version != 1 || record.abi_digest != outline.abi_digest {
-                                continue;
-                            }
-                            let Ok(bytes) = self.blobs.get_bounded(
-                                "native-checkpoint-v1",
-                                &record.checkpoint_digest,
-                                64 * 1024 * 1024,
-                            ) else {
-                                continue;
-                            };
-                            let Some(checkpoint) =
-                                dm_compiler::incremental::decode_checkpoint(&bytes)
-                            else {
-                                continue;
-                            };
-                            drop(bytes);
-                            let Ok(bytes) = self.blobs.get_bounded(
-                                "project-dmb-v1",
-                                &record.dmb_digest,
-                                256 * 1024 * 1024,
-                            ) else {
-                                continue;
-                            };
-                            let Ok((dmb, spans)) =
-                                byond_dmb::dmb::Dmb::from_bytes_with_list_spans(&bytes)
-                            else {
-                                continue;
-                            };
-                            let indexed =
-                                dm_output::list_image::ListImage::capture(bytes, &dmb, spans)
-                                    .map_err(|error| error.to_string())?;
-                            (record, checkpoint, dmb, indexed)
-                        }
-                    };
-                    self.incremental
-                        .set_baseline_identity(record.dmb_digest.clone());
-                    let result = dm_compiler::incremental::try_emit_outline(
-                        outline.clone(),
-                        dmb,
-                        checkpoint,
-                        &mut self.incremental,
-                    );
-                    let Ok(Some(emission)) = result else {
-                        continue;
-                    };
-                    let archive = archive_hint
-                        .filter(|archive| archive.digest() == record.rsc_digest)
-                        .cloned();
-                    let rsc_bytes = if archive.is_some() {
-                        Vec::new()
-                    } else {
-                        let Ok(bytes) = self.blobs.get_bounded(
-                            "project-rsc-v1",
-                            &record.rsc_digest,
-                            512 * 1024 * 1024,
-                        ) else {
-                            continue;
-                        };
-                        bytes
-                    };
-                    if std::env::var_os("DM_BUILD_TRACE").is_some() {
-                        eprintln!(
-                        "DM_BUILD_TRACE incremental emission: {} changed procedures, {} preserved",
-                        emission.changed_procs,
-                        record.emitted_procs.saturating_sub(emission.changed_procs)
-                    );
-                    }
-                    #[cfg(test)]
-                    if live_candidate {
-                        self.retained_world_hits += 1;
-                    }
-                    #[cfg(not(test))]
-                    let _ = live_candidate;
-                    let serialized_dmb = indexed
-                        .serialize_changed(&emission.dmb, &emission.changed_lists)
-                        .map_err(|error| error.to_string())?;
-                    if std::env::var_os("DM_BUILD_TRACE").is_some() {
-                        eprintln!(
-                            "DM_BUILD_TRACE indexed DMB serialization: {}",
-                            serialized_dmb.is_some()
-                        );
-                    }
-                    let list_spans = if serialized_dmb.is_some() {
-                        Some(
-                            indexed
-                                .updated_spans(&emission.dmb)
-                                .map_err(|error| error.to_string())?,
-                        )
-                    } else {
-                        None
-                    };
-                    let list_image =
-                        if let (Some(bytes), Some(spans)) = (&serialized_dmb, &list_spans) {
-                            indexed.rebase(bytes.clone(), spans.clone());
-                            Some(indexed)
-                        } else {
-                            None
-                        };
-                    return Ok(PreparedBuild {
-                        serialized_dmb,
-                        list_spans,
-                        list_image,
-                        dmb: PreparedImage::Native(emission.dmb),
-                        rsc_bytes,
-                        archive,
-                        emitted_procs: record.emitted_procs,
-                        lowered_procs: emission.changed_procs,
-                        reused_procs: record.emitted_procs.saturating_sub(emission.changed_procs),
-                        artifact_reuse: dm_compiler::ArtifactReuseStats::default(),
-                        checkpoint: Some(emission.checkpoint),
-                    });
-                }
-            }
-        }
+        // Native project production has one retained physical frontend pipeline.
         let catalog_key = ArtifactKey {
             stage: "resource-catalog-v1".into(),
             format_version: 1,
@@ -1789,7 +1562,7 @@ impl Coordinator {
             input_digests: vec![resources.to_owned()],
             dependency_digests: Vec::new(),
         };
-        let catalog = if canonical {
+        let catalog = {
             archive_hint.and_then(|archive| {
                 let bytes = self.blobs.get_artifact(&catalog_key).ok().flatten()?;
                 let record: ArchiveCatalogRecord = serde_json::from_slice(&bytes).ok()?;
@@ -1799,11 +1572,9 @@ impl Coordinator {
                     && record.catalog.validate().is_ok())
                 .then_some(record.catalog)
             })
-        } else {
-            None
         };
         let mut reused_archive = catalog.as_ref().and(archive_hint).cloned();
-        let prepared_archive = if canonical && catalog.is_none() {
+        let prepared_archive = if catalog.is_none() {
             Some(
                 dm_resources::prepare_archive(&self.blobs.root, prepared_resources)
                     .map_err(|error| error.to_string())?,
@@ -1816,7 +1587,7 @@ impl Coordinator {
                 .as_ref()
                 .map(|archive| archive.catalog().clone())
         });
-        let (mut build,resource_fingerprint,map_fingerprint,resource_catalog) = if canonical {
+        let (mut build,resource_fingerprint,map_fingerprint,resource_catalog) = {
             let catalog=catalog.as_ref().ok_or("canonical resource catalog missing")?;
             let compiled=dm_compiler::bootstrap::compile_preprocessed_project_with_resource_catalog_physical(
                 project,
@@ -1828,27 +1599,10 @@ impl Coordinator {
                 catalog,
             )?;
             (PreparedBuild {
-                dmb:PreparedImage::Wire(compiled.dmb),serialized_dmb:None,list_spans:None,list_image:None,
+                dmb:PreparedImage::Wire(compiled.dmb),
                 rsc_bytes:compiled.rsc_bytes,archive:None,emitted_procs:compiled.emitted.len(),
                 lowered_procs:compiled.artifact_reuse.authored_lowered,
-                reused_procs:compiled.artifact_reuse.authored_reused(),artifact_reuse:compiled.artifact_reuse,checkpoint:None,
-            },compiled.resource_fingerprint,compiled.map_fingerprint,compiled.resource_catalog)
-        } else {
-            let compiled=compile_preprocessed_project_with_resources_prepared_mode(
-                project,
-                preprocessed,
-                builtins,
-                world_name,
-                frontend,
-                prepared_maps,
-                prepared_resources,
-                !canonical,
-            )?;
-            (PreparedBuild {
-                dmb:PreparedImage::Native(compiled.dmb),serialized_dmb:None,list_spans:None,list_image:None,
-                rsc_bytes:compiled.rsc_bytes,archive:None,emitted_procs:compiled.emitted.len(),
-                lowered_procs:compiled.artifact_reuse.authored_lowered,
-                reused_procs:compiled.artifact_reuse.authored_reused(),artifact_reuse:compiled.artifact_reuse,checkpoint:compiled.checkpoint,
+                reused_procs:compiled.artifact_reuse.authored_reused(),artifact_reuse:compiled.artifact_reuse,
             },compiled.resource_fingerprint,compiled.map_fingerprint,compiled.resource_catalog)
         };
         if hex_digest(&resource_fingerprint) != resources
@@ -1881,73 +1635,6 @@ impl Coordinator {
         Ok(build)
     }
 
-    fn store_incremental_checkpoint(
-        &self,
-        artifact: &ArtifactKey,
-        checkpoint: &dm_compiler::incremental::EmissionCheckpoint,
-        dmb_digest: &str,
-        rsc_digest: &str,
-        emitted_procs: usize,
-    ) -> io::Result<usize> {
-        let started = Instant::now();
-        let bytes =
-            dm_compiler::incremental::encode_checkpoint(checkpoint).map_err(io::Error::other)?;
-        if std::env::var_os("DM_BUILD_TRACE").is_some() {
-            eprintln!(
-                "DM_BUILD_TRACE incremental checkpoint: {} procedures, {} bytes, encode {:.3}s",
-                checkpoint.procedures.len(),
-                bytes.len(),
-                started.elapsed().as_secs_f64()
-            );
-        }
-        let checkpoint_size = bytes.len();
-        let checkpoint_digest = self.blobs.put("native-checkpoint-v1", &bytes)?;
-        let record = IncrementalRecord {
-            version: 1,
-            abi_digest: checkpoint.abi_digest.clone(),
-            checkpoint_digest,
-            dmb_digest: dmb_digest.into(),
-            rsc_digest: rsc_digest.into(),
-            emitted_procs,
-        };
-        let bytes = serde_json::to_vec(&record).map_err(io::Error::other)?;
-        let directory = self.incremental_directory(artifact)?;
-        fs::create_dir_all(&directory)?;
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let name = format!(
-            "{stamp:040}-{}-{}.json",
-            std::process::id(),
-            TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        );
-        let temporary = directory.join(format!("{name}.tmp"));
-        let destination = directory.join(name);
-        let mut file = fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&temporary)?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&temporary, &destination)?;
-        let mut records = fs::read_dir(&directory)?
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.extension()
-                    .is_some_and(|extension| extension == "json")
-            })
-            .collect::<Vec<_>>();
-        records.sort();
-        let excess = records.len().saturating_sub(32);
-        for old in records.into_iter().take(excess) {
-            let _ = fs::remove_file(old);
-        }
-        Ok(checkpoint_size)
-    }
-
     pub fn new(cache_root: impl Into<PathBuf>) -> io::Result<Self> {
         Self::with_limits(cache_root, CoordinatorLimits::default())
     }
@@ -1966,10 +1653,9 @@ impl Coordinator {
             sessions: HashMap::new(),
             projects: HashMap::new(),
             blobs: ContentStore::new(cache_root)?,
-            incremental: Default::default(),
             frontend_pool: frontend_pool::FrontendPool::default(),
+            #[cfg(test)]
             retained_world: None,
-            serialization_validation: Default::default(),
             serialization_wire: Default::default(),
             #[cfg(test)]
             retained_world_hits: 0,
@@ -2102,24 +1788,27 @@ impl Coordinator {
     }
 
     fn maintain_retention(&mut self) {
+        let admission=dm_work::retained_memory::AdmissionBudget::process();
+        let admission_pressure=admission.take_pressure();
         let external = self.serialization_wire.resident_bytes()
-            .saturating_add(self.serialization_validation.resident_bytes())
+
             .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
             .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
                 .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
                 .saturating_add(dm_store::packed_page_resident_bytes())
             .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
-        if self.frontend_pool.stats().bytes.saturating_add(external) > self.frontend_pool.retention_budget() {
+        if self.frontend_pool.stats().bytes.saturating_add(external) > self.frontend_pool.retention_budget() || admission_pressure {
             if std::env::var_os("DM_BUILD_TRACE").is_some() {
-                eprintln!("DM_BUILD_TRACE coordinator retention pressure: frontend_bytes={} external_bytes={} budget={} wire_bytes={} validation_bytes={} declaration_bytes={} artifact_bytes={} asset_bytes={}",self.frontend_pool.stats().bytes,external,self.frontend_pool.retention_budget(),self.serialization_wire.resident_bytes(),self.serialization_validation.resident_bytes(),dm_compiler::bootstrap::shared_declaration_cache_bytes(),dm_compiler::shared_artifacts::resident_bytes(),self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
+                eprintln!("DM_BUILD_TRACE coordinator retention pressure: frontend_bytes={} external_bytes={} budget={} wire_bytes={} declaration_bytes={} artifact_bytes={} asset_bytes={}",self.frontend_pool.stats().bytes,external,self.frontend_pool.retention_budget(),self.serialization_wire.resident_bytes(),dm_compiler::bootstrap::shared_declaration_cache_bytes(),dm_compiler::shared_artifacts::resident_bytes(),self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
             }
+            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE tracked allocation admission: live_bytes={} limit_bytes={}",admission.live_bytes(),admission.limit());}
             // Reclaim duplicate global lookup ownership first. The pool can
             // compact source bodies/expansions while preserving graph identities;
             // discarding every encoded window on each edit defeats their reuse.
             dm_compiler::bootstrap::trim_shared_declaration_cache(64 * 1024 * 1024);
             dm_compiler::shared_artifacts::trim();
             let retained_external=self.serialization_wire.resident_bytes()
-                .saturating_add(self.serialization_validation.resident_bytes())
+
                 .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
                 .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
                 .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
@@ -2127,7 +1816,6 @@ impl Coordinator {
                 .saturating_add(self.asset_inventory.values().map(|x|x.resident_bytes()).sum::<usize>());
             if retained_external>self.frontend_pool.retention_budget() {
                 self.serialization_wire.clear();
-                self.serialization_validation.clear();
                 dm_output::wire_image::clear_authenticated_payloads();
                 dm_store::clear_packed_pages();
             }
@@ -2135,7 +1823,7 @@ impl Coordinator {
         self.frontend_pool.set_external_bytes(
             self.serialization_wire
                 .resident_bytes()
-                .saturating_add(self.serialization_validation.resident_bytes())
+
                 .saturating_add(dm_compiler::bootstrap::shared_declaration_cache_bytes())
                 .saturating_add(dm_compiler::shared_artifacts::resident_bytes())
                 .saturating_add(dm_output::wire_image::authenticated_payload_resident_bytes())
@@ -2458,6 +2146,7 @@ impl Coordinator {
         output_root: Option<PathBuf>,
     ) -> Response {
         if output_root.is_none(){return failed_project("immutable output generation root required".into());}
+        if key.build_mode=="legacy-history"{return failed_project("legacy-history native production is unsupported; use canonical mode".into());}
         let trace = std::env::var("DM_BUILD_TRACE").is_ok_and(|value| value != "0");
         if key.compiler_version != BUILD_FINGERPRINT {
             return failed_project(
@@ -2984,17 +2673,16 @@ impl Coordinator {
         // Canonical builds require an authenticated archive handle. If the
         // output directory is new, prepare the addressed archive below and use
         // the independent bytecode receipt instead of loading the entire RSC.
-        let cached_bytes = if key.build_mode != "legacy-history" {
+        let cached_bytes = {
             cached_bytes.filter(|bytes| {
                 serde_json::from_slice::<CachedPairManifest>(bytes).ok().is_some_and(|manifest| {
                     cached_archive_hint.as_ref().is_some_and(|archive| archive.digest() == manifest.rsc_digest)
                 })
             })
-        } else { cached_bytes };
+        };
         let mut cached_pair = match cached_bytes {
             Some(bytes) => {
                 let modern=(||->io::Result<Option<_>>{
-                    if key.build_mode=="legacy-history"{return Ok(None);}
                     let manifest:CachedPairManifest=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
                     if manifest.version!=PAIR_MANIFEST_VERSION{return Ok(None);}
                     let (Some(len),Some(tail),Some(archive))=(manifest.dmb_len,manifest.resource_tail.as_ref(),cached_archive_hint.as_ref()) else{return Ok(None);};
@@ -3005,11 +2693,7 @@ impl Coordinator {
                 })();
                 match modern {
                     Ok(Some((file,receipt,count,archive)))=>{if trace{eprintln!("DM_BUILD_TRACE native cache: guarded DMB file hit, bytes={} resources={}",file.len(),receipt.resource_tail().map_or(0,|tail|tail.count));}cached_file=Some(file);cached_receipt=Some(receipt);cached_pair_archive=Some(archive);Some((Vec::new(),Vec::new(),count))},
-                    Ok(None)=>match decode_cached_pair_with_archive(&self.blobs,&bytes,cached_archive_hint.as_ref()) {
-                        Ok((dmb,rsc,count,archive))=>{cached_pair_archive=archive;Some((dmb,rsc,count))},
-                        Err(error) if matches!(error.kind(),io::ErrorKind::InvalidData|io::ErrorKind::NotFound|io::ErrorKind::Unsupported)=>{if let Err(error)=self.blobs.discard_corrupt_artifact(&artifact){return failed_internal(error);}None},
-                        Err(error)=>return failed_internal(error),
-                    },
+                    Ok(None)=>None,
                     Err(error) if matches!(error.kind(),io::ErrorKind::InvalidData|io::ErrorKind::NotFound|io::ErrorKind::Unsupported)=>{if let Err(error)=self.blobs.discard_corrupt_artifact(&artifact){return failed_internal(error);}None},
                     Err(error)=>return failed_internal(error),
                 }
@@ -3018,7 +2702,7 @@ impl Coordinator {
         trace_build(trace, "artifact CAS lookup", cache_started);
         let mut bytecode_key = None;
         let mut bytecode_catalog = None;
-        if cached_pair.is_none() && key.build_mode != "legacy-history" {
+        if cached_pair.is_none() {
             let archive_started = Instant::now();
             let prepared_archive = snapshot.resource_archive_inputs.as_ref().map_or_else(
                 ||dm_resources::prepare_archive(&self.blobs.root,&snapshot.resource_requests),
@@ -3035,28 +2719,7 @@ impl Coordinator {
                 .and_then(|bytes| serde_json::from_slice::<CachedBytecodeManifest>(&bytes).ok())
                 .filter(|record| record.version == 2 && record.pair.version == PAIR_MANIFEST_VERSION);
             if let Some(record) = candidate {
-                if record.pair.resource_tail.is_none() || record.pair.dmb_len.is_none() {
-                if trace{eprintln!("DM_BUILD_TRACE native cache: legacy missing tail receipt, full DMB compatibility decode");}
-                let hit = self.blobs.get("project-dmb-v1", &record.pair.dmb_digest).ok()
-                    .and_then(|bytes| {
-                        let mut dmb = byond_dmb::dmb::Dmb::from_bytes(&bytes).ok()?;
-                        let previous: Vec<_> = dmb.resources.iter().map(|row|(row.id,row.kind)).collect();
-                        if !archive.catalog().remap_if_compatible(&record.catalog, &mut dmb) { return None; }
-                        let changed = dmb.resources.iter().map(|row|(row.id,row.kind)).ne(previous.into_iter());
-                        let bytes = if changed { dmb.to_bytes().ok()? } else { bytes };
-                        let verified = VerifiedArchive::from_prepared_archive(&archive, &dmb).ok()?;
-                        Some((bytes, verified))
-                    });
-                if let Some((bytes, verified)) = hit {
-                    let manifest = CachedPairManifest {dmb_len:None,resource_tail:None,version: PAIR_MANIFEST_VERSION,
-                        emitted_procs: record.pair.emitted_procs, dmb_digest: match self.blobs.put("project-dmb-v1", &bytes) {
-                            Ok(digest) => digest, Err(error) => return failed_internal(error),
-                        }, rsc_digest: archive.digest().to_owned()};
-                    if let Ok(encoded) = serde_json::to_vec(&manifest) { let _ = self.blobs.put_artifact(&artifact, &encoded); }
-                    cached_pair_archive = Some(verified);
-                    cached_pair = Some((bytes, Vec::new(), record.pair.emitted_procs));
-                }
-                } else {
+                if record.pair.resource_tail.is_some() && record.pair.dmb_len.is_some() {
                     let modern=(||->io::Result<Option<_>>{
                         let tail=record.pair.resource_tail.as_ref().unwrap();
                         if tail.count>100256{return Ok(None);}
@@ -3128,7 +2791,6 @@ impl Coordinator {
                     archive_hint.as_ref(),
                     &snapshot.map_set,
                     &snapshot.resource_requests,
-                    key.build_mode != "legacy-history",
                 ) {
                     Ok(prepared) => prepared,
                     Err(error) => {
@@ -3153,51 +2815,24 @@ impl Coordinator {
                     );
                 }
                 // CAS outputs describe the immutable input snapshot. Full emission
-                // checks its resource/map fingerprints; incremental emission uses
-                // that exact context's archive and linked world. Current disk input
+                // checks its resource/map fingerprints. Current disk input
                 // freshness is checked once below, immediately before publication.
                 // A concurrent edit may retain a valid old snapshot in CAS, but it
                 // cannot publish that snapshot as the current project generation.
                 let emitted_procs = prepared.emitted_procs;
                 let lowered_procs = prepared.lowered_procs;
                 let reused_procs = prepared.reused_procs;
-                let pending_checkpoint = prepared.checkpoint;
-                let dmb = prepared.dmb;
-                let rsc_bytes = prepared.rsc_bytes;
-                reused_archive = prepared.archive;
-                let wire_started = Instant::now();
-                let (dmb_bytes, list_spans) = match (prepared.serialized_dmb, prepared.list_spans) {
-                    (Some(bytes), Some(spans)) => (bytes, spans),
-                    _ if output_root.is_some() && key.build_mode != "legacy-history" && pending_checkpoint.is_none() && reused_archive.is_some() => {
-                        let serialization=match &dmb {
-                            PreparedImage::Native(image)=>image.reference_validated(&mut self.serialization_validation)
-                                .and_then(|image|VerifiedBytecode::serialize_chunks(&image,&mut self.serialization_wire,&self.blobs.root)),
-                            PreparedImage::Wire(image)=>VerifiedBytecode::serialize_wire_stored(image,&mut self.serialization_wire,&self.blobs.root),
-                        };
-                        let (stored, receipt) = match serialization {
-                            Ok(value) => value, Err(error) => return failed_internal(error),
-                        };
-                        let spans = stored.manifest().list_spans.clone();
-                        verified_bytecode = Some(receipt);
-                        stored_bytecode = Some(stored);
-                        (Vec::new(), spans)
-                    }
-                    _ => match match &dmb {
-                        PreparedImage::Native(image)=>image.reference_validated(&mut self.serialization_validation)
-                            .and_then(|image|VerifiedBytecode::serialize_cached(&image,&mut self.serialization_wire)),
-                        PreparedImage::Wire(image)=>VerifiedBytecode::serialize_wire_cached(image,&mut self.serialization_wire),
-                    } {
-                        Ok((bytes, spans, receipt)) => {
-                            verified_bytecode = Some(receipt);
-                            (bytes, spans)
-                        }
-                        Err(error) => return failed_internal(error),
-                    },
-                };
+                let dmb=prepared.dmb;
+                let rsc_bytes=prepared.rsc_bytes;
+                reused_archive=prepared.archive;
+                if reused_archive.is_none(){return failed_internal("physical native build lost its verified streaming archive");}
+                let wire_started=Instant::now();
+                let PreparedImage::Wire(image)=&dmb;
+                let (stored,receipt)=match VerifiedBytecode::serialize_wire_stored(image,&mut self.serialization_wire,&self.blobs.root){Ok(value)=>value,Err(error)=>return failed_internal(error)};
+                verified_bytecode=Some(receipt);stored_bytecode=Some(stored);
+                let dmb_bytes=Vec::new();
                 trace_build(trace, "bytecode validation/serialization", wire_started);
                 let cache_write_started = Instant::now();
-                let mut retained_record = None;
-                let mut checkpoint_size = None;
                 let mut write_pair = || -> io::Result<()> {
                     let dmb_digest = if let Some(stored) = &stored_bytecode {
                         {let file=self.blobs.put_dmb_pages(stored)?;let digest=file.digest().to_owned();verified_bytecode_file=Some(file);digest}
@@ -3207,35 +2842,6 @@ impl Coordinator {
                     } else {
                         self.blobs.put("project-rsc-v1", &rsc_bytes)?
                     };
-                    if let Some(checkpoint) = &pending_checkpoint {
-                        let checkpoint_result = self.store_incremental_checkpoint(
-                            &artifact,
-                            checkpoint,
-                            &dmb_digest,
-                            &rsc_digest,
-                            emitted_procs,
-                        );
-                        match checkpoint_result {
-                            Ok(size) => checkpoint_size = Some(size),
-                            Err(error) => {
-                                if std::env::var_os("DM_BUILD_TRACE").is_some() {
-                                    eprintln!(
-                                    "DM_BUILD_TRACE incremental checkpoint unavailable: {error}"
-                                );
-                                }
-                            }
-                        }
-                    }
-                    if let Some(checkpoint) = &pending_checkpoint {
-                        retained_record = Some(IncrementalRecord {
-                            version: 1,
-                            abi_digest: checkpoint.abi_digest.clone(),
-                            checkpoint_digest: String::new(),
-                            dmb_digest: dmb_digest.clone(),
-                            rsc_digest: rsc_digest.clone(),
-                            emitted_procs,
-                        });
-                    }
                     let manifest = CachedPairManifest {
                         dmb_len:verified_bytecode.as_ref().map(|receipt|receipt.len()),resource_tail:verified_bytecode.as_ref().and_then(|receipt|receipt.resource_tail().cloned()),
                         version: PAIR_MANIFEST_VERSION,
@@ -3255,46 +2861,6 @@ impl Coordinator {
                     return failed_internal(error);
                 }
                 trace_build(trace, "artifact CAS write", cache_write_started);
-                if let (Some(checkpoint), Some(record), Some(checkpoint_size)) =
-                    (pending_checkpoint, retained_record, checkpoint_size)
-                {
-                    // Legacy history/index consumers require actual logical
-                    // words; their compatibility boundary is explicitly fallible.
-                    let dmb=match dmb.materialize() {Ok(image)=>image,Err(error)=>return failed_internal(error)};
-                    let indexed = match prepared.list_image {
-                        Some(indexed) => indexed,
-                        None => {
-                            match dm_output::list_image::ListImage::from_verified_serialization(
-                                dmb_bytes.clone(),
-                                &dmb,
-                                list_spans,
-                            ) {
-                                Ok(indexed) => indexed,
-                                Err(error) => return failed_internal(error),
-                            }
-                        }
-                    };
-                    let resident =
-                        world_resident_bytes(&dmb, &[], checkpoint_size) + indexed.resident_bytes();
-                    if resident <= 320 * 1024 * 1024 {
-                        self.retained_world = Some(RetainedWorld {
-                            family: match self.incremental_directory(&artifact) {
-                                Ok(path) => path,
-                                Err(error) => return failed_internal(error),
-                            },
-                            record,
-                            checkpoint,
-                            dmb,
-                            indexed,
-                        });
-                    }
-                    if trace {
-                        eprintln!(
-                            "DM_BUILD_TRACE retained linked world: {resident} bytes, retained {}",
-                            self.retained_world.is_some()
-                        );
-                    }
-                }
                 (
                     dmb_bytes,
                     rsc_bytes,
@@ -3525,10 +3091,12 @@ fn failed_internal(error: impl ToString) -> Response {
 }
 
 #[cfg(test)]
+#[cfg(test)]
 fn decode_cached_pair(store: &ContentStore, bytes: &[u8]) -> io::Result<(Vec<u8>, Vec<u8>, usize)> {
     decode_cached_pair_with_archive(store, bytes, None)
         .map(|(dmb, rsc, count, _)| (dmb, rsc, count))
 }
+#[cfg(test)]
 fn decode_cached_pair_with_archive(
     store: &ContentStore,
     bytes: &[u8],

@@ -1206,12 +1206,14 @@ pub(crate) struct CanonicalSession {
     pub maps: crate::maps::MapInitializerSession,
     pub active_keys: BTreeSet<crate::ProcKey>,
     project: Option<std::path::PathBuf>,
+    artifact_root: Option<std::path::PathBuf>,
     configuration: Option<String>,
     skeleton: Option<(String, Arc<FrozenSkeleton>)>,
     declaration_base: Option<(String, declaration_base::EncodedBase)>,
     pub(super) declaration_inputs: Option<DeclarationInputs>,
     pub(super) semantic_declarations: Option<Arc<semantic_declarations::SemanticDeclarations>>,
     pub(super) semantic_artifacts: Option<Arc<semantic_declarations::SemanticArtifactContext>>,
+    pub(super) owner_artifacts: Option<Arc<declaration_operations::OwnerArtifactContext>>,
     pub(super) semantic_base_revision: Option<String>,
     pub skeleton_revision: String,
     pub skeleton_hits: usize,
@@ -1271,14 +1273,16 @@ impl CanonicalSession {
         cache_root: Option<&Path>,
     ) {
         let identity = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
-        if self.project.as_ref() == Some(&identity)
-            && self.configuration.as_deref() == Some(configuration)
-        {
-            return;
-        }
         let root = cache_root
             .map(Path::to_path_buf)
             .unwrap_or_else(|| crate::lower_cache::default_cache_root(project));
+        let root_identity=std::fs::canonicalize(&root).unwrap_or_else(|_|root.clone());
+        if self.project.as_ref() == Some(&identity)
+            && self.configuration.as_deref() == Some(configuration)
+            && self.artifact_root.as_ref()==Some(&root_identity)
+        {
+            return;
+        }
         let project_identity = format!("{}\0{configuration}", identity.display());
         self.graph = crate::ProjectProcedureGraph::open(&root, &project_identity);
         self.declaration_inputs = None;
@@ -1307,6 +1311,8 @@ impl CanonicalSession {
         self.semantic_artifacts=semantic_declarations::bind_cache_scoped(&root,&project_identity);
         default_plans::bind_cache(&root);
         declaration_operations::bind(&root);
+        self.owner_artifacts=match declaration_operations::OwnerArtifactContext::open(&root,&project_identity){Ok(context)=>Some(context),Err(error)=>{eprintln!("owner artifact context unavailable: {error}");None}};
+        self.artifact_root=Some(std::fs::canonicalize(&root).unwrap_or(root));
         self.project = Some(identity);
         self.configuration = Some(configuration.to_owned());
     }
@@ -1326,6 +1332,7 @@ impl CanonicalSession {
             .saturating_add(self.declaration_inputs.as_ref().map_or(0,DeclarationInputs::resident_bytes))
             .saturating_add(self.semantic_declarations.as_ref().map_or(0,|model|model.resident_bytes().div_ceil(Arc::strong_count(model).max(1))))
             .saturating_add(self.semantic_artifacts.as_ref().map_or(0,|context|context.resident_bytes().div_ceil(Arc::strong_count(context).max(1))))
+            .saturating_add(self.owner_artifacts.as_ref().map_or(0,|context|context.resident_bytes().div_ceil(Arc::strong_count(context).max(1))))
             .saturating_add(self.output_validation.resident_bytes())
             .saturating_add(self.constant_closures.resident_bytes())
             .saturating_add(self.output_projections.resident_bytes())
@@ -1447,7 +1454,8 @@ impl CanonicalSession {
     pub(crate) fn producer_scope(&self)->Option<String>{self.project.as_ref().map(|project|match &self.configuration{Some(configuration)=>format!("{}\0{configuration}",project.display()),None=>project.to_string_lossy().into_owned()})}
     pub(crate) fn bind_project(&mut self, project: &Path, cache_root: &Path) {
         let identity = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
-        if self.project.as_ref() == Some(&identity) {
+        let root_identity=std::fs::canonicalize(cache_root).unwrap_or_else(|_|cache_root.to_owned());
+        if self.project.as_ref() == Some(&identity)&&self.artifact_root.as_ref()==Some(&root_identity) {
             return;
         }
         self.graph = crate::ProjectProcedureGraph::open(cache_root, &identity.to_string_lossy());
@@ -1475,6 +1483,8 @@ impl CanonicalSession {
         self.semantic_artifacts=semantic_declarations::bind_cache_scoped(cache_root,&identity.to_string_lossy());
         default_plans::bind_cache(cache_root);
         declaration_operations::bind(cache_root);
+        self.owner_artifacts=match declaration_operations::OwnerArtifactContext::open(cache_root,&identity.to_string_lossy()){Ok(context)=>Some(context),Err(error)=>{eprintln!("owner artifact context unavailable: {error}");None}};
+        self.artifact_root=Some(std::fs::canonicalize(cache_root).unwrap_or_else(|_|cache_root.to_owned()));
         self.project = Some(identity);
         self.configuration = None;
     }

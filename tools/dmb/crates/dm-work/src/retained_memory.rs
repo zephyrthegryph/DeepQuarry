@@ -74,19 +74,40 @@ impl RetainedRegistry {
 
 /// Live ownership of an arena's allocations. Reservations follow allocation
 /// lifetimes, independently of which immutable root currently reaches them.
-#[derive(Default)]
-pub struct AllocationAccount {live:std::sync::atomic::AtomicUsize}
+/// Aggregate tracked allocation admission. This does not measure untracked heaps.
+pub struct AdmissionBudget {live:std::sync::atomic::AtomicUsize,limit:usize,denied:std::sync::atomic::AtomicBool}
+impl AdmissionBudget {
+ pub fn new(limit:usize)->Self{Self{live:Default::default(),limit,denied:Default::default()}}
+ pub fn process()->Arc<Self>{
+  static PROCESS:std::sync::OnceLock<Arc<AdmissionBudget>>=std::sync::OnceLock::new();
+  PROCESS.get_or_init(||{let mb=match std::env::var("DM_RETAINED_MEMORY_MB"){Ok(value)=>match value.parse::<usize>(){Ok(mb)=>mb,Err(_)=>{eprintln!("DM_MEMORY invalid DM_RETAINED_MEMORY_MB={value:?}; using 1024 MiB tracked admission limit");1024}},Err(_)=>1024};Arc::new(Self::new(if mb==0{usize::MAX}else{mb.saturating_mul(1024*1024)}))}).clone()
+ }
+ pub fn live_bytes(&self)->usize{self.live.load(std::sync::atomic::Ordering::Acquire)}
+ pub fn limit(&self)->usize{self.limit}
+ pub fn under_pressure(&self)->bool{self.limit!=usize::MAX&&self.live_bytes()>=self.limit}
+ /// Consume admission pressure at an existing optional-cache trim boundary.
+ pub fn take_pressure(&self)->bool{self.denied.swap(false,std::sync::atomic::Ordering::AcqRel)||self.under_pressure()}
+ fn try_charge(&self,bytes:usize)->bool{let accepted=self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes).filter(|total|*total<=self.limit)).is_ok();if !accepted{self.denied.store(true,std::sync::atomic::Ordering::Release);}accepted}
+ fn charge(&self,bytes:usize){self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes)).expect("allocation accounting overflow");}
+ fn release(&self,bytes:usize){self.live.fetch_sub(bytes,std::sync::atomic::Ordering::AcqRel);}
+}
+pub struct AllocationAccount {live:std::sync::atomic::AtomicUsize,budget:Arc<AdmissionBudget>}
+impl Default for AllocationAccount {fn default()->Self{Self::with_budget(AdmissionBudget::process())}}
 impl AllocationAccount {
+ pub fn with_budget(budget:Arc<AdmissionBudget>)->Self{Self{live:Default::default(),budget}}
+ pub fn admission_budget(&self)->&Arc<AdmissionBudget>{&self.budget}
  /// Atomically admit a complete allocation frontier under this account's bound.
  /// The returned lease must cover the peak, including temporary conversion
  /// buffers; shrink it only after those buffers have been released. No caller
  /// lock needs to remain held while the admitted producer performs disk I/O.
  pub fn try_reserve(self:&std::sync::Arc<Self>,bytes:usize,limit:usize)->Option<AllocationReservation>{
-  self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes).filter(|total|*total<=limit)).ok()?;
+  if !self.budget.try_charge(bytes){return None;}
+  if self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes).filter(|total|*total<=limit)).is_err(){self.budget.release(bytes);return None;}
   Some(AllocationReservation{account:self.clone(),bytes})
  }
  pub fn reserve(self:&std::sync::Arc<Self>,bytes:usize)->AllocationReservation{
   self.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(bytes)).expect("allocation accounting overflow");
+  self.budget.charge(bytes);
   AllocationReservation{account:self.clone(),bytes}
  }
  pub fn live_bytes(&self)->usize {self.live.load(std::sync::atomic::Ordering::Acquire)}
@@ -104,12 +125,12 @@ impl AllocationReservation {
  }
  /// Resize one live reservation without temporarily charging both versions.
  pub fn resize(&mut self,bytes:usize){
-  if bytes>self.bytes {let delta=bytes-self.bytes;self.account.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(delta)).expect("allocation accounting overflow");}
-  else if bytes<self.bytes {self.account.live.fetch_sub(self.bytes-bytes,std::sync::atomic::Ordering::AcqRel);}
+  if bytes>self.bytes {let delta=bytes-self.bytes;self.account.live.fetch_update(std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire,|value|value.checked_add(delta)).expect("allocation accounting overflow");self.account.budget.charge(delta);}
+  else if bytes<self.bytes {let delta=self.bytes-bytes;self.account.live.fetch_sub(delta,std::sync::atomic::Ordering::AcqRel);self.account.budget.release(delta);}
   self.bytes=bytes;
  }
 }
-impl Drop for AllocationReservation {fn drop(&mut self){self.account.live.fetch_sub(self.bytes,std::sync::atomic::Ordering::AcqRel);}}
+impl Drop for AllocationReservation {fn drop(&mut self){self.account.live.fetch_sub(self.bytes,std::sync::atomic::Ordering::AcqRel);self.account.budget.release(self.bytes);}}
 
 /// A bounded mutable producer's inclusive heap footprint. Implementations must
 /// neither allocate nor perform IO. Shared aliases may be charged conservatively.

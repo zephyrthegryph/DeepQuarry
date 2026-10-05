@@ -5,6 +5,29 @@ use serde::{Serialize,Deserialize};
 use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,HashSet,VecDeque},io,ops::Range,path::{Path,PathBuf},sync::{Arc,Mutex}};
 use crate::retained_memory::{AccountedMutex,AllocationAccount,AllocationReservation,RetainedSize};
+// Borrowed relocation identities retain payload and effect fields. Transport
+// Store/namespace ownership locators remain in manifests, outside this proof.
+struct RelocationCode<'a>(&'a VerifiedCodeHandle);
+impl Serialize for RelocationCode<'_>{
+ fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{let row=self.0;(&row.digest,row.words,row.width,&row.projection).serialize(serializer)}
+}
+struct RelocationPages<'a>(&'a [crate::typed_table::PageSliceRef]);
+impl Serialize for RelocationPages<'_>{
+ fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{use serde::ser::SerializeSeq;let mut sequence=serializer.serialize_seq(Some(self.0.len()))?;for row in self.0{let page=&row.page;sequence.serialize_element(&(&page.digest,page.rows,page.encoded_bytes,page.resident_bytes,row.start,row.end))?;}sequence.end()}
+}
+struct RelocationLists<'a>(&'a [SnapshotList]);
+impl Serialize for RelocationLists<'_>{
+ fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{use serde::ser::SerializeSeq;let mut sequence=serializer.serialize_seq(Some(self.0.len()))?;for row in self.0{match row{SnapshotList::Resident(words)=>sequence.serialize_element(&(0u8,words))?,SnapshotList::Addressed(handle)=>sequence.serialize_element(&(1u8,RelocationCode(handle)))?}}sequence.end()}
+}
+struct RelocationPatches<'a>(&'a [OwnerListPatch]);
+impl Serialize for RelocationPatches<'_>{
+ fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{use serde::ser::SerializeSeq;let mut sequence=serializer.serialize_seq(Some(self.0.len()))?;for row in self.0{sequence.serialize_element(&(row.id,row.before_len,row.before_digest,row.prepend,&row.words,row.variable_pairs,&row.before_identity,row.before_source.as_ref().map(RelocationCode)))?;}sequence.end()}
+}
+impl PhysicalRange{
+ pub(crate) fn serialize_relocation_content<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{
+  (&self.attachments,RelocationPatches(&self.patches),self.start,self.end,RelocationPages(&self.procs),RelocationPages(&self.variables),RelocationLists(&self.lists),&self.strings,&self.references,&self.instances).serialize(serializer)
+ }
+}
 const WINDOW:usize=1024;
 const ROW_WINDOW:usize=4096;
 const BUDGET:usize=8*1024*1024;
@@ -19,7 +42,7 @@ fn object_identity(hex:&str)->io::Result<dm_store::Digest256> {
     Ok(dm_store::Digest256::new(bytes))
 }
 #[derive(Clone,Serialize,Deserialize)]
-pub struct VerifiedCodeHandle {digest:String,words:usize,width:usize,#[serde(default,skip_serializing_if="Option::is_none")] projection:Option<Arc<SparseCodeProjection>>}
+pub struct VerifiedCodeHandle {digest:String,words:usize,width:usize,#[serde(default,skip_serializing_if="Option::is_none")] projection:Option<Arc<SparseCodeProjection>>,#[serde(default,skip_serializing_if="crate::typed_pages::omit_page_source")]source:Option<crate::typed_pages::PageSource>}
 const MAX_PROJECTION_SITES:usize=8192;
 /// Byte identities and symbolic plans are disjoint cache/publication domains.
 #[derive(Clone,Debug,Eq,PartialEq,Hash)]
@@ -67,10 +90,21 @@ impl VerifiedCodeHandle {
     pub fn artifact_identity(&self)->CodeArtifactIdentity<'_> {if self.projection.as_ref().is_some_and(|recipe|matches!(recipe.version,2|3)){CodeArtifactIdentity::ProjectedPlanIdentity(&self.digest)}else{CodeArtifactIdentity::RawBytesSHA(&self.digest)}}
     pub fn byte_digest(&self)->Option<&str> {match self.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(digest)=>Some(digest),CodeArtifactIdentity::ProjectedPlanIdentity(_)=>None}}
     pub(crate) fn attach_source_lease(&mut self,lease:Arc<AllocationReservation>){if let Some(recipe)=&mut self.projection{Arc::make_mut(recipe).source_lease=Some(lease);}}
+    pub fn bind_payload_source(&mut self,store:&dm_store::Store)->io::Result<()> {let digest=self.base_handle().digest;if let Some(source)=&mut self.source{if source.database!=store.database_path()||source.namespace!="owned-wire-list-object-v1"{return Err(invalid("code payload parent binding"));}let key=source.key(&digest);let witness=store.witness_many(std::slice::from_ref(&key),BUDGET,None).map_err(crate::source_error::required)?.pop().ok_or_else(||invalid("code source binding witness"))?;if witness.value_digest.as_deref()!=Some(digest.as_str()){return Err(invalid("code source binding SHA"));}source.pin=Some(store.pin_named_root(&witness,None).map_err(crate::source_error::required)?);source.store=Some(store.clone());}Ok(())}
+    pub fn bind_payload_source_with_ownership(&mut self,store:&dm_store::Store,ownership:Arc<dm_store::ProducerStage>)->io::Result<()>{if self.source.is_none(){return Err(io::Error::new(io::ErrorKind::Unsupported,"unowned code artifact compatibility"));}self.bind_payload_source(store)?;if let Some(source)=&mut self.source{source.stage=Some(ownership.as_ref().clone());}Ok(())}
+    pub(crate) fn bind_payload_source_pinned(&mut self,store:&dm_store::Store,pin:&dm_store::RootPin)->io::Result<()>{if let Some(source)=&mut self.source{if source.database!=store.database_path()||source.namespace!="owned-wire-list-object-v1"{return Err(invalid("code parent source policy"));}source.store=Some(store.clone());source.pin=Some(pin.clone());}Ok(())}
+    pub fn adopt_payload(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage,code:Option<&CodeObjectStore>)->io::Result<dm_store::Key>{
+      let base=self.base_handle();let key=dm_store::Key::new("owned-wire-list-object-v1",base.digest());
+      if let Some(source)=&base.source{if source.namespace!="owned-wire-list-object-v1"||source.store.as_ref().is_none_or(|old|old.database_path()!=source.database){return Err(crate::source_error::required(invalid("code source producer policy")));}}
+      if let Some(source)=&base.source{if source.store.as_ref().is_some_and(|old|old.same_store(store)){let witnesses=store.witness_many(std::slice::from_ref(&key),BUDGET,None).map_err(crate::source_error::required)?;if witnesses.iter().any(|row|row.value_digest.as_deref()!=Some(base.digest())){return Err(crate::source_error::required(invalid("owned code payload missing or changed")));}if stage.retain_named(&witnesses,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"code payload handoff conflict"));}self.source=base.source;return Ok(key);}}
+      let bytes:Arc<[u8]>=if let Some(source)=&base.source{let old=source.store.as_ref().filter(|old|old.database_path()==source.database).ok_or_else(||crate::source_error::required(invalid("code source producer unavailable")))?;let old_key=source.key(base.digest());let witness=old.witness_many(std::slice::from_ref(&old_key),BUDGET,None).map_err(crate::source_error::required)?.pop().ok_or_else(||crate::source_error::required(invalid("code source witness")))?;if witness.value_digest.as_deref()!=Some(base.digest()){return Err(crate::source_error::required(invalid("code source digest")));}let _pin=old.pin_named_root(&witness,None).map_err(crate::source_error::required)?;old.read_many_bounded(&[old_key],BUDGET,BUDGET,None).map_err(crate::source_error::required)?.values.pop().flatten().ok_or_else(||crate::source_error::required(invalid("code source payload missing")))?.into()}else{let code=code.ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"legacy code source producer unavailable"))?;code.restore(&base).map_err(crate::source_error::required)?};validate_bytes(&base,&bytes).map_err(crate::source_error::required)?;
+      if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes.to_vec())],&std::collections::BTreeMap::new(),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"code payload adoption conflict"));}
+      self.source=Some(crate::typed_pages::PageSource{database:store.database_path().to_owned(),namespace:"owned-wire-list-object-v1".into(),store:Some(store.clone()),pin:None,stage:Some(stage.clone())});Ok(key)
+    }
     pub fn word_count(&self)->usize {self.words}
     pub fn object_width(&self)->usize {self.width}
-    pub fn resident_bytes(&self)->usize {self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+if recipe.source_lease.is_some(){64}else{0}+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+(recipe.prefix.capacity()+recipe.suffix.capacity())*4+if recipe.source_lease.is_some(){64}else{0})}
-    fn base_handle(&self)->Self {Self {digest:self.projection.as_ref().map_or_else(||self.digest.clone(),|recipe|recipe.base_digest.clone()),words:self.projection.as_ref().filter(|recipe|recipe.version==3).map_or(self.words,|recipe|recipe.base_words),width:self.width,projection:None}}
+    pub fn resident_bytes(&self)->usize {self.source.as_ref().map_or(0,|source|source.database.as_os_str().len()*4+source.namespace.capacity()+128)+self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+if recipe.source_lease.is_some(){64}else{0}+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+(recipe.prefix.capacity()+recipe.suffix.capacity())*4+if recipe.source_lease.is_some(){64}else{0})}
+    fn base_handle(&self)->Self {Self {source:self.source.clone(),digest:self.projection.as_ref().map_or_else(||self.digest.clone(),|recipe|recipe.base_digest.clone()),words:self.projection.as_ref().filter(|recipe|recipe.version==3).map_or(self.words,|recipe|recipe.base_words),width:self.width,projection:None}}
     pub(crate) fn valid(&self)->bool {
         let hex=|value:&str|value.len()==64&&value.bytes().all(|c|c.is_ascii_hexdigit());
         if self.words>u16::MAX as usize||!matches!(self.width,2|4){return false;}
@@ -157,7 +191,9 @@ fn payload_arena_stats()->PayloadArenaStats {let arena=payload_arena().lock().un
 pub fn clear_authenticated_payloads() {*payload_arena().lock().unwrap_or_else(|error|error.into_inner())=PayloadArena::default();}
 #[derive(Default,Clone,Copy)]
 pub struct CodeIoStats {pub windows:usize,pub bytes:usize,pub read_seconds:f64,pub pending_objects:usize,pub pending_bytes:usize,pub authenticated_hits:usize,pub authenticated_bytes:usize,pub durable_stage_skips:usize,pub durable_stage_skipped_bytes:usize,pub committed_objects:usize,pub committed_bytes:usize,pub committed_batches:usize,pub projected_staged:usize,pub projected_staged_bytes:usize,pub projected_rendered:usize,pub projection_render_seconds:f64}
-pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,window:AccountedMutex<ReadWindow>,pending:AccountedMutex<PendingWrites>,lookahead:AccountedMutex<VerifiedHandles>,account:Arc<AllocationAccount>,_metadata:AllocationReservation}
+struct PayloadOwners(Vec<dm_store::RootPin>);
+impl RetainedSize for PayloadOwners{fn retained_size(&self)->usize{self.0.capacity()*std::mem::size_of::<dm_store::RootPin>()+self.0.iter().map(dm_store::RootPin::retained_bytes).sum::<usize>()}fn mutation_bound(&self)->usize{BUDGET}}
+pub struct CodeObjectStore {root:PathBuf,arena_root:Arc<PathBuf>,repair_backing:std::sync::atomic::AtomicBool,io_stats:Mutex<CodeIoStats>,store:dm_store::Store,payload_owners:AccountedMutex<PayloadOwners>,window:AccountedMutex<ReadWindow>,pending:AccountedMutex<PendingWrites>,lookahead:AccountedMutex<VerifiedHandles>,account:Arc<AllocationAccount>,_metadata:AllocationReservation}
 /// Pending addressed dependencies must commit before publishing any locator
 /// which references them. The same store is shared across a bounded build phase.
 #[derive(Clone)]
@@ -180,9 +216,9 @@ impl CodeObjectStore {
         let root=root.to_owned();let arena_root=Arc::new(root.clone());let account=Arc::new(AllocationAccount::default());
         let metadata=account.reserve(std::mem::size_of::<Self>()+32+root.capacity()*2+arena_root.capacity()*2+std::mem::size_of::<PathBuf>()+32);
         Ok(Arc::new(Self {
-        store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,root,arena_root,repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(VerifiedHandles(Vec::new()),&account),account,_metadata:metadata}))}
+        store:dm_store::Store::open(root.join("wire-list-objects.redb"))?,root,arena_root,payload_owners:AccountedMutex::new(PayloadOwners(Vec::new()),&account),repair_backing:std::sync::atomic::AtomicBool::new(false),io_stats:Mutex::new(CodeIoStats::default()),window:AccountedMutex::new(ReadWindow::default(),&account),pending:AccountedMutex::new(PendingWrites::default(),&account),lookahead:AccountedMutex::new(VerifiedHandles(Vec::new()),&account),account,_metadata:metadata}))}
     fn facet_key(handle:&VerifiedCodeHandle,schema:crate::list_projection::Schema)->io::Result<dm_store::Key>{
-        let identity=rmp_serde::to_vec(&(1u8,schema,handle)).map_err(io::Error::other)?;
+        let identity=rmp_serde::to_vec(&(1u8,schema,handle.digest(),handle.word_count(),handle.object_width(),&handle.projection)).map_err(io::Error::other)?;
         if identity.len()>crate::list_projection::MAX_BYTES{return Err(invalid("list projection identity bound"));}
         Ok(dm_store::Key::new(format!("wire-list-facet-{}",schema.name()),format!("{:x}",Sha256::digest(&identity))))
     }
@@ -291,7 +327,7 @@ impl CodeObjectStore {
             charge=charge.checked_add(bytes.len()+256).ok_or_else(||invalid("encoded staging charge overflow"))?;
             if charge>BUDGET{return Err(invalid("encoded staging byte bound exceeded"));}
             let count=bytes.get(..2).ok_or_else(||invalid("wire list length missing"))?;
-            let handle=VerifiedCodeHandle {digest:format!("{:x}",Sha256::digest(bytes)),words:u16::from_le_bytes(count.try_into().unwrap()) as usize,width:*width,projection:None};
+            let handle=VerifiedCodeHandle {source:None,digest:format!("{:x}",Sha256::digest(bytes)),words:u16::from_le_bytes(count.try_into().unwrap()) as usize,width:*width,projection:None};
             validate_bytes(&handle,bytes)?;handles.push(handle);
         }
         if handles.is_empty(){return Ok(handles);}
@@ -354,7 +390,7 @@ impl CodeObjectStore {
         let digest=format!("{:x}",Sha256::digest(&output));
         if sites.is_empty(){if digest!=base.digest{return Err(invalid("composed projection base mismatch"));}return Ok(base);}
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=output.len();}
-        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {source_lease:None,identity:Default::default(),version:1,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
+        Ok(VerifiedCodeHandle {source:source.source.clone(),digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection {source_lease:None,identity:Default::default(),version:1,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
     }
     /// Relocate complete extension segments without rendering the unchanged
     /// base. Base operand witnesses remain deferred until actual consumption.
@@ -373,13 +409,13 @@ impl CodeObjectStore {
         let prefix=crate::wire_relocation::apply_word_sites(&recipe.prefix,source.width,prefix_sites)?;
         let suffix=crate::wire_relocation::apply_word_sites(&recipe.suffix,source.width,suffix_sites)?;
         let raw=source.base_handle();
-        let base=if recipe.sites.is_empty(){raw}else{VerifiedCodeHandle{digest:projection_identity(&recipe.base_digest,recipe.base_words,source.width,&recipe.sites),words:recipe.base_words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{source_lease:recipe.source_lease.clone(),identity:Default::default(),version:2,base_digest:recipe.base_digest.clone(),sites:recipe.sites.clone(),base_words:0,prefix:Vec::new(),suffix:Vec::new()}))}};
+        let base=if recipe.sites.is_empty(){raw}else{VerifiedCodeHandle{source:source.source.clone(),digest:projection_identity(&recipe.base_digest,recipe.base_words,source.width,&recipe.sites),words:recipe.base_words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{source_lease:recipe.source_lease.clone(),identity:Default::default(),version:2,base_digest:recipe.base_digest.clone(),sites:recipe.sites.clone(),base_words:0,prefix:Vec::new(),suffix:Vec::new()}))}};
         let base_plan=crate::wire_relocation::RelocationPlan::new(&base,base_sites)?;
         let projected=self.stage_deferred_projection(&base,&base_plan)?;
         let (base_digest,sites)=match &projected.projection{None=>(projected.digest.clone(),Vec::new()),Some(value)if value.version==2=>(value.base_digest.clone(),value.sites.clone()),_=>return Ok(None)};
         let extension=SparseCodeProjection{source_lease:recipe.source_lease.clone(),identity:Default::default(),version:3,base_digest,sites,base_words:recipe.base_words,prefix,suffix};
         let digest=extension_identity(&extension,source.words,source.width);
-        let output=VerifiedCodeHandle{digest,words:source.words,width:source.width,projection:Some(Arc::new(extension))};
+        let output=VerifiedCodeHandle{source:source.source.clone(),digest,words:source.words,width:source.width,projection:Some(Arc::new(extension))};
         if !output.valid(){return Err(invalid("composed extension projection invalid"));}Ok(Some(output))
     }
     /// Capture a typed plan without hydrating its immutable base. Every old
@@ -408,13 +444,13 @@ impl CodeObjectStore {
         let digest=projection_identity(&base.digest,source.words,source.width,&sites);
         let identity=std::sync::OnceLock::from((source.words,source.width,*object_identity(digest.strip_prefix("projected-plan-v2:").expect("canonical projection prefix"))?.as_bytes()));
         {let mut stats=self.io_stats.lock().unwrap_or_else(|error|error.into_inner());stats.projected_staged+=1;stats.projected_staged_bytes+=2+source.words*source.width;}
-        Ok(VerifiedCodeHandle {digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{source_lease:None,identity,version:2,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
+        Ok(VerifiedCodeHandle {source:source.source.clone(),digest,words:source.words,width:source.width,projection:Some(Arc::new(SparseCodeProjection{source_lease:None,identity,version:2,base_digest:base.digest,sites,base_words:0,prefix:Vec::new(),suffix:Vec::new()}))})
     }
     fn extend_handle(&self,source:&VerifiedCodeHandle,added:&[u32],prepend:bool)->io::Result<VerifiedCodeHandle>{
         if !source.valid(){return Err(invalid("list extension source invalid"));}let words=source.words.checked_add(added.len()).ok_or_else(||invalid("list extension count overflow"))?;if words>u16::MAX as usize||added.iter().any(|word|source.width==2&&*word>u16::MAX as u32){return Err(invalid("list extension width/count"));}if added.is_empty(){return Ok(source.clone());}
         if source.projection.as_ref().is_some_and(|recipe|recipe.version==1){let bytes=self.restore(source)?;let raw=self.stage_encoded(bytes.to_vec(),source.width)?;return self.extend_handle(&raw,added,prepend);}
         let mut recipe=match &source.projection{Some(recipe)=>recipe.as_ref().clone(),None=>SparseCodeProjection{source_lease:None,identity:Default::default(),version:3,base_digest:source.digest.clone(),sites:Vec::new(),base_words:source.words,prefix:Vec::new(),suffix:Vec::new()}};
-        if recipe.version!=3{recipe.base_words=source.words;recipe.version=3;}if prepend{let mut prefix=Vec::with_capacity(added.len()+recipe.prefix.len());prefix.extend_from_slice(added);prefix.extend_from_slice(&recipe.prefix);recipe.prefix=prefix;}else{recipe.suffix.extend_from_slice(added);}recipe.identity=Default::default();let digest=extension_identity(&recipe,words,source.width);let output=VerifiedCodeHandle{digest,words,width:source.width,projection:Some(Arc::new(recipe))};if !output.valid(){return Err(invalid("list extension producer shape"));}Ok(output)
+        if recipe.version!=3{recipe.base_words=source.words;recipe.version=3;}if prepend{let mut prefix=Vec::with_capacity(added.len()+recipe.prefix.len());prefix.extend_from_slice(added);prefix.extend_from_slice(&recipe.prefix);recipe.prefix=prefix;}else{recipe.suffix.extend_from_slice(added);}recipe.identity=Default::default();let digest=extension_identity(&recipe,words,source.width);let output=VerifiedCodeHandle{source:source.source.clone(),digest,words,width:source.width,projection:Some(Arc::new(recipe))};if !output.valid(){return Err(invalid("list extension producer shape"));}Ok(output)
     }
     /// Same-store producer roots retain immutable leaves atomically. Batch root
     /// names are derived only from sorted content identities; they never enter
@@ -424,9 +460,14 @@ impl CodeObjectStore {
         let mut identities:Vec<_>=objects.iter().map(|(identity,_)|*identity).collect();identities.sort_unstable();identities.dedup();
         let mut hash=Sha256::new();hash.update(b"wire-list-object-batch-root-v1");
         for identity in identities{hash.update(identity.as_bytes());}
-        let root=dm_store::Key::new("content-object-roots-v1",format!("wire-list-v1/{:x}",hash.finalize()));
+        let root=dm_store::Key::new("content-object-roots-v1",format!("wire-list-stage-v2/{:x}",hash.finalize()));
+        let mut owners=self.payload_owners.lock().unwrap_or_else(|e|e.into_inner());
+        if owners.0.len()>=8192||owners.retained_size().saturating_add(4096)>BUDGET{return Err(io::Error::new(io::ErrorKind::Unsupported,"raw source owner frontier"));}
         if !matches!(self.store.publish_objects(&root,objects,&[],None)?,dm_store::Commit::Applied){return Err(invalid("wire object publication conflict"));}
-        Ok(())
+        let witness=self.store.witness_many(std::slice::from_ref(&root),8*1024*1024,None)?.pop().ok_or_else(||invalid("raw source owner witness"))?;
+        let pin=self.store.pin_named_root(&witness,None)?;
+        if !owners.0.iter().any(|old|old.root()==&root){owners.0.push(pin);}
+        if self.store.mark_retirable_root(&witness,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"raw source owner eligibility"));}Ok(())
     }
     /// One bounded optional-facet window owns its immutable bases. This bridge
     /// records lifetime edges only; semantic facet identity remains schema plus
@@ -512,8 +553,9 @@ impl CodeObjectStore {
 
         if !self.root.join("wire-list-objects.redb").exists(){self.repair_backing.store(true,std::sync::atomic::Ordering::Relaxed);}
         let mut next=ReadWindow::default();
+        for handle in &unique {if let Some(source)=&handle.source{if source.namespace!="owned-wire-list-object-v1"{return Err(invalid("code source schema"));}let store=source.store.as_ref().filter(|store|store.database_path()==source.database).ok_or_else(||invalid("code source producer unavailable"))?;let key=source.key(handle.digest());let witness=store.witness_many(std::slice::from_ref(&key),BUDGET,None)?.pop().ok_or_else(||invalid("code source witness"))?;let _pin=store.pin_named_root(&witness,None)?;let bytes=store.read_many_bounded(&[key],2+u16::MAX as usize*4,BUDGET,None)?.values.pop().flatten().ok_or_else(||invalid("owned code source missing"))?;validate_bytes(handle,&bytes)?;next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),Arc::from(bytes));}}
         {let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
-            for handle in &unique {if let Some(bytes)=arena.rows.get(&(self.arena_root.clone(),handle.digest.clone())) {
+            for handle in &unique {if next.rows.contains_key(&handle.digest){continue;}if let Some(bytes)=arena.rows.get(&(self.arena_root.clone(),handle.digest.clone())) {
                 validate_bytes(&handle,bytes)?;next.bytes+=bytes.len()+handle.digest.len()+128;next.rows.insert(handle.digest.clone(),bytes.clone());
             }}
         }
@@ -713,7 +755,7 @@ impl ListChunkRows{
  fn total_words(&self)->io::Result<usize>{self.chunks.iter().try_fold(0usize,|total,segment|{let words=if let Some((reader,page))=&segment.page{reader.page_words(page,segment.start,segment.end)?}else if let Some((_,chunk))=&segment.source{chunk.words[segment.start..segment.end].iter().map(|n|usize::from(*n)).sum()}else{segment.rows[segment.start..segment.end].iter().map(|row|match row{ListObject::Resident(words)=>words.len(),ListObject::Addressed(handle)=>handle.words}).sum()};total.checked_add(words).ok_or_else(||invalid("list total word overflow"))})}
  // Partial head-page ranges decode compact metadata only; whole pages carry directly.
  fn publish_segments(writer:&mut crate::list_snapshot::Writer,segments:&[ListSourceSegment])->io::Result<()>{let mut ordinal=0;while ordinal<segments.len(){let segment=&segments[ordinal];if let Some((reader,page))=&segment.page{if segment.start==0&&segment.end==page.len(){writer.carry_page(reader,reader.source_page_proof(page)?)?;}else{let chunks=reader.source_chunks(page,segment.start,segment.end)?.into_iter().map(|(chunk,start,end)|ListSourceSegment{page:None,source:Some((reader.clone(),chunk)),charge:Arc::new(Default::default()),rows:Arc::new(Vec::new()),start,end,store:segment.store.clone()}).collect::<Vec<_>>();Self::publish_segments(writer,&chunks)?;}ordinal+=1;continue;}if let Some((reader,chunk))=&segment.source{if segment.start==0&&segment.end==chunk.count{if let Some(extent)=chunk.page_start_extent(){let candidates=segments[ordinal..].iter().take(extent).take_while(|next|next.source.as_ref().is_some_and(|(source,row)|Arc::ptr_eq(source,reader)&&next.start==0&&next.end==row.count)).filter_map(|next|next.source.as_ref().map(|(_,row)|row)).collect::<Vec<_>>();if let Some((count,proof))=reader.page_proof(&candidates){writer.carry_page(reader,proof)?;ordinal+=count;continue;}}writer.carry(reader,chunk.clone())?;ordinal+=1;continue;}}let mut rows=Vec::new();let mut bytes=0usize;for row in segment.iter(){let ListObject::Addressed(handle)=row?else{return Err(io::Error::new(io::ErrorKind::Unsupported,"resident list snapshot requires code store"));};let charge=handle.resident_bytes().saturating_mul(4).saturating_add(256);if charge>1024*1024{return Err(io::Error::new(io::ErrorKind::Unsupported,"large list recipe snapshot"));}if !rows.is_empty()&&(rows.len()>=256||bytes.saturating_add(charge)>1024*1024){writer.rows(&rows)?;rows.clear();bytes=0;}bytes+=charge;rows.push(handle);}if !rows.is_empty(){writer.rows(&rows)?;}ordinal+=1;}Ok(())}
- fn publish_snapshot(&self,store:&dm_store::Store,parent:&dm_store::ProducerStage,width:usize)->io::Result<crate::list_snapshot::Handle>{if let Some(reader)=&self.origin{if let Some(handle)=reader.carry_root(store,parent,width)?{return Ok(handle);}}let mut writer=crate::list_snapshot::Writer::new(store,width)?;Self::publish_segments(&mut writer,&self.chunks)?;writer.finish(parent)}
+ fn publish_snapshot(&self,store:&dm_store::Store,parent:&dm_store::ProducerStage,width:usize,code:Option<Arc<CodeObjectStore>>)->io::Result<crate::list_snapshot::Handle>{if let Some(reader)=&self.origin{if let Some(handle)=reader.carry_root(store,parent,width)?{return Ok(handle);}}let mut writer=crate::list_snapshot::Writer::new(store,width,code)?;Self::publish_segments(&mut writer,&self.chunks)?;writer.finish(parent)}
 }
 impl FromIterator<ListObject> for ListChunkRows {fn from_iter<T:IntoIterator<Item=ListObject>>(values:T)->Self{let mut rows=Self::default();for row in values{rows.push(row);}rows}}
 pub struct ListObjectTable {versions:crate::typed_table::RowVersions,rows:ListChunkRows,pub(crate) store:Option<Arc<CodeObjectStore>>}
@@ -826,7 +868,7 @@ impl ListObjectTable {
         if prepend{if previous.prefix.get(..added.len())!=Some(added){return Ok(None);}previous.prefix.drain(..added.len());}else{let Some(start)=previous.suffix.len().checked_sub(added.len())else{return Ok(None);};if previous.suffix.get(start..)!=Some(added){return Ok(None);}previous.suffix.truncate(start);}
         previous.identity=Default::default();let projection=if previous.prefix.is_empty()&&previous.suffix.is_empty(){if previous.sites.is_empty(){None}else{previous.version=2;previous.base_words=0;Some(Arc::new(previous))}}else{Some(Arc::new(previous))};
         let digest=match &projection{None=>recipe.base_digest.clone(),Some(recipe)if recipe.version==2=>projection_identity(&recipe.base_digest,before.words,handle.width,&recipe.sites),Some(recipe)=>extension_identity(recipe,before.words,handle.width)};
-        let output=VerifiedCodeHandle{digest,words:before.words,width:handle.width,projection};let kind=match output.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity};if output.valid()&&output.digest==before.digest&&kind==before.kind{Ok(Some(output))}else{Ok(None)}
+        let output=VerifiedCodeHandle{source:handle.source.clone(),digest,words:before.words,width:handle.width,projection};let kind=match output.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity};if output.valid()&&output.digest==before.digest&&kind==before.kind{Ok(Some(output))}else{Ok(None)}
     }
     pub fn project(&self,index:usize,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {
         match self.rows.get_owned(index)? {
@@ -1153,6 +1195,20 @@ impl PreparedPhysicalRange {
 
 }
 impl PhysicalRange {
+    /// Adopt actual payloads into the persisted parent's Store before serializing.
+    pub fn adopt_payloads(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<Vec<dm_store::Key>>{
+      let mut keys=std::collections::BTreeSet::new();for row in self.procs.iter_mut().chain(self.variables.iter_mut()){keys.insert(crate::typed_pages::adopt_page(&mut row.page,store,stage)?);}
+      let code=self.publication.as_ref().map(|barrier|barrier.store.as_ref());for row in &mut self.lists{if let SnapshotList::Addressed(handle)=row{keys.insert(handle.adopt_payload(store,stage,code)?);}}
+      for patch in &mut self.patches {if let Some(source)=&mut patch.before_source{keys.insert(source.adopt_payload(store,stage,code)?);}}
+      Ok(keys.into_iter().collect())
+    }
+    /// Parent authentication supplies the only runtime Store authority.
+    pub fn bind_payload_source(&mut self,store:&dm_store::Store)->io::Result<()>{
+      for row in self.procs.iter_mut().chain(self.variables.iter_mut()){if let Some(source)=&mut row.page.source{if source.namespace.starts_with("owned-"){if source.database!=store.database_path(){return Err(invalid("typed range parent source binding"));}let key=source.key(&row.page.digest);let witness=store.witness_many(std::slice::from_ref(&key),BUDGET,None).map_err(crate::source_error::required)?.pop().ok_or_else(||invalid("typed range source witness"))?;if witness.value_digest.as_deref()!=Some(row.page.digest.as_str()){return Err(invalid("typed range source SHA"));}source.pin=Some(store.pin_named_root(&witness,None).map_err(crate::source_error::required)?);source.store=Some(store.clone());}}}
+      for row in &mut self.lists{if let SnapshotList::Addressed(handle)=row{handle.bind_payload_source(store)?;}}
+      for patch in &mut self.patches{if let Some(source)=&mut patch.before_source{source.bind_payload_source(store)?;}}Ok(())
+    }
+
  pub fn supports_virtual_declarations(&self)->bool{
   self.attachments.iter().all(|event|event.valid_tagged()&&!event.prepend&&match event.target{OwnerTarget::Class{slot:3|4,..}=>event.before==0xffff||(event.before as usize)>=self.start.lists,OwnerTarget::VariableFooter=>event.variable_flags.is_some()&&event.before!=0xffff&&event.before==event.after,_=>false})
    &&self.patches.iter().all(|patch|patch.variable_pairs&&!patch.prepend&&patch.before_digest==[0;32]&&self.attachments.iter().any(|event|matches!(event.target,OwnerTarget::VariableFooter)&&event.before==patch.id&&event.after==patch.id))
@@ -1646,8 +1702,8 @@ impl WireImageBuilder {
         let(handle,stage)=self.strings.publish(store)?;
         let named=match self.named_procedure_ids(){Ok(map)=>{let(map,_)=map.capture_owned(store,&stage)?;let occurrences=self.named_procedures.occurrences().map(|map|map.capture_owned(store,&stage).map(|(map,_)|map)).transpose()?;Some(crate::procedure_names::Snapshot{map,procs:self.procs.len(),strings:self.strings.len(),occurrences})},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE named procedure snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
         self.freeze_resident_lists();let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};if let Some(code)=self.lists.store.clone(){self.lists.stage_resident_range(0..self.lists.len(),width,&code)?;code.flush()?;}
-        let list_handle=match self.lists.rows.publish_snapshot(store,&stage,width){Ok(handle)=>Some(handle),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed list snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
-        let typed=match (||->io::Result<crate::typed_snapshot::Snapshot>{Ok(crate::typed_snapshot::Snapshot{classes:self.classes.publish_directory(store,&stage,"wire-class-v1",width)?,procs:self.procs.publish_directory(store,&stage,"wire-proc-v1",width)?,variables:self.variables.publish_directory(store,&stage,"wire-variable-v1",width)?})})(){Ok(typed)=>Some(typed),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE typed directory snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
+        let list_handle=match self.lists.rows.publish_snapshot(store,&stage,width,self.lists.store.clone()){Ok(handle)=>Some(handle),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed list snapshot publication omitted: {error}");}return Err(error)},Err(error)=>return Err(error)};
+        let typed=match (||->io::Result<crate::typed_snapshot::Snapshot>{Ok(crate::typed_snapshot::Snapshot{classes:self.classes.publish_directory(store,&stage,"wire-class-v1",width)?,procs:self.procs.publish_directory(store,&stage,"wire-proc-v1",width)?,variables:self.variables.publish_directory(store,&stage,"wire-variable-v1",width)?})})(){Ok(typed)=>Some(typed),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE typed directory snapshot publication omitted: {error}");}return Err(error)},Err(error)=>return Err(error)};
         let scalars=match (||->io::Result<crate::scalar_snapshot::Snapshot>{Ok(crate::scalar_snapshot::Snapshot{references:self.references.publish(store,&stage,width)?,instances:self.instances.publish(store,&stage,width)?})})(){Ok(value)=>Some(value),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scalar snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
         let sections=match (||->io::Result<crate::scalar_snapshot::Sections>{Ok(crate::scalar_snapshot::Sections{grid:self.grid.publish(store,&stage,width)?,mobs:self.mobs.publish(store,&stage,width)?,map_objects:self.map_objects.publish(store,&stage,width)?,resources:self.resources.publish(store,&stage,width)?})})(){Ok(value)=>Some(value),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scalar sections fallback: {error}");}None},Err(error)=>return Err(error)};
         let mut snapshot=self.export_snapshot_strings(Some(handle),list_handle.clone(),typed.clone(),scalars.clone(),sections.clone())?;
@@ -1802,9 +1858,8 @@ impl WireImage {
 }
 /// Exact map stage result. Appended records replay against the CURRENT prefix;
 /// only the map columns/dimensions are replaced by their immutable producers.
-/// The local head owns the complete grid/object DAG. Appended PageSliceRefs and
-/// code handles keep the existing external TypedPages/CodeObjectStore protected
-/// root policy; this transport does not claim cross-store retirement authority.
+/// The local head owns grid/object and adopted code/typed payload children.
+/// Historical compatibility roots retain their existing policy.
 pub struct MapRangeStart{cursor:PhysicalRangeCursor,source:[u8;32],stable:[u8;32],strings:crate::typed_table::PrefixLicense,instances:crate::typed_table::RowVersions,references:crate::typed_table::RowVersions}
 impl MapRangeStart{pub fn identity(&self)->[u8;32]{self.source}}
 pub struct MapRange {source:[u8;32],input:[u8;32],range:Arc<PhysicalRange>,grid:crate::scalar_snapshot::Column<byond_dmb::dmb::GridRun>,objects:crate::scalar_snapshot::Column<byond_dmb::dmb::MapObject>,dimensions:[u16;3],pin:Option<dm_store::RootPin>,account:Arc<AllocationAccount>,_lease:AllocationReservation}
@@ -1821,13 +1876,13 @@ impl MapRange {
  pub fn persist(&mut self,store:&dm_store::Store,scope:&str)->io::Result<()> {
   let _scratch=self.account.reserve(BUDGET);let stage=store.begin_producer_stage(None)?;
   let width=if self.range.end.header_flags&0x4000_0000!=0{4}else{2};
-  let grid=self.grid.publish(store,&stage,width)?;let objects=self.objects.publish(store,&stage,width)?;
+  let grid=self.grid.publish(store,&stage,width)?;let objects=self.objects.publish(store,&stage,width)?;let mut dependencies=Arc::make_mut(&mut self.range).adopt_payloads(store,&stage)?;dependencies.extend([grid.key(),objects.key()]);
   if let Some(barrier)=&self.range.publication{barrier.commit()?;}
-  let saved=BorrowedMapRange{version:1,source:self.source,input:self.input,range:self.range.as_ref(),grid:&grid,objects:&objects,dimensions:self.dimensions};
+  let saved=BorrowedMapRange{version:2,source:self.source,input:self.input,range:self.range.as_ref(),grid:&grid,objects:&objects,dimensions:self.dimensions};
   let mut output=MapBytes{bytes:Vec::new(),exceeded:false};let encoded=saved.serialize(&mut rmp_serde::Serializer::new(&mut output));
   if output.exceeded{return Err(io::Error::new(io::ErrorKind::Unsupported,"map output record bound"));}encoded.map_err(io::Error::other)?;let payload=output.bytes;
   let results=dm_store::QueryResults::new(store.clone(),Self::NS)?;
-  let descriptor=results.publish_owned(&[dm_store::QueryResultRecord{key:format!("map:{:x}",Sha256::digest(&payload)),payload,dependencies:vec![grid.key(),objects.key()]}],&stage,None)?.pop().ok_or_else(||invalid("map output result absent"))?;
+  let descriptor=results.publish_owned(&[dm_store::QueryResultRecord{key:format!("map:{:x}",Sha256::digest(&payload)),payload,dependencies}],&stage,None)?.pop().ok_or_else(||invalid("map output result absent"))?;
   let pointer=rmp_serde::to_vec(&descriptor).map_err(io::Error::other)?;
   let key=dm_store::Key::new("map-output-heads-v1",format!("{:x}",Sha256::digest(&pointer)));
   let edges=std::collections::BTreeMap::from([(key.clone(),vec![descriptor.locator()])]);
@@ -1849,7 +1904,7 @@ impl MapRange {
   if descriptor.key()!=format!("map:{:x}",Sha256::digest(&payload)){return Err(invalid("map output result identity"));}
   let allowance=crate::list_snapshot::allocation_bound(&payload)?.filter(|n|n.saturating_add(payload.len())<=BUDGET).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"map output decode bound"))?;
   let lease=account.reserve(allowance+payload.len());
-  let saved:StoredMapRange=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;if saved.version!=1{return Err(invalid("map output schema"));}if saved.input!=input{return Ok(None);}
+  let mut saved:StoredMapRange=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;if saved.version==1{return Ok(None);}if saved.version!=2{return Err(invalid("map output schema"));}saved.range.bind_payload_source(store)?;if saved.input!=input{return Ok(None);}
   let width=if saved.range.end.header_flags&0x4000_0000!=0{4}else{2};
   Ok(Some(Self{source:saved.source,input,range:Arc::new(saved.range),grid:crate::scalar_snapshot::Column::open(store,saved.grid,width)?,objects:crate::scalar_snapshot::Column::open(store,saved.objects,width)?,dimensions:saved.dimensions,pin:Some(pin),account,_lease:lease}))
  }
