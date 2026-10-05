@@ -564,7 +564,7 @@ impl InvocationQueries {
         // Successful validation never installs future definitions prematurely.
         context.check_source()?;Ok(true)
     }
-    pub(crate) fn finish_group(&mut self,key:&str,context:&mut MetadataContext,plans:&[InvocationPlan])->Result<(),String>{
+    pub(crate) fn finish_group(&mut self,key:&str,context:&mut MetadataContext,plans:&mut [InvocationPlan])->Result<(),String>{
         context.check_source()?;
         let Some(mut events)=context.program.take()else{return Ok(());};
         self.semantic_groups_derived+=1;
@@ -572,7 +572,17 @@ impl InvocationQueries {
         // Namespace inputs are immutable within the model. Keep one recorded
         // read per key; named publication observations retain their timeline.
         events.retain(|event|match event {MetadataEvent::Observe(key,value)=>seen.insert(key.clone(),value.clone()).is_none(),_=>true});
-        if let Some(source)=&mut self.group_sources{source.publish(key,events,plans).map_err(|error|error.to_string())?;}
+        if let Some(source)=&mut self.group_sources{
+            let accepted=source.publish(key,events,plans).map_err(|error|error.to_string())?;
+            if accepted.len()!=plans.len(){return Err("published invocation group extent mismatch".into());}
+            for(at,plan)in plans.iter_mut().enumerate(){
+                let current=accepted.row(at)?;
+                if current.path!=plan.path||current.metadata!=plan.metadata||current.frame_digest!=plan.frame_digest||current.declaration_identity!=plan.declaration_identity||current.inherited_identity!=plan.inherited_identity||current.static_count!=plan.static_count||current.receiver!=plan.receiver||current.helpers!=plan.helpers{return Err("published invocation allocation-free projection mismatch".into());}
+                // The new source owns only portable template facts. Current
+                // physical static IDs and authored receipts remain on the plan.
+                plan.template=current.template;
+            }
+        }
         Ok(())
     }
 }

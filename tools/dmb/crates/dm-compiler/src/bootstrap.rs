@@ -4215,7 +4215,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut semantic_group_templates:Option<canonical::InvocationGroupRows>=None;
     for (invocation_ordinal,pending) in authored_pending.iter().enumerate() {
                     if invocation_ordinal==semantic_group_end {
-                        if invocation_ordinal!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end])?;invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
+                        if invocation_ordinal!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&mut invocation_plans[semantic_group_start..semantic_group_end])?;invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
                         semantic_group_start=invocation_ordinal;semantic_group_end=invocation_ordinal;
                         semantic_group_end=canonical::InvocationQueries::group_end(&metadata_context,authored_pending,semantic_group_start);
                         semantic_group_key=canonical::InvocationQueries::group_key(&metadata_context,&authored_pending[semantic_group_start..semantic_group_end]);
@@ -4502,7 +4502,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         if let Some(source)=grouped_plan.as_ref().filter(|source|source.path==plan.path&&source.metadata==plan.metadata&&source.frame_digest==plan.frame_digest&&source.declaration_identity==plan.declaration_identity&&source.inherited_identity==plan.inherited_identity&&source.static_count==plan.static_count&&source.receiver==plan.receiver&&source.helpers==plan.helpers){plan.template=source.template.clone();}
         invocation_plans.push(plan);
     }
-    if semantic_group_end!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&invocation_plans[semantic_group_start..semantic_group_end])?;invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
+    if semantic_group_end!=0 {session.invocation_queries.finish_group(&semantic_group_key,&mut metadata_context,&mut invocation_plans[semantic_group_start..semantic_group_end])?;invocation_groups.push((semantic_group_start,semantic_group_end,semantic_group_key.clone()));}
     metadata_context.check_source()?;
     session.invocation_queries.finish_source_groups()?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){let c=session.invocation_fragments.counters;eprintln!("DM_BUILD_TRACE parameter queries: hits={} derived={} restored={} errors={} batches={} parse_seconds={:.3}",c.parameter_hits,c.parameter_derived,c.parameter_restored,c.parameter_errors,c.parameter_batches,c.parameter_parse_seconds);}
