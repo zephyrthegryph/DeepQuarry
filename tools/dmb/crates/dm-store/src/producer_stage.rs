@@ -10,12 +10,13 @@ const MEMBERS:usize=8192;
 const BUCKET:usize=64;
 const METADATA:usize=8*1024*1024;
 static APPEND_COMMITS:AtomicU64=AtomicU64::new(0);
+static DIRECTORY_WRITES:AtomicU64=AtomicU64::new(0);
 static RESERIALIZED_KEYS:AtomicU64=AtomicU64::new(0);
 static ADMITTED_KEYS:AtomicU64=AtomicU64::new(0);
 static ELIGIBLE_ROOTS:AtomicU64=AtomicU64::new(0);
 static GROUP_HANDOFFS:AtomicU64=AtomicU64::new(0);
 pub(super) fn trace_lifecycle(){
-    eprintln!("DM_BUILD_TRACE producer lifecycle totals: append_commits={} existing_bucket_keys_reserialized={} newly_admitted_keys={} eligibility_roots={} group_handoffs={}",APPEND_COMMITS.load(Ordering::Relaxed),RESERIALIZED_KEYS.load(Ordering::Relaxed),ADMITTED_KEYS.load(Ordering::Relaxed),ELIGIBLE_ROOTS.load(Ordering::Relaxed),GROUP_HANDOFFS.load(Ordering::Relaxed));
+    eprintln!("DM_BUILD_TRACE producer lifecycle totals: append_commits={} existing_bucket_keys_reserialized={} newly_admitted_keys={} eligibility_roots={} group_handoffs={} directory_writes={}",APPEND_COMMITS.load(Ordering::Relaxed),RESERIALIZED_KEYS.load(Ordering::Relaxed),ADMITTED_KEYS.load(Ordering::Relaxed),ELIGIBLE_ROOTS.load(Ordering::Relaxed),GROUP_HANDOFFS.load(Ordering::Relaxed),DIRECTORY_WRITES.load(Ordering::Relaxed));
 }
 static NEXT:AtomicU64=AtomicU64::new(1);
 #[derive(Clone,Debug)]
@@ -25,7 +26,7 @@ struct Stage{store:Store,state:Mutex<State>}
 #[derive(Debug)]
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,written:BTreeMap<Key,Digest256>,written_bytes:usize,bytes:usize}
 struct OwnershipDelta{reserialized:usize,witness_digest:Option<String>,buckets:Vec<ReadWitness>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
-impl OwnershipDelta{fn apply(self,state:&mut State){if !self.additions.is_empty(){APPEND_COMMITS.fetch_add(1,Ordering::Relaxed);RESERIALIZED_KEYS.fetch_add(self.reserialized as u64,Ordering::Relaxed);ADMITTED_KEYS.fetch_add(self.additions.len() as u64,Ordering::Relaxed);}if let Some(digest)=self.witness_digest{state.witness.value_digest=Some(digest);state.buckets=self.buckets;}for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
+impl OwnershipDelta{fn apply(self,state:&mut State){if !self.additions.is_empty(){APPEND_COMMITS.fetch_add(1,Ordering::Relaxed);RESERIALIZED_KEYS.fetch_add(self.reserialized as u64,Ordering::Relaxed);ADMITTED_KEYS.fetch_add(self.additions.len() as u64,Ordering::Relaxed);}if let Some(digest)=self.witness_digest{DIRECTORY_WRITES.fetch_add(1,Ordering::Relaxed);state.witness.value_digest=Some(digest);}state.buckets=self.buckets;for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
 #[derive(Debug)]
 struct CapacityError(&'static str);
 impl std::fmt::Display for CapacityError{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.write_str(self.0)}}
@@ -206,17 +207,21 @@ impl ProducerStage{
                 bucket_changes.push(PreparedChange{key,payload:AuthenticatedPayload::owned(payload)});
             }
         }
-        let bucket_keys=bucket_witnesses.iter().map(|witness|witness.key.clone()).collect::<Vec<_>>();
-        let payload=serde_json::to_vec(&bucket_keys).map_err(error)?;
+        // The root addresses stable bucket keys. Updating an existing tail's
+        // payload/edges atomically needs its exact witness, not an identical
+        // rewrite of every bucket address in the root directory.
+        let directory_changed=bucket_witnesses.len()!=state.buckets.len();
+        let bucket_keys=if directory_changed{bucket_witnesses.iter().map(|witness|witness.key.clone()).collect::<Vec<_>>()}else{Vec::new()};
+        let payload=if directory_changed{serde_json::to_vec(&bucket_keys).map_err(error)?}else{Vec::new()};
         if payload.len()>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage payload exceeds bounds"));}
         let owner=PreparedChange{key:state.witness.key.clone(),payload:AuthenticatedPayload::borrowed(&payload)};
         let mut publication=changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)).collect::<Vec<_>>();
         publication.extend(bucket_changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)));
-        if !additions.is_empty(){publication.push(PublicationChange::Prepared(&owner.key,&owner.payload));edges.insert(owner.key.clone(),bucket_keys);}
+        if directory_changed{publication.push(PublicationChange::Prepared(&owner.key,&owner.payload));edges.insert(owner.key.clone(),bucket_keys);}
         let mut witnesses=Vec::with_capacity(bucket_changes.len()+1+observed.len());witnesses.push(state.witness.clone());witnesses.extend_from_slice(observed);
         witnesses.extend(changed_witnesses);
         let result=store.commit_admitted_publication_transaction(&witnesses,&publication,cancel,65_042,namespace,Some(&edges),None,admissions,transaction)?;
-        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{reserialized:if additions.is_empty(){0}else{state.ordered.len()%BUCKET},witness_digest:(!additions.is_empty()).then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
+        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{reserialized:if additions.is_empty(){0}else{state.ordered.len()%BUCKET},witness_digest:directory_changed.then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
         Ok((result,delta))
     }
 }

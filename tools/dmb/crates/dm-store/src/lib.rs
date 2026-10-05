@@ -169,6 +169,7 @@ impl Store {
         self.cache_bytes = cache_bytes.clamp(1024 * 1024, 64 * 1024 * 1024);
         self
     }
+    fn request_gate(&self)->io::Result<File>{OpenOptions::new().create(true).truncate(false).read(true).write(true).open(self.path.with_extension("request-lock"))}
     fn lock(&self, cancel: Option<&AtomicBool>) -> io::Result<Lock> {
         if let Some(parent) = self
             .path
@@ -177,13 +178,24 @@ impl Store {
         {
             fs::create_dir_all(parent)?;
         }
+        // A waiting process holds this separate advisory gate until the real
+        // database lock is acquired. Live holders can observe contention without
+        // timestamps or stale process markers; OS locks clear on process death.
+        let request=self.request_gate()?;let requested_at=Instant::now();
+        loop{
+            if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"store request cancelled"));}
+            match request.try_lock_exclusive(){Ok(())=>break,Err(error)if error.kind()==io::ErrorKind::WouldBlock||error.raw_os_error()==Some(33)=>{},Err(error)=>return Err(error)}
+            if requested_at.elapsed()>=self.timeout{return Err(io::Error::new(io::ErrorKind::TimedOut,"store request timed out"));}
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _request=Lock(request);
         let lock = OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
             .open(self.path.with_extension("lock"))?;
-        let start = Instant::now();
+        let start = requested_at;
         loop {
             if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
                 return Err(io::Error::new(

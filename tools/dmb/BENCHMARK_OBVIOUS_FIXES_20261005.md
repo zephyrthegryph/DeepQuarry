@@ -193,3 +193,25 @@ The last aggregate lowering report was **17,412 / 65,002**, with lowering elapse
 The release hook reported 72,360,981 invocation bytes and 108,010,651 owner-builder bytes released before lowering; private memory still began lowering around 1,795 MiB. Those accounting totals do not imply equal OS memory returned. A sparse lowerer component census is now committed for the next executable; the remaining escaped output/image or allocator growth has not been fully attributed.
 
 - [Run h receipt](E:/dmb-bench-obvious-fixes-20261005-h/iteration.json)
+
+
+## Run i: cancelled; five-minute overall limit
+
+Run i used source a51653d161, SHA256 aabb708158e9ffb82e81a6cde806ef6df285cc87a5aef6b1f6e0525528d428bf, one worker and 2048 MiB, with aggregate store tracing. No Cargo build ran alongside it. It was deliberately cancelled after 1008.059664 s; this is neither a compiler failure nor a successful build. Peak private bytes: 1367478272. Logical reads: 59534136840; writes: 46816478710. No DMB or completed edit measurements.
+
+Discovery/preprocessing: 264.190 s (h:270.084 s). Publication:176 cohorts for5610 paths, persistence235.863 s. The final process-wide aggregate reported86420 transactions,4506 checkpoints (438.078 s summed elapsed),4107 database opens. Concurrent/nested counters are not additive wall-clock stages or per-database figures.
+
+Inspection found forced active connection retirement every250 ms, checkpoint age100 ms, and redundant producer root directory rewrites on tail appends. Contention-aware handoff and root-on-directory-change publication are pending benchmark verification. Subsequent iteration runs have a shared overall budget at most300 s, reserving child termination, diagnostics and fixture cleanup. There are still no successful cold-build or edit timings.
+
+
+### Short storage isolation (not DeepQuarry compile timings)
+
+A new publication_bench executable publishes8192 records of2048 bytes, rotating stages every1024 records, flushes durably, and has a30-second hard watchdog. Every run used a new database; no compilation/runtime/tests occur. Baseline code aa7de48d5c was copied outside the checkout with matching Cargo.lock dependency versions and matching dev package optimization settings. Sequential same-host runs are directional measurements, not statistically repeated results.
+
+| Store/workload | Time | Transactions | Checkpoints | Connection opens |
+|---|---:|---:|---:|---:|
+| Previous store, singleton |15.649456 s|8200|261|52|
+| Updated store, singleton |14.469004 s|8200|257|8|
+| Updated store, batches32 |0.757919 s|264|18|1|
+
+Store-only singleton improvement is7.5%; batching same rows is19.1x faster than updated singleton. This demonstrates transaction granularity overhead in this workload; it does not establish whole compiler improvement. Updated singleton checkpoint elapsed10.378747 s overlaps transaction time14.079386 s. Default-owner metadata/selector caller batching is pending build verification.

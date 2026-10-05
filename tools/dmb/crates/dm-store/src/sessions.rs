@@ -1,6 +1,6 @@
 //! Short shared connection leases amortize redb recovery/allocator publication.
 //! Derived cache commits are atomic but coalesce durable checkpoints over at
-//! most 32 commits, one MiB of logical writes, or 100 ms. This is not a
+//! most 32 commits, one MiB of logical writes, or one second (age-polled). This is not a
 //! physical-memory bound. Existing redb cache/admission limits remain in force.
 //! A crash may discard the uncheckpointed derived suffix; authoritative source
 //! and emitted output files do not use this write path. Every lease handoff
@@ -9,9 +9,12 @@ use super::*;
 use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicUsize};
 const IDLE: Duration = Duration::from_millis(100);
 const OWNERSHIP: Duration = Duration::from_millis(250);
+// Older callers do not signal the request gate. Keep a conservative periodic
+// handoff for them; current callers receive demand-driven handoffs sooner.
+const COMPATIBILITY_HANDOFF:Duration=Duration::from_secs(2);
 const COMMIT_WINDOW: usize = 32;
 const BYTE_WINDOW: usize = 1024 * 1024;
-const CHECKPOINT_AGE: Duration = Duration::from_millis(100);
+const CHECKPOINT_AGE: Duration = Duration::from_secs(1);
 const CACHE_LIMIT: usize = 64 * 1024 * 1024;
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static SESSIONS: OnceLock<Mutex<BTreeMap<PathBuf,Weak<Session>>>> = OnceLock::new();
@@ -20,7 +23,7 @@ pub(super) struct Session { state:Mutex<Option<Lease>>, open_failure:Mutex<Optio
 struct Lease {
     db:Option<Database>, lock:Option<Lock>, permit:CachePermit,
     pending_commits:usize, pending_bytes:usize, checkpoint_at:Instant,
-    opened:Instant, touched:Instant, path:PathBuf, close_reason:&'static str,
+    opened:Instant, touched:Instant, request_checked:Instant, request_gate:File, path:PathBuf, close_reason:&'static str,
 }
 impl std::fmt::Debug for Lease {
     fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.debug_struct("Lease").field("path",&self.path).finish()}
@@ -28,6 +31,16 @@ impl std::fmt::Debug for Lease {
 struct CachePermit(usize);
 impl Drop for CachePermit {fn drop(&mut self){CACHE_BYTES.fetch_sub(self.0,Ordering::AcqRel);}}
 impl Lease {
+    fn handoff_reason(&mut self)->Option<&'static str>{
+        if self.opened.elapsed()>=COMPATIBILITY_HANDOFF{return Some("compatibility-handoff");}
+        if self.request_checked.elapsed()<OWNERSHIP{return None;}
+        self.request_checked=Instant::now();
+        match self.request_gate.try_lock_exclusive(){
+            Ok(())=>{let _=FileExt::unlock(&self.request_gate);None},
+            Err(error)if error.kind()==io::ErrorKind::WouldBlock||error.raw_os_error()==Some(33)=>Some("requested-handoff"),
+            Err(error)=>{eprintln!("DM_STORE waiter probe failed; yielding database ownership: {}: {error}",self.path.display());Some("request-probe-error")},
+        }
+    }
     fn checkpoint(&mut self)->io::Result<()> {
         if self.pending_commits==0{return Ok(());}
         let started=Instant::now();
@@ -87,10 +100,8 @@ pub(super) fn session(path:&Path)->Arc<Session> {
                             if let Err(failure)=lease.checkpoint(){eprintln!("DM_STORE background checkpoint failed: {failure}");continue;}
                         }
                     }
-                    if state.as_ref().is_some_and(|lease|lease.touched.elapsed()>=IDLE || lease.opened.elapsed()>=OWNERSHIP) {
-                        // Drop outside the registry lock: redb close can publish
-                        // allocator state, but cannot block unrelated DB owners.
-                        let reason=if state.as_ref().is_some_and(|lease|lease.opened.elapsed()>=OWNERSHIP){"ownership"}else{"idle"};
+                    let reason=state.as_mut().and_then(|lease|if lease.touched.elapsed()>=IDLE{Some("idle")}else{lease.handoff_reason()});
+                    if let Some(reason)=reason{
                         if let Err(failure)=close_lease(&mut state,reason){eprintln!("DM_STORE lease checkpoint failed: {failure}");}
                     }
                 }
@@ -163,10 +174,11 @@ impl Session {
                 *failure=None;
             }
         }
-        if state.as_ref().is_some_and(|lease|lease.opened.elapsed()>=OWNERSHIP || lease.permit.0!=store.cache_bytes) {
-            let reason=if state.as_ref().is_some_and(|lease|lease.permit.0!=store.cache_bytes){"cache-configuration"}else{"ownership"};
+        let reason=state.as_mut().and_then(|lease|if lease.permit.0!=store.cache_bytes{Some("cache-configuration")}else{lease.handoff_reason()});
+        if let Some(reason)=reason{
             close_lease(&mut state,reason)?;
-            // Give an already waiting independent process a lock handoff point.
+            // Let the gate holder acquire the real DB lock before this process
+            // queues behind it. Durable checkpoint precedes every unlock.
             std::thread::sleep(Duration::from_millis(5));
         }
         if state.is_none() {
@@ -180,6 +192,7 @@ impl Session {
                 std::thread::sleep(Duration::from_millis(5));
             };
             let lock=store.lock(cancel)?;
+            let request_gate=store.request_gate()?;
             let db=match store.open_database() {
                 Ok(db)=>db,
                 Err(error)=>{
@@ -189,7 +202,7 @@ impl Session {
                 }
             };
             let now=Instant::now();
-            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,pending_commits:0,pending_bytes:0,checkpoint_at:now,opened:now,touched:now,path:store.path.clone(),close_reason:"last-owner"});
+            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,pending_commits:0,pending_bytes:0,checkpoint_at:now,opened:now,touched:now,request_checked:now,request_gate,path:store.path.clone(),close_reason:"last-owner"});
         }
         let lease=state.as_mut().unwrap();
         let result=f(lease);

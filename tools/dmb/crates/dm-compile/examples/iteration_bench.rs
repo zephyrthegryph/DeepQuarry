@@ -359,7 +359,7 @@ fn child(config_file: &Path, phase: &str, results_file: &Path) -> io::Result<()>
     Ok(())
 }
 
-fn attach_trace(measurements: &mut [Measurement], path: &Path) -> io::Result<()> {
+fn attach_trace(measurements: &mut [Measurement], path: &Path, deadline: Instant) -> io::Result<()> {
     const LINE_BYTES: usize = 1024 * 1024;
     const REPORT_BYTES: usize = 32 * 1024 * 1024;
     let mut reader = BufReader::new(fs::File::open(path)?);
@@ -367,10 +367,12 @@ fn attach_trace(measurements: &mut [Measurement], path: &Path) -> io::Result<()>
     let mut retained = 0usize;
     let mut active = None;
     loop {
+        if Instant::now() >= deadline { return Err(io::Error::new(io::ErrorKind::TimedOut,"overall benchmark deadline reached during trace attachment; raw log retained")); }
         bytes.clear();
         let mut oversized = false;
         let mut consumed = false;
         loop {
+            if Instant::now() >= deadline { return Err(io::Error::new(io::ErrorKind::TimedOut,"overall benchmark deadline reached during trace attachment; raw log retained")); }
             let buffer = reader.fill_buf()?;
             if buffer.is_empty() { break; }
             consumed = true;
@@ -431,7 +433,8 @@ fn run_phase(
     config_file: &Path,
     out: &Path,
     name: &str,
-    timeout: Duration,
+    child_deadline: Instant,
+    report_deadline: Instant,
 ) -> io::Result<Phase> {
     let stderr = out.join(format!("{name}.stderr.log"));
     let results = out.join(format!("{name}.measurements.json"));
@@ -449,6 +452,7 @@ fn run_phase(
         command.creation_flags(0x08000000);
     }
     let started = Instant::now();
+    if Instant::now() >= child_deadline { return Err(io::Error::new(io::ErrorKind::TimedOut,"overall benchmark budget exhausted before child start")); }
     let mut process = command.spawn()?;
     let mut phase_error = None;
     let mut process_resources = ProcessResources::default();
@@ -463,9 +467,9 @@ fn run_phase(
                 return Err(error);
             }
         }
-        if started.elapsed() >= timeout {
+        if Instant::now() >= child_deadline {
             let _ = process.kill();
-            phase_error = Some(format!("{name} exceeded {}s timeout", timeout.as_secs()));
+            phase_error = Some(format!("{name} stopped at overall benchmark deadline (cleanup and receipts reserved)"));
             break process.wait()?;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -479,7 +483,7 @@ fn run_phase(
     } else {
         Vec::new()
     };
-    if let Err(error) = attach_trace(&mut measurements, &stderr) {
+    if let Err(error) = attach_trace(&mut measurements, &stderr, report_deadline) {
         phase_error = Some(match phase_error {
             Some(previous) => format!("{previous}; trace attachment: {error}"),
             None => error.to_string(),
@@ -504,6 +508,7 @@ fn run_phase(
 }
 
 fn run() -> io::Result<()> {
+    let overall_started = Instant::now();
     let mut args = std::env::args().skip(1).peekable();
     if args.next_if(|value| value == "--child").is_some() {
         let config = args.next().ok_or_else(|| error("missing child config"))?;
@@ -519,7 +524,7 @@ fn run() -> io::Result<()> {
     let mut defines = BTreeMap::new();
     let mut workers = 2usize;
     let mut memory_mib = 2048usize;
-    let mut timeout = 1800u64;
+    let mut timeout = 300u64;
     let mut cold = true;
     let mut cold_body = false;
     let mut cases: Vec<String> = [
@@ -566,12 +571,18 @@ fn run() -> io::Result<()> {
     }
     if !(1..=4).contains(&workers)
         || !(1..=3072).contains(&memory_mib)
-        || !(1..=86400).contains(&timeout)
+        || !(1..=300).contains(&timeout)
     {
         return Err(error(
-            "workers must be 1..4, memory-mib 1..3072, timeout-seconds 1..86400",
+            "workers must be 1..4, memory-mib 1..3072, timeout-seconds 1..300 (overall run, including cleanup and receipts)",
         ));
     }
+    let deadline = overall_started + Duration::from_secs(timeout);
+    // Reserve the final five seconds (half the budget for very short runs)
+    // for stopping the child, preserving diagnostics, and fixture cleanup.
+    let cleanup = Duration::from_millis((timeout * 1000 / 2).min(5000));
+    let child_deadline = deadline - cleanup;
+    let report_deadline = deadline - Duration::from_millis(250.min(timeout * 1000 / 4));
     if cases.first().map(String::as_str) != Some("baseline")
         || cases.iter().any(|case| {
             ![
@@ -658,7 +669,8 @@ fn run() -> io::Result<()> {
             &config_file,
             &out,
             phase,
-            Duration::from_secs(timeout),
+            child_deadline,
+            report_deadline,
         );
         report.phases.push(match result {
             Ok(value) => value,
