@@ -358,7 +358,20 @@ impl ProcedureFragments {
         let row=rmp_serde::from_slice(&raw).ok();
         self.stats.decode_seconds+=started.elapsed().as_secs_f64();if row.is_some(){self.remember_range_witness(witnesses[0].clone());}row.map(|row|(row,identity))
     }
-    pub(super) fn begin_range_publication(&mut self)->Result<Option<(dm_store::Store,dm_store::ProducerStage)>,String>{let Some(store)=self.store.clone()else{return Ok(None);};if self.projection_stage.is_none(){self.projection_stage=Some(store.begin_producer_stage(None).map_err(|error|error.to_string())?);}Ok(Some((store,self.projection_stage.as_ref().unwrap().clone())))}
+    pub(super) fn begin_range_publication(&mut self)->Result<Option<(dm_store::Store,dm_store::ProducerStage)>,String>{
+      let Some(store)=self.store.clone()else{return Ok(None);};
+      // Publish pending parents and hand their complete closure to the active
+      // inventory before starting another bounded receiver frontier.
+      if self.projection_stage.as_ref().is_some_and(|stage|stage.owned_member_count()>=4096||stage.retained_bytes()>=4*1024*1024){
+        let receipts=std::mem::take(&mut self.physical_receipts);
+        let finished=self.finish_projection_publication();
+        self.physical_receipts=receipts;
+        finished?;
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE projection producer frontier rotated");}
+      }
+      if self.projection_stage.is_none(){self.projection_stage=Some(store.begin_producer_stage(None).map_err(|error|error.to_string())?);}
+      Ok(Some((store,self.projection_stage.as_ref().unwrap().clone())))
+    }
     pub(super) fn retain_owned_range<T:serde::Serialize>(&mut self,proof:String,value:&T,dependencies:Vec<dm_store::Key>,stage:&dm_store::ProducerStage)->Result<dm_store::Key,String>{
       if proof.len()!=64||!proof.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err("range proof invalid".into());}let mut writer=RangeWriter(Vec::new());value.serialize(&mut rmp_serde::Serializer::new(&mut writer)).map_err(|error|error.to_string())?;let mut bytes=b"DMORNG02".to_vec();bytes.extend(lz4_flex::compress_prepend_size(&writer.0));if bytes.len()>8*1024*1024{return Err("range compressed bound".into());}
       let key=dm_store::Key::new(&self.ranges,proof);let digest=format!("{:x}",Sha256::digest(&bytes));if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes)],&Self::owned_range_edges(stage,&key,&dependencies).map_err(|error|error.to_string())?,None).map_err(|error|error.to_string())?!=dm_store::Commit::Applied{return Err("owned range publication conflict".into());}
@@ -578,8 +591,12 @@ impl ProcedureFragments {
     pub(super) fn finish_projection_publication(&mut self)->Result<(),String>{
         self.flush_checked().map_err(|error|error.to_string())?;
         for row in &self.projection_complete{self.remember_range_witness(row.clone());}
-        if let Some(store)=&self.store{for rows in self.projection_complete.chunks(512){if !matches!(store.mark_retirable_roots(rows,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("projection eligibility conflicted".into());}}}
-        if let (Some(inventory),Some(stage))=(&self.range_inventory,&self.projection_stage){if let Err(error)=inventory.lock().unwrap_or_else(|error|error.into_inner()).publish(stage){eprintln!("range inventory publication unavailable: {error}");}}
+        if let Some(store)=&self.store{for rows in self.projection_complete.chunks(128){if !matches!(store.mark_retirable_roots(rows,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("projection eligibility conflicted".into());}}}
+        if let (Some(inventory),Some(store),Some(_stage))=(&self.range_inventory,&self.store,&self.projection_stage){
+            let inventory_stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
+            if !inventory.lock().unwrap_or_else(|error|error.into_inner()).publish(&inventory_stage).map_err(|error|error.to_string())?{return Err("range inventory ownership handoff unavailable".into());}
+            inventory_stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;
+        }
         if let Some(stage)=&self.projection_stage{stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;}
         self.projection_complete.clear();self.physical_receipts.clear();self.projection_stage=None;Ok(())
     }

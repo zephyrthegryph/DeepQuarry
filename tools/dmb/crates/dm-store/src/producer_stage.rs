@@ -25,6 +25,39 @@ impl ProducerStage{
     /// Source IO, corrupt witnesses and dependency policy errors never match.
     pub fn is_capacity_error(error:&io::Error)->bool{error.get_ref().is_some_and(|inner|inner.is::<CapacityError>())}
     pub(crate) fn same_store(&self,store:&Store)->bool{self.0.store.same_store(store)}
+    /// Collapse an actual leaf producer's complete payload closure into one
+    /// immutable root owned by the receiving stage. Payload handles may keep
+    /// this leaf stage alive; the receiver never imports its flat inventory.
+    pub fn handoff_owned_group(&self,children:&[Key],receiver:&ProducerStage)->io::Result<Key>{
+        if children.is_empty()||children.len()>128||!receiver.same_store(&self.0.store)||Arc::ptr_eq(&self.0,&receiver.0){return Err(io::Error::new(io::ErrorKind::InvalidInput,"owned payload group requires distinct same-store stages and1..128 children"));}
+        let mut size=12usize;
+        for child in children{
+            let bytes=child.namespace.len().checked_add(child.name.len()).ok_or_else(||invalid_data("owned payload key overflow"))?;
+            if bytes>16*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"owned payload group key bound"));}
+            size=size.checked_add(bytes).and_then(|n|n.checked_add(8)).ok_or_else(||invalid_data("owned payload group overflow"))?;
+        }
+        let peak=size.checked_mul(4).and_then(|n|n.checked_add(64*1024)).ok_or_else(||invalid_data("owned payload group scratch overflow"))?;
+        let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+        let _lease=account.try_reserve(peak,METADATA).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"owned payload group scratch pressure"))?;
+        let mut unique=children.iter().collect::<Vec<_>>();unique.sort_unstable();unique.dedup();
+        {let state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+            if state.members.iter().any(|key|unique.binary_search(&key).is_err()){return Err(io::Error::new(io::ErrorKind::InvalidInput,"owned payload group must cover complete leaf inventory"));}
+        }
+        let mut bytes=Vec::with_capacity(size);bytes.extend_from_slice(b"DMPGRP01");bytes.extend_from_slice(&(unique.len() as u32).to_le_bytes());
+        for child in &unique{bytes.extend_from_slice(&(child.namespace.len() as u32).to_le_bytes());bytes.extend_from_slice(child.namespace.as_bytes());bytes.extend_from_slice(&(child.name.len() as u32).to_le_bytes());bytes.extend_from_slice(child.name.as_bytes());}
+        let digest=format!("{:x}",Sha256::digest(&bytes));let key=Key::new("owned-payload-groups-v1",&digest);
+        let dependencies=BTreeMap::from([(key.clone(),unique.into_iter().cloned().collect())]);
+        if self.write_named_borrowed(&[(&key,bytes.as_slice())],&dependencies,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group publication conflicted"));}
+        let witnesses=self.0.store.witness_many(std::slice::from_ref(&key),64*1024,None)?;
+        if witnesses.len()!=1||witnesses[0].value_digest.as_deref()!=Some(digest.as_str()){return Err(invalid_data("owned payload group changed before handoff"));}
+        if receiver.retain_named(&witnesses,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group handoff conflicted"));}
+        // Only Applied receiving ownership permits eligibility; failures retain
+        // the leaf writer's original live ownership and cannot retire children.
+        self.mark_complete_packed_members(None)?;
+        Ok(key)
+    }
+    /// Current flat ownership inventory size; no completeness or source proof.
+    pub fn owned_member_count(&self)->usize{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.len()}
     pub fn members(&self)->Vec<Key>{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.iter().cloned().collect()}
     /// Producer assertion: actual written result members have complete child
     /// edges, and an Applied parent (or root pin) now owns the results. Only the

@@ -1393,6 +1393,14 @@ impl CanonicalSession {
     pub(crate) fn release_declaration_replay_buffer(&mut self) -> usize {
         self.declaration_base.take().map_or(0, |(_, value)| value.resident_bytes())
     }
+    /// Accepted shared readers retain their own Store, descriptor directory and
+    /// root pin. These declaration builders are not consumed during lowering.
+    pub(crate) fn release_declaration_builders(&mut self) -> usize {
+        let before=self.resident_bytes();
+        self.owner_bindings.clear();
+        self.declaration_source_receipts.clear();
+        before.saturating_sub(self.resident_bytes())
+    }
     pub(crate) fn trim_output_recipe_bytes(&mut self, bytes: usize) -> usize {
         let target = self.procedure_fragments.decoded_bytes().saturating_sub(bytes);
         self.procedure_fragments.trim_to(target)

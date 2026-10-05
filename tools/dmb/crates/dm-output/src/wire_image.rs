@@ -1233,9 +1233,41 @@ impl PreparedPhysicalRange {
 impl PhysicalRange {
     /// Adopt actual payloads into the persisted parent's Store before serializing.
     pub fn adopt_payloads(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<Vec<dm_store::Key>>{
-      let mut keys=std::collections::BTreeSet::new();for row in self.procs.iter_mut().chain(self.variables.iter_mut()){keys.insert(crate::typed_pages::adopt_page(&mut row.page,store,stage)?);}
-      let code=self.publication.as_ref().map(|barrier|barrier.store.as_ref());for row in &mut self.lists{if let SnapshotList::Addressed(handle)=row{keys.insert(handle.adopt_payload(store,stage,code)?);}}
-      for patch in &mut self.patches {if let Some(source)=&mut patch.before_source{keys.insert(source.adopt_payload(store,stage,code)?);}}
+      // Keep the range publisher's frontier proportional to ownership groups,
+      // not every raw payload in every range. Handles retain their actual leaf
+      // stage until the complete persisted parent takes over its closure.
+      let account=Arc::new(AllocationAccount::default());
+      let groups=self.procs.len().div_ceil(64).checked_add(self.variables.len().div_ceil(64)).and_then(|n|n.checked_add(self.lists.len().div_ceil(64))).and_then(|n|n.checked_add(self.patches.len().div_ceil(64))).ok_or_else(||invalid("range ownership group overflow"))?;
+      let metadata=groups.checked_mul(1024).and_then(|n|n.checked_add(64*2048)).ok_or_else(||invalid("range ownership metadata overflow"))?;
+      let _metadata=account.try_reserve(metadata,8*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"range ownership metadata pressure"))?;
+      let mut keys=std::collections::BTreeSet::new();
+      for rows in [&mut self.procs,&mut self.variables]{for rows in rows.chunks_mut(64){
+        let leaf=store.begin_producer_stage(None)?;
+        let mut children=std::collections::BTreeSet::new();
+        for row in rows{children.insert(crate::typed_pages::adopt_page(&mut row.page,store,&leaf)?);}
+        if !children.is_empty(){keys.insert(leaf.handoff_owned_group(&children.into_iter().collect::<Vec<_>>(),stage)?);}
+      }}
+      let code=self.publication.as_ref().map(|barrier|barrier.store.as_ref());
+      for rows in self.lists.chunks_mut(64){
+        let charge=rows.iter().try_fold(64*2048usize,|total,row|total.checked_add(match row{SnapshotList::Addressed(handle)=>handle.resident_bytes().checked_mul(3)?,_=>0})).ok_or_else(||invalid("range code adoption metadata overflow"))?;
+        let _scratch=account.try_reserve(charge,8*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"range code adoption metadata pressure"))?;
+        let mut handles=rows.iter().filter_map(|row|match row{SnapshotList::Addressed(handle)=>Some(handle.clone()),_=>None}).collect::<Vec<_>>();
+        if handles.is_empty(){continue;}
+        let leaf=store.begin_producer_stage(None)?;
+        let children=CodePayloadAdopter::default().adopt(&mut handles,store,&leaf,code)?;
+        keys.insert(leaf.handoff_owned_group(&children,stage)?);
+        let mut handles=handles.into_iter();for row in rows{if let SnapshotList::Addressed(handle)=row{*handle=handles.next().ok_or_else(||invalid("range adoption row correspondence"))?;}}
+      }
+      for rows in self.patches.chunks_mut(64){
+        let charge=rows.iter().try_fold(64*2048usize,|total,row|total.checked_add(row.before_source.as_ref().map_or(Some(0),|handle|handle.resident_bytes().checked_mul(3))?)).ok_or_else(||invalid("range patch adoption metadata overflow"))?;
+        let _scratch=account.try_reserve(charge,8*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"range patch adoption metadata pressure"))?;
+        let mut handles=rows.iter().filter_map(|row|row.before_source.clone()).collect::<Vec<_>>();
+        if handles.is_empty(){continue;}
+        let leaf=store.begin_producer_stage(None)?;
+        let children=CodePayloadAdopter::default().adopt(&mut handles,store,&leaf,code)?;
+        keys.insert(leaf.handoff_owned_group(&children,stage)?);
+        let mut handles=handles.into_iter();for row in rows{if let Some(handle)=&mut row.before_source{*handle=handles.next().ok_or_else(||invalid("range patch adoption row correspondence"))?;}}
+      }
       Ok(keys.into_iter().collect())
     }
     /// Parent authentication supplies the only runtime Store authority.

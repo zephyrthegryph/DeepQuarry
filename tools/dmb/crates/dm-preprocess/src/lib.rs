@@ -239,6 +239,7 @@ impl SourceProvider for FileSystem {
 #[derive(Default)]
 pub struct PreprocessCache {
     child_rebindings:u64,
+    admission_counts:AdmissionCounts,
     include_queries: include_queries::IncludeQueries,
     ordered_blocks: ordered_blocks::OrderedBlocks,
     transitions:ordered_transitions::Transitions,
@@ -257,6 +258,12 @@ pub struct PreprocessCache {
     pub misses: usize,
 }
 
+#[derive(Default)]
+struct AdmissionCounts {
+    missing_index:u64, read_failed:u64, missing_blob:u64,
+    unsupported_blob:u64, transport_rejected:u64, shape_rejected:u64,
+    restored:u64, fresh_capture:u64, rebind_dirty:u64,
+}
 #[derive(Clone)]
 struct CachedUnit {
     segments:Arc<[dm_syntax::SourceSegment]>,
@@ -628,8 +635,8 @@ impl PreprocessCache {
         if self.entries.contains_key(path) {
             return;
         }
-        let Some((database, index)) = &self.disk else { return; };
-        let Some(keys) = index.get(path).cloned() else { return; };
+        let Some((database, index)) = &self.disk else { self.admission_counts.missing_index+=1; return; };
+        let Some(keys) = index.get(path).cloned() else { self.admission_counts.missing_index+=1; return; };
         if keys.iter().any(|key| !self.raw_prefetch.contains_key(key)) {
             let mut requested = keys.clone();
             for (_, neighbors) in index.range(path.to_path_buf()..) {
@@ -651,6 +658,7 @@ impl PreprocessCache {
             let batch = read(&requested).or_else(|| { requested = keys.clone(); read(&requested) });
             self.raw_prefetch.clear();
             self.raw_prefetch_bytes = 0;
+            if batch.is_none(){self.admission_counts.read_failed+=1;}
             if let Some(batch) = batch {
                 for ((key, value), witness) in requested.into_iter().zip(batch.values).zip(batch.witnesses) {
                     let value = value.filter(|_| witness.value_digest.as_deref() == Some(key.as_str())).map(Arc::<[u8]>::from);
@@ -661,8 +669,8 @@ impl PreprocessCache {
         }
         let mut units = Vec::new();
         for key in &keys {
-            let Some(Some(bytes)) = self.raw_prefetch.get(key) else { continue; };
-            if !bytes.starts_with(unit_transport::MAGIC){continue;}
+            let Some(Some(bytes)) = self.raw_prefetch.get(key) else { self.admission_counts.missing_blob+=1; continue; };
+            if !bytes.starts_with(unit_transport::MAGIC){self.admission_counts.unsupported_blob+=1;continue;}
             let (Some((_,store)),Some(pin))=(&self.disk_store,&self.disk_pin)else{continue;};
             let unit_result=unit_transport::read(store,bytes,project,pin);
             if let Ok(unit)=unit_result{
@@ -672,9 +680,10 @@ impl PreprocessCache {
                     && unit.dependencies.len() <= MAX_CACHED_PATHS
                     && unit.valid_digests()
                 {
+                    self.admission_counts.restored+=1;
                     units.push(unit);
-                }
-            }
+                }else{self.admission_counts.shape_rejected+=1;}
+            }else{self.admission_counts.transport_rejected+=1;}
         }
         if !units.is_empty() {
             self.resident_bytes += path.as_os_str().len()
@@ -734,6 +743,10 @@ impl PreprocessCache {
         self.disk_store=Some((directory.clone(),store));
         self.disk = Some((directory, index));
         self.dirty.clear();
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){
+            let c=&self.admission_counts;
+            eprintln!("DM_BUILD_TRACE preprocessing admission totals: current_disk={current_disk} published_paths={} missing_index={} read_failed={} missing_blob={} unsupported_blob={} transport_rejected={} shape_rejected={} restored={} fresh_capture={} rebind_dirty={} child_rebindings={}",paths.len(),c.missing_index,c.read_failed,c.missing_blob,c.unsupported_blob,c.transport_rejected,c.shape_rejected,c.restored,c.fresh_capture,c.rebind_dirty,self.child_rebindings);
+        }
         if std::env::var_os("DM_BUILD_TRACE").is_some() { eprintln!("DM_BUILD_TRACE preprocessing persistence: {} paths, envelope encode workers (nested) {:.3}s, complete staged producer workers {:.3}s, wall {:.3}s",paths.len(),encoding_ns.load(Ordering::Relaxed) as f64/1e9,publication_ns.load(Ordering::Relaxed) as f64/1e9,started.elapsed().as_secs_f64()); }
         Ok(())
     }
@@ -1294,7 +1307,7 @@ impl<P: SourceProvider> Context<'_, P> {
             if children_current{if let Some(cache)=self.cache.as_deref_mut(){if cache.child_rebindings!=prior_rebindings{
                 if let(Some(recipes),Some(entries))=(&recipes,cache.entries.get_mut(cache_key)){for entry in entries.iter_mut().filter(|entry|Arc::ptr_eq(&entry.child_recipes,recipes)){
                     let before=entry.resident_bytes();let names=child_results::renewed_names(entry);entry.input_digest=dependency_digest(names.as_deref(),&self.macros,self.macros.digest(),directory_digest);entry.macro_dependencies=names.map(Arc::from);let after=entry.resident_bytes();cache.resident_bytes=cache.resident_bytes.saturating_sub(before).saturating_add(after);
-                }}cache.dirty.insert(cache_key.clone());
+                }}cache.admission_counts.rebind_dirty+=1;cache.dirty.insert(cache_key.clone());
             }}}
             if let Some(cache) = self.cache.take() {
                 let queries=&mut cache.include_queries;
@@ -1783,6 +1796,7 @@ impl<P: SourceProvider> Context<'_, P> {
             let Some(cache)=self.cache.as_deref_mut() else {return;};
             let key_bytes = cache_key.as_os_str().len();
             let is_new_key = !cache.entries.contains_key(&cache_key);
+            cache.admission_counts.fresh_capture+=1;
             cache.dirty.insert(cache_key.clone());
             let entries = cache.entries.entry(cache_key).or_default();
             if is_new_key {

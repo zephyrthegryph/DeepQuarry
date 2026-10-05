@@ -186,7 +186,7 @@ pub(super) fn read(store:&Store,family:[u8;32],project:&Path)->Result<Vec<ordere
     if let Some(pin)=publisher(store,project,family)?.pin_current(None).map_err(|e|e.to_string())?{
       let packed=dm_store::PackedRecords::new(store.clone(),DIRECTORIES).map_err(|e|e.to_string())?;if packed.locator_key(&pin.root().name)!=*pin.root(){return Err("ordered directory namespace mismatch".into());}
       let bytes=packed.read_many(&[pin.root().name.clone()],32*1024,32*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("ordered directory missing")?;if pin.root().name!=format!("{:x}",Sha256::digest(&bytes)){return Err("ordered directory address mismatch".into());}
-      let descriptors:Vec<QueryResultDescriptor>=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;return read_descriptors(store,family,&descriptors,project,Some(&pin));
+      let descriptors:Vec<QueryResultDescriptor>=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;if let Some(rows)=read_descriptors_inner(store,family,&descriptors,project,Some(&pin),true)? {return Ok(rows);}
     }
     let mut values=store.read_many_bounded(&[selector(family)],32*1024,32*1024,None).map_err(|e|e.to_string())?.values;
     let Some(bytes)=values.pop().flatten() else{return Ok(Vec::new());};
@@ -195,6 +195,9 @@ pub(super) fn read(store:&Store,family:[u8;32],project:&Path)->Result<Vec<ordere
     read_descriptors(store,family,&descriptors,project,None)
 }
 pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryResultDescriptor],project:&Path,parent_pin:Option<&dm_store::RootPin>)->Result<Vec<ordered_blocks::BlockResult>,String>{
+    read_descriptors_inner(store,family,descriptors,project,parent_pin,false)?.ok_or_else(||"ordered compiler identity mismatch".into())
+}
+fn read_descriptors_inner(store:&Store,family:[u8;32],descriptors:&[QueryResultDescriptor],project:&Path,parent_pin:Option<&dm_store::RootPin>,allow_old_compiler:bool)->Result<Option<Vec<ordered_blocks::BlockResult>>,String>{
     if descriptors.len()>2{return Err("ordered descriptor variant bound".into());}
     let pins=if let Some(pin)=parent_pin{vec![pin.clone();descriptors.len()]}else{
         let mut pins=Vec::with_capacity(descriptors.len());for descriptor in descriptors{let batch=store.read_many_bounded(&[descriptor.locator()],4096,4096,None).map_err(|e|e.to_string())?;let witness=batch.witnesses.first().ok_or("ordered root witness missing")?;pins.push(store.pin_named_root(witness,None).map_err(|e|e.to_string())?);}pins
@@ -203,6 +206,13 @@ pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryRe
     let mut output=Vec::new();
     for ((descriptor,bytes),pin) in descriptors.iter().zip(roots).zip(pins){let bytes=bytes.ok_or("ordered root missing")?;let root:Root=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
         if descriptor.key()!=format!("{:x}:{:x}:{:x}",Sha256::digest(family),Sha256::digest(root.input),Sha256::digest(&bytes)){return Err("ordered addressed root mismatch".into());}
+        // Only the authenticated alias from another compiler generation is an
+        // optional candidate. Same-generation shape, source and I/O failures
+        // retain their exact rejection path; no old payload is admitted.
+        if allow_old_compiler && root.compiler!=cache_compiler_fingerprint(){
+            if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered alias compiler mismatch; trying current selector: stored={} current={}",root.compiler,cache_compiler_fingerprint());}
+            return Ok(None);
+        }
         if root.version!=2||root.compiler!=cache_compiler_fingerprint()||root.family!=family||root.metadata_len>PUBLICATION_BYTES||root.metadata.len()!=root.metadata_len.div_ceil(PAGE)||root.license_len>PUBLICATION_BYTES||root.license.len()!=root.license_len.div_ceil(PAGE){return Err("ordered root identity or shape mismatch".into());}
         if root.metadata.iter().enumerate().any(|(ordinal,descriptor)|descriptor.key()!=format!("{}:{ordinal}",root.metadata_sha.iter().map(|byte|format!("{byte:02x}")).collect::<String>())){return Err("ordered metadata address mismatch".into());}
         let metadata_keys=root.metadata.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();
@@ -232,7 +242,7 @@ pub(super) fn read_descriptors(store:&Store,family:[u8;32],descriptors:&[QueryRe
         let mut current=ordered_blocks::BlockResult{metadata:Default::default(),segments:Vec::new(),effect:block.effect,receipt,pin:Some(pin),layouts:block.layouts,pieces:Vec::new(),project:project.to_path_buf(),deferred_bytes:block.text_bytes,backing:block.pieces,owner:block.owner,conditionals:block.conditionals.iter().map(|c|Conditional{parent_active:c[0]!=0,branch_taken:c[1]!=0,active:c[2]!=0,else_seen:c[3]!=0}).collect(),source_lines:block.source_lines,physical_start:block.physical_start,line_sensitive:block.line_sensitive,charge:0};
         let metadata_receipt=MetadataReceipt::new(store,current.pin.as_ref().ok_or("ordered source pin missing")?,root.metadata_sha,root.metadata_len,family,source_stamp(&current),descriptor.clone(),root.metadata.clone(),Some(metadata_witnesses))?;current.metadata=Arc::new(std::sync::Mutex::new(metadata_receipt));output.push(current);
     }
-    Ok(output)
+    Ok(Some(output))
 }
 pub(super) fn hydrate(store:&Store,result:&ordered_blocks::BlockResult)->Result<Vec<Arc<str>>,String>{
     let parts=QueryResults::new(store.clone(),PIECES).map_err(|e|e.to_string())?.read_many(&result.backing,PAGE,PAYLOAD,None).map_err(|e|e.to_string())?;
