@@ -26,7 +26,7 @@ fn run() -> io::Result<()> {
     std::thread::spawn(move||{std::thread::sleep(Duration::from_secs(seconds));eprintln!("preprocessing benchmark hard timeout after {seconds}s");std::process::exit(124);});
     let defines=BTreeMap::from([("DM_VERSION".into(),"516".into()),("DM_BUILD".into(),"1687".into())]);
     let started=Instant::now();
-    let mut dependencies=Vec::new();
+    let mut dependencies:Vec<PathBuf>=Vec::new();
     for phase in if reuse_only{["disk-reload","verified-reload"]}else{["initial","disk-reload"]} {
         let phase_start=Instant::now();
         let mut cache=PreprocessCache::load_incremental(&cache_path);
