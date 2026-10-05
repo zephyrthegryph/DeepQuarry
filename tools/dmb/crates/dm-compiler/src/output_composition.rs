@@ -37,17 +37,17 @@ impl Checkpoint{
   if name!=&format!("forest:{:x}",Sha256::digest(&bytes)){return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"checkpoint forest identity mismatch"));}
   self.pin=Some(pin);Ok(Some(bytes))
  }
- fn publish(&mut self,bytes:Vec<u8>,children:Vec<dm_store::Key>)->Result<(),String>{
-  if children.len()>BLOCK_LIMIT{return Err("checkpoint region dependencies exceed bound".into());}
-  let stage=self.store.begin_producer_stage(None).map_err(|e|e.to_string())?;
+ fn publish(&mut self,bytes:Vec<u8>,children:Vec<dm_store::Key>)->std::io::Result<()>{
+  if children.len()>BLOCK_LIMIT{return Err(std::io::Error::other("checkpoint region dependencies exceed bound"));}
+  let stage=self.store.begin_producer_stage(None)?;
   let mut records=Vec::new();let mut edges=std::collections::BTreeMap::new();let mut roots=Vec::new();
-  for group in children.chunks(512){let payload=rmp_serde::to_vec(group).map_err(|e|e.to_string())?;let name=format!("fanout:{:x}",Sha256::digest(&payload));let key=self.records.locator_key(&name);edges.insert(key.clone(),group.to_vec());roots.push(key);records.push((name,payload));}
+  for group in children.chunks(512){let payload=rmp_serde::to_vec(group).map_err(std::io::Error::other)?;let name=format!("fanout:{:x}",Sha256::digest(&payload));let key=self.records.locator_key(&name);edges.insert(key.clone(),group.to_vec());roots.push(key);records.push((name,payload));}
   let name=format!("forest:{:x}",Sha256::digest(&bytes));let key=self.records.locator_key(&name);edges.insert(key.clone(),roots);records.push((name,bytes));
-  if self.records.write_many_owned(&records,&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("checkpoint immutable publication conflicted".into());}
-  let observed=self.store.read_many_bounded(&[key],36,36+32,None).map_err(|e|e.to_string())?;
-  let root=observed.witnesses.first().ok_or("checkpoint root witness missing")?;
-  self.pin=Some(self.publisher.publish(root,None).map_err(|e|e.to_string())?);
-  stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;Ok(())
+  if self.records.write_many_owned(&records,&edges,&stage,None)?!=dm_store::Commit::Applied{return Err(std::io::Error::other("checkpoint immutable publication conflicted"));}
+  let observed=self.store.read_many_bounded(&[key],36,36+32,None)?;
+  let root=observed.witnesses.first().ok_or_else(||std::io::Error::other("checkpoint root witness missing"))?;
+  self.pin=Some(self.publisher.publish(root,None)?);
+  stage.mark_complete_packed_members(None)?;Ok(())
  }
 }
 #[derive(Clone,Copy)]
@@ -67,7 +67,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 #[derive(Default)]
 pub(super) struct OutputComposition {
  directory:Option<CompositionDirectory>,regions:Vec<Region>,current_sequence:Option<CompositionSequence>,checkpoint:Option<Checkpoint>,
- current:Vec<CurrentObject>,mutable_ordinals:std::collections::BTreeSet<usize>,current_immutable_account:Arc<dm_output::retained_memory::AllocationAccount>,finalized:Vec<bool>,finalized_count:usize,source_shared_locators:usize,region_starts:std::collections::BTreeSet<usize>,current_receipts:Vec<Option<ObjectLocator>>,ready:Vec<usize>,producer_error:Option<String>,certified_locator:Option<ObjectLocator>,
+ current:Vec<CurrentObject>,mutable_ordinals:std::collections::BTreeSet<usize>,current_immutable_account:Arc<dm_output::retained_memory::AllocationAccount>,finalized:Vec<bool>,finalized_count:usize,source_shared_locators:usize,region_starts:std::collections::BTreeSet<usize>,current_receipts:Vec<Option<ObjectLocator>>,ready:Vec<usize>,producer_error:Option<ProducerError>,certified_locator:Option<ObjectLocator>,
  current_by_proof:HashMap<String,Vec<usize>>,current_proof_payload_bytes:usize,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
  protected_preparations:HashSet<String>,
@@ -81,6 +81,12 @@ pub(super) struct OutputComposition {
  pub reused:usize,pub admitted:usize,pub rejected:usize,
 }
 pub(super) fn counts(cursor:PhysicalRangeCursor)->Option<AllocationCounts>{Some(AllocationCounts{strings:cursor.strings.try_into().ok()?,variables:cursor.variables.try_into().ok()?,lists:cursor.lists.try_into().ok()?,procedures:cursor.procs.try_into().ok()?,references:cursor.references.try_into().ok()?,instances:cursor.instances.try_into().ok()?})}
+#[derive(Clone)]
+struct ProducerError {message:String,kind:std::io::ErrorKind,required:bool}
+impl From<String> for ProducerError {fn from(message:String)->Self{Self{message,kind:std::io::ErrorKind::Other,required:false}}}
+impl From<&str> for ProducerError {fn from(message:&str)->Self{message.to_owned().into()}}
+impl From<std::io::Error> for ProducerError {fn from(error:std::io::Error)->Self{Self{required:dm_output::source_error::is_required_source_error(&error),kind:error.kind(),message:error.to_string()}}}
+impl ProducerError {fn as_io(&self)->std::io::Error{let error=std::io::Error::new(self.kind,self.message.clone());if self.required{dm_output::source_error::required(error)}else{error}}}
 impl OutputComposition {
  fn install_immutable(&mut self,index:usize,row:Arc<ObjectLocator>){
   // Only actual completed receipts reach this conversion. The immutable Arc
@@ -100,7 +106,7 @@ impl OutputComposition {
   self.current_sequence=None;
   if let Some(directory)=&self.directory{
    let sources:Vec<_>=self.regions.iter().map(|region|region.source.clone()).collect();
-   match directory.begin_sequence(&sources){Ok(sequence)=>self.current_sequence=sequence,Err(error)=>self.producer_error=Some(error.to_string())}
+   match directory.begin_sequence(&sources){Ok(sequence)=>self.current_sequence=sequence,Err(error)=>self.producer_error=Some(error.into())}
   }
  }
  fn finalized_receipt(&mut self,index:usize)->Result<(),String>{
@@ -120,22 +126,22 @@ impl OutputComposition {
   if let Some(source)=shared{self.source_shared_locators+=1;self.install_immutable(index,source);}
   Ok(())
  }
- fn flush_ready(&mut self)->Result<(),String>{
+ fn flush_ready(&mut self)->std::io::Result<()>{
   if self.ready.is_empty(){return Ok(());}
-  let directory=self.directory.as_ref().ok_or("completed output producer is unbound")?;
-  let objects=self.ready.iter().map(|index|self.current[*index].object().ok_or("completed output producer row missing")).collect::<Result<Vec<_>,_>>()?;
-  let receipts=directory.complete_objects(&objects).map_err(|error|format!("output producer window publication failed: {error}"))?;drop(objects);
-  if receipts.len()!=self.ready.len(){return Err("output producer window extent mismatch".into());}
+  let directory=self.directory.as_ref().ok_or_else(||std::io::Error::other("completed output producer is unbound"))?;
+  let objects=self.ready.iter().map(|index|self.current[*index].object().ok_or("completed output producer row missing")).collect::<Result<Vec<_>,_>>().map_err(std::io::Error::other)?;
+  let receipts=directory.complete_objects(&objects)?;drop(objects);
+  if receipts.len()!=self.ready.len(){return Err(std::io::Error::other("output producer window extent mismatch"));}
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE completed output producer window: objects={} full_witness_retained_after_handoff=false",self.ready.len());}
   let completed:Vec<_>=self.ready.drain(..).zip(receipts).collect();
-  for(index,row)in completed{self.install_immutable(index,Arc::new(row));self.current_receipts[index]=None;self.finalized_receipt(index)?;}
+  for(index,row)in completed{self.install_immutable(index,Arc::new(row));self.current_receipts[index]=None;self.finalized_receipt(index).map_err(std::io::Error::other)?;}
   Ok(())
  }
  /// Called only after every row, observed witness and marker producer effect.
  /// The finalization window is actual retained memory, independent of optional
  /// cache admission; full witness rows are dropped after the owned leaf handoff.
  pub fn finalize_object(&mut self,proof:&str)->Result<(),String>{
-  if let Some(error)=&self.producer_error{return Err(error.clone());}
+  if let Some(error)=&self.producer_error{return Err(error.message.clone());}
   let Some(index)=self.current_by_proof.get(proof).and_then(|indices|indices.last()).copied()else{return Ok(());};
   if self.current[index].object().is_none(){return Ok(());}
   if self.certified_locator.as_ref().is_some_and(|row|row.pages.physical_manifest==proof){let receipt=self.certified_locator.take().unwrap();let row=&self.current[index];
@@ -147,8 +153,8 @@ impl OutputComposition {
   let mut ledger=RetainedMemoryLedger::new();self.current[index].charge_retained(&mut ledger);let added=ledger.bytes()+std::mem::size_of::<CurrentObject>();
   if added>8*1024*1024{return Err("single output witness exceeds producer memory window".into());}
   let mut ledger=RetainedMemoryLedger::new();for old in &self.ready{self.current[*old].charge_retained(&mut ledger);ledger.add_owned(std::mem::size_of::<CurrentObject>());}
-  if ledger.bytes().saturating_add(added)>8*1024*1024||self.ready.last().is_some_and(|last|self.current[*last].end()!=self.current[index].start()){self.flush_ready()?;}
-  self.ready.push(index);if self.ready.len()==32{self.flush_ready()?;}Ok(())
+  if ledger.bytes().saturating_add(added)>8*1024*1024||self.ready.last().is_some_and(|last|self.current[*last].end()!=self.current[index].start()){self.flush_ready().map_err(|error|error.to_string())?;}
+  self.ready.push(index);if self.ready.len()==32{self.flush_ready().map_err(|error|error.to_string())?;}Ok(())
  }
  fn registration_bytes(&self)->usize {
   self.registration_metadata+self.preparation_registry.metadata_bytes()
@@ -318,7 +324,7 @@ impl OutputComposition {
 
   ledger.add_owned(self.aggregate_children.capacity()*std::mem::size_of::<([u8;32],String)>()+self.aggregate_children.iter().map(|(_,root)|root.capacity()).sum::<usize>()+self.aggregate_provenance.capacity()*std::mem::size_of::<(usize,String)>()+self.aggregate_provenance.iter().map(|(_,debug)|debug.capacity()).sum::<usize>()+self.aggregate_context.as_ref().map_or(0,|context|context.retained_bytes()));
   ledger.add_owned(self.protected_preparations.capacity()*(std::mem::size_of::<String>()+1)+self.protected_preparations.iter().map(String::capacity).sum::<usize>());
-  if let Some(receipt)=&self.certified_locator{ledger.add_owned(std::mem::size_of::<ObjectLocator>());receipt.charge_retained(ledger);}for index in &self.mutable_ordinals{if let Some(receipt)=&self.current_receipts[*index]{receipt.charge_retained(ledger);}}ledger.add_owned(self.current_receipts.capacity()*std::mem::size_of::<Option<ObjectLocator>>());for region in &self.regions{region.source.charge_retained(ledger);region.lookup.charge_retained(ledger);ledger.add_owned(region.edits.as_ref().map_or(0,RosterEdits::retained_bytes));}self.current_immutable_account.charge(ledger);for index in &self.mutable_ordinals{self.current[*index].charge_retained(ledger);}ledger.add_owned(std::mem::size_of_val(&self.mutable_ordinals)+self.mutable_ordinals.len()*64);ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.finalized.capacity()+self.region_starts.len()*64+std::mem::size_of_val(&self.region_starts));ledger.add_owned(self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.current.capacity()*std::mem::size_of::<CurrentObject>()+self.ready.capacity()*std::mem::size_of::<usize>()+self.producer_error.as_ref().map_or(0,String::capacity));
+  if let Some(receipt)=&self.certified_locator{ledger.add_owned(std::mem::size_of::<ObjectLocator>());receipt.charge_retained(ledger);}for index in &self.mutable_ordinals{if let Some(receipt)=&self.current_receipts[*index]{receipt.charge_retained(ledger);}}ledger.add_owned(self.current_receipts.capacity()*std::mem::size_of::<Option<ObjectLocator>>());for region in &self.regions{region.source.charge_retained(ledger);region.lookup.charge_retained(ledger);ledger.add_owned(region.edits.as_ref().map_or(0,RosterEdits::retained_bytes));}self.current_immutable_account.charge(ledger);for index in &self.mutable_ordinals{self.current[*index].charge_retained(ledger);}ledger.add_owned(std::mem::size_of_val(&self.mutable_ordinals)+self.mutable_ordinals.len()*64);ledger.add_owned(self.object_index_bytes());ledger.add_owned(self.finalized.capacity()+self.region_starts.len()*64+std::mem::size_of_val(&self.region_starts));ledger.add_owned(self.directory.as_ref().map_or(0,CompositionDirectory::resident_bytes)+self.regions.capacity()*std::mem::size_of::<Region>()+self.current.capacity()*std::mem::size_of::<CurrentObject>()+self.ready.capacity()*std::mem::size_of::<usize>()+self.producer_error.as_ref().map_or(0,|error|error.message.capacity()+std::mem::size_of::<ProducerError>()));
  }
  pub fn resident_bytes(&self)->usize {let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();self.charge_retained(&mut ledger);ledger.bytes()}
  pub fn prepared(&self,proof:&str)->Option<Arc<PreparedPhysicalRange>>{
@@ -445,50 +451,50 @@ impl OutputComposition {
    self.register_preparation(PreparationKind::Physical,&proof);
    self.release_optional_overage();let charge=self.preparation_bytes();
    if charge<=RETAINED_LIMIT {self.retained=charge;self.admitted+=1;}else{self.remove_preparation(&proof);self.prepared.shrink_to_fit();self.retained=self.preparation_bytes();self.rejected+=1;}
-  },Err(error)if dm_output::source_error::is_required_source_error(&error)=>{self.producer_error=Some(error.to_string());return None;},Err(_)=>{}}}else{self.reused+=1;}
+  },Err(error)if dm_output::source_error::is_required_source_error(&error)=>{self.producer_error=Some(error.into());return None;},Err(_)=>{}}}else{self.reused+=1;}
   self.enforce_retention();
   Some(())
  }
  /// Checked dependencies precede every directory/checkpoint publication. Each
  /// region remains strictly contiguous; there is no proof for skipped helpers.
- pub fn publish(&mut self,fragments:&mut super::procedure_fragments::ProcedureFragments)->Result<(),String>{
-  if let Some(error)=&self.producer_error{return Err(error.clone());}
+ pub fn publish(&mut self,fragments:&mut super::procedure_fragments::ProcedureFragments)->std::io::Result<()>{
+  if let Some(error)=&self.producer_error{return Err(error.as_io());}
   self.flush_ready()?;
-  if self.finalized.len()!=self.current.len()||self.finalized_count!=self.current.len(){return Err("output producer omitted finalized_object boundary".into());}
+  if self.finalized.len()!=self.current.len()||self.finalized_count!=self.current.len(){return Err(std::io::Error::other("output producer omitted finalized_object boundary"));}
   if std::env::var_os("DM_BUILD_TRACE").is_some(){let selection=*self.selection.lock().unwrap_or_else(|error|error.into_inner());let replay=dm_output::wire_image::prepared_replay_stats().since(self.replay_start);eprintln!("DM_BUILD_TRACE ordered composition selection: directory_bound={} committed_objects={} retained_entries={} selection={selection:?} preflight={replay:?}",self.directory.is_some(),self.committed_objects(),self.prepared.len());}
-  fragments.flush_checked().map_err(|error|error.to_string())?;let Some(directory)=self.directory.as_ref()else{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication disabled: output-fragment backing store is unbound; no committed directory authority");}return Ok(());};
-  if self.current_receipts.len()!=self.current.len(){return Err("current output receipt roster extent mismatch".into());}
-  let publication=directory.begin_publication().map_err(|error|error.to_string())?;
+  fragments.flush_checked()?;let Some(directory)=self.directory.as_ref()else{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication disabled: output-fragment backing store is unbound; no committed directory authority");}return Ok(());};
+  if self.current_receipts.len()!=self.current.len(){return Err(std::io::Error::other("current output receipt roster extent mismatch"));}
+  let publication=directory.begin_publication()?;
   let mut carried=0usize;let mut minted=0usize;let mut sparse_regions=0usize;let mut sparse_changed=0usize;let mut structural_regions=0usize;let mut structural_carried=0usize;
   let mut regions=Vec::new();let mut index_remaining=16*1024*1024usize;
   let mut boundaries=self.region_starts.iter().copied().peekable();
   while let Some(start)=boundaries.next(){let end=boundaries.peek().copied().unwrap_or(self.current.len());
    let old=self.regions.iter().find(|region|region.start==start&&region.end==end);
    let source=if let Some(edits)=old.and_then(|region|region.edits.as_ref()){
-    directory.compose_edits(edits).map_err(|error|error.to_string())?
+    directory.compose_edits(edits)?
    }else{None};
    let sparse=source.is_some();
    let source=if source.is_some(){source}else if let Some(sequence)=&self.current_sequence{
-    directory.compose_sequence(sequence,start..end,self.current.len()).map_err(|error|error.to_string())?
+    directory.compose_sequence(sequence,start..end,self.current.len())?
    }else{None};
    let source=if let Some(source)=source{carried+=end-start;if sparse{sparse_regions+=1;sparse_changed+=old.and_then(|region|region.edits.as_ref()).map_or(0,RosterEdits::changed_count);}else{structural_regions+=1;structural_carried+=self.current_sequence.as_ref().map_or(0,|sequence|sequence.carried_count(start..end));}source}else{
     let inputs:Vec<_>=(start..end).map(|index|match &self.current[index]{CurrentObject::Immutable(receipt)=>{carried+=1;CompositionInput::Locator(receipt)},CurrentObject::Mutable(row)=>{minted+=1;CompositionInput::Object(row)}}).collect();
-    directory.compose_roster(old.map(|region|&region.root),&inputs).map_err(|error|error.to_string())?
+    directory.compose_roster(old.map(|region|&region.root),&inputs)?
    };
    let root=source.root().clone();
-   let lookup=source.lookup(index_remaining).map_err(|error|error.to_string())?;index_remaining=index_remaining.saturating_sub(lookup.index_bytes());
+   let lookup=source.lookup(index_remaining)?;index_remaining=index_remaining.saturating_sub(lookup.index_bytes());
    regions.push(Region{start,end,root,lookup,source,edits:None});
   }
   drop(boundaries);
   if std::env::var_os("DM_BUILD_TRACE").is_some(){let source_shared_locators=self.source_shared_locators;eprintln!("DM_BUILD_TRACE composition payload publication: source_shared_locators={source_shared_locators} carried={carried} minted={minted} carried_payload_encode=false payload_stage_window=32 sparse_regions={sparse_regions} sparse_changed_locators={sparse_changed} structural_regions={structural_regions} structural_carried_locators={structural_carried}");}
   let forest=ForestCheckpoint{version:1,regions:regions.iter().map(|region|RegionLocator{start:region.start,end:region.end,identity:region.root.identity()}).collect()};
-  let bytes=rmp_serde::to_vec(&forest).map_err(|error|error.to_string())?;if bytes.len()>CHECKPOINT_LIMIT{return Err("ordered composition checkpoint exceeds bound".into());}
+  let bytes=rmp_serde::to_vec(&forest).map_err(std::io::Error::other)?;if bytes.len()>CHECKPOINT_LIMIT{return Err(std::io::Error::other("ordered composition checkpoint exceeds bound"));}
   if let Some(checkpoint)=&mut self.checkpoint{
    let mut children:Vec<_>=regions.iter().map(|region|directory.root_locator(&region.root)).collect();
-   for region in &regions {let manifests=region.source.typed_manifest_names().map_err(|error|error.to_string())?;for (kind,name) in manifests.iter() {
-    if kind==PROJECTION_INPUT_MANIFEST {children.push(fragments.projection_descriptor_key(name)?);}
-    if kind=="physical-range-v1" {children.push(fragments.physical_range_key(name)?);}
-    if kind=="portable-range-v2" {children.push(fragments.portable_source_key(name)?);}
+   for region in &regions {let manifests=region.source.typed_manifest_names()?;for (kind,name) in manifests.iter() {
+    if kind==PROJECTION_INPUT_MANIFEST {children.push(fragments.projection_descriptor_key(name).map_err(std::io::Error::other)?);}
+    if kind=="physical-range-v1" {children.push(fragments.physical_range_key(name).map_err(std::io::Error::other)?);}
+    if kind=="portable-range-v2" {children.push(fragments.portable_source_key(name).map_err(std::io::Error::other)?);}
    }}
    children.sort_unstable();children.dedup();
    checkpoint.publish(bytes,children)?;
@@ -496,7 +502,7 @@ impl OutputComposition {
    // source closure. Only this successful handoff can release producer pins
    // and authorize retirement of the known complete writer nodes.
    fragments.finish_projection_publication()?;
-   publication.finish().map_err(|error|error.to_string())?;
+   publication.finish()?;
   }
   self.regions=regions;self.current.clear();self.mutable_ordinals.clear();self.finalized.clear();self.finalized_count=0;self.source_shared_locators=0;self.region_starts.clear();self.current_receipts.clear();self.current_sequence=None;self.current_by_proof.clear();self.current_proof_payload_bytes=0;
   let retired:Vec<_>=self.prepared.keys().filter(|proof|!self.proof_is_live(proof)).cloned().collect();

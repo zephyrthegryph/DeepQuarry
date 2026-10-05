@@ -5930,12 +5930,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             }
             session.output_composition.finish_aggregate_children(&mut session.graph);
             if let Err(error)=session.output_composition.publish(&mut session.procedure_fragments){
+                if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}
                 if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered composition publication fallback: {error}");}
             }
             trace(&format!("ordered composition: retained_reused={} admitted={} rejected={} resident_bytes={}",session.output_composition.reused,session.output_composition.admitted,session.output_composition.rejected,session.output_composition.resident_bytes()));
             session.emission_plans.finish(&session.active_keys);
             trace(&format!("procedure parent phases complete: prepare={parent_prepare_seconds:.3}s wait={parent_wait_seconds:.3}s section={parent_section_seconds:.3}s link={parent_link_seconds:.3}s records_helpers={parent_record_seconds:.3}s fragments={parent_fragment_seconds:.3}s"));
-            session.procedure_fragments.finish(&session.active_keys);
+            session.procedure_fragments.finish(&session.active_keys).map_err(|error|error.to_string())?;
             trace(&format!("linked output objects: typed_rows_reused={} metadata_only_reused={} wire_relinked={} retained_projection_hits={} shared_projection_hits={} code_read_bytes={} code_hydration_seconds={:.3}",
                 session.procedure_fragments.stats.linked_rows_reused,session.procedure_fragments.stats.metadata_only_reused,session.procedure_fragments.stats.wire_relinked,session.procedure_fragments.stats.retained_projection_hits,session.procedure_fragments.stats.shared_projection_hits,session.procedure_fragments.stats.code_read_bytes,
                 session.procedure_fragments.stats.code_hydration_seconds));

@@ -539,7 +539,7 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
   let prefetch=closed_prefetch(expected,plans).or_else(||if !encoded.is_empty()||!plans.is_empty(){None}else{cache().lock().unwrap_or_else(|e|e.into_inner()).groups.get(group).and_then(|(_,_,_,observation,_)|observation.clone())});
   let Some(context)=context else{return Ok(());};
   let records=context.records.clone();
-  let stage=Arc::new(records.store().begin_producer_stage(None).map_err(|e|e.to_string())?);
+  let Some(stage)=context.publication_stage().map_err(|e|e.to_string())? else{return Ok(());};
   let mut seen=HashSet::new();let unique_expected:Vec<_>=expected.iter().filter(|key|seen.insert(key.as_str())).cloned().collect();
   let (members,locators,mut children)=loop{
    match member_source::MemberSet::capture_owned(&records,&stage,&unique_expected,&changed,inherited){
@@ -575,8 +575,7 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
   // The live generation window acquires both immutable result and selector
   // before this local writer can retire. Only successful scope publication
   // releases the preceding complete generation.
-  context.select(group,&root).map_err(|e|e.to_string())?;
-  stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+  context.select_published(group,&root,&stage).map_err(|e|e.to_string())?;
   let charge=bytes.len().saturating_mul(2).saturating_add(members.resident_bytes());
   let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
   retain_group(&mut cache,group.to_owned(),Arc::new(members),header,output,prefetch,charge);Ok(())

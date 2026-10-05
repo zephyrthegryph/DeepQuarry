@@ -52,6 +52,7 @@ impl Drop for Lease {
         drop(self.db.take());
         drop(self.lock.take());
         if std::env::var_os("DM_BUILD_TRACE").is_some() {
+            crate::producer_stage::trace_lifecycle();
             eprintln!("DM_BUILD_TRACE store connection close: {} {:.3}s cache_bytes={} reason={}",self.path.display(),started.elapsed().as_secs_f64(),self.permit.0,self.close_reason);
         }
     }

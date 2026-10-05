@@ -364,7 +364,7 @@ impl ProcedureFragments {
       // inventory before starting another bounded receiver frontier.
       if self.projection_stage.as_ref().is_some_and(|stage|stage.owned_member_count()>=4096||stage.retained_bytes()>=4*1024*1024){
         let receipts=std::mem::take(&mut self.physical_receipts);
-        let finished=self.finish_projection_publication();
+        let finished=self.finish_projection_publication().map_err(|error|error.to_string());
         self.physical_receipts=receipts;
         finished?;
         if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE projection producer frontier rotated");}
@@ -588,16 +588,16 @@ impl ProcedureFragments {
       if let Some(inventory)=&self.range_inventory{inventory.lock().unwrap_or_else(|error|error.into_inner()).remember(row);}Ok(())
     }
     pub(super) fn remember_range_witness(&self,row:dm_store::ReadWitness){if let Some(inventory)=&self.range_inventory{inventory.lock().unwrap_or_else(|error|error.into_inner()).remember(row);}}
-    pub(super) fn finish_projection_publication(&mut self)->Result<(),String>{
-        self.flush_checked().map_err(|error|error.to_string())?;
+    pub(super) fn finish_projection_publication(&mut self)->std::io::Result<()>{
+        self.flush_checked()?;
         for row in &self.projection_complete{self.remember_range_witness(row.clone());}
-        if let Some(store)=&self.store{for rows in self.projection_complete.chunks(128){if !matches!(store.mark_retirable_roots(rows,None).map_err(|error|error.to_string())?,dm_store::Commit::Applied){return Err("projection eligibility conflicted".into());}}}
+        if let Some(store)=&self.store{for rows in self.projection_complete.chunks(128){if !matches!(store.mark_retirable_roots(rows,None)?,dm_store::Commit::Applied){return Err(std::io::Error::other("projection eligibility conflicted"));}}}
         if let (Some(inventory),Some(store),Some(_stage))=(&self.range_inventory,&self.store,&self.projection_stage){
-            let inventory_stage=store.begin_producer_stage(None).map_err(|error|error.to_string())?;
-            if !inventory.lock().unwrap_or_else(|error|error.into_inner()).publish(&inventory_stage).map_err(|error|error.to_string())?{return Err("range inventory ownership handoff unavailable".into());}
-            inventory_stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;
+            let inventory_stage=store.begin_producer_stage(None)?;
+            if !inventory.lock().unwrap_or_else(|error|error.into_inner()).publish(&inventory_stage)?{return Err(std::io::Error::other("range inventory ownership handoff unavailable"));}
+            inventory_stage.mark_complete_packed_members(None)?;
         }
-        if let Some(stage)=&self.projection_stage{stage.mark_complete_packed_members(None).map_err(|error|error.to_string())?;}
+        if let Some(stage)=&self.projection_stage{stage.mark_complete_packed_members(None)?;}
         self.projection_complete.clear();self.physical_receipts.clear();self.projection_stage=None;Ok(())
     }
     pub(super) fn read_projection_descriptor(&self,key:&dm_store::Key)->Result<Option<(super::portable_projection::Descriptor,dm_store::RootPin)>,String>{
@@ -872,7 +872,7 @@ impl ProcedureFragments {
         self.body_stage=None;self.body_stage_rows=0;self.body_edges.clear();
         self.packed_pending.clear();self.pending.clear();self.pending_bytes=0;Ok(())
     }
-    pub fn finish(&mut self, active: &std::collections::BTreeSet<crate::ProcKey>) {
+    pub fn finish(&mut self, active: &std::collections::BTreeSet<crate::ProcKey>)->std::io::Result<()> {
         self.handles.retain(|key, _| active.contains(key));
         self.metadata_bytes = self.handles.iter().map(|(key, handle)| handle_charge(key, handle)).sum::<usize>();
         let payloads: HashSet<_> = self.handles.values().map(|handle| handle.payload.as_str()).collect();
@@ -880,10 +880,10 @@ impl ProcedureFragments {
         self.resident_bytes = self.resident.values().map(|entry| entry.charge).sum();
         self.admitted_bytes = self.resident.values().filter(|entry| entry.admitted).map(|entry| entry.charge).sum();
         self.recency.retain(|(key, tick)| self.resident.get(key).is_some_and(|entry| entry.used == *tick));
-        if let Err(error)=self.flush_checked(){eprintln!("DM_STORE body inventory publication deferred: {error}");return;}
-        if let Err(error)=self.publish_body_inventory(active){eprintln!("DM_STORE body inventory publication deferred: {error}");}
-        if let Some(stage)=&self.body_stage{if let Err(error)=stage.mark_complete_packed_members(None){eprintln!("DM_STORE body final eligibility deferred: {error}");return;}}
-        self.body_stage=None;self.body_stage_rows=0;
+        if let Err(error)=self.flush_checked(){if dm_store::source_error::is_required_source_error(&error){return Err(error);}eprintln!("DM_STORE body inventory publication deferred: {error}");return Ok(());}
+        if let Err(error)=self.publish_body_inventory(active){if dm_store::source_error::is_required_source_error(&error){return Err(error);}eprintln!("DM_STORE body inventory publication deferred: {error}");}
+        if let Some(stage)=&self.body_stage{if let Err(error)=stage.mark_complete_packed_members(None){if dm_store::source_error::is_required_source_error(&error){return Err(error);}eprintln!("DM_STORE body final eligibility deferred: {error}");return Ok(());}}
+        self.body_stage=None;self.body_stage_rows=0;Ok(())
     }
     /// Ownership inventory only: neither existence nor this head licenses a
     /// semantic cache hit. Each candidate still validates its current inputs.

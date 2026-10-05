@@ -6,6 +6,14 @@ use std::sync::{Arc,Mutex,atomic::AtomicU64};
 const NAMESPACE:&str="producer-stage-roots-v1";
 const MEMBERS:usize=8192;
 const METADATA:usize=8*1024*1024;
+static APPEND_COMMITS:AtomicU64=AtomicU64::new(0);
+static RESERIALIZED_KEYS:AtomicU64=AtomicU64::new(0);
+static ADMITTED_KEYS:AtomicU64=AtomicU64::new(0);
+static ELIGIBLE_ROOTS:AtomicU64=AtomicU64::new(0);
+static GROUP_HANDOFFS:AtomicU64=AtomicU64::new(0);
+pub(super) fn trace_lifecycle(){
+    eprintln!("DM_BUILD_TRACE producer lifecycle totals: append_commits={} existing_bucket_keys_reserialized={} newly_admitted_keys={} eligibility_roots={} group_handoffs={}",APPEND_COMMITS.load(Ordering::Relaxed),RESERIALIZED_KEYS.load(Ordering::Relaxed),ADMITTED_KEYS.load(Ordering::Relaxed),ELIGIBLE_ROOTS.load(Ordering::Relaxed),GROUP_HANDOFFS.load(Ordering::Relaxed));
+}
 static NEXT:AtomicU64=AtomicU64::new(1);
 #[derive(Clone,Debug)]
 pub struct ProducerStage(Arc<Stage>);
@@ -13,8 +21,8 @@ pub struct ProducerStage(Arc<Stage>);
 struct Stage{store:Store,state:Mutex<State>}
 #[derive(Debug)]
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,written:BTreeMap<Key,Digest256>,written_bytes:usize,bytes:usize}
-struct OwnershipDelta{witness_digest:Option<String>,buckets:Vec<ReadWitness>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
-impl OwnershipDelta{fn apply(self,state:&mut State){if let Some(digest)=self.witness_digest{state.witness.value_digest=Some(digest);state.buckets=self.buckets;}for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
+struct OwnershipDelta{reserialized:usize,witness_digest:Option<String>,buckets:Vec<ReadWitness>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
+impl OwnershipDelta{fn apply(self,state:&mut State){if !self.additions.is_empty(){APPEND_COMMITS.fetch_add(1,Ordering::Relaxed);RESERIALIZED_KEYS.fetch_add(self.reserialized as u64,Ordering::Relaxed);ADMITTED_KEYS.fetch_add(self.additions.len() as u64,Ordering::Relaxed);}if let Some(digest)=self.witness_digest{state.witness.value_digest=Some(digest);state.buckets=self.buckets;}for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
 #[derive(Debug)]
 struct CapacityError(&'static str);
 impl std::fmt::Display for CapacityError{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.write_str(self.0)}}
@@ -51,6 +59,7 @@ impl ProducerStage{
         let witnesses=self.0.store.witness_many(std::slice::from_ref(&key),64*1024,None)?;
         if witnesses.len()!=1||witnesses[0].value_digest.as_deref()!=Some(digest.as_str()){return Err(invalid_data("owned payload group changed before handoff"));}
         if receiver.retain_named(&witnesses,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group handoff conflicted"));}
+        GROUP_HANDOFFS.fetch_add(1,Ordering::Relaxed);
         // Only Applied receiving ownership permits eligibility; failures retain
         // the leaf writer's original live ownership and cannot retire children.
         self.mark_complete_packed_members(None)?;
@@ -74,6 +83,7 @@ impl ProducerStage{
             let mut metadata=0usize;
             for row in &expected{let encoded=row.key.encode()?;metadata=metadata.saturating_add(encoded.len()).saturating_add(row.key.namespace.len()).saturating_add(row.key.name.len());if metadata>2*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"witness metadata exceeds bound"));}}
             if !matches!(self.0.store.mark_retirable_roots(&expected,cancel)?,Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"staged member eligibility conflicted"));}
+            ELIGIBLE_ROOTS.fetch_add(expected.len() as u64,Ordering::Relaxed);
             for witness in expected{if state.written.remove(&witness.key).is_some(){state.written_bytes=state.written_bytes.saturating_sub(witness.key.namespace.len()+witness.key.name.len()+128);}}
         }Ok(())
     }
@@ -203,7 +213,7 @@ impl ProducerStage{
         let mut witnesses=Vec::with_capacity(bucket_changes.len()+1+observed.len());witnesses.push(state.witness.clone());witnesses.extend_from_slice(observed);
         witnesses.extend(changed_witnesses);
         let result=store.commit_admitted_publication_transaction(&witnesses,&publication,cancel,65_042,namespace,Some(&edges),None,admissions,transaction)?;
-        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{witness_digest:(!additions.is_empty()).then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
+        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{reserialized:if additions.is_empty(){0}else{state.ordered.len()%512},witness_digest:(!additions.is_empty()).then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
         Ok((result,delta))
     }
 }

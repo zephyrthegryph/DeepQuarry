@@ -80,7 +80,26 @@ impl OwnerArtifactContext {
         state.complete = true;
         Ok(())
     }
+    /// Fresh owner members and metadata publish directly into this bounded
+    /// current-generation window. No per-owner stage/transfer/retirement exists.
+    pub(super) fn publication_stage(&self) -> io::Result<Option<Arc<ProducerStage>>> {
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        if !state.active{return Err(io::Error::other("owner generation is not active"));}
+        if !state.complete{return Ok(None);}
+        if !state.pending.is_empty() && (state.pending.len()>=32
+            || state.window.owned_member_count()>=2048
+            || state.window.retained_bytes()>=4*1024*1024) {
+            self.flush_page(&mut state)?;
+        }
+        Ok(Some(Arc::clone(&state.window)))
+    }
+    pub(super) fn select_published(&self, group:&str, root:&str, stage:&Arc<ProducerStage>)->io::Result<()> {
+        self.select_inner(group,root,Some(stage))
+    }
     pub(super) fn select(&self, group: &str, root: &str) -> io::Result<()> {
+        self.select_inner(group,root,None)
+    }
+    fn select_inner(&self, group:&str, root:&str, published:Option<&Arc<ProducerStage>>)->io::Result<()> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if !state.active {
             return Err(io::Error::other("owner generation is not active"));
@@ -110,14 +129,20 @@ impl OwnerArtifactContext {
         if witnesses.len() != 2 || witnesses.iter().any(|row| row.value_digest.is_none()) {
             return Err(io::Error::other("selected owner source disappeared"));
         }
-        if state.window.retain_named(&witnesses, None)? != Commit::Applied {
+        // The synchronous Applied writer already owns these exact rows. Only
+        // accepted carried/cold roots require a separate ownership transfer.
+        if let Some(stage)=published {
+            if !Arc::ptr_eq(stage,&state.window)||keys.iter().any(|key|!stage.owns(key)){
+                return Err(io::Error::other("owner publication window mismatch"));
+            }
+        } else if state.window.retain_named(&witnesses, None)? != Commit::Applied {
             return Err(io::Error::other("selected owner source changed"));
         }
         state.leases.push(lease);
         state.bytes += extra;
         state.selected.insert(group.to_owned(), root.to_owned());
         state.pending.push((group.to_owned(), root.to_owned()));
-        if state.pending.len() >= 128 {
+        if state.pending.len() >= 32 {
             self.flush_page(&mut state)?;
         }
         Ok(())
@@ -182,6 +207,24 @@ impl OwnerArtifactContext {
             return Ok(());
         }
         self.flush_page(&mut state).map_err(|e| e.to_string())?;
+        // Smaller ownership windows must not enlarge the complete head beyond
+        // its child/byte limits. Immutable fanout nodes own exact page roots.
+        if state.pages.len()>512 {
+            let mut groups=Vec::new();
+            for pages in state.pages.chunks(128) {
+                let mut buffer=dm_store::BoundedBytes::new(64*1024);
+                serde::Serialize::serialize(pages,&mut rmp_serde::Serializer::new(&mut buffer)).map_err(|e|e.to_string())?;
+                let bytes=buffer.into_inner();
+                let name=format!("owner-generation-fanout:{:x}",Sha256::digest(&bytes));
+                let key=self.records.locator_key(&name);
+                let edges=BTreeMap::from([(key.clone(),pages.to_vec())]);
+                if self.records.write_many_borrowed_owned(&[(&name,&bytes)],&edges,&state.generation,None).map_err(|e|e.to_string())?!=Commit::Applied {
+                    return Err("owner generation fanout publication conflict".into());
+                }
+                groups.push(key);
+            }
+            state.pages=groups;
+        }
         let mut buffer = dm_store::BoundedBytes::new(128 * 1024);
         serde::Serialize::serialize(
             &(1u32, state.selected.len(), &state.pages),
