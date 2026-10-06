@@ -524,7 +524,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                     },
                     Err(_)=>capture.failed=true,
                 }
-                for key in &simple.strings {if let Some(id)=strings.0.get(simple.string_bytes(key))? {capture.string(id,dmb);}}
+                for key in &simple.strings {if let Some(id)=strings.0.get(simple.string_bytes(key))? {capture.string(id,dmb)?;}}
             }
             let code_id = dmb.append_list(words.into()).map_err(|error|error.to_string())?;
             let local_ids = simple
@@ -533,7 +533,7 @@ pub(super) fn emit_initializer_groups_with_pool(
                 .map(|name| append_null_variable(dmb, strings, name))
                 .collect::<Result<Vec<_>,_>>()?;
             if let Some(capture)=range_capture.as_deref_mut() {for name in &simple.local_names {
-                if let Some(id)=strings.0.get(name.as_bytes())? {capture.string(id,dmb);}
+                if let Some(id)=strings.0.get(name.as_bytes())? {capture.string(id,dmb)?;}
             }}
             let local_id = dmb.append_list(local_ids.into()).map_err(|error|error.to_string())?;
             let empty_args = dmb.append_list(vec![].into()).map_err(|error|error.to_string())?;
@@ -582,12 +582,15 @@ pub(super) struct InitializerCapture {
     bytes:usize,failed:bool,
 }
 impl InitializerCapture {
-    fn string(&mut self,id:u32,image:&impl AssemblyImage) {
-        if self.failed||crate::native_reserved_string_id(id){return;}
-        let Some(bytes)=image.string(id) else {self.failed=true;return;};
+    fn string(&mut self,id:u32,image:&impl AssemblyImage)->Result<(),String> {
+        if self.failed||crate::native_reserved_string_id(id){return Ok(());}
+        // Addressed rows cannot lend an evictable string through the native
+        // borrowed-table adapter. Keep its owned source lease through capture.
+        let Some(bytes)=image.string_value(id).map_err(|error|error.to_string())? else {self.failed=true;return Ok(());};
         self.bytes=self.bytes.saturating_add(bytes.len()+96);
-        if self.bytes>16*1024*1024||self.strings.len()>=65536 {self.failed=true;return;}
-        self.strings.push(range_recipe::StringRead{old:id,bytes:Arc::from(bytes)});
+        if self.bytes>16*1024*1024||self.strings.len()>=65536 {self.failed=true;return Ok(());}
+        self.strings.push(range_recipe::StringRead{old:id,bytes:Arc::from(bytes.as_ref())});
+        Ok(())
     }
 }
 #[derive(serde::Serialize,serde::Deserialize)]

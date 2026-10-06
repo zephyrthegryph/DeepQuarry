@@ -488,16 +488,16 @@ fn proc_metadata(
     base: Option<(&dyn AssemblyImage, &Proc)>,
 ) -> Result<(ProcMetadata, Vec<Item>), String> {
     let inherited = base.map(|(_, proc)| proc);
+    let inherited_string = |slot: usize| -> Result<Option<Vec<u8>>, String> {
+        let Some((image, proc)) = base else { return Ok(None); };
+        image.string_value(proc.strings[slot])
+            .map(|value| value.map(|bytes| bytes.as_ref().to_vec()))
+            .map_err(|error| error.to_string())
+    };
     let metadata = ProcMetadata {
-        name: base
-            .and_then(|(dmb, proc)| dmb.string(proc.strings[1]))
-            .map(<[u8]>::to_vec),
-        description: base
-            .and_then(|(dmb, proc)| dmb.string(proc.strings[2]))
-            .map(<[u8]>::to_vec),
-        category: base
-            .and_then(|(dmb, proc)| dmb.string(proc.strings[3]))
-            .map(<[u8]>::to_vec),
+        name: inherited_string(1)?,
+        description: inherited_string(2)?,
+        category: inherited_string(3)?,
         source_parameter: inherited.map_or(255, |proc| proc.source_parameter),
         source_kind: inherited.map_or(0, |proc| proc.source_kind),
         flags: inherited.map_or(4, Proc::effective_flags),
@@ -1929,7 +1929,9 @@ fn persist_procedure_range(
         }
     }
     fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();
-    composition.finalize_object(&row.proof)?;Ok(())
+    composition.finalize_object(&row.proof)?;
+    if let Err(error)=composition.publish_completed_prefix(fragments){if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}static PREFIX_DECLINES:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);if PREFIX_DECLINES.fetch_add(1,std::sync::atomic::Ordering::Relaxed)<16{eprintln!("DM_STORE completed output prefix publication fallback: {error}");}}
+    Ok(())
 }
 /// Recompose a cached authored node using only its explicit output dependencies.
 /// No signature parsing, lower frame, symbolic body, or metadata reconstruction
