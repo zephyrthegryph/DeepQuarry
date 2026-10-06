@@ -325,3 +325,27 @@ plus a source-validated resident pair projection that skips optional persistent
 facet publication for actual resident/staged lists. Owned disk handles keep
 the existing authenticated facet path. The existing field trace now counts
 actual variable-observation hits and misses. Build/measurements are pending.
+
+## Bounded member-reader and resident-facet executable
+
+The next prototype build succeeded in 5m22s. W stopped at 295.059s without
+DMB/RSC. Semantic fingerprint inputs are unchanged from f23aa28490 to
+29f1660d0f; physical emission namespaces changed. Default prefetch completed
+at 77.193s. Its first two operation-prefetch windows were 0.044s/0.069s with
+zero/one traced store transaction, consistent with cold physical misses rather
+than a measurement of positive cached ownership transfer. The first wire
+window took 18.939s. At 258.702s, 17408 owners had been emitted; nested totals
+included emit_total 130.357s, owner_finish 63.172s, emit_receipts 40.348s,
+window_flush 33.516s, setup 11.375s and members 9.136s. These overlap, including
+receipt capture that flushes queued output under admission pressure.
+
+A sampled later trace recorded 900527 variable-observation hits and 12837
+misses (98.6% hits). Reuse is active. The sampled later window added 6.575s of
+owner finalization and only 0.158s receipt capture, identifying synchronous
+owner publication as the next bottleneck. Metadata/selectors already batch;
+member-page capture still writes and retains fresh pages per owner. Child-page
+publication batching is being implemented before parent metadata/selection.
+
+W peak private memory was 1365659648 bytes; OS reads/writes were
+25042608425/18788500911 bytes. No edit cases ran. X is the same-executable warm
+comparison. No successful end-to-end or iteration-speed result is claimed.
