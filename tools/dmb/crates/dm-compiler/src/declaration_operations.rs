@@ -276,6 +276,8 @@ fn retain(cache:&mut Cache,key:String,plan:Arc<Plan>,size:usize){
 pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>],context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String> {
 
  let _timing=declaration_objects::timing(9);
+ let trace=std::env::var_os("DM_BUILD_TRACE").is_some();let started=std::time::Instant::now();
+ if trace{eprintln!("DM_BUILD_TRACE operation prefetch start: owners={} members={}",plans.len(),plans.iter().map(|plan|plan.operation_keys.len()).sum::<usize>());}
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());let Some(store)=cache.store.clone()else{return Ok(());};let packed=cache.packed.clone();
  // Absence hints live only for this bounded prefetch/consumption window. They
  // never authorize output and are renewed on the next authoritative read.
@@ -291,10 +293,12 @@ pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>],context
  let grouped_keys:HashSet<_>=group_keys.iter().filter_map(|key|cache.groups.get(key)).flat_map(|(plans,_,_,_,_)|plans.keys().cloned()).collect();
  let keys:Vec<_>=owners.iter().flat_map(|keys|keys.iter().map(|key|Key::new(NAMESPACE,key.clone()))).filter(|key|!grouped_keys.contains(&key.name)&&!cache.rows.contains_key(&key.name)&&!cache.missing.contains(&key.name)).collect();
  for batch in keys.chunks(4096){default_plans::read_named_stage(packed.as_ref(),&store,batch,64*1024,4*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {if let Some(plan)=decode_plan(&bytes){retain(&mut cache,key.name.clone(),Arc::new(plan),bytes.len()*2+key.name.len()+128);return;}}if cache.missing.len()<16_384 {cache.missing.insert(key.name.clone());}});}
+ if trace{eprintln!("DM_BUILD_TRACE operation prefetch complete: owners={} groups={} elapsed={:.3}s",plans.len(),group_keys.len(),started.elapsed().as_secs_f64());}
  Ok(())
 }
 fn read_owner_groups(cache:&mut Cache,context:&Arc<OwnerArtifactContext>,keys:&[String])->Result<(),String> {
- for batch in keys.chunks(4){read_modern_owner_window(cache,&context.records,context,batch)?;}Ok(())
+ // The existing1MiB transport guard recursively splits oversized cohorts.
+ for batch in keys.chunks(32){read_modern_owner_window(cache,&context.records,context,batch)?;}Ok(())
 }
 // Release only optional cache references on pressure. Escaped source/payload
 // leases remain charged and can still force the conservative derivation path.
@@ -328,16 +332,24 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
  if rows.len()!=keys.len(){return Err("owner metadata source extent".into());}
  let mut selected=Vec::new();
  for (key,row) in keys.iter().zip(rows) {
-  let Some((bytes,_receipt))=row else{if let Some((_,_,_,_,charge))=cache.groups.remove(key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}cache.group_absent.insert(key.clone());continue;};
+  let Some((bytes,receipt))=row else{if let Some((_,_,_,_,charge))=cache.groups.remove(key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}cache.group_absent.insert(key.clone());continue;};
   let root=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;
   if !root.strip_prefix("owner-metadata:").is_some_and(|sha|sha.len()==64&&sha.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))){return Err("owner metadata selector malformed".into());}
-  context.select(key,root).map_err(|e|e.to_string())?;
-  selected.push((key,root.to_owned()));
+  selected.push((key,root.to_owned(),receipt));
  }
- let names:Vec<_>=selected.iter().map(|(_,root)|root.clone()).collect();
+ let names:Vec<_>=selected.iter().map(|(_,root,_)|root.clone()).collect();
  let metadata=match records.read_many_owned_receipts(&names,1024*1024,1024*1024,&stage,None){Ok(rows)=>rows,Err(error)if error.kind()==std::io::ErrorKind::InvalidInput&&keys.len()>1=>{drop(stage);drop(transport);drop(selected);drop(names);let middle=keys.len()/2;read_modern_owner_window(cache,records,context,&keys[..middle])?;return read_modern_owner_window(cache,records,context,&keys[middle..]);},Err(error)=>return Err(error.to_string())};
  if metadata.len()!=selected.len(){return Err("owner metadata extent mismatch".into());}
- for ((key,root),row) in selected.into_iter().zip(metadata) {
+ // Existing owned receipts retain both source heads before selection handoff.
+ // Verify the actual immutable metadata digest before recording current roots.
+ let mut selections=Vec::new();
+ for ((key,root,selector),row) in selected.iter().zip(&metadata){
+  let Some((bytes,result))=row else{return Err("owned owner metadata missing".into());};
+  if format!("owner-metadata:{:x}",Sha256::digest(bytes))!=*root{return Err("owner metadata payload digest".into());}
+  selections.push((key.as_str(),root.as_str(),selector,result));
+ }
+ context.select_many(&selections).map_err(|e|e.to_string())?;drop(selections);
+ for ((key,root,_selector),row) in selected.into_iter().zip(metadata) {
   let Some((bytes,_receipt))=row else{return Err("owned owner metadata missing".into());};
   if format!("owner-metadata:{:x}",Sha256::digest(&bytes))!=root{return Err("owner metadata payload digest".into());}
   let allowance=owner_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("owner metadata framing unsupported")?;

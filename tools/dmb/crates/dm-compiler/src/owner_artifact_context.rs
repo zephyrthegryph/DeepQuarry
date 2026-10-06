@@ -145,6 +145,37 @@ impl OwnerArtifactContext {
     pub(super) fn select(&self, group: &str, root: &str) -> io::Result<()> {
         self.select_inner(group,root,None)
     }
+    /// Transfer only exact accepted selector/result receipts. Source stages stay
+    /// live through the atomic handoff; page rotation never strands later rows.
+    pub(super) fn select_many(&self,rows:&[(&str,&str,&dm_store::OwnedPackedReceipt,&dm_store::OwnedPackedReceipt)])->io::Result<()> {
+        if rows.len()>32{return Err(io::Error::new(io::ErrorKind::InvalidInput,"owner selection cohort exceeds32"));}
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        self.flush_queued(&mut state)?;
+        if !state.active{return Err(io::Error::other("owner generation is not active"));}
+        let mut at=0;
+        while at<rows.len()&&state.complete {
+            if state.pending.len()>=32{self.flush_page(&mut state)?;}
+            let room=32usize.checked_sub(state.pending.len()).ok_or_else(||io::Error::other("owner selection pending count invalid"))?;
+            let end=at.checked_add(room).ok_or_else(||io::Error::other("owner selection count overflow"))?.min(rows.len());
+            let mut accepted:Vec<(&str,&str,usize,AllocationReservation)>=Vec::new();let mut receipts=Vec::new();
+            for &(group,root,selector,result) in &rows[at..end] {
+                if selector.key()!=&self.records.locator_key(group)||result.key()!=&self.records.locator_key(root){return Err(io::Error::new(io::ErrorKind::InvalidInput,"owner selection receipt address mismatch"));}
+                if accepted.iter().rev().find(|(old,_,_,_)|*old==group).map(|(_,old,_,_)|*old==root).unwrap_or_else(||state.selected.get(group).is_some_and(|old|old==root)){continue;}
+                let extra=group.len()+root.len()+192;
+                let lease=if state.records+state.pending.len()+accepted.len()<65536 {super::member_source::reserve_scratch(extra.saturating_mul(4).saturating_add(1024)).ok()}else{None};
+                let Some(lease)=lease else {state.complete=false;eprintln!("DM_STORE owner current generation retained prior root: metadata pressure");return Ok(());};
+                receipts.push(selector);receipts.push(result);accepted.push((group,root,extra,lease));
+            }
+            if !receipts.is_empty(){
+                let matched=self.records.admit_owned_receipts(&receipts,&state.window,None)?;
+                if matched.len()!=receipts.len()||matched.iter().any(|accepted|!*accepted){return Err(io::Error::other("selected owner receipt changed"));}
+            }
+            for(group,root,extra,lease)in accepted {state.leases.push(lease);state.bytes+=extra;state.selected.insert(group.to_owned(),root.to_owned());state.pending.push((group.to_owned(),root.to_owned()));}
+            if state.pending.len()>=32 {self.flush_page(&mut state)?;}
+            at=end;
+        }
+        Ok(())
+    }
     fn select_inner(&self, group:&str, root:&str, published:Option<&Arc<ProducerStage>>)->io::Result<()> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         self.flush_queued(&mut state)?;
