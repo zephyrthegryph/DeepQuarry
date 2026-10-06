@@ -41,6 +41,18 @@ thread_local! {static OUTPUT_WINDOW:RefCell<OutputWindow>=RefCell::new(OutputWin
 /// Each token freezes list history immediately; only typed page publication is
 /// deferred. A reopened owner cannot change an earlier fragment's list bytes.
 pub(super) fn discard_output_window(){OUTPUT_WINDOW.with(|window|*window.borrow_mut()=OutputWindow::default());}
+/// Seal deferred owners before admitting another member source. Pending
+/// OwnerObjects retain source leases even when the optional cache evicts them.
+/// Keep 2.5 MiB of the fixed 4 MiB workspace available for authoring scratch.
+pub(super) fn prepare_owner_admission(image:&mut impl dm_output::assembly::AssemblyImage)->Result<(),String>{
+ let live=declaration_operations::member_workspace_bytes();
+ let pending=OUTPUT_WINDOW.with(|window|window.borrow().pending.len());
+ if pending>0&&live>=1536*1024 {
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner output admission seal: owners={pending} member_workspace_bytes={live}");}
+  flush_output_window(image)?;
+ }
+ Ok(())
+}
 pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyImage)->Result<(),String>{
  let _timing=timing(8);
  let window=OUTPUT_WINDOW.with(|window|std::mem::take(&mut *window.borrow_mut()));
@@ -597,6 +609,7 @@ pub(super) fn composition_report(before:[usize;18])->String{let now=composition_
 pub(super) fn replay_independent_group(items:&[&Item],plans:&[Arc<super::default_plans::OwnerDeclarationPlan>],image:&mut impl dm_output::assembly::AssemblyImage,strings:&mut crate::bootstrap::StringIndex,resources:&HashMap<String,u32>,classes:&ClassPaths,pending:&mut Vec<crate::bootstrap::PendingDynamic>,metadata:&mut crate::bootstrap::TypeMetadataState,context:Option<Arc<declaration_operations::OwnerArtifactContext>>)->Result<usize,String>{
  use byond_dmb::dmb::ClassReferenceTable as Table;
  use dm_output::{range_relocation::{RangeOperand,TableKind},wire_image::{PhysicalRange,VirtualRangeView}};
+ prepare_owner_admission(image)?;
  if items.len()<2||items.len()>64||items.len()!=plans.len(){return Ok(0);}COMPOSED_ATTEMPTS.fetch_add(1,Ordering::Relaxed);
  // Mint current header facts during one immutable admission borrow. Inherited
  // parent DAGs share validation here; the memo is dropped before mutable output

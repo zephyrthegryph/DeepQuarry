@@ -3869,6 +3869,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     for (item,owner_plan) in group.iter().zip(plans) {
         if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths.get(item.header.trim())?.ok_or("missing allocated type")?) {
             let class=class_paths.get(item.header.trim())?.ok_or("missing allocated type")?;
+            declaration_objects::prepare_owner_admission(&mut dmb)?;
             let scope=declaration_objects::activate(item,owner_plan,session.owner_artifacts.clone())?;
             if let Some(input)=declaration_objects::begin_output_header(class,&dmb,&type_metadata)? {
                 if declaration_objects::replay_output(&input,class,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata)? {
@@ -6973,6 +6974,7 @@ fn emit_type<'a>(
     let path = item.header.trim();
     let group_preapplied=classes.get(path)?.is_some_and(|class|metadata.group_preapplied.contains(&class));
     let has_owner_program=!owner_plan.operation_keys.is_empty();
+    declaration_objects::prepare_owner_admission(dmb)?;
     let owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan,owner_artifacts)?)};
     // Initializer diagnostics may be collected by the audit. Accepted source
     // finalization failures use the outer Result and always abort this request.
