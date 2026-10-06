@@ -53,6 +53,14 @@ impl GlobalFields {
         if self.fields.len()!=self.identities.len()||self.identities.len()>65536{return Err("global field complete roster count mismatch".into());}
         self.fields.bind(store).map_err(|error|error.to_string())
     }
+    pub(super) fn bind_with_parent(&mut self,store:&dm_store::Store,records:&dm_store::PackedRecords,parent:&dm_store::OwnedPackedReceipt,stage:&dm_store::ProducerStage)->Result<(),String>{
+        if self.fields.len()!=self.identities.len()||self.identities.len()>65536{return Err("global field complete roster count mismatch".into());}
+        let Some(root)=self.fields.source_root()else{return self.bind(store);};
+        match records.owned_child_closure(parent,&[root],None).map_err(|error|error.to_string())?{
+            Some(proof)=>self.fields.bind_with_parent(store,stage,&proof).map_err(|error|error.to_string()),
+            None=>self.bind(store),
+        }
+    }
     pub(super) fn bind_from_empty_source(&mut self,store:&dm_store::Store,source:&Self)->Result<bool,String>{
         if self.fields.len()!=self.identities.len()||source.fields.len()!=source.identities.len(){return Err("global field complete roster count mismatch".into());}
         if !self.identities.is_empty()||!source.identities.is_empty(){return Ok(false);}

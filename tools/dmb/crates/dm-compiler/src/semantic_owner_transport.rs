@@ -4,7 +4,7 @@ use super::*;
 /// Binding transport can share an exact already-pinned empty reader. Every
 /// roster's authored header, slots and query descriptors are still validated
 /// by the hashed decoder before its returned source is admitted.
-pub(super) fn bind_source_global_fields(fields:&mut GlobalFields,store:&Store,context:Option<&SemanticArtifactContext>)->Result<(),String>{
+pub(super) fn bind_source_global_fields(fields:&mut GlobalFields,store:&Store,context:Option<&SemanticArtifactContext>,parent:Option<(&dm_store::OwnedPackedReceipt,&dm_store::ProducerStage)>)->Result<(),String>{
     if let Some(context)=context.filter(|context|context.store.same_store(store)).filter(|_|fields.is_empty()){
         let mut empty=context.empty_fields.lock().unwrap_or_else(|error|error.into_inner());
         if let Some(source)=empty.as_ref(){
@@ -16,6 +16,10 @@ pub(super) fn bind_source_global_fields(fields:&mut GlobalFields,store:&Store,co
         fields.bind(store)?;
         *empty=Some(fields.clone());
         return Ok(());
+    }
+    if let Some((receipt,stage))=parent{
+        let records=dm_store::PackedRecords::new(store.clone(),format!("{}-packed-v1",shard_namespace())).map_err(|error|error.to_string())?;
+        return fields.bind_with_parent(store,&records,receipt,stage);
     }
     fields.bind(store)
 }
