@@ -147,7 +147,7 @@ fn replay_override(recipe:&OverrideRecipe,class:u32,image:&mut impl AssemblyImag
  let Some((variable,flags,kind,owner))=override_binding(image,class,&recipe.name)?else{return Ok(false);};if owner!=recipe.owner||flags!=recipe.flags||flags&3==1||kind!=recipe.declared_kind{return Ok(false);}
  let resource=match &recipe.value{PropertyValue::Resource(path)=>match resources.get(path){Some(id)=>Some(*id),None=>return Ok(false)},_=>None};
  let list=image.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];
- if list!=0xffff&&image.list_mut(list).is_err(){return Ok(false);}image.class_mut(class as usize).map_err(|error|error.to_string())?;
+ if list!=0xffff{if let Err(error)=image.list_len(list){if member_source::is_required_source_error(&error){return Err(error.to_string());}return Ok(false);}}image.class_mut(class as usize).map_err(|error|error.to_string())?;
  for bytes in &recipe.intern{strings.intern_bytes(image,bytes)?;}
  let data=match &recipe.value{PropertyValue::Scalar(value)=>*value as u32,PropertyValue::Text(bytes)=>strings.intern_bytes(image,bytes)?,PropertyValue::Resource(_)=>resource.unwrap()};
  image.append_initial_value(class,variable,encode_tagged_constant(recipe.kind,data)).map_err(|error|error.to_string())?;Ok(true)
@@ -187,8 +187,8 @@ fn variable_recipe(source:&str,class:u32,snapshot:&Snapshot,dmb:&impl AssemblyIm
 fn replay_variable(recipe:&VariableRecipe,class:u32,dmb:&mut impl AssemblyImage,strings:&mut StringIndex,resources:&HashMap<String,u32>,mut metadata:Option<&mut TypeMetadataState>,pending:&mut Vec<PendingDynamic>)->Result<bool,String>{
  if recipe.static_name.is_some()&&metadata.is_none(){return Ok(false);}
  let defining=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[4];let footer=*dmb.variable_footer();
- if defining!=0xffff&&dmb.list_mut(defining).is_err(){return Ok(false);}
- if recipe.static_name.is_some()&&footer!=0xffff&&dmb.list_mut(footer).is_err(){return Ok(false);}
+ if defining!=0xffff{if let Err(error)=dmb.list_len(defining){if member_source::is_required_source_error(&error){return Err(error.to_string());}return Ok(false);}}
+ if recipe.static_name.is_some()&&footer!=0xffff{if let Err(error)=dmb.list_len(footer){if member_source::is_required_source_error(&error){return Err(error.to_string());}return Ok(false);}}
  let base=counts(dmb);let Some(variable)=(OwnedReference {table:OwnedTable::Variable,ordinal:0}).resolve(&base)else{return Ok(false);};
  if recipe.kind==6&&recipe.text.is_none(){return Ok(false);}
  let resource=if recipe.kind==12 {let Some(id)=recipe.resource.as_ref().and_then(|path|resources.get(path))else{return Ok(false);};Some(*id)}else{None};
