@@ -420,3 +420,13 @@ Executable source e50bdd6180 plus selective queue drains: check 38.47 seconds; b
 The global Store cache pool holds64MiB. With16MiB defaults it cannot retain the observed five-database working set. cbf95886f0 changes default leases to8MiB and adds once-process DM_STORE_CACHE_MIB=1..16; explicit limits stay unchanged. Check39.59 seconds; build6m47s. AM at8MiB also stopped without output (39,936 owners at bootstrap262.274 seconds). At the equal9,856-owner boundary AK→AM opens393→72, pressure closes355→12, checkpoints224→61, but checkpoint time32.044→31.153 seconds. Thus churn reduction is real; elapsed speed improvement is not established by these counters.
 
 f188059c38 replaces the initial-prefix recipe checkpoint with the existing branch-sensitive RowVersions producer facet. Resident and addressed lists obtain fixed-size proofs; all audited nonappend writes, prepends, replacement, relocation and mutable borrowing revoke them. Compiler suffix semantic validation remains. Two independent mutation/provenance reviews passed; compile check31.02 seconds. Executable measurement remains pending; no end-to-end or edit success is claimed.
+
+## AN / AO: append-prefix proof and remaining costs
+
+AN used f188059c38 with 8 MiB Store cache leases. Cargo check passed in 31.02 seconds; the executable build took 4m56s. Both AN and the identical executable/cache repeat AO reached the five-minute harness limit without DMB/RSC output; no edit latencies are available.
+
+AN's last completed window contained 43,072 declaration occurrences. Nested emission totals were setup 11.207 seconds, owner finish 67.536 seconds, and window flush 22.694 seconds. The operation Store performed 35 durable checkpoints taking 51.803 seconds, nested within publication work. These are redb allocator snapshots and durable flushes, not unaccounted per-owner Immediate commits.
+
+AO's last completed window contained 38,912 declaration occurrences at bootstrap 260.348 seconds. Nested totals were setup 46.091 seconds, owner activation 26.721 seconds, owner finish 0.140 seconds, and window flush 2.073 seconds. Cache reuse largely avoids publication, but decoding, source ownership, and replay validation remain substantial. Comparing these partial windows does not establish an end-to-end speed improvement.
+
+Subsequent committed changes reuse immutable projection capacity charges (2f6c9504ee), avoid duplicate exact-cursor string validation (6b000dbc81), reuse same-transaction verified delete HEADs within a bounded optional cache (ba7c3a4e37), and use producer class-row licenses for ancestry reads while retaining parent recursion (4b35152395). Their executable measurements are pending. No tests or runtime were run.
