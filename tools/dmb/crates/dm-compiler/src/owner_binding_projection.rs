@@ -125,7 +125,10 @@ impl<'a> Build<'a> {
   // Use the stored key's capacity, not this lookup key's independent allocation.
   if let Some((row,payload_charge))=key.as_ref().and_then(|key|self.cache.rows.get_key_value(key)).map(|(stored,(row,charge))|(Arc::clone(row),charge-stored.1.capacity()-128)){
    let strings_green=row.strings_license.as_ref().is_some_and(|license|dmb.accepts_string_prefix(license));
-   let mut valid=true;for witness in &row.witnesses{
+   // The aggregate producer license covers every captured variable/procedure
+   // and string prefix. Keep per-operand validation when it is unavailable.
+   let binding_green=!native&&row.binding_license.as_ref().is_some_and(|license|dmb.accepts_binding_prefix(license));
+   let mut valid=true;if !binding_green{for witness in &row.witnesses{
     let row_green=witness.license.as_ref().is_some_and(|license|if native{dmb.accepts_proc_row(license)}else{dmb.accepts_variable_row(license)});
     if row_green{self.licensed_rows+=1;}
     if strings_green{self.licensed_strings+=witness.strings.len();}
@@ -134,7 +137,7 @@ impl<'a> Build<'a> {
      if current.as_deref()!=Some(&witness.identity){valid=false;break;}
     }
     if !strings_green&&!current_strings(dmb,&witness.strings)?{valid=false;break;}
-   }
+   }}
    if valid{self.hits+=1;if self.current_bytes+payload_charge<=8*1024*1024{self.current_bytes+=payload_charge;self.current.insert((native,id),Arc::clone(&row));}return Ok(row);}
    if let Some(key)=&key{if let Some((_,charge))=self.cache.rows.remove(key){self.cache.bytes=self.cache.bytes.saturating_sub(charge);self.cache.order.retain(|old|old!=key);}}
   }
