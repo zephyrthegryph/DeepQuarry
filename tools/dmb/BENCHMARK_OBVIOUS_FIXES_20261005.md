@@ -258,3 +258,25 @@ Revision 8d21852065 additionally makes the publisher honor the shared one-worker
 Cargo -j1 build succeeded in 33.18 s. Fresh-cache initial preprocessing: expansion 12.480408 s, persistence 101.160264 s, total 114.123830 s. Disk reload: expansion 19.808571 s, persistence 6.800157 s, total 27.240510 s. Combined 141.364368 s under the shared 300-second cap. Both had zero diagnostics and 5613 dependencies. Reload republished two paths.
 
 Cold total is 49.12% below original stage profile A; the five-second change versus two-writer profile D is not an isolated proof of a contention improvement. The global worker limit is now actually respected. Per-file publisher calls took 26.912 s summed/nested while total persistence was 101.160 s. The difference is not a phase attribution: that counter excludes cohort flushes, ownership handoffs, eligibility, cleanup, final index publication, and earlier block/transition publication. Separate phase measurements are needed. No complete DMB timing is available.
+
+
+## Production preparation and reproduced restart defect
+
+Discovery diagnostic build succeeded in 4m38s under a 300-second build watchdog. It retains normal preprocessing/store profiles but compiles the unused dm-compiler backend with opt-level0; these are preparation diagnostics, never full DMB timings. Executable SHA256: 8FC26B367BA4AE79FC382E901F598A9EA1BC0CD618FC70B6B6EB74B8DE982FE0.
+
+Same owned fixture prefix and cache as failed production J: initial preparation 176.6470848 s (new preprocessor fingerprint, zero restored unit entries), including 117.241 s preprocessing persistence and 45.935 s prepared snapshot persistence. Second unchanged preparation 0.1077954 s, retained_hit=true, preprocessed=false, source_files_read=0. Both zero diagnostics and equal project/expanded digests. Two passes completed in 176.9135264 s under one shared300s watchdog; all owned fixture files cleaned.
+
+Fresh-process replay reproduced the production defect: restored5453, fresh_capture5457, dirty_paths5451, input_mismatch10948, and zero source SHA/length/child/dependency mismatches. Root stopped that redundant rewrite after collecting evidence, so no completed restart time is reported. The queued body-edit case did not run.
+
+Definite source cause: authored FILE_DIR pushes were relative; cached receipt replay resolved the same paths against the absolute project root. directory_identity distinguishes the two representations, changing every following unit license despite equivalent search roots. Revision25679d8fbb resolves FILE_DIR roots consistently before recording effects or hashes, preserving macro definitions, search order, and strict input validation. Corrected restart/body-edit validation is pending; no full DMB/runtime parity claim.
+
+
+## FILE_DIR fix verified on production discovery: 25679d8fbb
+
+Corrected diagnostic built with Cargo -j1 in 1m56s under the shared300s build watchdog. dm-compiler and dm-compiled use diagnostic opt-level0; preprocessing/store/hash/compression keep normal prototype optimization. SHA256 EFA25B8E07C73DA2DC7E34C5E429A5090D9D90DD7D5A8F722A278FD71F9DC7D8. Do not compare full-build performance with optimized compiler binaries.
+
+Three fresh processes used the same owned production-J fixture/cache, one worker, 2 GiB process limit, and one shared295s child deadline reserving5s for cleanup. New-fingerprint preparation: 84.3518675 s prepare, 105.8546803 s including cache open; this is not an empty whole-cache cold build. Body edit (return1 to return2): 3.6081515 s prepare, 3.7001358 s including cache open; disk_restored=true, one source read (211bytes), 5613 reused, preprocessed=false (existing incremental source splice). Fresh unchanged restart: 1.167618 s prepare, 1.2657594 s including cache open; disk_restored=true, no source reads/preprocessing. All zero diagnostics. Edited and unchanged preparations had equal emitted-source/project digests; the emitted digest changed from baseline as expected. The three cases finished below300s and cleaned every owned fixture.
+
+Then recreated the same owned manifest/overlay bytes and clocks, the scenario that triggered the old mass rejection. Corrected production replay finished 28.9180404 s prepare / 29.0188307 s including cache open under150s. input_mismatch=0 (previously10948), dirty_paths=1 (previously5451), restored2646, fresh_capture1, source_sha_mismatch3, all length/child/dependency mismatches0. The one source recapture repairs the intentionally changed overlay, whose previous body splice did not republish its old preprocess entry. Output digests equal the previously edited preparation; diagnostics0. This verifies the input-license fix without weakening checks.
+
+Logs: obvious-fixes-production-discovery-fixed-cold.log, -fixed-body-edit.log, -fixed-restart-unchanged.log, -fixed-recreated.log. These results cover production preparation, not procedure lowering, DMB/RSC linking, or runtime correctness. No Rust tests, DM tests, or DreamDaemon ran. Full optimized compiler and end-to-end timings remain outstanding.
