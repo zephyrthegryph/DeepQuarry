@@ -5,6 +5,7 @@ use super::{declaration_operations,ClassPaths};
 use dm_syntax::Item;
 use std::sync::atomic::{AtomicUsize,Ordering};
 static REUSED:AtomicUsize=AtomicUsize::new(0);static DERIVED:AtomicUsize=AtomicUsize::new(0);
+static PHYSICAL_PREFLIGHT_DIAGNOSTICS:AtomicUsize=AtomicUsize::new(0);
 static OUTPUT_REUSED:AtomicUsize=AtomicUsize::new(0);static OUTPUT_MISSED:AtomicUsize=AtomicUsize::new(0);static OUTPUT_RECORDED:AtomicUsize=AtomicUsize::new(0);static OUTPUT_UNSUPPORTED:AtomicUsize=AtomicUsize::new(0);
 static HEADER_REUSED:AtomicUsize=AtomicUsize::new(0);static HEADER_MISSED:AtomicUsize=AtomicUsize::new(0);static HEADER_RECORDED:AtomicUsize=AtomicUsize::new(0);
 pub(super) fn stats()->(usize,usize) {(REUSED.load(Ordering::Relaxed),DERIVED.load(Ordering::Relaxed))}
@@ -609,7 +610,7 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  let projected;let mut prepared_append=None;let mut strings_preflighted=false;
  let mut strings_current=true;for(bytes,id)in &output.strings{strings_current &= strings.0.get(bytes)?==Some(*id);}
  let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.variable_bindings.iter().all(|binding|variable_resolutions.get(&binding.key)==Some(&binding.old))&&strings_current&&strings.range_strings_match(&output.physical)?{
-  if let Some(builder)=image.wire_builder_mut(){prepared_append=match builder.prepare_range_append(&output.physical){Ok(prepared)=>Some(prepared),Err(_)=>return reject(12)};}
+  if let Some(builder)=image.wire_builder_mut(){prepared_append=match builder.prepare_range_append(&output.physical){Ok(prepared)=>Some(prepared),Err(error)=>{if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}if timing_enabled()&&PHYSICAL_PREFLIGHT_DIAGNOSTICS.fetch_add(1,Ordering::Relaxed)<16{eprintln!("DM_BUILD_TRACE owner physical preflight rejected: phase=prepare class={class} source_start={:?} current={cursor:?} error={error}",output.physical.start());}return reject(12)}};}
   strings_preflighted=true;
   &output.physical
  }else{
@@ -633,7 +634,7 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  // Replay membership itself is a preflight: a duplicate or conflicting
  // addition must reject the optional recipe before any declaration writes.
  let preflight_timing=timing(5);if !strings_preflighted&&!strings.range_strings_match(physical)?{return reject(11);}
- if prepared_append.is_none(){if let Some(builder)=image.wire_builder_mut(){if builder.preflight_range(physical).is_err(){return reject(12);}}}
+ if prepared_append.is_none(){if let Some(builder)=image.wire_builder_mut(){if let Err(error)=builder.preflight_range(physical){if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}if timing_enabled()&&PHYSICAL_PREFLIGHT_DIAGNOSTICS.fetch_add(1,Ordering::Relaxed)<16{eprintln!("DM_BUILD_TRACE owner physical preflight rejected: phase=preflight class={class} source_start={:?} current={cursor:?} error={error}",physical.start());}return reject(12);}}}
  drop(preflight_timing);let class_timing=timing(6);
  let mut named_strings=HashMap::new();for(table,name)in output.recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.0.get(name)?.or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)));}}
  let resolve=|table:Table,name:&[u8]|match table{Table::String=>named_strings.get(name).copied().flatten(),_=>current_resources(table,name)};
