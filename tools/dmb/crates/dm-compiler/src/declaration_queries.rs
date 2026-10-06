@@ -83,7 +83,7 @@ impl SemanticGuards {
 pub(super) struct SemanticListReceipt {pub root:[u8;32],pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}
 /// One immutable ancestry step, charged to the shared frontier account.
 /// Parent leases survive LRU eviction; no child duplicates its chain payload.
-pub(super) struct AncestryNode {pub value:(u32,u32,u32,bool),pub parent:Option<std::sync::Arc<AncestryNode>>,pub depth:usize,pub root:[u8;32],path:Option<dm_output::assembly::StringValueLicense>,_reservation:dm_output::retained_memory::AllocationReservation}
+pub(super) struct AncestryNode {pub value:(u32,u32,u32,bool),pub parent:Option<std::sync::Arc<AncestryNode>>,pub depth:usize,pub root:[u8;32],path:Option<dm_output::assembly::StringValueLicense>,class_license:Option<dm_output::typed_table::RowLicense>,_reservation:dm_output::retained_memory::AllocationReservation}
 pub(super) struct AncestryIter<'a>(Option<&'a AncestryNode>);
 impl<'a> Iterator for AncestryIter<'a>{type Item=&'a (u32,u32,u32,bool);fn next(&mut self)->Option<Self::Item>{let node=self.0?;self.0=node.parent.as_deref();Some(&node.value)}}
 impl AncestryNode {pub fn iter(&self)->AncestryIter<'_>{AncestryIter(Some(self))}pub fn matches(&self,rows:&[(u32,u32,u32,bool)])->bool{self.iter().eq(rows.iter())}}
@@ -97,19 +97,23 @@ impl<'a,I:dm_output::assembly::AssemblyImage> RequestValidation<'a,I>{
  fn admission(&self)->Option<dm_output::retained_memory::AllocationReservation>{if self.guards.len()+self.ancestry.len()>=4096||self.account.live_bytes().saturating_add(192)>7*1024*1024{return None;}Some(self.account.reserve(192))}
  pub fn guards(&mut self,receipt:&std::sync::Arc<InheritanceReceipt>)->bool{self.guards_at(receipt,0)}
  fn guards_at(&mut self,receipt:&std::sync::Arc<InheritanceReceipt>,depth:usize)->bool{if depth>=256{return false;}let key=(std::sync::Arc::as_ptr(receipt) as usize,depth);if let Some((_,value,_))=self.guards.get(&key){return *value;}let valid=receipt.guards.inherited.as_ref().is_none_or(|parent|self.guards_at(parent,depth+1))&&receipt.guards.valid_local(self.image,self.names);if let Some(lease)=self.admission(){self.guards.insert(key,(std::sync::Arc::clone(receipt),valid,lease));}valid}
- pub fn ancestry(&mut self,node:&std::sync::Arc<AncestryNode>)->Result<bool,String>{let key=std::sync::Arc::as_ptr(node) as usize;if let Some((_,value,_))=self.ancestry.get(&key){return Ok(*value);}if node.depth>256{return Ok(false);}let(id,parent,path,authored)=node.value;let row=self.image.class(id as usize).map_err(|error|error.to_string())?;let valid=row.parent_class_id()==parent&&row.path_string_id()==path&&self.authored.contains(&id)==authored&&node.path.as_ref().is_some_and(|license|self.image.accepts_string_value(license))&&match &node.parent{Some(parent)=>self.ancestry(parent)?,None=>true};if let Some(lease)=self.admission(){self.ancestry.insert(key,(std::sync::Arc::clone(node),valid,lease));}Ok(valid)}
+ pub fn ancestry(&mut self,node:&std::sync::Arc<AncestryNode>)->Result<bool,String>{let key=std::sync::Arc::as_ptr(node) as usize;if let Some((_,value,_))=self.ancestry.get(&key){return Ok(*value);}if node.depth>256{return Ok(false);}let(id,parent,path,authored)=node.value;let class_valid=if node.class_license.as_ref().is_some_and(|license|self.image.accepts_class_row(license)){true}else{let row=self.image.class(id as usize).map_err(|error|error.to_string())?;row.parent_class_id()==parent&&row.path_string_id()==path};let valid=class_valid&&self.authored.contains(&id)==authored&&node.path.as_ref().is_some_and(|license|self.image.accepts_string_value(license))&&match &node.parent{Some(parent)=>self.ancestry(parent)?,None=>true};if let Some(lease)=self.admission(){self.ancestry.insert(key,(std::sync::Arc::clone(node),valid,lease));}Ok(valid)}
 }
 #[derive(Default)]
 pub(super) struct ClassReceiptFrontier {rows:std::collections::HashMap<u32,std::sync::Arc<InheritanceReceipt>>,order:std::collections::VecDeque<u32>,semantic_lists:std::collections::HashMap<(u32,u8,u32),std::sync::Arc<SemanticListReceipt>>,semantic_order:std::collections::VecDeque<(u32,u8,u32)>,account:std::sync::Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,misses:usize}
 impl ClassReceiptFrontier {
  pub fn ancestry_node(&mut self,image:&impl dm_output::assembly::AssemblyImage,value:(u32,u32,u32,bool),parent:Option<std::sync::Arc<AncestryNode>>)->Result<Option<std::sync::Arc<AncestryNode>>,String>{
   let depth=parent.as_ref().map_or(1,|node|node.depth+1);if depth>256{return Ok(None);}
+  // License only a tuple checked against the actual current class producer.
+  let row=image.class(value.0 as usize).map_err(|error|error.to_string())?;
+  if row.parent_class_id()!=value.1||row.path_string_id()!=value.2{return Ok(None);}
+  let class_license=image.class_row_license(value.0 as usize);
   let Some(text)=image.string_value(value.2).map_err(|error|error.to_string())?else{return Ok(None)};
   let Some(parent_root)=parent.as_ref().map(|node|node.root).or_else(||crate::content_hash::compact(b"declaration-ancestry-empty-v2",&()))else{return Ok(None)};
   let Some(root)=LogicalClassInput::ancestry_step(&text,value.3,parent_root)else{return Ok(None)};let path=image.string_value_license(value.2);
-  let bytes=std::mem::size_of::<AncestryNode>()+64+path.as_ref().map_or(0,|license|license.retained_bytes()+64);
+  let bytes=std::mem::size_of::<AncestryNode>()+64+path.as_ref().map_or(0,|license|license.retained_bytes()+64)+if class_license.is_some(){64}else{0};
   while self.account.live_bytes().saturating_add(bytes)>7*1024*1024{if let Some(old)=self.order.pop_front(){self.rows.remove(&old);}else if let Some(old)=self.semantic_order.pop_front(){self.semantic_lists.remove(&old);}else{return Ok(None);}}
-  Ok(Some(std::sync::Arc::new(AncestryNode{value,parent,depth,root,path,_reservation:self.account.reserve(bytes)})))
+  Ok(Some(std::sync::Arc::new(AncestryNode{value,parent,depth,root,path,class_license,_reservation:self.account.reserve(bytes)})))
  }
  pub fn ancestry_chain(&mut self,image:&impl dm_output::assembly::AssemblyImage,rows:&[(u32,u32,u32,bool)])->Result<Option<std::sync::Arc<AncestryNode>>,String>{
   let mut parent=None;for value in rows.iter().rev(){let Some(node)=self.ancestry_node(image,*value,parent)?else{return Ok(None)};parent=Some(node);}Ok(parent)
