@@ -117,7 +117,28 @@ impl SourceLeafCohort {
         let names=self.groups.iter().map(|(name,_)|name.clone()).collect::<Vec<_>>();
         let old=self.packed.read_many_owned_receipts(&names,128*1024,512*1024,receiver,None).map_err(|e|e.to_string())?;
         if old.len()!=self.groups.len(){return Err("source group read extent mismatch".into());}
-        for ((_,bytes),prior)in self.groups.iter().zip(&old){if let Some((prior,_))=prior{if prior!=bytes{return Err("source plan group content mismatch".into());}}}
+        let mut reuse=[false;4];
+        for (at,((name,bytes),prior))in self.groups.iter().zip(&old).enumerate(){
+            if let Some((prior,receipt))=prior{
+                if prior!=bytes{return Err("source plan group content mismatch".into());}
+                let children=self.edges.get(&self.packed.locator_key(name)).ok_or("source group dependencies absent")?;
+                // The receipt already transferred this exact parent into the
+                // receiver. Reuse only an immutable complete closure; pressure
+                // or an older unmarked group keeps the ordinary rewrite path.
+                let mut immutable=!children.is_empty();
+                for children in children.chunks(64){
+                    if self.packed.owned_child_closure(receipt,children,None).map_err(|e|e.to_string())?.is_none(){immutable=false;break;}
+                }
+                reuse[at]=immutable;
+            }
+        }
+        let mut at=0;
+        self.groups.retain(|_|{let keep=!reuse[at];at+=1;keep});
+        self.edges.retain(|key,_|self.groups.iter().any(|(name,_)|self.packed.locator_key(name)==*key));
+        if self.groups.is_empty(){
+            self.stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;
+            return Ok(());
+        }
         if self.packed.write_many_owned(&self.groups,&self.edges,&self.stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source leaf cohort groups conflicted".into());}
         let keys=self.groups.iter().map(|(name,_)|self.packed.locator_key(name)).collect::<Vec<_>>();
         let witnesses=self.store.witness_many(&keys,128*1024,None).map_err(|e|e.to_string())?;
