@@ -349,3 +349,20 @@ publication batching is being implemented before parent metadata/selection.
 W peak private memory was 1365659648 bytes; OS reads/writes were
 25042608425/18788500911 bytes. No edit cases ran. X is the same-executable warm
 comparison. No successful end-to-end or iteration-speed result is claimed.
+
+X stopped at 295.054s without output. Peak private memory was 1122983936 bytes;
+OS reads/writes were 11120339195/15038496139 bytes. First prefetch took 8.057s
+across 2713 traced store transactions; second took 14.094s across 5390.
+Singleton payload witness/pin operations dominate the counts. At 247.305s,
+5120 owners had completed with emit_total 137.717s, setup 16.057s, receipt
+capture 17.781s and owner_finish 0.077s. The unclassified pre-setup work is now
+separately instrumented as owner admission and activation.
+
+The pipeline formerly prefetched 1024 owners before consuming them despite a
+4 MiB member workspace and 32 MiB group cache. The next prototype schedules
+32-owner producer/consumer windows, keeping all byte-pressure guards. Physical
+payload source binding has one shared scalar/cohort core: bounded exact keys,
+SHA witnesses and grouped pins are authenticated before attaching authority.
+Direct-publication batching also groups actual member-page writes before
+facades and parent metadata; its final review/build are pending. These changes
+are not yet measured, and no successful output is claimed.
