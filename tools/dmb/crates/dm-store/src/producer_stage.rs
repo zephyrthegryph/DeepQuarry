@@ -39,6 +39,7 @@ impl ProducerStage{
     pub fn is_capacity_error(error:&io::Error)->bool{error.get_ref().is_some_and(|inner|inner.is::<CapacityError>())}
     /// Compares the actual owning store; this does not acquire or validate a root.
     pub fn same_store(&self,store:&Store)->bool{self.0.store.same_store(store)}
+    pub(crate) fn same_owner(&self,other:&Self)->bool{Arc::ptr_eq(&self.0,&other.0)}
     /// Collapse an actual leaf producer's complete payload closure into one
     /// immutable root owned by the receiving stage. Payload handles may keep
     /// this leaf stage alive; the receiver never imports its flat inventory.

@@ -92,6 +92,36 @@ pub(super) fn retain_logical_admissions(tx:&redb::ReadTransaction,proofs:&mut Ve
         index+=1;
     }Ok(())
 }
+/// this snapshot. An absent immutable marker declines acceleration.
+pub(super) fn owned_children_snapshot(snapshot:&redb::ReadTransaction,parent:&ReadWitness,children:&[Key],cancel:Option<&AtomicBool>)->io::Result<bool>{
+    let immutable=match snapshot.open_table(IMMUTABLE){Ok(table)=>table,Err(redb::TableError::TableDoesNotExist(_))=>return Ok(false),Err(error)=>return Err(super::error(error))};
+    let source=parent.key.encode()?;
+    let Some(proof)=immutable.get(source.as_str()).map_err(error)?else{return Ok(false)};
+    if proof.value().len()>512{return Err(invalid_data("immutable parent proof exceeds bound"));}
+    let (digest,edge_digest):(String,[u8;32])=serde_json::from_slice(&decode_record(proof.value())?).map_err(error)?;
+    let heads=snapshot.open_table(HEADS).map_err(error)?;
+    let Some(head)=heads.get(source.as_str()).map_err(error)?else{return Err(invalid_data("owned immutable parent missing"))};
+    let (identity,length)=immutable_records::decode_head(head.value())?;
+    if parent.value_digest.as_deref()!=Some(identity.as_str())||digest!=identity{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned immutable parent HEAD changed"));}
+    if length!=36{return Err(invalid_data("owned packed parent locator extent"));}
+    let payloads=snapshot.open_table(PAYLOADS).map_err(error)?;
+    let raw=payloads.get(identity.as_str()).map_err(error)?.ok_or_else(||invalid_data("owned packed parent locator missing"))?;
+    let locator=immutable_records::verify_payload(raw.value(),Some((&identity,length)))?;
+    let physical=locator_target(&parent.key,locator.bytes())?.encode()?;
+    let edges=snapshot.open_table(EDGES).map_err(error)?;
+    let row=edges.get(source.as_str()).map_err(error)?;
+    let logical=logical_edges(row.as_ref().map(|row|row.value()),&physical)?.ok_or_else(||invalid_data("owned immutable parent edge framing"))?;
+    let complete=visit_dependencies(&logical,Some(&physical));
+    if immutable_edge_identity(&complete)?!=edge_digest{return Err(invalid_data("owned immutable parent edge proof mismatch"));}
+    let counts=snapshot.open_table(COUNTS).map_err(error)?;
+    for child in children{
+        if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"owned child closure cancelled"));}
+        let target=child.encode()?;
+        if complete.binary_search(&target).is_err(){return Ok(false);}
+        if counts.get(target.as_str()).map_err(error)?.is_none_or(|count|count.value()==0){return Err(invalid_data("owned immutable child has no incoming edge"));}
+    }
+    Ok(true)
+}
 pub(super) fn validate_packed_admissions(tx:&redb::WriteTransaction,proofs:&[PackedAdmission],heads:&redb::Table<'_,&str,&[u8]>,payloads:&redb::Table<'_,&str,&[u8]>)->io::Result<bool>{
     if proofs.is_empty(){return Ok(true);}
     let _state=load(tx)?;let edges=tx.open_table(EDGES).map_err(error)?;let counts=tx.open_table(COUNTS).map_err(error)?;

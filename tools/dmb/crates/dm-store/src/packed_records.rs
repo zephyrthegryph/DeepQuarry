@@ -49,6 +49,17 @@ fn reserve_writer_scratch<'a>(records:impl Iterator<Item=(&'a str,&'a [u8])>,dep
     publisher_account().try_reserve(peak,usize::MAX)
         .ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"packed publisher scratch admission pressure"))
 }
+/// Opaque lifetime authority for a bounded subset of an accepted immutable
+/// parent's actual children. This never licenses payload bytes or page shape.
+#[derive(Clone)]
+pub struct OwnedChildClosure(std::sync::Arc<ChildClosure>);
+struct ChildClosure{parent:OwnedPackedReceipt,children:Vec<Key>,bytes:usize,_lease:dm_work::retained_memory::AllocationReservation}
+impl OwnedChildClosure{
+    pub fn covers(&self,store:&Store,stage:&ProducerStage,key:&Key)->bool{self.0.parent.store.same_store(store)&&self.0.parent.stage.same_owner(stage)&&self.0.children.binary_search(key).is_ok()}
+    /// Includes this proof's own metadata; its shared parent stage is accounted
+    /// by the escaped source owner, as before.
+    pub fn retained_bytes(&self)->usize{self.0.bytes}
+}
 // Aggregate process cap, shared by namespaces and clones. Handles can only be
 // reused after Store observes the current authenticated head in a fresh transaction.
 #[derive(Default)]
@@ -140,6 +151,28 @@ impl PackedRecords {
         if receipts.iter().any(|receipt|!self.store.same_store(&receipt.store)||receipt.witness.key.namespace!=self.locators){return Err(io::Error::new(io::ErrorKind::InvalidInput,"packed receipt belongs to another source"));}
         let roots=receipts.iter().map(|receipt|(&receipt.witness,&receipt.stage)).collect::<Vec<_>>();
         stage.retain_matching_named(&roots,cancel)
+    }
+    /// Validate exact current immutable parent edges without authoring redundant
+    /// child ownership. Parent receipt/stage remains live in the returned proof.
+    /// Optional scratch pressure or missing eligibility declines to ordinary
+    /// child retention. IO/corrupt proofs remain required source failures.
+    pub fn owned_child_closure(&self,parent:&OwnedPackedReceipt,children:&[Key],cancel:Option<&AtomicBool>)->io::Result<Option<OwnedChildClosure>>{
+        if children.len()>64||!self.store.same_store(&parent.store)||parent.witness.key.namespace!=self.locators||!parent.stage.same_store(&self.store)||!parent.stage.owns(&parent.witness.key){return Err(io::Error::new(io::ErrorKind::InvalidInput,"owned child closure source or extent mismatch"));}
+        let mut metadata=std::mem::size_of::<ChildClosure>()+512;
+        for key in children{let bytes=key.namespace.len().checked_add(key.name.len()).ok_or_else(||invalid_data("owned child key overflow"))?;if bytes>16*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"owned child key exceeds bound"));}metadata=metadata.checked_add(bytes.checked_mul(6).and_then(|n|n.checked_add(256)).ok_or_else(||invalid_data("owned child metadata overflow"))?).ok_or_else(||invalid_data("owned child metadata overflow"))?;}
+        metadata=metadata.checked_add(parent.witness.key.namespace.len()).and_then(|n|n.checked_add(parent.witness.key.name.len())).and_then(|n|n.checked_add(parent.witness.value_digest.as_ref().map_or(0,String::len))).ok_or_else(||invalid_data("owned parent metadata overflow"))?;
+        // Existing dependency rows are bounded2MiB; decoding, canonical edge
+        // vectors and proof hashing can overlap. This is transient scratch.
+        let peak=metadata.checked_add(8*1024*1024+128*1024).ok_or_else(||invalid_data("owned child scratch overflow"))?;
+        let Some(mut lease)=publisher_account().try_reserve(peak,usize::MAX)else{return Ok(None)};
+        let accepted=self.store.access(cancel,|db|{let snapshot=db.begin_read().map_err(error)?;crate::dependency_gc::owned_children_snapshot(&snapshot,&parent.witness,children,cancel)})?;
+        if !accepted{return Ok(None);}
+        let mut keys=children.to_vec();keys.sort();keys.dedup();
+        let parent=parent.clone();
+        let bytes=std::mem::size_of::<ChildClosure>()+64+keys.capacity()*std::mem::size_of::<Key>()+keys.iter().map(|key|key.namespace.capacity()+key.name.capacity()).sum::<usize>()+parent.witness.key.namespace.capacity()+parent.witness.key.name.capacity()+parent.witness.value_digest.as_ref().map_or(0,String::capacity);
+        if bytes>metadata{return Err(invalid_data("owned child retained metadata exceeds admission"));}
+        lease.resize(bytes);
+        Ok(Some(OwnedChildClosure(std::sync::Arc::new(ChildClosure{parent,children:keys,bytes,_lease:lease}))))
     }
     pub fn read_stats(&self)->PackedReadStats {
         use std::sync::atomic::Ordering::Relaxed;
