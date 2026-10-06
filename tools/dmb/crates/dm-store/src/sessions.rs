@@ -75,6 +75,25 @@ fn quick_repair()->io::Result<bool>{
         Err(message)=>Err(io::Error::new(io::ErrorKind::InvalidInput,message.clone())),
     }
 }
+// Opt-in diagnostic for cooperating Store clients. Every supported acquisition
+// holds the request gate while waiting for the DB lock, and live leases probe
+// it every250ms. Direct-redb/older clients without that signal may wait until
+// idle, pressure or last-owner release; default compatibility fairness remains.
+fn managed_leases()->io::Result<bool>{
+    static POLICY:OnceLock<Result<bool,String>>=OnceLock::new();
+    match POLICY.get_or_init(||{
+        let enabled=match std::env::var("DM_STORE_MANAGED_LEASES"){
+            Ok(value)=>match value.as_str(){"0"=>false,"1"=>true,_=>return Err("DM_STORE_MANAGED_LEASES must be 0 or 1".into())},
+            Err(std::env::VarError::NotPresent)=>false,
+            Err(std::env::VarError::NotUnicode(_))=>return Err("DM_STORE_MANAGED_LEASES must be 0 or 1".into()),
+        };
+        eprintln!("DM_STORE lease policy: managed={} request_probe_ms=250 compatibility_handoff={}",u8::from(enabled),if enabled{"disabled-for-cooperating-clients"}else{"10s"});
+        Ok(enabled)
+    }){
+        Ok(enabled)=>Ok(*enabled),
+        Err(message)=>Err(io::Error::new(io::ErrorKind::InvalidInput,message.clone())),
+    }
+}
 #[derive(Debug,Default)]
 pub(super) struct Session { state:Mutex<Option<Lease>>, open_failure:Mutex<Option<(Instant,String)>> }
 #[derive(Debug)]
@@ -94,7 +113,7 @@ fn unwrap_transaction_abort(error:io::Error)->io::Error{
 struct Lease {
     db:Option<Database>, lock:Option<Lock>, permit:CachePermit,
     pending_commits:usize, pending_bytes:usize, checkpoint_at:Instant,
-    opened:Instant, touched:Instant, request_checked:Instant, request_gate:File, path:PathBuf, close_reason:&'static str,
+    opened:Instant, touched:Instant, request_checked:Instant, request_gate:File, managed:bool, path:PathBuf, close_reason:&'static str,
 }
 impl std::fmt::Debug for Lease {
     fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.debug_struct("Lease").field("path",&self.path).finish()}
@@ -103,7 +122,7 @@ struct CachePermit(usize);
 impl Drop for CachePermit {fn drop(&mut self){CACHE_BYTES.fetch_sub(self.0,Ordering::AcqRel);}}
 impl Lease {
     fn handoff_reason(&mut self)->Option<&'static str>{
-        if self.opened.elapsed()>=COMPATIBILITY_HANDOFF{return Some("compatibility-handoff");}
+        if !self.managed&&self.opened.elapsed()>=COMPATIBILITY_HANDOFF{return Some("compatibility-handoff");}
         if self.request_checked.elapsed()<OWNERSHIP{return None;}
         self.request_checked=Instant::now();
         match self.request_gate.try_lock_exclusive(){
@@ -241,7 +260,7 @@ impl Session {
         })
     }
     fn access_lease<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&mut Lease)->io::Result<T>)->io::Result<T> {
-        let cache_limit=cache_limit()?;
+        let cache_limit=cache_limit()?;let managed=managed_leases()?;
         let started=Instant::now();
         let mut state=loop {
             if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {return Err(io::Error::new(io::ErrorKind::Interrupted,"store acquisition cancelled"));}
@@ -290,7 +309,7 @@ impl Session {
                 }
             };
             let now=Instant::now();
-            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,pending_commits:0,pending_bytes:0,checkpoint_at:now,opened:now,touched:now,request_checked:now,request_gate,path:store.path.clone(),close_reason:"last-owner"});
+            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,pending_commits:0,pending_bytes:0,checkpoint_at:now,opened:now,touched:now,request_checked:now,request_gate,managed,path:store.path.clone(),close_reason:"last-owner"});
         }
         let lease=state.as_mut().unwrap();
         let result=f(lease);
