@@ -349,10 +349,20 @@ fn read_owner_groups(cache:&mut Cache,context:&Arc<OwnerArtifactContext>,keys:&[
 // leases remain charged and can still force the conservative derivation path.
 fn reserve_owner_scratch(cache:&mut Cache,bytes:usize)->std::io::Result<dm_work::retained_memory::AllocationReservation>{
  loop{match member_source::reserve_scratch(bytes){Ok(lease)=>return Ok(lease),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
-  discard_owner_handoff();
-  if let Ok(lease)=member_source::reserve_scratch(bytes){return Ok(lease);}
-  let Some(key)=cache.group_order.pop_front()else{return Err(error);};
-  if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(&key)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+  // Preserve immediately consumable receipts while unrelated cache-only
+  // sources can release workspace. Escaped owners remain protected as well.
+  let count=cache.group_order.len();let mut evicted=false;let mut retained=0usize;
+  for _ in 0..count{
+   let Some(key)=cache.group_order.pop_front()else{break;};
+   if cache.groups.get(&key).is_some_and(|(members,_,_,_,_)|Arc::strong_count(members)==1){
+    if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(&key)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+    evicted=true;break;
+   }else if cache.groups.contains_key(&key){cache.group_order.push_back(key);retained+=1;}
+  }
+  cache.group_order.rotate_right(retained);
+  if evicted{continue;}
+  if OWNER_HANDOFF.with(|handoff|!handoff.borrow().rows.is_empty()){discard_owner_handoff();continue;}
+  return Err(error);
  },Err(error)=>return Err(error)}}
 }
 fn owner_metadata_scaffolding(bytes:&[u8])->std::io::Result<usize>{
