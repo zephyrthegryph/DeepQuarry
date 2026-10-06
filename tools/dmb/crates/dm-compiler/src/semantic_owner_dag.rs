@@ -6,7 +6,7 @@ use dm_store::{Store,Key,Change};
 mod source_budget;
 #[path="semantic_owner_transport.rs"]
 mod semantic_owner_transport;
-use semantic_owner_transport::SourcePublication;
+use semantic_owner_transport::{SourcePublication,publish_source_plans};
 const LIMIT:usize=32*1024*1024;
 #[derive(Default)]
 struct Artifacts {
@@ -563,159 +563,19 @@ fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[&Item],previous
  }
  Ok(carried)
 }
-fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<(),String>{
- let(store,packed)=context.map(|context|(Some(context.store.clone()),context.packed.get(&shard_namespace()).cloned())).unwrap_or_default();
- let(Some(store),Some(packed))=(store,packed)else{return Ok(());};
- if types.len()>65536{return Err("source owner roster count exceeds bound".into());}
- let context=context.ok_or("source publication context absent")?;
- // Keep one shard publication indivisible with respect to stage rotation and
- // final pin acquisition. Pure owner_batch derivation still uses its workers;
- // source_publication's internal rotation calls finish without reacquiring this.
- let _operation=context.source_publication_gate.lock().unwrap_or_else(|e|e.into_inner());
- let publication=context.source_publication()?;
- let stage=publication.stage()?;
- if types.len()>128{publication.flush()?;}
- let mut stage_bytes=stage.retained_bytes()+128;
- let mut stage_lease=reserve_source(stage_bytes).ok_or("source ownership stage exceeds working admission")?;
- let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;
- let mut roster_bytes=types.len().saturating_mul(std::mem::size_of::<SourcePlanRow>());
- let mut roster_lease=reserve_source(roster_bytes).ok_or("source compact roster exceeds working admission")?;
- let _pending_group_lease=reserve_source(256*1024).ok_or("source grouped parent window exceeds working admission")?;
- let mut roster=Vec::with_capacity(types.len());let mut children=Vec::new();let mut pending_groups=Vec::new();let mut pending_edges=BTreeMap::new();let mut reused=0usize;let mut published=0usize;let mut carry_window=SourceCarryWindow::new();
- for items in types.chunks(128){
-  // Ordinary small source fragments publish their plan rows directly into the
-  // bounded shared window. Large files still collapse128-row leaf closures,
-  // preventing the outer stage from retaining an entire huge plan roster.
-  let leaf_stage=if types.len()<=128{Arc::clone(&stage)}else{Arc::new(store.begin_producer_stage(None).map_err(|e|e.to_string())?)};
-  let first=roster.len();
-  // Current input keys are the exact existing authored owner projection.
-  // Complete prior source rows can license reuse without decoding or deriving
-  // their plan payload; ordinary changed inputs still use the same producer.
-  let input_bytes=items.iter().map(|item|item.header.len().saturating_mul(2).saturating_add(1024)).fold(0usize,usize::saturating_add);
-  let _inputs_lease=carry_window.reserve_required(input_bytes).ok_or("source owner key window exceeds working admission")?;
-  let inputs=items.iter().map(|item|(item.header.trim().to_owned(),default_plans::owner_key(item))).collect::<Vec<_>>();
-  let mut rows=carry_source_plans(&mut carry_window,types,previous,&inputs,&store,&packed,&query,&leaf_stage)?;
-  reused+=rows.iter().filter(|row|row.is_some()).count();
-  let missing=items.iter().enumerate().filter(|(index,_)|rows[*index].is_none()).map(|(index,item)|(index,*item)).collect::<Vec<_>>();
-  let mut at=0;
-  while at<missing.len(){
-   let mut end=at;let mut allowance=0usize;
-   while end<missing.len(){let next=allowance.saturating_add(default_plans::owner_derivation_reservation(missing[end].1));
-    if end>at&&next>4*1024*1024{break;}allowance=next;end+=1;
-   }
-   let mut admission=carry_window.reserve_required(allowance);
-   while admission.is_none()&&end-at>1{end=at+(end-at)/2;allowance=missing[at..end].iter().map(|(_,item)|default_plans::owner_derivation_reservation(item)).fold(0usize,usize::saturating_add);admission=carry_window.reserve_required(allowance);}
-   let mut batch_lease=admission.ok_or("source changed owner derivation exceeds working admission")?;
-   let batch=missing[at..end].iter().map(|(_,item)|*item).collect::<Vec<_>>();
-   let plans=default_plans::owner_batch(&batch,workers);
-   let batch_bytes=plans.capacity()*std::mem::size_of::<Arc<default_plans::OwnerDeclarationPlan>>()+plans.iter().map(|plan|plan_charge(plan)).sum::<usize>()+batch.capacity()*std::mem::size_of::<&Item>();
-   if !resize_source(&mut batch_lease,allowance,batch_bytes){return Err("source changed plan batch exceeds working admission".into());}
-   // Account both the pending publication window and one encoding buffer.
-   // Three MiB pending plus one MiB scratch stays inside the existing four
-   // MiB transport admission; actual charged bytes select the batch boundary.
-   let _encoded_lease=carry_window.reserve_required(4*1024*1024).ok_or("source plan encoding exceeds working admission")?;
-   let mut first=0;
-   while first<plans.len(){
-    let mut records=Vec::new();let mut charge=0usize;let mut last=first;
-    while last<plans.len()&&records.len()<128{
-     let plan=&plans[last];let index=missing[at+last].0;
-     if plan.identity!=inputs[index].1{return Err("derived current source owner key mismatch".into());}
-     let payload=bounded_encode(plan.as_ref(),1024*1024)?;
-     let next=charge.saturating_add(payload.capacity()).saturating_add(plan.identity.len()).saturating_add(256);
-     if !records.is_empty()&&next>3*1024*1024{break;}
-     charge=next;records.push(dm_store::QueryResultRecord{key:plan.identity.clone(),payload,dependencies:Vec::new()});last+=1;
-    }
-    let descriptors=if Arc::ptr_eq(&leaf_stage,&stage){publication.publish_plans(records,true)?}
-     else{query.publish_owned(&records,&leaf_stage,None).map_err(|e|e.to_string())?};
-    if descriptors.len()!=last-first{return Err("source plan publication extent mismatch".into());}
-    published+=descriptors.len();
-    for(local,result)in descriptors.into_iter().enumerate(){let plan=&plans[first+local];let index=missing[at+first+local].0;
-     rows[index]=Some(SourcePlanRow{path:inputs[index].0.clone(),identity:plan.identity.clone(),semantic:plan.semantic_identity.clone(),result});
-    }
-    first=last;
-   }
-   at=end;
-  }
-  // Preserve current source order including duplicate authored declarations.
-  for row in rows{
-   let row=row.ok_or("source plan publication incomplete")?;
-   let next=roster_bytes.saturating_add(row.path.len()+row.identity.len()+row.semantic.len()+512+row.result.key().len()+row.result.locator().name.len());
-   if !resize_source(&mut roster_lease,roster_bytes,next){return Err("source compact roster exceeds working admission".into());}roster_bytes=next;
-   roster.push(row);
-  }
-  let _group_lease=carry_window.reserve_required(512*1024).ok_or("source group transport exceeds working admission")?;
-  let keys=roster[first..].iter().map(|row|row.result.locator()).collect::<Vec<_>>();
-  let bytes=bounded_encode(&keys,128*1024)?;let name=format!("plan-group-{:x}",Sha256::digest(&bytes));
-  let edges=BTreeMap::from([(packed.locator_key(&name),keys)]);
-  // The exact ordered content-addressed group can be carried only after the
-  // common reader authenticates its current payload and retains its closure.
-  if types.len()<=128 {
-   // The ordinary source has one small group. Publish it atomically with its
-   // head, avoiding a singleton acquisition and a separate parent transaction.
-   // All leaf children are already Applied in this same actual stage.
-   pending_edges.extend(edges);pending_groups.push((name.clone(),bytes));
-  }else{
-   let old=packed.read_many_owned_receipts(&[name.clone()],128*1024,128*1024,&stage,None).map_err(|e|e.to_string())?;
-   if let Some((prior,_))=old.into_iter().next().flatten(){
-    if prior!=bytes{return Err("source plan group content mismatch".into());}
-   }else if packed.write_many_owned(&[(name.clone(),bytes)],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
-  }
-  // The parent stage now owns the entire child closure before leaf eligibility.
-  if !Arc::ptr_eq(&leaf_stage,&stage){leaf_stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;}
-  children.push(packed.locator_key(&name));
-  let next=stage.retained_bytes()+128+children.capacity()*std::mem::size_of::<Key>()+children.iter().map(|key|key.name.capacity()+key.namespace.capacity()).sum::<usize>();
-  if !resize_source(&mut stage_lease,stage_bytes,next){return Err("source ownership stage exceeds working admission".into());}stage_bytes=next;
- }
- // Every child closure is now owned by the parent stage; optional old
- // transport working-set leases need not compete with final head encoding.
- drop(carry_window);
- // Empty fields are still represented by the current owned map descriptor.
- // Share its immutable reader/root within the captured session producer instead
- // of rebuilding the same 256-partition directory for every source fragment.
- let global_fields=if let Some(fields)=&shard.global_fields{
-  let(fields,key)=if fields.is_empty(){
-   let mut empty=context.empty_fields.lock().unwrap_or_else(|error|error.into_inner());
-   if let Some(producer)=empty.as_ref(){
-    // The shared window already owns this exact immutable directory. Carry the
-    // issued facade instead of rebuilding/re-retaining its empty partitions.
-    if let Some(key)=producer.ownership_key().filter(|key|stage.owns(key)){(producer.clone(),key)}
-    else{producer.capture_owned(&store,&stage)?}
-   }
-   else{let(producer,key)=fields.capture_owned(&store,&stage)?;*empty=Some(producer.clone());(producer,key)}
-  }else{fields.capture_owned(&store,&stage)?};
-  children.push(key);Some(fields)
- }else{None};
+fn encode_source_plan_group(keys:&[Key])->Result<(String,Vec<u8>),String>{
+ let bytes=bounded_encode(&keys,128*1024)?;
+ let name=format!("plan-group-{:x}",Sha256::digest(&bytes));
+ Ok((name,bytes))
+}
+fn encode_source_shard_publication(shard:&SourceShard,global_fields:&Option<GlobalFields>,roster:&[SourcePlanRow])->Result<Vec<u8>,String>{
  #[derive(Serialize)]
  struct Wire<'a>{identity:&'a str,owners:&'a [(String,Arc<default_plans::OwnerDeclarationPlan>)],globals:&'a [(String,Field)],global_slots:&'a Option<Vec<SourceGlobalSlot>>,global_fields:&'a Option<GlobalFields>,owner_slots:&'a BTreeMap<String,Vec<usize>>,frontier_only:bool,plan_rows:&'a [SourcePlanRow]}
- let _wire_lease=reserve_source(8*1024*1024).ok_or("source roster encoding exceeds working admission")?;
- let bytes=bounded_encode(&Wire{identity:&shard.identity,owners:&[],globals:&shard.globals,global_slots:&shard.global_slots,global_fields:&global_fields,owner_slots:&shard.owner_slots,frontier_only:false,plan_rows:&roster},8*1024*1024)?;
+ let bytes=bounded_encode(&Wire{identity:&shard.identity,owners:&[],globals:&shard.globals,global_slots:&shard.global_slots,global_fields,owner_slots:&shard.owner_slots,frontier_only:false,plan_rows:roster},8*1024*1024)?;
  // The writer and every restore/carry path share the exact same schema gate.
  // Never persist a valid-looking accelerator its next process cannot admit.
  source_roster_allocation(&bytes)?;
- // Preserve the common packed8MiB batch bound for an unusually large head.
- // Ordinary compact heads share the group transaction; oversized combined
- // windows retain the same topological two-step publication.
- let combined=bytes.len().saturating_add(pending_groups.iter().map(|(name,payload)|name.len()+payload.len()+256).sum::<usize>()).saturating_add(256*1024);
- if !pending_groups.is_empty()&&combined>8*1024*1024 {
-  publication.flush()?;
-  if packed.write_many_owned(&pending_groups,&pending_edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
-  pending_groups.clear();pending_edges.clear();
- }
- pending_edges.insert(packed.locator_key(&shard.identity),children);
- pending_groups.push((shard.identity.clone(),bytes));
- publication.publish_parents(pending_groups,pending_edges,types.len()<=128)?;
- // Pending compact heads remain private to the construction cohort. Transfer its lease
- // into the source handle before any optional retirement work, and release the
- // temporary generated payloads even when subsequent pin/eligibility fails.
- shard.plan_rows=Some(roster);shard.global_fields=global_fields;shard.source_store=Some(store);
- shard.source_publication=Some(Arc::clone(&publication));
- shard.owners.clear();shard.owners.shrink_to_fit();
- publication.record(packed.locator_key(&shard.identity))?;
- // The caller flushes this cohort before exposing any semantic plan demand.
- // Its bounded root window acquires exact pins before retirement/release.
- if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE source owner plan publication: reused={reused} published={published} retained_resident_plans={}",shard.owners.len());}
- Ok(())
-
+ Ok(bytes)
 }
 
 fn plan_charge(plan:&default_plans::OwnerDeclarationPlan)->usize {
