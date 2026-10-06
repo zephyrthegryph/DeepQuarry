@@ -6574,11 +6574,12 @@ fn encode_world_view(value: &str) -> Result<u16, String> {
 }
 
 fn class_inherits<I:AssemblyImage>(dmb: &I, mut class: u32, path: &[u8]) -> Result<bool,String> {
+    if let Some(result)=dmb.class_inherits_source(class,path).map_err(|error|error.to_string())?{return Ok(result);}
     for _ in 0..dmb.class_count() {
-        if class as usize>=dmb.class_count(){return Ok(false);}
+        if class==0xffff||class as usize>=dmb.class_count(){return Ok(false);}
         let record=dmb.class(class as usize).map_err(|error|error.to_string())?;
         if dmb.string_value(record.path_string_id()).map_err(|error|error.to_string())?.as_ref().is_some_and(|value|value.as_ref()==path){return Ok(true);}
-        class=record.parent_class_id();
+        let parent=record.parent_class_id();if parent==class{return Ok(false);}class=parent;
     }
     Ok(false)
 }

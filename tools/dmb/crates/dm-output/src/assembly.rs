@@ -21,6 +21,7 @@ pub struct BindingPrefixLicense {variables:crate::typed_table::PrefixLicense,pro
 pub struct StringValueLicense{id:u32,value:byond_dmb::shared_bytes::SharedBytes}
 impl StringValueLicense{pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.value.allocation().1}}
 pub trait AssemblyImage {
+    fn class_inherits_source(&self,_class:u32,_path:&[u8])->io::Result<Option<bool>>{Ok(None)}
     fn wire_builder(&self)->Option<&crate::wire_image::WireImageBuilder> {None}
     fn wire_builder_mut(&mut self)->Option<&mut crate::wire_image::WireImageBuilder> {None}
     sections!(declare);
@@ -365,6 +366,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn mobs(&self)->io::Result<&Vec<MobType>>{self.mobs.resident_rows()}
     fn mobs_mut(&mut self)->io::Result<&mut Vec<MobType>>{let rows=self.mobs.materialize_mut()?;self.scalar_references.revoke(ScalarReferenceRole::Mob);Ok(rows)}
     fn mob_count(&self)->usize{self.mobs.len()}
+    fn class_inherits_source(&self,class:u32,path:&[u8])->io::Result<Option<bool>>{self.indexed_class_inherits(class,path)}
     fn first_mob_record(&self,class:u32)->io::Result<Option<usize>>{match self.indexed_mob_record(class)?{Some(value)=>Ok(value),None=>linear_mob_record(self,class)}}
     fn mob_rows(&self,start:usize,end:usize)->io::Result<Vec<MobType>>{self.mobs.rows(start,end)}
     fn append_mob(&mut self,row:MobType)->io::Result<()>{let start=self.mobs.len();self.mobs.append(row)?;self.record_scalar_append(ScalarReferenceRole::Mob,start);self.promote_object_ids();Ok(())}

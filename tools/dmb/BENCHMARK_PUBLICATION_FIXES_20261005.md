@@ -218,3 +218,17 @@ updates preserve it, and changed classes or invalid provenance rebuild it.
 Snapshots start with an empty index. Admission pressure uses the exact old
 scan; source errors still propagate. This removes repeated full table scans
 in the normal admitted path. Its end-to-end effect is pending measurement.
+
+The mob-index executable built in 6m49s. The next source change adds a lazy
+ancestry projection to the same physical builder. Nine builtin classifications
+share a membership mask. Actual class mutation journals and string-prefix
+licenses authorize reuse; property-only writes preserve the mask, while changed
+parent/path relationships invalidate their descendants through reverse links.
+Sentinel IDs stop traversal explicitly. Unknown provenance resets the optional
+index, and admission pressure retains the exact scalar path. Allocation is
+bounded at 8 MiB and charged to the shared process budget. No runtime or Rust
+tests have been run. Build and benchmark results for this change are pending.
+
+Emission fingerprint coverage now includes `dm-output`, whose output producer
+code had been omitted after migration. This deliberately invalidates affected
+disk results on output producer changes rather than trusting stale receipts.

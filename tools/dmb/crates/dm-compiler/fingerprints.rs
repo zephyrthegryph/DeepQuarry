@@ -89,6 +89,7 @@ pub fn inputs(root: &Path) -> Inputs {
         "dm-semantics",
         "dm-ir",
         "dm-resources",
+        "dm-output",
         "dm-store",
         "dm-work",
     ] {
