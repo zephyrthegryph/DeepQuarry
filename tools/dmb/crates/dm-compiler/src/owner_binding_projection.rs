@@ -10,7 +10,16 @@ fn current_strings(image:&impl AssemblyImage,strings:&[(u32,Option<Vec<u8>>)]) -
  for(id,expected)in strings{let value=image.string_value(*id).map_err(|e|e.to_string())?;if value.as_deref()!=expected.as_deref(){return Ok(false);}}Ok(true)
 }
 #[derive(Clone,Default)]
-pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>,strings_license:Option<dm_output::typed_table::PrefixLicense>}
+pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>,strings_license:Option<dm_output::typed_table::PrefixLicense>,binding_license:Option<dm_output::assembly::BindingPrefixLicense>,field_hash:Option<Sha256>,_append_lease:Option<Arc<dm_output::retained_memory::AllocationReservation>>}
+fn hash_field(hash:&mut Sha256,field:&Field){hash.update([field.present as u8]);hash.update((field.name.len()as u64).to_le_bytes());hash.update(&field.name);hash.update(field.flags.to_le_bytes());hash.update([field.kind.is_some()as u8]);if let Some(kind)=field.kind{hash.update([kind]);}}
+fn projection_current(row:&Projection,image:&impl AssemblyImage)->Result<bool,String>{
+ if row.binding_license.as_ref().is_some_and(|license|image.accepts_binding_prefix(license)){return Ok(true);}
+ let strings_green=row.strings_license.as_ref().is_some_and(|license|image.accepts_string_prefix(license));
+ for witness in &row.witnesses{
+  if !witness.license.as_ref().is_some_and(|license|image.accepts_variable_row(license))&&image.variable_row_identity(witness.id as usize).map_err(|error|error.to_string())?.as_deref()!=Some(&witness.identity){return Ok(false);}
+  if !strings_green&&!current_strings(image,&witness.strings)?{return Ok(false);}
+ }Ok(true)
+}
 /// Complete ordered physical field projection from the actual current producer.
 /// The auxiliary sorted ordinals do not duplicate names or invent source IDs.
 pub(crate) struct NamedFields {source:Arc<Projection>,order:Vec<usize>}
@@ -55,7 +64,7 @@ impl NamedFieldRecipe{
   NamedFields::capture(Arc::new(source))
  }
 }
-impl Projection {fn charge(&self)->usize {256+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|64+row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
+impl Projection {fn charge(&self)->usize {256+std::mem::size_of::<Sha256>()+128+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|64+row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
 /// Guard for a producer-issued semantic result over the existing authenticated
 /// list/typed-row/string source path. No numeric cursor licenses this receipt.
 pub(super) struct DependencyGuard {id:u32,native:bool,identity:String,row:Arc<Projection>}
@@ -82,7 +91,7 @@ impl DependencyGuard {
  pub fn charge(&self)->usize{self.identity.capacity()+self.row.charge()+std::mem::size_of::<Self>()+32}
 }
 #[derive(Default)]
-pub(super) struct Cache {rows:HashMap<(bool,String),(Arc<Projection>,usize)>,order:std::collections::VecDeque<(bool,String)>,variables:HashMap<u32,(Arc<VariableObservation>,usize)>,variable_order:std::collections::VecDeque<u32>,variable_account:Arc<dm_output::retained_memory::AllocationAccount>,variable_bytes:usize,bytes:usize,variable_hits:usize,variable_misses:usize}
+pub(super) struct Cache {rows:HashMap<(bool,String),(Arc<Projection>,usize)>,order:std::collections::VecDeque<(bool,String)>,variables:HashMap<u32,(Arc<VariableObservation>,usize)>,variable_order:std::collections::VecDeque<u32>,variable_account:Arc<dm_output::retained_memory::AllocationAccount>,projection_account:Arc<dm_output::retained_memory::AllocationAccount>,variable_bytes:usize,bytes:usize,variable_hits:usize,variable_misses:usize}
 struct VariableObservation {name_id:u32,name:Vec<u8>,present:bool,kind:u8,identity:Option<String>,license:Option<dm_output::typed_table::RowLicense>,strings:Option<dm_output::typed_table::PrefixLicense>,_lease:Option<dm_output::retained_memory::AllocationReservation>}
 
 impl Cache {
@@ -130,20 +139,44 @@ impl<'a> Build<'a> {
    if let Some(key)=&key{if let Some((_,charge))=self.cache.rows.remove(key){self.cache.bytes=self.cache.bytes.saturating_sub(charge);self.cache.order.retain(|old|old!=key);}}
   }
   self.derived+=1;let mut row=Projection::default();let mut cacheable=key.is_some();
+  let mut field_hash=Sha256::new();field_hash.update(b"owner-field-projection-kind-v2");
+  let mut append_parts=None;
+  let mut suffix_observations:[Option<Arc<VariableObservation>>;32]=std::array::from_fn(|_|None);
+  if !native{
+   if let Some(parts)=dmb.variable_pair_append_parts(id).map_err(|error|error.to_string())?{
+    let identity=parts.base_identity();let base_key=(false,format!("{}:{}:{}:{}",identity.kind as u8,identity.digest,identity.words,identity.width));
+    if let Some(base)=self.cache.rows.get(&base_key).map(|(row,_)|Arc::clone(row)){
+     if dmb.accepts_list_row(parts.row_license())&&parts.suffix_pairs().len()<=32&&base.fields.len().checked_mul(2)==Some(identity.words)&&base.witnesses.len()==base.fields.len()&&base.field_hash.is_some()&&projection_current(&base,dmb)?{
+      // Bound new prefix copies and all suffix field/static/witness names
+      // before allocation. Larger names/optional pressure use the old path.
+      let bound=base.charge().saturating_mul(2).saturating_add(parts.suffix_pairs().len().saturating_mul(4*65536+4096)).saturating_add(8192);
+      if let Some(lease)=self.cache.projection_account.try_reserve(bound,8*1024*1024){
+       let mut admitted=true;for (at,pair) in parts.suffix_pairs().iter().enumerate(){let variable=self.cache.variable(dmb,pair[0])?;if variable.name.len()>65536{admitted=false;break;}suffix_observations[at]=Some(variable);}
+       if admitted{
+      // Existing semantic fields/witnesses remain owned; derive only actual
+      // producer additions and continue the exact original SHA byte stream.
+        field_hash=base.field_hash.clone().expect("checked field hash");row=base.as_ref().clone();row._append_lease=Some(Arc::new(lease));append_parts=Some(parts);
+       }
+      }
+     }
+    }
+   }
+  }
   if native {let words=dmb.list_words(id).map_err(|error|error.to_string())?;for id in &words {let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
    let path_value=dmb.string_value(proc.strings[0]).map_err(|e|e.to_string())?;let display_value=dmb.string_value(proc.strings[1]).map_err(|e|e.to_string())?;
    let path=path_value.as_deref().unwrap_or_default().to_vec();let display=display_value.as_deref().unwrap_or_default().to_vec();
    row.native.push(Native{path:path.clone(),display:display.clone(),path_present:path_value.is_some(),display_present:display_value.is_some()});
    let identity=dmb.proc_row_identity(*id as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:*id,identity,license:dmb.proc_row_license(*id as usize),strings:vec![(proc.strings[0],path_value.map(|_|path)),(proc.strings[1],display_value.map(|_|display))]});}else{cacheable=false;}}}
-  else {let pairs=match dmb.list_projection(id,dm_output::list_projection::Schema::VariablePairValues){Ok(rows)=>rows,Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!dm_output::source_error::is_required_source_error(&error)=>{let words=dmb.list_words(id).map_err(|error|error.to_string())?;if words.len()%2!=0{return Err("malformed class declaration list".into());}words.chunks_exact(2).map(|pair|[pair[0],pair[1]]).collect()},Err(error)=>return Err(error.to_string())};for pair in pairs{let variable=self.cache.variable(dmb,pair[0])?;
-   let field=Field{id:pair[0],flags:pair[1],name:variable.name.clone(),present:variable.present,kind:Some(variable.kind)};if field.flags&1!=0{row.statics.push(field.clone());}row.fields.push(field);if let Some(identity)=&variable.identity{row.witnesses.push(Witness{id:pair[0],identity:identity.clone(),license:variable.license.clone(),strings:vec![(variable.name_id,variable.present.then(||variable.name.clone()))]});}else{cacheable=false;}}}
+  else {let pairs=if let Some(parts)=&append_parts{std::borrow::Cow::Borrowed(parts.suffix_pairs())}else{std::borrow::Cow::Owned(match dmb.list_projection(id,dm_output::list_projection::Schema::VariablePairValues){Ok(rows)=>rows,Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!dm_output::source_error::is_required_source_error(&error)=>{let words=dmb.list_words(id).map_err(|error|error.to_string())?;if words.len()%2!=0{return Err("malformed class declaration list".into());}words.chunks_exact(2).map(|pair|[pair[0],pair[1]]).collect()},Err(error)=>return Err(error.to_string())})};for (at,pair) in pairs.iter().enumerate(){let variable=if append_parts.is_some(){Arc::clone(suffix_observations[at].as_ref().expect("admitted suffix observation"))}else{self.cache.variable(dmb,pair[0])?};
+   let field=Field{id:pair[0],flags:pair[1],name:variable.name.clone(),present:variable.present,kind:Some(variable.kind)};hash_field(&mut field_hash,&field);if field.flags&1!=0{row.statics.push(field.clone());}row.fields.push(field);if let Some(identity)=&variable.identity{row.witnesses.push(Witness{id:pair[0],identity:identity.clone(),license:variable.license.clone(),strings:vec![(variable.name_id,variable.present.then(||variable.name.clone()))]});}else{cacheable=false;}}}
 
   // Appending strings preserves an existing prefix but can make a previously
   // out-of-range negative ID valid. Only covered operands receive this license.
   if row.witnesses.iter().flat_map(|witness|witness.strings.iter()).all(|(id,_)|(*id as usize)<dmb.string_count()) {
    row.strings_license=dmb.string_prefix_license();
   }
-  let mut hash=Sha256::new();if !native{hash.update(b"owner-field-projection-kind-v2");}for field in &row.fields{hash.update([field.present as u8]);hash.update((field.name.len() as u64).to_le_bytes());hash.update(&field.name);hash.update(field.flags.to_le_bytes());hash.update([field.kind.is_some() as u8]);if let Some(kind)=field.kind{hash.update([kind]);}}for native in &row.native{hash.update([native.path_present as u8,native.display_present as u8]);for bytes in [&native.path,&native.display]{hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);}}row.digest=hash.finalize().into();
+  if !native&&cacheable&&row.strings_license.is_some(){row.binding_license=dmb.binding_prefix_license();}else{row.binding_license=None;}
+  let mut hash=if native{Sha256::new()}else{row.field_hash=Some(field_hash.clone());field_hash};for native in &row.native{hash.update([native.path_present as u8,native.display_present as u8]);for bytes in [&native.path,&native.display]{hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);}}row.digest=hash.finalize().into();
   let row=Arc::new(row);let payload_charge=row.charge();if cacheable{if let Some(key)=key{self.cache.admit(key,Arc::clone(&row),payload_charge);}}if self.current_bytes+payload_charge<=8*1024*1024{self.current_bytes+=payload_charge;self.current.insert((native,id),Arc::clone(&row));}Ok(row)
  }
 }

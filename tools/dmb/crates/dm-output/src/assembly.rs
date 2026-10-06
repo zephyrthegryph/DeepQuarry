@@ -161,6 +161,7 @@ pub trait AssemblyImage {
     fn list_words(&self,id:u32)->io::Result<ListWords>;
     fn append_list_copy(&mut self,id:u32)->io::Result<u32>{let words=self.list_words(id)?;self.append_list(words)}
     fn list_projection(&self,id:u32,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {crate::list_projection::derive(&self.list_words(id)?,schema)}
+    fn variable_pair_append_parts(&self,_id:u32)->io::Result<Option<crate::wire_image::VariablePairAppendParts>>{Ok(None)}
     fn list_len(&self,id:u32)->io::Result<usize> {if let Some(words)=self.resident_list(id) {return Ok(words.len());}Ok(self.list_words(id)?.len())}
     fn list_range(&self,id:u32,start:usize,end:usize)->io::Result<Vec<u32>> {
         if start>end||end-start>1024 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"list row range exceeds bound"));}
@@ -442,6 +443,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn list_count(&self)->usize {self.lists.len()}
     fn list_words(&self,id:u32)->io::Result<ListWords> {self.lists.read_words(id as usize)}
     fn list_projection(&self,id:u32,schema:crate::list_projection::Schema)->io::Result<Vec<[u32;2]>> {self.lists.project(id as usize,schema)}
+    fn variable_pair_append_parts(&self,id:u32)->io::Result<Option<crate::wire_image::VariablePairAppendParts>>{let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};self.lists.variable_pair_append_parts(id as usize,width)}
     fn list_len(&self,id:u32)->io::Result<usize> {WireListSource::word_count(&self.lists,id as usize)}
     fn resident_list(&self,id:u32)->Option<&ListWords> {self.lists.resident_words(id as usize)}
     fn list_mut(&mut self,id:u32)->io::Result<&mut ListWords> {self.lists.materialize_mut(id as usize)}
@@ -455,7 +457,8 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
         // Validate before reserving the sentinel so invalid copies do not mutate.
         if id as usize>=self.lists.len(){return Err(io::Error::new(io::ErrorKind::InvalidInput,"list copy source out of bounds"));}
         if self.lists.len()==0xffff{self.lists.append_resident(Vec::new());}
-        let copied=u32::try_from(self.lists.append_copy(id as usize)?).map_err(io::Error::other)?;self.promote_object_ids();Ok(copied)
+        let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};
+        let copied=u32::try_from(self.lists.append_copy(id as usize,width)?).map_err(io::Error::other)?;self.promote_object_ids();Ok(copied)
     }
     fn append_list(&mut self,words:ListWords)->io::Result<u32> {if self.lists.len()==0xffff {self.lists.append_resident(Vec::new());}
         let id=u32::try_from(self.lists.append_resident(words)).map_err(io::Error::other)?;self.promote_object_ids();Ok(id)}

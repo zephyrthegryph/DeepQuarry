@@ -841,6 +841,23 @@ impl ListChunkRows{
  fn publish_snapshot(&self,store:&dm_store::Store,parent:&dm_store::ProducerStage,width:usize,code:Option<Arc<CodeObjectStore>>)->io::Result<crate::list_snapshot::Handle>{if let Some(reader)=&self.origin{if let Some(handle)=reader.carry_root(store,parent,width)?{return Ok(handle);}}let mut writer=crate::list_snapshot::Writer::new(store,width,code)?;Self::publish_segments(&mut writer,&self.chunks)?;writer.finish(parent)}
 }
 impl FromIterator<ListObject> for ListChunkRows {fn from_iter<T:IntoIterator<Item=ListObject>>(values:T)->Self{let mut rows=Self::default();for row in values{rows.push(row);}rows}}
+/// Opaque append-only decomposition issued from actual copied list backing.
+/// Retaining this value retains the immutable base and its source ownership.
+pub struct VariablePairAppendParts{base:ListReferenceIdentity,row:crate::typed_table::RowLicense,pairs:Vec<[u32;2]>,_source:Arc<ListAppendSource>,_lease:AllocationReservation}
+impl VariablePairAppendParts{
+    pub fn base_identity(&self)->&ListReferenceIdentity{&self.base}
+    pub fn suffix_pairs(&self)->&[[u32;2]]{&self.pairs}
+    pub fn row_license(&self)->&crate::typed_table::RowLicense{&self.row}
+}
+struct ListAppendSource{base:ListObject,width:usize,prefix:crate::typed_table::RowLicense,identity:std::sync::OnceLock<ListReferenceIdentity>,charge:usize,_lease:AllocationReservation}
+struct ListAppendWindow{rows:Mutex<Vec<(usize,Arc<ListAppendSource>)>>,_lease:AllocationReservation,charge:usize}
+impl ListAppendWindow{
+    fn new()->Option<Arc<Self>>{
+        let charge=64*std::mem::size_of::<(usize,Arc<ListAppendSource>)>()+512;
+        let lease=initial_append_account().try_reserve(charge,BUDGET)?;
+        Some(Arc::new(Self{rows:Mutex::new(Vec::with_capacity(64)),_lease:lease,charge}))
+    }
+}
 struct ResidentWidthProof{index:usize,words:usize,row:crate::typed_table::RowLicense,prefix:crate::typed_table::RowLicense}
 struct ResidentWidthWindow{rows:Mutex<Vec<ResidentWidthProof>>,charge:usize,_lease:AllocationReservation}
 impl ResidentWidthWindow{
@@ -851,9 +868,55 @@ impl ResidentWidthWindow{
         Some(Arc::new(Self{rows:Mutex::new(Vec::with_capacity(ROWS)),charge:bytes,_lease:lease}))
     }
 }
-pub struct ListObjectTable {versions:crate::typed_table::RowVersions,append_prefix_versions:crate::typed_table::RowVersions,resident_width:Option<Arc<ResidentWidthWindow>>,rows:ListChunkRows,pub(crate) store:Option<Arc<CodeObjectStore>>}
+pub struct ListObjectTable {versions:crate::typed_table::RowVersions,append_prefix_versions:crate::typed_table::RowVersions,resident_width:Option<Arc<ResidentWidthWindow>>,append_sources:Option<Arc<ListAppendWindow>>,rows:ListChunkRows,pub(crate) store:Option<Arc<CodeObjectStore>>}
 impl ListObjectTable {
-    pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {versions:Default::default(),append_prefix_versions:Default::default(),resident_width:None,rows:ListChunkRows::default(),store}}
+    pub fn new(store:Option<Arc<CodeObjectStore>>)->Self {Self {versions:Default::default(),append_prefix_versions:Default::default(),resident_width:None,append_sources:None,rows:ListChunkRows::default(),store}}
+    fn remember_append_source(&mut self,index:usize,base:ListObject,width:usize){
+        if !matches!(width,2|4){return;}
+        let Some(prefix)=self.append_prefix_versions.license(index,self.len())else{return;};
+        let charge=list_object_charge(&base).saturating_add(std::mem::size_of::<ListAppendSource>()+1024);
+        let Some(lease)=initial_append_account().try_reserve(charge,BUDGET)else{return;};
+        if self.append_sources.is_none(){self.append_sources=ListAppendWindow::new();}
+        let Some(window)=&self.append_sources else{return;};
+        let source=Arc::new(ListAppendSource{base,width,prefix,identity:Default::default(),charge,_lease:lease});
+        let mut rows=window.rows.lock().unwrap_or_else(|error|error.into_inner());
+        if rows.len()==64{rows.remove(0);}rows.push((index,source));
+    }
+    pub(crate) fn variable_pair_append_parts(&self,index:usize,width:usize)->io::Result<Option<VariablePairAppendParts>>{
+        let Some(window)=&self.append_sources else{return Ok(None);};
+        let Some(source)=window.rows.lock().unwrap_or_else(|error|error.into_inner()).iter().rev().find(|(id,source)|*id==index&&source.width==width&&self.append_prefix_versions.accepts(&source.prefix,self.len())).map(|(_,source)|Arc::clone(source))else{return Ok(None);};
+        let Some(row)=self.versions.license(index,self.len())else{return Ok(None);};
+        let count=self.rows.word_count(index)?;
+        if count>u16::MAX as usize{return Ok(None);}
+        // Cover base encoding, identity cloning and the returned suffix before
+        // any of those producer allocations; optional pressure declines reuse.
+        let Some(lease)=initial_append_account().try_reserve(count.saturating_mul(8).saturating_add(8192),BUDGET)else{return Ok(None);};
+        // The capability's immutable base, rather than a historical row ID,
+        // authenticates the prefix. Snapshot branches read their actual suffix.
+        let current=self.rows.get_owned(index)?;
+        let (words,base_identity,added)=match (&source.base,&current){
+            (ListObject::Resident(base),ListObject::Resident(current))=>{
+                if base.len()%2!=0||current.len()<base.len()||(current.len()-base.len())%2!=0{return Ok(None);}
+                let identity=if let Some(identity)=source.identity.get(){identity.clone()}else{
+                    let identity=ListReferenceIdentity{kind:ListReferenceIdentityKind::RawBytesSHA,digest:format!("{:x}",Sha256::digest(encode(base,width)?)),words:base.len(),width};
+                    let _=source.identity.set(identity.clone());identity
+                };
+                (current.len(),identity,&current[base.len()..])
+            },
+            (ListObject::Addressed(base),ListObject::Addressed(current))=>{
+                if !base.valid()||!current.valid()||base.width!=width||current.width!=width{return Err(invalid("append-pair addressed shape"));}
+                let Some(after)=current.projection.as_ref().filter(|recipe|recipe.version==3)else{return Ok(None);};
+                let (start,prefix)=match &base.projection{None=>(0,&[][..]),Some(before)if before.version==3&&before.base_digest==after.base_digest&&before.base_words==after.base_words&&before.sites==after.sites=>(before.suffix.len(),before.prefix.as_slice()),_=>return Ok(None)};
+                if after.base_digest!=base.base_handle().digest||after.prefix.as_slice()!=prefix||after.sites!=base.projection.as_ref().map_or(&[][..],|recipe|recipe.sites.as_slice())||start>after.suffix.len()||base.words%2!=0||(after.suffix.len()-start)%2!=0{return Ok(None);}
+                let identity=ListReferenceIdentity{kind:match base.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity},digest:base.digest.clone(),words:base.words,width};
+                (current.words,identity,&after.suffix[start..])
+            },_=>return Ok(None),
+        };
+        if words>u16::MAX as usize||base_identity.words.checked_add(added.len())!=Some(words)||added.len()/2>32{return Ok(None);}
+        let pairs=added.chunks_exact(2).map(|pair|[pair[0],pair[1]]).collect();
+        Ok(Some(VariablePairAppendParts{base:base_identity,row,pairs,_source:source,_lease:lease}))
+    }
+    fn append_source_bytes(&self)->usize{self.append_sources.as_ref().map_or(0,|window|{let rows=window.rows.lock().unwrap_or_else(|error|error.into_inner());(window.charge+rows.iter().map(|(_,source)|source.charge).sum::<usize>()).div_ceil(Arc::strong_count(window).max(1))})}
     fn resident_width_valid(&self,index:usize,words:usize)->bool{
         self.resident_width.as_ref().is_some_and(|window|window.rows.lock().unwrap_or_else(|error|error.into_inner()).iter().any(|proof|proof.index==index&&proof.words==words&&self.versions.accepts(&proof.row,self.len())&&self.append_prefix_versions.accepts(&proof.prefix,self.len())))
     }
@@ -891,9 +954,12 @@ impl ListObjectTable {
     }
     /// Copy exact immutable same-table backing without materializing payloads.
     /// The new physical ID receives fresh append provenance; later mutation is COW.
-    pub fn append_copy(&mut self,index:usize)->io::Result<usize>{
-        let row=self.rows.get_owned(index)?.clone();
-        match row{ListObject::Resident(words)=>Ok(self.append_resident(words)),ListObject::Addressed(handle)=>self.append_verified(handle)}
+    pub fn append_copy(&mut self,index:usize,width:usize)->io::Result<usize>{
+        // The original copy requires one owned read; normalize that allocation
+        // once so optional provenance shares the target backing without copying.
+        let row=match self.rows.get_owned(index)?{ListObject::Resident(ListWords::Owned(words))=>ListObject::Resident(ListWords::Shared(words.into())),row=>row};
+        let id=match &row{ListObject::Resident(words)=>self.append_resident(words.clone()),ListObject::Addressed(handle)=>self.append_verified(handle.clone())?};
+        self.remember_append_source(id,row,width);Ok(id)
     }
     pub fn append_verified(&mut self,handle:VerifiedCodeHandle)->io::Result<usize> {
         if !handle.valid()||self.store.is_none() {return Err(invalid("wire list handle lacks store"));}
@@ -1642,7 +1708,7 @@ impl WireImageBuilder {
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_NAMES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_VALUES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
-        Self {inheritance_lookup:Default::default(),mob_lookup:Default::default(),native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),append_prefix_versions:Default::default(),resident_width:None,rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
+        Self {inheritance_lookup:Default::default(),mob_lookup:Default::default(),native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),append_prefix_versions:Default::default(),resident_width:None,append_sources:None,rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
     }
     /// Capture the actual producer's append-only prefix provenance. Neither
     /// resident words nor addressed recipes are copied/read to mint this proof.
@@ -1979,7 +2045,7 @@ impl WireImageBuilder {
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
         let mob_lookup_bytes=self.mob_lookup.lock().unwrap_or_else(|error|error.into_inner()).account.live_bytes();
-        self.native_windows.as_ref().map_or(0,|source|source.bytes())+self.scalar_references.bytes()+self.named_procedures.retained_bytes()+self.grid.bytes()+self.mobs.bytes()+self.map_objects.bytes()+self.resources.bytes()+self.references.bytes()+self.instances.bytes()+self.strings.resident_bytes()+std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()+self.lists.append_prefix_versions.bytes()+self.lists.resident_width_bytes()
+        self.native_windows.as_ref().map_or(0,|source|source.bytes())+self.scalar_references.bytes()+self.named_procedures.retained_bytes()+self.grid.bytes()+self.mobs.bytes()+self.map_objects.bytes()+self.resources.bytes()+self.references.bytes()+self.instances.bytes()+self.strings.resident_bytes()+std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()+self.lists.append_prefix_versions.bytes()+self.lists.resident_width_bytes()+self.lists.append_source_bytes()
         +mob_lookup_bytes+self.inheritance_lookup.lock().unwrap_or_else(|error|error.into_inner()).retained_bytes()+metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
@@ -1988,7 +2054,7 @@ impl WireImageBuilder {
     pub fn freeze_resident_lists(&mut self) {for chunk in &mut self.lists.rows.chunks{if chunk.source.is_some()||chunk.page.is_some(){continue;}if chunk.rows.iter().any(|row|matches!(row,ListObject::Resident(ListWords::Owned(_)))){self.lists.rows.origin=None;chunk.charge=Arc::new(Default::default());for row in Arc::make_mut(&mut chunk.rows){if let ListObject::Resident(words)=row{let old=std::mem::take(words);*words=match old{ListWords::Owned(value)=>ListWords::Shared(value.into()),other=>other};}}}}}
     pub fn snapshot(&self)->io::Result<Self> {
         let rows=self.lists.rows.clone();
-        Ok(Self {inheritance_lookup:Default::default(),mob_lookup:Default::default(),native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),grid:self.grid.clone(),mobs:self.mobs.clone(),map_objects:self.map_objects.clone(),resources:self.resources.clone(),references:self.references.clone(),instances:self.instances.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),append_prefix_versions:self.lists.append_prefix_versions.clone(),resident_width:self.lists.resident_width.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
+        Ok(Self {inheritance_lookup:Default::default(),mob_lookup:Default::default(),native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),grid:self.grid.clone(),mobs:self.mobs.clone(),map_objects:self.map_objects.clone(),resources:self.resources.clone(),references:self.references.clone(),instances:self.instances.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),append_prefix_versions:self.lists.append_prefix_versions.clone(),resident_width:self.lists.resident_width.clone(),append_sources:self.lists.append_sources.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
     pub fn export_snapshot_addressed_strings(&mut self,store:&dm_store::Store)->io::Result<(PhysicalSnapshot,dm_store::ProducerStage)>{
@@ -2067,7 +2133,7 @@ impl WireImage {
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables));
-        Ok(Self {native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),append_prefix_versions:Default::default(),resident_width:None,rows:lists.into_iter().map(ListObject::Resident).collect(),store:None}})
+        Ok(Self {native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),append_prefix_versions:Default::default(),resident_width:None,append_sources:None,rows:lists.into_iter().map(ListObject::Resident).collect(),store:None}})
     }
     pub fn lists(&self)->&ListObjectTable {&self.lists}
     pub fn resources(&self)->io::Result<&[byond_dmb::dmb::ResourceRef]> {self.resources.resident_rows().map(Vec::as_slice)}
