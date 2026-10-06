@@ -4,7 +4,7 @@ use dm_store::{Commit, Key, PackedRecords, ProducerStage, RootPin, ScopedRootPub
 use dm_work::retained_memory::AllocationReservation;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap,VecDeque},
     io,
     path::Path,
     sync::{Arc, Mutex},
@@ -15,7 +15,18 @@ pub(crate) struct OwnerArtifactContext {
     state: Mutex<State>,
 }
 struct QueuedOwner {group:String,root:String,bytes:Vec<u8>,children:Vec<Key>,_lease:AllocationReservation}
+struct RememberedSelection {
+    selector:dm_store::PackedReceiptIdentity,result:dm_store::PackedReceiptIdentity,
+    _lease:AllocationReservation,charge:usize,
+}
+fn selection_account()->Arc<dm_work::retained_memory::AllocationAccount>{
+    static ACCOUNT:std::sync::OnceLock<Arc<dm_work::retained_memory::AllocationAccount>>=std::sync::OnceLock::new();
+    ACCOUNT.get_or_init(||Arc::new(Default::default())).clone()
+}
 struct State {
+    recent:BTreeMap<String,RememberedSelection>,recent_order:VecDeque<String>,recent_hits:usize,
+    pending_identities:Vec<(String,RememberedSelection)>,
+
     queued:Vec<QueuedOwner>,queued_bytes:usize,
     publisher: ScopedRootPublisher,
     previous: Option<RootPin>,
@@ -47,6 +58,7 @@ impl OwnerArtifactContext {
             records,
             store: store.clone(),
             state: Mutex::new(State {
+                recent:BTreeMap::new(),recent_order:VecDeque::new(),recent_hits:0,pending_identities:Vec::new(),
                 queued:Vec::new(),queued_bytes:0,
                 publisher,
                 previous: None,
@@ -77,6 +89,7 @@ impl OwnerArtifactContext {
             .store
             .begin_producer_stage(None)
             .map_err(|e| e.to_string())?);
+        state.recent.clear();state.recent_order.clear();state.pending_identities.clear();state.recent_hits=0;
         state.queued.clear();state.queued_bytes=0;
         state.selected.clear();
         state.pending.clear();
@@ -176,6 +189,7 @@ impl OwnerArtifactContext {
             let mut accepted:Vec<(&str,&str,usize,AllocationReservation)>=Vec::new();let mut receipts=Vec::new();
             for &(group,root,selector,result) in &rows[at..end] {
                 if selector.key()!=&self.records.locator_key(group)||result.key()!=&self.records.locator_key(root){return Err(io::Error::new(io::ErrorKind::InvalidInput,"owner selection receipt address mismatch"));}
+                if state.recent.get(group).is_some_and(|entry|selector.matches_identity(&entry.selector)&&result.matches_identity(&entry.result)){state.recent_hits+=1;continue;}
                 if accepted.iter().rev().find(|(old,_,_,_)|*old==group).map(|(_,old,_,_)|*old==root).unwrap_or_else(||state.selected.get(group).is_some_and(|old|old==root)){continue;}
                 let extra=group.len()+root.len()+192;
                 let lease=if state.records+state.pending.len()+accepted.len()<65536 {super::member_source::reserve_scratch(extra.saturating_mul(4).saturating_add(1024)).ok()}else{None};
@@ -186,7 +200,18 @@ impl OwnerArtifactContext {
                 let matched=self.records.admit_owned_receipts(&receipts,&state.window,None)?;
                 if matched.len()!=receipts.len()||matched.iter().any(|accepted|!*accepted){return Err(io::Error::other("selected owner receipt changed"));}
             }
-            for(group,root,extra,lease)in accepted {state.leases.push(lease);state.bytes+=extra;state.selected.insert(group.to_owned(),root.to_owned());state.pending.push((group.to_owned(),root.to_owned()));}
+            for(group,root,extra,lease)in accepted {
+                // Only exact receipts admitted above are remembered. Their source
+                // stages are deliberately not retained by the bounded memo.
+                if let Some((_,_,selector,result))=rows[at..end].iter().rev().find(|(g,r,_,_)|*g==group&&*r==root){
+                    let charge=selector.identity_retained_bytes().saturating_add(result.identity_retained_bytes()).saturating_add(group.len().saturating_mul(2)).saturating_add(512);
+                    let account=selection_account();
+                    let mut reservation=account.try_reserve(charge,1024*1024);
+                    while reservation.is_none(){let Some(old)=state.recent_order.pop_front()else{break;};state.recent.remove(&old);reservation=account.try_reserve(charge,1024*1024);}
+                    if let Some(reservation)=reservation{state.pending_identities.push((group.to_owned(),RememberedSelection{selector:selector.identity(),result:result.identity(),_lease:reservation,charge}));}
+                }
+                state.leases.push(lease);state.bytes+=extra;state.selected.insert(group.to_owned(),root.to_owned());state.pending.push((group.to_owned(),root.to_owned()));
+            }
             if state.pending.len()>=32 {self.flush_page(&mut state)?;}
             at=end;
         }
@@ -276,6 +301,13 @@ impl OwnerArtifactContext {
         if state.generation.retain_named(&witness, None)? != Commit::Applied {
             return Err(io::Error::other("owner generation page retention conflict"));
         }
+        // The actual generation now owns the immutable page/result closure.
+        // Memo entries can survive window rotation only after this Applied handoff.
+        for(group,entry)in state.pending_identities.drain(..){
+            if state.recent.contains_key(&group){state.recent_order.retain(|old|old!=&group);}
+            while state.recent.len()>=1024{let Some(old)=state.recent_order.pop_front()else{break;};state.recent.remove(&old);}
+            state.recent_order.push_back(group.clone());state.recent.insert(group,entry);
+        }
         state.window.mark_complete_packed_members(None)?;
         let page=self.records.locator_key(&name);
         // Transfer a small part of the already-admitted row workspace to the
@@ -300,6 +332,7 @@ impl OwnerArtifactContext {
         }
         if !state.complete {
             state.active = false;
+            state.recent.clear();state.recent_order.clear();state.pending_identities.clear();
             state.queued.clear();state.queued_bytes=0;
             state.pending.clear();
             state.pages.clear();state.page_leases.clear();state.records=0;
@@ -309,6 +342,7 @@ impl OwnerArtifactContext {
             return Ok(());
         }
         self.flush_page(&mut state).map_err(|e| e.to_string())?;
+        eprintln!("DM_STORE owner selection memo: hits={} entries={} records={}",state.recent_hits,state.recent.len(),state.records);
         // Smaller ownership windows must not enlarge the complete head beyond
         // its child/byte limits. Immutable fanout nodes own exact page roots.
         if state.pages.len()>512 {
@@ -360,6 +394,7 @@ impl OwnerArtifactContext {
             .map_err(|e| e.to_string())?;
         state.previous = Some(pin);
         state.active = false;
+        state.recent.clear();state.recent_order.clear();state.pending_identities.clear();
         // The published pin now owns the complete encoded inventory. No current
         // lookup uses this construction roster after successful handoff.
         state.selected = BTreeMap::new();
@@ -373,6 +408,8 @@ impl OwnerArtifactContext {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         std::mem::size_of::<Self>()
             + state.bytes
+            + state.recent.values().map(|entry|entry.charge).sum::<usize>()
+            + state.pending_identities.iter().map(|(_,entry)|entry.charge).sum::<usize>()
             + state.queued_bytes
             + state.queued.capacity()*std::mem::size_of::<QueuedOwner>()
             + state.pages.capacity() * std::mem::size_of::<Key>()

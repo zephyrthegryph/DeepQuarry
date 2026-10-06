@@ -93,7 +93,14 @@ pub struct PackedRecords {store:Store,pages:String,locators:String,reads:std::sy
 /// named-head ownership acquisition. It never licenses a semantic query result.
 #[derive(Clone,Debug)]
 pub struct OwnedPackedReceipt{store:Store,stage:ProducerStage,witness:ReadWitness,payload_digest:[u8;32]}
+/// Exact transport identity without retaining the source producer frontier.
+/// Consumers must independently own the accepted closure before remembering it.
+#[derive(Clone)]
+pub struct PackedReceiptIdentity{store:Store,witness:ReadWitness,payload_digest:[u8;32]}
 impl OwnedPackedReceipt{
+ pub fn identity(&self)->PackedReceiptIdentity{PackedReceiptIdentity{store:self.store.clone(),witness:self.witness.clone(),payload_digest:self.payload_digest}}
+ pub fn matches_identity(&self,identity:&PackedReceiptIdentity)->bool{self.store.same_store(&identity.store)&&self.witness==identity.witness&&self.payload_digest==identity.payload_digest}
+ pub fn identity_retained_bytes(&self)->usize{std::mem::size_of::<PackedReceiptIdentity>()+self.witness.key.namespace.capacity()+self.witness.key.name.capacity()+self.witness.value_digest.as_ref().map_or(0,String::capacity)+128}
  pub fn key(&self)->&Key{&self.witness.key}
  pub fn payload_digest(&self)->[u8;32]{self.payload_digest}
  pub fn retained_bytes(&self)->usize{std::mem::size_of::<Self>()+self.witness.key.namespace.capacity()+self.witness.key.name.capacity()+self.witness.value_digest.as_ref().map_or(0,String::capacity)}
