@@ -304,7 +304,13 @@ fn child(config_file: &Path, phase: &str, results_file: &Path) -> io::Result<()>
     std::env::set_var("DM_COMPILER_CACHE_ROOT", &config.cache);
     std::env::set_var("DM_COMPILER_WORKERS", config.workers.to_string());
     std::env::set_var("DM_MEMORY_LIMIT_MB", config.memory_mib.to_string());
-    std::env::set_var("DM_BUILD_TRACE", "1");
+    // Quiet measurements retain the same compiler and watchdog, without
+    // inheriting diagnostic logging from the parent process.
+    if std::env::var_os("DM_BENCH_TRACE").is_some_and(|value| value == "0") {
+        std::env::remove_var("DM_BUILD_TRACE");
+    } else {
+        std::env::set_var("DM_BUILD_TRACE", "1");
+    }
     let _budget = dm_host::install_process_budget()?;
     let key = SessionKey::new(
         config.manifest.parent().unwrap(),
