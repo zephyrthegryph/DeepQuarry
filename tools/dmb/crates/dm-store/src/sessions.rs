@@ -78,7 +78,7 @@ impl Drop for Lease {
         drop(self.db.take());
         drop(self.lock.take());
         if crate::store_trace::enabled(){crate::producer_stage::trace_lifecycle();}
-        crate::store_trace::closed(&self.path);
+        crate::store_trace::closed(&self.path,self.close_reason);
         if crate::store_trace::detailed() {
             eprintln!("DM_BUILD_TRACE store connection close: {} {:.3}s cache_bytes={} reason={}",self.path.display(),started.elapsed().as_secs_f64(),self.permit.0,self.close_reason);
         }
@@ -205,7 +205,7 @@ impl Session {
             let permit=loop {
                 let held=CACHE_BYTES.load(Ordering::Acquire);
                 if held<=CACHE_LIMIT.saturating_sub(store.cache_bytes)
-                    && CACHE_BYTES.compare_exchange_weak(held,held+store.cache_bytes,Ordering::AcqRel,Ordering::Acquire).is_ok() {break CachePermit(store.cache_bytes);}
+                    && CACHE_BYTES.compare_exchange_weak(held,held+store.cache_bytes,Ordering::AcqRel,Ordering::Acquire).is_ok() {crate::store_trace::cache_admitted(held+store.cache_bytes);break CachePermit(store.cache_bytes);}
                 if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {return Err(io::Error::new(io::ErrorKind::Interrupted,"store cache admission cancelled"));}
                 if started.elapsed()>=store.timeout {return Err(io::Error::new(io::ErrorKind::TimedOut,"store cache admission timed out"));}
                 if evict_oldest_idle(self){continue;}
