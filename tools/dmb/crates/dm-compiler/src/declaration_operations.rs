@@ -307,7 +307,24 @@ fn prefetch_phase_report()->String{PREFETCH_PHASES.with(|p|{let p=p.borrow();["s
 pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>],context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String> {
  let diagnostic_trace=std::env::var_os("DM_BUILD_TRACE").is_some();
  PREFETCH_PHASES.with(|p|p.borrow_mut().active=diagnostic_trace);let _diagnostic=PrefetchTrace;
- {let _phase=PrefetchPhase::new(10);flush_owner_publications()?;}
+ {
+  let _phase=PrefetchPhase::new(10);
+  // Keep unrelated pending owners in their bounded publication cohort. A
+  // requested group must be visible before its selector is read, and changing
+  // explicit contexts must finish the previous context's cohort first.
+  let flush=OWNER_PUBLICATIONS.with(|queue|{
+   let queue=queue.borrow();
+   queue.rows.iter().any(|row|context.is_none_or(|current|!Arc::ptr_eq(current,&row.context)))
+    ||plans.iter().filter(|plan|!plan.operation_keys.is_empty()).any(|plan|{
+     let digest=owner_key_hash(&plan.operation_keys).finalize();
+     let mut group=[0u8;64];
+     const HEX:&[u8;16]=b"0123456789abcdef";
+     for(at,byte)in digest.iter().enumerate(){group[at*2]=HEX[(byte>>4)as usize];group[at*2+1]=HEX[(byte&15)as usize];}
+     queue.rows.iter().any(|row|row.group.as_bytes()==group)
+    })
+  });
+  if flush{flush_owner_publications()?;}
+ }
  let packed_before=context.map(|context|context.records.read_stats());
  OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();let dropped=handoff.rows.len();handoff.window_drops+=dropped;handoff.rows=HashMap::new();handoff.bytes=0;handoff.context=context.cloned();});
 
@@ -560,7 +577,8 @@ pub(super) enum FragmentResourceFailure {UnsupportedPlan,MissingBinding}
 pub(super) fn fragment_resources(plans:&HashMap<String,Arc<Plan>>,resources:&HashMap<String,u32>)->Result<Vec<(String,u32)>,FragmentResourceFailure>{
  let mut reads=BTreeMap::new();for plan in plans.values(){if !fragment_safe(plan){return Err(FragmentResourceFailure::UnsupportedPlan);}let name=plan.variable.as_ref().and_then(|value|value.resource.as_ref()).or_else(||plan.property.as_ref().and_then(|value|match &value.value{PropertyValue::Resource(name)=>Some(name),_=>None})).or_else(||plan.override_value.as_ref().and_then(|value|match &value.value{PropertyValue::Resource(name)=>Some(name),_=>None}));if let Some(name)=name{reads.insert(name.clone(),*resources.get(name).ok_or(FragmentResourceFailure::MissingBinding)?);}}Ok(reads.into_iter().collect())
 }
-pub(super) fn owner_key(keys:&[String])->String {let mut hash=Sha256::new();hash.update(b"closed-owner-operations-v1");hash.update(env!("DM_EMISSION_FINGERPRINT"));for key in keys {hash.update((key.len() as u64).to_le_bytes());hash.update(key);}format!("{:x}",hash.finalize())}
+fn owner_key_hash(keys:&[String])->Sha256 {let mut hash=Sha256::new();hash.update(b"closed-owner-operations-v1");hash.update(env!("DM_EMISSION_FINGERPRINT"));for key in keys {hash.update((key.len() as u64).to_le_bytes());hash.update(key);}hash}
+pub(super) fn owner_key(keys:&[String])->String {format!("{:x}",owner_key_hash(keys).finalize())}
 fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,prefetch:Option<ClosedPrefetch>,charge:usize) {
  let prefetch=prefetch.filter(|value|value.charge()<=64*1024);let charge=charge.saturating_add(prefetch.as_ref().map_or(0,ClosedPrefetch::charge));
  cache.group_absent.remove(&key);
