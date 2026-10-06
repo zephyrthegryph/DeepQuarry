@@ -80,6 +80,12 @@ impl SemanticGuards {
  fn valid_local(&self,image:&impl dm_output::assembly::AssemblyImage,names:&std::collections::HashMap<u32,String>)->bool{self.complete&&self.strings.iter().all(|value|image.accepts_string_value(value))&&self.values.iter().all(|row|match row{SemanticValueGuard::Variable(license)=>image.accepts_variable_row(license),SemanticValueGuard::Procedure(license)=>image.accepts_proc_row(license)})&&self.classes.iter().all(|row|image.accepts_class_row(row))&&self.lists.iter().all(|row|image.accepts_list_row(row))&&self.resources.iter().all(|(id,root)|names.get(id).zip(image.resource_row(*id as usize).ok()).and_then(|(name,row)|crate::content_hash::compact(b"incoming-resource-guard-v1",&(name,&row)))==Some(*root))}
  fn bytes(&self)->usize{std::mem::size_of::<Self>()+self.strings.capacity()*std::mem::size_of::<dm_output::assembly::StringValueLicense>()+self.strings.iter().map(|value|value.retained_bytes()).sum::<usize>()+self.values.capacity()*std::mem::size_of::<SemanticValueGuard>()+self.classes.capacity()*std::mem::size_of::<dm_output::typed_table::RowLicense>()+self.lists.capacity()*std::mem::size_of::<dm_output::typed_table::RowLicense>()+self.resources.capacity()*std::mem::size_of::<(u32,[u8;32])>()}
 }
+const VARIABLE_COMPONENT_SLOTS:usize=1024;
+const VARIABLE_COMPONENT_BYTES:usize=1024*1024;
+static VARIABLE_COMPONENT_STATS:[std::sync::atomic::AtomicU64;5]=[const{std::sync::atomic::AtomicU64::new(0)};5];
+pub(super) fn variable_component_stat(kind:usize){VARIABLE_COMPONENT_STATS[kind].fetch_add(1,std::sync::atomic::Ordering::Relaxed);}
+pub(super) fn variable_component_stats()->[u64;5]{std::array::from_fn(|index|VARIABLE_COMPONENT_STATS[index].load(std::sync::atomic::Ordering::Relaxed))}
+struct VariableComponentSlot{id:u32,receipt:std::sync::Arc<SemanticVariableReceipt>,recent:bool}
 /// Receiver-independent components of the existing variable witness tuple.
 /// The ID is only a lookup candidate; exact producer guards license each hit.
 pub(super) struct SemanticVariableReceipt {pub name:Vec<u8>,pub value:Vec<u8>,pub guards:SemanticGuards,pub row:dm_output::typed_table::RowLicense,pub bytes:usize,pub rows:usize,charge:usize,_reservation:dm_output::retained_memory::AllocationReservation}
@@ -103,7 +109,7 @@ impl<'a,I:dm_output::assembly::AssemblyImage> RequestValidation<'a,I>{
  pub fn ancestry(&mut self,node:&std::sync::Arc<AncestryNode>)->Result<bool,String>{let key=std::sync::Arc::as_ptr(node) as usize;if let Some((_,value,_))=self.ancestry.get(&key){return Ok(*value);}if node.depth>256{return Ok(false);}let(id,parent,path,authored)=node.value;let class_valid=if node.class_license.as_ref().is_some_and(|license|self.image.accepts_class_row(license)){true}else{let row=self.image.class(id as usize).map_err(|error|error.to_string())?;row.parent_class_id()==parent&&row.path_string_id()==path};let valid=class_valid&&self.authored.contains(&id)==authored&&node.path.as_ref().is_some_and(|license|self.image.accepts_string_value(license))&&match &node.parent{Some(parent)=>self.ancestry(parent)?,None=>true};if let Some(lease)=self.admission(){self.ancestry.insert(key,(std::sync::Arc::clone(node),valid,lease));}Ok(valid)}
 }
 #[derive(Default)]
-pub(super) struct ClassReceiptFrontier {rows:std::collections::HashMap<u32,std::sync::Arc<InheritanceReceipt>>,order:std::collections::VecDeque<u32>,semantic_lists:std::collections::HashMap<(u32,u8,u32),std::sync::Arc<SemanticListReceipt>>,semantic_order:std::collections::VecDeque<(u32,u8,u32)>,semantic_variables:Vec<(u32,std::sync::Arc<SemanticVariableReceipt>)>,semantic_variable_bytes:usize,semantic_variable_slots:Option<dm_output::retained_memory::AllocationReservation>,account:std::sync::Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,misses:usize}
+pub(super) struct ClassReceiptFrontier {rows:std::collections::HashMap<u32,std::sync::Arc<InheritanceReceipt>>,order:std::collections::VecDeque<u32>,semantic_lists:std::collections::HashMap<(u32,u8,u32),std::sync::Arc<SemanticListReceipt>>,semantic_order:std::collections::VecDeque<(u32,u8,u32)>,semantic_variables:Vec<Option<VariableComponentSlot>>,semantic_variable_index:std::collections::HashMap<u32,usize>,semantic_variable_clock:usize,semantic_variable_bytes:usize,semantic_variable_slots:Option<dm_output::retained_memory::AllocationReservation>,account:std::sync::Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,misses:usize}
 impl ClassReceiptFrontier {
  pub fn ancestry_node(&mut self,image:&impl dm_output::assembly::AssemblyImage,value:(u32,u32,u32,bool),parent:Option<std::sync::Arc<AncestryNode>>)->Result<Option<std::sync::Arc<AncestryNode>>,String>{
   let depth=parent.as_ref().map_or(1,|node|node.depth+1);if depth>256{return Ok(None);}
@@ -121,15 +127,33 @@ impl ClassReceiptFrontier {
  pub fn ancestry_chain(&mut self,image:&impl dm_output::assembly::AssemblyImage,rows:&[(u32,u32,u32,bool)])->Result<Option<std::sync::Arc<AncestryNode>>,String>{
   let mut parent=None;for value in rows.iter().rev(){let Some(node)=self.ancestry_node(image,*value,parent)?else{return Ok(None)};parent=Some(node);}Ok(parent)
  }
- pub fn semantic_variable(&self,id:u32)->Option<std::sync::Arc<SemanticVariableReceipt>>{self.semantic_variables.iter().find(|(key,_)|*key==id).map(|(_,row)|std::sync::Arc::clone(row))}
+ pub fn semantic_variable(&mut self,id:u32)->Option<std::sync::Arc<SemanticVariableReceipt>>{
+  let Some(at)=self.semantic_variable_index.get(&id).copied()else{variable_component_stat(1);return None;};
+  let slot=self.semantic_variables[at].as_mut()?;slot.recent=true;Some(std::sync::Arc::clone(&slot.receipt))
+ }
+ fn evict_semantic_variable(&mut self)->bool{
+  // At most two passes: the first consumes reference bits; the second evicts.
+  for _ in 0..VARIABLE_COMPONENT_SLOTS*2{
+   let at=self.semantic_variable_clock;self.semantic_variable_clock=(at+1)%VARIABLE_COMPONENT_SLOTS;
+   let Some(slot)=self.semantic_variables[at].as_mut()else{continue;};if slot.recent{slot.recent=false;continue;}
+   let slot=self.semantic_variables[at].take().unwrap();self.semantic_variable_index.remove(&slot.id);self.semantic_variable_bytes=self.semantic_variable_bytes.saturating_sub(slot.receipt.charge);variable_component_stat(4);return true;
+  }false
+ }
  pub fn retain_semantic_variable(&mut self,id:u32,name:&[u8],value:&[u8],guards:&SemanticGuards,row:dm_output::typed_table::RowLicense,bytes:usize,rows:usize){
-  if !guards.complete{return;}if self.semantic_variable_slots.is_none(){let slots=64*std::mem::size_of::<(u32,std::sync::Arc<SemanticVariableReceipt>)>()+128;let Some(lease)=self.account.try_reserve(slots,7*1024*1024)else{return;};self.semantic_variables.reserve_exact(64);self.semantic_variable_slots=Some(lease);}let charge=std::mem::size_of::<SemanticVariableReceipt>()+name.len()+value.len()+guards.bytes()+256;
-  if charge>256*1024{return;}
-  if let Some(at)=self.semantic_variables.iter().position(|(key,_)|*key==id){self.semantic_variable_bytes=self.semantic_variable_bytes.saturating_sub(self.semantic_variables.remove(at).1.charge);}
-  while self.semantic_variables.len()>=64||self.semantic_variable_bytes.saturating_add(charge)>256*1024{if self.semantic_variables.is_empty(){return;}self.semantic_variable_bytes=self.semantic_variable_bytes.saturating_sub(self.semantic_variables.remove(0).1.charge);}
-  let Some(reservation)=self.account.try_reserve(charge,7*1024*1024)else{return;};
+  if !guards.complete{return;}let charge=std::mem::size_of::<SemanticVariableReceipt>()+name.len()+value.len()+guards.bytes()+256;
+  if charge>VARIABLE_COMPONENT_BYTES{variable_component_stat(3);return;}
+  if self.semantic_variable_slots.is_none(){
+   // Covers fixed slots, HashMap geometric bucket/control backing, and headers.
+   let backing=VARIABLE_COMPONENT_SLOTS*(std::mem::size_of::<Option<VariableComponentSlot>>()+4*(std::mem::size_of::<(u32,usize)>()+16))+4096;
+   let Some(lease)=self.account.try_reserve(backing,7*1024*1024)else{variable_component_stat(3);return;};
+   self.semantic_variables.resize_with(VARIABLE_COMPONENT_SLOTS,||None);self.semantic_variable_index.reserve(VARIABLE_COMPONENT_SLOTS);self.semantic_variable_slots=Some(lease);
+  }
+  if let Some(at)=self.semantic_variable_index.remove(&id){if let Some(slot)=self.semantic_variables[at].take(){self.semantic_variable_bytes=self.semantic_variable_bytes.saturating_sub(slot.receipt.charge);}}
+  while self.semantic_variable_index.len()>=VARIABLE_COMPONENT_SLOTS||self.semantic_variable_bytes.saturating_add(charge)>VARIABLE_COMPONENT_BYTES{if !self.evict_semantic_variable(){variable_component_stat(3);return;}}
+  let Some(reservation)=self.account.try_reserve(charge,7*1024*1024)else{variable_component_stat(3);return;};
   let receipt=std::sync::Arc::new(SemanticVariableReceipt{name:name.to_vec(),value:value.to_vec(),guards:guards.clone(),row,bytes,rows,charge,_reservation:reservation});
-  self.semantic_variable_bytes+=charge;self.semantic_variables.push((id,receipt));
+  // Find a vacant slot with a bounded clock walk; lookups never walk the slots.
+  for _ in 0..VARIABLE_COMPONENT_SLOTS{let at=self.semantic_variable_clock;self.semantic_variable_clock=(at+1)%VARIABLE_COMPONENT_SLOTS;if self.semantic_variables[at].is_none(){self.semantic_variables[at]=Some(VariableComponentSlot{id,receipt,recent:true});self.semantic_variable_index.insert(id,at);self.semantic_variable_bytes+=charge;return;}}
  }
  pub fn semantic_list(&self,key:(u32,u8,u32))->Option<std::sync::Arc<SemanticListReceipt>>{self.semantic_lists.get(&key).cloned()}
  pub fn retain_semantic_list(&mut self,key:(u32,u8,u32),root:[u8;32],guards:SemanticGuards){
