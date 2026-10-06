@@ -28,6 +28,25 @@ const CHECKPOINT_AGE: Duration = Duration::from_secs(5);
 const CACHE_LIMIT: usize = 64 * 1024 * 1024;
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static SESSIONS: OnceLock<Mutex<BTreeMap<PathBuf,Weak<Session>>>> = OnceLock::new();
+// Diagnostic policy is fixed for the process. Disabling allocator snapshots
+// keeps Immediate durability and two-phase commit, but crash reopening may
+// verify the entire database and reconstruct its allocator instead of repairing
+// quickly. Clean shutdown still checkpoints before handing off ownership.
+fn quick_repair()->io::Result<bool>{
+    static POLICY:OnceLock<Result<bool,String>>=OnceLock::new();
+    match POLICY.get_or_init(||{
+        let enabled=match std::env::var("DM_STORE_QUICK_REPAIR"){
+            Ok(value)=>match value.as_str(){"0"=>false,"1"=>true,_=>return Err("DM_STORE_QUICK_REPAIR must be 0 or 1".into())},
+            Err(std::env::VarError::NotPresent)=>true,
+            Err(std::env::VarError::NotUnicode(_))=>return Err("DM_STORE_QUICK_REPAIR must be 0 or 1".into()),
+        };
+        eprintln!("DM_STORE checkpoint policy: quick_repair={} durability=Immediate two_phase=true",u8::from(enabled));
+        Ok(enabled)
+    }){
+        Ok(enabled)=>Ok(*enabled),
+        Err(message)=>Err(io::Error::new(io::ErrorKind::InvalidInput,message.clone())),
+    }
+}
 #[derive(Debug,Default)]
 pub(super) struct Session { state:Mutex<Option<Lease>>, open_failure:Mutex<Option<(Instant,String)>> }
 struct Lease {
@@ -53,10 +72,13 @@ impl Lease {
     }
     fn checkpoint(&mut self)->io::Result<()> {
         if self.pending_commits==0{return Ok(());}
+        let quick_repair=quick_repair()?;
         let started=Instant::now();
         let mut tx=self.db.as_ref().unwrap().begin_write().map_err(error)?;
         // Durable allocator snapshot avoids a whole-database repair after crash.
-        tx.set_quick_repair(true);
+        tx.set_durability(redb::Durability::Immediate);
+        tx.set_two_phase_commit(true);
+        tx.set_quick_repair(quick_repair);
         tx.commit().map_err(error)?;
         crate::store_trace::checkpoint(self.pending_commits,self.pending_bytes,started.elapsed());
         if crate::store_trace::detailed(){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} commits={} logical_bytes={} elapsed={:.3}s",self.path.display(),self.pending_commits,self.pending_bytes,started.elapsed().as_secs_f64());}
