@@ -408,7 +408,29 @@ fn shard_identity(items:&[Item])->String {
     }
     let mut hash=Sha256::new();hash.update(b"semantic-source-declarations-v4\0");rows(&mut hash,items);format!("{:x}",hash.finalize())
 }
-fn derive_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<Arc<SourceShard>,String> {derive_prepared_shard(items,identity,workers,previous,context)}
+fn derive_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<Arc<SourceShard>,String> {
+    // Direct model/modified-overlay construction has the same immutable source
+    // authority as shards_for. Do not republish its complete owner roster on
+    // every process restart merely because no previous live model exists.
+    if let Some(context)=context {
+        if let Some(shard)=previous.and_then(|model|model.source_index.as_ref()).and_then(|index|index.shards.iter().find(|shard|!shard.frontier_only&&shard.identity==identity&&context.accepts_shard(shard))) {
+            return Ok(Arc::clone(shard));
+        }
+        if let Some(packed)=context.packed.get(&shard_namespace()) {
+            let mut restored=None;
+            visit_source_rosters(&context.store,packed,&[identity.clone()],&mut |names,rows,stage| {
+                if let Some((bytes,receipt))=rows.into_iter().next().flatten() {
+                    let mut shard=decode_source_roster(&bytes,&names[0],&context.store)?;
+                    shard.source_receipt=Some(receipt);shard.source_stage=Some(stage);shard.source_store=Some(context.store.clone());
+                    shard.retained_bytes=shard_charge(&shard);restored=Some(Arc::new(shard));
+                }
+                Ok(())
+            })?;
+            if let Some(shard)=restored{return Ok(shard);}
+        }
+    }
+    derive_prepared_shard(items,identity,workers,previous,context)
+}
 fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<Arc<SourceShard>,String> {
     let mut types=Vec::new();collect_type_items(items,&mut types);
     let mut owner_slots=BTreeMap::<String,Vec<usize>>::new();
@@ -574,7 +596,8 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;
  let mut roster_bytes=types.len().saturating_mul(std::mem::size_of::<SourcePlanRow>());
  let mut roster_lease=reserve_source(roster_bytes).ok_or("source compact roster exceeds working admission")?;
- let mut roster=Vec::with_capacity(types.len());let mut children=Vec::new();let mut reused=0usize;let mut published=0usize;let mut carry_window=SourceCarryWindow::new();
+ let _pending_group_lease=reserve_source(256*1024).ok_or("source grouped parent window exceeds working admission")?;
+ let mut roster=Vec::with_capacity(types.len());let mut children=Vec::new();let mut pending_groups=Vec::new();let mut pending_edges=BTreeMap::new();let mut reused=0usize;let mut published=0usize;let mut carry_window=SourceCarryWindow::new();
  for items in types.chunks(128){
   // Ordinary small source fragments publish their plan rows directly into the
   // bounded shared window. Large files still collapse128-row leaf closures,
@@ -641,10 +664,17 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
   let edges=BTreeMap::from([(packed.locator_key(&name),keys)]);
   // The exact ordered content-addressed group can be carried only after the
   // common reader authenticates its current payload and retains its closure.
-  let old=packed.read_many_owned_receipts(&[name.clone()],128*1024,128*1024,&stage,None).map_err(|e|e.to_string())?;
-  if let Some((prior,_))=old.into_iter().next().flatten(){
-   if prior!=bytes{return Err("source plan group content mismatch".into());}
-  }else if packed.write_many_owned(&[(name.clone(),bytes)],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
+  if types.len()<=128 {
+   // The ordinary source has one small group. Publish it atomically with its
+   // head, avoiding a singleton acquisition and a separate parent transaction.
+   // All leaf children are already Applied in this same actual stage.
+   pending_edges.extend(edges);pending_groups.push((name.clone(),bytes));
+  }else{
+   let old=packed.read_many_owned_receipts(&[name.clone()],128*1024,128*1024,&stage,None).map_err(|e|e.to_string())?;
+   if let Some((prior,_))=old.into_iter().next().flatten(){
+    if prior!=bytes{return Err("source plan group content mismatch".into());}
+   }else if packed.write_many_owned(&[(name.clone(),bytes)],&edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
+  }
   // The parent stage now owns the entire child closure before leaf eligibility.
   if !Arc::ptr_eq(&leaf_stage,&stage){leaf_stage.mark_complete_packed_members(None).map_err(|e|e.to_string())?;}
   children.push(packed.locator_key(&name));
@@ -660,7 +690,12 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  let global_fields=if let Some(fields)=&shard.global_fields{
   let(fields,key)=if fields.is_empty(){
    let mut empty=context.empty_fields.lock().unwrap_or_else(|error|error.into_inner());
-   if let Some(producer)=empty.as_ref(){producer.capture_owned(&store,&stage)?}
+   if let Some(producer)=empty.as_ref(){
+    // The shared window already owns this exact immutable directory. Carry the
+    // issued facade instead of rebuilding/re-retaining its empty partitions.
+    if let Some(key)=producer.ownership_key().filter(|key|stage.owns(key)){(producer.clone(),key)}
+    else{producer.capture_owned(&store,&stage)?}
+   }
    else{let(producer,key)=fields.capture_owned(&store,&stage)?;*empty=Some(producer.clone());(producer,key)}
   }else{fields.capture_owned(&store,&stage)?};
   children.push(key);Some(fields)
@@ -669,8 +704,17 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  struct Wire<'a>{identity:&'a str,owners:&'a [(String,Arc<default_plans::OwnerDeclarationPlan>)],globals:&'a [(String,Field)],global_slots:&'a Option<Vec<SourceGlobalSlot>>,global_fields:&'a Option<GlobalFields>,owner_slots:&'a BTreeMap<String,Vec<usize>>,frontier_only:bool,plan_rows:&'a [SourcePlanRow]}
  let _wire_lease=reserve_source(8*1024*1024).ok_or("source roster encoding exceeds working admission")?;
  let bytes=bounded_encode(&Wire{identity:&shard.identity,owners:&[],globals:&shard.globals,global_slots:&shard.global_slots,global_fields:&global_fields,owner_slots:&shard.owner_slots,frontier_only:false,plan_rows:&roster},8*1024*1024)?;
- let dependencies=BTreeMap::from([(packed.locator_key(&shard.identity),children)]);
- if packed.write_many_owned(&[(shard.identity.clone(),bytes)],&dependencies,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source shard publication conflicted".into());}
+ // Preserve the common packed8MiB batch bound for an unusually large head.
+ // Ordinary compact heads share the group transaction; oversized combined
+ // windows retain the same topological two-step publication.
+ let combined=bytes.len().saturating_add(pending_groups.iter().map(|(name,payload)|name.len()+payload.len()+256).sum::<usize>()).saturating_add(256*1024);
+ if !pending_groups.is_empty()&&combined>8*1024*1024 {
+  if packed.write_many_owned(&pending_groups,&pending_edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
+  pending_groups.clear();pending_edges.clear();
+ }
+ pending_edges.insert(packed.locator_key(&shard.identity),children);
+ pending_groups.push((shard.identity.clone(),bytes));
+ if packed.write_many_owned(&pending_groups,&pending_edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source shard publication conflicted".into());}
  // Applied compact heads are owned by the stage already. Transfer that lease
  // into the source handle before any optional retirement work, and release the
  // temporary generated payloads even when subsequent pin/eligibility fails.

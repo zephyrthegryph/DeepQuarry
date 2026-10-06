@@ -25,8 +25,8 @@ pub struct ProducerStage(Arc<Stage>);
 struct Stage{store:Store,state:Mutex<State>}
 #[derive(Debug)]
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,written:BTreeMap<Key,Digest256>,written_bytes:usize,bytes:usize}
-struct OwnershipDelta{reserialized:usize,witness_digest:Option<String>,buckets:Vec<ReadWitness>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
-impl OwnershipDelta{fn apply(self,state:&mut State){if !self.additions.is_empty(){APPEND_COMMITS.fetch_add(1,Ordering::Relaxed);RESERIALIZED_KEYS.fetch_add(self.reserialized as u64,Ordering::Relaxed);ADMITTED_KEYS.fetch_add(self.additions.len() as u64,Ordering::Relaxed);}if let Some(digest)=self.witness_digest{DIRECTORY_WRITES.fetch_add(1,Ordering::Relaxed);state.witness.value_digest=Some(digest);}state.buckets=self.buckets;for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
+struct OwnershipDelta{reserialized:usize,witness_digest:Option<String>,buckets:Vec<(usize,ReadWitness)>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
+impl OwnershipDelta{fn apply(self,state:&mut State){if !self.additions.is_empty(){APPEND_COMMITS.fetch_add(1,Ordering::Relaxed);RESERIALIZED_KEYS.fetch_add(self.reserialized as u64,Ordering::Relaxed);ADMITTED_KEYS.fetch_add(self.additions.len() as u64,Ordering::Relaxed);}if let Some(digest)=self.witness_digest{DIRECTORY_WRITES.fetch_add(1,Ordering::Relaxed);state.witness.value_digest=Some(digest);}for(ordinal,witness)in self.buckets{if ordinal<state.buckets.len(){state.buckets[ordinal]=witness;}else{debug_assert_eq!(ordinal,state.buckets.len());state.buckets.push(witness);}}for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
 #[derive(Debug)]
 struct CapacityError(&'static str);
 impl std::fmt::Display for CapacityError{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.write_str(self.0)}}
@@ -193,7 +193,7 @@ impl ProducerStage{
             written.push((change.key.clone(),change.payload.identity()));
         }}
 
-        let mut bucket_changes=Vec::new();let mut changed_witnesses=Vec::new();let mut bucket_witnesses=state.buckets.clone();let mut edges=dependencies.clone();
+        let mut bucket_changes=Vec::new();let mut changed_witnesses=Vec::new();let mut bucket_witnesses=Vec::new();let mut edges=dependencies.clone();
         if !additions.is_empty(){
             let start=state.ordered.len()/BUCKET;let suffix_start=start*BUCKET;
             let suffix=state.ordered[suffix_start..].iter().chain(additions.iter()).collect::<Vec<_>>();
@@ -202,7 +202,7 @@ impl ProducerStage{
                 changed_witnesses.push(state.buckets.get(ordinal).cloned().unwrap_or_else(||ReadWitness{key:key.clone(),value_digest:None}));
                 let payload=serde_json::to_vec(group).map_err(error)?;
                 let witness=ReadWitness{key:key.clone(),value_digest:Some(format!("{:x}",Sha256::digest(&payload)))};
-                if ordinal<bucket_witnesses.len(){bucket_witnesses[ordinal]=witness;}else{bucket_witnesses.push(witness);}
+                bucket_witnesses.push((ordinal,witness));
                 edges.insert(key.clone(),group.iter().map(|key|(*key).clone()).collect());
                 bucket_changes.push(PreparedChange{key,payload:AuthenticatedPayload::owned(payload)});
             }
@@ -210,8 +210,8 @@ impl ProducerStage{
         // The root addresses stable bucket keys. Updating an existing tail's
         // payload/edges atomically needs its exact witness, not an identical
         // rewrite of every bucket address in the root directory.
-        let directory_changed=bucket_witnesses.len()!=state.buckets.len();
-        let bucket_keys=if directory_changed{bucket_witnesses.iter().map(|witness|witness.key.clone()).collect::<Vec<_>>()}else{Vec::new()};
+        let directory_changed=bucket_witnesses.last().is_some_and(|(ordinal,_)|*ordinal>=state.buckets.len());
+        let bucket_keys=if directory_changed{state.buckets.iter().map(|witness|witness.key.clone()).chain(bucket_witnesses.iter().filter(|(ordinal,_)|*ordinal>=state.buckets.len()).map(|(_,witness)|witness.key.clone())).collect::<Vec<_>>()}else{Vec::new()};
         let payload=if directory_changed{serde_json::to_vec(&bucket_keys).map_err(error)?}else{Vec::new()};
         if payload.len()>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage payload exceeds bounds"));}
         let owner=PreparedChange{key:state.witness.key.clone(),payload:AuthenticatedPayload::borrowed(&payload)};

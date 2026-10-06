@@ -7,11 +7,18 @@
 //! checkpoints before releasing the advisory lock.
 use super::*;
 use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicUsize};
-const IDLE: Duration = Duration::from_millis(100);
+// Source/owner derivation routinely leaves a database unused for hundreds of
+// milliseconds. Closing after100ms discards its page cache between adjacent
+// publication batches. Keep the bounded lease warm; real waiters still receive
+// demand-driven handoff and cache pressure may evict it immediately.
+const IDLE: Duration = Duration::from_secs(2);
 const OWNERSHIP: Duration = Duration::from_millis(250);
 // Older callers do not signal the request gate. Keep a conservative periodic
 // handoff for them; current callers receive demand-driven handoffs sooner.
-const COMPATIBILITY_HANDOFF:Duration=Duration::from_secs(2);
+// Legacy callers without the request gate must still get periodic access,
+// within the ordinary30s acquisition timeout. Current callers are observed
+// every250ms; they do not wait for this compatibility fallback.
+const COMPATIBILITY_HANDOFF:Duration=Duration::from_secs(10);
 const COMMIT_WINDOW: usize = 128;
 const BYTE_WINDOW: usize = 1024 * 1024;
 const CHECKPOINT_AGE: Duration = Duration::from_secs(1);

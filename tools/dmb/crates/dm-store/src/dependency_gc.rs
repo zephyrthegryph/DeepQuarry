@@ -229,8 +229,11 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update<'_>],heads:&re
         let physical=if witness.key.namespace.ends_with(LOCATORS){current_locator_target(&witness.key,&source,heads,payloads)?}else{None};
         let proof=(digest.expect("present eligibility head"),immutable_edge_identity(&visit_dependencies(&old,physical.as_deref()))?);
         let bytes=encode_record(&serde_json::to_vec(&proof).map_err(error)?);
-        if let Some(old)=immutable.get(source.as_str()).map_err(error)?{if old.value()!=bytes.as_slice(){return Err(io::Error::new(io::ErrorKind::WouldBlock,"eligible immutable proof changed"));}}
-        immutable.insert(source.as_str(),bytes.as_slice()).map_err(error)?;
+        let already=if let Some(old)=immutable.get(source.as_str()).map_err(error)?{if old.value()!=bytes.as_slice(){return Err(io::Error::new(io::ErrorKind::WouldBlock,"eligible immutable proof changed"));}true}else{false};
+        // Repeated complete-writer assertions still validate the current HEAD
+        // and complete edge proof above. Identical protection needs no B-tree
+        // replacement, which would copy pages for an unchanged eligibility row.
+        if !already{immutable.insert(source.as_str(),bytes.as_slice()).map_err(error)?;}
     }
     // Representation authority ends at actual zero-reference retirement. A later
     // valid resurrection may occupy another packed page/slot; it is freshly
