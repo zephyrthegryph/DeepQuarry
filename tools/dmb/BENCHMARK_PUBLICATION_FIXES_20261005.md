@@ -152,3 +152,39 @@ Committed next fixes, not included in J/K:
 A combined Cargo-j1 build and full-output benchmark are pending. No Rust
 unit tests, DM tests, or DreamDaemon were run. These failed attempts establish
 bottlenecks, not a successful compilation time or completion of the project.
+
+## Combined executable and lifecycle root causes
+
+Combined source throughde58cfc91e built with Cargo-j1 in7m58s.
+L(newcompilerfingerprint) timed out295.028s: semantic model complete234.538s,
+42569owners composed47.279s,1339demanded batches47047routes,2scalar owners.
+Type defaults started237.934s. Peakprivate991723520B,read21356877767B,
+write16129537162B. Nooutput.
+M(sameexe diskretry) timed out295.163s duringtypedefaults. After13windows,
+ownerplan demand1.173s,semanticplans10.500s,prefetch5.574s,wire189.721s;
+finalization45.647s/2148calls. Peakprivate1204670464B,reads30025722579B,
+writes9871361539B. NoDMB/RSC; editcases skipped.
+Receipts:.cache/bench-publication-20261005-{l,m}/iteration.json.
+
+Important subsequent rootcause fixes, not included in L/M:
+1.Mutable owner group selectors had been authored in a completed stage and
+therefore marked immutable. Later selector updates correctly failed with
+cannot-change-eligible-immutable-node. New explicit stage policy retains
+Applied selector ownership but excludes it from immutable-result eligibility.
+Newv4packed/v2publication namespaces isolate erroneouslyeligible oldselectors.
+2.Generation selected-owner roster and every owner lease were retained until
+complete generation, consuming the4MiB member workspace despite page flushes.
+Now each Applied immutable page is retained by the generation, directly owns
+immutable metadata roots, and releases the completed owner roster/leases.
+Only compact page-key leases remain (~0.7MiB at2048pages). Headversion2 counts
+accepted selection records rather than unique global roster entries.
+3.Cold semantic publication logged~140MB logicalpayload across4312transactions;
+~59s checkpoint time was nested within134s transaction time. This does not
+prove an exact attribution of15GB OS-level physical writes. Derived checkpoint
+windows now512commits/8MiBlogical/5sage; durability beforehandoff/close remains.
+Freed-page bookkeeping/backingpages can grow betweencheckpoints: logicalwindow
+is not a RAM limit. Benchmarks retain a2048MiB process cap.
+
+Selector lookup roots remain protected; historical selector-closure reclamation
+is not implemented by this lifecycle correction. Full-output success and new
+checkpoint-policy memory/time effects remain pending measurement.
