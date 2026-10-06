@@ -307,12 +307,30 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   // Keep non-ID tag/data bits exact, including unusual scalar flags.
   self.encode(&(value.tag_word&!0xff00,value.data_word&!0xffff,value.extra_word,WitnessSlice(&target)))
  }
+ fn merge_list_guards(&mut self,guards:&crate::declaration_queries::SemanticGuards){
+  self.guards.complete &= guards.complete;
+  if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()+guards.strings.len()+guards.values.len()+guards.classes.len()+guards.lists.len()+guards.resources.len()<=4096{
+   self.guards.strings.extend(guards.strings.iter().cloned());self.guards.values.extend(guards.values.iter().cloned());self.guards.classes.extend(guards.classes.iter().cloned());self.guards.lists.extend(guards.lists.iter().cloned());self.guards.resources.extend(guards.resources.iter().copied());
+  }else{self.guards.complete=false;}
+ }
  fn list(&mut self,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>> {
-  let key=(self.class,site as u8,id);
+  use byond_dmb::dmb::ClassReferenceSite as Site;
+  if !matches!(site,Site::Verbs|Site::Procedures|Site::Overrides){return self.list_inner(site,id,false);}
+  // These schemas resolve only explicit operands, never receiver variable
+  // scope. Derive their proof in isolation so sibling receivers and earlier
+  // header sites cannot contaminate the immutable list's dependency guards.
+  let mut isolated=IncomingWitness{image:self.image,resources:self.resources,directories:self.directories,frontier:self.frontier,guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class:self.class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
+  let result=isolated.list_inner(site,id,true)?;
+  self.bytes=self.bytes.saturating_add(isolated.bytes);self.rows=self.rows.saturating_add(isolated.rows);
+  self.merge_list_guards(&isolated.guards);
+  (self.bytes<=1024*1024&&self.rows<=65536).then_some(result)
+ }
+ fn list_inner(&mut self,site:byond_dmb::dmb::ClassReferenceSite,id:u32,receiver_independent:bool)->Option<Vec<u8>> {
+  let key=(if receiver_independent{u32::MAX}else{self.class},site as u8,id);
   if let Some(receipt)=self.frontier.and_then(|frontier|frontier.lock().unwrap_or_else(|error|error.into_inner()).semantic_list(key)).filter(|receipt|receipt.guards.valid(self.image,self.resources)){
-   if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()+receipt.guards.strings.len()+receipt.guards.values.len()+receipt.guards.classes.len()+receipt.guards.lists.len()+receipt.guards.resources.len()<=4096{self.guards.strings.extend(receipt.guards.strings.iter().cloned());self.guards.values.extend(receipt.guards.values.iter().cloned());self.guards.classes.extend(receipt.guards.classes.iter().cloned());self.guards.lists.extend(receipt.guards.lists.iter().cloned());self.guards.resources.extend(receipt.guards.resources.iter().copied());}else{self.guards.complete=false;}return Some(receipt.root.to_vec());
+   self.merge_list_guards(&receipt.guards);return Some(receipt.root.to_vec());
   }
-  self.guard_class(self.class);self.guard_list(id);
+  if !receiver_independent{self.guard_class(self.class);}self.guard_list(id);
   let _timing=timing(1);
   use byond_dmb::dmb::ClassReferenceSite as Site;
   let borrowed=self.image.list_words(id).ok()?;
