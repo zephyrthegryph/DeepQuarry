@@ -12,13 +12,25 @@ use std::path::{Path, PathBuf};
 // change this ABI; runtime readers still authenticate exact HEADs and payloads.
 pub const SEMANTIC_STORAGE_CONTRACT:&[u8]=b"semantic-storage-contract-v1\0dm-store-v8-current-heads\0semantic-source-owner-plans-v2\0semantic-source-declarations-v6\0source-shard-packed-v1\0DMPACK01\0DMPKLZ01\0packed-pages-v2\0packed-locators-v4:page,slot\0query-descriptor:key,digest,dependencies,address,locator\0dm-query-result-v1\0dm-query-dependencies-v1\0addressed-map-root-and-address-v1\0digest256-serde-bytes32\0key-serde:namespace,name";
 
-// Scheduling/checkpoint cadence and diagnostic counters do not define emitted
-// values. Only these two reviewed operational modules use this contract. All
+// Scheduling/checkpoint cadence and diagnostic counters do not define parsed,
+// lowered or emitted values. Only these two reviewed modules use this contract. All
 // codecs, acceptance/ownership rules and unknown Store modules stay hashed.
 // If either excluded module changes source acceptance or persisted identity,
 // restore its source coverage or bump this contract before permitting reuse.
 pub const EMISSION_STORE_OPERATIONS_CONTRACT:&[u8]=b"emission-store-operations-v1\0exact-applied-source-acceptance-unchanged\0bounded-connection-checkpoint-scheduling\0diagnostic-counters-only";
-fn emission_store(root:&Path,files:&mut Vec<PathBuf>){
+// Policy implementation is watched, not itself a dependency of every stage.
+// Selected paths and their bytes already authenticate dependency membership.
+// Bump these contracts if hashing/framing, selected-lock interpretation or a
+// stage's semantic boundary changes without changing its selected input bytes.
+// Introducing this boundary resets all four namespaces once. Later operational
+// policy edits keep semantic caches stable; changed producer bytes, membership,
+// dependency locks or the relevant explicit contract still invalidate reuse.
+pub const HASHING_POLICY_CONTRACT:&[u8]=b"stage-policy-v1\0sha256\0sorted-deduplicated-relative-slash-paths\0u64le-length-framed-path-and-full-bytes\0u64le-length-framed-lock\0lock-closure-all-duplicate-versions-transitive-or-full-fallback";
+pub const PARSE_POLICY_CONTRACT:&[u8]=b"procedure-syntax-policy-v1\0full-syntax-package\0full-store-except-reviewed-schedule-trace\0proc-parse-cache\0selected-transitive-lock";
+pub const LOWERING_POLICY_CONTRACT:&[u8]=b"symbolic-lowering-policy-v1\0parse-inputs\0full-current-codegen-ir-semantics-work\0compiler-adapters-conservative-unknown-modules\0opcode-registry-generator\0selected-transitive-lock";
+pub const EMISSION_POLICY_CONTRACT:&[u8]=b"project-emission-policy-v1\0full-current-compiler-and-output-producer-packages\0full-store-except-reviewed-schedule-trace\0unknown-modules-hashed\0full-lock";
+pub const SEMANTIC_POLICY_CONTRACT:&[u8]=b"authored-semantic-source-policy-v1\0explicit-pure-source-producers\0full-selected-packages\0storage-abi-contract\0full-lock";
+fn stage_store(root:&Path,files:&mut Vec<PathBuf>){
     let directory=root.join("crates/dm-store");
     files.push(directory.join("Cargo.toml"));
     let source=directory.join("src");let mut modules=Vec::new();collect_rs(&source,&mut modules);
@@ -59,16 +71,16 @@ pub fn inputs(root: &Path) -> Inputs {
         root.join("crates/dm-compiler/build.rs"),
         root.join("crates/dm-compiler/fingerprints.rs"),
     ];
-    let mut parse = policy.to_vec();
+    for path in policy{println!("cargo:rerun-if-changed={}",path.display());}
+    let mut parse = Vec::new();
     package(root, "dm-syntax", &mut parse);
-    package(root, "dm-store", &mut parse);
+    stage_store(root, &mut parse);
     parse.push(root.join("crates/dm-compiler/src/proc_parse_cache.rs"));
     let mut lowering = parse.clone();
     for name in [
         "dm-codegen-byond",
         "dm-ir",
         "dm-semantics",
-        "dm-store",
         "dm-work",
     ] {
         package(root, name, &mut lowering);
@@ -98,7 +110,7 @@ pub fn inputs(root: &Path) -> Inputs {
     ] {
         lowering.push(root.join(name));
     }
-    let mut emission = policy.to_vec();
+    let mut emission = Vec::new();
     emission.extend([
         root.join("Cargo.toml"),
         root.join("Cargo.lock"),
@@ -119,11 +131,11 @@ pub fn inputs(root: &Path) -> Inputs {
     ] {
         package(root, name, &mut emission);
     }
-    emission_store(root,&mut emission);
+    stage_store(root,&mut emission);
     // Authored symbolic plans do not depend on allocation or physical output
     // producers. Shared classifiers/helpers must live in declaration_source;
     // do not add bootstrap/output operational code here by accident.
-    let mut semantic_source=policy.to_vec();
+    let mut semantic_source=Vec::new();
     for name in ["dm-syntax", "dm-semantics", "dm-analysis", "dm-codegen-byond", "dm-work", "dm-host"] {
         package(root,name,&mut semantic_source);
     }
@@ -226,6 +238,8 @@ pub fn fingerprint(root: &Path, stage: &str, files: &[PathBuf], lock: &[u8]) -> 
 pub fn fingerprint_with_contract(root:&Path,stage:&str,files:&[PathBuf],lock:&[u8],contract:&[u8])->String {
     let mut hash = Sha256::new();
     hash.update(b"dm-stage-implementation-v2\0");
+    hash.update((HASHING_POLICY_CONTRACT.len()as u64).to_le_bytes());
+    hash.update(HASHING_POLICY_CONTRACT);
     hash.update(stage.as_bytes());
     if !contract.is_empty(){hash.update(b"persisted-producer-contract\0");hash.update((contract.len() as u64).to_le_bytes());hash.update(contract);}
     for path in files {

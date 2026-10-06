@@ -26,31 +26,43 @@ fn main() {
             "lz4_flex",
         ],
     );
-    for (name, stage, files, lock) in [
-        ("DM_SEMANTIC_SOURCE_FINGERPRINT", "authored-semantic-source", &inputs.semantic_source, lock.as_bytes()),
+    for (name, stage, files, lock, policy, storage) in [
+        ("DM_SEMANTIC_SOURCE_FINGERPRINT", "authored-semantic-source", &inputs.semantic_source, lock.as_bytes(),fingerprints::SEMANTIC_POLICY_CONTRACT,fingerprints::SEMANTIC_STORAGE_CONTRACT),
         (
             "DM_PROC_PARSE_FINGERPRINT",
             "procedure-syntax",
             &inputs.parse,
             parse_lock.as_slice(),
+            fingerprints::PARSE_POLICY_CONTRACT,
+            fingerprints::EMISSION_STORE_OPERATIONS_CONTRACT,
         ),
         (
             "DM_LOWERING_FINGERPRINT",
             "symbolic-lowering",
             &inputs.lowering,
             lowering_lock.as_slice(),
+            fingerprints::LOWERING_POLICY_CONTRACT,
+            fingerprints::EMISSION_STORE_OPERATIONS_CONTRACT,
         ),
         (
             "DM_EMISSION_FINGERPRINT",
             "project-emission",
             &inputs.emission,
             lock.as_bytes(),
+            fingerprints::EMISSION_POLICY_CONTRACT,
+            fingerprints::EMISSION_STORE_OPERATIONS_CONTRACT,
         ),
     ] {
+        // Independent policy and ABI parts retain unambiguous length framing.
+        let mut contract=Vec::with_capacity(policy.len()+storage.len()+16);
+        contract.extend_from_slice(&(policy.len()as u64).to_le_bytes());
+        contract.extend_from_slice(policy);
+        contract.extend_from_slice(&(storage.len()as u64).to_le_bytes());
+        contract.extend_from_slice(storage);
         println!(
             "cargo:rustc-env={name}={}",
             fingerprints::fingerprint_with_contract(&root, stage, files, lock,
-                if stage=="authored-semantic-source"{fingerprints::SEMANTIC_STORAGE_CONTRACT}else if stage=="project-emission"{fingerprints::EMISSION_STORE_OPERATIONS_CONTRACT}else{&[]})
+                &contract)
         );
     }
 }
