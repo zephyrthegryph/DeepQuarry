@@ -449,9 +449,23 @@ impl<V:AddressedValue> AddressedMap<V>{
    retain(store.witness_many(keys,64*1024,None)?,keys.len())?;
   }
  }
+ let mut cohort:Option<ProducerStage>=None;let mut cohort_roots=Vec::<Key>::with_capacity(32);
+ let finish_cohort=|cohort:&mut Option<ProducerStage>,roots:&mut Vec<Key>|->io::Result<()>{
+  let Some(local)=cohort.as_ref()else{return Ok(());};
+  if !roots.is_empty(){let witnesses=store.witness_many(roots,128*1024,None)?;if witnesses.len()!=roots.len()||witnesses.iter().any(|row|row.value_digest.is_none())||outer.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map shard cohort handoff"));}}
+  // The receiving parent owns all accepted shard roots before this writer's
+  // eligibility or release, including a partially authored capacity retry.
+  local.mark_complete_packed_members(None)?;
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed map shard cohort: shards={} members={} retained_bytes={}",roots.len(),local.owned_member_count(),local.retained_bytes());}
+  cohort.take();roots.clear();Ok(())
+ };
  for id in 0..256u16{if self.overlay.partition(id as u8).is_empty(){shards.push(self.reader.as_ref().and_then(|reader|reader.root.shards[id as usize].clone()));continue;}
+ if cohort_roots.len()>=32||cohort.as_ref().is_some_and(|local|local.owned_member_count()>=4096||local.retained_bytes()>=4*1024*1024){finish_cohort(&mut cohort,&mut cohort_roots)?;}
+ if cohort.is_none(){cohort=Some(store.begin_producer_stage(None)?);}
+ let prior_metadata=metadata;
+ let capture_partition=|local:&ProducerStage,metadata:&mut usize|->io::Result<Option<QueryResultDescriptor>>{
  let _capture_metadata=self.reader.as_ref().map(|reader|reader.directory_account.reserve(META+2*1024*1024+PAGE));
- let local=store.begin_producer_stage(None)?;let mut pages=Vec::new();let mut rows=Vec::<(String,V)>::new();let mut bytes=0usize;let mut total=0usize;let mut pending=Vec::new();let mut pending_bytes=0usize;let mut row_dependencies=BTreeSet::<Key>::new();let mut dependency_bytes=0usize;let mut external=BTreeSet::<Key>::new();let mut external_bytes=0usize;let mut flush=|rows:&mut Vec<(String,V)>,pages:&mut Vec<PageRef>,row_dependencies:&mut BTreeSet<Key>,dependency_bytes:&mut usize|->io::Result<()>{if rows.is_empty(){return Ok(())}let mut encoded=BoundedBytes::new(PAGE);serde_json::to_writer(&mut encoded,&*rows).map_err(error)?;let payload=encoded.into_inner();let first=rows.first().unwrap().0.clone();let last=rows.last().unwrap().0.clone();let count=rows.len();let key=format!("leaf:{:x}",Sha256::digest(&payload));let children:Vec<_>=row_dependencies.iter().cloned().collect();for group in children.chunks(64){let witnessed=store.witness_many(group,1024*1024,None)?;if witnessed.iter().any(|row|row.value_digest.is_none())||local.retain_named(&witnessed,None)?!=Commit::Applied{return Err(bad("map value dependency ownership conflict"));}}for child in &children{if !external.contains(child){let charge=child.namespace.capacity()+child.name.capacity()+128;if external_bytes.saturating_add(charge)>2*1024*1024{return Err(std::io::Error::new(std::io::ErrorKind::Unsupported,"map external dependency metadata bound"));}external_bytes+=charge;external.insert(child.clone());}}let record=QueryResultRecord{key,payload,dependencies:children};let result=results.planned_descriptor(&record)?;pending_bytes+=record.payload.len()+512+record.dependencies.iter().map(|key|key.namespace.capacity()+key.name.capacity()+128).sum::<usize>();pending.push(record);if pending_bytes>=2*1024*1024||pending.len()>=4{results.publish_owned(&pending,&local,None)?;pending.clear();pending_bytes=0;}if pages.len()>=1023{return Err(bad("map shard page bound"));}let max_key_bytes=rows.iter().map(|row|row.0.len()).max().unwrap_or(0);pages.push(PageRef{first,last,count,result,max_key_bytes});rows.clear();row_dependencies.clear();*dependency_bytes=0;Ok(())};
+ let mut pages=Vec::new();let mut rows=Vec::<(String,V)>::new();let mut bytes=0usize;let mut total=0usize;let mut pending=Vec::new();let mut pending_bytes=0usize;let mut row_dependencies=BTreeSet::<Key>::new();let mut dependency_bytes=0usize;let mut external=BTreeSet::<Key>::new();let mut external_bytes=0usize;let mut flush=|rows:&mut Vec<(String,V)>,pages:&mut Vec<PageRef>,row_dependencies:&mut BTreeSet<Key>,dependency_bytes:&mut usize|->io::Result<()>{if rows.is_empty(){return Ok(())}let mut encoded=BoundedBytes::new(PAGE);serde_json::to_writer(&mut encoded,&*rows).map_err(error)?;let payload=encoded.into_inner();let first=rows.first().unwrap().0.clone();let last=rows.last().unwrap().0.clone();let count=rows.len();let key=format!("leaf:{:x}",Sha256::digest(&payload));let children:Vec<_>=row_dependencies.iter().cloned().collect();for group in children.chunks(64){let witnessed=store.witness_many(group,1024*1024,None)?;if witnessed.iter().any(|row|row.value_digest.is_none())||local.retain_named(&witnessed,None)?!=Commit::Applied{return Err(bad("map value dependency ownership conflict"));}}for child in &children{if !external.contains(child){let charge=child.namespace.capacity()+child.name.capacity()+128;if external_bytes.saturating_add(charge)>2*1024*1024{return Err(std::io::Error::new(std::io::ErrorKind::Unsupported,"map external dependency metadata bound"));}external_bytes+=charge;external.insert(child.clone());}}let record=QueryResultRecord{key,payload,dependencies:children};let result=results.planned_descriptor(&record)?;pending_bytes+=record.payload.len()+512+record.dependencies.iter().map(|key|key.namespace.capacity()+key.name.capacity()+128).sum::<usize>();pending.push(record);if pending_bytes>=2*1024*1024||pending.len()>=4{results.publish_owned(&pending,&local,None)?;pending.clear();pending_bytes=0;}if pages.len()>=1023{return Err(bad("map shard page bound"));}let max_key_bytes=rows.iter().map(|row|row.0.len()).max().unwrap_or(0);pages.push(PageRef{first,last,count,result,max_key_bytes});rows.clear();row_dependencies.clear();*dependency_bytes=0;Ok(())};
  // Physical page boundaries are transport only; logical ordered rows remain exact.
  // Reserve worst-case escaped boundary metadata before choosing sparse capture.
  let base=self.shard(id as u8)?;let overlay=self.overlay.partition(id as u8);
@@ -459,7 +473,7 @@ impl<V:AddressedValue> AddressedMap<V>{
  let sparse=self.reader.as_ref().is_some_and(|reader|reader.store.same_store(store)) && base.as_ref().is_some_and(|base|{
   let max_key=base.pages.iter().map(|page|page.max_key_bytes).chain(overlay.keys().map(String::len)).max().unwrap_or(0);
   let maximum_pages=base.pages.len().saturating_add(overlay.len().saturating_mul(2));
-  maximum_pages<=1023 && maximum_pages.saturating_mul(max_key.saturating_mul(12).saturating_add(2048)).saturating_add(256)<=(1024*1024).min(META.saturating_sub(metadata))
+  maximum_pages<=1023 && maximum_pages.saturating_mul(max_key.saturating_mul(12).saturating_add(2048)).saturating_add(256)<=(1024*1024).min(META.saturating_sub(*metadata))
  });
  let mut carried=BTreeSet::new();
  macro_rules! emit {($key:expr,$value:expr)=>{{let key:&str=$key;let value:&V=$value;let mut measure=BoundedBytes::new(PAGE/2);serde_json::to_writer(&mut measure,&(key,value)).map_err(error)?;let charge=measure.into_inner().len()+2;let mut children=dependencies(key,value)?;children.sort();children.dedup();let child_bytes=children.iter().map(|child|child.namespace.len()+child.name.len()+128).sum::<usize>();if children.len()>1023||child_bytes>2*1024*1024{return Err(std::io::Error::new(std::io::ErrorKind::Unsupported,"map value dependency bound"));}if !rows.is_empty()&&(bytes+charge>PAGE-16||rows.len()>=4096||row_dependencies.len()+children.len()>1023||dependency_bytes.saturating_add(child_bytes)>2*1024*1024){flush(&mut rows,&mut pages,&mut row_dependencies,&mut dependency_bytes)?;bytes=0;}for child in children{let retained=child.namespace.capacity()+child.name.capacity()+128;if row_dependencies.insert(child){dependency_bytes=dependency_bytes.saturating_add(retained);}}if dependency_bytes>2*1024*1024{return Err(std::io::Error::new(std::io::ErrorKind::Unsupported,"map dependency metadata bound"));}bytes+=charge;rows.push((key.to_owned(),value.clone()));total+=1;}}}
@@ -481,11 +495,22 @@ impl<V:AddressedValue> AddressedMap<V>{
   let keys:Vec<_>=carried.iter().cloned().collect();
   for group in keys.chunks(64){let witnesses=store.witness_many(group,64*1024,None)?;if witnesses.len()!=group.len()||witnesses.iter().any(|w|w.value_digest.is_none())||local.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map leaf carry conflict"));}}
  }else{self.visit_shard(id as u8,&mut|key,value|{emit!(key,value);Ok(())})?;}
- flush(&mut rows,&mut pages,&mut row_dependencies,&mut dependency_bytes)?;if pages.is_empty(){shards.push(None);continue;}let dependencies=pages.iter().map(|p|p.result.locator()).collect();let shard=Shard{count:total,pages};let mut encoded=BoundedBytes::new(1024*1024);serde_json::to_writer(&mut encoded,&shard).map_err(error)?;let payload=encoded.into_inner();metadata=metadata.saturating_add(payload.len());if metadata>META{return Err(bad("map directory metadata bound"));}let key=format!("shard:{:x}",Sha256::digest(&payload));pending.push(QueryResultRecord{key,payload,dependencies});let d=results.publish_owned(&pending,&local,None)?.pop().ok_or_else(||bad("map shard publish"))?;let witnesses=store.witness_many(&[d.locator()],4096,None)?;if witnesses.iter().any(|w|w.value_digest.is_none())||outer.retain_named(&witnesses,None)?!=Commit::Applied{return Err(bad("map shard handoff"));}// Only actual new writer members retire.
- // The completed shard is retained by outer before exact writer eligibility.
- // Stage receipts exclude carried, external and snapshot-admitted old roots.
- local.mark_complete_packed_members(None)?;
- shards.push(Some(d));}
+ flush(&mut rows,&mut pages,&mut row_dependencies,&mut dependency_bytes)?;if pages.is_empty(){return Ok(None);}let dependencies=pages.iter().map(|p|p.result.locator()).collect();let shard=Shard{count:total,pages};let mut encoded=BoundedBytes::new(1024*1024);serde_json::to_writer(&mut encoded,&shard).map_err(error)?;let payload=encoded.into_inner();*metadata=metadata.saturating_add(payload.len());if *metadata>META{return Err(bad("map directory metadata bound"));}let key=format!("shard:{:x}",Sha256::digest(&payload));pending.push(QueryResultRecord{key,payload,dependencies});let d=results.publish_owned(&pending,&local,None)?.pop().ok_or_else(||bad("map shard publish"))?;Ok(Some(d))
+ };
+ let result=capture_partition(cohort.as_ref().expect("map cohort initialized"),&mut metadata);
+ let descriptor=match result{
+  Err(error)if ProducerStage::is_capacity_error(&error)&&!cohort_roots.is_empty()=>{
+   finish_cohort(&mut cohort,&mut cohort_roots)?;cohort=Some(store.begin_producer_stage(None)?);
+   // A failed partition has no admitted parent descriptor. Its directory
+   // allowance is accounted only once by the successful retry.
+   metadata=prior_metadata;
+   capture_partition(cohort.as_ref().expect("map retry cohort initialized"),&mut metadata)?
+  },
+  other=>other?,
+ };
+ if let Some(descriptor)=&descriptor{cohort_roots.push(descriptor.locator());}shards.push(descriptor);
+ }
+ finish_cohort(&mut cohort,&mut cohort_roots)?;
  Self::publish_root_directory(store,outer,Root{version:1,count:self.len,shards})}
 }
 /// A constant-residency serialization sink; reject oversized values during
