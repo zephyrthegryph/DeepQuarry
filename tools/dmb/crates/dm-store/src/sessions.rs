@@ -163,7 +163,7 @@ impl Lease {
             Err(error)=>{eprintln!("DM_STORE waiter probe failed; yielding database ownership: {}: {error}",self.path.display());Some("request-probe-error")},
         }
     }
-    fn checkpoint(&mut self)->io::Result<()> {
+    fn checkpoint(&mut self,trigger:&str)->io::Result<()> {
         if self.pending_commits==0{return Ok(());}
         let quick_repair=quick_repair()?;
         let started=Instant::now();
@@ -176,14 +176,16 @@ impl Lease {
         let elapsed=started.elapsed();
         self.managed_checkpoint_age=elapsed.saturating_mul(16).clamp(CHECKPOINT_AGE,MANAGED_CHECKPOINT_AGE_MAX);
         crate::store_trace::checkpoint(self.pending_commits,self.pending_bytes,elapsed);
-        if crate::store_trace::detailed(){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} commits={} logical_bytes={} elapsed={:.3}s managed_age_ms={}",self.path.display(),self.pending_commits,self.pending_bytes,elapsed.as_secs_f64(),self.managed_checkpoint_age.as_millis());}
+        // Aggregate tracing still exposes expensive fences and their actual first
+        // trigger. Counters and timing are recorded once, independent of logging.
+        if crate::store_trace::detailed()||(crate::store_trace::enabled()&&elapsed>=Duration::from_millis(250)){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} trigger={} commits={} logical_bytes={} elapsed={:.3}s managed_age_ms={}",self.path.display(),trigger,self.pending_commits,self.pending_bytes,elapsed.as_secs_f64(),self.managed_checkpoint_age.as_millis());}
         self.pending_commits=0;self.pending_bytes=0;self.checkpoint_at=Instant::now();Ok(())
     }
 }
 impl Drop for Lease {
     fn drop(&mut self) {
         let started=Instant::now();
-        if let Err(failure)=self.checkpoint(){
+        if let Err(failure)=self.checkpoint(self.close_reason){
             eprintln!("DM_STORE durable checkpoint failed; retaining database ownership: {}: {}",self.path.display(),failure);
             // A destructor cannot report sync failure. Keep the lock and database
             // alive rather than release an uncheckpointed cross-process lease.
@@ -202,7 +204,7 @@ impl Drop for Lease {
     }
 }
 fn close_lease(state:&mut Option<Lease>,reason:&'static str)->io::Result<()> {
-    if let Some(lease)=state.as_mut(){lease.checkpoint()?;}
+    if let Some(lease)=state.as_mut(){lease.checkpoint(reason)?;}
     if let Some(mut lease)=state.take(){lease.close_reason=reason;drop(lease);}
     Ok(())
 }
@@ -226,7 +228,7 @@ pub(super) fn session(path:&Path)->Arc<Session> {
                 if let Ok(mut state)=session.state.try_lock() {
                     if let Some(lease)=state.as_mut(){
                         if lease.checkpoint_age_due(session.request_managed(lease.managed)){
-                            if let Err(failure)=lease.checkpoint(){eprintln!("DM_STORE background checkpoint failed: {failure}");continue;}
+                            if let Err(failure)=lease.checkpoint("reaper-age"){eprintln!("DM_STORE background checkpoint failed: {failure}");continue;}
                         }
                     }
                     let reason=state.as_mut().and_then(|lease|if lease.touched.elapsed()>=IDLE{Some("idle")}else{lease.handoff_reason(session.request_managed(lease.managed))});
@@ -266,7 +268,7 @@ impl Session {
     pub(super) fn access<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&Database)->io::Result<T>)->io::Result<T> {
         self.access_lease(store,cancel,|lease|f(lease.db.as_ref().unwrap()))
     }
-    pub(super) fn flush(&self,store:&Store)->io::Result<()> {self.access_lease(store,None,|lease|lease.checkpoint())}
+    pub(super) fn flush(&self,store:&Store)->io::Result<()> {self.access_lease(store,None,|lease|lease.checkpoint("explicit-flush"))}
     pub(super) fn commit(&self,store:&Store,cancel:Option<&AtomicBool>,bytes:usize,f:impl FnOnce(&redb::WriteTransaction)->io::Result<Commit>)->io::Result<Commit> {
         self.transaction(store,cancel,|tx|f(tx).map(|result|(result,result,bytes)))
     }
@@ -276,7 +278,7 @@ impl Session {
     /// window; durable flush and lock handoff remain unchanged.
     pub(super) fn transaction<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&redb::WriteTransaction)->io::Result<(Commit,T,usize)>)->io::Result<T> {
         self.access_lease(store,cancel,|lease|{
-            if lease.checkpoint_age_due(self.request_managed(lease.managed)){lease.checkpoint()?;}
+            if lease.checkpoint_age_due(self.request_managed(lease.managed)){lease.checkpoint("foreground-age")?;}
             let mut tx=lease.db.as_ref().unwrap().begin_write().map_err(error)?;
             tx.set_durability(redb::Durability::None);
             // Application guard/admission/cancellation exits drop this live
@@ -288,7 +290,8 @@ impl Session {
                 tx.commit().map_err(error)?;
                 if lease.pending_commits==0{lease.checkpoint_at=Instant::now();}
                 lease.pending_commits+=1;lease.pending_bytes=lease.pending_bytes.saturating_add(bytes);
-                if lease.pending_commits>=COMMIT_WINDOW || lease.pending_bytes>=BYTE_WINDOW || lease.checkpoint_age_due(self.request_managed(lease.managed)){lease.checkpoint()?;}
+                let trigger=if lease.pending_commits>=COMMIT_WINDOW{Some("commit-count")}else if lease.pending_bytes>=BYTE_WINDOW{Some("logical-bytes")}else if lease.checkpoint_age_due(self.request_managed(lease.managed)){Some("postcommit-age")}else{None};
+                if let Some(trigger)=trigger{lease.checkpoint(trigger)?;}
             }
             Ok(value)
         })

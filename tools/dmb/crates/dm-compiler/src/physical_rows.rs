@@ -14,6 +14,24 @@ struct Disk {records:dm_store::PackedRecords,store:dm_store::Store,base_namespac
 struct Misses {unsupported:usize,noentry:usize,variables:usize,digest:usize,slices:usize}
 #[derive(Default)]
 pub(crate) struct PhysicalRowsDirectory {procs:Option<TypedTable<Proc>>,variables:Option<TypedTable<Variable>>,entries:BTreeMap<crate::ProcKey,Location>,pending:BTreeMap<crate::ProcKey,(usize,usize,usize)>,pub hits:usize,disk:Option<Disk>,restored:BTreeMap<crate::ProcKey,Durable>,known:BTreeMap<crate::ProcKey,[u8;32]>,misses:Misses}
+// Only descriptors are queued. The existing typed adopter authenticates each
+// source HEAD/SHA/extent and transfers actual stage ownership before returning.
+fn disk_page_wire_bound(page:&dm_output::typed_pages::PageHandle,target:&Path)->usize{page.digest.capacity()+target.as_os_str().len()*4+2048}
+fn adopt_physical_pages(rows:&mut [(String,Durable)],disk:&Disk,stage:&dm_store::ProducerStage,adopter:&mut dm_output::typed_pages::TypedPayloadAdopter)->io::Result<()> {
+ let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+ let _slots=account.try_reserve(64*(std::mem::size_of::<dm_output::typed_pages::PageHandle>()+std::mem::size_of::<&mut dm_output::typed_pages::PageHandle>())+4096,2*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"physical page window slots"))?;
+ let mut pending=rows.iter_mut().flat_map(|(_,row)|row.procs.iter_mut().chain(&mut row.variables).map(|slice|&mut slice.page)).peekable();
+ while pending.peek().is_some(){
+  let mut destinations=Vec::with_capacity(64);for _ in 0..64{let Some(page)=pending.next()else{break;};destinations.push(page);}
+  let bytes=destinations.iter().fold(64*2048usize,|bytes,page|bytes.saturating_add(page.digest.capacity()+page.source.as_ref().map_or(0,|source|source.database.as_os_str().len()*8+source.namespace.capacity()*2+2048)));
+  let _metadata=account.try_reserve(bytes,2*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"physical page window metadata"))?;
+  let mut pages=destinations.iter().map(|page|(**page).clone()).collect::<Vec<_>>();
+  let keys=adopter.adopt(&mut pages,&disk.store,stage)?;
+  if keys.len()!=destinations.len(){return Err(dm_store::source_error::required(io::Error::new(io::ErrorKind::InvalidData,"physical page adoption coverage")));}
+  for(destination,page)in destinations.into_iter().zip(pages){*destination=page;}
+ }
+ Ok(())
+}
 fn fingerprint(proc:&Proc,variables:&[Variable])->io::Result<[u8;32]> {crate::content_hash::compact(b"",&(proc,variables)).ok_or_else(||io::Error::other("physical row fingerprint encoding failed"))}
 impl PhysicalRowsDirectory {
  pub fn open(root:&Path,identity:&str)->Self {
@@ -112,7 +130,7 @@ impl PhysicalRowsDirectory {
   // Walk physical order so bounded page caches decode each page once, rather
   // than thrashing them in the unrelated lexical declaration-key order.
   let mut ordered:Vec<_>=self.pending.iter().collect();ordered.sort_unstable_by_key(|(_,location)|location.0);
-  let mut unchanged_windows=0usize;let mut unchanged_rows=0usize;
+  let mut unchanged_windows=0usize;let mut unchanged_rows=0usize;let mut adopter=dm_output::typed_pages::TypedPayloadAdopter::default();
   for window in ordered.chunks(64) {
   // The typed table producer already authenticates its immutable pages and
   // exact overlays. Reuse the prior fingerprints only when both current
@@ -120,23 +138,42 @@ impl PhysicalRowsDirectory {
   // bypasses decoding every green Proc/Variable row just to hash it again.
   let unchanged=self.unchanged_window(&procs,&variables,window)?;
   unchanged_windows+=usize::from(unchanged);
+  let prepared_account=Arc::new(dm_work::retained_memory::AllocationAccount::default());let mut prepared_lease=None;let mut prepared_bytes=64*std::mem::size_of::<(String,Durable)>();let mut prepared=Vec::new();
   for &(key,(proc_index,start,count)) in window {if *count>1024 {continue;}
    let variable_end=start.checked_add(*count).ok_or_else(||io::Error::other("physical variable extent overflow"))?;
    let digest=if unchanged {unchanged_rows+=1;self.entries[key].digest}
        else {fingerprint(&procs.get(*proc_index)?,&variables.range(*start,variable_end)?)?};
    if publish_disk&&self.known.get(key)!=Some(&digest) {
-    if !changed.is_empty()&&(changed.len()>=256||changed_bytes>7*1024*1024) {
-        if let Some(disk)=&self.disk {if !matches!(disk.records.write_many_with_external_dependencies(&changed,&source_edges,None)?,dm_store::Commit::Applied) {return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}
-        published+=changed.len();changed.clear();source_edges.clear();changed_bytes=0;if let Some(stage)=current_stage.take(){stage.mark_complete_packed_members(None)?;}current_stage=self.disk.as_ref().map(|disk|disk.store.begin_producer_stage(None)).transpose()?;
-    }
-    let mut saved=Durable {version:2,digest,procs:procs.export_page_slices(*proc_index,*proc_index+1)?,variables:variables.export_page_slices(*start,variable_end)?};
-    if let (Some(disk),Some(stage))=(&self.disk,&current_stage){let mut keys=std::collections::BTreeSet::new();for slice in saved.procs.iter_mut().chain(&mut saved.variables){keys.insert(slice.page.adopt_payload(&disk.store,stage)?);}source_edges.insert(disk.records.locator_key(&Self::name(key)),keys.into_iter().collect());}
-    let bytes=rmp_serde::to_vec(&saved).map_err(io::Error::other)?;
-    changed_bytes+=bytes.len()+80;changed.push((Self::name(key),bytes));self.known.insert(key.clone(),digest);
+    if prepared_lease.is_none(){prepared_lease=Some(prepared_account.try_reserve(2*1024*1024,2*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"physical descriptor cohort admission"))?);prepared=Vec::with_capacity(64);}
+    let saved=Durable {version:2,digest,procs:procs.export_page_slices(*proc_index,*proc_index+1)?,variables:variables.export_page_slices(*start,variable_end)?};
+    prepared_bytes=prepared_bytes.saturating_add(256+(saved.procs.capacity()+saved.variables.capacity())*std::mem::size_of::<PageSliceRef>()).saturating_add(saved.procs.iter().chain(&saved.variables).map(|slice|slice.page.digest.capacity()+slice.page.source.as_ref().map_or(0,|source|source.database.as_os_str().len()*8+source.namespace.capacity()*2+2048)).sum::<usize>());
+    if prepared_bytes>2*1024*1024{return Err(io::Error::new(io::ErrorKind::Unsupported,"physical descriptor cohort bytes"));}
+    prepared.push((Self::name(key),saved));
    }
    entries.insert(key.clone(),Location {proc_index:*proc_index,variable_start:*start,variables:*count,digest});
-  }}
+  }
+  if !prepared.is_empty(){
+   // Rotate before adopting a new window: no deferred parent can outlive the
+   // stage that owns its payloads before the actual metadata Applied barrier.
+   let metadata_bound=prepared.iter().fold(0usize,|bytes,(name,row)|bytes.saturating_add(name.len()+256).saturating_add(row.procs.iter().chain(&row.variables).map(|slice|disk_page_wire_bound(&slice.page,self.disk.as_ref().unwrap().store.database_path())).sum::<usize>()));
+   if !changed.is_empty()&&(changed.len()+prepared.len()>256||changed_bytes.saturating_add(metadata_bound)>7*1024*1024){
+    if let Some(disk)=&self.disk{if disk.records.write_many_with_external_dependencies(&changed,&source_edges,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}
+    published+=changed.len();changed.clear();source_edges.clear();changed_bytes=0;adopter=Default::default();
+    if let Some(stage)=current_stage.take(){stage.mark_complete_packed_members(None)?;}
+    current_stage=self.disk.as_ref().map(|disk|disk.store.begin_producer_stage(None)).transpose()?;
+   }
+   if let(Some(disk),Some(stage))=(&self.disk,&current_stage){adopt_physical_pages(&mut prepared,disk,stage,&mut adopter)?;
+    for(name,saved)in prepared{
+     let mut keys=std::collections::BTreeSet::new();for slice in saved.procs.iter().chain(&saved.variables){let source=slice.page.source.as_ref().ok_or_else(||dm_store::source_error::required(io::Error::new(io::ErrorKind::InvalidData,"physical adopted page source")))?;keys.insert(dm_store::Key::new(&source.namespace,&slice.page.digest));}
+     source_edges.insert(disk.records.locator_key(&name),keys.into_iter().collect());
+     let bytes=rmp_serde::to_vec(&saved).map_err(io::Error::other)?;changed_bytes+=bytes.len()+80;changed.push((name,bytes));
+    }
+   }
+  }
+  }
   if !changed.is_empty() {if let Some(disk)=&self.disk {if !matches!(disk.records.write_many_with_external_dependencies(&changed,&source_edges,None)?,dm_store::Commit::Applied) {return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical directory publication conflict"));}}published+=changed.len();}
+  adopter=Default::default();drop(adopter);
+  if publish_disk{for(key,entry)in &entries{self.known.insert(key.clone(),entry.digest);}}
   if let Some(stage)=current_stage.take(){stage.mark_complete_packed_members(None)?;}if publish_disk{if let Some(disk)=&self.disk{let head_stage=disk.store.begin_producer_stage(None)?;let keys=entries.keys().map(|key|disk.records.locator_key(&Self::name(key))).collect::<Vec<_>>();for group in keys.chunks(128){let rows=disk.store.witness_many(group,8*1024*1024,None)?;let mut inventory=disk.inventory.lock().unwrap_or_else(|e|e.into_inner());for row in rows{inventory.remember(row);}}if let Err(error)=disk.inventory.lock().unwrap_or_else(|e|e.into_inner()).publish(&head_stage){eprintln!("DM_STORE physical row ownership head fallback: {error}");}for group in keys.chunks(128){let rows=disk.store.witness_many(group,8*1024*1024,None)?;let rows=rows.into_iter().filter(|row|row.value_digest.is_some()).collect::<Vec<_>>();if !rows.is_empty()&&disk.store.mark_retirable_roots(&rows,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"physical row retirement conflict"));}}}}
   if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row directory: rows={} published={} capture_seconds={:.3} hits={} unsupported={} noentry={} variable_count={} digest={} slices={}",entries.len(),published,started.elapsed().as_secs_f64(),self.hits,self.misses.unsupported,self.misses.noentry,self.misses.variables,self.misses.digest,self.misses.slices);}
   if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row capture reuse: unchanged_windows={unchanged_windows} unchanged_rows={unchanged_rows} window_rows=64");}

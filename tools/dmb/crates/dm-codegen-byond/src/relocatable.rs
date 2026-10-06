@@ -82,7 +82,12 @@ pub struct OutputProjectionCache {
 }
 impl OutputProjectionCache {
     pub fn open(root: &std::path::Path, implementation: &str) -> Self {
-        let Ok(store) = dm_store::Store::open(root.join("output-projections.redb")) else {
+        Self::open_with_factory(root,implementation,dm_store::CacheStoreFactory::compatible())
+    }
+    /// Preserve the caller's explicit cache-client policy on this actual Store.
+    /// Payload codecs and exact assignment identities are independent of leases.
+    pub fn open_with_factory(root: &std::path::Path, implementation: &str, factory:dm_store::CacheStoreFactory) -> Self {
+        let Ok(store) = factory.open(root.join("output-projections.redb")) else {
             return Self::default();
         };
         let namespace = format!("{PROJECTION_NAMESPACE}-{implementation}");

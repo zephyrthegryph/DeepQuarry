@@ -936,6 +936,7 @@ pub fn compile_preprocessed_project_with_resource_catalog_physical(
     let physical_capture_started=std::time::Instant::now();
     let physical_rows_reused=frontend.canonical.physical_rows.hits;
     if let Err(error)=frontend.canonical.physical_rows.capture(&mut dmb) {
+        if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}
         frontend.canonical.physical_rows.clear();
         if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE physical row capture failed: {error}");}
     }
@@ -1899,6 +1900,8 @@ fn persist_procedure_range(
             fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();return Ok(());
         }
     };
+    let export_seconds=started.elapsed().as_secs_f64();
+    let phase_started=std::time::Instant::now();
     let barrier=physical.publication_barrier();
     let row=Arc::new(procedure_fragments::ProcedureRange {version:2,proof:proof.clone(),physical:Arc::new(physical),
         emitted:emitted.range(capture.emitted_start,emitted.len()).map(|row|row.proc_index).collect()});
@@ -1911,11 +1914,20 @@ fn persist_procedure_range(
         composition.record_string_transition(&row.proof,capture.incoming_strings,strings);
         composition.record_sidecars(&row.proof,emitted.range(capture.emitted_start,emitted.len()).cloned().collect::<Vec<_>>().into());
     }
+    let physical_seconds=phase_started.elapsed().as_secs_f64();
+    let phase_started=std::time::Instant::now();
+    let mut portable_finish_seconds=0.0;
+    let mut portable_publication_seconds=0.0;
+    let mut observation_seconds=0.0;
     if let Some(portable_proof)=validated_semantic.as_deref()
         .and_then(|semantic|range_recipe::proof(semantic,&capture.debug)) {
         match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
             Ok(portable)=>{
+                portable_finish_seconds=phase_started.elapsed().as_secs_f64();
+                let phase_started=std::time::Instant::now();
                 let portable_object=fragments.retain_portable_range(&portable,barrier).map_err(|error|eprintln!("DM_STORE portable immutable writer fallback: {error}")).ok();
+                portable_publication_seconds=phase_started.elapsed().as_secs_f64();
+                let phase_started=std::time::Instant::now();
                 if let Some((_,key))=portable_object.as_ref(){composition.record_portable_source(&row.proof,key,fragments);}
                 let artifact=portable_object.as_ref().map(|(artifact,_)|artifact.clone());
                 match procedure_linker::captured_observations(&portable,&row.physical).and_then(|mut observed|{if let Some(artifact)=artifact.as_ref(){physical_queries.remember_artifact(artifact,observed.recipe_key)?;}observed.license_with_domains(&portable,physical_queries,physical_domains,&output_composition::counts(row.physical.start()).ok_or("captured base overflow")?,&keys[capture.start..capture.end])?;Ok(observed)}){Ok(observed)=>{composition.record_observed_links(&row.proof,&observed);
@@ -1923,12 +1935,14 @@ fn persist_procedure_range(
                         Ok(key)=>{composition.record_projection_descriptor(&row.proof,&key,fragments);},Err(error)=>eprintln!("DM_STORE portable projection descriptor producer fallback: {error}")
                     }}
                 },Err(error)=>{if fragments.stats.portable_captured<3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE observed linked producer unavailable: error={error}");}}}
+                observation_seconds=phase_started.elapsed().as_secs_f64();
                 fragments.stats.portable_captured+=1;
             }
             Err(error)=>{fragments.stats.portable_capture_misses+=1;if fragments.stats.portable_capture_misses<=3&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable range capture miss: {error}");}}
         }
     }
     fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();
+    if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE procedure range persistence: start={} end={} export_seconds={export_seconds:.6} physical_seconds={physical_seconds:.6} portable_finish_seconds={portable_finish_seconds:.6} portable_publication_seconds={portable_publication_seconds:.6} observation_seconds={observation_seconds:.6} elapsed_seconds={:.6}",capture.start,capture.end,started.elapsed().as_secs_f64());}
     composition.finalize_object(&row.proof)?;
     if let Err(error)=composition.publish_completed_prefix(fragments){if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}static PREFIX_DECLINES:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);if PREFIX_DECLINES.fetch_add(1,std::sync::atomic::Ordering::Relaxed)<16{eprintln!("DM_STORE completed output prefix publication fallback: {error}");}}
     Ok(())

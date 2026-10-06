@@ -1259,9 +1259,10 @@ impl CanonicalSession {
         self.output_validation = Default::default();
         self.bind_output_artifacts(&root,&project_identity);
         self.output_projections =
-            Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open(
+            Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open_with_factory(
                 &root,
                 env!("DM_EMISSION_FINGERPRINT"),
+                crate::cache_store::factory(),
             ));
         self.invocation_fragments = InvocationFragments::open(&root);
         self.invocation_queries = InvocationQueries::open(&root,&project_identity);
@@ -1486,9 +1487,10 @@ impl CanonicalSession {
         self.output_validation = Default::default();
         self.bind_output_artifacts(cache_root,&identity.to_string_lossy());
         self.output_projections =
-            Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open(
+            Arc::new(dm_codegen_byond::relocatable::OutputProjectionCache::open_with_factory(
                 cache_root,
                 env!("DM_EMISSION_FINGERPRINT"),
+                crate::cache_store::factory(),
             ));
         self.member_finalization=super::member_finalization::MemberFinalization::open(cache_root,&identity.to_string_lossy());
         self.invocation_fragments = InvocationFragments::open(cache_root);
