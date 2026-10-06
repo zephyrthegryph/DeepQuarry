@@ -7049,7 +7049,7 @@ fn emit_type<'a>(
     // Reconstruct the complete current input before any fallback derivation or
     // header capture; a partial receipt is only an output admission probe.
     if !output_replayed&&has_owner_program&&audit.is_none(){header_input=declaration_objects::begin_header(item,class_id,dmb,metadata)?;}
-    let output_capture=if output_replayed{None}else{header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic))};
+    let output_capture=if output_replayed{None}else{match header_input.as_ref(){Some(input)=>declaration_objects::begin_output(input,class_id,dmb,pending_dynamic)?,None=>None}};
     let owner_replayed=output_replayed||(has_owner_program&&declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?);
     drop(setup_timer);
     let member_timer=owner_phase_timer(8);

@@ -1586,6 +1586,18 @@ struct MobLookupIndex {
  classes:Vec<u32>,first:HashMap<u32,usize>,checkpoint:Option<crate::typed_table::RowChangeCheckpoint>,
  account:Arc<AllocationAccount>,lease:Option<AllocationReservation>,
 }
+/// Runtime-only proof issued by the actual initial-value list producer.
+/// Its source handle and lease remain live through the corresponding owner capture.
+pub struct InitialAppendCheckpoint {
+    class:u32,id:u32,mutations:usize,changes:crate::typed_table::RowChangeCheckpoint,
+    before:VerifiedCodeHandle,store:Arc<CodeObjectStore>,
+    _lease:crate::retained_memory::AllocationReservation,
+}
+impl InitialAppendCheckpoint {pub fn word_count(&self)->usize{self.before.words}}
+fn initial_append_account()->Arc<crate::retained_memory::AllocationAccount>{
+    static ACCOUNT:std::sync::OnceLock<Arc<crate::retained_memory::AllocationAccount>>=std::sync::OnceLock::new();
+    ACCOUNT.get_or_init(||Arc::new(Default::default())).clone()
+}
 pub struct WireImageBuilder {inheritance_lookup:Mutex<crate::inheritance_lookup::InheritanceLookup>,mob_lookup:Mutex<MobLookupIndex>,native_windows:Option<Arc<crate::native_windows::NativeWindows>>,pub(crate) scalar_references:ScalarReferenceVersions,pub(crate) grid:crate::scalar_snapshot::Column<byond_dmb::dmb::GridRun>,pub(crate) mobs:crate::scalar_snapshot::Column<byond_dmb::dmb::MobType>,pub(crate) map_objects:crate::scalar_snapshot::Column<byond_dmb::dmb::MapObject>,pub(crate) resources:crate::scalar_snapshot::Column<byond_dmb::dmb::ResourceRef>,pub(crate) references:crate::scalar_snapshot::Column<u32>,pub(crate) instances:crate::scalar_snapshot::Column<byond_dmb::dmb::Instance>,named_procedures:crate::procedure_names::Producer,pub(crate) string_prefix:crate::typed_table::PrefixVersion,mutation_count:usize,attachments:VecDeque<OwnerAttachment>,pub(crate) metadata:Dmb,pub(crate) strings:crate::string_table::StringObjectTable,pub(crate) lists:ListObjectTable,pub(crate) classes:crate::typed_table::TypedTable<Class>,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
 impl WireImageBuilder {
     pub(crate) fn record_scalar_append(&mut self,role:byond_dmb::dmb::ScalarReferenceRole,start:usize){self.scalar_references.append(role,start,1);}
@@ -1604,6 +1616,42 @@ impl WireImageBuilder {
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_NAMES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_VALUES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         Self {inheritance_lookup:Default::default(),mob_lookup:Default::default(),native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
+    }
+    pub fn initial_append_checkpoint(&self,class:u32)->io::Result<Option<InitialAppendCheckpoint>> {
+        let id=self.classes.get(class as usize)?.lists_and_procs[3];if id==0xffff{return Ok(None);}
+        let Some(store)=&self.lists.store else{return Ok(None);};
+        let Some(mut lease)=initial_append_account().try_reserve(65536,BUDGET)else{return Ok(None);};
+        let Some(before)=self.lists.addressed_handle(id as usize)?else{return Ok(None);};
+        let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};
+        if !before.valid()||before.width!=width{return Ok(None);}
+        let retained=std::mem::size_of::<InitialAppendCheckpoint>()+before.resident_bytes()+512;
+        if retained>65536{return Ok(None);}lease.resize(retained);
+        Ok(Some(InitialAppendCheckpoint{class,id,mutations:self.mutation_count,changes:self.lists.versions.checkpoint(),before,store:store.clone(),_lease:lease}))
+    }
+    pub fn accepts_initial_append(&self,proof:&InitialAppendCheckpoint)->io::Result<bool> {
+        if self.lists.store.as_ref().is_none_or(|store|!Arc::ptr_eq(store,&proof.store))
+            ||self.classes.get(proof.class as usize)?.lists_and_procs[3]!=proof.id
+            ||proof.before.width!=if self.metadata.header.flags&0x4000_0000!=0{4}else{2}{return Ok(false);}
+        let Some(count)=self.mutation_count.checked_sub(proof.mutations)else{return Ok(false);};
+        if count>self.attachments.len()||self.mutation_count==usize::MAX{return Ok(false);}
+        // Reserve journal materialization, additions and recipe reconstruction before cloning.
+        let charge=proof.before.resident_bytes().saturating_mul(3).saturating_add(65536*8+4096*std::mem::size_of::<std::ops::Range<usize>>()+4096);
+        let Some(_scratch)=initial_append_account().try_reserve(charge,BUDGET)else{return Ok(false);};
+        let Some(changes)=self.lists.versions.changes_since(&proof.changes)else{return Ok(false);};
+        let mut added=Vec::new();let mut length=proof.before.words;let mut events=0usize;
+        for event in self.attachments.iter().skip(self.attachments.len()-count) {
+            if event.before!=proof.id&&event.after!=proof.id{continue;}
+            if event.target!=(OwnerTarget::Class{class:proof.class,slot:3})||event.before!=proof.id||event.after!=proof.id
+                ||event.prepend||event.variable_flags.is_some()||event.tagged_value.is_none()||!event.valid_tagged()||event.before_len!=length{return Ok(false);}
+            length=match length.checked_add(event.word_len()){Some(length)if length<=u16::MAX as usize=>length,_=>return Ok(false)};
+            added.extend(event.words());events+=1;
+        }
+        // Any unrecorded mutable access/replacement adds a journal event and rejects the proof.
+        if changes.iter().filter(|range|range.contains(&(proof.id as usize))).count()!=events{return Ok(false);}
+        if events==0{return Ok(self.lists.addressed_handle(proof.id as usize)?.is_some_and(|handle|same_owner_handle(&handle,&proof.before)));}
+        let kind=match proof.before.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(_)=>ListReferenceIdentityKind::RawBytesSHA,CodeArtifactIdentity::ProjectedPlanIdentity(_)=>ListReferenceIdentityKind::ProjectedPlanIdentity};
+        let identity=ListReferenceIdentity{kind,digest:proof.before.digest.clone(),words:proof.before.words,width:proof.before.width};
+        Ok(self.lists.extension_prefix_handle(proof.id as usize,&identity,&added,false)?.is_some_and(|before|same_owner_handle(&before,&proof.before)))
     }
     pub(crate) fn record_owner_attachment(&mut self,event:OwnerAttachment) {self.mutation_count=self.mutation_count.saturating_add(1);self.attachments.push_back(event);while self.attachments.len()>4096 {self.attachments.pop_front();}}
     pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {mutations:self.mutation_count,header_flags:self.metadata.header.flags,classes:self.classes.len(),procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.strings.len(),references:self.references.len(),instances:self.instances.len()}}
