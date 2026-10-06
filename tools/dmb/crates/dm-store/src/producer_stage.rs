@@ -36,7 +36,8 @@ impl ProducerStage{
     /// Only bounded stage admission exhaustion permits producer-window rotation.
     /// Source IO, corrupt witnesses and dependency policy errors never match.
     pub fn is_capacity_error(error:&io::Error)->bool{error.get_ref().is_some_and(|inner|inner.is::<CapacityError>())}
-    pub(crate) fn same_store(&self,store:&Store)->bool{self.0.store.same_store(store)}
+    /// Compares the actual owning store; this does not acquire or validate a root.
+    pub fn same_store(&self,store:&Store)->bool{self.0.store.same_store(store)}
     /// Collapse an actual leaf producer's complete payload closure into one
     /// immutable root owned by the receiving stage. Payload handles may keep
     /// this leaf stage alive; the receiver never imports its flat inventory.
