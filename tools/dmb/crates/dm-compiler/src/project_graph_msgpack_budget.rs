@@ -15,6 +15,24 @@ pub(super) fn allocation_bound(bytes:&[u8])->io::Result<Option<usize>> {
     Ok(scan.within.then_some(scan.charge))
 }
 
+/// Current owner envelope allocation and locator scaffolding in one traversal.
+/// The seven positional fields and selected collection limits are unchanged.
+pub(super) fn owner_allocation_bound(bytes:&[u8])->io::Result<Option<(usize,usize)>> {
+    let mut scan=Scan{bytes,at:0,charge:0,budget:usize::MAX,within:true};
+    let tag=scan.take(1)?[0];
+    let count=match tag{0x90..=0x9f=>usize::from(tag&15),0xdc=>scan.size(2)?,0xdd=>scan.size(4)?,_=>return Err(invalid("expected positional MessagePack array"))};
+    if count!=7{return Err(invalid("owner metadata field count"));}
+    scan.charge(1,512);scan.charge(count,512);
+    let mut scaffold=0usize;
+    for field in 0..count {
+        if matches!(field,1|2|6){
+            scaffold=scaffold.saturating_add(Array::new(&bytes[scan.at..],4096)?.len());
+        }
+        if !scan.value(1)?{return Ok(None);}
+    }
+    if scan.at!=bytes.len(){return Err(invalid("trailing MessagePack bytes"));}
+    Ok(scan.within.then_some((scan.charge,scaffold.saturating_mul(128).saturating_add(4096))))
+}
 fn invalid(message: &str) -> io::Error { io::Error::new(io::ErrorKind::InvalidData, message) }
 struct Scan<'a> { bytes: &'a [u8], at: usize, charge: usize, budget: usize, within: bool }
 impl Scan<'_> {

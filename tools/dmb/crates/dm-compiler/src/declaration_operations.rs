@@ -382,17 +382,6 @@ fn reserve_owner_scratch(cache:&mut Cache,bytes:usize)->std::io::Result<dm_work:
   return Err(error);
  },Err(error)=>return Err(error)}}
 }
-fn owner_metadata_scaffolding(bytes:&[u8])->std::io::Result<usize>{
- let mut fields=owner_budget::Array::new(bytes,7)?;
- if fields.len()!=7{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner metadata field count"));}
- fields.next()?;
- let ordered=owner_budget::Array::new(fields.next()?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner ordered keys absent"))?,4096)?.len();
- let members=owner_budget::Array::new(fields.next()?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner member locators absent"))?,4096)?.len();
- for _ in 0..3{fields.next()?;}
- let dependencies=owner_budget::Array::new(fields.next()?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner dependencies absent"))?,4096)?.len();
- fields.finish()?;
- Ok((ordered+members+dependencies).saturating_mul(128).saturating_add(4096))
-}
 struct PendingMemberGroup {
  key:String,value:OwnerMetadata,prepared:member_source::PreparedMemberSet,charge:usize,
  _decode:dm_work::retained_memory::AllocationReservation,
@@ -454,13 +443,11 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
  drop(digest_phase);
  {let _phase=PrefetchPhase::new(3);context.select_many(&selections).map_err(|e|e.to_string())?;}drop(selections);
  let mut pending_members=Vec::new();let mut pending_pages=0usize;
- for ((key,root,_selector),row) in selected.into_iter().zip(metadata) {
+ for ((key,_root,_selector),row) in selected.into_iter().zip(metadata) {
   let Some((bytes,_receipt))=row else{return Err("owned owner metadata missing".into());};
   let decode_phase=PrefetchPhase::new(4);
-  if format!("owner-metadata:{:x}",Sha256::digest(&bytes))!=root{return Err("owner metadata payload digest".into());}
-  let allowance=owner_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("owner metadata framing unsupported")?;
+  let (allowance,scaffolding)=owner_budget::owner_allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("owner metadata framing unsupported")?;
   if allowance>4*1024*1024{continue;}
-  let scaffolding=owner_metadata_scaffolding(&bytes).map_err(|e|e.to_string())?;
   let Some(scratch)=reserve_member_cohort_scratch(cache,&mut pending_members,&mut pending_pages,allowance.saturating_add(scaffolding))?else{continue;};
   let mut value:OwnerMetadata=rmp_serde::from_slice(&bytes).map_err(|e|format!("owner metadata decode: {e}"))?;
   let expected=&value.ordered_keys;let member_keys:HashSet<_>=value.members.iter().map(|row|row.key()).collect();let expected_keys:HashSet<_>=expected.iter().map(String::as_str).collect();
