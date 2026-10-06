@@ -160,6 +160,10 @@ pub(super) fn resource_binding_names(resources:&HashMap<String,u32>)->Arc<HashMa
 /// Their containing typed site supplies the schema domain.
 struct WitnessBytes(Vec<u8>);
 impl serde::Serialize for WitnessBytes {fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{serializer.serialize_bytes(&self.0)}}
+/// Borrow nested canonical receipts as bytes; encoding them as integer sequences
+/// recursively expands each witness at every containing schema layer.
+struct WitnessSlice<'a>(&'a [u8]);
+impl serde::Serialize for WitnessSlice<'_> {fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{serializer.serialize_bytes(self.0)}}
 // Unknown value families stay on ordinary derivation rather than losing a read.
 struct IncomingWitness<'a,I:dm_output::assembly::AssemblyImage> {
  image:&'a I,resources:&'a HashMap<u32,String>,directories:Option<&'a std::sync::Mutex<crate::variable_directories::VariableDirectories>>,frontier:Option<&'a std::sync::Mutex<crate::declaration_queries::ClassReceiptFrontier>>,guards:crate::declaration_queries::SemanticGuards,class:u32,scopes:Option<HashMap<u32,(Arc<[u8]>,usize)>>,variables:HashMap<u32,Arc<[u8]>>,bytes:usize,rows:usize,
@@ -176,15 +180,17 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   if let Some(license)=license{if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.values.push(if procedure{crate::declaration_queries::SemanticValueGuard::Procedure(license)}else{crate::declaration_queries::SemanticValueGuard::Variable(license)});}else{self.guards.complete=false;}}else{self.guards.complete=false;}
  }
  fn encode<T:serde::Serialize>(&mut self,value:&T)->Option<Vec<u8>> {
-  // Small typed values remain compact. Hashing every scalar expands a
-  // tiny payload into a digest repeatedly at every parent layer.
-  let bytes=rmp_serde::to_vec(value).ok()?;proof_bytes(2,bytes.len());self.bytes=self.bytes.saturating_add(bytes.len());self.rows+=1;
-  (self.bytes<=1024*1024&&self.rows<=65536).then_some(bytes)
+  // These witnesses are opaque equality commitments: no consumer decodes
+  // their intermediate representation. Stream each exact typed node into a
+  // fixed root, so parents cannot re-encode an ever-growing child byte tree.
+  let (root,encoded)=crate::content_hash::compact_with_bytes(b"owner-incoming-node-v3",value)?;
+  proof_bytes(2,encoded);self.bytes=self.bytes.saturating_add(root.len());self.rows+=1;
+  (self.bytes<=1024*1024&&self.rows<=65536).then(||root.to_vec())
  }
  fn class(&mut self,id:u32)->Option<Vec<u8>> {
   self.guard_class(id);
   let row=self.image.class(id as usize).ok()?;let path=self.string(row.path_string_id())?;
-  self.encode(&path)
+  self.encode(&WitnessSlice(&path))
  }
  fn resource(&mut self,id:u32)->Option<Vec<u8>> {
   let name=self.resources.get(&id)?.clone();
@@ -197,12 +203,14 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   let row=self.image.proc(id as usize).ok()?;
   let mut strings=Vec::new();for id in row.strings {strings.push(if id==0xffff{None}else{Some(self.string(id)?)});}
   let mut lists=Vec::new();for id in row.code_locals_args {if id!=0xffff{self.guard_list(id);}lists.push(if id==0xffff{None}else{Some(header_list_identity(self.image,id).ok()?)});}
+  let strings:Vec<_>=strings.iter().map(|value|value.as_deref().map(WitnessSlice)).collect();
+  let lists:Vec<_>=lists.iter().map(|value|value.as_deref().map(WitnessSlice)).collect();
   self.encode(&(strings,row.source_parameter,row.source_kind,row.flags,row.extended_flags,lists))
  }
  fn value(&mut self,tag:u8,payload:u32)->Option<Vec<u8>> {
   let value=match tag {
    0|42=>self.encode(&payload)?,
-   6=>{let bytes=self.string(payload)?;self.encode(&bytes)?},
+   6=>{let bytes=self.string(payload)?;self.encode(&WitnessSlice(&bytes))?},
    12=>self.resource(payload)?,
    8=>{self.guards.complete=false;let class=self.image.mob_row(payload as usize).ok()?.class;self.class(class)?},
    59 if payload==0=>self.encode(&b"/client".as_slice())?,
@@ -210,7 +218,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
    9|10|11|32|36|39|40|63|89=>self.class(payload)?,
    38=>self.procedure(payload)?,
    _=>return None,
-  };self.encode(&(tag,value))
+  };self.encode(&(tag,WitnessSlice(&value)))
  }
  fn variable(&mut self,id:u32)->Option<Vec<u8>> {
   // This accessor borrows one immutable current image for the entire header.
@@ -268,7 +276,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   let scope=self.scopes.as_ref()?.get(&id)?.clone();
   let row=self.image.variable(id as usize).ok()?;
   let name=self.string(row.name)?;let value=self.value(row.kind,row.value)?;
-  let root=self.encode(&(scope,name,value))?;
+  let root=self.encode(&((WitnessSlice(&scope.0),scope.1),WitnessSlice(&name),WitnessSlice(&value)))?;
   self.bytes=self.bytes.saturating_add(64+root.len());if self.bytes>1024*1024||self.variables.len()>=16384{return None;}
   self.variables.insert(id,Arc::from(root.as_slice()));Some(root)
  }
@@ -276,7 +284,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   if value.tag()==42 {return self.encode(&(value.tag_word,value.data_word,value.extra_word));}
   let target=self.value(value.tag(),value.id())?;
   // Keep non-ID tag/data bits exact, including unusual scalar flags.
-  self.encode(&(value.tag_word&!0xff00,value.data_word&!0xffff,value.extra_word,target))
+  self.encode(&(value.tag_word&!0xff00,value.data_word&!0xffff,value.extra_word,WitnessSlice(&target)))
  }
  fn list(&mut self,site:byond_dmb::dmb::ClassReferenceSite,id:u32)->Option<Vec<u8>> {
   let key=(self.class,site as u8,id);
@@ -291,13 +299,13 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   proof_bytes(1,borrowed.len().saturating_mul(4));let words=borrowed.to_vec();drop(borrowed);
   let mut members=Vec::new();
   match site {
-   Site::Declarations=>{if words.len()%2!=0{return None;}for pair in words.chunks_exact(2){let variable=self.variable(pair[0])?;members.push(self.encode(&(variable,pair[1]))?);}},
+   Site::Declarations=>{if words.len()%2!=0{return None;}for pair in words.chunks_exact(2){let variable=self.variable(pair[0])?;members.push(self.encode(&(WitnessSlice(&variable),pair[1]))?);}},
    Site::Verbs|Site::Procedures=>{for id in words.iter(){members.push(self.procedure(*id)?);}},
    Site::InitialValues|Site::Overrides=>{
     let mut at=0;while at<words.len(){let key=*words.get(at)?;
      let (value,len)=byond_dmb::operands::Value::decode(words.get(at+1..)?).ok()?;
-     let key=if site==Site::InitialValues{self.variable(key)?}else{let bytes=self.string(key)?;self.encode(&bytes)?};
-     let value=self.tagged(value)?;members.push(self.encode(&(key,value))?);at=at.checked_add(len+1)?;
+     let key=if site==Site::InitialValues{self.variable(key)?}else{let bytes=self.string(key)?;self.encode(&WitnessSlice(&bytes))?};
+     let value=self.tagged(value)?;members.push(self.encode(&(WitnessSlice(&key),WitnessSlice(&value)))?);at=at.checked_add(len+1)?;
     }
    },_=>return None,
   }
@@ -305,7 +313,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   // consume its fixed root rather than embedding the full member proof tree;
   // every member schema/value still enters this canonical streamed digest.
   let members:Vec<_>=members.into_iter().map(WitnessBytes).collect();
-  let (root,encoded)=crate::content_hash::compact_with_bytes(b"owner-incoming-list-v2-binary",&(site,members))?;
+  let (root,encoded)=crate::content_hash::compact_with_bytes(b"owner-incoming-list-v3-binary",&(site,members))?;
   proof_bytes(2,encoded);self.bytes=self.bytes.saturating_add(encoded);self.rows+=1;
   if self.bytes>1024*1024||self.rows>65536{return None;}
   if let Some(frontier)=self.frontier{frontier.lock().unwrap_or_else(|error|error.into_inner()).retain_semantic_list(key,root,self.guards.clone());}Some(root.to_vec())
