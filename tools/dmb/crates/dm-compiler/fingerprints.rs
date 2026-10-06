@@ -12,6 +12,22 @@ use std::path::{Path, PathBuf};
 // change this ABI; runtime readers still authenticate exact HEADs and payloads.
 pub const SEMANTIC_STORAGE_CONTRACT:&[u8]=b"semantic-storage-contract-v1\0dm-store-v8-current-heads\0semantic-source-owner-plans-v2\0semantic-source-declarations-v6\0source-shard-packed-v1\0DMPACK01\0DMPKLZ01\0packed-pages-v2\0packed-locators-v4:page,slot\0query-descriptor:key,digest,dependencies,address,locator\0dm-query-result-v1\0dm-query-dependencies-v1\0addressed-map-root-and-address-v1\0digest256-serde-bytes32\0key-serde:namespace,name";
 
+// Scheduling/checkpoint cadence and diagnostic counters do not define emitted
+// values. Only these two reviewed operational modules use this contract. All
+// codecs, acceptance/ownership rules and unknown Store modules stay hashed.
+// If either excluded module changes source acceptance or persisted identity,
+// restore its source coverage or bump this contract before permitting reuse.
+pub const EMISSION_STORE_OPERATIONS_CONTRACT:&[u8]=b"emission-store-operations-v1\0exact-applied-source-acceptance-unchanged\0bounded-connection-checkpoint-scheduling\0diagnostic-counters-only";
+fn emission_store(root:&Path,files:&mut Vec<PathBuf>){
+    let directory=root.join("crates/dm-store");
+    files.push(directory.join("Cargo.toml"));
+    let source=directory.join("src");let mut modules=Vec::new();collect_rs(&source,&mut modules);
+    for path in modules{
+        let operational=path.strip_prefix(&source).ok().and_then(Path::to_str).is_some_and(|name|matches!(name,"sessions.rs"|"store_trace.rs"));
+        if operational{println!("cargo:rerun-if-changed={}",path.display());}else{files.push(path);}
+    }
+}
+
 pub struct Inputs {
     pub parse: Vec<PathBuf>,
     pub lowering: Vec<PathBuf>,
@@ -99,11 +115,11 @@ pub fn inputs(root: &Path) -> Inputs {
         "dm-ir",
         "dm-resources",
         "dm-output",
-        "dm-store",
         "dm-work",
     ] {
         package(root, name, &mut emission);
     }
+    emission_store(root,&mut emission);
     // Authored symbolic plans do not depend on allocation or physical output
     // producers. Shared classifiers/helpers must live in declaration_source;
     // do not add bootstrap/output operational code here by accident.
