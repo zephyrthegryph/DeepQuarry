@@ -3820,7 +3820,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     owner_plan_time+=started.elapsed();
     // Prefetch only the next bounded consumption cohort. The outer window
     // retains ordered source plans and the ordinary sealing cadence.
-    const OWNER_PREFETCH_WINDOW:usize=8;
+    const OWNER_PREFETCH_WINDOW:usize=32;
     for (window,owner_plans) in window.chunks(OWNER_PREFETCH_WINDOW).zip(owner_plans.chunks(OWNER_PREFETCH_WINDOW)) {
     declaration_objects::prepare_owner_admission(&mut dmb)?;
     let started=std::time::Instant::now();
