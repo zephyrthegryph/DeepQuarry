@@ -154,14 +154,26 @@ impl Store {
         let path=if requested.file_name().is_some_and(|name|name.to_string_lossy().ends_with(".v8.redb")){requested.to_path_buf()}else{requested.with_extension("v8.redb")};
         sessions::canonical_path(&path)
     }
-    /// `path` names the database, not a directory. Memory cache defaults to 16 MiB.
+    /// `path` names the database, not a directory. The default eight MiB cache
+    /// permits eight active databases within the unchanged shared64MiB pool,
+    /// avoiding eviction solely from the ordinary multi-database working set.
+    /// DM_STORE_CACHE_MIB optionally selects1..16MiB, once per process; explicit
+    /// with_limits callers keep their existing independent configuration.
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
+        static DEFAULT_CACHE:std::sync::OnceLock<Result<usize,String>>=std::sync::OnceLock::new();
+        let cache_bytes=*DEFAULT_CACHE.get_or_init(||{
+            match std::env::var("DM_STORE_CACHE_MIB"){
+                Err(std::env::VarError::NotPresent)=>Ok(8*1024*1024),
+                Ok(value)=>value.parse::<usize>().ok().filter(|mib|(1..=16).contains(mib)).map(|mib|mib*1024*1024).ok_or_else(||"DM_STORE_CACHE_MIB must be an integer from1 through16".to_owned()),
+                Err(std::env::VarError::NotUnicode(_))=>Err("DM_STORE_CACHE_MIB must be an integer from1 through16".to_owned()),
+            }
+        }).as_ref().map_err(|message|io::Error::new(io::ErrorKind::InvalidInput,message.clone()))?;
         let path = Self::resolved_database_path(path)?;
         let store = Self {
             session: sessions::session(&path),
             path,
             timeout: Duration::from_secs(30),
-            cache_bytes: 16 * 1024 * 1024,
+            cache_bytes,
         };
         store.access(None, |_| Ok(()))?;
         Ok(store)
