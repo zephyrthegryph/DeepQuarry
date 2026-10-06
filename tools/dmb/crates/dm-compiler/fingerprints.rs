@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 // SourceShard codecs/validators remain source-hashed in semantic_owner_dag.
 // Operational batching, memory admission and eligibility scheduling do not
 // change this ABI; runtime readers still authenticate exact HEADs and payloads.
-pub const SEMANTIC_STORAGE_CONTRACT:&[u8]=b"semantic-storage-contract-v1\0dm-store-v8-current-heads\0semantic-source-owner-plans-v2\0semantic-source-declarations-v6\0source-shard-packed-v1\0DMPACK01\0DMPKLZ01\0packed-pages-v2\0packed-locators-v4:page,slot\0query-descriptor:key,digest,dependencies,address,locator\0dm-query-result-v1\0dm-query-dependencies-v1\0addressed-map-root-and-address-v1\0digest256-serde-bytes32\0key-serde:namespace,name";
+pub const SEMANTIC_STORAGE_CONTRACT:&[u8]=b"semantic-storage-contract-v1\0dm-store-v8-current-heads\0semantic-source-owner-plans-v2\0semantic-source-declarations-v7\0source-plan-row:optional-addressed-or-canonical-empty-v1\0source-shard-packed-v1\0DMPACK01\0DMPKLZ01\0packed-pages-v2\0packed-locators-v4:page,slot\0query-descriptor:key,digest,dependencies,address,locator\0dm-query-result-v1\0dm-query-dependencies-v1\0addressed-map-root-and-address-v1\0digest256-serde-bytes32\0key-serde:namespace,name";
 
 // Scheduling/checkpoint cadence and diagnostic counters do not define parsed,
 // lowered or emitted values. Only these two reviewed modules use this contract. All

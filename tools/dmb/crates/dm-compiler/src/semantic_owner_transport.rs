@@ -308,7 +308,7 @@ pub(super) fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers
  let mut roster_bytes=types.len().saturating_mul(std::mem::size_of::<SourcePlanRow>());
  let mut roster_lease=reserve_source(roster_bytes).ok_or("source compact roster exceeds working admission")?;
  let _pending_group_lease=reserve_source(256*1024).ok_or("source grouped parent window exceeds working admission")?;
- let mut roster=Vec::with_capacity(types.len());let mut children=Vec::new();let mut pending_groups=Vec::new();let mut pending_edges=BTreeMap::new();let mut reused=0usize;let mut published=0usize;let mut carry_window=SourceCarryWindow::new();
+ let mut roster=Vec::with_capacity(types.len());let mut children=Vec::new();let mut pending_groups=Vec::new();let mut pending_edges=BTreeMap::new();let mut reused=0usize;let mut published=0usize;let mut inline=0usize;let mut addressed=0usize;let mut carry_window=SourceCarryWindow::new();
  let mut leaf_cohort:Option<SourceLeafCohort>=None;
  for items in types.chunks(128){
   // Ordinary small source fragments publish their plan rows directly into the
@@ -348,21 +348,25 @@ pub(super) fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers
    let _encoded_lease=carry_window.reserve_required(4*1024*1024).ok_or("source plan encoding exceeds working admission")?;
    let mut first=0;
    while first<plans.len(){
-    let mut records=Vec::new();let mut charge=0usize;let mut last=first;
+    let mut records=Vec::new();let mut positions=Vec::new();let mut charge=0usize;let mut last=first;
     while last<plans.len()&&records.len()<128{
      let plan=&plans[last];let index=missing[at+last].0;
      if plan.identity!=inputs[index].1{return Err("derived current source owner key mismatch".into());}
+     if super::super::declaration_source::is_empty_owner_plan(plan){
+      rows[index]=Some(SourcePlanRow{path:inputs[index].0.clone(),identity:plan.identity.clone(),semantic:plan.semantic_identity.clone(),result:None});last+=1;continue;
+     }
      let payload=bounded_encode(plan.as_ref(),1024*1024)?;
      let next=charge.saturating_add(payload.capacity()).saturating_add(plan.identity.len()).saturating_add(256);
      if !records.is_empty()&&next>3*1024*1024{break;}
-     charge=next;records.push(dm_store::QueryResultRecord{key:plan.identity.clone(),payload,dependencies:Vec::new()});last+=1;
+     charge=next;positions.push(last);records.push(dm_store::QueryResultRecord{key:plan.identity.clone(),payload,dependencies:Vec::new()});last+=1;
     }
+    if records.is_empty(){first=last;continue;}
     let descriptors=if Arc::ptr_eq(&leaf_stage,&stage){publication.publish_plans(records,true)?}
      else{leaf_cohort.as_mut().ok_or("source leaf cohort missing")?.publish_plans(records)?};
-    if descriptors.len()!=last-first{return Err("source plan publication extent mismatch".into());}
+    if descriptors.len()!=positions.len(){return Err("source plan publication extent mismatch".into());}
     published+=descriptors.len();
-    for(local,result)in descriptors.into_iter().enumerate(){let plan=&plans[first+local];let index=missing[at+first+local].0;
-     rows[index]=Some(SourcePlanRow{path:inputs[index].0.clone(),identity:plan.identity.clone(),semantic:plan.semantic_identity.clone(),result});
+    for(local,result)in descriptors.into_iter().enumerate(){let position=positions[local];let plan=&plans[position];let index=missing[at+position].0;
+     rows[index]=Some(SourcePlanRow{path:inputs[index].0.clone(),identity:plan.identity.clone(),semantic:plan.semantic_identity.clone(),result:Some(result)});
     }
     first=last;
    }
@@ -371,12 +375,14 @@ pub(super) fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers
   // Preserve current source order including duplicate authored declarations.
   for row in rows{
    let row=row.ok_or("source plan publication incomplete")?;
-   let next=roster_bytes.saturating_add(row.path.len()+row.identity.len()+row.semantic.len()+512+row.result.key().len()+row.result.locator().name.len());
+   if row.result.is_none(){inline+=1;}else{addressed+=1;}
+   let next=roster_bytes.saturating_add(row.path.len()+row.identity.len()+row.semantic.len()+512+row.result.as_ref().map_or(0,|result|result.key().len()+result.locator().name.len()));
    if !resize_source(&mut roster_lease,roster_bytes,next){return Err("source compact roster exceeds working admission".into());}roster_bytes=next;
    roster.push(row);
   }
   let _group_lease=carry_window.reserve_required(512*1024).ok_or("source group transport exceeds working admission")?;
-  let keys=roster[first..].iter().map(|row|row.result.locator()).collect::<Vec<_>>();
+  let keys=roster[first..].iter().filter_map(|row|row.result.as_ref().map(|result|result.locator())).collect::<Vec<_>>();
+  if keys.is_empty(){continue;}
   let (name,bytes)=encode_source_plan_group(&keys)?;
   let edges=BTreeMap::from([(packed.locator_key(&name),keys)]);
   // The exact ordered content-addressed group can be carried only after the
@@ -441,7 +447,7 @@ pub(super) fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers
  publication.record(packed.locator_key(&shard.identity))?;
  // The caller flushes this cohort before exposing any semantic plan demand.
  // Its bounded root window acquires exact pins before retirement/release.
- if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE source owner plan publication: reused={reused} published={published} retained_resident_plans={}",shard.owners.len());}
+ if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE source owner plan publication: reused={reused} published={published} inline={inline} addressed={addressed} retained_resident_plans={}",shard.owners.len());}
  Ok(())
 
 }

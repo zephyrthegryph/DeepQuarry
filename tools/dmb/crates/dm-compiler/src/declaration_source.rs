@@ -280,6 +280,25 @@ pub(super) struct OwnerDeclarationPlan {
     #[serde(default)] pub field_types_root:[u8;32],
     #[serde(default)] pub field_types_bytes:usize,
 }
+/// Current source-roster v7 inline marker expands to this exact producer shape.
+/// The publisher calls the ordinary owner producer first, then verifies every
+/// field before eliding an addressed leaf. No syntax heuristic issues a marker.
+pub(super) fn empty_owner_plan(identity:String)->OwnerDeclarationPlan {
+ let field_types=dm_codegen_byond::CompactMap::default();
+ let ordered:Vec<(&String,&String)>=Vec::new();
+ let field_types_root=crate::content_hash::compact(b"owner-binding-field-types-v1",&ordered).expect("serializable empty field types");
+ let explicit_parent:Option<String>=None;let expressions:Vec<OwnerFieldExpression>=Vec::new();
+ let semantic_identity=format!("{:x}",Sha256::digest(serde_json::to_vec(&(&explicit_parent,&expressions)).expect("serializable empty owner")));
+ OwnerDeclarationPlan{source_lease:None,identity,semantic_identity,expressions,explicit_parent,const_member_ordinals:Vec::new(),operation_keys:Vec::new(),operation_members:Some(Vec::new()),closed_member_program:true,mutable_names:HashSet::new(),field_types_root,field_types_bytes:field_types.storage_bytes(),field_types}
+}
+pub(super) fn is_empty_owner_plan(plan:&OwnerDeclarationPlan)->bool {
+ let canonical=empty_owner_plan(String::new());
+ plan.explicit_parent.is_none()&&plan.expressions.is_empty()&&plan.const_member_ordinals.is_empty()
+  &&plan.operation_keys.is_empty()&&plan.operation_members.as_ref().is_some_and(Vec::is_empty)
+  &&plan.closed_member_program&&plan.mutable_names.is_empty()&&plan.field_types.is_empty()
+  &&plan.field_types_root==canonical.field_types_root&&plan.field_types_bytes==canonical.field_types_bytes
+  &&plan.semantic_identity==canonical.semantic_identity
+}
 pub(super) fn declaration_members(item:&Item)->impl Iterator<Item=(usize,&Item)> {
     item.children.iter().enumerate().filter(|(_,child)|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement))
 }

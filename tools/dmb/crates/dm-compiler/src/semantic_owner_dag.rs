@@ -199,7 +199,7 @@ struct SourceShard {
 #[derive(Clone,Serialize,Deserialize)]
 struct SourceGlobalSlot{name:String,identity:String}
 #[derive(Clone,Serialize,Deserialize)]
-struct SourcePlanRow {path:String,identity:String,semantic:String,result:dm_store::QueryResultDescriptor}
+struct SourcePlanRow {path:String,identity:String,semantic:String,result:Option<dm_store::QueryResultDescriptor>}
 #[derive(Clone)]
 struct OwnerPlanRoute {shard:Arc<SourceShard>,slot:usize,occurrence:Option<usize>,read_lease:Option<Arc<SourceLease>>}
 impl OwnerPlanRoute {
@@ -278,17 +278,18 @@ impl SourceShard {
   if let Some((_,plan))=self.owners.get(slot){return Ok(Arc::clone(plan));}
   let rows=self.plan_rows.as_ref().ok_or("source owner plans unavailable")?;
   let wanted=rows.get(slot).ok_or("source owner ordinal invalid")?;
-  if wanted.result.key()!=wanted.identity{return Err("source owner result key mismatch".into());}
+  if wanted.result.as_ref().is_some_and(|result|result.key()!=wanted.identity){return Err("source owner result key mismatch".into());}
   {let window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
    if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Arc::clone(plan));}
   }
+  if wanted.result.is_none(){return Self::inline_plan(wanted,false)?.ok_or_else(||"inline owner deferred".into());}
   // Owner composition visits lexical paths, not adjacent source slots. Only
   // demand the required descriptor: neighboring plans otherwise get decoded
   // repeatedly after the bounded window evicts them.
   let _transport=reserve_source(1024*1024).ok_or("source owner transport exceeds working admission")?;
   let store=self.source_store.clone().ok_or("source owner store unavailable")?;
   let query=dm_store::QueryResults::new(store,source_plan_namespace()).map_err(|e|e.to_string())?;
-  let bytes=query.read_many(std::slice::from_ref(&wanted.result),1024*1024,1024*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("owned source owner payload absent")?;
+  let bytes=query.read_many(std::slice::from_ref(wanted.result.as_ref().ok_or("addressed owner descriptor absent")?),1024*1024,1024*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("owned source owner payload absent")?;
   Self::decode_plan(wanted,&bytes)
  }
  fn plans_many(&self,slots:&[usize])->Result<Vec<Arc<default_plans::OwnerDeclarationPlan>>,String>{
@@ -319,10 +320,13 @@ impl SourceShard {
   let mut output=vec![None;rows.len()];let mut missing=Vec::new();
   {let window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
    for(at,wanted)in rows.iter().enumerate(){
-    if wanted.result.key()!=wanted.identity{return Err("source owner result key mismatch".into());}
+    if wanted.result.as_ref().is_some_and(|result|result.key()!=wanted.identity){return Err("source owner result key mismatch".into());}
     if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}output[at]=Some(Arc::clone(plan));}else{missing.push(at);}
    }
   }
+  let mut addressed=Vec::new();
+  for at in missing{if rows[at].result.is_none(){let Some(plan)=Self::inline_plan(rows[at],optional)?else{return Ok(None);};output[at]=Some(plan);}else{addressed.push(at);}}
+  let missing=addressed;
   if !missing.is_empty(){
    let namespace=source_plan_namespace();
    let query=dm_store::QueryResults::new(store.clone(),namespace.clone()).map_err(|e|e.to_string())?;
@@ -337,7 +341,7 @@ impl SourceShard {
      count=(count/2).max(1);
     };
     let group=&missing[cursor..cursor+count];
-    let descriptors=group.iter().map(|at|rows[*at].result.clone()).collect::<Vec<_>>();
+    let descriptors=group.iter().map(|at|rows[*at].result.as_ref().expect("selected addressed row").clone()).collect::<Vec<_>>();
     // Canonical locator reconstruction enforces this exact query namespace.
     // A descriptor from another producer cannot redirect the common reader.
     let bytes=query.read_many(&descriptors,1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?;
@@ -357,6 +361,19 @@ impl SourceShard {
    }
   }
   output.into_iter().map(|row|row.ok_or_else(||"source owner batch omitted row".into())).collect::<Result<Vec<_>,_>>().map(Some)
+ }
+ // None is an explicit v7 canonical-empty payload owned by the accepted roster.
+ fn inline_plan(wanted:&SourcePlanRow,optional:bool)->Result<Option<Arc<default_plans::OwnerDeclarationPlan>>,String>{
+  let allowance=wanted.identity.len().saturating_mul(2).saturating_add(4096);
+  let mut lease=match reserve_source(allowance){Some(lease)=>lease,None if optional=>return Ok(None),None=>return Err("inline owner admission exceeds bound".into())};
+  let mut plan=super::declaration_source::empty_owner_plan(wanted.identity.clone());
+  if plan.semantic_identity!=wanted.semantic{return Err("inline owner canonical semantic mismatch".into());}
+  let charge=plan_charge(&plan)+wanted.identity.len()+128;
+  if charge>allowance{return Err("inline owner allocation exceeds admission".into());}
+  lease.resize(charge);plan.source_lease=Some(Arc::new(lease));let plan=Arc::new(plan);
+  let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+  if window.rows.len()>=64{window.rows.clear();}
+  window.rows.insert(wanted.identity.clone(),Arc::clone(&plan));Ok(Some(plan))
  }
  fn decode_plan(wanted:&SourcePlanRow,bytes:&[u8])->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{
   Self::decode_plan_inner(wanted,bytes,false)?.ok_or_else(||"source owner decode unexpectedly deferred".into())
@@ -397,7 +414,7 @@ fn source_shards()->&'static Mutex<SourceShards> {
     static SHARDS:OnceLock<Mutex<SourceShards>>=OnceLock::new();
     SHARDS.get_or_init(||Mutex::new(SourceShards::default()))
 }
-fn shard_namespace()->String {format!("semantic-source-declarations-v6-{}",env!("DM_SEMANTIC_SOURCE_FINGERPRINT"))}
+fn shard_namespace()->String {format!("semantic-source-declarations-v7-{}",env!("DM_SEMANTIC_SOURCE_FINGERPRINT"))}
 fn shard_identity(items:&[Item])->String {
     fn rows(hash:&mut Sha256,items:&[Item]) {
         let mut index=0u64;
@@ -549,8 +566,8 @@ fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[&Item],previous
  let Some(index)=&model.source_index else{return Ok(carried);};
  let accept=|row:&SourcePlanRow,path:&str,input:&str|->Result<Option<SourcePlanRow>,String>{
   if row.path!=path||row.identity!=input{return Ok(None);}
-  if row.result.key()!=input||row.semantic.len()!=64||!row.semantic.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err("carried source plan key/semantic mismatch".into());}
-  query.validate_descriptor(&row.result).map_err(|e|e.to_string())?;Ok(Some(row.clone()))
+  if row.result.as_ref().is_some_and(|result|result.key()!=input)||row.semantic.len()!=64||!row.semantic.bytes().all(|byte|byte.is_ascii_hexdigit()){return Err("carried source plan key/semantic mismatch".into());}
+  if let Some(result)=&row.result{query.validate_descriptor(result).map_err(|e|e.to_string())?;}else if row.semantic!=super::declaration_source::empty_owner_plan(String::new()).semantic_identity{return Err("inline owner canonical semantic mismatch".into());}Ok(Some(row.clone()))
  };
  for (at,(path,input))in owners.iter().enumerate(){if let Some(routes)=index.owners.get(path){for route in routes.iter(){
   let source=&route.shard;
@@ -590,7 +607,7 @@ fn carry_source_plans(window:&mut SourceCarryWindow,all_owners:&[&Item],previous
   }
 
  }
- let keys=carried.iter().flatten().map(|row|row.result.locator()).collect::<Vec<_>>();
+ let keys=carried.iter().flatten().filter_map(|row|row.result.as_ref().map(|result|result.locator())).collect::<Vec<_>>();
  if !keys.is_empty(){let witnesses=store.witness_many(&keys,256*1024,None).map_err(|e|e.to_string())?;
   if witnesses.iter().any(|row|row.value_digest.is_none()){return Err("owned carried source plan disappeared".into());}
   if stage.retain_named(&witnesses,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("carried source plan ownership conflicted".into());}
@@ -624,7 +641,7 @@ fn plan_charge(plan:&default_plans::OwnerDeclarationPlan)->usize {
     }
 
 fn shard_charge(shard:&SourceShard)->usize {
-    shard.source_receipt.as_ref().map_or(0,dm_store::OwnedPackedReceipt::retained_bytes)+shard.source_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+shard.plan_rows.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<SourcePlanRow>()+rows.iter().map(|row|row.path.capacity()+row.identity.capacity()+row.semantic.capacity()+512+row.result.key().len()+row.result.locator().name.len()).sum::<usize>())+256+shard.identity.capacity()+shard.owners.capacity()*std::mem::size_of::<(String,Arc<default_plans::OwnerDeclarationPlan>)>()
+    shard.source_receipt.as_ref().map_or(0,dm_store::OwnedPackedReceipt::retained_bytes)+shard.source_pin.as_ref().map_or(0,dm_store::RootPin::retained_bytes)+shard.plan_rows.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<SourcePlanRow>()+rows.iter().map(|row|row.path.capacity()+row.identity.capacity()+row.semantic.capacity()+512+row.result.as_ref().map_or(0,|result|result.key().len()+result.locator().name.len())).sum::<usize>())+256+shard.identity.capacity()+shard.owners.capacity()*std::mem::size_of::<(String,Arc<default_plans::OwnerDeclarationPlan>)>()
         +shard.owners.iter().map(|(path,plan)|path.capacity()+plan_charge(plan)).sum::<usize>()
         +shard.owner_slots.iter().map(|(path,slots)|path.capacity()+slots.capacity()*std::mem::size_of::<usize>()+96).sum::<usize>()
         +shard.global_slots.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<SourceGlobalSlot>()+rows.iter().map(|row|row.name.capacity()+row.identity.capacity()).sum::<usize>())+shard.global_fields.as_ref().map_or(0,GlobalFields::retained_bytes)
@@ -684,7 +701,7 @@ fn source_roster_allocation(bytes:&[u8])->Result<usize,String>{
  #[derive(Deserialize)]
  struct ResultAdmission<'a>{key:&'a str,address:&'a str,#[serde(borrow)] locator:KeyAdmission<'a>,#[serde(rename="digest")] _digest:serde::de::IgnoredAny,#[serde(rename="dependencies")] _dependencies:serde::de::IgnoredAny}
  #[derive(Deserialize)]
- struct PlanAdmission<'a>{path:&'a str,identity:&'a str,semantic:&'a str,#[serde(borrow)] result:ResultAdmission<'a>}
+ struct PlanAdmission<'a>{path:&'a str,identity:&'a str,semantic:&'a str,#[serde(borrow)] result:Option<ResultAdmission<'a>>}
  #[derive(Deserialize)]
  struct GlobalAdmission<'a>{name:&'a str,identity:&'a str}
  fn text(bytes:&[u8])->Result<&str,String>{rmp_serde::from_slice(bytes).map_err(|e|format!("source roster text: {e}"))}
@@ -709,7 +726,8 @@ fn source_roster_allocation(bytes:&[u8])->Result<usize,String>{
     charge=charge.saturating_add(rows.len().saturating_mul(2*std::mem::size_of::<SourcePlanRow>()+512));
     while let Some(row)=rows.next().map_err(|e|e.to_string())?{
      let row:PlanAdmission<'_>=rmp_serde::from_slice(row).map_err(|e|format!("source roster plan framing: {e}"))?;
-     charge=charge.saturating_add(strings(&[row.path,row.identity,row.semantic,row.result.key,row.result.address,row.result.locator.namespace,row.result.locator.name])?);
+     charge=charge.saturating_add(strings(&[row.path,row.identity,row.semantic])?);
+     if let Some(result)=row.result{charge=charge.saturating_add(strings(&[result.key,result.address,result.locator.namespace,result.locator.name])?);}
     }rows.finish().map_err(|e|e.to_string())?;
    },
    "global_slots"=>{
@@ -771,8 +789,8 @@ fn decode_source_roster_admitted(bytes:&[u8],identity:&str,store:&Store,context:
   if *bit||shard.descriptor(*slot).is_none_or(|row|row.0!=path){return Err("source roster coverage mismatch".into());}*bit=true;
  }}
  if covered.iter().any(|bit|!*bit){return Err("source roster incomplete".into());}
- if let Some(rows)=&shard.plan_rows{let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;for row in rows{if row.result.key()!=row.identity{return Err("source plan descriptor mismatch".into());}
-  query.validate_descriptor(&row.result).map_err(|e|e.to_string())?;
+ if let Some(rows)=&shard.plan_rows{let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;for row in rows{if let Some(result)=&row.result{if result.key()!=row.identity{return Err("source plan descriptor mismatch".into());}
+  query.validate_descriptor(result).map_err(|e|e.to_string())?;}else if row.semantic!=super::declaration_source::empty_owner_plan(String::new()).semantic_identity{return Err("inline owner canonical semantic mismatch".into());}
  }}
  Ok(shard)
 }
