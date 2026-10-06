@@ -328,15 +328,18 @@ impl Store{
     /// incoming counts in its own bounded write transaction; pins are durable
     /// graph roots. No timestamp or process liveness permits reclamation.
     pub fn maintain_retirable_roots(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<crate::RootRetirementStats>{
+        self.maintain_retirable_roots_until(max_rows,max_bytes,cancel,None)
+    }
+    pub(super) fn maintain_retirable_roots_until(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>,deadline:Option<Instant>)->io::Result<crate::RootRetirementStats>{
         if max_rows==0||max_rows>1024||max_bytes==0||max_bytes>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid named retirement budget"));}
-        let (keys,bytes,complete)=self.access(cancel,|db|{
-            let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);
+        let (keys,bytes,complete)=self.session.transaction(self,cancel,|tx|{
             let mut state=tx.open_table(RETIRE_CURSOR).map_err(error)?;
             let cursor=state.get("cursor").map_err(error)?.map(|value|value.value().to_owned());
             let inventory=tx.open_table(IMMUTABLE).map_err(error)?;
             let mut keys=Vec::new();let mut bytes=0usize;let mut last=None;let mut complete=true;
             for row in inventory.range(cursor.as_deref().unwrap_or("")..).map_err(error)?{
                 if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"named retirement scan cancelled"));}
+                if deadline.is_some_and(|end|Instant::now()>=end){complete=false;break;}
                 let (source,proof)=row.map_err(error)?;let source=source.value();
                 if cursor.as_deref()==Some(source){continue;}
                 let cost=source.len().saturating_add(proof.value().len()).saturating_add(128);
@@ -349,25 +352,31 @@ impl Store{
                 keys.push(decode_key(source)?);last=Some(source.to_owned());bytes+=cost;
             }
             drop(inventory);
-            if complete{state.remove("cursor").map_err(error)?;}else if let Some(last)=last{state.insert("cursor",last.as_str()).map_err(error)?;}
-            drop(state);tx.commit().map_err(error)?;
-            Ok((keys,bytes,complete))
+            let next=if complete{None}else{last.or_else(||cursor.clone())};
+            let changed=next!=cursor;
+            if changed{if let Some(next)=&next{state.insert("cursor",next.as_str()).map_err(error)?;}else{state.remove("cursor").map_err(error)?;}}
+            drop(state);
+            Ok((if changed{Commit::Applied}else{Commit::Conflict},(keys,bytes,complete),next.as_ref().map_or(128,|value|value.len()+128)))
         })?;
-        let mut stats=self.collect_retirable_roots(&keys,cancel)?;
-        stats.scanned=keys.len();stats.metadata_bytes=bytes;stats.complete_pass=complete;Ok(stats)
+        let mut stats=self.collect_retirable_roots_until(&keys,cancel,deadline)?;
+        stats.scanned=keys.len();stats.metadata_bytes=bytes;stats.complete_pass=complete&&!deadline.is_some_and(|end|Instant::now()>=end);Ok(stats)
     }
     /// Bounded explicit maintenance. Named query locators remain roots; only
     /// packed pages whose exact registered incoming count is zero are removed.
     /// Generic named DAG roots require explicit caller-owned retirement.
     /// Raw payload collection is a separate maintain_payloads step.
     pub fn maintain_dependencies(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<DependencyGcStats>{
+        self.maintain_dependencies_until(max_rows,max_bytes,cancel,None)
+    }
+    pub(super) fn maintain_dependencies_until(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>,deadline:Option<Instant>)->io::Result<DependencyGcStats>{
         if max_rows==0||max_rows>1024||max_bytes==0||max_bytes>MAX_RECORD{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid dependency GC budget"));}
-        self.access(cancel,|db|{
-            let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);let mut state=load(&tx)?;let mut stats=DependencyGcStats::default();
+        self.session.transaction(self,cancel,|tx|{
+            let mut state=load(tx)?;let previous_cursor=state.sweep.clone();let mut stats=DependencyGcStats::default();
                     {
                 let mut removals=Vec::new();let mut bytes=0usize;let mut exhausted=true;
                 let pages=tx.open_table(PAGES).map_err(error)?;let counts=tx.open_table(COUNTS).map_err(error)?;
                 for row in pages.range(state.sweep.as_deref().unwrap_or("")..).map_err(error)?{
+                    if deadline.is_some_and(|end|Instant::now()>=end){exhausted=false;break;}
                     let (key,size)=row.map_err(error)?;let key=key.value();if state.sweep.as_deref()==Some(key){continue;}
                     if cancel.is_some_and(|c|c.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"dependency GC cancelled"));}
                     if stats.scanned==max_rows{exhausted=false;break;}
@@ -379,6 +388,8 @@ impl Store{
                 let mut heads=tx.open_table(HEADS).map_err(error)?;let mut pages=tx.open_table(PAGES).map_err(error)?;
                 let mut edges=tx.open_table(EDGES).map_err(error)?;let mut counts=tx.open_table(COUNTS).map_err(error)?;
                 for (key,size) in removals{
+                    if deadline.is_some_and(|end|Instant::now()>=end){exhausted=false;break;}
+                    if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"dependency GC cancelled"));}
                     // A page can also be an explicit dependency source.
                     replace(&mut edges,&mut counts,&key,&[],true)?;
                     let old=heads.get(key.as_str()).map_err(error)?.map(|h|immutable_records::decode_head(h.value()).map(|h|h.0)).transpose()?;
@@ -387,7 +398,11 @@ impl Store{
                     stats.pages_deleted+=1;stats.reclaimed_bytes+=size;
                 }if exhausted{state.sweep=None;}
             }
-            stats.migration_complete=true;save(&tx,&state)?;tx.commit().map_err(error)?;Ok(stats)
+            stats.migration_complete=true;
+            let changed=stats.pages_deleted>0||state.sweep!=previous_cursor;
+            if changed{save(tx,&state)?;}
+            let bytes=stats.reclaimed_bytes.saturating_add(state.sweep.as_ref().map_or(128,|value|value.len()+128));
+            Ok((if changed{Commit::Applied}else{Commit::Conflict},stats,bytes))
         })
     }
 }

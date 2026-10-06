@@ -38,6 +38,7 @@ pub use payload_gc::PayloadGcStats;
 pub use immutable_records::{VerifiedRecord,SharedReadBatch};
 pub use packed_records::{OwnedPackedReceipt, PackedReceiptIdentity,PackedRecords,PackedReadStats,packed_page_resident_bytes,clear_packed_pages};
 mod sessions;
+mod automatic_maintenance;
 mod store_trace;
 use redb::{Database, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};

@@ -175,6 +175,7 @@ impl ProtectionLifetime {
             let started=Instant::now();
             let result=store.reclaim_abandoned_protection(32,256*1024,None);
             if let Err(error)=&result{eprintln!("DM_STORE abandoned protection recovery retained old roots: {}: {error}",store.database_path().display());}
+            if result.is_ok(){if let Err(error)=store.automatic_maintenance(None){eprintln!("DM_STORE automatic cache maintenance retained remaining roots: {}: {error}",store.database_path().display());}}
             if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE protection startup recovery: {} elapsed={:.3}s result={result:?}",store.database_path().display(),started.elapsed().as_secs_f64());}
         });
     }

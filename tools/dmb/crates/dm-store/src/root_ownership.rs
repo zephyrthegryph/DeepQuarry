@@ -79,10 +79,14 @@ impl Store{
     /// Demand-bounded retirement; no namespace guesses. Exact witnessed head and
     /// marker deletes plus zero incoming-edge checks are in one write transaction.
     pub fn collect_retirable_roots(&self,keys:&[Key],cancel:Option<&AtomicBool>)->io::Result<RootRetirementStats>{
+        self.collect_retirable_roots_until(keys,cancel,None)
+    }
+    pub(super) fn collect_retirable_roots_until(&self,keys:&[Key],cancel:Option<&AtomicBool>,deadline:Option<Instant>)->io::Result<RootRetirementStats>{
         if keys.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"retirement window exceeds1024"));}
         let markers=keys.iter().map(marker).collect::<io::Result<Vec<_>>>()?;
         let rows=self.read_many_bounded(&markers,64*1024,8*1024*1024,cancel)?;let mut stats=RootRetirementStats::default();
         for (i,key) in keys.iter().enumerate(){
+            if deadline.is_some_and(|end|Instant::now()>=end){break;}
             let Some(bytes)=rows.values[i].as_ref() else{stats.absent+=1;continue};
             let root:ReadWitness=serde_json::from_slice(bytes).map_err(error)?;present(&root)?;
             if root.key!=*key{return Err(invalid_data("retirement marker key mismatch"));}

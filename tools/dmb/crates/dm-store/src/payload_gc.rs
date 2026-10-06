@@ -46,9 +46,12 @@ impl Store {
     /// during explicit maintenance, not each compiler query. redb reuses freed
     /// pages; this does not promise to shrink the database file.
     pub fn maintain_payloads(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<PayloadGcStats> {
+        self.maintain_payloads_until(max_rows,max_bytes,cancel,None)
+    }
+    pub(super) fn maintain_payloads_until(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>,deadline:Option<Instant>)->io::Result<PayloadGcStats>{
         if max_rows==0||max_rows>1024||max_bytes==0||max_bytes>MAX_RECORD{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid payload GC budget"));}
-        self.access(cancel,|db|{
-            let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);let mut state=load(&tx)?;let mut stats=PayloadGcStats::default();
+        self.session.transaction(self,cancel,|tx|{
+            let mut state=load(tx)?;let previous_cursor=state.sweep_cursor.clone();let mut stats=PayloadGcStats::default();
             let mut counts=tx.open_table(COUNTS).map_err(error)?;
             {
                 let mut rows=Vec::new();let mut bytes=0usize;let mut exhausted=true;
@@ -56,6 +59,7 @@ impl Store {
                     let payloads=tx.open_table(PAYLOADS).map_err(error)?;
                     let start=state.sweep_cursor.as_deref().unwrap_or("");
                     for row in payloads.range(start..).map_err(error)? {
+                        if deadline.is_some_and(|end|Instant::now()>=end){exhausted=false;break;}
                         let (key,value)=row.map_err(error)?;let key=key.value();
                         if state.sweep_cursor.as_deref()==Some(key){continue;}
                         if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"payload GC cancelled"));}
@@ -67,10 +71,14 @@ impl Store {
                     }
                 }
                 let mut payloads=tx.open_table(PAYLOADS).map_err(error)?;
-                for (key,size,remove) in rows {if remove{payloads.remove(key.as_str()).map_err(error)?;counts.remove(key.as_str()).map_err(error)?;stats.payloads_deleted+=1;stats.reclaimed_bytes+=size;}state.sweep_cursor=Some(key);stats.payloads_scanned+=1;}
+                for (key,size,remove) in rows {if deadline.is_some_and(|end|Instant::now()>=end){exhausted=false;break;}if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"payload GC cancelled"));}if remove{payloads.remove(key.as_str()).map_err(error)?;counts.remove(key.as_str()).map_err(error)?;stats.payloads_deleted+=1;stats.reclaimed_bytes+=size;}state.sweep_cursor=Some(key);stats.payloads_scanned+=1;}
                 if exhausted{state.sweep_cursor=None;}
             }
-            stats.migration_complete=true;drop(counts);save(&tx,&state)?;tx.commit().map_err(error)?;Ok(stats)
+            stats.migration_complete=true;drop(counts);
+            let changed=stats.payloads_deleted>0||state.sweep_cursor!=previous_cursor;
+            if changed{save(tx,&state)?;}
+            let bytes=stats.reclaimed_bytes.saturating_add(state.sweep_cursor.as_ref().map_or(128,|value|value.len()+128));
+            Ok((if changed{Commit::Applied}else{Commit::Conflict},stats,bytes))
         })
     }
 }
