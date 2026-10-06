@@ -1332,6 +1332,53 @@ impl PhysicalRange {
       }
       Ok(keys.into_iter().collect())
     }
+    /// Complete bounded payload leaf groups across a parent publication cohort.
+    /// Returned roots must be attached to every corresponding parent before it
+    /// publishes. A shared root may own sibling payloads, never sibling semantics.
+    pub fn adopt_payloads_many_with(ranges:&mut [&mut Self],adopter:&mut OutputPayloadAdopter,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<Vec<Vec<dm_store::Key>>>{
+      const LIMIT:usize=1024*1024;
+      if ranges.len()>32{return Err(io::Error::new(io::ErrorKind::Unsupported,"range adoption cohort count"));}
+      let references=ranges.iter().try_fold(0usize,|n,r|n.checked_add(r.procs.len())?.checked_add(r.variables.len())?.checked_add(r.lists.len())?.checked_add(r.patches.len())).ok_or_else(||invalid("range adoption cohort overflow"))?;
+      let account=Arc::new(AllocationAccount::default());
+      // Charge root copies as well as the bounded borrowed-reference windows.
+      let allowance=references.checked_mul(1024).and_then(|n|n.checked_add(64*2048)).ok_or_else(||invalid("range adoption cohort metadata overflow"))?;
+      let _metadata=account.try_reserve(allowance,8*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"range adoption cohort metadata pressure"))?;
+      let mut roots=vec![Vec::new();ranges.len()];
+      let mut scalar=vec![false;ranges.len()];
+      for (index,range) in ranges.iter_mut().enumerate(){
+        // Old raw handles require this range's exact CodeObjectStore authority.
+        // Keep that exceptional path synchronous and separate from owned sources.
+        if range.lists.iter().any(|row|matches!(row,SnapshotList::Addressed(h) if h.source.is_none()))||range.patches.iter().any(|p|p.before_source.as_ref().is_some_and(|h|h.source.is_none())){
+          roots[index]=range.adopt_payloads_with(adopter,store,stage)?;scalar[index]=true;
+        }
+      }
+      {
+        let mut rows=ranges.iter_mut().enumerate().filter(|(i,_)|!scalar[*i]).flat_map(|(i,r)|r.procs.iter_mut().chain(r.variables.iter_mut()).map(move |row|(i,&mut row.page))).peekable();
+        while rows.peek().is_some(){
+          let mut window=Vec::with_capacity(64);let mut bytes=0usize;
+          while let Some((_,page))=rows.peek(){let next=bytes.checked_add(page.encoded_bytes).ok_or_else(||invalid("typed cohort extent overflow"))?;if !window.is_empty()&&(window.len()==64||next>LIMIT){break;}bytes=next;window.push(rows.next().unwrap());}
+          let leaf=store.begin_producer_stage(None)?;
+          let mut pages=window.iter().map(|(_,page)|(**page).clone()).collect::<Vec<_>>();
+          let children=adopter.typed.adopt(&mut pages,store,&leaf)?;
+          let root=leaf.handoff_owned_group(&children,stage)?;
+          for ((owner,page),adopted) in window.into_iter().zip(pages){*page=adopted;if roots[owner].last()!=Some(&root){roots[owner].push(root.clone());}}
+        }
+      }
+      {
+        let mut rows=ranges.iter_mut().enumerate().filter(|(i,_)|!scalar[*i]).flat_map(|(i,r)|r.lists.iter_mut().filter_map(|row|match row{SnapshotList::Addressed(h)=>Some(h),_=>None}).chain(r.patches.iter_mut().filter_map(|p|p.before_source.as_mut())).map(move |h|(i,h))).peekable();
+        while rows.peek().is_some(){
+          let mut window=Vec::with_capacity(64);let mut bytes=0usize;let mut charge=64*2048usize;
+          while let Some((_,handle))=rows.peek(){let base=handle.base_handle();let extent=base.words.checked_mul(base.width).and_then(|n|n.checked_add(34)).ok_or_else(||invalid("code cohort extent overflow"))?;let next=bytes.checked_add(extent).ok_or_else(||invalid("code cohort extent overflow"))?;if !window.is_empty()&&(window.len()==64||next>LIMIT){break;}charge=charge.checked_add(handle.resident_bytes().checked_mul(3).ok_or_else(||invalid("code cohort metadata overflow"))?).ok_or_else(||invalid("code cohort metadata overflow"))?;bytes=next;window.push(rows.next().unwrap());}
+          let _scratch=account.try_reserve(charge,8*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"code cohort metadata pressure"))?;
+          let mut handles=window.iter().map(|(_,handle)|(**handle).clone()).collect::<Vec<_>>();
+          let leaf=store.begin_producer_stage(None)?;
+          let children=adopter.adopt_code(&mut handles,store,&leaf,None)?;
+          let root=leaf.handoff_owned_group(&children,stage)?;
+          for ((owner,handle),adopted) in window.into_iter().zip(handles){*handle=adopted;if roots[owner].last()!=Some(&root){roots[owner].push(root.clone());}}
+        }
+      }
+      Ok(roots)
+    }
     /// Capacity allowance for source descriptor replacement during adoption.
     /// Payload and shared ownership leases are charged by their producers.
     pub fn payload_adoption_metadata_bytes(&self,target:&dm_store::Store)->usize {

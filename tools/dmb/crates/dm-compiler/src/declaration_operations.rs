@@ -273,13 +273,35 @@ fn retain(cache:&mut Cache,key:String,plan:Arc<Plan>,size:usize){
  while cache.bytes.saturating_add(size)>LIMIT {let Some(old)=cache.order.pop_front()else{break;};if old==key {queued=false;}if let Some((_,charge))=cache.rows.remove(&old){cache.bytes=cache.bytes.saturating_sub(charge);}}
  if !queued{cache.order.push_back(key.clone());}cache.bytes+=size;cache.missing.remove(&key);cache.rows.insert(key,(plan,size));
 }
+struct PrefetchedOwner {
+ context:Arc<OwnerArtifactContext>,members:OwnerMemberBytes,
+ header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,proof:Option<ClosedPrefetch>,
+ _lease:Arc<dm_work::retained_memory::AllocationReservation>,charge:usize,
+}
+#[derive(Default)] struct OwnerHandoff {context:Option<Arc<OwnerArtifactContext>>,rows:HashMap<String,PrefetchedOwner>,bytes:usize,hits:usize,misses:usize}
+thread_local!{static OWNER_HANDOFF:std::cell::RefCell<OwnerHandoff>=std::cell::RefCell::new(Default::default());}
+fn handoff_owner(key:&str,members:&OwnerMemberBytes,header:&Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:&Option<Arc<declaration_objects::OwnerOutput>>,proof:&Option<ClosedPrefetch>,charge:usize){
+ OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();let Some(context)=handoff.context.clone()else{return;};
+  if output.is_none()||handoff.rows.len()>=32||handoff.rows.contains_key(key)||!members.bound_to(&context.records){return;}
+  let charge=charge.saturating_add(proof.as_ref().map_or(0,ClosedPrefetch::charge)).saturating_add(header.as_ref().map_or(0,|row|row.resident_bytes())).saturating_add(output.as_ref().map_or(0,|row|queued_output_bytes(row,context.records.store()))).saturating_add(key.len()+512);
+  if handoff.bytes.saturating_add(charge)>LIMIT{return;}
+  let Some(lease)=publication_account().try_reserve(charge,LIMIT)else{return;};
+  let lease=Arc::new(lease);let mut output=output.clone();
+  // The already-admitted clone carries its metadata lease through activation
+  // and every escaped output; dropping the optional handoff cannot uncharge it.
+  if let Some(row)=output.as_mut(){Arc::make_mut(row).publication_lease=Some(lease.clone());}
+  handoff.bytes+=charge;handoff.rows.insert(key.to_owned(),PrefetchedOwner{context,members:members.clone(),header:header.clone(),output,proof:proof.clone(),_lease:lease,charge});
+ });
+}
+fn discard_owner_handoff(){OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();handoff.rows=HashMap::new();handoff.bytes=0;});member_sources_released();}
 pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>],context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String> {
  flush_owner_publications()?;
+ OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();handoff.rows=HashMap::new();handoff.bytes=0;handoff.context=context.cloned();});
 
  let _timing=declaration_objects::timing(9);
  let trace=std::env::var_os("DM_BUILD_TRACE").is_some();let started=std::time::Instant::now();
  if trace{eprintln!("DM_BUILD_TRACE operation prefetch start: owners={} members={}",plans.len(),plans.iter().map(|plan|plan.operation_keys.len()).sum::<usize>());}
- let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());let Some(store)=cache.store.clone()else{return Ok(());};let packed=cache.packed.clone();
+ let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());let Some(store)=cache.store.clone()else{OWNER_HANDOFF.with(|handoff|handoff.borrow_mut().context=None);return Ok(());};let packed=cache.packed.clone();
  // Absence hints live only for this bounded prefetch/consumption window. They
  // never authorize output and are renewed on the next authoritative read.
  cache.group_absent.clear();
@@ -289,12 +311,14 @@ pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>],context
   // Visit every current compact selector, including resident hits: the complete
   // generation must own current selections before releasing its prior root.
   let current:Vec<_>=group_keys.iter().zip(&owners).filter(|(_,keys)|!keys.is_empty()).map(|(key,_)|key.clone()).collect();
-  read_owner_groups(&mut cache,context,&current)?;
+  let result=read_owner_groups(&mut cache,context,&current);
+  OWNER_HANDOFF.with(|handoff|handoff.borrow_mut().context=None);
+  result?;
  }
  let grouped_keys:HashSet<_>=group_keys.iter().filter_map(|key|cache.groups.get(key)).flat_map(|(plans,_,_,_,_)|plans.keys().cloned()).collect();
  let keys:Vec<_>=owners.iter().flat_map(|keys|keys.iter().map(|key|Key::new(NAMESPACE,key.clone()))).filter(|key|!grouped_keys.contains(&key.name)&&!cache.rows.contains_key(&key.name)&&!cache.missing.contains(&key.name)).collect();
  for batch in keys.chunks(4096){default_plans::read_named_stage(packed.as_ref(),&store,batch,64*1024,4*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {if let Some(plan)=decode_plan(&bytes){retain(&mut cache,key.name.clone(),Arc::new(plan),bytes.len()*2+key.name.len()+128);return;}}if cache.missing.len()<16_384 {cache.missing.insert(key.name.clone());}});}
- if trace{eprintln!("DM_BUILD_TRACE operation prefetch complete: owners={} groups={} elapsed={:.3}s",plans.len(),group_keys.len(),started.elapsed().as_secs_f64());}
+ if trace{let(hits,misses)=OWNER_HANDOFF.with(|handoff|{let handoff=handoff.borrow();(handoff.hits,handoff.misses)});eprintln!("DM_BUILD_TRACE operation prefetch complete: owners={} groups={} elapsed={:.3}s handoff_hits={} handoff_misses={}",plans.len(),group_keys.len(),started.elapsed().as_secs_f64(),hits,misses);}
  Ok(())
 }
 fn read_owner_groups(cache:&mut Cache,context:&Arc<OwnerArtifactContext>,keys:&[String])->Result<(),String> {
@@ -306,6 +330,8 @@ fn read_owner_groups(cache:&mut Cache,context:&Arc<OwnerArtifactContext>,keys:&[
 // leases remain charged and can still force the conservative derivation path.
 fn reserve_owner_scratch(cache:&mut Cache,bytes:usize)->std::io::Result<dm_work::retained_memory::AllocationReservation>{
  loop{match member_source::reserve_scratch(bytes){Ok(lease)=>return Ok(lease),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
+  discard_owner_handoff();
+  if let Ok(lease)=member_source::reserve_scratch(bytes){return Ok(lease);}
   let Some(key)=cache.group_order.pop_front()else{return Err(error);};
   if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(&key)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
  },Err(error)=>return Err(error)}}
@@ -335,7 +361,9 @@ fn finish_member_groups(cache:&mut Cache,pending:&mut Vec<PendingMemberGroup>,pa
  if members.len()!=metadata.len(){return Err("owner member cohort extent mismatch".into());}
  for ((key,value,charge,_decode),members) in metadata.into_iter().zip(members){
   let charge=charge.saturating_add(members.resident_bytes());
-  retain_group(cache,key,Arc::new(members),value.header.map(Arc::new),value.output.map(Arc::new),value.prefetch,charge);
+  let members=Arc::new(members);let header=value.header.map(Arc::new);let output=value.output.map(Arc::new);
+  handoff_owner(&key,&members,&header,&output,&value.prefetch,charge);
+  retain_group(cache,key,members,header,output,value.prefetch,charge);
  }
  *pages=0;Ok(())
 }
@@ -506,6 +534,13 @@ fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option
 pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArtifactContext>>)->Result<(HashMap<String,Arc<Plan>>,OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<Arc<OwnedClosedPrefetch>>,bool),String> {
 
  if OWNER_PUBLICATIONS.with(|queue|queue.borrow().rows.iter().any(|row|row.group==group)){flush_owner_publications()?;}
+ let handoff=OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();let row=handoff.rows.remove(group);if let Some(row)=&row{handoff.bytes=handoff.bytes.saturating_sub(row.charge);}row});
+ if let Some(row)=handoff{if context.is_some_and(|current|Arc::ptr_eq(current,&row.context))&&row.members.bound_to(&row.context.records)&&owner_key(keys)==group{
+  OWNER_HANDOFF.with(|handoff|handoff.borrow_mut().hits+=1);
+  let receipt=row.proof.as_ref().and_then(|proof|OwnedClosedPrefetch::new(&row.members,proof));
+  return Ok((HashMap::new(),row.members,row.header,row.output,receipt,true));
+ }}
+ OWNER_HANDOFF.with(|handoff|handoff.borrow_mut().misses+=1);
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
  // Prefetch is speculative and larger than the bounded resident envelope cache.
  // An evicted group is still a durable recipe, not a derivation miss. Restore it
@@ -593,6 +628,15 @@ pub(super) fn flush_owner_publications()->Result<(),String>{
 }
 fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,pending:&mut Vec<(PendingOwner,Vec<member_source::MemberLocator>,Vec<Key>)>,prepared:&mut Vec<member_source::PreparedMemberSet>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String>{
  if pending.is_empty(){return Ok(());}
+ let store=pending[0].0.context.records.store().clone();
+ let mut indices=Vec::new();let mut ranges=Vec::new();
+ for(at,(owner,_,_))in pending.iter_mut().enumerate(){if let Some(output)=owner.output.as_mut(){indices.push(at);ranges.push(&mut Arc::make_mut(output).physical);}}
+ let adoption=dm_output::wire_image::PhysicalRange::adopt_payloads_many_with(&mut ranges,adopter,&store,stage);
+ drop(ranges);
+ let roots=match adoption{Ok(roots)=>roots,Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort payload adoption fallback: {error}");pending.clear();prepared.clear();return Ok(());}};
+
+ if roots.len()!=indices.len(){return Err("owner cohort payload adoption extent".into());}
+ for(at,roots)in indices.into_iter().zip(roots){pending[at].2.extend(roots);}
  let members=match member_source::MemberSet::finish_many(std::mem::take(prepared)){Ok(value)=>value,Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort retention fallback: {error}");pending.clear();return Ok(());}};
  if members.len()!=pending.len(){return Err("owner publication cohort extent mismatch".into());}
  for ((owner,locators,children),members)in std::mem::take(pending).into_iter().zip(members){publish_captured_owner(owner,stage,members,locators,children,adopter)?;}
@@ -638,7 +682,7 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
  if full{flush_owner_publications()?;}Ok(())
 }
 
-fn publish_captured_owner(owner:PendingOwner,stage:&Arc<dm_store::ProducerStage>,members:member_source::MemberSet,locators:Vec<member_source::MemberLocator>,mut children:Vec<Key>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String>{
+fn publish_captured_owner(owner:PendingOwner,stage:&Arc<dm_store::ProducerStage>,members:member_source::MemberSet,locators:Vec<member_source::MemberLocator>,mut children:Vec<Key>,_adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String>{
  let PendingOwner{group,expected,header,output,prefetch,context,_lease,..}=owner;
  let records=context.records.clone();let group=group.as_str();let expected=expected.as_slice();
  let mut required_failure=None;
@@ -648,7 +692,8 @@ fn publish_captured_owner(owner:PendingOwner,stage:&Arc<dm_store::ProducerStage>
    reserve_owner_scratch(&mut cache,1024*1024+locators.len().saturating_mul(256)+4096+group.len().saturating_mul(4)).map_err(|e|e.to_string())?
   };
   let mut output=output;
-  if let Some(output)=output.as_mut(){children.extend(Arc::make_mut(output).physical.adopt_payloads_with(adopter,records.store(),&stage).map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?);}
+  // The complete cohort adopted all payloads into this exact stage before
+  // reaching metadata serialization; its returned roots are already children.
   children.sort();children.dedup();
   if children.len()>4096{return Err("owner metadata dependency inventory bound".into());}
   let bytes=encode_owner(&BorrowedOwnerMetadata {version:3,ordered_keys:expected,members:&locators,header:header.as_deref(),output:output.as_deref(),prefetch:prefetch.as_ref(),dependencies:&children},false).map_err(|e|e.to_string())?;
