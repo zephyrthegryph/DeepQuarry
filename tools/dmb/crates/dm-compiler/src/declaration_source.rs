@@ -159,22 +159,32 @@ pub(super) fn eligible(source:&str)->bool {
 
 pub(super) fn operation_key(owner:&str,source:&str)->String {let mut hash=Sha256::new();hash.update(b"authored-operation-source-v1\0");hash.update(env!("DM_SEMANTIC_SOURCE_FINGERPRINT"));hash.update((owner.len()as u64).to_le_bytes());hash.update(owner);hash.update((source.len()as u64).to_le_bytes());hash.update(source);format!("{:x}",hash.finalize())}
 
+/// The authored header projection shared by full default derivation and
+/// source-owner recipes. It borrows initializer text and does not parse an
+/// expression, allocate list entries, or access the optional default cache.
+pub(super) struct DeclarationHeader<'a> {
+    pub name: &'a str,
+    pub initial: Option<&'a str>,
+    pub parts: Vec<&'a str>,
+}
+impl DeclarationHeader<'_> {
+    pub fn is_const(&self)->bool { self.parts.contains(&"const") }
+}
+pub(super) fn declaration_header(source:&str)->Result<DeclarationHeader<'_>,String> {
+    let raw=source.strip_prefix("/var/").or_else(||source.strip_prefix("var/"))
+        .ok_or_else(||format!("unsupported variable declaration: {source}"))?;
+    let (raw_name,initial)=raw.split_once('=').map_or((raw.trim(),None),|(name,value)|(name.trim(),Some(value.trim())));
+    let mut parts:Vec<_>=raw_name.split('/').collect();
+    let name=parts.pop().unwrap_or_default();
+    if name.is_empty(){return Err(format!("unsupported variable declaration: {source}"));}
+    Ok(DeclarationHeader{name,initial,parts})
+}
 pub(super) fn derive_declaration(source:&str)->Result<DeclarationDefaultPlan,String> {
-    let raw = source
-        .strip_prefix("/var/")
-        .or_else(|| source.strip_prefix("var/"))
-        .ok_or_else(|| format!("unsupported variable declaration: {source}"))?;
-    let (raw_name, initial) = raw
-        .split_once('=')
-        .map_or((raw.trim(), None), |(name, value)| {
-            (name.trim(), Some(value.trim().to_owned()))
-        });
-    let mut parts: Vec<String> = raw_name.split('/').map(str::to_owned).collect();
-    let name = parts.pop().unwrap_or_default();
-    if name.is_empty() {
-        return Err(format!("unsupported variable declaration: {source}"));
-    }
-    let borrowed: Vec<_> = parts.iter().map(String::as_str).collect();
+    let header=declaration_header(source)?;
+    let name=header.name.to_owned();
+    let initial=header.initial.map(str::to_owned);
+    let parts:Vec<String>=header.parts.iter().map(|part|(*part).to_owned()).collect();
+    let borrowed=header.parts;
     let dynamic = initial.as_deref().map_or_else(
         || Ok(String::new()),
         |value| normalize_dynamic_expression(value, &borrowed, source),
@@ -331,11 +341,11 @@ pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
             }
             continue;
         }
-        if let Ok(declaration) = super::default_plans::declaration(child.header.trim()) {
+        if let Ok(declaration) = declaration_header(child.header.trim()) {
             let name = declaration.name.split('[').next().unwrap_or(&declaration.name).to_owned();
             let expression = if declaration.name.contains('[') { "list()".to_owned() }
-                else { declaration.initial.clone().unwrap_or_else(||"null".to_owned()) };
-            plan.expressions.push(OwnerFieldExpression {name, expression:Some(expression), constant:declaration.is_const, override_only:false});
+                else { declaration.initial.unwrap_or("null").to_owned() };
+            plan.expressions.push(OwnerFieldExpression {name, expression:Some(expression), constant:declaration.is_const(), override_only:false});
         }
         if let Some((name, ty)) = declared_variable_type(&child.header) { plan.field_types.insert(name, ty); }
         let is_const = child.header.split('=').next().is_some_and(|header|header.split('/').any(|part|part.trim()=="const"));

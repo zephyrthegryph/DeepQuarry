@@ -430,10 +430,10 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Op
     for (index,item) in types.iter().enumerate() {owner_slots.entry(item.header.trim().to_owned()).or_default().push(index);}
     let mut global_slots=Vec::new();let mut global_fields=GlobalFields::default();
     for item in items.iter().filter(|item|item.kind==ItemKind::Var) {
-        if let Ok(plan)=default_plans::declaration(item.header.trim()) {
+        if let Ok(plan)=super::declaration_source::declaration_header(item.header.trim()) {
             let name=plan.name.split('[').next().unwrap_or(&plan.name).to_owned();
-            let expression=if plan.name.contains('[') {"list()".to_owned()} else {plan.initial.clone().unwrap_or_else(||"null".to_owned())};
-            let field=Field {expression:Some(expression),constant:plan.is_const,override_only:false,imported:None};
+            let expression=if plan.name.contains('[') {"list()".to_owned()} else {plan.initial.unwrap_or("null").to_owned()};
+            let field=Field {expression:Some(expression),constant:plan.is_const(),override_only:false,imported:None};
             let slot=global_slots.len();global_slots.push(SourceGlobalSlot{name,identity:field_identity(Some(&field))});
             global_fields.insert(slot.to_string(),field)?;
         }
