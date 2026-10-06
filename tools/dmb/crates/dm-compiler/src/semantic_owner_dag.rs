@@ -26,6 +26,7 @@ pub(crate) struct SemanticArtifactContext {
     packed:BTreeMap<String,dm_store::PackedRecords>,
     publisher:Option<Arc<Mutex<dm_store::ScopedRootPublisher>>>,
     empty_fields:Mutex<Option<GlobalFields>>,
+    empty_field_reuses:std::sync::atomic::AtomicUsize,
     source_writer:Mutex<Option<Arc<SourcePublication>>>,
     source_publication_gate:Mutex<()>,
 }
@@ -50,7 +51,7 @@ pub(super) fn bind(root:&std::path::Path,scope:Option<&str>)->Option<Arc<Semanti
         Some(scope)=>Some(Arc::new(Mutex::new(dm_store::ScopedRootPublisher::new(store.clone(),format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()?))),
         None=>None,
     };
-    let context=Arc::new(SemanticArtifactContext{store:store.clone(),packed:packed.clone(),publisher,empty_fields:Mutex::new(None),source_writer:Mutex::new(None),source_publication_gate:Mutex::new(())});
+    let context=Arc::new(SemanticArtifactContext{store:store.clone(),packed:packed.clone(),publisher,empty_fields:Mutex::new(None),empty_field_reuses:std::sync::atomic::AtomicUsize::new(0),source_writer:Mutex::new(None),source_publication_gate:Mutex::new(())});
     // This registry serves content-addressed answers only. Publication authority
     // always travels with the captured context, never with this mutable binding.
     let mut cache=artifacts().lock().unwrap_or_else(|error|error.into_inner());
@@ -244,7 +245,7 @@ impl SourceShard {
    let bytes=packed.read_many(&[self.identity.clone()],8*1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("owned prior source payload absent")?;
    let allowance=source_roster_allocation(&bytes)?;
    let _decoded=reserve_source(allowance).ok_or("prior source decode exceeds working admission")?;
-   let mut source=decode_source_roster_admitted(&bytes,&self.identity,&store)?;
+   let mut source=decode_source_roster_admitted(&bytes,&self.identity,&store,None)?;
    if source.owner_slots!=self.owner_slots||!source.global_names().eq(self.global_names()){return Err("prior source slot projection mismatch".into());}
    source.source_store=Some(store);source.source_pin=Some(pin);source.source_read_lease=Some(Arc::new(_decoded));Ok(source)
  }
@@ -403,7 +404,7 @@ fn derive_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc
             let mut restored=None;
             visit_source_rosters(&context.store,packed,&[identity.clone()],&mut |names,rows,stage| {
                 if let Some((bytes,receipt))=rows.into_iter().next().flatten() {
-                    let mut shard=decode_source_roster(&bytes,&names[0],&context.store)?;
+                    let mut shard=decode_source_roster(&bytes,&names[0],&context.store,Some(context))?;
                     shard.source_receipt=Some(receipt);shard.source_stage=Some(stage);shard.source_store=Some(context.store.clone());
                     shard.retained_bytes=shard_charge(&shard);restored=Some(Arc::new(shard));
                 }
@@ -490,7 +491,7 @@ impl SourceCarryWindow{
   let allowance=source_roster_allocation(bytes)?;
   if self.rosters.len()>=64{if let Some(key)=self.rosters.keys().next().cloned(){self.rosters.remove(&key);}}
   let mut lease=match reserve_source(allowance){Some(lease)=>lease,None=>{self.rosters.clear();let Some(lease)=reserve_source(allowance)else{return Ok(None);};lease}};
-  let mut source=decode_source_roster_admitted(bytes,name,store)?;
+  let mut source=decode_source_roster_admitted(bytes,name,store,None)?;
   if source.plan_rows.is_none(){return Ok(None);}
   source.source_receipt=Some(receipt);source.source_stage=Some(Arc::clone(stage));source.source_store=Some(store.clone());
   let charge=shard_charge(&source)+name.len()+192;
@@ -716,12 +717,12 @@ fn source_roster_allocation(bytes:&[u8])->Result<usize,String>{
  if seen!=255{return Err("incomplete source roster framing".into());}
  Ok(charge)
 }
-fn decode_source_roster(bytes:&[u8],identity:&str,store:&Store)->Result<SourceShard,String>{
+fn decode_source_roster(bytes:&[u8],identity:&str,store:&Store,context:Option<&SemanticArtifactContext>)->Result<SourceShard,String>{
  let allowance=source_roster_allocation(bytes)?;
  let _decode=reserve_source(allowance).ok_or("source roster concurrent decode exceeds working admission")?;
- decode_source_roster_admitted(bytes,identity,store)
+ decode_source_roster_admitted(bytes,identity,store,context)
 }
-fn decode_source_roster_admitted(bytes:&[u8],identity:&str,store:&Store)->Result<SourceShard,String>{
+fn decode_source_roster_admitted(bytes:&[u8],identity:&str,store:&Store,context:Option<&SemanticArtifactContext>)->Result<SourceShard,String>{
  let mut shard:SourceShard=rmp_serde::from_slice(bytes).map_err(|e|format!("source roster: {e}"))?;
  if shard.identity!=identity||shard.frontier_only||!shard.owners.is_empty()||shard.plan_rows.is_none()||shard.global_slots.is_none()||shard.global_fields.is_none()||shard.len()>65536||shard.global_len()>65536{return Err("source roster identity/count mismatch".into());}
  if let Some(rows)=&shard.global_slots{
@@ -729,7 +730,7 @@ fn decode_source_roster_admitted(bytes:&[u8],identity:&str,store:&Store)->Result
   let fields=shard.global_fields.as_mut().ok_or("source global producer absent")?;
   if fields.len()!=rows.len(){return Err("source global complete slot count mismatch".into());}
   for(slot,row)in rows.iter().enumerate(){if row.name.len()>16384||row.identity!=fields.identity(&slot.to_string()){return Err("source global slot projection mismatch".into());}}
-  fields.bind(store)?;
+  semantic_owner_transport::bind_source_global_fields(fields,store,context)?;
  }else if shard.global_fields.is_some(){return Err("source global producer lacks slots".into());}
  let mut covered=vec![false;shard.len()];
  for(path,slots)in &shard.owner_slots{for slot in slots{
@@ -785,7 +786,7 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
          visit_source_rosters(store,packed,&names,&mut |names,rows,stage|{
           for(name,row)in names.iter().zip(rows){
            let Some((bytes,receipt))=row else{continue;};
-           let mut shard=decode_source_roster(&bytes,name,store)?;
+           let mut shard=decode_source_roster(&bytes,name,store,context.map(|context|context.as_ref()))?;
            shard.source_receipt=Some(receipt);shard.source_stage=Some(Arc::clone(&stage));shard.source_store=Some(store.clone());shard.retained_bytes=shard_charge(&shard);
            restored.insert(name.clone(),Arc::new(shard));
           }Ok(())

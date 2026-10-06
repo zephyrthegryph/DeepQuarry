@@ -1,6 +1,24 @@
 //! Bounded source artifact publication and runtime ownership transport.
 //! Authored schemas, keys and derivation remain in the parent producer.
 use super::*;
+/// Binding transport can share an exact already-pinned empty reader. Every
+/// roster's authored header, slots and query descriptors are still validated
+/// by the hashed decoder before its returned source is admitted.
+pub(super) fn bind_source_global_fields(fields:&mut GlobalFields,store:&Store,context:Option<&SemanticArtifactContext>)->Result<(),String>{
+    if let Some(context)=context.filter(|context|context.store.same_store(store)).filter(|_|fields.is_empty()){
+        let mut empty=context.empty_fields.lock().unwrap_or_else(|error|error.into_inner());
+        if let Some(source)=empty.as_ref(){
+            if fields.bind_from_empty_source(store,source)?{
+                context.empty_field_reuses.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
+                return Ok(());
+            }
+        }
+        fields.bind(store)?;
+        *empty=Some(fields.clone());
+        return Ok(());
+    }
+    fields.bind(store)
+}
 // Matches the common atomic pin window; two ordinary parent rows per source
 // still fit the existing128-row parent queue. Byte/stage guards rotate earlier.
 const SOURCE_ROOT_WINDOW:usize=64;
@@ -241,7 +259,10 @@ impl SemanticArtifactContext {
         let _operation=self.source_publication_gate.lock().unwrap_or_else(|e|e.into_inner());
         let mut writer=self.source_writer.lock().unwrap_or_else(|e|e.into_inner());
         if let Some(current)=writer.as_ref(){current.finish()?;}
-        *writer=None;Ok(())
+        *writer=None;
+        let reuses=self.empty_field_reuses.swap(0,std::sync::atomic::Ordering::Relaxed);
+        if reuses!=0&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE source empty field reader reuse: count={reuses}");}
+        Ok(())
     }
 }
 

@@ -4,7 +4,7 @@
 use super::*;
 const LIMIT:usize=8*1024*1024;
 const ROW_LIMIT:usize=1024*1024;
-#[derive(Clone,Debug,Serialize,Deserialize)]
+#[derive(Clone,Debug,Serialize,Deserialize,Eq,PartialEq)]
 pub struct QueryResultDescriptor { key:String,digest:Digest256,dependencies:Digest256,address:String,locator:Key }
 impl QueryResultDescriptor {
  pub fn key(&self)->&str{&self.key}

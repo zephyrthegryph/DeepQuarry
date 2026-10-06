@@ -53,6 +53,11 @@ impl GlobalFields {
         if self.fields.len()!=self.identities.len()||self.identities.len()>65536{return Err("global field complete roster count mismatch".into());}
         self.fields.bind(store).map_err(|error|error.to_string())
     }
+    pub(super) fn bind_from_empty_source(&mut self,store:&dm_store::Store,source:&Self)->Result<bool,String>{
+        if self.fields.len()!=self.identities.len()||source.fields.len()!=source.identities.len(){return Err("global field complete roster count mismatch".into());}
+        if !self.identities.is_empty()||!source.identities.is_empty(){return Ok(false);}
+        self.fields.bind_from_same_source(store,&source.fields).map_err(|error|error.to_string())
+    }
     pub(super) fn capture_owned(&self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->Result<(Self,dm_store::Key),String>{
         if self.fields.len()!=self.identities.len(){return Err("global field complete roster count mismatch".into());}
         let(fields,key)=self.fields.capture_owned(store,stage).map_err(|error|error.to_string())?;Ok((Self{fields,identities:self.identities.clone()},key))

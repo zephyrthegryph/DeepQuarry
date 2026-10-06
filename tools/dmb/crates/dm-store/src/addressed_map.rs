@@ -31,7 +31,7 @@ fn shards<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<Option<QueryResultDes
 fn bounded_vec<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(d:D,max:usize)->Result<Vec<T>,D::Error>{struct B<T>{max:usize,p:PhantomData<T>}impl<'de,T:Deserialize<'de>>Visitor<'de> for B<T>{type Value=Vec<T>;fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"bounded map directory")}fn visit_seq<A:SeqAccess<'de>>(self,mut a:A)->Result<Self::Value,A::Error>{let mut rows=Vec::new();while let Some(row)=a.next_element()?{if rows.len()>=self.max{return Err(serde::de::Error::custom("map directory extent"));}rows.push(row);}Ok(rows)}}d.deserialize_seq(B{max,p:PhantomData})}
 #[derive(Clone,Serialize,Deserialize)]
 struct Root {version:u8,count:usize,#[serde(deserialize_with="shards")]shards:Vec<Option<QueryResultDescriptor>>}
-#[derive(Clone,Serialize,Deserialize)]
+#[derive(Clone,Serialize,Deserialize,Eq,PartialEq)]
 struct Address {version:u8,count:usize,root:QueryResultDescriptor}
 /// Immutable value producers report their full retained allocation, including
 /// capacities. Equality must cover every published value field. Interior
@@ -154,6 +154,22 @@ impl<V:AddressedValue> AddressedMap<V>{
  }
  pub fn retained_registration(&self)->RetainedRegistration{let mut ledger=RetainedMemoryLedger::default();self.charge_retained(&mut ledger);ledger.into_registration()}
  pub fn bind(&mut self,store:&Store)->io::Result<()>{let Some(address)=&self.address else{return Ok(())};if self.reader.is_some(){return Ok(())}if address.version!=1||address.count>ROWS{return Err(bad("addressed map header"));}let results=QueryResults::new(store.clone(),NS)?;results.validate_descriptor(&address.root)?;let witness=store.witness_many(&[address.root.locator()],4096,None)?.pop().ok_or_else(||bad("map root witness"))?;if witness.value_digest.is_none(){return Err(bad("map root missing"));}let pin=store.pin_named_root(&witness,None)?;let raw=results.read_many(&[address.root.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||bad("map root missing"))?;let root:Root=serde_json::from_slice(&raw).map_err(error)?;if address.root.key()!=format!("root:{:x}",Sha256::digest(raw.as_slice()))||root.version!=1||root.count!=address.count||root.shards.len()!=256{return Err(bad("map complete shard directory"));}for d in root.shards.iter().flatten(){results.validate_descriptor(d)?;}*self.identity_shards.get_mut().unwrap_or_else(|e|e.into_inner())=[None;256];let directory_account=Arc::new(AllocationAccount::default());let leaf_account=Arc::new(AllocationAccount::default());self.reader=Some(Arc::new(Reader{store:store.clone(),results,root,pin,metadata_bytes:raw.capacity()*4+std::mem::size_of::<Reader<V>>()+64,directories:Mutex::new(Cache::new(&directory_account)),leaves:Mutex::new(Cache::new(&leaf_account)),directory_account,leaf_account}));Ok(())}
+ /// Share an already authenticated immutable reader only for the complete same
+ /// descriptor in the actual same Store. The shared Arc carries its live pin,
+ /// decoded directory and cache accounting; matching a count or digest alone
+ /// never supplies ownership or negative-membership authority.
+ pub fn bind_from_same_source(&mut self,store:&Store,source:&Self)->io::Result<bool>{
+  if !self.overlay.is_empty()||!source.overlay.is_empty(){return Ok(false);}
+  let (Some(address),Some(original),Some(reader))=(&self.address,&source.address,&source.reader)else{return Ok(false);};
+  if !reader.store.same_store(store){return Ok(false);}
+  if address.version!=1||address.count>ROWS||address.count!=self.len{return Err(bad("addressed map header"));}
+  reader.results.validate_descriptor(&address.root)?;
+  if address!=original{return Ok(false);}
+  if source.len!=address.count||reader.root.version!=1||reader.root.count!=address.count||reader.pin.root()!=&address.root.locator(){return Err(bad("shared addressed map reader identity"));}
+  self.reader=Some(Arc::clone(reader));
+  *self.identity_shards.get_mut().unwrap_or_else(|e|e.into_inner())=[None;256];
+  Ok(true)
+ }
  fn reader(&self)->io::Result<&Reader<V>>{self.reader.as_deref().ok_or_else(||bad("addressed map not bound"))}
  fn bytes(reader:&Reader<V>,d:&QueryResultDescriptor)->io::Result<Arc<Vec<u8>>>{Ok(Arc::new(reader.results.read_many(&[d.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||bad("map member missing"))?))}
  fn decode_shard(reader:&Reader<V>,d:&QueryResultDescriptor)->io::Result<Shard>{Self::decode_shard_raw(reader,d,Self::bytes(reader,d)?)}
