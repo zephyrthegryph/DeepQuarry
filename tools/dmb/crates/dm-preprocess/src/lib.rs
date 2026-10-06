@@ -709,9 +709,27 @@ impl PreprocessCache {
         let publication_ns=AtomicU64::new(0);
         let directory = path.with_extension("parts.redb");
         let store = dm_store::Store::open(&directory).map_err(|error| error.to_string())?;
+        let ordered_started=std::time::Instant::now();
         self.ordered_blocks.publish_pending(&store)?;
+        let ordered_elapsed=ordered_started.elapsed();
+        let transitions_started=std::time::Instant::now();
         self.transitions.publish_pending(&store,&mut self.include_queries)?;
+        let transitions_elapsed=transitions_started.elapsed();
         let current_disk=self.disk.as_ref().is_some_and(|(bound,_)|bound==&directory);
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE preprocessing pending publication: ordered_blocks_seconds={:.3} transitions_seconds={:.3}",ordered_elapsed.as_secs_f64(),transitions_elapsed.as_secs_f64());}
+        // The accepted pin remains owned by this cache. With no changed units,
+        // its exact index and directory closure need no new scoped publication.
+        // Pending ordered artifacts above are independent and must still flush.
+        if current_disk&&self.dirty.is_empty()&&self.disk_pin.is_some(){
+            if std::env::var_os("DM_BUILD_TRACE").is_some(){
+                let c=&self.admission_counts;
+                eprintln!("DM_BUILD_TRACE preprocessing admission totals: current_disk={current_disk} published_paths=0 missing_index={} read_failed={} missing_blob={} unsupported_blob={} transport_rejected={} shape_rejected={} restored={} fresh_capture={} rebind_dirty={} child_rebindings={}",c.missing_index,c.read_failed,c.missing_blob,c.unsupported_blob,c.transport_rejected,c.shape_rejected,c.restored,c.fresh_capture,c.rebind_dirty,self.child_rebindings);
+                eprintln!("DM_BUILD_TRACE preprocessing unit inventory reused: unit_inventory_seconds=0.000 wall={:.3}s",started.elapsed().as_secs_f64());
+                eprintln!("DM_BUILD_TRACE preprocessing persistence: 0 paths, envelope encode workers (nested) 0.000s, complete staged producer workers 0.000s, wall {:.3}s",started.elapsed().as_secs_f64());
+            }
+            return Ok(());
+        }
+        let unit_inventory_started=std::time::Instant::now();
         let mut index = self
             .disk
             .as_ref()
@@ -810,7 +828,7 @@ impl PreprocessCache {
             let c=&self.admission_counts;
             eprintln!("DM_BUILD_TRACE preprocessing admission totals: current_disk={current_disk} published_paths={} missing_index={} read_failed={} missing_blob={} unsupported_blob={} transport_rejected={} shape_rejected={} restored={} fresh_capture={} rebind_dirty={} child_rebindings={}",paths.len(),c.missing_index,c.read_failed,c.missing_blob,c.unsupported_blob,c.transport_rejected,c.shape_rejected,c.restored,c.fresh_capture,c.rebind_dirty,self.child_rebindings);
         }
-        if std::env::var_os("DM_BUILD_TRACE").is_some() { eprintln!("DM_BUILD_TRACE preprocessing persistence: {} paths, envelope encode workers (nested) {:.3}s, complete staged producer workers {:.3}s, wall {:.3}s",paths.len(),encoding_ns.load(Ordering::Relaxed) as f64/1e9,publication_ns.load(Ordering::Relaxed) as f64/1e9,started.elapsed().as_secs_f64()); }
+        if std::env::var_os("DM_BUILD_TRACE").is_some() { eprintln!("DM_BUILD_TRACE preprocessing persistence: {} paths, envelope encode workers (nested) {:.3}s, complete staged producer workers {:.3}s, wall {:.3}s",paths.len(),encoding_ns.load(Ordering::Relaxed) as f64/1e9,publication_ns.load(Ordering::Relaxed) as f64/1e9,started.elapsed().as_secs_f64());eprintln!("DM_BUILD_TRACE preprocessing unit inventory publication: seconds={:.3}",unit_inventory_started.elapsed().as_secs_f64()); }
         Ok(())
     }
 
