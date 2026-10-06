@@ -19,15 +19,19 @@ pub(super) fn rejection_report(before:[usize;27])->String{let now=rejection_stat
 const TIMING_NAMES:[&str;14]=["incoming","incoming_lists","replay","strings","projection","preflight","class_recipe","append","finalization","prefetch","group_read","group_decode","capture","protected_list"];
 static TIMING_CALLS:[AtomicUsize;14]=[const {AtomicUsize::new(0)};14];
 static TIMING_NANOS:[std::sync::atomic::AtomicU64;14]=[const {std::sync::atomic::AtomicU64::new(0)};14];
+// Counts identify declining proof gates, not unique owners; nested callers may decline together.
+const INCOMING_DECLINE_NAMES:[&str;8]=["proof_bytes","proof_rows","list_words","scope_slots","variable_slots","path_bytes","wanted_variables","header_list_unavailable"];
+static INCOMING_DECLINES:[std::sync::atomic::AtomicU64;8]=[const {std::sync::atomic::AtomicU64::new(0)};8];
+fn incoming_decline<T>(reason:usize)->Option<T>{if timing_enabled(){INCOMING_DECLINES[reason].fetch_add(1,Ordering::Relaxed);}None}
 static PROOF_BYTES:[std::sync::atomic::AtomicU64;4]=[const {std::sync::atomic::AtomicU64::new(0)};4];
 fn timing_enabled()->bool{static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();*ENABLED.get_or_init(||std::env::var_os("DM_BUILD_TRACE").is_some())}
 pub(super) struct TimingScope {stage:usize,start:std::time::Instant}
 impl Drop for TimingScope {fn drop(&mut self){TIMING_CALLS[self.stage].fetch_add(1,Ordering::Relaxed);TIMING_NANOS[self.stage].fetch_add(self.start.elapsed().as_nanos().min(u64::MAX as u128) as u64,Ordering::Relaxed);}}
 pub(super) fn timing(stage:usize)->Option<TimingScope>{timing_enabled().then(||TimingScope{stage,start:std::time::Instant::now()})}
 fn proof_bytes(kind:usize,bytes:usize){if timing_enabled(){PROOF_BYTES[kind].fetch_add(bytes as u64,Ordering::Relaxed);}}
-pub(super) struct TimingSnapshot {calls:[usize;14],nanos:[u64;14],bytes:[u64;4],variable_components:[u64;5]}
-pub(super) fn timing_snapshot()->TimingSnapshot{TimingSnapshot{calls:std::array::from_fn(|index|TIMING_CALLS[index].load(Ordering::Relaxed)),nanos:std::array::from_fn(|index|TIMING_NANOS[index].load(Ordering::Relaxed)),bytes:std::array::from_fn(|index|PROOF_BYTES[index].load(Ordering::Relaxed)),variable_components:crate::declaration_queries::variable_component_stats()}}
-pub(super) fn timing_report(before:&TimingSnapshot)->String{let now=timing_snapshot();let mut parts:Vec<_>=TIMING_NAMES.iter().enumerate().filter_map(|(index,name)|{let count=now.calls[index].saturating_sub(before.calls[index]);(count>0).then(||format!("{name}={:.3}s/{count}",now.nanos[index].saturating_sub(before.nanos[index]) as f64/1e9))}).collect();parts.push(format!("ancestor_list_bytes={} copied_list_bytes={} encoded_proof_bytes={} protected_prefix_bytes={}",now.bytes[0].saturating_sub(before.bytes[0]),now.bytes[1].saturating_sub(before.bytes[1]),now.bytes[2].saturating_sub(before.bytes[2]),now.bytes[3].saturating_sub(before.bytes[3])));parts.push(format!("variable_component_hits={} absent={} invalid={} admission={} evictions={}",now.variable_components[0].saturating_sub(before.variable_components[0]),now.variable_components[1].saturating_sub(before.variable_components[1]),now.variable_components[2].saturating_sub(before.variable_components[2]),now.variable_components[3].saturating_sub(before.variable_components[3]),now.variable_components[4].saturating_sub(before.variable_components[4])));parts.join(" ")}
+pub(super) struct TimingSnapshot {calls:[usize;14],nanos:[u64;14],bytes:[u64;4],variable_components:[u64;5],incoming_declines:[u64;8]}
+pub(super) fn timing_snapshot()->TimingSnapshot{TimingSnapshot{calls:std::array::from_fn(|index|TIMING_CALLS[index].load(Ordering::Relaxed)),nanos:std::array::from_fn(|index|TIMING_NANOS[index].load(Ordering::Relaxed)),bytes:std::array::from_fn(|index|PROOF_BYTES[index].load(Ordering::Relaxed)),variable_components:crate::declaration_queries::variable_component_stats(),incoming_declines:std::array::from_fn(|index|INCOMING_DECLINES[index].load(Ordering::Relaxed))}}
+pub(super) fn timing_report(before:&TimingSnapshot)->String{let now=timing_snapshot();let mut parts:Vec<_>=TIMING_NAMES.iter().enumerate().filter_map(|(index,name)|{let count=now.calls[index].saturating_sub(before.calls[index]);(count>0).then(||format!("{name}={:.3}s/{count}",now.nanos[index].saturating_sub(before.nanos[index]) as f64/1e9))}).collect();parts.push(format!("ancestor_list_bytes={} copied_list_bytes={} encoded_proof_bytes={} protected_prefix_bytes={}",now.bytes[0].saturating_sub(before.bytes[0]),now.bytes[1].saturating_sub(before.bytes[1]),now.bytes[2].saturating_sub(before.bytes[2]),now.bytes[3].saturating_sub(before.bytes[3])));parts.push(format!("variable_component_hits={} absent={} invalid={} admission={} evictions={}",now.variable_components[0].saturating_sub(before.variable_components[0]),now.variable_components[1].saturating_sub(before.variable_components[1]),now.variable_components[2].saturating_sub(before.variable_components[2]),now.variable_components[3].saturating_sub(before.variable_components[3]),now.variable_components[4].saturating_sub(before.variable_components[4])));for(index,name)in INCOMING_DECLINE_NAMES.iter().enumerate(){let count=now.incoming_declines[index].saturating_sub(before.incoming_declines[index]);if count>0{parts.push(format!("incoming_decline_{name}={count}"));}}parts.join(" ")}
 #[derive(Clone,serde::Serialize,serde::Deserialize)]
 pub(super) struct OwnerOutput {#[serde(skip)]pub publication_lease:Option<Arc<dm_work::retained_memory::AllocationReservation>>,pub physical:dm_output::wire_image::PhysicalRange,pub recipe:dm_output::class_recipe::SymbolicClassRecipe,pub input:String,pub class:u32,pub strings:Vec<(Vec<u8>,u32)>,pub resources:Vec<(String,u32)>,pub dynamic:Vec<crate::bootstrap::PendingDynamic>,#[serde(default)] pub relocation:Option<dm_output::range_relocation::RangeRelocationRecipe>,#[serde(default)] pub string_reads:Vec<super::range_recipe::StringRead>,#[serde(default)] pub statics:Vec<(String,u32,bool)>,#[serde(default)] pub variable_bindings:Vec<declaration_operations::OwnerVariableBinding>,#[serde(default)] pub binding_receipt:Option<Arc<crate::bootstrap::canonical::ClassBindingReceipt>>,#[serde(default,deserialize_with="declaration_operations::bounded_readsets")] pub declaration_reads:Option<Vec<declaration_operations::DeclarationReadSet>>,#[serde(default)] pub named_fields:Option<crate::bootstrap::canonical::NamedFieldRecipe>}
 pub(super) struct OutputCapture {cursor:dm_output::wire_image::PhysicalRangeCursor,dynamic_start:usize,prefix_lists:Vec<(u32,String)>,initial_values:Option<(u32,usize,[u8;32])>,initial_checkpoint:Option<dm_output::wire_image::InitialAppendCheckpoint>}
@@ -191,6 +195,9 @@ struct IncomingWitness<'a,I:dm_output::assembly::AssemblyImage> {
  image:&'a I,resources:&'a HashMap<u32,String>,directories:Option<&'a std::sync::Mutex<crate::variable_directories::VariableDirectories>>,frontier:Option<&'a std::sync::Mutex<crate::declaration_queries::ClassReceiptFrontier>>,guards:crate::declaration_queries::SemanticGuards,class:u32,scopes:Option<HashMap<u32,(Arc<[u8]>,usize)>>,variables:HashMap<u32,Arc<[u8]>>,bytes:usize,rows:usize,
 }
 impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
+ fn within_bytes(&self)->bool{if self.bytes>1024*1024{let _:Option<()>=incoming_decline(0);false}else{true}}
+ fn within_limits(&self)->bool{if !self.within_bytes(){return false;}if self.rows>65536{let _:Option<()>=incoming_decline(1);false}else{true}}
+ fn variable_slot_available(&self)->bool{if self.variables.len()>=16384{let _:Option<()>=incoming_decline(4);false}else{true}}
  fn guard_class(&mut self,id:u32){if let Some(license)=self.image.class_row_license(id as usize){if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.classes.push(license);}else{self.guards.complete=false;}}else{self.guards.complete=false;}}
  fn guard_list(&mut self,id:u32){if let Some(license)=self.image.list_row_license(id as usize){if self.guards.strings.len()+self.guards.values.len()+self.guards.classes.len()+self.guards.lists.len()+self.guards.resources.len()<4096{self.guards.lists.push(license);}else{self.guards.complete=false;}}else{self.guards.complete=false;}}
  fn string(&mut self,id:u32)->Option<Vec<u8>>{
@@ -207,7 +214,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   // fixed root, so parents cannot re-encode an ever-growing child byte tree.
   let (root,encoded)=crate::content_hash::compact_with_bytes(b"owner-incoming-node-v3",value)?;
   proof_bytes(2,encoded);self.bytes=self.bytes.saturating_add(root.len());self.rows+=1;
-  (self.bytes<=1024*1024&&self.rows<=65536).then(||root.to_vec())
+  (self.within_limits()).then(||root.to_vec())
  }
  fn class(&mut self,id:u32)->Option<Vec<u8>> {
   self.guard_class(id);
@@ -262,22 +269,22 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
      let schema=if pairs{dm_output::list_projection::Schema::VariablePairs}else{dm_output::list_projection::Schema::InitialValues};
      let rows=self.image.list_projection(slot,schema).ok()?;for row in rows{wanted.insert(row[0]);}
     }
-    if wanted.len()>16384{return None;}
+    if wanted.len()>16384{return incoming_decline(6);}
    }
-   self.bytes=self.bytes.saturating_add(wanted.capacity()*(std::mem::size_of::<u32>()+8));if self.bytes>1024*1024{return None;}
+   self.bytes=self.bytes.saturating_add(wanted.capacity()*(std::mem::size_of::<u32>()+8));if !self.within_bytes(){return None;}
    let mut scopes=HashMap::new();let mut next=self.class;let mut seen=HashSet::new();
    while next!=0xffff {
     if !seen.insert(next)||seen.len()>256{return None;}
     self.guard_class(next);let owner=self.image.class(next as usize).ok()?;if owner.defining_variable_list_id()!=0xffff{self.guard_list(owner.defining_variable_list_id());}let path:Arc<[u8]>=Arc::from(self.string(owner.path_string_id())?);
-    if path.len()>16384{return None;}
-    self.bytes=self.bytes.saturating_add(path.len()+32);if self.bytes>1024*1024{return None;}
+    if path.len()>16384{return incoming_decline(5);}
+    self.bytes=self.bytes.saturating_add(path.len()+32);if !self.within_bytes(){return None;}
     if owner.defining_variable_list_id()!=0xffff {
      let directory=match self.directories {Some(directories)=>directories.lock().unwrap_or_else(|error|error.into_inner()).lookup(self.image,owner.defining_variable_list_id()).ok().flatten(),None=>None};
      if let Some(directory)=directory {
       // The directory certifies only ID/ordinal structure under the exact
       // current immutable list identity. Owner/path and typed variable values
       // remain this consuming witness's reads, and nearest scope wins.
-      for variable in &wanted {if scopes.contains_key(variable){continue;}if let Some(ordinal)=directory.ordinal(*variable){if scopes.len()>=16384{return None;}self.bytes=self.bytes.saturating_add(96);if self.bytes>1024*1024{return None;}scopes.insert(*variable,(Arc::clone(&path),ordinal));}}
+      for variable in &wanted {if scopes.contains_key(variable){continue;}if let Some(ordinal)=directory.ordinal(*variable){if scopes.len()>=16384{return incoming_decline(3);}self.bytes=self.bytes.saturating_add(96);if !self.within_bytes(){return None;}scopes.insert(*variable,(Arc::clone(&path),ordinal));}}
      }else{
       // Optional directory pressure must retain the same producer projection
       // path; only native/resident sources decode words in the generic adapter.
@@ -285,8 +292,8 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
       if projected.len()>32768{return None;}
       for pair in projected{
        if !wanted.contains(&pair[0]){continue;}
-       if scopes.len()>=16384{return None;}
-       if let std::collections::hash_map::Entry::Vacant(entry)=scopes.entry(pair[0]) {self.bytes=self.bytes.saturating_add(96);if self.bytes>1024*1024{return None;}entry.insert((Arc::clone(&path),pair[1]as usize));}
+       if scopes.len()>=16384{return incoming_decline(3);}
+       if let std::collections::hash_map::Entry::Vacant(entry)=scopes.entry(pair[0]) {self.bytes=self.bytes.saturating_add(96);if !self.within_bytes(){return None;}entry.insert((Arc::clone(&path),pair[1]as usize));}
       }
      }
     }
@@ -304,16 +311,16 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
    if let Some(license)=self.image.variable_row_license(id as usize){if let Some(frontier)=self.frontier{frontier.lock().unwrap_or_else(|error|error.into_inner()).retain_semantic_variable(id,&name,&value,&isolated.guards,license,isolated.bytes,isolated.rows);}}
    // A declined optional memo still consumes exactly the derived components.
    self.bytes=self.bytes.saturating_add(isolated.bytes);self.rows=self.rows.saturating_add(isolated.rows);self.merge_list_guards(&isolated.guards);
-   if self.bytes>1024*1024||self.rows>65536{return None;}
+   if !self.within_limits(){return None;}
    let root=self.encode(&((WitnessSlice(&scope.0),scope.1),WitnessSlice(&name),WitnessSlice(&value)))?;
-   self.bytes=self.bytes.saturating_add(64+root.len());if self.bytes>1024*1024||self.variables.len()>=16384{return None;}
+   self.bytes=self.bytes.saturating_add(64+root.len());if !self.within_bytes()||!self.variable_slot_available(){return None;}
    self.variables.insert(id,Arc::from(root.as_slice()));return Some(root);
   };
   // Retain the original logical work admission even though no payload is read.
   self.bytes=self.bytes.saturating_add(components.bytes);self.rows=self.rows.saturating_add(components.rows);self.merge_list_guards(&components.guards);
-  if self.bytes>1024*1024||self.rows>65536{return None;}
+  if !self.within_limits(){return None;}
   let root=self.encode(&((WitnessSlice(&scope.0),scope.1),WitnessSlice(&components.name),WitnessSlice(&components.value)))?;
-  self.bytes=self.bytes.saturating_add(64+root.len());if self.bytes>1024*1024||self.variables.len()>=16384{return None;}
+  self.bytes=self.bytes.saturating_add(64+root.len());if !self.within_bytes()||!self.variable_slot_available(){return None;}
   self.variables.insert(id,Arc::from(root.as_slice()));Some(root)
  }
  fn tagged(&mut self,value:byond_dmb::operands::Value)->Option<Vec<u8>> {
@@ -343,19 +350,19 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   let result=isolated.list_inner(site,id,true,key);
   self.bytes=self.bytes.saturating_add(isolated.bytes);self.rows=self.rows.saturating_add(isolated.rows);
   self.merge_list_guards(&isolated.guards);
-  Ok(result.filter(|_|self.bytes<=1024*1024&&self.rows<=65536))
+  Ok(result.filter(|_|self.within_limits()))
  }
  fn list_inner(&mut self,site:byond_dmb::dmb::ClassReferenceSite,id:u32,receiver_independent:bool,key:crate::declaration_queries::SemanticListKey)->Option<Vec<u8>> {
   if receiver_independent{self.guard_list(id);}
   if let Some(receipt)=self.frontier.and_then(|frontier|frontier.lock().unwrap_or_else(|error|error.into_inner()).semantic_list(key)).filter(|receipt|receipt.guards.valid(self.image,self.resources)){
-   if receiver_independent{self.bytes=self.bytes.saturating_add(receipt.bytes);self.rows=self.rows.saturating_add(receipt.rows);if self.bytes>1024*1024||self.rows>65536{return None;}}
+   if receiver_independent{self.bytes=self.bytes.saturating_add(receipt.bytes);self.rows=self.rows.saturating_add(receipt.rows);if !self.within_limits(){return None;}}
    self.merge_list_guards(&receipt.guards);return Some(receipt.root.to_vec());
   }
   if !receiver_independent{self.guard_class(self.class);self.guard_list(id);}
   let _timing=timing(1);
   use byond_dmb::dmb::ClassReferenceSite as Site;
   let borrowed=self.image.list_words(id).ok()?;
-  if borrowed.len()>65536{return None;}
+  if borrowed.len()>65536{return incoming_decline(2);}
   proof_bytes(1,borrowed.len().saturating_mul(4));let words=borrowed.as_slice();
   let mut members=Vec::new();
   match site {
@@ -375,7 +382,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   let members:Vec<_>=members.into_iter().map(WitnessBytes).collect();
   let (root,encoded)=crate::content_hash::compact_with_bytes(b"owner-incoming-list-v3-binary",&(site,members))?;
   proof_bytes(2,encoded);self.bytes=self.bytes.saturating_add(encoded);self.rows+=1;
-  if self.bytes>1024*1024||self.rows>65536{return None;}
+  if !self.within_limits(){return None;}
   if let Some(frontier)=self.frontier{frontier.lock().unwrap_or_else(|error|error.into_inner()).retain_semantic_list(key,root,self.guards.clone(),self.bytes,self.rows);}Some(root.to_vec())
  }
 }
@@ -505,7 +512,7 @@ fn begin_header_with_validation<'a,I:dm_output::assembly::AssemblyImage>(class:u
  let value=if id==0xffff {Vec::new()}else {match site.table() {
   Table::String=>image.string_value(id).map_err(|error|error.to_string())?.ok_or("class header string missing")?.to_vec(),
   Table::Class=>{let parent=image.class(id as usize).map_err(|error|error.to_string())?;image.string_value(parent.path_string_id()).map_err(|error|error.to_string())?.ok_or("class header parent path missing")?.to_vec()},
-  Table::List=>{let Some(value)=incoming.list(site,id)?else{return Ok(None);};value},
+  Table::List=>{let Some(value)=incoming.list(site,id)?else{let _:Option<()>=incoming_decline(7);return Ok(None);};value},
   Table::Resource=>{let Some(value)=incoming.resource(id)else{return Ok(None);};value},
   Table::Procedure=>{let Some(value)=incoming.procedure(id)else{return Ok(None);};value},
  }};
