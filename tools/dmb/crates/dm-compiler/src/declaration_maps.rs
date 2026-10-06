@@ -13,6 +13,7 @@ impl<V:AddressedValue> DeclarationMap<V>{
  pub(super) fn len(&self)->usize{self.0.len()}
  pub(super) fn is_empty(&self)->bool{self.0.is_empty()}
  pub(super) fn get(&self,key:&str)->Result<Option<V>,String>{self.0.get(key).map_err(|e|e.to_string())}
+ pub(super) fn get_many(&self,keys:&[&str])->Result<Vec<Option<V>>,String>{self.0.get_many(keys).map_err(|e|e.to_string())}
  pub(super) fn remove(&mut self,key:&str)->Result<Option<V>,String>{self.0.remove(key).map_err(|e|e.to_string())}
  pub(super) fn insert(&mut self,key:String,value:V)->Result<Option<V>,String>{self.0.insert(key,value).map_err(|e|e.to_string())}
  pub(super) fn extend<I:IntoIterator<Item=(String,V)>>(&mut self,rows:I)->Result<(),String>{for(k,v)in rows{self.insert(k,v)?;}Ok(())}

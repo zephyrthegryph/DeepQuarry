@@ -1781,6 +1781,38 @@ fn bind_builtin_global_vars<I:AssemblyImage>(
     Ok(())
 }
 
+// The current producer remains the assignment authority; a ledger ID alone
+// never licenses skipping authenticated map reads.
+fn declaration_reference_id(table:Table,key:&str,globals:&Globals,overrides:Option<&HashMap<String,u32>>,procedures:&ProcedureIds)->Result<Option<u32>,String>{match table{Table::Proc=>procedures.get(key),Table::Variable=>match overrides.and_then(|map|map.get(key)).copied(){Some(id)=>Ok(Some(id)),None=>globals.get(key)},_=>Ok(None)}}
+fn lookup_declaration_references(references:&[(Table,&str)],globals:&Globals,overrides:Option<&HashMap<String,u32>>,procedures:&ProcedureIds)->Result<Vec<Option<u32>>,String>{
+    let scalar=||references.iter().map(|(table,key)|declaration_reference_id(*table,key,globals,overrides,procedures)).collect::<Result<Vec<_>,String>>();
+    let bytes=references.iter().try_fold(64*1024usize,|sum,(_,key)|sum.checked_add(key.len().checked_mul(8)?));
+    let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+    let lease=bytes.filter(|bytes|references.len()<=64&&*bytes<=512*1024&&references.iter().all(|(_,key)|key.len()<=16384)).and_then(|bytes|account.try_reserve(bytes,512*1024));
+    let Some(_lease)=lease else{return scalar();};
+    let mut output=vec![None;references.len()];let mut proc_keys=Vec::new();let mut proc_slots=Vec::new();let mut global_keys=Vec::new();let mut global_slots=Vec::new();
+    for(at,(table,key))in references.iter().enumerate(){match table{Table::Proc=>{proc_keys.push(*key);proc_slots.push(at);},Table::Variable=>if let Some(id)=overrides.and_then(|map|map.get(*key)).copied(){output[at]=Some(id);}else{global_keys.push(*key);global_slots.push(at);},_=>{}}}
+    if !proc_keys.is_empty(){let values=procedures.get_many(&proc_keys)?;if values.len()!=proc_slots.len(){return Err("procedure keyed binding coverage".into());}for(at,value)in proc_slots.into_iter().zip(values){output[at]=value;}}
+    if !global_keys.is_empty(){let values=globals.get_many(&global_keys)?;if values.len()!=global_slots.len(){return Err("global keyed binding coverage".into());}for(at,value)in global_slots.into_iter().zip(values){output[at]=value;}}
+    Ok(output)
+}
+fn visit_prepared_bindings(code:&dm_codegen_byond::relocatable::PreparedProc,globals:&Globals,overrides:Option<&HashMap<String,u32>>,procedures:&ProcedureIds,mut visit:impl FnMut(Table,&str,Option<u32>)->Result<(),String>)->Result<(),String>{
+    let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());let _lease=account.try_reserve(256*1024,256*1024);
+    let mut result=Ok(());
+    if _lease.is_none(){code.for_each_reference(|table,key|{if result.is_ok(){result=declaration_reference_id(table,key,globals,overrides,procedures).and_then(|id|visit(table,key,id));}});return result;}
+    let mut window=Vec::<(Table,String)>::with_capacity(64);let mut bytes=0usize;
+    let flush=|window:&mut Vec<(Table,String)>,visit:&mut dyn FnMut(Table,&str,Option<u32>)->Result<(),String>|->Result<(),String>{
+        let references=window.iter().map(|(table,key)|(*table,key.as_str())).collect::<Vec<_>>();let ids=lookup_declaration_references(&references,globals,overrides,procedures)?;
+        for((table,key),id)in window.iter().zip(ids){visit(*table,key,id)?;}window.clear();Ok(())
+    };
+    code.for_each_reference(|table,key|{
+        if result.is_err(){return;}
+        if key.len()>16384{if let Err(error)=flush(&mut window,&mut visit){result=Err(error);return;}bytes=0;result=declaration_reference_id(table,key,globals,overrides,procedures).and_then(|id|visit(table,key,id));return;}
+        if window.len()==64||bytes.saturating_add(key.len())>64*1024{if let Err(error)=flush(&mut window,&mut visit){result=Err(error);return;}bytes=0;}
+        bytes+=key.len();window.push((table,key.to_owned()));
+    });result?;flush(&mut window,&mut visit)
+}
+
 /// All executable sections use the same typed table relocation boundary.
 fn bind_prepared_references(
     code: &dm_codegen_byond::relocatable::PreparedProc,
@@ -1790,24 +1822,11 @@ fn bind_prepared_references(
     overrides: Option<&HashMap<String, u32>>,
     procedures: &ProcedureIds,
 ) -> Result<(), String> {
-    let mut result = Ok(());
-    code.for_each_reference(|table, key| {
-        if result.is_err() { return; }
-        let id = match table {
-            Table::Instance => strings.4.get(key).copied(),
-            Table::Proc => match procedures.get(key){Ok(id)=>id,Err(error)=>{result=Err(error);return;}},
-            Table::Variable => match overrides.and_then(|map|map.get(key)).copied(){Some(id)=>Some(id),None=>match globals.get(key){Ok(id)=>id,Err(error)=>{result=Err(error);return;}}},
-            _ => None,
-        };
-        if let Some(id) = id {
-            if ledger.id(&Symbol::new(table, key)).is_none() {
-                result = ledger.bind(Symbol::new(table, key), id).map_err(|error| error.to_string());
-            }
-        } else if table == Table::Instance {
-            result = Err(format!("unresolved modified type: {key}"));
-        }
-    });
-    result
+    visit_prepared_bindings(code,globals,overrides,procedures,|table,key,source_id|{
+        let id=if table==Table::Instance{strings.4.get(key).copied()}else{source_id};
+        if let Some(id)=id{let symbol=Symbol::new(table,key);if ledger.id(&symbol).is_none(){ledger.bind(symbol,id).map_err(|error|error.to_string())?;}}
+        else if table==Table::Instance{return Err(format!("unresolved modified type: {key}"));}Ok(())
+    })
 }
 
 #[derive(Default)]
@@ -1953,20 +1972,26 @@ fn replay_procedure_fragment<I:AssemblyImage>(
         helpers.push((helper, envelope));
     }
     scratch.assignments.reserve(fragment.relocations.len());
-    for relocation in &fragment.relocations {
+    for window in fragment.relocations.chunks(64){
+        // Fixed stack references need no retained frontier or key copies.
+        let mut references=[(Table::String, "");64];
+        for(slot,relocation)in references.iter_mut().zip(window){*slot=(if relocation.symbol.table==Table::Variable&&relocation.symbol.key==dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL{Table::String}else{relocation.symbol.table},relocation.symbol.key.as_str());}
+        let ids=lookup_declaration_references(&references[..window.len()],globals,Some(&plan.static_ids),procedures)?;
+        for (relocation,source_id) in window.iter().zip(ids) {
         let key = &relocation.symbol.key;
         let id = match relocation.symbol.table {
             Table::String => None, // The ordered string recipe supplies exact current IDs below.
             Table::Class => class_link_id(dmb, class_paths, key)?,
             Table::Resource => resources.get(key).copied(),
             Table::Variable if key == dm_codegen_byond::BUILTIN_GLOBAL_VARS_SYMBOL => strings.5,
-            Table::Variable => match plan.static_ids.get(key).copied(){Some(id)=>Some(id),None=>globals.get(key)?},
-            Table::Proc => procedures.get(key)?,
+            Table::Variable => source_id,
+            Table::Proc => source_id,
             Table::Instance => strings.4.get(key).copied(),
             _ => None,
         };
         if id.is_none() && relocation.symbol.table != Table::String { return Ok(None); }
         scratch.assignments.push(id);
+    }
     }
     scratch.debug_ids.resize(fragment.debug.len(), (0, 0));
     for recipe in &fragment.strings {
