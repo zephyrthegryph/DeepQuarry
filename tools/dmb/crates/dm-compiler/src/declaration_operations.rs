@@ -233,7 +233,7 @@ struct BorrowedOwnerMetadata<'a> {
 }
 struct ReaderEpoch {context:Arc<OwnerArtifactContext>,stage:Arc<dm_store::ProducerStage>,inputs:usize,_lease:dm_work::retained_memory::AllocationReservation}
 #[derive(Default)]
-struct Cache {reader_epoch:Option<ReaderEpoch>,failed_member_trim:Option<(u64,usize,usize)>,member_trim_skips:usize,groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<ClosedPrefetch>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_absent:HashSet<String>,group_demand_reads:usize,group_demand_hits:usize,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize,declines:[usize;6],pressure_drops:usize,window_drops:usize,miss_absent:usize,miss_authority:usize}
+struct Cache {reader_epoch:Option<ReaderEpoch>,failed_member_trim:Option<(u64,usize,usize)>,member_trim_skips:usize,groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<ClosedPrefetch>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_absent:HashSet<String>,group_absent_context:Option<std::sync::Weak<OwnerArtifactContext>>,group_demand_reads:usize,group_demand_hits:usize,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize,declines:[usize;6],pressure_drops:usize,window_drops:usize,miss_absent:usize,miss_authority:usize}
 #[derive(Clone,Serialize,Deserialize)]
 struct ClosedPrefetch {version:u8,root:String,#[serde(deserialize_with="prefetch_rows")] families:Vec<u8>,#[serde(deserialize_with="prefetch_rows")] resources:Vec<String>}
 fn prefetch_rows<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(decoder:D)->Result<Vec<T>,D::Error>{
@@ -464,6 +464,7 @@ fn reader_epoch_stage(cache:&mut Cache,records:&dm_store::PackedRecords,context:
  Ok(stage)
 }
 fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,context:&Arc<OwnerArtifactContext>,keys:&[String])->Result<(),String> {
+ if !cache.group_absent_context.as_ref().and_then(std::sync::Weak::upgrade).is_some_and(|observed|Arc::ptr_eq(&observed,context)){cache.group_absent.clear();cache.group_absent_context=Some(Arc::downgrade(context));}
  let transport=match reserve_owner_scratch(cache,1024*1024){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>return Ok(()),Err(error)=>return Err(error.to_string())};
  let stage=reader_epoch_stage(cache,records,context,keys)?;
  let rows=match {let _phase=PrefetchPhase::new(0);records.read_many_owned_receipts(keys,1024*1024,1024*1024,&stage,None)} {
@@ -477,6 +478,8 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
  let mut selected=Vec::new();
  for (key,row) in keys.iter().zip(rows) {
   let Some((bytes,receipt))=row else{if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(key)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}cache.group_absent.insert(key.clone());continue;};
+  // Observed presence revokes an earlier absent hint even if decode admission declines.
+  cache.group_absent.remove(key);
   let root=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;
   if !root.strip_prefix("owner-metadata:").is_some_and(|sha|sha.len()==64&&sha.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))){return Err("owner metadata selector malformed".into());}
   selected.push((key,root.to_owned(),receipt));
@@ -626,7 +629,10 @@ fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option
  while cache.group_bytes.saturating_add(charge)>LIMIT {let Some(old)=cache.group_order.pop_front()else{break;};if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(&old)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}}
  cache.group_bytes+=charge;cache.group_order.push_back(key.clone());member_sources_released();cache.groups.insert(key,(plans,header,output,prefetch,charge));
 }
-pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArtifactContext>>)->Result<(HashMap<String,Arc<Plan>>,OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<Arc<OwnedClosedPrefetch>>,bool,Option<Arc<dm_work::retained_memory::AllocationReservation>>),String> {
+#[derive(Clone,Copy,PartialEq,Eq)]
+// Absent is a scoped read observation, not a CAS against external writers.
+pub(super) enum OwnerRestoration {Accepted,Absent,Unknown}
+pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArtifactContext>>)->Result<(HashMap<String,Arc<Plan>>,OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<Arc<OwnedClosedPrefetch>>,bool,Option<Arc<dm_work::retained_memory::AllocationReservation>>,OwnerRestoration),String> {
 
  if OWNER_PUBLICATIONS.with(|queue|queue.borrow().rows.iter().any(|row|row.group==group)){flush_owner_publications()?;}
  // Lookahead, virtual composition and ordinary emission can activate the same
@@ -634,7 +640,7 @@ pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArt
  let (handoff,absent)=OWNER_HANDOFF.with(|handoff|{let handoff=handoff.borrow();let absent=!handoff.rows.contains_key(group);
   let result=handoff.rows.get(group).filter(|row|context.is_some_and(|current|Arc::ptr_eq(current,&row.context))&&row.members.bound_to(&row.context.records)&&owner_key(keys)==group).map(|row|{
    let receipt=row.proof.as_ref().and_then(|proof|OwnedClosedPrefetch::new(&row.members,proof));
-   (HashMap::new(),row.members.clone(),row.header.clone(),row.output.clone(),receipt,true,Some(Arc::clone(&row._lease)))
+   (HashMap::new(),row.members.clone(),row.header.clone(),row.output.clone(),receipt,true,Some(Arc::clone(&row._lease)),OwnerRestoration::Accepted)
   });(result,absent)
  });
  if let Some(row)=handoff{
@@ -643,6 +649,7 @@ pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArt
  }
  OWNER_HANDOFF.with(|handoff|{let mut h=handoff.borrow_mut();h.misses+=1;if absent{h.miss_absent+=1;}else{h.miss_authority+=1;}});
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
+ if !context.is_some_and(|current|cache.group_absent_context.as_ref().and_then(std::sync::Weak::upgrade).is_some_and(|observed|Arc::ptr_eq(current,&observed))){cache.group_absent.clear();cache.group_absent_context=None;}
  // Prefetch is speculative and larger than the bounded resident envelope cache.
  // An evicted group is still a durable recipe, not a derivation miss. Restore it
  // at consumption through the same authenticated/schema-checked packed reader;
@@ -657,8 +664,9 @@ pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArt
    }
   }else{{member_sources_released();cache.groups.remove(group)};}
  }
- if let Some((members,header,output,prefetch,_))=cache.groups.get(group) {let receipt=prefetch.as_ref().and_then(|proof|OwnedClosedPrefetch::new(members,proof));return Ok((HashMap::new(),Arc::clone(members),header.clone(),output.clone(),receipt,true,None));}
- Ok((keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),Arc::new(member_source::MemberSet::default()),None,None,None,false,None))
+ if let Some((members,header,output,prefetch,_))=cache.groups.get(group) {let receipt=prefetch.as_ref().and_then(|proof|OwnedClosedPrefetch::new(members,proof));return Ok((HashMap::new(),Arc::clone(members),header.clone(),output.clone(),receipt,true,None,OwnerRestoration::Accepted));}
+ let restoration=if owner_key(keys)==group&&context.is_some_and(|current|cache.group_absent_context.as_ref().and_then(std::sync::Weak::upgrade).is_some_and(|observed|Arc::ptr_eq(current,&observed)&&current.records.store().same_store(observed.records.store())))&&cache.group_absent.contains(group){OwnerRestoration::Absent}else{OwnerRestoration::Unknown};
+ Ok((keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),Arc::new(member_source::MemberSet::default()),None,None,None,false,None,restoration))
 }
 // Deferred output metadata owns an explicit lease independent of the caller's
 // schema window. It follows every escaped Arc through cache retention/eviction.
@@ -776,7 +784,9 @@ fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,writer:&mut member_
  }
  Ok(())
 }
-pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String>{
+pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>,restoration:OwnerRestoration)->Result<(),String>{
+ // Optional restoration decline is not proof that no richer durable template exists.
+ if output.is_none()&&restoration==OwnerRestoration::Unknown{return Ok(());}
  if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)&&!inherited.contains_key(key)){return Ok(());}
  let Some(context)=context else{return Ok(());};
  let input_charge=expected.iter().fold(4096usize,|sum,key|sum.saturating_add(key.capacity().saturating_mul(4)).saturating_add(4096)).saturating_add(encoded.values().map(|row|row.capacity()+128).sum::<usize>()).saturating_add(group.len()*4);

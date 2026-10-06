@@ -76,21 +76,21 @@ pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyI
   if let Some(names)=&mut named_fields{names.source=physical.relocation_identity().map_err(|error|error.to_string())?;}
   let output=Arc::new(OwnerOutput{publication_lease:None,physical,recipe,input,class,strings,resources,dynamic,relocation,string_reads,statics,variable_bindings,binding_receipt,declaration_reads,named_fields});
   *object.output.borrow_mut()=Some(output);object.output_dirty.set(true);object.output_pending.set(false);
-  declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone(),object.context.as_ref())?;
+  declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone(),object.context.as_ref(),object.restoration)?;
   OUTPUT_RECORDED.fetch_add(1,Ordering::Relaxed);
  }
  Ok(())
 }
 // The admitted source envelope survives optional handoff eviction through
 // nested scopes and pending output. Publication reserves its own copies first.
-struct OwnerObject {_handoff_lease:Option<Arc<dm_work::retained_memory::AllocationReservation>>,context:Option<Arc<declaration_operations::OwnerArtifactContext>>,key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
+struct OwnerObject {restoration:declaration_operations::OwnerRestoration,_handoff_lease:Option<Arc<dm_work::retained_memory::AllocationReservation>>,context:Option<Arc<declaration_operations::OwnerArtifactContext>>,key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
 thread_local! {static ACTIVE:RefCell<Option<Arc<OwnerObject>>>=const {RefCell::new(None)};}
 pub(super) struct OwnerScope(Option<Arc<OwnerObject>>);
 impl OwnerScope {
  pub(super) fn finish(self)->Result<(),String> {
   let current=ACTIVE.with(|active|active.borrow().clone());
   if let Some(current)=current {if !current.output_pending.get()&&(current.dirty||current.header_dirty.get()||current.output_dirty.get()||!current.encoded.borrow().is_empty()) {
-   declaration_operations::publish_owner(&current.key,&current.expected,&current.plans.borrow(),&current.encoded.borrow(),&current.members,current.header.borrow().clone(),current.output.borrow().clone(),current.context.as_ref())?;
+   declaration_operations::publish_owner(&current.key,&current.expected,&current.plans.borrow(),&current.encoded.borrow(),&current.members,current.header.borrow().clone(),current.output.borrow().clone(),current.context.as_ref(),current.restoration)?;
   }}
   Ok(())
  }
@@ -112,9 +112,9 @@ pub(super) fn activate(item:&Item,plan:&super::default_plans::OwnerDeclarationPl
   let mut keys=Vec::new();for(index,child)in item.children.iter().enumerate(){if declaration_operations::eligible(&child.header){keys_by_child[index]=Some(keys.len());keys.push(declaration_operations::key(item.header.trim(),&child.header));}}keys
  };
  let key=declaration_operations::owner_key(&expected);
- let (plans,members,header,output,closed_prefetch,grouped,handoff_lease)=declaration_operations::owner_plans(&key,&expected,context.as_ref())?;
+ let (plans,members,header,output,closed_prefetch,grouped,handoff_lease,restoration)=declaration_operations::owner_plans(&key,&expected,context.as_ref())?;
  let expected_set=expected.iter().cloned().collect();
- let object=Arc::new(OwnerObject {_handoff_lease:handoff_lease,context,key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,closed_prefetch,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
+ let object=Arc::new(OwnerObject {restoration,_handoff_lease:handoff_lease,context,key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,closed_prefetch,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
 }
 impl Drop for OwnerObject{fn drop(&mut self){declaration_operations::member_sources_released();}}
 impl OwnerObject {
