@@ -81,14 +81,15 @@ impl DependencyGuard {
  pub fn charge(&self)->usize{self.identity.capacity()+self.row.charge()+std::mem::size_of::<Self>()+32}
 }
 #[derive(Default)]
-pub(super) struct Cache {rows:HashMap<(bool,String),(Arc<Projection>,usize)>,order:std::collections::VecDeque<(bool,String)>,variables:HashMap<u32,(Arc<VariableObservation>,usize)>,variable_order:std::collections::VecDeque<u32>,variable_account:Arc<dm_output::retained_memory::AllocationAccount>,variable_bytes:usize,bytes:usize}
+pub(super) struct Cache {rows:HashMap<(bool,String),(Arc<Projection>,usize)>,order:std::collections::VecDeque<(bool,String)>,variables:HashMap<u32,(Arc<VariableObservation>,usize)>,variable_order:std::collections::VecDeque<u32>,variable_account:Arc<dm_output::retained_memory::AllocationAccount>,variable_bytes:usize,bytes:usize,variable_hits:usize,variable_misses:usize}
 struct VariableObservation {name_id:u32,name:Vec<u8>,present:bool,kind:u8,identity:Option<String>,license:Option<dm_output::typed_table::RowLicense>,strings:Option<dm_output::typed_table::PrefixLicense>,_lease:Option<dm_output::retained_memory::AllocationReservation>}
 
 impl Cache {
  fn make_room(&mut self,bytes:usize){while self.bytes.saturating_sub(self.variable_bytes).saturating_add(bytes)>8*1024*1024{let Some(key)=self.order.pop_front()else{break;};if let Some((_,charge))=self.rows.remove(&key){self.bytes=self.bytes.saturating_sub(charge);}}}
  fn variable_room(&mut self,bytes:usize){while self.variable_bytes.saturating_add(bytes)>8*1024*1024{let Some(id)=self.variable_order.pop_front()else{break;};if let Some((_,charge))=self.variables.remove(&id){self.variable_bytes=self.variable_bytes.saturating_sub(charge);self.bytes=self.bytes.saturating_sub(charge);}}}
  fn variable(&mut self,image:&impl AssemblyImage,id:u32)->Result<Arc<VariableObservation>,String>{
-  if let Some((row,_))=self.variables.get(&id){if row.license.as_ref().is_some_and(|license|image.accepts_variable_row(license))&&row.strings.as_ref().is_some_and(|license|image.accepts_string_prefix(license)){return Ok(Arc::clone(row));}}
+  if let Some((row,_))=self.variables.get(&id){if row.license.as_ref().is_some_and(|license|image.accepts_variable_row(license))&&row.strings.as_ref().is_some_and(|license|image.accepts_string_prefix(license)){self.variable_hits=self.variable_hits.saturating_add(1);return Ok(Arc::clone(row));}}
+  self.variable_misses=self.variable_misses.saturating_add(1);
   if let Some((_,charge))=self.variables.remove(&id){self.variable_bytes=self.variable_bytes.saturating_sub(charge);self.bytes=self.bytes.saturating_sub(charge);self.variable_order.retain(|old|*old!=id);}
   let variable=image.variable(id as usize).map_err(|error|error.to_string())?;
   let value=image.string_value(variable.name).map_err(|error|error.to_string())?;
@@ -144,4 +145,4 @@ impl<'a> Build<'a> {
  }
 }
 
-impl Drop for Build<'_>{fn drop(&mut self){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE binding input projections: reused={} derived={} resident_bytes={} generation_bytes={} validated_rows={} licensed_rows={} licensed_strings={}",self.hits,self.derived,self.cache.bytes,self.current_bytes,self.validated.len(),self.licensed_rows,self.licensed_strings);}}}
+impl Drop for Build<'_>{fn drop(&mut self){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE binding input projections: reused={} derived={} resident_bytes={} generation_bytes={} validated_rows={} licensed_rows={} licensed_strings={} variable_observation_hits={} variable_observation_misses={}",self.hits,self.derived,self.cache.bytes,self.current_bytes,self.validated.len(),self.licensed_rows,self.licensed_strings,self.cache.variable_hits,self.cache.variable_misses);}}}
