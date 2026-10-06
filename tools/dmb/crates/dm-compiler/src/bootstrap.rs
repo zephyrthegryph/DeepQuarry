@@ -3514,6 +3514,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     };
     let _wire_declarations = wire_declarations::begin();
     trace("declaration snapshot start");
+    if std::env::var("DM_BUILD_TRACE").is_ok_and(|value| value != "0") {
+        let unix_millis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_millis());
+        eprintln!("DM_BUILD_TRACE declaration snapshot origin: unix_millis={unix_millis}");
+    }
     let segmented_source = frontend.as_ref().and_then(|frontend| frontend.segmented_source()).cloned();
     let source_range = |span: dm_syntax::Span| -> Result<std::borrow::Cow<'_, str>, String> {
         if let Some(segmented) = &segmented_source {

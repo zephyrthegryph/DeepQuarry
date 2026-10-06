@@ -1454,6 +1454,7 @@ impl CanonicalSession {
     }
     pub(crate) fn producer_scope(&self)->Option<String>{self.project.as_ref().map(|project|match &self.configuration{Some(configuration)=>format!("{}\0{configuration}",project.display()),None=>project.to_string_lossy().into_owned()})}
     pub(crate) fn bind_project(&mut self, project: &Path, cache_root: &Path) {
+        let bind_started = std::time::Instant::now();
         let identity = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
         let root_identity=std::fs::canonicalize(cache_root).unwrap_or_else(|_|cache_root.to_owned());
         if self.project.as_ref() == Some(&identity)&&self.artifact_root.as_ref()==Some(&root_identity) {
@@ -1488,6 +1489,9 @@ impl CanonicalSession {
         self.artifact_root=Some(std::fs::canonicalize(cache_root).unwrap_or_else(|_|cache_root.to_owned()));
         self.project = Some(identity);
         self.configuration = None;
+        if std::env::var("DM_BUILD_TRACE").is_ok_and(|value| value != "0") {
+            eprintln!("DM_BUILD_TRACE canonical project binding: seconds={:.3}", bind_started.elapsed().as_secs_f64());
+        }
     }
     pub(super) fn skeleton(
         &mut self,

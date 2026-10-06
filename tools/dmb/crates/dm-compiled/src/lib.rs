@@ -2014,6 +2014,15 @@ impl Coordinator {
         builtins: PathBuf,
         output_root: Option<PathBuf>,
     ) -> Response {
+        let request_started = Instant::now();
+        let request_trace = |stage: &str| {
+            if std::env::var("DM_BUILD_TRACE").is_ok_and(|value| value != "0") {
+                let unix_millis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |duration| duration.as_millis());
+                eprintln!("DM_BUILD_TRACE native request origin: stage={stage} elapsed_seconds={:.3} unix_millis={unix_millis}", request_started.elapsed().as_secs_f64());
+            }
+        };
+        request_trace("request start");
         if output_root.is_none(){return failed_project("immutable output generation root required".into());}
         if key.build_mode!="canonical"{return failed_project("native project builds require canonical mode".into());}
         let trace = std::env::var("DM_BUILD_TRACE").is_ok_and(|value| value != "0");
@@ -2220,12 +2229,14 @@ impl Coordinator {
             .as_ref()
             .map(InputProof::unchanged_paths)
             .unwrap_or_default();
+        request_trace("frontend acquisition start");
         let mut discovery_cache = self
             .frontend_pool
             .take_discovery(&key, self.blobs.root.clone());
         let mut frontend = self
             .frontend_pool
             .take_or_insert(&key, self.blobs.root.clone());
+        request_trace("frontend acquisition complete");
         let mut source_snapshot = || -> io::Result<BuildInputSnapshot> {
             let discovery_started = Instant::now();
             let mut prepared = discovery_cache.prepare_with_previous(
@@ -2645,6 +2656,7 @@ impl Coordinator {
             if let Some(count) = cached_pair {
                 (count, true, 0, count)
             } else {
+                request_trace("physical compiler start");
                 let compile_started = Instant::now();
                 let archive_hint = cached_archive_hint;
                 let prepared = match self.prepare_native_build(
