@@ -39,6 +39,8 @@ impl SemanticArtifactContext {
     }
     fn accepts_shard(&self,shard:&SourceShard)->bool {
         shard.source_store.as_ref().is_none_or(|store|self.store.same_store(store))
+            &&(!shard.frontier_only||shard.source_store.as_ref().is_some_and(|store|self.store.same_store(store))
+                &&shard.source_pin.as_ref().is_some_and(|pin|pin.database_path()==self.store.database_path()))
     }
 }
 pub(super) fn bind(root:&std::path::Path,scope:Option<&str>)->Option<Arc<SemanticArtifactContext>> {
@@ -406,7 +408,7 @@ fn derive_shard(items:&[Item],identity:String,workers:usize,previous:Option<&Arc
     // authority as shards_for. Do not republish its complete owner roster on
     // every process restart merely because no previous live model exists.
     if let Some(context)=context {
-        if let Some(shard)=previous.and_then(|model|model.source_index.as_ref()).and_then(|index|index.shards.iter().find(|shard|!shard.frontier_only&&shard.identity==identity&&context.accepts_shard(shard))) {
+        if let Some(shard)=previous.and_then(|model|model.source_index.as_ref()).and_then(|index|index.shards.iter().find(|shard|shard.identity==identity&&context.accepts_shard(shard))) {
             return Ok(Arc::clone(shard));
         }
         if let Some(packed)=context.packed.get(&shard_namespace()) {
@@ -791,7 +793,7 @@ fn visit_source_rosters(store:&Store,packed:&dm_store::PackedRecords,names:&[Str
 
 fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Arc<SemanticDeclarations>>,context:Option<&Arc<SemanticArtifactContext>>)->Result<Vec<Arc<SourceShard>>,String> {
     let (store,packed)=context.map(|context|(Some(context.store.clone()),context.packed.get(&shard_namespace()).cloned())).unwrap_or_default();
-    let previous_shards:BTreeMap<_,_>=previous.and_then(|model|model.source_index.as_ref()).into_iter().flat_map(|index|index.shards.iter()).filter(|shard|!shard.frontier_only&&context.is_none_or(|context|context.accepts_shard(shard))).map(|shard|(shard.identity.as_str(),shard)).collect();
+    let previous_shards:BTreeMap<_,_>=previous.and_then(|model|model.source_index.as_ref()).into_iter().flat_map(|index|index.shards.iter()).filter(|shard|context.is_none_or(|context|context.accepts_shard(shard))).map(|shard|(shard.identity.as_str(),shard)).collect();
     let mut result=Vec::with_capacity(asts.len());
     // Address only changed source fragments. Hydration has one shared bounded
     // read path; no namespace inventories or per-fragment database sessions.
@@ -1405,7 +1407,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut recipes=previous.map(|model|model.recipes.clone()).unwrap_or_default();
     let modified_shard=derive_shard(modified,shard_identity(modified),workers,previous,context.as_ref())?;
     if let Some(context)=context.as_ref(){context.finish_source_publication()?;}
-    let current:Vec<_>=shards.iter().cloned().chain(std::iter::once(modified_shard)).collect();
+    let mut current:Vec<_>=shards.iter().cloned().chain(std::iter::once(modified_shard)).collect();
     let old_index=previous.and_then(|model|model.source_index.as_ref());
     // Occurrence keys preserve repeated includes and source-order overrides.
     fn occurrences(shards:&[Arc<SourceShard>])->Vec<(String,usize)> {
@@ -1420,7 +1422,14 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let _order_lease=reserve_source(order_bytes).ok_or("source occurrence ordering exceeds working admission")?;
     let new_order=occurrences(&current);
     let old_order=old_index.map(|index|occurrences(&index.shards)).unwrap_or_default();
-    if old_order==new_order&&old_index.is_some_and(|index|index.shards.iter().all(|shard|!shard.frontier_only)) {if let Some(previous)=previous {return Ok(Arc::clone(previous));}}
+    // An accepted frontier already owns complete ordered source occurrences,
+    // routes and semantic recipes. Exact current source identities license an
+    // unchanged model without reading every source's descriptor payload again.
+    if old_order==new_order {if let Some(previous)=previous {return Ok(Arc::clone(previous));}}
+    // Changed composition still consumes complete descriptors through the
+    // established required source reader. Keep this demand after the exact
+    // unchanged-generation gate, rather than hydrating on every warm restore.
+    for shard in &mut current {if shard.frontier_only {*shard=shard.owned_source()?;}}
     let old_keys:BTreeSet<_>=old_order.iter().cloned().collect();let new_keys:BTreeSet<_>=new_order.iter().cloned().collect();
     let common_old:Vec<_>=old_order.iter().filter(|key|new_keys.contains(*key)).collect();
     let common_new:Vec<_>=new_order.iter().filter(|key|old_keys.contains(*key)).collect();
