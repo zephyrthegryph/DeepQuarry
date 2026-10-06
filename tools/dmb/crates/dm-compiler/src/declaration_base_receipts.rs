@@ -25,8 +25,9 @@ fn observe(items:&[Item],owner:&str,rows:&mut Vec<Observation>){
    let raw=item.header.split('(').next().unwrap_or("").trim();
    let path=if raw.starts_with('/'){raw.to_owned()}else{format!("{owner}/{}",raw.trim_start_matches('/'))};
    let explicit=if raw.starts_with('/'){path.clone()}else{format!("{owner}/{}/{}",if item.kind==ItemKind::Verb{"verb"}else{"proc"},raw.trim_start_matches("proc/").trim_start_matches("verb/"))};
-   let mut hash=Sha256::new();hash.update(b"declaration-target-observation-v1");field(&mut hash,&item.header);
-   declarations(&mut hash,&item.children,&mut Vec::new());
+   let mut hash=Sha256::new();hash.update(b"declaration-target-observation-v2");field(&mut hash,&item.header);
+   let current=super::super::invocation_declaration_projection(&item.children);
+   declarations(&mut hash,&current,&mut Vec::new());
    rows.push(Observation{path:named_path(&path),explicit:named_path(&explicit),result:hash.finalize().into()});
   }else{observe(&item.children,if item.kind==ItemKind::Type{item.header.trim()}else{owner},rows);}
  }

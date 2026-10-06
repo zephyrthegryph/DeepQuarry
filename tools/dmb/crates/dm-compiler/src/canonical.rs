@@ -1201,13 +1201,26 @@ impl CanonicalSession {
         self.procedure_fragments=residency.fragments;self.output_composition=residency.composition;
         self.output_composition.set_parent_code_store(self.procedure_fragments.code_store());true
     }
-    pub(super) fn declaration_base(&mut self,key:&str,root:Option<&Path>)->Option<DeclarationBase> {
+    pub(super) fn declaration_base(&mut self,key:&str,root:Option<&Path>)->Result<Option<DeclarationBase>,String> {
+        let miss=|reason:&str|{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration base miss: reason={reason} input={key}");}};
         let cached=self.declaration_base.as_ref().filter(|(input,_)|input==key).map(|(_,value)|value.clone());
         let encoded=if let Some(value)=cached {value} else {
-            declaration_base::load(root?,key,&self.producer_scope()?).ok()??
+            let Some(root)=root else{miss("cache_root_unavailable");return Ok(None);};
+            let Some(scope)=self.producer_scope() else{miss("producer_scope_unavailable");return Ok(None);};
+            match declaration_base::load(root,key,&scope){
+                Ok(Some(value))=>value,
+                Ok(None)=>{miss("selector_or_matching_head_absent");return Ok(None);},
+                Err(error) if dm_store::source_error::is_required_source_error(&error)=>return Err(format!("declaration base source restore: {error}")),
+                Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration base miss: reason=optional_load_rejected input={key} error={error}");}return Ok(None);}
+            }
         };
-        let base=declaration_base::decode(&encoded,self.procedure_fragments.code_store()?).ok()?;
-        self.declaration_base=Some((key.to_owned(),encoded));Some(base)
+        let Some(code)=self.procedure_fragments.code_store() else{miss("code_store_unavailable");return Ok(None);};
+        let base=match declaration_base::decode(&encoded,code){
+            Ok(base)=>base,
+            Err(error) if !dm_store::source_error::is_required_source_error(&error)&&matches!(error.kind(),std::io::ErrorKind::Unsupported|std::io::ErrorKind::WouldBlock)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration base miss: reason=optional_decode_rejected input={key} error={error}");}return Ok(None);},
+            Err(error)=>return Err(format!("declaration base accepted source decode: {error}")),
+        };
+        self.declaration_base=Some((key.to_owned(),encoded));Ok(Some(base))
     }
     pub(super) fn store_declaration_base(&mut self,key:String,base:&mut DeclarationBase,root:Option<&Path>) {
         let (Some(root),Some(scope))=(root,self.producer_scope()) else{return;};

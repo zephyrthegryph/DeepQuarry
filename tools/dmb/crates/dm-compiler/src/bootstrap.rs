@@ -3611,7 +3611,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let declaration_preparation_started=std::time::Instant::now();
     let semantic_stats_before=semantic_declarations::stats();
     let base_key=canonical::declaration_base_key_fragments(&mut session.declaration_source_receipts,&source_declaration_roots,&modified,builtin_image,world_name,&resource_ids,source_debug.is_some());
-    let base=if reusable {session.declaration_base(&base_key,lowering_cache.cache_root())} else {None};
+    let base=if reusable {session.declaration_base(&base_key,lowering_cache.cache_root())?} else {None};
     let semantic_declarations=if base.is_some()&&session.semantic_declarations.is_some()&&session.semantic_base_revision.as_deref()==Some(base_key.as_str()) {
         trace("symbolic declaration model reused with allocation base");
         Arc::clone(session.semantic_declarations.as_ref().unwrap())

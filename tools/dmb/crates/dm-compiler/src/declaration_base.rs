@@ -97,11 +97,15 @@ pub(super) fn decode(encoded:&EncodedBase,code:Arc<dm_output::wire_image::CodeOb
 }
 pub(super) fn load(cache_root:&Path,input:&str,scope:&str)->std::io::Result<Option<EncodedBase>>{
  let store=crate::cache_store::open(cache_root.join("declaration-fragments.redb"))?;
+ load_owned(store,input,scope).map_err(|error|{if !dm_store::source_error::is_required_source_error(&error)&&matches!(error.kind(),std::io::ErrorKind::Unsupported|std::io::ErrorKind::WouldBlock){error}else{dm_store::source_error::required(error)}})
+}
+fn load_owned(store:Store,input:&str,scope:&str)->std::io::Result<Option<EncodedBase>>{
+ let miss=|reason:&str|{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE declaration base admission: reason={reason} input={input}");}};
  let current=dm_store::ScopedRootPublisher::new(store.clone(),SCOPES,scope)?;
  if let Some(pin)=current.pin_current(None)?{let packed=dm_store::PackedRecords::new(store.clone(),RESULTS)?;if packed.locator_key(&pin.root().name)!=*pin.root(){return Err(invalid("declaration scoped head namespace"));}let bytes=packed.read_many(&[pin.root().name.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||invalid("declaration scoped head missing"))?;let head:Head=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;validate(&head,&head.input)?;if head.input==input{return Ok(Some(EncodedBase{bytes:Arc::new(bytes),store:Some(store),head:Some(head),pin:Some(pin)}));}}
  let selectors=dm_store::PackedRecords::new(store.clone(),SELECTORS)?;let selector_key=selectors.locator_key(input);let selector_witness=store.witness_many(std::slice::from_ref(&selector_key),4096,None)?.pop().ok_or_else(||invalid("declaration selector witness"))?;
- if selector_witness.value_digest.is_none(){return Ok(None);}
- let Some(bytes)=selectors.read_many(&[input.to_owned()],4096,4096,None)?.pop().flatten()else{return Ok(None)};let descriptor:dm_store::QueryResultDescriptor=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;let results=dm_store::QueryResults::new(store.clone(),RESULTS)?;results.validate_descriptor(&descriptor)?;let witness=store.witness_many(&[descriptor.locator()],4096,None)?.pop().ok_or_else(||invalid("declaration head witness"))?;if witness.value_digest.is_none(){return Ok(None);}let stage=store.begin_producer_stage(None)?;if stage.retain_named(&[selector_witness,witness.clone()],None)?!=dm_store::Commit::Applied{return Ok(None);}
+ if selector_witness.value_digest.is_none(){miss("selector_absent");return Ok(None);}
+ let Some(bytes)=selectors.read_many(&[input.to_owned()],4096,4096,None)?.pop().flatten()else{miss("selector_disappeared_before_pin");return Ok(None)};let descriptor:dm_store::QueryResultDescriptor=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;let results=dm_store::QueryResults::new(store.clone(),RESULTS)?;results.validate_descriptor(&descriptor)?;let witness=store.witness_many(&[descriptor.locator()],4096,None)?.pop().ok_or_else(||invalid("declaration head witness"))?;if witness.value_digest.is_none(){miss("head_absent_before_pin");return Ok(None);}let stage=store.begin_producer_stage(None)?;if stage.retain_named(&[selector_witness,witness.clone()],None)?!=dm_store::Commit::Applied{miss("selector_head_ownership_conflict");return Ok(None);}
  let bytes=results.read_many(&[descriptor.clone()],1024*1024,1024*1024,None)?.pop().flatten().ok_or_else(||invalid("declaration head missing"))?;if descriptor.key()!=format!("head:{:x}",Sha256::digest(&bytes)){return Err(invalid("declaration head identity"));}let head:Head=rmp_serde::from_slice(&bytes).map_err(std::io::Error::other)?;validate(&head,input)?;let mut publisher=dm_store::ScopedRootPublisher::new(store.clone(),SCOPES,scope)?;let pin=publisher.publish(&witness,None)?;Ok(Some(EncodedBase{bytes:Arc::new(bytes),store:Some(store),head:Some(head),pin:Some(pin)}))
 }
 pub(crate) fn declaration_base_key(items:&[Item],modified:&ModifiedTypes,builtins:&[u8],world:&str,resources:&HashMap<String,u32>,debug:bool)->String {
@@ -156,7 +160,9 @@ fn declaration_base_key_roots(roots:&[&[Item]],modified:&ModifiedTypes,builtins:
      let raw=item.header.split('(').next().unwrap_or("").trim();
      let path=if raw.starts_with('/') {raw.to_owned()} else {format!("{owner}/{}",raw.trim_start_matches('/'))};
      let explicit=if raw.starts_with('/') {path.clone()} else {format!("{owner}/{}/{}",if item.kind==ItemKind::Verb{"verb"}else{"proc"},raw.trim_start_matches("proc/").trim_start_matches("verb/"))};
-     if referenced.contains(&path)||referenced.contains(&explicit){field(hash,&item.header);let mut ignored=Vec::new();rows(hash,&item.children,&mut ignored);}
+     if referenced.contains(&path)||referenced.contains(&explicit){field(hash,&item.header);let mut ignored=Vec::new();
+      // Current invocation metadata consumes declarations/settings, never executable statements.
+      let declarations=super::invocation_declaration_projection(&item.children);rows(hash,&declarations,&mut ignored);}
     }else{observed(&item.children,if item.kind==ItemKind::Type{item.header.trim()}else{owner},referenced,hash);}
    }
   }
