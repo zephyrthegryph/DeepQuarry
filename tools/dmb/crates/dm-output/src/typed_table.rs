@@ -174,13 +174,24 @@ impl RowVersions {
 // Exact source proofs share immutable entries across snapshots. The account
 // follows old snapshots and later admissions; no frozen byte charge is reused.
 struct IdentityEntry { value:String, _lease:crate::retained_memory::AllocationReservation }
-struct IdentityMemo { rows:BTreeMap<(usize,usize),Arc<IdentityEntry>>, account:Arc<crate::retained_memory::AllocationAccount>, structural:crate::retained_memory::AllocationReservation }
+const WHOLE_SOURCE_IDENTITY:(usize,usize)=(0,usize::MAX);
+struct IdentityMemo { min_start:usize,max_end:usize,rows:BTreeMap<(usize,usize),Arc<IdentityEntry>>, account:Arc<crate::retained_memory::AllocationAccount>, structural:crate::retained_memory::AllocationReservation }
 const IDENTITY_LIVE_LIMIT:usize=4*1024*1024;
-impl Default for IdentityMemo {fn default()->Self{let account=Arc::new(crate::retained_memory::AllocationAccount::default());let structural=account.reserve(std::mem::size_of::<Self>()+64);Self{rows:BTreeMap::new(),account,structural}}}
+impl Default for IdentityMemo {fn default()->Self{let account=Arc::new(crate::retained_memory::AllocationAccount::default());let structural=account.reserve(std::mem::size_of::<Self>()+64);Self{min_start:usize::MAX,max_end:0,rows:BTreeMap::new(),account,structural}}}
 impl IdentityMemo {
- fn fork(&self)->Self{let bytes=std::mem::size_of::<Self>()+64+self.rows.len()*96;let Some(structural)=self.account.try_reserve(bytes,IDENTITY_LIVE_LIMIT)else{return Self::default();};Self{rows:self.rows.clone(),account:self.account.clone(),structural}}
+ fn clear(&mut self){self.rows.clear();self.min_start=usize::MAX;self.max_end=0;self.resize();}
+ fn invalidate(&mut self,start:usize,end:usize){
+  // Whole-source proofs include length/layout; any actual write revokes them.
+  let whole=self.rows.remove(&WHOLE_SOURCE_IDENTITY).is_some();
+  if start>=self.max_end||end<=self.min_start{if whole{self.resize();}return;}
+  self.rows.retain(|&(lo,hi),_|hi<=start||lo>=end);
+  self.min_start=usize::MAX;self.max_end=0;
+  for &(lo,hi) in self.rows.keys(){self.min_start=self.min_start.min(lo);self.max_end=self.max_end.max(hi);}
+  self.resize();
+ }
+ fn fork(&self)->Self{let bytes=std::mem::size_of::<Self>()+64+self.rows.len()*96;let Some(structural)=self.account.try_reserve(bytes,IDENTITY_LIVE_LIMIT)else{return Self::default();};Self{min_start:self.min_start,max_end:self.max_end,rows:self.rows.clone(),account:self.account.clone(),structural}}
  fn resize(&mut self){self.structural.resize(std::mem::size_of::<Self>()+64+self.rows.len()*96);}
- fn insert(&mut self,key:(usize,usize),value:String){if self.rows.contains_key(&key)||self.rows.len()>=4096{return;}let bytes=value.capacity()+std::mem::size_of::<IdentityEntry>()+32;let structural_bytes=std::mem::size_of::<Self>()+64+(self.rows.len()+1)*96;let Some(mut lease)=self.account.try_reserve(bytes.saturating_add(structural_bytes),IDENTITY_LIVE_LIMIT)else{return;};let structural=lease.split_off(structural_bytes).expect("admitted identity metadata extent");self.structural=structural;self.rows.insert(key,Arc::new(IdentityEntry{value,_lease:lease}));}
+ fn insert(&mut self,key:(usize,usize),value:String){if self.rows.contains_key(&key)||self.rows.len()>=4096{return;}let bytes=value.capacity()+std::mem::size_of::<IdentityEntry>()+32;let structural_bytes=std::mem::size_of::<Self>()+64+(self.rows.len()+1)*96;let Some(mut lease)=self.account.try_reserve(bytes.saturating_add(structural_bytes),IDENTITY_LIVE_LIMIT)else{return;};let structural=lease.split_off(structural_bytes).expect("admitted identity metadata extent");self.structural=structural;self.rows.insert(key,Arc::new(IdentityEntry{value,_lease:lease}));if key!=WHOLE_SOURCE_IDENTITY{self.min_start=self.min_start.min(key.0);self.max_end=self.max_end.max(key.1);}}
 }
 pub struct TypedTable<T> {versions:RowVersions,prefix:PrefixVersion,segments:Vec<TableSegment<T>>,starts:Vec<usize>,rows:usize,tail:Vec<T>,overlays:BTreeMap<usize,T>,backing:Option<Arc<Mutex<TypedPages<T>>>>,identities:Arc<Mutex<IdentityMemo>>}
 impl<T> Default for TypedTable<T> {fn default()->Self {Self {versions:Default::default(),prefix:PrefixVersion::default(),segments:Vec::new(),starts:Vec::new(),rows:0,tail:Vec::new(),overlays:BTreeMap::new(),backing:None,identities:Arc::new(Mutex::new(IdentityMemo::default()))}}}
@@ -210,18 +221,18 @@ impl<T:Clone+Serialize+DeserializeOwned> TypedTable<T> {
     /// remain addressed; sparse replacements and resident tails contribute their
     /// actual typed rows. A different page partition may conservatively miss.
     fn detach_identities(&mut self){if Arc::strong_count(&self.identities)>1{let memo=self.identities.lock().unwrap_or_else(|e|e.into_inner()).fork();self.identities=Arc::new(Mutex::new(memo));}}
-    fn invalidate_identities(&mut self) {self.detach_identities();let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());memo.rows.clear();memo.resize();}
+    fn invalidate_identities(&mut self) {self.detach_identities();let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());memo.clear();}
     /// A row write only changes proofs whose logical extent includes that row.
     /// Append-only growth cannot change an already admitted bounded window.
     /// Representation changes (such as sealing the tail) use the same extent
     /// rule because these identities also describe the immutable page layout.
     fn invalidate_identity_range(&mut self,start:usize,end:usize) {
         if start>=end{return;}
-        self.detach_identities();let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());memo.rows.retain(|&(lo,hi),_|hi<=start||lo>=end);memo.resize();
+        self.detach_identities();let mut memo=self.identities.lock().unwrap_or_else(|e|e.into_inner());memo.invalidate(start,end);
     }
     /// Complete pinned directory/span authority without leaf descriptor hydration.
     pub(crate) fn source_identity(&self)->io::Result<[u8;32]>{
-        const KEY:(usize,usize)=(0,usize::MAX);
+        const KEY:(usize,usize)=WHOLE_SOURCE_IDENTITY;
         if let Some(entry)=self.identities.lock().unwrap_or_else(|e|e.into_inner()).rows.get(&KEY){let value=&entry.value;if value.len()==64{let mut digest=[0u8;32];for(i,pair)in value.as_bytes().chunks_exact(2).enumerate(){let digit=|b:u8|if b<=b'9'{b-b'0'}else{b-b'a'+10};digest[i]=(digit(pair[0])<<4)|digit(pair[1]);}return Ok(digest);}}
         let mut hash=crate::source_identity::SourceHash::new(b"typed-table-source-context-v1");hash.part(&self.len())?;
         for segment in &self.segments{if !segment.valid(){return Err(invalid("typed source identity segment"));}match segment{
