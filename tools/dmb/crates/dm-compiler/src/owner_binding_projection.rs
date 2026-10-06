@@ -81,9 +81,26 @@ impl DependencyGuard {
  pub fn charge(&self)->usize{self.identity.capacity()+self.row.charge()+std::mem::size_of::<Self>()+32}
 }
 #[derive(Default)]
-pub(super) struct Cache {rows:HashMap<(bool,String),(Arc<Projection>,usize)>,order:std::collections::VecDeque<(bool,String)>,bytes:usize}
-impl Cache {pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes}
- fn admit(&mut self,key:(bool,String),row:Arc<Projection>){let charge=row.charge()+key.1.capacity()+128;if charge>16*1024*1024{return;}while self.bytes+charge>16*1024*1024{let Some(old)=self.order.pop_front()else{break;};if let Some((_,charge))=self.rows.remove(&old){self.bytes=self.bytes.saturating_sub(charge);}}if self.rows.contains_key(&key){return;}self.bytes+=charge;self.order.push_back(key.clone());self.rows.insert(key,(row,charge));}
+pub(super) struct Cache {rows:HashMap<(bool,String),(Arc<Projection>,usize)>,order:std::collections::VecDeque<(bool,String)>,variables:HashMap<u32,(Arc<VariableObservation>,usize)>,variable_order:std::collections::VecDeque<u32>,variable_account:Arc<dm_output::retained_memory::AllocationAccount>,variable_bytes:usize,bytes:usize}
+struct VariableObservation {name_id:u32,name:Vec<u8>,present:bool,kind:u8,identity:Option<String>,license:Option<dm_output::typed_table::RowLicense>,strings:Option<dm_output::typed_table::PrefixLicense>,_lease:Option<dm_output::retained_memory::AllocationReservation>}
+
+impl Cache {
+ fn make_room(&mut self,bytes:usize){while self.bytes.saturating_sub(self.variable_bytes).saturating_add(bytes)>8*1024*1024{let Some(key)=self.order.pop_front()else{break;};if let Some((_,charge))=self.rows.remove(&key){self.bytes=self.bytes.saturating_sub(charge);}}}
+ fn variable_room(&mut self,bytes:usize){while self.variable_bytes.saturating_add(bytes)>8*1024*1024{let Some(id)=self.variable_order.pop_front()else{break;};if let Some((_,charge))=self.variables.remove(&id){self.variable_bytes=self.variable_bytes.saturating_sub(charge);self.bytes=self.bytes.saturating_sub(charge);}}}
+ fn variable(&mut self,image:&impl AssemblyImage,id:u32)->Result<Arc<VariableObservation>,String>{
+  if let Some((row,_))=self.variables.get(&id){if row.license.as_ref().is_some_and(|license|image.accepts_variable_row(license))&&row.strings.as_ref().is_some_and(|license|image.accepts_string_prefix(license)){return Ok(Arc::clone(row));}}
+  if let Some((_,charge))=self.variables.remove(&id){self.variable_bytes=self.variable_bytes.saturating_sub(charge);self.bytes=self.bytes.saturating_sub(charge);self.variable_order.retain(|old|*old!=id);}
+  let variable=image.variable(id as usize).map_err(|error|error.to_string())?;
+  let value=image.string_value(variable.name).map_err(|error|error.to_string())?;
+  let charge=value.as_ref().map_or(0,|value|value.len()).saturating_mul(2).saturating_add(1024);
+  self.variable_room(charge);
+  let lease=if charge<=8*1024*1024{self.variable_account.try_reserve(charge,8*1024*1024)}else{None};
+  let row=Arc::new(VariableObservation{name_id:variable.name,name:value.as_deref().unwrap_or_default().to_vec(),present:value.is_some(),kind:variable.kind,identity:image.variable_row_identity(id as usize).map_err(|error|error.to_string())?,license:image.variable_row_license(id as usize),strings:((variable.name as usize)<image.string_count()).then(||image.string_prefix_license()).flatten(),_lease:lease});
+  if row._lease.is_some()&&row.identity.is_some()&&row.license.is_some()&&row.strings.is_some()&&self.variables.len()<32768{self.variable_bytes=self.variable_bytes.saturating_add(charge);self.bytes=self.bytes.saturating_add(charge);self.variable_order.push_back(id);self.variables.insert(id,(Arc::clone(&row),charge));}
+  Ok(row)
+ }
+ pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes.saturating_add(self.variables.capacity().saturating_mul(std::mem::size_of::<(u32,(Arc<VariableObservation>,usize))>()+16)).saturating_add(self.variable_order.capacity().saturating_mul(std::mem::size_of::<u32>()))}
+ fn admit(&mut self,key:(bool,String),row:Arc<Projection>){let charge=row.charge()+key.1.capacity()+128;if charge>8*1024*1024{return;}self.make_room(charge);if self.rows.contains_key(&key){return;}self.bytes+=charge;self.order.push_back(key.clone());self.rows.insert(key,(row,charge));}
 }
 pub(super) struct Build<'a> {cache:&'a mut Cache,validated:HashMap<(bool,u32),Option<String>>,current:HashMap<(bool,u32),Arc<Projection>>,current_bytes:usize,hits:usize,derived:usize,licensed_rows:usize,licensed_strings:usize}
 impl<'a> Build<'a> {
@@ -108,15 +125,15 @@ impl<'a> Build<'a> {
    if valid{self.hits+=1;if self.current_bytes+row.charge()<=8*1024*1024{self.current_bytes+=row.charge();self.current.insert((native,id),Arc::clone(&row));}return Ok(row);}
    if let Some(key)=&key{if let Some((_,charge))=self.cache.rows.remove(key){self.cache.bytes=self.cache.bytes.saturating_sub(charge);self.cache.order.retain(|old|old!=key);}}
   }
-  self.derived+=1;let words=dmb.list_words(id).map_err(|error|error.to_string())?;let mut row=Projection::default();let mut cacheable=key.is_some();
-  if native {for id in &words {let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
+  self.derived+=1;let mut row=Projection::default();let mut cacheable=key.is_some();
+  if native {let words=dmb.list_words(id).map_err(|error|error.to_string())?;for id in &words {let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
    let path_value=dmb.string_value(proc.strings[0]).map_err(|e|e.to_string())?;let display_value=dmb.string_value(proc.strings[1]).map_err(|e|e.to_string())?;
    let path=path_value.as_deref().unwrap_or_default().to_vec();let display=display_value.as_deref().unwrap_or_default().to_vec();
    row.native.push(Native{path:path.clone(),display:display.clone(),path_present:path_value.is_some(),display_present:display_value.is_some()});
    let identity=dmb.proc_row_identity(*id as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:*id,identity,license:dmb.proc_row_license(*id as usize),strings:vec![(proc.strings[0],path_value.map(|_|path)),(proc.strings[1],display_value.map(|_|display))]});}else{cacheable=false;}}}
-  else {if words.len()%2!=0{return Err("malformed class declaration list".into());}for pair in words.chunks_exact(2){let variable=dmb.variable(pair[0] as usize).map_err(|error|error.to_string())?;
-   let value=dmb.string_value(variable.name).map_err(|e|e.to_string())?;let name=value.as_deref().unwrap_or_default().to_vec();
-   let field=Field{id:pair[0],flags:pair[1],name:name.clone(),present:value.is_some(),kind:Some(variable.kind)};if field.flags&1!=0{row.statics.push(field.clone());}row.fields.push(field);let identity=dmb.variable_row_identity(pair[0] as usize).map_err(|error|error.to_string())?;if let Some(identity)=identity{row.witnesses.push(Witness{id:pair[0],identity,license:dmb.variable_row_license(pair[0] as usize),strings:vec![(variable.name,value.map(|_|name))]});}else{cacheable=false;}}}
+  else {let pairs=match dmb.list_projection(id,dm_output::list_projection::Schema::VariablePairValues){Ok(rows)=>rows,Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!dm_output::source_error::is_required_source_error(&error)=>{let words=dmb.list_words(id).map_err(|error|error.to_string())?;if words.len()%2!=0{return Err("malformed class declaration list".into());}words.chunks_exact(2).map(|pair|[pair[0],pair[1]]).collect()},Err(error)=>return Err(error.to_string())};for pair in pairs{let variable=self.cache.variable(dmb,pair[0])?;
+   let field=Field{id:pair[0],flags:pair[1],name:variable.name.clone(),present:variable.present,kind:Some(variable.kind)};if field.flags&1!=0{row.statics.push(field.clone());}row.fields.push(field);if let Some(identity)=&variable.identity{row.witnesses.push(Witness{id:pair[0],identity:identity.clone(),license:variable.license.clone(),strings:vec![(variable.name_id,variable.present.then(||variable.name.clone()))]});}else{cacheable=false;}}}
+
   // Appending strings preserves an existing prefix but can make a previously
   // out-of-range negative ID valid. Only covered operands receive this license.
   if row.witnesses.iter().flat_map(|witness|witness.strings.iter()).all(|(id,_)|(*id as usize)<dmb.string_count()) {

@@ -262,3 +262,29 @@ bounded output adopter. Exact source/target identities and page extents guard
 receipt reuse; misses transfer in bounded batches and each owner still acquires
 its own dependency closure. Typed and code receipt metadata share an 8 MiB
 account. Build and full-output measurements for these changes are pending.
+
+## Combined producer build and remaining work
+
+The combined prototype executable built successfully in 4m21s after correcting
+the extracted module's path attribute. S stopped at 295.052s without DMB/RSC.
+Default-plan prefetch completed at 162.843s and type emission began at 166.257s.
+At 249.662s, overlapping counters reported wire 81.166s, finalization 51.947s
+and capture 38.525s. Peak private memory was 1045094400 bytes; OS reads/writes
+were 28769523359/22377933131 bytes. The actual physical class count was 44055,
+so the reserved parent-ID boundary was not the cause of this run's slowdown.
+
+The same-executable T retry stopped at 295.380s without DMB/RSC. Default-plan
+prefetch completed at 38.610s. At 258.087s, overlapping counters reported wire
+148.441s, operation prefetch 54.436s, finalization 29.375s and capture 14.301s.
+Peak private memory was 1210593280 bytes; OS reads/writes were
+20219773276/16866928278 bytes. Edit cases did not run.
+Inspection identifies two remaining repeated-work paths: inherited field
+projections duplicate variable/name observations, and owner-group prefetch
+retains source ownership through numerous small per-owner transactions.
+Producer-validated field reuse and cohort ownership transfer are being
+implemented. No full-output or edit-speed improvement is claimed yet.
+
+Source publication now batches up to 64 roots, matching the existing atomic
+pin limit. The 128-parent-row queue, 2 MiB pending payload, stage and admission
+limits remain enforced; ownership is still acquired after Applied publication
+and before stage release. This change has not yet been built or measured.
