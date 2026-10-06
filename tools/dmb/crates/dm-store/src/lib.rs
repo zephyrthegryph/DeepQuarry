@@ -433,7 +433,15 @@ impl Store {
         let (object_leaves,object_bytes)=objects.map_or((0,0),object_records::Prepared::publication_stats);
         let encoded_bytes = {encoded.iter().map(|(key,value)|key.len()+value.as_ref().map_or(0,|value|value.token().envelope().len())).sum::<usize>().saturating_add(object_bytes)};
         let transaction_started = Instant::now();
+        // Optional transaction-local acceleration for exact witnessed deletes.
+        // JSON key escaping is at most six bytes per input byte. Preadmit the
+        // key/digest/tree storage; larger windows or pressure use ordinary probes.
+        let head_cache_bound=if witnesses.len()<=1024&&encoded.values().any(Option::is_none){
+            witnesses.iter().try_fold(0usize,|sum,row|row.key.namespace.len().checked_add(row.key.name.len()).and_then(|n|n.checked_mul(6)).and_then(|n|n.checked_add(512)).and_then(|n|sum.checked_add(n))).filter(|&bytes|bytes<=2*1024*1024)
+        }else{None};
+        let head_cache_lease=head_cache_bound.and_then(|bytes|std::sync::Arc::new(dm_work::retained_memory::AllocationAccount::default()).try_reserve(bytes,2*1024*1024));
         let publish = |tx:&redb::WriteTransaction| {
+            let mut witnessed_delete_heads=BTreeMap::new();
             {
                                 let mut heads=tx.open_table(HEADS).map_err(error)?;
                 let mut payloads=tx.open_table(PAYLOADS).map_err(error)?;
@@ -445,6 +453,9 @@ impl Store {
                     } else {None};
                     if actual != witness.value_digest {
                         return Ok(Commit::Conflict);
+                    }
+                    if head_cache_lease.is_some()&&encoded.get(&name).is_some_and(Option::is_none){
+                        witnessed_delete_heads.insert(name,actual);
                     }
                 }
                 if !dependency_gc::validate_packed_admissions(&tx,admissions,&heads,&payloads)?{return Ok(Commit::Conflict);}
@@ -458,7 +469,10 @@ impl Store {
                         return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));
                     }
                     object_records::replace_owner(&tx,&mut gc_counts,&key,objects)?;
-                    let old_identity=heads.get(key.as_str()).map_err(error)?.map(|head|immutable_records::decode_head(head.value()).map(|identity|identity.0)).transpose()?;
+                    // Dependency/object publication does not mutate HEADS. Each
+                    // encoded key is unique, and consuming the cached observation
+                    // before its actual mutation prevents stale reuse.
+                    let old_identity=match witnessed_delete_heads.remove(&key){Some(identity)=>identity,None=>heads.get(key.as_str()).map_err(error)?.map(|head|immutable_records::decode_head(head.value()).map(|identity|identity.0)).transpose()?};
                     let new_identity=value.as_ref().map(|value|immutable_records::hex(value.token().identity().as_bytes()));
                     payload_gc::replace(&mut gc_counts,&key,old_identity.as_deref(),new_identity.as_deref())?;
                     match value {
