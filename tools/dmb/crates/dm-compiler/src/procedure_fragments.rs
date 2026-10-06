@@ -462,15 +462,39 @@ impl ProcedureFragments {
     fn flush_physical_objects(&mut self)->std::io::Result<()>{
         if self.physical_pending.is_empty(){return Ok(());}let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"physical object store unavailable"))?.clone();
         if self.projection_stage.is_none(){self.projection_stage=Some(store.begin_producer_stage(None)?);}let stage=self.projection_stage.as_ref().unwrap().clone();
-        for row in &self.physical_pending{
-            let bytes=row.bytes.clone();
-            if format!("{:x}",Sha256::digest(&bytes))!=row.artifact{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"physical writer receipt changed"));}
-            // Own the adopted same-store payload closure, through bounded
-            // intermediate nodes when a range exceeds direct writer fanout.
-            if !matches!(stage.write_named_owned(&[dm_store::Change::Put(row.key.clone(),bytes)],&Self::owned_range_edges(&stage,&row.key,&row.dependencies)?,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"physical object publication conflicted"));}
-            if self.projection_complete.len()>=8192{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"physical object receipt limit"));}
-            self.projection_complete.push(dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(row.artifact.clone())});
-        }self.physical_pending.clear();Ok(())
+        let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+        let mut start=0;let mut batches=0;
+        while start<self.physical_pending.len(){
+            let mut end=start;let mut bytes=0usize;let mut edges=0usize;
+            while end<self.physical_pending.len()&&end-start<64{
+                let row=&self.physical_pending[end];
+                let next_bytes=bytes.saturating_add(row.bytes.len()+row.key.namespace.len()+row.key.name.len()+128);
+                let next_edges=edges.saturating_add(row.dependencies.iter().map(|key|key.namespace.len()+key.name.len()+128).sum::<usize>());
+                if end>start&&(next_bytes>2*1024*1024||next_edges>1024*1024||self.physical_pending[start..end].iter().any(|seen|seen.key==row.key)){break;}
+                bytes=next_bytes;edges=next_edges;end+=1;
+            }
+            let rows=&self.physical_pending[start..end];
+            if self.projection_complete.len().saturating_add(rows.len())>8192{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"physical object receipt limit"));}
+            // Borrow already-owned immutable payloads. A bounded window shares
+            // one exact Applied publication rather than one transaction per row.
+            // Large fanouts become bounded intermediate roots; a single large
+            // direct row still receives its full metadata charge.
+            let direct_edges=rows.iter().map(|row|if row.dependencies.len()>1024{row.dependencies.len().div_ceil(128)*512}else{row.dependencies.iter().map(|key|key.namespace.len()+key.name.len()+128).sum::<usize>()}).sum::<usize>();
+            let charge=128*1024+direct_edges.saturating_mul(4);
+            let _lease=account.try_reserve(charge,40*1024*1024).ok_or_else(||std::io::Error::new(std::io::ErrorKind::Unsupported,"physical publication metadata pressure"))?;
+            let mut dependencies=std::collections::BTreeMap::new();
+            let mut payloads=Vec::with_capacity(rows.len());
+            for row in rows{
+                if format!("{:x}",Sha256::digest(&row.bytes))!=row.artifact{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"physical writer receipt changed"));}
+                dependencies.extend(Self::owned_range_edges(&stage,&row.key,&row.dependencies)?);
+                payloads.push((&row.key,row.bytes.as_slice()));
+            }
+            if !matches!(stage.write_named_borrowed(&payloads,&dependencies,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"physical object publication conflicted"));}
+            self.projection_complete.extend(rows.iter().map(|row|dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(row.artifact.clone())}));
+            batches+=1;start=end;
+        }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical parent publication: rows={} batches={batches}",self.physical_pending.len());}
+        self.physical_pending.clear();Ok(())
     }
     pub(super) fn portable_source_key(&self,name:&str)->Result<dm_store::Key,String>{self.projection_descriptor_key(name)?;Ok(self.projection_source_key(name))}
     pub(super) fn retain_portable_range(&mut self,portable:&super::range_recipe::PortableRange,barrier:Option<dm_output::wire_image::CodePublicationBarrier>)->Result<(String,dm_store::Key),String>{
@@ -491,15 +515,32 @@ impl ProcedureFragments {
     fn flush_portable_sources(&mut self)->std::io::Result<()>{
         if self.portable_pending.is_empty(){return Ok(());}let store=self.store.as_ref().ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotConnected,"portable source store unavailable"))?.clone();
         if self.projection_stage.is_none(){self.projection_stage=Some(store.begin_producer_stage(None)?);}let stage=self.projection_stage.as_ref().unwrap().clone();
-        for row in &self.portable_pending{
-            let witness=store.witness_many(std::slice::from_ref(&row.physical),64*1024,None)?;
-            if witness[0].value_digest.as_deref()!=Some(row.physical.name.as_str()){return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"portable physical receipt missing or changed"));}
-            if !matches!(stage.retain_named(&witness,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"portable physical owner conflict"));}
-            let edges=std::collections::BTreeMap::from([(row.key.clone(),vec![row.physical.clone()])]);
-            if !matches!(stage.write_named_owned(&[dm_store::Change::Put(row.key.clone(),row.bytes.clone())],&edges,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"portable source publication conflict"));}
-            if self.projection_complete.len()>=8192{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"portable receipt inventory bound"));}
-            self.projection_complete.push(dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(row.key.name.clone())});
-        }self.portable_pending.clear();Ok(())
+        let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+        let mut start=0;let mut batches=0;
+        while start<self.portable_pending.len(){
+            let mut end=start;let mut bytes=0usize;
+            while end<self.portable_pending.len()&&end-start<64{
+                let row=&self.portable_pending[end];
+                let next=bytes.saturating_add(row.bytes.len()+row.key.namespace.len()+row.key.name.len()+128);
+                if end>start&&(next>2*1024*1024||self.portable_pending[start..end].iter().any(|seen|seen.key==row.key)){break;}
+                bytes=next;end+=1;
+            }
+            let rows=&self.portable_pending[start..end];
+            if self.projection_complete.len().saturating_add(rows.len())>8192{return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput,"portable receipt inventory bound"));}
+            let charge=128*1024+rows.iter().map(|row|(row.key.namespace.len()+row.key.name.len()+row.physical.namespace.len()+row.physical.name.len()+512)*8).sum::<usize>();
+            let _lease=account.try_reserve(charge,8*1024*1024).ok_or_else(||std::io::Error::new(std::io::ErrorKind::Unsupported,"portable publication metadata pressure"))?;
+            let physical=rows.iter().map(|row|row.physical.clone()).collect::<Vec<_>>();
+            let witnesses=store.witness_many(&physical,1024*1024,None)?;
+            if witnesses.len()!=rows.len()||witnesses.iter().zip(rows).any(|(witness,row)|witness.key!=row.physical||witness.value_digest.as_deref()!=Some(row.physical.name.as_str())){return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"portable physical receipt missing or changed"));}
+            if !matches!(stage.retain_named(&witnesses,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"portable physical owner conflict"));}
+            let dependencies=rows.iter().map(|row|(row.key.clone(),vec![row.physical.clone()])).collect();
+            let payloads=rows.iter().map(|row|(&row.key,row.bytes.as_slice())).collect::<Vec<_>>();
+            if !matches!(stage.write_named_borrowed(&payloads,&dependencies,None)?,dm_store::Commit::Applied){return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock,"portable source publication conflict"));}
+            self.projection_complete.extend(rows.iter().map(|row|dm_store::ReadWitness{key:row.key.clone(),value_digest:Some(row.key.name.clone())}));
+            batches+=1;start=end;
+        }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE portable parent publication: rows={} batches={batches}",self.portable_pending.len());}
+        self.portable_pending.clear();Ok(())
     }
     pub(super) fn read_portable_source(&self,key:&dm_store::Key)->Result<Option<(super::range_recipe::PortableRange,String,Option<dm_store::Key>)>,String>{
         if self.portable_source_key(&key.name).ok().as_ref()!=Some(key){return Ok(None);}let Some(store)=&self.store else{return Ok(None);};

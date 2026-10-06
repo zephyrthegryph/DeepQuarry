@@ -1836,6 +1836,9 @@ fn procedure_range_proof(
     link_context:&str,
 )->Option<String> {
     let semantic=capture.semantic_override.clone().or_else(||graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors))?;
+    procedure_range_proof_from_semantic(&semantic,capture,link_context)
+}
+fn procedure_range_proof_from_semantic(semantic:&str,capture:&ProcedureRangeCapture,link_context:&str)->Option<String>{
     crate::content_hash::compact(b"dm-physical-procedure-range-v2",&(
         link_context,semantic,&capture.debug,capture.cursor,capture.incoming_strings,
     )).map(crate::content_hash::text)
@@ -1856,10 +1859,15 @@ fn persist_procedure_range(
     if argument_sources!=capture.argument_sources||emitted.len().checked_sub(capture.emitted_start)!=Some(capture.end-capture.start) {return Ok(());}
     prefix.observe(emitted,keys);
     let started=std::time::Instant::now();
-    let proof=procedure_range_proof(graph,keys,&capture,link_context);
+    // These immutable candidates and descriptors cannot change during range
+    // publication. Share this one validated producer result across the physical,
+    // composition and portable consumers instead of probing every leaf four times.
+    let validated_semantic=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors);
+    let composition_semantic=capture.semantic_override.clone().or_else(||validated_semantic.clone());
+    let proof=composition_semantic.as_deref().and_then(|semantic|procedure_range_proof_from_semantic(semantic,&capture,link_context));
     fragments.stats.range_proof_seconds+=started.elapsed().as_secs_f64();
     let Some(proof)=proof else {fragments.stats.range_semantic_misses+=1;return Ok(());};
-    if let (Some(key),Some(context))=(capture.projection_key,capture.projection_context.as_ref()) {if let Some(root)=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors){graph.retain_range_projection(key,&keys[capture.start..capture.end],&root,context);}}
+    if let (Some(key),Some(context),Some(root))=(capture.projection_key,capture.projection_context.as_ref(),validated_semantic.as_ref()) {graph.retain_range_projection(key,&keys[capture.start..capture.end],root,context);}
     let started=std::time::Instant::now();
     let physical=match image.export_range(capture.cursor) {
         Ok(physical)=>physical,
@@ -1876,7 +1884,6 @@ fn persist_procedure_range(
     let row=Arc::new(procedure_fragments::ProcedureRange {version:2,proof:proof.clone(),physical:Arc::new(physical),
         emitted:emitted.range(capture.emitted_start,emitted.len()).map(|row|row.proc_index).collect()});
     let physical_object=fragments.retain_physical_range(&row,barrier.clone()).map_err(|error|eprintln!("DM_STORE physical range writer fallback: {error}")).ok();
-    let composition_semantic=capture.semantic_override.clone().or_else(||graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors));
     if let (Some(semantic),Some(key))=(composition_semantic,crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&keys[capture.start..capture.end]).map(crate::content_hash::text)) {
         if let (Some(query),Some(context))=(capture.projection_key,capture.projection_context.as_ref()){composition.record_aggregate_child(graph,context,query,&semantic,capture.end-capture.start,&capture.debug,capture.cursor,row.physical.end());}
         if let (Some(plan),Some(query))=(capture.coarse_plan.as_ref(),capture.projection_key){composition.record_coarse_child(plan.clone(),graph,fragments,capture.start,capture.end,capture.cursor,row.physical.end(),output_coarse::Child{query,semantic:semantic.clone(),debug:capture.debug.clone(),physical:row.proof.clone(),length:capture.end-capture.start});}
@@ -1885,8 +1892,8 @@ fn persist_procedure_range(
         composition.record_string_transition(&row.proof,capture.incoming_strings,strings);
         composition.record_sidecars(&row.proof,emitted.range(capture.emitted_start,emitted.len()).cloned().collect::<Vec<_>>().into());
     }
-    if let Some(portable_proof)=graph.validated_range_identity(&keys[capture.start..capture.end],&capture.descriptors)
-        .and_then(|semantic|range_recipe::proof(&semantic,&capture.debug)) {
+    if let Some(portable_proof)=validated_semantic.as_deref()
+        .and_then(|semantic|range_recipe::proof(semantic,&capture.debug)) {
         match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
             Ok(portable)=>{
                 let portable_object=fragments.retain_portable_range(&portable,barrier).map_err(|error|eprintln!("DM_STORE portable immutable writer fallback: {error}")).ok();
@@ -5364,6 +5371,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                         stats.encode_seconds, stats.flush_seconds, stats.read_seconds, stats.decode_seconds,
                         graph_stats.prepared_persist_seconds,graph_stats.candidate_install_seconds,constant_entries,constant_evictions));
                     trace(&format!("procedure parent phases: prepare={parent_prepare_seconds:.3}s wait={parent_wait_seconds:.3}s section={parent_section_seconds:.3}s link={parent_link_seconds:.3}s records_helpers={parent_record_seconds:.3}s fragments={parent_fragment_seconds:.3}s"));
+                    trace(&format!("procedure range phases (nested cumulative): proof={:.3}s debug={:.3}s capture={:.3}s attempts={} semantic_misses={} capture_failures={}",stats.range_proof_seconds,stats.range_debug_seconds,stats.range_capture_seconds,stats.range_attempts,stats.range_semantic_misses,stats.range_capture_failures));
                     next_progress = progress_ordinal.saturating_add(1024);
                 }
                 if reusable {
