@@ -1323,6 +1323,7 @@ impl VirtualRangeView {
 /// One-shot prepared append. Semantic authorization stays with the caller;
 /// this retains exact physical preparation only until immediate consumption.
 pub struct PreparedRangeAppend {
+ _content_prefix_leases:Vec<AllocationReservation>,
  range:Arc<PhysicalRange>,procs:Vec<crate::typed_table::TableSegment<Proc>>,variables:Vec<crate::typed_table::TableSegment<Variable>>,lists:Vec<ListSourceSegment>,
  targets:Vec<(OwnerTarget,u32,u32)>,prefixes:Vec<(u32,usize,Option<[u8;32]>)>,replacements:Vec<(u32,Vec<u32>)>,footer_appends:Vec<(u32,Vec<u32>)>,source_prefixes:Vec<(u32,ListReferenceIdentity)>,source_replacements:Vec<(u32,VerifiedCodeHandle)>,store:Arc<CodeObjectStore>,
 }
@@ -2017,6 +2018,7 @@ impl WireImageBuilder {
             else if (event.after as usize)<range.start.lists {observed.entry(event.after).or_default().push(event);}
         }
         for target in targets.keys() {if let OwnerTarget::Class {class,..}=target {self.classes.row_mut(*class as usize)?;}}
+        let mut content_prefix_leases=Vec::new();let content_prefix_account=Arc::new(AllocationAccount::default());
         let source_width=if range.start.header_flags&0x4000_0000!=0{4}else{2};let mut prefixes=Vec::new();let mut replacements=Vec::new();let mut footer_appends=Vec::new();let mut source_prefixes=Vec::new();let mut source_replacements=Vec::new();let mut bytes=0usize;let mut patch_ids=std::collections::HashSet::new();
         for patch in &range.patches {
             if !patch_ids.insert(patch.id) {return Err(invalid("duplicate owner list patch"));}
@@ -2026,7 +2028,30 @@ impl WireImageBuilder {
             let mut expected:Vec<_>=events.iter().flat_map(|event|event.words()).collect();if patch.prepend {expected.reverse();}if expected!=patch.words {return Err(invalid("owner list patch operand mismatch"));}
             if let Some(identity)=&patch.before_identity{
                 if !patch.before_source.as_ref().is_some_and(|handle|handle.valid()&&handle.digest==identity.digest&&handle.words==identity.words&&handle.width==identity.width)||patch.before_digest!=[0;32]||identity.words!=patch.before_len||identity.width!=source_width||patch.variable_pairs&&(patch.prepend||patch.before_len%2!=0||patch.words.len()%2!=0){return Err(invalid("owner source patch shape"));}
-                let current=self.lists.reference_identity(patch.id as usize,source_width)?.ok_or_else(||invalid("owner source prefix missing"))?;if current!=*identity{return Err(invalid("owner source prefix changed"));}
+                let current=self.lists.reference_identity(patch.id as usize,source_width)?.ok_or_else(||invalid("owner source prefix missing"))?;
+                let store=self.lists.store.as_ref().ok_or_else(||invalid("owner source store missing"))?;
+                if current!=*identity {
+                    if current.width!=identity.width||current.words!=identity.words||current.words>u16::MAX as usize{return Err(io::Error::new(io::ErrorKind::InvalidData,format!("owner source prefix changed: id={} saved_kind={:?} current_kind={:?} saved_words={} current_words={} saved_width={} current_width={}",patch.id,identity.kind,current.kind,identity.words,current.words,identity.width,current.width)));}
+                    // Both decoded sequences and transient encoded buffers are admitted
+                    // before demanding the authenticated saved/current producer sources.
+                    let scratch=current.words.checked_mul(32).and_then(|n|n.checked_add(128*1024)).ok_or_else(||invalid("owner prefix comparison overflow"))?;
+                    let _scratch=content_prefix_account.try_reserve(scratch,BUDGET).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"owner prefix comparison workspace"))?;
+                    let expected=patch.source_words(store)?.ok_or_else(||invalid("owner prefix source missing"))?;
+                    let actual=self.lists.read_words(patch.id as usize)?;
+                    if expected.as_slice()!=actual.as_slice(){let mismatch=expected.iter().zip(actual.iter()).position(|(a,b)|a!=b).unwrap_or(expected.len().min(actual.len()));return Err(io::Error::new(io::ErrorKind::InvalidData,format!("owner source prefix changed: id={} saved_kind={:?} current_kind={:?} first_mismatch={} saved_word={:?} current_word={:?} saved_words={} current_words={} width={}",patch.id,identity.kind,current.kind,mismatch,expected.get(mismatch).map(|word|format!("{word:08x}")),actual.get(mismatch).map(|word|format!("{word:08x}")),expected.len(),actual.len(),current.width)));}
+                }
+                // The actual current producer identity, not the saved recipe spelling,
+                // is the entry witness consumed by append_prepared_once.
+                let identity=&current;
+                if let Some(words)=self.lists.resident_words(patch.id as usize){
+                    let length=words.len().checked_add(patch.words.len()).ok_or_else(||invalid("owner list size overflow"))?;
+                    if patch.variable_pairs&&length>u16::MAX as usize{return Err(invalid("footer append shape mismatch"));}
+                    let retained=length.checked_mul(4).and_then(|n|n.checked_add(identity.digest.capacity()+512)).ok_or_else(||invalid("owner resident prefix accounting overflow"))?;
+                    bytes=bytes.checked_add(retained).ok_or_else(||invalid("owner patch byte overflow"))?;if bytes>BUDGET{return Err(invalid("owner patch replay exceeds bound"));}
+                    let lease=content_prefix_account.try_reserve(retained,BUDGET).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"owner resident prefix workspace"))?;
+                    let mut replacement=Vec::with_capacity(length);if patch.prepend{replacement.extend_from_slice(&patch.words);replacement.extend_from_slice(words);}else{replacement.extend_from_slice(words);replacement.extend_from_slice(&patch.words);}
+                    source_prefixes.push((patch.id,identity.clone()));replacements.push((patch.id,replacement));content_prefix_leases.push(lease);continue;
+                }
                 let ListObject::Addressed(handle)=self.lists.rows.get_owned(patch.id as usize)?else{return Err(invalid("owner source prefix is not addressed"));};let output=self.lists.store.as_ref().ok_or_else(||invalid("owner source store missing"))?.extend_handle(&handle,&patch.words,patch.prepend)?;
                 bytes=bytes.checked_add(output.resident_bytes()+identity.digest.capacity()+256).ok_or_else(||invalid("owner source patch charge overflow"))?;if bytes>BUDGET{return Err(invalid("owner source patch exceeds bound"));}source_prefixes.push((patch.id,identity.clone()));source_replacements.push((patch.id,output));continue;
             }
@@ -2056,7 +2081,7 @@ impl WireImageBuilder {
         self.procs.prepare_append_segments(&proc_segments)?;self.variables.prepare_append_segments(&variable_segments)?;self.lists.prepare_append_source_segments(&list_segments)?;
         for (current,added) in [(self.strings.len(),range.strings.len()),(self.references.len(),range.references.len()),(self.instances.len(),range.instances.len())] {u32::try_from(current.checked_add(added).ok_or_else(||invalid("physical range count overflow"))?).map_err(io::Error::other)?;}
         let targets=targets.into_iter().map(|(target,after)|(target,initial_targets[&target],after)).collect();
-        Ok(PreparedRangeAppend{range:Arc::new(range.clone()),procs:proc_segments,variables:variable_segments,lists:list_segments,targets,prefixes,replacements,footer_appends,source_prefixes,source_replacements,store})
+        Ok(PreparedRangeAppend{_content_prefix_leases:content_prefix_leases,range:Arc::new(range.clone()),procs:proc_segments,variables:variable_segments,lists:list_segments,targets,prefixes,replacements,footer_appends,source_prefixes,source_replacements,store})
     }
     /// Rechecks exact entry guards without rebuilding source segment tables.
     pub fn append_prepared_once(&mut self,prepared:PreparedRangeAppend)->io::Result<()> {
