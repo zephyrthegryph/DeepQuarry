@@ -122,3 +122,33 @@ admission fix seals prior output before the next owner at 1.5 MiB live member
 workspace, preserving 2.5 MiB for scratch within the existing 4 MiB limit.
 It does not increase the quota and does not finalize the current live scope.
 Full-output impact is pending a new bounded benchmark.
+
+## Owner-admission executable and next combined fixes
+
+Run J used executable6b263bc1b4 (the earlier admission seal), two workers,
+1536MiB retained and2048MiB hard process memory. It timed out at295.012s in
+cold semantic publication, before owner output. Peak private784154624bytes;
+reads19662828524bytes, writes14906955405bytes. No DMB/RSC or edit timings.
+
+Same-executable retry K timed out at296.272s (deadline monitoring/termination
+latency included). It completed semantic model construction from17.174s to
+93.324s and began type defaults at102.083s. At nine1024-owner windows,
+cumulative ownerplan demand1.475s, semanticplans9.905s, prefetch0.961s,
+wire139.743s; nested finalization51.890s/2216calls. Pending admission seals
+frequently contained one owner because total member workspace also included
+optional cache-only leases. Shared scratch fallback still recurred later in
+the run; initial low count did not establish a complete fix. Peak private
+1232867328bytes; reads12452802057bytes, writes8978448759bytes.
+Receipts: .cache/bench-publication-20261005-{j,k}/iteration.json.
+
+Committed next fixes, not included in J/K:
+- bounded genuinely-demanded changed-owner plan reads, original order and
+  exact current descriptors retained; optional pressure uses scalar fallback;
+- schema sites collected from frozen capture rows before typed-page sealing,
+  avoiding a subsequent typed-row readback; bounded leases cover sites/keys;
+- evict only cache-owned member facades before checking seal pressure;
+  pending/active/escaped sources preserve their actual leases.
+
+A combined Cargo-j1 build and full-output benchmark are pending. No Rust
+unit tests, DM tests, or DreamDaemon were run. These failed attempts establish
+bottlenecks, not a successful compilation time or completion of the project.
