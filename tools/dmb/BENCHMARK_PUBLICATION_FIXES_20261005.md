@@ -100,3 +100,25 @@ took38.027s and encoded135039203bytes. Different reuse and workers prevent an
 isolated attribution. At21windows G still had cumulative ownerplan demand44.374s,
 semantic plans17.805s, output emission119.209s. Full output remains unverified.
 A receipt-priority route fix plus cross-source owner-plan read batching is next.
+
+## Receipt-first owner demand and deferred-output admission
+
+Runs H and I used executable b6ea6f685f, two workers, a 1536 MiB retained
+budget, and a hard 2048 MiB process limit. Both hit the overall 295-second
+compiler deadline. Neither produced DMB/RSC output; edit cases were skipped.
+H used the new compiler fingerprint; I reused H's disk artifacts.
+
+At 20 owner windows, I measured cumulative owner-plan demand 2.255s, semantic
+plans 16.943s, prefetch 4.014s, and output emission 148.761s. G measured owner
+plan demand 44.374s at 21 windows. These are overlapping phase measurements,
+not full compilation timings or a controlled isolated speedup.
+I peak private memory was 1263714304 bytes, reads 12150306589 bytes, writes
+9873543849 bytes. Receipt: .cache/bench-publication-20261005-i/iteration.json.
+
+I reported 13409 owner metadata fallbacks due to the fixed 4 MiB member-source
+workspace. Raising the global retained budget did not fix this local account.
+Pending output retains owner source leases until its cohort is sealed. The
+admission fix seals prior output before the next owner at 1.5 MiB live member
+workspace, preserving 2.5 MiB for scratch within the existing 4 MiB limit.
+It does not increase the quota and does not finalize the current live scope.
+Full-output impact is pending a new bounded benchmark.
