@@ -220,12 +220,14 @@ struct OwnerMetadata {
  #[serde(deserialize_with="prefetch_rows")] ordered_keys:Vec<String>,#[serde(deserialize_with="prefetch_rows")] members:Vec<member_source::MemberLocator>,
  header:Option<dm_output::class_recipe::SymbolicClassRecipe>,
  output:Option<declaration_objects::OwnerOutput>,prefetch:Option<ClosedPrefetch>,
+ #[serde(deserialize_with="prefetch_rows")] dependencies:Vec<Key>,
 }
 #[derive(Serialize)]
 struct BorrowedOwnerMetadata<'a> {
  version:u8, ordered_keys:&'a [String],members:&'a [member_source::MemberLocator],
  header:Option<&'a dm_output::class_recipe::SymbolicClassRecipe>,
  output:Option<&'a declaration_objects::OwnerOutput>,prefetch:Option<&'a ClosedPrefetch>,
+ dependencies:&'a [Key],
 }
 #[derive(Default)]
 struct Cache {groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<ClosedPrefetch>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_absent:HashSet<String>,group_demand_reads:usize,group_demand_hits:usize,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize}
@@ -344,13 +346,15 @@ fn reserve_owner_scratch(cache:&mut Cache,bytes:usize)->std::io::Result<dm_work:
  },Err(error)=>return Err(error)}}
 }
 fn owner_metadata_scaffolding(bytes:&[u8])->std::io::Result<usize>{
- let mut fields=owner_budget::Array::new(bytes,6)?;
- if fields.len()!=6{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner metadata field count"));}
+ let mut fields=owner_budget::Array::new(bytes,7)?;
+ if fields.len()!=7{return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"owner metadata field count"));}
  fields.next()?;
  let ordered=owner_budget::Array::new(fields.next()?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner ordered keys absent"))?,4096)?.len();
  let members=owner_budget::Array::new(fields.next()?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner member locators absent"))?,4096)?.len();
- while fields.next()?.is_some(){}fields.finish()?;
- Ok((ordered+members).saturating_mul(64).saturating_add(4096))
+ for _ in 0..3{fields.next()?;}
+ let dependencies=owner_budget::Array::new(fields.next()?.ok_or_else(||std::io::Error::new(std::io::ErrorKind::InvalidData,"owner dependencies absent"))?,4096)?.len();
+ fields.finish()?;
+ Ok((ordered+members+dependencies).saturating_mul(128).saturating_add(4096))
 }
 fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,context:&Arc<OwnerArtifactContext>,keys:&[String])->Result<(),String> {
  let transport=match reserve_owner_scratch(cache,1024*1024){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>return Ok(()),Err(error)=>return Err(error.to_string())};
@@ -383,7 +387,7 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
   let _scratch=match reserve_owner_scratch(cache,allowance.saturating_add(scaffolding)){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>continue,Err(error)=>return Err(error.to_string())};
   let mut value:OwnerMetadata=rmp_serde::from_slice(&bytes).map_err(|e|format!("owner metadata decode: {e}"))?;
   let expected=&value.ordered_keys;let member_keys:HashSet<_>=value.members.iter().map(|row|row.key()).collect();let expected_keys:HashSet<_>=expected.iter().map(String::as_str).collect();
-  if value.version!=2||expected.len()>4096||member_keys!=expected_keys||member_keys.len()!=value.members.len()||owner_key(expected)!=*key
+  if value.version!=3||value.dependencies.len()>4096||value.dependencies.windows(2).any(|keys|keys[0]>=keys[1])||expected.len()>4096||member_keys!=expected_keys||member_keys.len()!=value.members.len()||owner_key(expected)!=*key
     ||value.header.as_ref().is_some_and(|row|!row.valid())||value.output.as_ref().is_some_and(|row|!row.recipe.valid()){
    return Err("owner metadata source identity mismatch".into());
   }
@@ -561,9 +565,12 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
   let mut output=output;
   if let Some(output)=output.as_mut(){children.extend(Arc::make_mut(output).physical.adopt_payloads(records.store(),&stage).map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?);}
   children.sort();children.dedup();
-  let bytes=encode_owner(&BorrowedOwnerMetadata {version:2,ordered_keys:expected,members:&locators,header:header.as_deref(),output:output.as_deref(),prefetch:prefetch.as_ref()},false).map_err(|e|e.to_string())?;
+  if children.len()>4096{return Err("owner metadata dependency inventory bound".into());}
+  let bytes=encode_owner(&BorrowedOwnerMetadata {version:3,ordered_keys:expected,members:&locators,header:header.as_deref(),output:output.as_deref(),prefetch:prefetch.as_ref(),dependencies:&children},false).map_err(|e|e.to_string())?;
   let barrier=output.as_ref().and_then(|output|output.physical.publication_barrier());
   if let Some(barrier)=&barrier{barrier.commit().map_err(|e|e.to_string())?;}
+  // The canonical payload includes the exact sorted child inventory. Its SHA
+  // binds both metadata and immutable edges, including runtime adoption groups.
   let root=format!("owner-metadata:{:x}",Sha256::digest(&bytes));
   // Both authored rows become visible together. The selector owns the new
   // immutable metadata, whose complete member/output closure is already staged.

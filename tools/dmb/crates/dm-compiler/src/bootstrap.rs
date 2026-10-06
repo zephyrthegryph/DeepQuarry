@@ -3907,6 +3907,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     declaration_objects::flush_output_window(&mut dmb)?;
     default_wire_time+=wire_started.elapsed();
+    trace(&format!("type default window: owners={} cumulative_ownerplans={:.3}s cumulative_semanticplans={:.3}s cumulative_operation_prefetch={:.3}s cumulative_wire={:.3}s nested_owner_phases={}",window.len(),owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64(),declaration_objects::timing_report(&owner_timing_before)));
     }
     if let Some(context)=session.owner_artifacts.as_ref(){context.finish_generation()?;}
     {let(now_attempts,now_hits,now_owners)=declaration_objects::composition_stats();trace(&format!("declaration allocation compositions: attempts={} hits={} owners={} max_owners=64",now_attempts.saturating_sub(composed_before.0),now_hits.saturating_sub(composed_before.1),now_owners.saturating_sub(composed_before.2)));}

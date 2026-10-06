@@ -1,0 +1,89 @@
+# Publication fixes, 2026-10-05
+
+This records full-output attempts, not preparation-only compiler timings.
+No Rust tests, DM tests, or DreamDaemon were run.
+
+## Prior bounded measurements
+
+The prototype executable preceding commit 98d9cf3627 used opt-level=1 for
+dm-compiler/dm-compiled, one worker, a 2048 MiB process limit and a 300 s
+whole-run deadline (five seconds reserved for cleanup). Both attempts failed
+to produce a DMB, so subsequent edit cases were not measured.
+
+| Run | Full baseline | Peak private memory | Logical reads | Logical writes |
+| --- | ---: | ---: | ---: | ---: |
+| A | timed out at 295.232 s | 546 MiB | 13.31 GB | 8.12 GB |
+| B | timed out at 295.088 s | 901 MiB | 18.96 GB | 4.53 GB |
+
+Receipts: E:/dmb-bench-publication-fixes-20261005-a/iteration.json and
+E:/dmb-bench-publication-fixes-20261005-b/iteration.json.
+
+Run B spent about 133 s recovering an existing resolved-declarations database
+before later work. The first recovery attempt reached its next callback after
+118 s and was rejected by its 30 s recovery budget; retry took about 14 s.
+The 14 s retry alone is not the total startup recovery cost.
+
+Run B declaration snapshot was 6.072 s; symbolic declaration model preparation
+was 60.255 s. These nested phases are diagnostic evidence and must not be
+presented as full compilation latency.
+
+## Implemented after these measurements
+
+- Batched source owner plans, groups and source heads under bounded admission.
+- Removed the secondary JSON owner-plan cache; the semantic source DAG owns it.
+- Enabled redb quick-repair allocator snapshots for durable transactions.
+  Existing dirty databases still require their initial full recovery.
+- Batched initializer physical range sealing (32 ranges, bounded admitted bytes).
+- Removed duplicate typed-facet eligibility publication.
+
+The executable must be rebuilt before measuring these combined fixes.
+Next run uses a fresh project cache on C: to isolate legacy recovery. It is not
+an isolated speed comparison against the older E: cache configuration.
+
+## Combined-fixes fresh-cache measurement
+
+Commit fe6520ef3f executable built successfully with Cargo -j1 (no tests).
+The initial rebuild took8m05s with other user builds also active; a final
+rebuild incorporated the late facet cleanup before benchmarking.
+
+Fresh project-cache full baseline timed out at295.020s without a DMB.
+Peak private memory778747904bytes; logical reads20.89GB, writes17.92GB.
+Source expansion17.635s, preprocessing persistence101.137s, combined prepared
+plus preprocessing persistence114.902s; nested timings are not additive.
+Declaration snapshot15.030s; skeleton identity20.327s elapsed; default-plan
+prefetch began24.968s into the compiler stage and did not complete by cutoff.
+
+Receipt: .cache/bench-publication-20261005-a/iteration.json in this worktree.
+The run proves memory stayed bounded but does not establish acceptable full
+compilation speed or successful output. A same-executable disk-cache retry is
+being measured separately. An additional readset recipe batching fix was
+committed after this measurement and is not included in this executable.
+
+### Same-executable retry B
+
+Baseline returned a typed source failure after111.889s:
+`source roster decode exceeds bound`. No DMB/RSC was produced, and edit cases were skipped.
+This is a failure latency, not a successful compilation timing.
+Receipt: .cache/bench-publication-20261005-b/iteration.json.
+Peak private memory723968000bytes; reads4.80GB; writes3.73GB.
+
+A roster-specific decoder allocation fix is under implementation. Generic
+MessagePack budgeting charged every byte of digest arrays as a separately
+allocated scalar, rejecting valid compact source rosters.
+
+## Roster-corrected executable
+
+Commit7f4617a253 built successfully with Cargo -j1 in6m21s.
+Run C (new compiler cache fingerprint) still timed out at295s, reaching type
+defaults. Combined preprocess/prepared persistence improved to68.139s; default
+prefetch took149.281s. This is not full output success.
+
+Same-executable retry D timed out at295.087s during type defaults. Combined
+persistence4.949s; default-prefetch35.470s. Peak private memory1181282304bytes
+(~1127MiB), reads22.69GB, writes10.93GB. No DMB/RSC and no edit timings.
+Receipts: .cache/bench-publication-20261005-{c,d}/iteration.json.
+
+Type-default trace showed repeated immutable metadata conflicts. A payload-only
+metadata name does not account for differing exact owned dependency-group roots.
+Further metadata identity fix is under implementation. The store-level addressed
+map shard handoff batching committed after D is also not in that executable.
