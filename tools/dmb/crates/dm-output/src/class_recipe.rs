@@ -11,6 +11,23 @@ pub enum ClassOperand {Absent,Incoming(ClassReferenceSite),Current(ClassReferenc
 pub struct SymbolicClassRecipe {row:Class,sites:Vec<ClassOperand>,witness:ObjectWitness}
 fn identity(row:&Class,sites:&[ClassOperand])->io::Result<String> {let bytes=rmp_serde::to_vec(&(row,sites)).map_err(io::Error::other)?;Ok(format!("{:x}",Sha256::digest(bytes)))}
 impl SymbolicClassRecipe {
+    /// Conservative owned capacity charge; shared witness backing is counted
+    /// in full so an escaped recipe never relies on another owner's admission.
+    pub fn resident_bytes(&self)->usize {
+        fn shared<T>(values:&crate::shared_values::SharedValues<T>)->usize {
+            32usize.saturating_add(std::mem::size_of::<Vec<T>>()).saturating_add(values.capacity().saturating_mul(std::mem::size_of::<T>()))
+        }
+        let witness=&self.witness;
+        let mut bytes=std::mem::size_of::<Self>().saturating_add(32)
+            .saturating_add(self.sites.capacity().saturating_mul(std::mem::size_of::<ClassOperand>()))
+            .saturating_add(witness.semantic_identity.capacity()).saturating_add(witness.recipe_identity.capacity())
+            .saturating_add(shared(&witness.symbol_ids)).saturating_add(shared(&witness.string_ids))
+            .saturating_add(shared(&witness.debug_ids)).saturating_add(shared(&witness.read_identities))
+            .saturating_add(shared(&witness.scalar_reads)).saturating_add(shared(&witness.unresolved_debug));
+        for operand in &self.sites {if let ClassOperand::Named{name,..}=operand{bytes=bytes.saturating_add(name.capacity());}}
+        for identity in &witness.read_identities {bytes=bytes.saturating_add(identity.capacity());}
+        bytes
+    }
     pub fn capture(semantic_identity:&str,incoming_identity:&str,mut row:Class,sites:Vec<ClassOperand>)->io::Result<Self> {
         if sites.len()!=ClassReferenceSite::ALL.len(){return Err(io::Error::new(io::ErrorKind::InvalidData,"class recipe footprint incomplete"));}
         for site in ClassReferenceSite::ALL {site.write(&mut row,0);}

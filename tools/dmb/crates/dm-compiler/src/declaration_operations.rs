@@ -524,6 +524,33 @@ pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArt
  if let Some((members,header,output,prefetch,_))=cache.groups.get(group) {let receipt=prefetch.as_ref().and_then(|proof|OwnedClosedPrefetch::new(members,proof));return Ok((HashMap::new(),Arc::clone(members),header.clone(),output.clone(),receipt,true));}
  Ok((keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),Arc::new(member_source::MemberSet::default()),None,None,None,false))
 }
+// Deferred output metadata owns an explicit lease independent of the caller's
+// schema window. It follows every escaped Arc through cache retention/eviction.
+fn output_metadata_account()->Arc<dm_work::retained_memory::AllocationAccount>{static ACCOUNT:OnceLock<Arc<dm_work::retained_memory::AllocationAccount>>=OnceLock::new();ACCOUNT.get_or_init(||Arc::new(Default::default())).clone()}
+fn queued_output_bytes(output:&declaration_objects::OwnerOutput,target:&dm_store::Store)->usize{
+ use dm_output::range_relocation::RangeOperand;
+ let operand=|value:&RangeOperand|match value{RangeOperand::External{key,..}|RangeOperand::String{key}|RangeOperand::Debug{key}=>key.capacity(),_=>0};
+ let mut bytes=std::mem::size_of::<declaration_objects::OwnerOutput>()+64+output.physical.own_resident_bytes()+output.recipe.resident_bytes()+output.input.capacity();
+ // Runtime source metadata is independently leased; this allowance includes
+ // owned descriptor strings rewritten during adoption before metadata publish.
+ let target_path=target.database_path().as_os_str().len().saturating_mul(4);
+ bytes=bytes.saturating_add(output.physical.procs.iter().chain(&output.physical.variables).map(|row|row.page.source.as_ref().map_or(0,|source|source.database.capacity().saturating_mul(4).saturating_add(source.namespace.capacity())).saturating_add(target_path).saturating_add(512)).sum::<usize>());
+ bytes=bytes.saturating_add((output.physical.lists.len()+output.physical.patches.len()).saturating_mul(target_path.saturating_add(512)));
+ bytes=bytes.saturating_add(output.strings.capacity()*std::mem::size_of::<(Vec<u8>,u32)>()+output.strings.iter().map(|(value,_)|value.capacity()).sum::<usize>());
+ bytes=bytes.saturating_add(output.resources.capacity()*std::mem::size_of::<(String,u32)>()+output.resources.iter().map(|(name,_)|name.capacity()).sum::<usize>());
+ bytes=bytes.saturating_add(output.dynamic.capacity()*std::mem::size_of::<crate::bootstrap::PendingDynamic>()+output.dynamic.iter().map(|value|value.name.capacity()+value.expression.capacity()).sum::<usize>());
+ if let Some(recipe)=&output.relocation{
+  bytes=bytes.saturating_add(recipe.payload_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<dm_output::range_relocation::RangeSite>()+recipe.sites.iter().map(|site|operand(&site.operand)).sum::<usize>());
+  bytes=bytes.saturating_add(recipe.owner_prefixes.capacity()*std::mem::size_of::<dm_output::range_relocation::OwnerPrefixRecipe>()+recipe.owner_prefixes.iter().map(|row|row.expected.capacity()*4+row.members.capacity()*std::mem::size_of::<RangeOperand>()+row.members.iter().map(operand).sum::<usize>()).sum::<usize>());
+ }
+ bytes=bytes.saturating_add(output.string_reads.capacity()*std::mem::size_of::<super::range_recipe::StringRead>()+output.string_reads.iter().map(|row|row.bytes.len()+32).sum::<usize>());
+ bytes=bytes.saturating_add(output.statics.capacity()*std::mem::size_of::<(String,u32,bool)>()+output.statics.iter().map(|(name,_,_)|name.capacity()).sum::<usize>());
+ bytes=bytes.saturating_add(output.variable_bindings.capacity()*std::mem::size_of::<OwnerVariableBinding>()+output.variable_bindings.iter().map(|row|row.key.capacity()+row.owner.capacity()+row.name.capacity()).sum::<usize>());
+ if let Some(rows)=&output.declaration_reads{bytes=bytes.saturating_add(rows.capacity()*std::mem::size_of::<DeclarationReadSet>()+rows.iter().map(DeclarationReadSet::retained_bytes).sum::<usize>());}
+ if output.binding_receipt.is_some(){bytes=bytes.saturating_add(std::mem::size_of::<crate::bootstrap::canonical::ClassBindingReceipt>()+32);}
+ if let Some(names)=&output.named_fields{bytes=bytes.saturating_add(names.retained_bytes());}
+ bytes
+}
 struct PendingOwner {
  group:String,expected:Vec<String>,changed:HashMap<String,Arc<[u8]>>,inherited:OwnerMemberBytes,
  header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,
@@ -576,11 +603,14 @@ fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,pending:&mut Vec<(P
 pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String>{
  if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)&&!inherited.contains_key(key)){return Ok(());}
  let Some(context)=context else{return Ok(());};
- let charge=expected.iter().fold(4096usize,|sum,key|sum.saturating_add(key.capacity().saturating_mul(4)).saturating_add(4096)).saturating_add(encoded.values().map(|row|row.capacity()+128).sum::<usize>()).saturating_add(group.len()*4);
+ let input_charge=expected.iter().fold(4096usize,|sum,key|sum.saturating_add(key.capacity().saturating_mul(4)).saturating_add(4096)).saturating_add(encoded.values().map(|row|row.capacity()+128).sum::<usize>()).saturating_add(group.len()*4);
+ let output_charge=output.as_ref().map_or(0,|value|queued_output_bytes(value,context.records.store()));
+ let header_charge=header.as_ref().map_or(0,|value|value.resident_bytes()+32);
+ let charge=input_charge.saturating_add(output_charge).saturating_add(header_charge);
  let flush=OWNER_PUBLICATIONS.with(|queue|{let queue=queue.borrow();queue.rows.len()>=32||queue.bytes.saturating_add(charge)>LIMIT||queue.rows.iter().any(|row|row.group==group||!Arc::ptr_eq(&row.context,context))});
  if flush{flush_owner_publications()?;}
  if charge>LIMIT{return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));}
- let Some(lease)=publication_account().try_reserve(charge,LIMIT)else{flush_owner_publications()?;return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));};
+ let Some(lease)=publication_account().try_reserve(input_charge.saturating_add(header_charge),LIMIT)else{flush_owner_publications()?;return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));};
  let scratch={let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());match reserve_owner_scratch(&mut cache,1024*1024+expected.len().saturating_mul(256)+4096){Ok(value)=>value,Err(error)=>{eprintln!("DM_STORE owner publication prepare fallback: {error}");return Ok(());}}};
  let mut changed=HashMap::new();let mut total=0usize;
  for key in expected{
@@ -591,10 +621,20 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
  // Include newly encoded bytes before retaining them; the reservation precedes
  // all queue copies. Oversize uses the synchronous existing publication path.
  let full=charge.saturating_add(total);
+ let input_full=input_charge.saturating_add(header_charge).saturating_add(total);
  if full>LIMIT{drop(changed);drop(scratch);drop(lease);return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));}
  let mut lease=lease;
- if full>charge{drop(lease);let Some(admitted)=publication_account().try_reserve(full,LIMIT)else{drop(changed);drop(scratch);flush_owner_publications()?;return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));};lease=admitted;}
+ if input_full>input_charge.saturating_add(header_charge){drop(lease);let Some(admitted)=publication_account().try_reserve(input_full,LIMIT)else{drop(changed);drop(scratch);flush_owner_publications()?;return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));};lease=admitted;}
  drop(scratch);
+ if OWNER_PUBLICATIONS.with(|queue|queue.borrow().bytes.saturating_add(full)>LIMIT){flush_owner_publications()?;}
+ let mut output=output;
+ if let Some(value)=output.as_mut(){
+  // Preadmit the actual cloned metadata before Arc::make_mut allocates it.
+  // The input/output aggregate still obeys the fixed4MiB queue guard, while
+  // escaped output leases use only the existing process AdmissionBudget.
+  let Some(output_lease)=output_metadata_account().try_reserve(output_charge,usize::MAX)else{drop(changed);drop(lease);flush_owner_publications()?;return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));};
+  Arc::make_mut(value).publication_lease=Some(Arc::new(output_lease));
+ }
  OWNER_PUBLICATIONS.with(|queue|{let mut queue=queue.borrow_mut();queue.bytes=queue.bytes.saturating_add(full);queue.rows.push(PendingOwner{group:group.to_owned(),expected:expected.to_vec(),changed,inherited:inherited.clone(),header,output,prefetch,context:context.clone(),_lease:lease});});
  let full=OWNER_PUBLICATIONS.with(|queue|queue.borrow().rows.len()>=32);
  if full{flush_owner_publications()?;}Ok(())
