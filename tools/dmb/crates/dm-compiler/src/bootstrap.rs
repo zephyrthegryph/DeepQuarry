@@ -7593,8 +7593,11 @@ fn emit_class_default_uncached(
             } else {
                 list_id
             };
-            dmb.list_mut(list_id).map_err(|error|error.to_string())?.push(name_id);
-            dmb.list_mut(list_id).map_err(|error|error.to_string())?.extend(encoded);
+            let mut words = [0; 4];
+            words[0] = name_id;
+            words[1..1 + encoded.len()].copy_from_slice(&encoded);
+            dmb.extend_list_words(list_id, &words[..1 + encoded.len()], false)
+                .map_err(|error| error.to_string())?;
         }
         _ => {
             if wire_declarations::builtin_field(dmb, class_id, key)? {
@@ -7647,7 +7650,7 @@ fn append_builtin_override(
         let overrides = dmb.append_list(encoded.into()).map_err(|error|error.to_string())?;
         dmb.class_mut(class as usize).map_err(|error|error.to_string())?.overrides = overrides;
     } else {
-        dmb.list_mut(list).map_err(|error|error.to_string())?.extend(encoded);
+        dmb.extend_list_words(list, &encoded, false).map_err(|error| error.to_string())?;
     }
     Ok(())
 }
