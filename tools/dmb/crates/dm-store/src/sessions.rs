@@ -12,9 +12,12 @@ use super::*;
 use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicUsize};
 // Source/owner derivation routinely leaves a database unused for hundreds of
 // milliseconds. Closing after100ms discards its page cache between adjacent
-// publication batches. Keep the bounded lease warm; real waiters still receive
-// demand-driven handoff and cache pressure may evict it immediately.
-const IDLE: Duration = Duration::from_secs(2);
+// publication batches. Measured type publication also idles between phases for
+// longer than two seconds; retain the bounded lease for ten seconds to reduce
+// needless reopen/checkpoint work. This is an experiment, not a timing promise:
+// real waiters still receive250ms demand-driven handoff, older clients retain
+// the ten-second compatibility handoff, and cache pressure may evict immediately.
+const IDLE: Duration = Duration::from_secs(10);
 const OWNERSHIP: Duration = Duration::from_millis(250);
 // Older callers do not signal the request gate. Keep a conservative periodic
 // handoff for them; current callers receive demand-driven handoffs sooner.
