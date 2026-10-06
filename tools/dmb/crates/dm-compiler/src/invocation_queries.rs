@@ -171,6 +171,7 @@ pub(crate) struct InvocationQueries {
     rejected_source_group:Option<invocation_group_source::Rows>,
     routed_source_candidates:HashMap<String,invocation_group_source::Handle>,
     pending_metadata:Vec<(String,Vec<u8>)>, pending:Vec<Change>, pending_bytes:usize,
+    reuse_declines:[usize;8], // group absent/observations/timeline/schema; template absent/inherited; metadata absent/invalid
     pub hits:usize,pub misses:usize,
     pub metadata_restored:usize,pub metadata_reused:usize,pub metadata_derived:usize,pub metadata_projected:usize,
     pub semantic_groups_reused:usize,pub semantic_groups_derived:usize,pub semantic_groups_rejected:usize,
@@ -190,7 +191,7 @@ impl InvocationQueries {
         let group_source_error=source_publisher_error.or(group_source_error);
         Self {store,packed_metadata,source_results,source_selectors,source_publisher,group_sources,group_source_error,..Default::default()}
     }
-    pub(crate) fn reset_counters(&mut self){self.semantic_groups_reused=0;self.semantic_groups_derived=0;self.semantic_groups_rejected=0;self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
+    pub(crate) fn reset_counters(&mut self){self.reuse_declines=[0;8];self.semantic_groups_reused=0;self.semantic_groups_derived=0;self.semantic_groups_rejected=0;self.hits=0;self.misses=0;self.metadata_restored=0;self.metadata_reused=0;self.metadata_derived=0;self.metadata_projected=0;self.persistence_batches=0;self.persistence_seconds=0.0;}
     pub(crate) fn clear(&mut self){self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.handles.clear();self.order.clear();self.bytes=0;self.metadata.clear();self.metadata_bytes=0;self.requested_metadata.clear();self.requested_metadata_bytes=0;self.metadata_negative.clear();self.template_negative.clear();self.validity.clear();}
     pub(crate) fn release_decoded(&mut self) {
         self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();self.flush();if let Some(packed)=&self.packed_metadata{packed.clear_index_cache();}if let Some(results)=&mut self.source_results{results.clear_index_cache();}if let Some(selectors)=&self.source_selectors{selectors.clear_index_cache();}self.descriptor_cache.clear();self.descriptor_bytes=0;self.templates.clear();self.order.clear();self.bytes=0;
@@ -300,7 +301,9 @@ impl InvocationQueries {
         self.templates.get(key).map(|(template,_)|Arc::clone(template)).or_else(||InvocationFragments::digest_bytes(key).and_then(|key|self.handles.get(&key)).and_then(std::sync::Weak::upgrade))
     }
     pub(crate) fn candidate(&mut self,key:&str,inherited:&str)->Option<Arc<InvocationTemplate>> {
-        let value=self.authored_candidate(key).filter(|value|value.inherited_identity==inherited);
+        let authored=self.authored_candidate(key);
+        if authored.is_none(){self.reuse_declines[4]+=1;}else if authored.as_ref().is_some_and(|value|value.inherited_identity!=inherited){self.reuse_declines[5]+=1;}
+        let value=authored.filter(|value|value.inherited_identity==inherited);
         if value.is_some(){self.hits+=1;}else{self.misses+=1;}value
     }
     pub(crate) fn base(&mut self,context:&mut MetadataContext,owner:Option<&str>,name:&str,verb:bool)->Result<(ProcMetadata,String),String> {
@@ -338,6 +341,8 @@ impl InvocationQueries {
         let requires_recipe=context.declarations.get(&key).is_some_and(|declaration|declaration.requires_recipe);
         let candidate=requires_recipe.then(||self.metadata.get(&key).map(|(record,_)|Arc::clone(record))
             .or_else(||self.requested_metadata.get(&key).cloned())).flatten();
+        let had_candidate=candidate.is_some();
+        if requires_recipe&&!had_candidate{self.reuse_declines[6]+=1;}
         if let Some(record)=candidate {
             let local_valid=crate::observed_dependencies::validate(
                 record.reads.iter().filter(|(read,_)|!matches!(read,MetadataRead::Resolved(_))).map(|(read,value)|(read,value)),
@@ -357,6 +362,7 @@ impl InvocationQueries {
                 }
             }
         }
+        if had_candidate{self.reuse_declines[7]+=1;}
         let mut reads=BTreeMap::new();
         let declaration=context.declarations.get(&key).map(|d|d.item);
         let declaration_offset=context.declarations.get(&key).map_or(0,|d|d.source_offset);
@@ -538,7 +544,7 @@ impl MetadataContext<'_,'_> {
 }
 impl InvocationQueries {
     pub(crate) fn begin_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();if let Some(error)=&self.group_source_error{return Err(error.clone())}if let Some(source)=&mut self.group_sources{source.begin().map_err(|error|error.to_string())?;}Ok(())}
-    pub(crate) fn finish_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();if let Some(source)=&mut self.group_sources{source.finish().map_err(|error|error.to_string())?;}Ok(())}
+    pub(crate) fn finish_source_groups(&mut self)->Result<(),String>{self.source_group_window=None;self.rejected_source_group=None;self.routed_source_candidates.clear();if let Some(source)=&mut self.group_sources{source.finish().map_err(|error|error.to_string())?;}if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE invocation reuse declines: group_absent={} group_observations={} group_timeline={} group_invalid_program={} standalone_template_absent={} standalone_template_inherited={} authored_metadata_absent={} authored_metadata_invalid={}",self.reuse_declines[0],self.reuse_declines[1],self.reuse_declines[2],self.reuse_declines[3],self.reuse_declines[4],self.reuse_declines[5],self.reuse_declines[6],self.reuse_declines[7]);}Ok(())}
     /// Transport cuts use current authored declaration content, never positions.
     /// The group key still covers exact ordered identities, including duplicates.
     pub(crate) fn group_end(context:&MetadataContext,rows:&[PendingProc<'_>],start:usize)->usize {
@@ -563,7 +569,7 @@ impl InvocationQueries {
                     if self.validate_group(&identity,&events,context)?{if let Some(source)=&mut self.group_sources{source.carry(&rows).map_err(|error|error.to_string())?;}self.semantic_groups_rejected-=1;self.semantic_groups_reused+=1;return Ok(Some(InvocationGroupRows::Addressed(rows)));}
                     self.rejected_source_group=Some(rows);return Ok(None);
                 },
-                None=>{},
+                None=>{self.reuse_declines[0]+=1;},
             }
         }
         Ok(None)
@@ -590,16 +596,16 @@ impl InvocationQueries {
     fn validate_group(&mut self,identity:&str,events:&[MetadataEvent],context:&mut MetadataContext)->Result<bool,String>{
         let mut observed=BTreeMap::new();
         for event in events {if let MetadataEvent::Observe(read,value)=event {
-            if matches!(read,MetadataRead::Resolved(_)){return Ok(false);}
-            if observed.insert(read.clone(),value.clone()).is_some_and(|old|old!=*value){return Ok(false);}
+            if matches!(read,MetadataRead::Resolved(_)){self.reuse_declines[3]+=1;return Ok(false);}
+            if observed.insert(read.clone(),value.clone()).is_some_and(|old|old!=*value){self.reuse_declines[3]+=1;return Ok(false);}
         }}
         let observations:Vec<_>=observed.into_iter().collect();
         let valid=self.validity.validate_reads(identity,&observations,context);context.check_source()?;
-        if !valid{return Ok(false);}
+        if !valid{self.reuse_declines[1]+=1;return Ok(false);}
         let mut speculative=HashMap::<Named,String>::new();
         for event in events {match event {
             MetadataEvent::Observe(_,_)=>{},
-            MetadataEvent::Published(name,value)=>if speculative.get(name).or_else(||context.published.get(name).map(|record|&record.semantic_identity))!=Some(value){return Ok(false);},
+            MetadataEvent::Published(name,value)=>if speculative.get(name).or_else(||context.published.get(name).map(|record|&record.semantic_identity))!=Some(value){self.reuse_declines[2]+=1;return Ok(false);},
             MetadataEvent::Publish(name,value)=>{speculative.insert(name.clone(),value.clone());},
         }}
         // Publications are replayed by the ordinary ordered compiler loop.

@@ -1222,11 +1222,12 @@ impl CanonicalSession {
         };
         self.declaration_base=Some((key.to_owned(),encoded));Ok(Some(base))
     }
-    pub(super) fn store_declaration_base(&mut self,key:String,base:&mut DeclarationBase,root:Option<&Path>) {
-        let (Some(root),Some(scope))=(root,self.producer_scope()) else{return;};
+    pub(super) fn store_declaration_base(&mut self,key:String,base:&mut DeclarationBase,root:Option<&Path>)->Result<bool,String> {
+        let (Some(root),Some(scope))=(root,self.producer_scope()) else{return Ok(false);};
         match declaration_base::encode(base,root,&key,&scope) {
-            Ok(encoded)=>self.declaration_base=Some((key,encoded)),
-            Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE optional declaration base publication rejected: {error}");}}
+            Ok(encoded)=>{self.declaration_base=Some((key,encoded));Ok(true)},
+            Err(error) if dm_store::source_error::is_required_source_error(&error)=>Err(format!("declaration base capture source: {error}")),
+            Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE optional declaration base publication rejected: {error}");}Ok(false)}
         }
     }
     pub(crate) fn bind_configuration(

@@ -3757,7 +3757,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut pending = Vec::new();
     let mut pending_dynamic = Vec::new();
     let mut globals = Globals::default();
-    let global_types: GlobalTypes = declaration_items.iter().map(|declaration|declaration.item)
+    let mut global_types: GlobalTypes = declaration_items.iter().map(|declaration|declaration.item)
         .filter(|item| item.kind == ItemKind::Var)
         .filter_map(|item| declared_variable_type(&item.header))
         .collect();
@@ -3941,7 +3941,19 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
         trace("declaration base capture start");
         let mut base=canonical::DeclarationBase {image:dmb.snapshot().map_err(|error|error.to_string())?, strings:canonical::StringIndexRecipe::capture(strings.clone(),&dmb)?,proc_paths:proc_paths.clone(),class_paths:class_paths.clone(),metadata:type_metadata.clone(),dynamic:pending_dynamic.clone(),globals:globals.clone(),global_types:global_types.clone(),field_types:class_field_types.clone(),type_order};
         trace("declaration base capture composed");
-        session.store_declaration_base(base_key.clone(),&mut base,lowering_cache.cache_root());
+        if session.store_declaration_base(base_key.clone(),&mut base,lowering_cache.cache_root())? {
+            // Reuse the exact published prefix and its owned directory readers.
+            // Keeping the old raw producer here would make the frozen skeleton
+            // adopt and encode every unchanged payload a second time.
+            dmb=base.image.snapshot().map_err(|error|error.to_string())?;
+            std::mem::swap(&mut class_paths,&mut base.class_paths);
+            std::mem::swap(&mut proc_paths,&mut base.proc_paths);
+            std::mem::swap(&mut globals,&mut base.globals);
+            std::mem::swap(&mut global_types,&mut base.global_types);
+            std::mem::swap(&mut type_metadata.static_ids,&mut base.metadata.static_ids);
+            std::mem::swap(&mut type_metadata.dynamic_static_scopes,&mut base.metadata.dynamic_static_scopes);
+            trace("declaration base published prefix retained for frozen composition");
+        }
         trace("declaration base capture stored");
         drop(base);
         trace("declaration base capture released");

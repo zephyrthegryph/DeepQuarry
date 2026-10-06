@@ -2142,19 +2142,33 @@ impl WireImageBuilder {
     }
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
     pub fn export_snapshot_addressed_strings(&mut self,store:&dm_store::Store)->io::Result<(PhysicalSnapshot,dm_store::ProducerStage)>{
-        let(handle,stage)=self.strings.publish(store)?;
+        let started=std::time::Instant::now();let mut phase=started;let mut seconds=[0.0f64;8];
+        let(handle,stage)=self.strings.publish(store)?;seconds[0]=phase.elapsed().as_secs_f64();phase=std::time::Instant::now();
         let named=match self.named_procedure_ids(){Ok(map)=>{let(map,_)=map.capture_owned(store,&stage)?;let occurrences=self.named_procedures.occurrences().map(|map|map.capture_owned(store,&stage).map(|(map,_)|map)).transpose()?;Some(crate::procedure_names::Snapshot{map,procs:self.procs.len(),strings:self.strings.len(),occurrences})},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE named procedure snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
+        seconds[1]=phase.elapsed().as_secs_f64();phase=std::time::Instant::now();
         self.freeze_resident_lists();let width=if self.metadata.header.flags&0x4000_0000!=0{4}else{2};if let Some(code)=self.lists.store.clone(){self.lists.stage_resident_range(0..self.lists.len(),width,&code)?;code.flush()?;}
+        seconds[2]=phase.elapsed().as_secs_f64();phase=std::time::Instant::now();
         let list_handle=match self.lists.rows.publish_snapshot(store,&stage,width,self.lists.store.clone()){Ok(handle)=>Some(handle),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed list snapshot publication omitted: {error}");}return Err(error)},Err(error)=>return Err(error)};
+        seconds[3]=phase.elapsed().as_secs_f64();phase=std::time::Instant::now();
         let typed=match (||->io::Result<crate::typed_snapshot::Snapshot>{Ok(crate::typed_snapshot::Snapshot{classes:self.classes.publish_directory(store,&stage,"wire-class-v1",width)?,procs:self.procs.publish_directory(store,&stage,"wire-proc-v1",width)?,variables:self.variables.publish_directory(store,&stage,"wire-variable-v1",width)?})})(){Ok(typed)=>Some(typed),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE typed directory snapshot publication omitted: {error}");}return Err(error)},Err(error)=>return Err(error)};
+        seconds[4]=phase.elapsed().as_secs_f64();phase=std::time::Instant::now();
         let scalars=match (||->io::Result<crate::scalar_snapshot::Snapshot>{Ok(crate::scalar_snapshot::Snapshot{references:self.references.publish(store,&stage,width)?,instances:self.instances.publish(store,&stage,width)?})})(){Ok(value)=>Some(value),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scalar snapshot fallback: {error}");}None},Err(error)=>return Err(error)};
+        seconds[5]=phase.elapsed().as_secs_f64();phase=std::time::Instant::now();
         let sections=match (||->io::Result<crate::scalar_snapshot::Sections>{Ok(crate::scalar_snapshot::Sections{grid:self.grid.publish(store,&stage,width)?,mobs:self.mobs.publish(store,&stage,width)?,map_objects:self.map_objects.publish(store,&stage,width)?,resources:self.resources.publish(store,&stage,width)?})})(){Ok(value)=>Some(value),Err(error)if error.kind()==io::ErrorKind::Unsupported=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scalar sections fallback: {error}");}None},Err(error)=>return Err(error)};
+        seconds[6]=phase.elapsed().as_secs_f64();phase=std::time::Instant::now();
         let mut snapshot=self.export_snapshot_strings(Some(handle),list_handle.clone(),typed.clone(),scalars.clone(),sections.clone())?;
         if let Some(sections)=sections{self.grid=crate::scalar_snapshot::Column::open(store,sections.grid,width)?;self.mobs=crate::scalar_snapshot::Column::open(store,sections.mobs,width)?;self.map_objects=crate::scalar_snapshot::Column::open(store,sections.map_objects,width)?;self.resources=crate::scalar_snapshot::Column::open(store,sections.resources,width)?;}
         if let Some(scalars)=scalars{self.references=crate::scalar_snapshot::Column::open(store,scalars.references,width)?;self.instances=crate::scalar_snapshot::Column::open(store,scalars.instances,width)?;}
         if let Some(typed)=typed{self.classes.install_directory(crate::typed_snapshot::Reader::open(store,typed.classes,"wire-class-v1",width)?)?;self.procs.install_directory(crate::typed_snapshot::Reader::open(store,typed.procs,"wire-proc-v1",width)?)?;self.variables.install_directory(crate::typed_snapshot::Reader::open(store,typed.variables,"wire-variable-v1",width)?)?;}
         if let Some(list_handle)=list_handle{self.lists.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(store,list_handle)?,self.lists.store.clone())?;}snapshot.named_procedures=named;
         if let Some(names)=&snapshot.named_procedures{match self.named_procedures.install(self,names.map.clone(),names.occurrences.clone()){Ok(())=>{},Err(error)if error.kind()==io::ErrorKind::Unsupported=>{},Err(error)=>return Err(error)}}
+        // Representation-only handoff from this successful producer. The
+        // reader acquires its exact same-store root pin before replacing the
+        // resident prefix; runtime string value/prefix issuers remain unchanged.
+        // Later exports carry this owned directory plus only newly appended rows.
+        self.strings=crate::string_table::StringObjectTable::addressed(store.clone(),snapshot.addressed_strings.as_ref().ok_or_else(||invalid("published string directory missing"))?.clone())?;
+        seconds[7]=phase.elapsed().as_secs_f64();
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE physical snapshot components: strings={:.3} names={:.3} list_staging={:.3} lists={:.3} typed={:.3} scalars={:.3} sections={:.3} install={:.3} total={:.3} string_rows={} list_rows={} class_rows={} proc_rows={} variable_rows={}",seconds[0],seconds[1],seconds[2],seconds[3],seconds[4],seconds[5],seconds[6],seconds[7],started.elapsed().as_secs_f64(),self.strings.len(),self.lists.len(),self.classes.len(),self.procs.len(),self.variables.len());}
         Ok((snapshot,stage))
     }
     fn export_snapshot_strings(&mut self,addressed_strings:Option<crate::string_snapshot::AddressedStrings>,addressed_lists:Option<crate::list_snapshot::Handle>,addressed_typed:Option<crate::typed_snapshot::Snapshot>,addressed_scalars:Option<crate::scalar_snapshot::Snapshot>,addressed_sections:Option<crate::scalar_snapshot::Sections>)->io::Result<PhysicalSnapshot> {

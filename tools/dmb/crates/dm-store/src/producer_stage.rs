@@ -239,6 +239,19 @@ impl ProducerStage{
     }
     fn commit_owned(&self,store:&Store,changes:&[PreparedChange],namespace:Option<&str>,dependencies:&BTreeMap<Key,Vec<Key>>,admissions:&[dependency_gc::PackedAdmission],members:&[Key],observed:&[ReadWitness],cancel:Option<&AtomicBool>)->io::Result<Commit>{
         let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+        if changes.is_empty()&&dependencies.is_empty()&&admissions.is_empty()&&members.iter().all(|key|state.members.contains(key)){
+            // Ownership is already present. Still authenticate the same exact
+            // source/stage HEAD witnesses under the ordinary write snapshot,
+            // but abort that unchanged snapshot instead of advancing redb's
+            // transaction/allocator history and the checkpoint commit counter.
+            // Internal Conflict is the Session abort instruction; the returned
+            // public result remains the validated Applied/Conflict outcome.
+            return store.session.transaction(store,cancel,|tx|{
+                let (result,_delta)=self.commit_owned_transaction(store,changes,namespace,dependencies,admissions,members,observed,cancel,&state,Some(tx))?;
+                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));}
+                Ok((Commit::Conflict,result,0))
+            });
+        }
         let(result,delta)=self.commit_owned_transaction(store,changes,namespace,dependencies,admissions,members,observed,cancel,&state,None)?;
         if let Some(delta)=delta{delta.apply(&mut state);}Ok(result)
     }
