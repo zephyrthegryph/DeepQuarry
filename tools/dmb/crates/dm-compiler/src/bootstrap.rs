@@ -7234,7 +7234,7 @@ fn emit_class_default(item:&Item,class_id:u32,dmb:&mut impl AssemblyImage,string
     strings.begin_trace();
     let result=emit_class_default_uncached(item,class_id,dmb,strings,resources);
     let operations=strings.end_trace();
-    if result.is_ok() {declaration_operations::record(&item.header,class_id,snapshot,dmb,operations,None);}
+    if result.is_ok() {declaration_operations::record(&item.header,class_id,snapshot,dmb,operations,None)?;}
     result
 }
 
@@ -7657,7 +7657,7 @@ fn emit_class_var(item:&Item,class_id:u32,dmb:&mut impl AssemblyImage,strings:&m
     if declaration_operations::replay(&item.header,class_id,dmb,strings,resources,Some(&mut *metadata),pending_dynamic)?{return Ok(());}
     let snapshot=declaration_operations::begin(&item.header,class_id,dmb,resources)?;strings.begin_trace();
     let result=emit_class_var_uncached(item,class_id,dmb,strings,resources,pending_dynamic,blocked_constants,metadata);
-    let operations=strings.end_trace();if result.is_ok(){declaration_operations::record(&item.header,class_id,snapshot,dmb,operations,Some(&*metadata));}result
+    let operations=strings.end_trace();if result.is_ok(){declaration_operations::record(&item.header,class_id,snapshot,dmb,operations,Some(&*metadata))?;}result
 }
 
 fn emit_class_var_uncached(

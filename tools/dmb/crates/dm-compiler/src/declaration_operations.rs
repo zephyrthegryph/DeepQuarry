@@ -895,7 +895,7 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
   let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;return Ok(true);
  }
  if let Some(recipe)=&plan.override_value {if !replay_override(recipe,class,dmb,strings,resources)?{return Ok(false);}let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());cache.misses=cache.misses.saturating_sub(1);cache.hits+=1;return Ok(true);}
- if resource(source,resources)!=plan.witness.resource||plan.witness.list_lengths.iter().any(|(id,_)|dmb.list_len(*id).is_err()){return Ok(false);}
+ if resource(source,resources)!=plan.witness.resource{return Ok(false);}for (id,_) in &plan.witness.list_lengths{if let Err(error)=dmb.list_len(*id){if member_source::is_required_source_error(&error){return Err(error.to_string());}return Ok(false);}}
  let scalar_reads=scalars(&plan.witness,Some(dmb),class,resource(source,resources).as_ref())?;
  let observation=WitnessObservation {semantic_identity:&key,recipe_identity:&plan.object.recipe_identity,start:counts(dmb),read_identities:&plan.object.read_identities,scalar_reads:&scalar_reads,unresolved_debug:&[]};
  if metadata.is_none()&&plan.operations.iter().any(|operation|matches!(operation,Operation::StaticId {..})){return Ok(false);}
@@ -911,44 +911,45 @@ pub(super) fn replay(source:&str,class:u32,dmb:&mut impl AssemblyImage,strings:&
 }
 pub(super) fn begin(source:&str,class:u32,dmb:&impl AssemblyImage,resources:&HashMap<String,u32>)->Result<Snapshot,String> {
  let defining_list=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[4];let mut list_lengths=Vec::new();
- for id in [defining_list,*dmb.variable_footer()] {if id!=0xffff&&!list_lengths.iter().any(|(other,_)|*other==id) {if let Ok(length)=dmb.list_len(id){list_lengths.push((id,length));}}}
+ for id in [defining_list,*dmb.variable_footer()] {if id!=0xffff&&!list_lengths.iter().any(|(other,_)|*other==id) {match dmb.list_len(id){Ok(length)=>list_lengths.push((id,length)),Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(_)=>{}}}}
  Ok(Snapshot {start:counts(dmb),witness:Witness {allocation:eligible_variable(source),defining_list,variables:dmb.variable_count(),lists:dmb.list_count(),footer:*dmb.variable_footer(),list_lengths,resource:resource(source,resources),initial_values:Some({let id=dmb.class(class as usize).map_err(|error|error.to_string())?.lists_and_procs[3];(id,if id==0xffff{0}else{dmb.list_len(id).map_err(|error|error.to_string())?})})},reads:ReadScope::new(class,source)})
 }
-pub(super) fn record(source:&str,class:u32,mut snapshot:Snapshot,dmb:&impl AssemblyImage,strings:Vec<procedure_fragments::StringRecipe>,metadata:Option<&TypeMetadataState>){
+fn capture_source<T>(result:std::io::Result<T>)->Result<Option<T>,String>{match result{Ok(value)=>Ok(Some(value)),Err(error)if member_source::is_required_source_error(&error)=>Err(error.to_string()),Err(_)=>Ok(None)}}
+pub(super) fn record(source:&str,class:u32,mut snapshot:Snapshot,dmb:&impl AssemblyImage,strings:Vec<procedure_fragments::StringRecipe>,metadata:Option<&TypeMetadataState>)->Result<(),String>{
  let mut reads=snapshot.reads.finish();
- let Some(owner)=owner(dmb,class)else{return;};let key=key(&owner,source);
- let mut operations=Vec::new();for operation in strings {match operation {procedure_fragments::StringRecipe::Bytes {old_id,bytes}=>operations.push(Operation::Intern {bytes:bytes.to_vec(),id:old_id}),procedure_fragments::StringRecipe::Debug {..}=>return,}}
- for (id,length) in &snapshot.witness.list_lengths {let Ok(end)=dmb.list_len(*id)else{return;};if end<*length{return;}if end>*length {let Ok(words)=dmb.list_range(*id,*length,end)else{return;};operations.push(Operation::ExtendList {id:*id,words});}}
- for id in snapshot.witness.variables..dmb.variable_count() {let Ok(row)=dmb.variable(id)else{return;};operations.push(Operation::AppendVariable(row));}
- for id in snapshot.witness.lists..dmb.list_count() {let Ok(words)=dmb.list_words(id as u32)else{return;};operations.push(Operation::AppendList(words.to_vec()));}
+ let Some(owner)=owner(dmb,class)else{return Ok(());};let key=key(&owner,source);
+ let mut operations=Vec::new();for operation in strings {match operation {procedure_fragments::StringRecipe::Bytes {old_id,bytes}=>operations.push(Operation::Intern {bytes:bytes.to_vec(),id:old_id}),procedure_fragments::StringRecipe::Debug {..}=>return Ok(()),}}
+ for (id,length) in &snapshot.witness.list_lengths {let Some(end)=capture_source(dmb.list_len(*id))?else{return Ok(());};if end<*length{return Ok(());}if end>*length {let Some(words)=capture_source(dmb.list_range(*id,*length,end))?else{return Ok(());};operations.push(Operation::ExtendList {id:*id,words});}}
+ for id in snapshot.witness.variables..dmb.variable_count() {let Some(row)=capture_source(dmb.variable(id))?else{return Ok(());};operations.push(Operation::AppendVariable(row));}
+ for id in snapshot.witness.lists..dmb.list_count() {let Some(words)=capture_source(dmb.list_words(id as u32))?else{return Ok(());};operations.push(Operation::AppendList(words.to_vec()));}
  if *dmb.variable_footer()!=snapshot.witness.footer {operations.push(Operation::SetFooter(*dmb.variable_footer()));}
  if let Some(metadata)=metadata {
   if let Ok(plan)=default_plans::declaration(source) {if plan.is_static||plan.is_const {
-   let Ok(name)=class_static_symbol(dmb,class,&plan.name)else{return;};let Ok(Some(id))=metadata.static_ids.get(&name)else{return;};
+   let Ok(name)=class_static_symbol(dmb,class,&plan.name)else{return Ok(());};let Ok(Some(id))=metadata.static_ids.get(&name)else{return Ok(());};
    operations.push(Operation::StaticId {name,id});
   }}
  }
- if let Some((id,length))=snapshot.witness.initial_values {if id!=0xffff&&!snapshot.witness.list_lengths.iter().any(|(other,_)|*other==id){let Ok(end)=dmb.list_len(id)else{return;};if end<length{return;}if end>length{let Ok(words)=dmb.list_range(id,length,end)else{return;};operations.push(Operation::ExtendList{id,words});}}}
+ if let Some((id,length))=snapshot.witness.initial_values {if id!=0xffff&&!snapshot.witness.list_lengths.iter().any(|(other,_)|*other==id){let Some(end)=capture_source(dmb.list_len(id))?else{return Ok(());};if end<length{return Ok(());}if end>length{let Some(words)=capture_source(dmb.list_range(id,length,end))?else{return Ok(());};operations.push(Operation::ExtendList{id,words});}}}
  let override_value=override_recipe(source,class,&snapshot,dmb,&operations);
- let Ok(row)=dmb.class(class as usize)else{return;};
+ let Some(row)=capture_source(dmb.class(class as usize))?else{return Ok(());};
  let name=source.split('=').next().unwrap_or(source).trim();
  let (property,value)=match name {
   "name"=>(ClassProperty::Initial(2),row.initial_ids[2] as u64),"desc"=>(ClassProperty::Initial(3),row.initial_ids[3] as u64),"icon"=>(ClassProperty::Initial(4),row.initial_ids[4] as u64),"icon_state"=>(ClassProperty::Initial(5),row.initial_ids[5] as u64),
   "text"=>(ClassProperty::Text,row.text as u64),"maptext"=>(ClassProperty::Maptext,row.maptext as u64),"suffix"=>(ClassProperty::Suffix,row.suffix as u64),"dir"=>(ClassProperty::Direction,row.direction as u64),"layer"=>(ClassProperty::Layer,row.layer_bits as u64),
   "maptext_width"=>(ClassProperty::Geometry(0),row.maptext_geometry[0] as u64),"maptext_height"=>(ClassProperty::Geometry(1),row.maptext_geometry[1] as u64),"maptext_x"=>(ClassProperty::Geometry(2),row.maptext_geometry[2] as u64),"maptext_y"=>(ClassProperty::Geometry(3),row.maptext_geometry[3] as u64),
   "density"=>(ClassProperty::Flags(2),row.flags&2),"opacity"=>(ClassProperty::Flags(1),row.flags&1),"mouse_opacity"=>(ClassProperty::Flags(0x3000),row.flags&0x3000),"animate_movement"=>(ClassProperty::Flags(0xc400),row.flags&0xc400),
-  _ if snapshot.witness.allocation=>(ClassProperty::DefiningList,row.lists_and_procs[4] as u64),_=>return,
+  _ if snapshot.witness.allocation=>(ClassProperty::DefiningList,row.lists_and_procs[4] as u64),_=>return Ok(()),
  };
  let symbolic_property=property_recipe(&property,value,&operations,&snapshot,dmb);
  operations.push(Operation::WriteProperty {property,value});
  let property=symbolic_property;
  let mut variable=variable_recipe(source,class,&snapshot,dmb,metadata);
  if let Some(recipe)=&mut variable {recipe.intern=operations.iter().filter_map(|operation|match operation {Operation::Intern {bytes,..}=>Some(bytes.clone()),_=>None}).collect();}
- if snapshot.witness.allocation&&variable.is_none(){return;}
+ if snapshot.witness.allocation&&variable.is_none(){return Ok(());}
  // Symbolic plans do not need duplicate physical writes and old string IDs.
  if variable.is_some()||property.is_some()||override_value.is_some(){operations.clear();}
- let Some(recipe)=recipe_identity(&operations,variable.as_ref(),property.as_ref(),override_value.as_ref())else{return;};
- let Ok(scalar_reads)=scalars(&snapshot.witness,None,class,snapshot.witness.resource.as_ref())else{return;};
+ let Some(recipe)=recipe_identity(&operations,variable.as_ref(),property.as_ref(),override_value.as_ref())else{return Ok(());};
+ let Ok(scalar_reads)=scalars(&snapshot.witness,None,class,snapshot.witness.resource.as_ref())else{return Ok(());};
  let string_ids=operations.iter().filter_map(|operation|if let Operation::Intern {id,..}=operation{Some(*id)}else{None}).collect();
  let object=ObjectWitness {semantic_identity:key.clone(),recipe_identity:recipe,start:snapshot.start,allocation_mask:if snapshot.witness.allocation {AllocationMask::VARIABLES.union(AllocationMask::LISTS)}else{AllocationMask::NONE},symbol_ids:vec![class].into(),string_ids,debug_ids:Vec::new().into(),read_identities:Vec::new().into(),scalar_reads:scalar_reads.into(),unresolved_debug:Vec::new().into()};
  if let Some(reads)=&mut reads{
@@ -958,10 +959,11 @@ pub(super) fn record(source:&str,class:u32,mut snapshot:Snapshot,dmb:&impl Assem
   let covered=if variable.is_some(){reads.sites.contains(&Site::Declarations)}else if override_value.is_some(){reads.sites.contains(&Site::InitialValues)&&!reads.locals.is_empty()}else{property.is_some()&&!reads.locals.is_empty()};
   reads.closed_source&=covered;
  }
- let plan=Arc::new(Plan {witness:snapshot.witness,object,operations,variable,property,override_value,reads});let mut encoded=dm_store::BoundedBytes::new(64*1024);if plan.serialize(&mut rmp_serde::Serializer::new(&mut encoded).with_struct_map()).is_err(){return;}let bytes=encoded.into_inner();
+ let plan=Arc::new(Plan {witness:snapshot.witness,object,operations,variable,property,override_value,reads});let mut encoded=dm_store::BoundedBytes::new(64*1024);if plan.serialize(&mut rmp_serde::Serializer::new(&mut encoded).with_struct_map()).is_err(){return Ok(());}let bytes=encoded.into_inner();
  super::declaration_objects::recorded(&key,plan.clone(),&bytes);
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());retain(&mut cache,key.clone(),plan,bytes.len()*2+key.len()+128);
  if cache.store.is_some(){let charge=bytes.len()+key.len()+64;if cache.pending_bytes.saturating_add(charge)>4*1024*1024{flush_locked(&mut cache);}if cache.pending_bytes.saturating_add(charge)>4*1024*1024 {cache.pending.clear();cache.pending_bytes=0;}cache.pending_bytes+=charge;cache.pending.push((key,bytes));}
+ Ok(())
 }
 /// Drop only optional cache ownership before sealing a live producer cohort.
 /// Escaped page views and member facades retain their independently charged leases.
