@@ -23,7 +23,14 @@ fn selection_account()->Arc<dm_work::retained_memory::AllocationAccount>{
     static ACCOUNT:std::sync::OnceLock<Arc<dm_work::retained_memory::AllocationAccount>>=std::sync::OnceLock::new();
     ACCOUNT.get_or_init(||Arc::new(Default::default())).clone()
 }
+struct PrivatePage {name:String,bytes:Vec<u8>,children:Vec<Key>,identities:Vec<(String,RememberedSelection)>,_lease:AllocationReservation}
+fn page_account()->Arc<dm_work::retained_memory::AllocationAccount>{
+    static ACCOUNT:std::sync::OnceLock<Arc<dm_work::retained_memory::AllocationAccount>>=std::sync::OnceLock::new();
+    ACCOUNT.get_or_init(||Arc::new(Default::default())).clone()
+}
 struct State {
+    private_pages:Vec<PrivatePage>,private_page_bytes:usize,
+
     recent:BTreeMap<String,RememberedSelection>,recent_order:VecDeque<String>,recent_hits:usize,
     pending_identities:Vec<(String,RememberedSelection)>,
 
@@ -58,6 +65,7 @@ impl OwnerArtifactContext {
             records,
             store: store.clone(),
             state: Mutex::new(State {
+                private_pages:Vec::new(),private_page_bytes:0,
                 recent:BTreeMap::new(),recent_order:VecDeque::new(),recent_hits:0,pending_identities:Vec::new(),
                 queued:Vec::new(),queued_bytes:0,
                 publisher,
@@ -89,6 +97,7 @@ impl OwnerArtifactContext {
             .store
             .begin_producer_stage(None)
             .map_err(|e| e.to_string())?);
+        state.private_pages.clear();state.private_page_bytes=0;
         state.recent.clear();state.recent_order.clear();state.pending_identities.clear();state.recent_hits=0;
         state.queued.clear();state.queued_bytes=0;
         state.selected.clear();
@@ -110,7 +119,9 @@ impl OwnerArtifactContext {
             || state.window.owned_member_count()>=2048
             || state.window.retained_bytes()>=4*1024*1024) {
             self.flush_page(&mut state)?;
+            if state.complete&&(state.window.owned_member_count()>=2048||state.window.retained_bytes()>=4*1024*1024){self.flush_pages(&mut state)?;}
         }
+        if !state.complete{return Ok(None);}
         Ok(Some(Arc::clone(&state.window)))
     }
     /// Reserve a complete 32-owner authoring cohort in one actual window.
@@ -120,6 +131,7 @@ impl OwnerArtifactContext {
         if !state.active{return Err(io::Error::other("owner generation is not active"));}
         if !state.complete{return Ok(None);}
         if !state.pending.is_empty()||!state.queued.is_empty(){self.flush_page(&mut state)?;}
+        if !state.complete{return Ok(None);}
         Ok(Some(state.window.clone()))
     }
     /// Metadata is an optional accelerator; live member receipts already own
@@ -184,12 +196,17 @@ impl OwnerArtifactContext {
         let mut at=0;
         while at<rows.len()&&state.complete {
             if state.pending.len()>=32{self.flush_page(&mut state)?;}
+            if !state.complete{break;}
             let room=32usize.checked_sub(state.pending.len()).ok_or_else(||io::Error::other("owner selection pending count invalid"))?;
             let end=at.checked_add(room).ok_or_else(||io::Error::other("owner selection count overflow"))?.min(rows.len());
             let mut accepted:Vec<(&str,&str,usize,AllocationReservation)>=Vec::new();let mut receipts=Vec::new();
             for &(group,root,selector,result) in &rows[at..end] {
                 if selector.key()!=&self.records.locator_key(group)||result.key()!=&self.records.locator_key(root){return Err(io::Error::new(io::ErrorKind::InvalidInput,"owner selection receipt address mismatch"));}
                 if state.recent.get(group).is_some_and(|entry|selector.matches_identity(&entry.selector)&&result.matches_identity(&entry.result)){state.recent_hits+=1;continue;}
+                // A sealed private page has not entered the generation memo,
+                // but its exact roots are still owned by this current window.
+                // Re-selecting that same accepted pair adds no new dependency.
+                if state.window.owns(result.key())&&state.private_pages.iter().flat_map(|page|&page.identities).any(|(old,entry)|old==group&&selector.matches_identity(&entry.selector)&&result.matches_identity(&entry.result)){state.recent_hits+=1;continue;}
                 if accepted.iter().rev().find(|(old,_,_,_)|*old==group).map(|(_,old,_,_)|*old==root).unwrap_or_else(||state.selected.get(group).is_some_and(|old|old==root)){continue;}
                 let extra=group.len()+root.len()+192;
                 let lease=if state.records+state.pending.len()+accepted.len()<65536 {super::member_source::reserve_scratch(extra.saturating_mul(4).saturating_add(1024)).ok()}else{None};
@@ -266,62 +283,64 @@ impl OwnerArtifactContext {
         }
         Ok(())
     }
-    fn flush_page(&self, state: &mut State) -> io::Result<()> {
+    /// Encode one existing32-owner page privately. The window continues to own
+    /// its exact result roots until a complete bounded page cohort is handed off.
+    fn flush_page(&self,state:&mut State)->io::Result<()> {
         self.flush_queued(state)?;
-        if state.pending.is_empty() {
-            return Ok(());
-        }
-        let mut buffer = dm_store::BoundedBytes::new(128 * 1024);
-        serde::Serialize::serialize(&state.pending, &mut rmp_serde::Serializer::new(&mut buffer))
-            .map_err(io::Error::other)?;
-        let bytes = buffer.into_inner();
-        let name = format!("owner-generation-page:{:x}", Sha256::digest(&bytes));
-        let mut children = state
-            .pending
-            .iter()
-            .map(|(_, root)| self.records.locator_key(root))
-            .collect::<Vec<_>>();
-        children.sort();
-        children.dedup();
-        let edges = BTreeMap::from([(self.records.locator_key(&name), children)]);
-        if self.records.write_many_borrowed_owned(
-            &[(&name, &bytes)],
-            &edges,
-            &state.window,
-            None,
-        )? != Commit::Applied
-        {
-            return Err(io::Error::other(
-                "owner generation page publication conflict",
-            ));
-        }
-        let witness =
-            self.store
-                .witness_many(&[self.records.locator_key(&name)], 64 * 1024, None)?;
-        if state.generation.retain_named(&witness, None)? != Commit::Applied {
-            return Err(io::Error::other("owner generation page retention conflict"));
-        }
-        // The actual generation now owns the immutable page/result closure.
-        // Memo entries can survive window rotation only after this Applied handoff.
-        for(group,entry)in state.pending_identities.drain(..){
-            if state.recent.contains_key(&group){state.recent_order.retain(|old|old!=&group);}
-            while state.recent.len()>=1024{let Some(old)=state.recent_order.pop_front()else{break;};state.recent.remove(&old);}
-            state.recent_order.push_back(group.clone());state.recent.insert(group,entry);
-        }
-        state.window.mark_complete_packed_members(None)?;
-        let page=self.records.locator_key(&name);
-        // Transfer a small part of the already-admitted row workspace to the
-        // retained page inventory; the disk page now owns every immutable root.
-        let page_charge=page.namespace.capacity().saturating_add(page.name.capacity())
-            .saturating_add(std::mem::size_of::<Key>().saturating_mul(2))
-            .saturating_add(std::mem::size_of::<AllocationReservation>().saturating_mul(2)).saturating_add(64);
-        let page_lease=state.leases.iter_mut().find_map(|lease|lease.split_off(page_charge)).ok_or_else(||io::Error::other("owner generation page accounting transfer"))?;
-        state.page_leases.push(page_lease);
+        if state.pending.is_empty(){return Ok(());}
+        // Reserve framing, geometric child capacities and publication copies
+        // before encoding; persistent private-page bytes stay below512KiB.
+        let raw_bound=state.pending.iter().map(|(group,root)|group.len()+root.len()+16).sum::<usize>().saturating_add(16);
+        let allowance=raw_bound.saturating_mul(2)+state.pending.iter().map(|(_,root)|root.len()*4+self.records.locator_key(root).namespace.len()*4+512).sum::<usize>()+4096;
+        if raw_bound>128*1024||state.private_page_bytes.saturating_add(allowance)>512*1024{state.complete=false;eprintln!("DM_STORE owner current generation retained prior root: private page admission pressure");return Ok(());}
+        let Some(mut lease)=page_account().try_reserve(allowance,512*1024)else{state.complete=false;eprintln!("DM_STORE owner current generation retained prior root: private page admission pressure");return Ok(());};
+        let mut buffer=dm_store::BoundedBytes::new(128*1024);
+        serde::Serialize::serialize(&state.pending,&mut rmp_serde::Serializer::new(&mut buffer)).map_err(io::Error::other)?;
+        let bytes=buffer.into_inner();
+        let name=format!("owner-generation-page:{:x}",Sha256::digest(&bytes));
+        let mut children=state.pending.iter().map(|(_,root)|self.records.locator_key(root)).collect::<Vec<_>>();children.sort();children.dedup();
+        let charge=bytes.capacity()+name.capacity()*3+children.capacity()*std::mem::size_of::<Key>()*3+children.iter().map(|key|(key.namespace.capacity()+key.name.capacity())*3+128).sum::<usize>()+4096;
+        if charge>allowance{state.complete=false;eprintln!("DM_STORE owner current generation retained prior root: private page admission pressure");return Ok(());}
+        lease.resize(charge);
+        state.private_page_bytes+=charge;state.private_pages.push(PrivatePage{name,bytes,children,identities:std::mem::take(&mut state.pending_identities),_lease:lease});
         state.records=state.records.saturating_add(state.pending.len());
-        state.pages.push(page);
-        state.pending.clear();
-        state.selected.clear();state.leases.clear();state.bytes=0;
-        state.window = Arc::new(self.store.begin_producer_stage(None)?);
+        state.pending.clear();state.selected.clear();state.leases.clear();state.bytes=0;
+        if state.private_pages.len()>=4||state.window.owned_member_count()>=2048||state.window.retained_bytes()>=4*1024*1024{self.flush_pages(state)?;}
+        Ok(())
+    }
+    /// The complete cohort is Applied before generation retention, eligibility
+    /// or memo admission. Failed publication leaves all private state owned.
+    fn flush_pages(&self,state:&mut State)->io::Result<()> {
+        if state.private_pages.is_empty(){return Ok(());}
+        if !state.pending.is_empty(){return Err(io::Error::other("owner page handoff has unsealed rows"));}
+        // Compact generation inventory is charged separately from the transient
+        //512KiB private-page workspace, and remains admitted after page release.
+        let keys=state.private_pages.iter().map(|page|self.records.locator_key(&page.name)).collect::<Vec<_>>();
+        let inventory_charge=keys.iter().map(|key|key.namespace.capacity()+key.name.capacity()+std::mem::size_of::<Key>()*2+std::mem::size_of::<AllocationReservation>()*2+64).sum::<usize>();
+        let mut inventory_lease=match super::member_source::reserve_scratch(inventory_charge){Ok(lease)=>lease,Err(error)if error.kind()==io::ErrorKind::Unsupported&&!dm_store::source_error::is_required_source_error(&error)=>{state.complete=false;eprintln!("DM_STORE owner current generation retained prior root: private page admission pressure");return Ok(());},Err(error)=>return Err(error)};
+        let rows=state.private_pages.iter().map(|page|(page.name.as_str(),page.bytes.as_slice())).collect::<Vec<_>>();
+        let edges=state.private_pages.iter().map(|page|(self.records.locator_key(&page.name),page.children.clone())).collect::<BTreeMap<_,_>>();
+        if self.records.write_many_borrowed_owned(&rows,&edges,&state.window,None)?!=Commit::Applied{return Err(io::Error::other("owner generation page publication conflict"));}
+        drop(rows);drop(edges);
+        let witnesses=self.store.witness_many(&keys,64*1024,None)?;
+        if witnesses.len()!=keys.len()||witnesses.iter().zip(&keys).any(|(witness,key)|witness.key!=*key||witness.value_digest.is_none()){return Err(io::Error::other("owner generation page witness mismatch"));}
+        if state.generation.retain_named(&witnesses,None)?!=Commit::Applied{return Err(io::Error::other("owner generation page retention conflict"));}
+        state.window.mark_complete_packed_members(None)?;
+        // Transfer the separately admitted inventory reservation to compact
+        // generation keys; release raw page buffers after handoff.
+        for (page,key) in state.private_pages.drain(..).zip(keys){
+            let charge=key.namespace.capacity()+key.name.capacity()+std::mem::size_of::<Key>()*2+std::mem::size_of::<AllocationReservation>()*2+64;
+            let lease=inventory_lease.split_off(charge).ok_or_else(||io::Error::other("owner generation page accounting transfer"))?;
+            state.page_leases.push(lease);state.pages.push(key);
+            // Only now does the generation own this page's exact result closure.
+            for(group,entry)in page.identities{
+                if state.recent.contains_key(&group){state.recent_order.retain(|old|old!=&group);}
+                while state.recent.len()>=1024{let Some(old)=state.recent_order.pop_front()else{break;};state.recent.remove(&old);}
+                state.recent_order.push_back(group.clone());state.recent.insert(group,entry);
+            }
+        }
+        state.private_page_bytes=0;
+        state.window=Arc::new(self.store.begin_producer_stage(None)?);
         Ok(())
     }
     pub(crate) fn finish_generation(&self) -> Result<(), String> {
@@ -332,6 +351,7 @@ impl OwnerArtifactContext {
         }
         if !state.complete {
             state.active = false;
+            state.private_pages.clear();state.private_page_bytes=0;
             state.recent.clear();state.recent_order.clear();state.pending_identities.clear();
             state.queued.clear();state.queued_bytes=0;
             state.pending.clear();
@@ -342,6 +362,14 @@ impl OwnerArtifactContext {
             return Ok(());
         }
         self.flush_page(&mut state).map_err(|e| e.to_string())?;
+        if state.complete{self.flush_pages(&mut state).map_err(|e| e.to_string())?;}
+        if !state.complete{
+            state.active=false;state.private_pages.clear();state.private_page_bytes=0;
+            state.pending.clear();state.selected.clear();state.leases.clear();state.bytes=0;
+            state.pending_identities.clear();state.recent.clear();state.recent_order.clear();
+            state.pages.clear();state.page_leases.clear();state.records=0;
+            return Ok(());
+        }
         eprintln!("DM_STORE owner selection memo: hits={} entries={} records={}",state.recent_hits,state.recent.len(),state.records);
         // Smaller ownership windows must not enlarge the complete head beyond
         // its child/byte limits. Immutable fanout nodes own exact page roots.
@@ -408,8 +436,10 @@ impl OwnerArtifactContext {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         std::mem::size_of::<Self>()
             + state.bytes
+            + state.private_page_bytes
             + state.recent.values().map(|entry|entry.charge).sum::<usize>()
             + state.pending_identities.iter().map(|(_,entry)|entry.charge).sum::<usize>()
+            + state.private_pages.iter().flat_map(|page|&page.identities).map(|(_,entry)|entry.charge).sum::<usize>()
             + state.queued_bytes
             + state.queued.capacity()*std::mem::size_of::<QueuedOwner>()
             + state.pages.capacity() * std::mem::size_of::<Key>()
