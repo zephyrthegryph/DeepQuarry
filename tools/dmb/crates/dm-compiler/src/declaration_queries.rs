@@ -89,7 +89,9 @@ struct VariableComponentSlot{id:u32,receipt:std::sync::Arc<SemanticVariableRecei
 /// Receiver-independent components of the existing variable witness tuple.
 /// The ID is only a lookup candidate; exact producer guards license each hit.
 pub(super) struct SemanticVariableReceipt {pub name:Vec<u8>,pub value:Vec<u8>,pub guards:SemanticGuards,pub row:dm_output::typed_table::RowLicense,pub bytes:usize,pub rows:usize,charge:usize,_reservation:dm_output::retained_memory::AllocationReservation}
-pub(super) struct SemanticListReceipt {pub root:[u8;32],pub guards:SemanticGuards,_reservation:dm_output::retained_memory::AllocationReservation}
+#[derive(Clone,Copy,PartialEq,Eq,Hash)]
+pub(super) enum SemanticListKey {Scoped(u32,u8,u32),Artifact{site:u8,kind:u8,digest:[u8;32],words:usize,width:usize}}
+pub(super) struct SemanticListReceipt {pub root:[u8;32],pub guards:SemanticGuards,pub bytes:usize,pub rows:usize,_reservation:dm_output::retained_memory::AllocationReservation}
 /// One immutable ancestry step, charged to the shared frontier account.
 /// Parent leases survive LRU eviction; no child duplicates its chain payload.
 pub(super) struct AncestryNode {pub value:(u32,u32,u32,bool),pub parent:Option<std::sync::Arc<AncestryNode>>,pub depth:usize,pub root:[u8;32],path:Option<dm_output::assembly::StringValueLicense>,class_license:Option<dm_output::typed_table::RowLicense>,_reservation:dm_output::retained_memory::AllocationReservation}
@@ -109,7 +111,7 @@ impl<'a,I:dm_output::assembly::AssemblyImage> RequestValidation<'a,I>{
  pub fn ancestry(&mut self,node:&std::sync::Arc<AncestryNode>)->Result<bool,String>{let key=std::sync::Arc::as_ptr(node) as usize;if let Some((_,value,_))=self.ancestry.get(&key){return Ok(*value);}if node.depth>256{return Ok(false);}let(id,parent,path,authored)=node.value;let class_valid=if node.class_license.as_ref().is_some_and(|license|self.image.accepts_class_row(license)){true}else{let row=self.image.class(id as usize).map_err(|error|error.to_string())?;row.parent_class_id()==parent&&row.path_string_id()==path};let valid=class_valid&&self.authored.contains(&id)==authored&&node.path.as_ref().is_some_and(|license|self.image.accepts_string_value(license))&&match &node.parent{Some(parent)=>self.ancestry(parent)?,None=>true};if let Some(lease)=self.admission(){self.ancestry.insert(key,(std::sync::Arc::clone(node),valid,lease));}Ok(valid)}
 }
 #[derive(Default)]
-pub(super) struct ClassReceiptFrontier {rows:std::collections::HashMap<u32,std::sync::Arc<InheritanceReceipt>>,order:std::collections::VecDeque<u32>,semantic_lists:std::collections::HashMap<(u32,u8,u32),std::sync::Arc<SemanticListReceipt>>,semantic_order:std::collections::VecDeque<(u32,u8,u32)>,semantic_variables:Vec<Option<VariableComponentSlot>>,semantic_variable_index:std::collections::HashMap<u32,usize>,semantic_variable_clock:usize,semantic_variable_bytes:usize,semantic_variable_slots:Option<dm_output::retained_memory::AllocationReservation>,account:std::sync::Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,misses:usize}
+pub(super) struct ClassReceiptFrontier {rows:std::collections::HashMap<u32,std::sync::Arc<InheritanceReceipt>>,order:std::collections::VecDeque<u32>,semantic_lists:std::collections::HashMap<SemanticListKey,std::sync::Arc<SemanticListReceipt>>,semantic_order:std::collections::VecDeque<SemanticListKey>,semantic_variables:Vec<Option<VariableComponentSlot>>,semantic_variable_index:std::collections::HashMap<u32,usize>,semantic_variable_clock:usize,semantic_variable_bytes:usize,semantic_variable_slots:Option<dm_output::retained_memory::AllocationReservation>,account:std::sync::Arc<dm_output::retained_memory::AllocationAccount>,hits:usize,misses:usize}
 impl ClassReceiptFrontier {
  pub fn ancestry_node(&mut self,image:&impl dm_output::assembly::AssemblyImage,value:(u32,u32,u32,bool),parent:Option<std::sync::Arc<AncestryNode>>)->Result<Option<std::sync::Arc<AncestryNode>>,String>{
   let depth=parent.as_ref().map_or(1,|node|node.depth+1);if depth>256{return Ok(None);}
@@ -155,12 +157,12 @@ impl ClassReceiptFrontier {
   // Find a vacant slot with a bounded clock walk; lookups never walk the slots.
   for _ in 0..VARIABLE_COMPONENT_SLOTS{let at=self.semantic_variable_clock;self.semantic_variable_clock=(at+1)%VARIABLE_COMPONENT_SLOTS;if self.semantic_variables[at].is_none(){self.semantic_variables[at]=Some(VariableComponentSlot{id,receipt,recent:true});self.semantic_variable_index.insert(id,at);self.semantic_variable_bytes+=charge;return;}}
  }
- pub fn semantic_list(&self,key:(u32,u8,u32))->Option<std::sync::Arc<SemanticListReceipt>>{self.semantic_lists.get(&key).cloned()}
- pub fn retain_semantic_list(&mut self,key:(u32,u8,u32),root:[u8;32],guards:SemanticGuards){
-  if !guards.complete{return;}let bytes=std::mem::size_of::<SemanticListReceipt>()+128+guards.bytes();if bytes>1024*1024{return;}
+ pub fn semantic_list(&self,key:SemanticListKey)->Option<std::sync::Arc<SemanticListReceipt>>{self.semantic_lists.get(&key).cloned()}
+ pub fn retain_semantic_list(&mut self,key:SemanticListKey,root:[u8;32],guards:SemanticGuards,work_bytes:usize,work_rows:usize){
+  if !guards.complete{return;}let bytes=std::mem::size_of::<SemanticListReceipt>()+256+guards.bytes();if bytes>1024*1024{return;}
   self.semantic_lists.remove(&key);self.semantic_order.retain(|old|*old!=key);
   while self.semantic_lists.len()>=4096||self.account.live_bytes().saturating_add(bytes)>7*1024*1024{if let Some(old)=self.semantic_order.pop_front(){self.semantic_lists.remove(&old);}else if let Some(old)=self.order.pop_front(){self.rows.remove(&old);}else{return;}}
-  let row=std::sync::Arc::new(SemanticListReceipt{root,guards,_reservation:self.account.reserve(bytes)});self.semantic_lists.insert(key,row);self.semantic_order.push_back(key);
+  let row=std::sync::Arc::new(SemanticListReceipt{root,guards,bytes:work_bytes,rows:work_rows,_reservation:self.account.reserve(bytes)});self.semantic_lists.insert(key,row);self.semantic_order.push_back(key);
  }
  pub fn get(&mut self,class:u32)->Option<std::sync::Arc<InheritanceReceipt>>{let row=self.rows.get(&class).cloned();if row.is_some(){self.hits+=1}else{self.misses+=1}row}
  pub fn retain(&mut self,class:u32,row:Class,scalar_root:[u8;32],class_license:Option<dm_output::typed_table::RowLicense>,overrides_identity:Vec<u8>,overrides_license:Option<dm_output::typed_table::RowLicense>,override_fact:ClassFact,ancestry_root:[u8;32],ancestry_proof:std::sync::Arc<AncestryNode>,input:Option<LogicalClassInput>,guards:SemanticGuards){
@@ -169,6 +171,6 @@ impl ClassReceiptFrontier {
   while self.rows.len()>=4096||self.account.live_bytes().saturating_add(bytes)>7*1024*1024{if let Some(old)=self.order.pop_front(){self.rows.remove(&old);}else if let Some(old)=self.semantic_order.pop_front(){self.semantic_lists.remove(&old);}else{return;}}
   let receipt=std::sync::Arc::new(InheritanceReceipt{row,scalar_root,class_license,overrides_identity,overrides_license,override_fact,ancestry_root,ancestry_proof,input,guards,_reservation:self.account.reserve(bytes)});self.rows.insert(class,receipt);self.order.push_back(class);
  }
- pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger){self.account.charge(ledger);ledger.add_owned(std::mem::size_of::<Self>()+self.rows.capacity()*(std::mem::size_of::<(u32,std::sync::Arc<InheritanceReceipt>)>()+16)+self.order.capacity()*std::mem::size_of::<u32>()+self.semantic_lists.capacity()*(std::mem::size_of::<((u32,u8,u32),std::sync::Arc<SemanticListReceipt>)>()+16)+self.semantic_order.capacity()*std::mem::size_of::<(u32,u8,u32)>());}
+ pub fn charge_retained(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger){self.account.charge(ledger);ledger.add_owned(std::mem::size_of::<Self>()+self.rows.capacity()*(std::mem::size_of::<(u32,std::sync::Arc<InheritanceReceipt>)>()+16)+self.order.capacity()*std::mem::size_of::<u32>()+self.semantic_lists.capacity()*(std::mem::size_of::<(SemanticListKey,std::sync::Arc<SemanticListReceipt>)>()+16)+self.semantic_order.capacity()*std::mem::size_of::<SemanticListKey>());}
  pub fn stats(&self)->(usize,usize){(self.hits,self.misses)}
 }
