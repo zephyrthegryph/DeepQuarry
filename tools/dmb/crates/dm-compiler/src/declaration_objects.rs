@@ -56,12 +56,14 @@ pub(super) fn prepare_owner_admission(image:&mut impl dm_output::assembly::Assem
  if pending>0&&live>=1536*1024 {
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner output admission seal: owners={pending} member_workspace_bytes={live}");}
   flush_output_window(image)?;
+  declaration_operations::flush_owner_publications()?;
  }
  Ok(())
 }
 pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyImage)->Result<(),String>{
  let _timing=timing(8);
- declaration_operations::flush_owner_publications()?;
+ // Seal frozen rows independently of the bounded storage queue. Its size,
+ // same-owner reads, prefetch and generation completion retain flush barriers.
  let window=OUTPUT_WINDOW.with(|window|std::mem::take(&mut *window.borrow_mut()));
  if window.pending.is_empty(){return Ok(());}
  let mut metadata=Vec::with_capacity(window.pending.len());let mut tokens=Vec::with_capacity(window.pending.len());
@@ -76,7 +78,6 @@ pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyI
   declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone(),object.context.as_ref())?;
   OUTPUT_RECORDED.fetch_add(1,Ordering::Relaxed);
  }
- declaration_operations::flush_owner_publications()?;
  Ok(())
 }
 struct OwnerObject {context:Option<Arc<declaration_operations::OwnerArtifactContext>>,key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
@@ -769,7 +770,7 @@ pub(super) fn record_output(input:&HeaderInput,capture:OutputCapture,class:u32,i
  let existing_key_bytes=sites.iter().fold(0usize,|sum,site|sum.saturating_add(match &site.operand{dm_output::range_relocation::RangeOperand::External{key,..}|dm_output::range_relocation::RangeOperand::String{key}|dm_output::range_relocation::RangeOperand::Debug{key}=>key.capacity(),_=>0}));
  let schema_bound=existing_key_bytes.saturating_add(token.schema_site_allocation_bound(0)).saturating_mul(2).saturating_add(sites.capacity().saturating_mul(std::mem::size_of::<dm_output::range_relocation::RangeSite>()+128));
  let mut base=account.try_reserve(schema_bound,SCHEMA_BYTES);
- if base.is_none(){flush_output_window(image)?;base=account.try_reserve(schema_bound,SCHEMA_BYTES);}
+ if base.is_none(){flush_output_window(image)?;declaration_operations::flush_owner_publications()?;base=account.try_reserve(schema_bound,SCHEMA_BYTES);}
  let Some(base)=base else{rejected(23);OUTPUT_UNSUPPORTED.fetch_add(1,Ordering::Relaxed);return Ok(());};
  let mut schema_leases=vec![base];let mut schema_key_charge=0usize;
  let Some(builder)=image.wire_builder()else{return Err("owner output capture lost addressed source".into());};
