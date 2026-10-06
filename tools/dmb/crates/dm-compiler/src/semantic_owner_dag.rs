@@ -6,7 +6,7 @@ use dm_store::{Store,Key,Change};
 mod source_budget;
 #[path="semantic_owner_transport.rs"]
 mod semantic_owner_transport;
-use semantic_owner_transport::{SourcePublication,publish_source_plans};
+use semantic_owner_transport::{SourcePublication,publish_source_plans,OwnedSourceRosterWindow,clear_owned_source_rosters};
 const LIMIT:usize=32*1024*1024;
 #[derive(Default)]
 struct Artifacts {
@@ -192,6 +192,7 @@ struct SourceShard {
     #[serde(skip)] source_stage:Option<Arc<dm_store::ProducerStage>>,
     #[serde(skip)] source_publication:Option<Arc<SourcePublication>>,
     #[serde(skip)] source_read_lease:Option<Arc<SourceLease>>,
+    #[serde(skip)] owned_source_window:Option<Arc<OwnedSourceRosterWindow>>,
 }
 #[derive(Clone,Serialize,Deserialize)]
 struct SourceGlobalSlot{name:String,identity:String}
@@ -221,7 +222,7 @@ fn demanded_route_plans(routes:&[&OwnerPlanRoute])->Result<Option<Vec<Arc<defaul
 }
 struct SourceRoutePage {bytes:Vec<u8>,_lease:SourceLease}
 #[derive(Default)]
-struct SourcePlanWindow {rows:BTreeMap<String,Arc<default_plans::OwnerDeclarationPlan>>,route_pages:BTreeMap<String,Arc<SourceRoutePage>>,account:Arc<dm_output::retained_memory::AllocationAccount>}
+struct SourcePlanWindow {rows:BTreeMap<String,Arc<default_plans::OwnerDeclarationPlan>>,route_pages:BTreeMap<String,Arc<SourceRoutePage>>,account:Arc<dm_output::retained_memory::AllocationAccount>,roster_windows:BTreeMap<usize,(std::sync::Weak<OwnedSourceRosterWindow>,SourceLease)>}
 fn source_plan_window()->&'static Mutex<SourcePlanWindow>{static WINDOW:OnceLock<Mutex<SourcePlanWindow>>=OnceLock::new();WINDOW.get_or_init(||Mutex::new(SourcePlanWindow::default()))}
 fn source_plan_namespace()->String{format!("semantic-source-owner-plans-v2-{}",env!("DM_SEMANTIC_SOURCE_FINGERPRINT"))}
 impl SourceShard {
@@ -236,7 +237,10 @@ impl SourceShard {
    if field_identity(Some(&field))!=row.identity{return Err("source global slot identity mismatch".into());}Ok(field)
   }else{self.globals.get(slot).map(|(_,field)|field.clone()).ok_or_else(||"source global ordinal invalid".into())}
  }
- fn owned_source(&self)->Result<SourceShard,String>{
+ fn owned_source(&self)->Result<Arc<SourceShard>,String>{
+   if let Some(window)=&self.owned_source_window{
+    if let Some(source)=window.get(self)?{return Ok(source);}
+   }
    let store=self.source_store.clone().ok_or("prior source store unavailable")?;
    let packed=dm_store::PackedRecords::new(store.clone(),format!("{}-packed-v1",shard_namespace())).map_err(|e|e.to_string())?;
    let key=packed.locator_key(&self.identity);
@@ -249,7 +253,10 @@ impl SourceShard {
    let _decoded=reserve_source(allowance).ok_or("prior source decode exceeds working admission")?;
    let mut source=decode_source_roster_admitted(&bytes,&self.identity,&store,None,None)?;
    if source.owner_slots!=self.owner_slots||!source.global_names().eq(self.global_names()){return Err("prior source slot projection mismatch".into());}
-   source.source_store=Some(store);source.source_pin=Some(pin);source.source_read_lease=Some(Arc::new(_decoded));Ok(source)
+   source.source_store=Some(store);source.source_pin=Some(pin);source.source_read_lease=Some(Arc::new(_decoded));
+   let source=Arc::new(source);
+   if let Some(window)=&self.owned_source_window{window.remember(self,&source)?;}
+   Ok(source)
  }
  fn len(&self)->usize{self.plan_rows.as_ref().map_or(self.owners.len(),Vec::len)}
  fn descriptor(&self,slot:usize)->Option<(&str,&str,&str)>{if let Some(rows)=&self.plan_rows{let row=rows.get(slot)?;Some((&row.path,&row.identity,&row.semantic))}else{let(path,plan)=self.owners.get(slot)?;Some((path,&plan.identity,&plan.semantic_identity))}}
@@ -431,7 +438,7 @@ fn derive_prepared_shard(items:&[Item],identity:String,workers:usize,previous:Op
             global_fields.insert(slot.to_string(),field)?;
         }
     }
-    let mut shard=SourceShard {identity,owners:Vec::new(),globals:Vec::new(),global_slots:Some(global_slots),global_fields:Some(global_fields),owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None,source_publication:None,source_read_lease:None};
+    let mut shard=SourceShard {identity,owners:Vec::new(),globals:Vec::new(),global_slots:Some(global_slots),global_fields:Some(global_fields),owner_slots,retained_bytes:0,frontier_only:false,plan_rows:None,source_pin:None,source_store:None,source_receipt:None,source_stage:None,source_publication:None,source_read_lease:None,owned_source_window:None};
     publish_source_plans(&mut shard,&types,workers,previous,context)?;
     // Cache-free source derivation owns current resident plans; it is never serialized as a historical shard.
     if shard.plan_rows.is_none(){shard.owners=types.chunks(128).flat_map(|items|items.iter().zip(default_plans::owner_batch(items,workers)).map(|(item,plan)|(item.header.trim().to_owned(),plan))).collect();}
@@ -446,13 +453,26 @@ fn bounded_encode<T:Serialize>(value:&T,limit:usize)->Result<Vec<u8>,String>{
 }
 type SourceLease=dm_output::retained_memory::AllocationReservation;
 fn reserve_source(bytes:usize)->Option<SourceLease>{
- let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
- if window.account.live_bytes().saturating_add(bytes)>LIMIT{window.rows.clear();window.route_pages.clear();}
+ {
+  let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+  if window.account.live_bytes().saturating_add(bytes)>LIMIT{window.rows.clear();window.route_pages.clear();}
+  if window.account.live_bytes().saturating_add(bytes)<=LIMIT{return Some(window.account.reserve(bytes));}
+ }
+ // Optional decoded source rosters must not turn a legitimate source read into
+ // admission failure. Release cache ownership outside the account mutex.
+ clear_owned_source_rosters();
+ let window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
  (window.account.live_bytes().saturating_add(bytes)<=LIMIT).then(||window.account.reserve(bytes))
 }
 fn resize_source(lease:&mut SourceLease,old:usize,next:usize)->bool{
- let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());let extra=next.saturating_sub(old);
- if window.account.live_bytes().saturating_add(extra)>LIMIT{window.rows.clear();window.route_pages.clear();}
+ let extra=next.saturating_sub(old);
+ {
+  let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+  if window.account.live_bytes().saturating_add(extra)>LIMIT{window.rows.clear();window.route_pages.clear();}
+  if window.account.live_bytes().saturating_add(extra)<=LIMIT{lease.resize(next);return true;}
+ }
+ clear_owned_source_rosters();
+ let window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
  if window.account.live_bytes().saturating_add(extra)>LIMIT{return false;}lease.resize(next);true
 }
 /// Publication-local transport working set. Its entries are authenticated source
@@ -1117,6 +1137,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
     if head.source_roster.is_none(){rejected("source route roster absent");return None;}
     if head.builtin!=identity {rejected("builtin identity");return None;}
     if head.pages.is_empty()||head.pages.len()>4096 {rejected("head page count");return None;}
+    let owned_source_window=frontier_pin.as_ref().and_then(|pin|OwnedSourceRosterWindow::new(&store,pin,head.source_roster.unwrap()));
     let mut directory=Some(FrontierDirectory::default());
     let mut page_parts=Vec::new();
     if let Some(directory)=&mut directory{
@@ -1164,7 +1185,7 @@ pub(super) fn restore_frontier(builtin:&Dmb,builtin_image:&[u8],context:Option<A
                     FrontierRowHeader::Source {identity,owner_slots,globals}=> {
                         if identity.len()!=64||!identity.bytes().all(|byte|byte.is_ascii_hexdigit())||owner_slots.len()>65536||owner_slots.values().map(Vec::len).sum::<usize>()>65536||globals.len()>65536 {valid=false;failure.get_or_insert_with(||format!("source schema: identity_len={} owners={} slots={} globals={}",identity.len(),owner_slots.len(),owner_slots.values().map(Vec::len).sum::<usize>(),globals.len()));continue;}
                         let mut shard=SourceShard {identity,owners:Vec::new(),owner_slots,
-                            globals:Vec::new(),global_slots:Some(globals.into_iter().map(|name|SourceGlobalSlot{name,identity:String::new()}).collect()),global_fields:None,retained_bytes:0,frontier_only:true,plan_rows:None,source_pin:frontier_pin.clone(),source_store:Some(store.clone()),source_receipt:None,source_stage:None,source_publication:None,source_read_lease:None};
+                            globals:Vec::new(),global_slots:Some(globals.into_iter().map(|name|SourceGlobalSlot{name,identity:String::new()}).collect()),global_fields:None,retained_bytes:0,frontier_only:true,plan_rows:None,source_pin:frontier_pin.clone(),source_store:Some(store.clone()),source_receipt:None,source_stage:None,source_publication:None,source_read_lease:None,owned_source_window:owned_source_window.clone()};
                         shard.retained_bytes=shard_charge(&shard);shards.push(Arc::new(shard));
                     }
                 }
@@ -1348,7 +1369,8 @@ impl SourceDeclarationIndex {
         Ok(output)
     }
     pub(super) fn resident_bytes(&self)->usize {
-        let mut seen=HashSet::new();let mut stages=HashSet::new();
+        let mut seen=HashSet::new();let mut stages=HashSet::new();let mut roster_windows=HashSet::new();
+        let roster_bytes=self.shards.iter().chain(self.route_reader.iter().flat_map(|reader|reader.shards.iter())).filter_map(|source|source.owned_source_window.as_ref()).filter(|window|roster_windows.insert(Arc::as_ptr(window)as usize)).map(|window|window.resident_bytes()).sum::<usize>();
         let context_bytes=self.context.as_ref().map_or(0,|context|context.resident_bytes().div_ceil(Arc::strong_count(context).max(1)));
         let publication_bytes=self.shards.iter().filter_map(|shard|shard.source_publication.as_ref()).filter(|lease|stages.insert(Arc::as_ptr(lease) as usize)).map(|lease|lease.bytes()).sum::<usize>();
         let stage_bytes=publication_bytes+self.shards.iter().filter_map(|shard|shard.source_stage.as_ref()).filter(|stage|stages.insert(Arc::as_ptr(stage) as usize)).map(|stage|stage.retained_bytes()).sum::<usize>();
@@ -1359,7 +1381,7 @@ impl SourceDeclarationIndex {
             +reader.shards.iter().filter(|shard|seen.insert(Arc::as_ptr(shard)as usize)).map(|shard|shard.retained_bytes).sum::<usize>()
         });
         let stored_bytes=self.stored_routes.iter().map(|(name,row)|name.capacity()+row.page.capacity()+row.path.capacity()+row.key.capacity()+std::mem::size_of::<StoredOwnerRoutes>()+128).sum::<usize>();
-        context_bytes+self.global_routes.as_ref().map_or(0,|routes|routes.iter().map(|(name,rows)|name.capacity()+96+rows.capacity()*std::mem::size_of::<SourceRouteSlot>()+rows.iter().map(|row|row.source.capacity()).sum::<usize>()).sum::<usize>())+reader_bytes+stored_bytes+position_bytes(&self.positions)+stage_bytes+self.owners.len()*128+self.authored_globals.retained_bytes()+self.shards.capacity()*std::mem::size_of::<Arc<SourceShard>>()
+        roster_bytes+context_bytes+self.global_routes.as_ref().map_or(0,|routes|routes.iter().map(|(name,rows)|name.capacity()+96+rows.capacity()*std::mem::size_of::<SourceRouteSlot>()+rows.iter().map(|row|row.source.capacity()).sum::<usize>()).sum::<usize>())+reader_bytes+stored_bytes+position_bytes(&self.positions)+stage_bytes+self.owners.len()*128+self.authored_globals.retained_bytes()+self.shards.capacity()*std::mem::size_of::<Arc<SourceShard>>()
             +self.shards.iter().map(|shard| {
                 if !seen.insert(Arc::as_ptr(shard) as usize) {return 0;}
                 // Shared immutable plans are charged by ownership. The index
@@ -1601,6 +1623,7 @@ pub(super) fn resident_bytes()->usize {
         +cache.missing.len()*96
 }
 pub(super) fn trim_to(max_bytes:usize) {
+    clear_owned_source_rosters();
     {let mut shards=source_shards().lock().unwrap_or_else(|e|e.into_inner());
         let expired:Vec<_>=shards.entries.iter().filter(|(_,entry)|entry.source.strong_count()==0||entry.shard.strong_count()==0).map(|(&key,_)|key).collect();
         for key in expired{shards.remove(key);}

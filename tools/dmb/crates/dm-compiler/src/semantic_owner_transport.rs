@@ -424,3 +424,103 @@ pub(super) fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers
  Ok(())
 
 }
+
+// Runtime transport only. This window is minted beside the accepted frontier
+// pin and attached only to that generation's compact source rows.
+pub(super) struct OwnedSourceRosterWindow {
+    store: Store,
+    pin: dm_store::RootPin,
+    _roster: [u8; 32],
+    namespace: String,
+    rows: Mutex<BTreeMap<String, OwnedSourceRosterEntry>>,
+    _lease: SourceLease,
+}
+struct OwnedSourceRosterEntry {
+    source: Arc<SourceShard>,
+    _lease: SourceLease,
+}
+impl OwnedSourceRosterWindow {
+    pub(super) fn new(store: &Store, pin: &dm_store::RootPin, roster: [u8;32]) -> Option<Arc<Self>> {
+        let mut window = source_plan_window().lock().unwrap_or_else(|e| e.into_inner());
+        window.roster_windows.retain(|_, (owner, _)| owner.strong_count() != 0);
+        if window.roster_windows.len() >= 64 { return None; }
+        let metadata = std::mem::size_of::<Self>() + pin.retained_bytes() + 2048;
+        let lease = window.account.try_reserve(metadata, LIMIT)?;
+        let node = window.account.try_reserve(512, LIMIT)?;
+        let owner = Arc::new(Self {
+            store: store.clone(), pin: pin.clone(), _roster: roster,
+            namespace: format!("{}-packed-v1", shard_namespace()),
+            rows: Mutex::new(BTreeMap::new()), _lease: lease,
+        });
+        window.roster_windows.insert(Arc::as_ptr(&owner) as usize, (Arc::downgrade(&owner), node));
+        Some(owner)
+    }
+    fn accepts(&self, requested: &SourceShard) -> bool {
+        // Two live pins of the same key in the actual Store cannot protect
+        // different HEADs: pin acquisition forbids mutation until both drop.
+        requested.frontier_only
+            && requested.source_store.as_ref().is_some_and(|store| self.store.same_store(store))
+            && requested.source_pin.as_ref().is_some_and(|pin| pin.root() == self.pin.root())
+    }
+    fn validate(requested: &SourceShard, source: &SourceShard) -> Result<(), String> {
+        if source.frontier_only || source.identity != requested.identity
+            || source.owner_slots != requested.owner_slots
+            || !source.global_names().eq(requested.global_names()) {
+            return Err("cached prior source slot projection mismatch".into());
+        }
+        Ok(())
+    }
+    pub(super) fn get(&self, requested: &SourceShard) -> Result<Option<Arc<SourceShard>>, String> {
+        if !self.accepts(requested) { return Ok(None); }
+        let found = self.rows.lock().unwrap_or_else(|e| e.into_inner())
+            .get(&requested.identity).map(|entry| Arc::clone(&entry.source));
+        if let Some(source) = &found { Self::validate(requested, source)?; }
+        Ok(found)
+    }
+    pub(super) fn remember(&self, requested: &SourceShard, source: &Arc<SourceShard>) -> Result<(), String> {
+        if !self.accepts(requested) { return Ok(()); }
+        Self::validate(requested, source)?;
+        if source.owned_source_window.is_some() || source.source_read_lease.is_none()
+            || !source.source_store.as_ref().is_some_and(|store| self.store.same_store(store))
+            || !source.source_pin.as_ref().is_some_and(|pin| {
+                pin.root().namespace == format!("{}-packed-locators-v4", self.namespace)
+                    && pin.root().name == source.identity
+            }) { return Err("cached prior source lacks exact owned payload".into()); }
+        // Decoded roster bytes already carry their source_read_lease. Only the
+        // new map node/key/Arc and direct pin metadata need an additional lease.
+        let bytes = requested.identity.len().checked_add(512)
+            .and_then(|n| n.checked_add(source.source_pin.as_ref().map_or(0, dm_store::RootPin::retained_bytes)))
+            .ok_or("prior source cache metadata overflow")?;
+        let retired = {
+            let mut rows = self.rows.lock().unwrap_or_else(|e| e.into_inner());
+            if rows.contains_key(&requested.identity) { return Ok(()); }
+            if rows.len() >= 64 { rows.pop_first() } else { None }
+        };
+        drop(retired);
+        let lease = source_plan_window().lock().unwrap_or_else(|e| e.into_inner()).account.try_reserve(bytes, LIMIT);
+        let Some(lease) = lease else { return Ok(()); };
+        let mut rows = self.rows.lock().unwrap_or_else(|e| e.into_inner());
+        if rows.contains_key(&requested.identity) { return Ok(()); }
+        let retired = if rows.len() >= 64 { rows.pop_first() } else { None };
+        rows.insert(requested.identity.clone(), OwnedSourceRosterEntry { source: Arc::clone(source), _lease: lease });
+        drop(rows); drop(retired);
+        Ok(())
+    }
+    pub(super) fn clear(&self) { let rows = std::mem::take(&mut *self.rows.lock().unwrap_or_else(|e| e.into_inner())); drop(rows); }
+    pub(super) fn resident_bytes(&self) -> usize {
+        let rows = self.rows.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::size_of::<Self>() + self.pin.retained_bytes() + self.namespace.capacity() + 1024
+            + rows.iter().map(|(key, entry)| key.capacity() + 512 + shard_charge(&entry.source)).sum::<usize>()
+    }
+}
+pub(super) fn clear_owned_source_rosters() {
+    // Bounded stack snapshot. Release the source account mutex before window
+    // mutexes or RootPin drops can perform Store IO.
+    let windows: [Option<Arc<OwnedSourceRosterWindow>>; 64] = {
+        let mut state = source_plan_window().lock().unwrap_or_else(|e| e.into_inner());
+        state.roster_windows.retain(|_, (owner, _)| owner.strong_count() != 0);
+        let mut rows = state.roster_windows.values();
+        std::array::from_fn(|_| rows.next().and_then(|(owner, _)| owner.upgrade()))
+    };
+    for window in windows.into_iter().flatten() { window.clear(); }
+}
