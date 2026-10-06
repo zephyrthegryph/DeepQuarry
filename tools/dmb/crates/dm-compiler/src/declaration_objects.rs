@@ -560,10 +560,11 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  let Some(cursor)=image.physical_range_cursor()else{return reject(4);};
  let named_classes=named_class_bindings(&output.recipe,classes)?;
  let current_resources=|table:Table,name:&[u8]|match table{Table::Class=>named_classes.get(name).copied(),Table::Resource=>std::str::from_utf8(name).ok().and_then(|name|resources.get(name).copied()),_=>None};
- let projected;let mut prepared_append=None;
+ let projected;let mut prepared_append=None;let mut strings_preflighted=false;
  let mut strings_current=true;for(bytes,id)in &output.strings{strings_current &= strings.0.get(bytes)?==Some(*id);}
  let physical=if cursor==output.physical.start()&&output.class==class&&output.resources.iter().all(|(name,id)|resources.get(name)==Some(id))&&output.variable_bindings.iter().all(|binding|variable_resolutions.get(&binding.key)==Some(&binding.old))&&strings_current&&strings.range_strings_match(&output.physical)?{
   if let Some(builder)=image.wire_builder_mut(){prepared_append=match builder.prepare_range_append(&output.physical){Ok(prepared)=>Some(prepared),Err(_)=>return reject(12)};}
+  strings_preflighted=true;
   &output.physical
  }else{
   let Some(relocation)=output.relocation.as_ref()else{return reject(5);};
@@ -585,7 +586,7 @@ pub(super) fn replay_output(input:&HeaderInput,class:u32,image:&mut impl dm_outp
  };
  // Replay membership itself is a preflight: a duplicate or conflicting
  // addition must reject the optional recipe before any declaration writes.
- let preflight_timing=timing(5);if !strings.range_strings_match(physical)?{return reject(11);}
+ let preflight_timing=timing(5);if !strings_preflighted&&!strings.range_strings_match(physical)?{return reject(11);}
  if prepared_append.is_none(){if let Some(builder)=image.wire_builder_mut(){if builder.preflight_range(physical).is_err(){return reject(12);}}}
  drop(preflight_timing);let class_timing=timing(6);
  let mut named_strings=HashMap::new();for(table,name)in output.recipe.named_sites(){if table==Table::String{named_strings.insert(name,strings.0.get(name)?.or_else(||physical.strings().iter().position(|row|row.data==name).map(|offset|(physical.start().strings+offset) as u32)));}}
