@@ -432,8 +432,10 @@ fn finish_member_groups(cache:&mut Cache,pending:&mut Vec<PendingMemberGroup>,pa
  *pages=0;Ok(())
 }
 fn reserve_member_cohort_scratch(cache:&mut Cache,pending:&mut Vec<PendingMemberGroup>,pages:&mut usize,bytes:usize)->Result<Option<dm_work::retained_memory::AllocationReservation>,String>{
- match reserve_owner_scratch(cache,bytes){Ok(lease)=>Ok(Some(lease)),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
-  finish_member_groups(cache,pending,pages)?;
+ // Finish private decoded/wire reservations before considering eviction of
+ // already accepted current-window handles. No source errors are deferred.
+ match member_source::reserve_scratch(bytes){Ok(lease)=>Ok(Some(lease)),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
+  if !pending.is_empty(){finish_member_groups(cache,pending,pages)?;}
   match reserve_owner_scratch(cache,bytes){Ok(lease)=>Ok(Some(lease)),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>Ok(None),Err(error)=>Err(error.to_string())}
  },Err(error)=>Err(error.to_string())}
 }
@@ -708,12 +710,10 @@ pub(super) fn flush_owner_publications()->Result<(),String>{
    Err(error)=>eprintln!("DM_STORE owner cohort capture fallback: {error}"),
   }
  }
- match writer.flush(){Ok(())=>{},Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort child publication fallback: {error}");return Ok(());}}
- drop(writer);
  let mut adopter=dm_output::wire_image::OutputPayloadAdopter::default();
  let mut pending=Vec::new();let mut prepared=Vec::new();let mut pages=0usize;
  for (owner,locators,children) in captures{
-  if !pending.is_empty()&&(pending.len()>=32||pages.saturating_add(children.len())>64){finish_owner_captures(&stage,&mut pending,&mut prepared,&mut adopter)?;pages=0;}
+  if !pending.is_empty()&&(pending.len()>=32||pages.saturating_add(children.len())>64){finish_owner_captures(&stage,&mut writer,&mut pending,&mut prepared,&mut adopter)?;pages=0;}
   let allowance=member_source::MemberSet::metadata_reservation_bound(&locators).saturating_add(64*1024);
   let admission={let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());reserve_owner_scratch(&mut cache,allowance)};
   let lease=match admission{Ok(lease)=>lease,Err(error)=>{eprintln!("DM_STORE owner cohort facade fallback: {error}");continue;}};
@@ -723,9 +723,9 @@ pub(super) fn flush_owner_publications()->Result<(),String>{
    Err(error)=>eprintln!("DM_STORE owner cohort facade fallback: {error}"),
   }
  }
- finish_owner_captures(&stage,&mut pending,&mut prepared,&mut adopter)
+ finish_owner_captures(&stage,&mut writer,&mut pending,&mut prepared,&mut adopter)
 }
-fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,pending:&mut Vec<(PendingOwner,Vec<member_source::MemberLocator>,Vec<Key>)>,prepared:&mut Vec<member_source::PreparedMemberSet>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String>{
+fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,writer:&mut member_source::MemberCaptureWriter,pending:&mut Vec<(PendingOwner,Vec<member_source::MemberLocator>,Vec<Key>)>,prepared:&mut Vec<member_source::PreparedMemberSet>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String>{
  if pending.is_empty(){return Ok(());}
  let store=pending[0].0.context.records.store().clone();
  let mut indices=Vec::new();let mut ranges=Vec::new();
@@ -736,9 +736,43 @@ fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,pending:&mut Vec<(P
 
  if roots.len()!=indices.len(){return Err("owner cohort payload adoption extent".into());}
  for(at,roots)in indices.into_iter().zip(roots){pending[at].2.extend(roots);}
+ // Prepare every parent privately. The original queue owns source bytes;
+ // per-row scratch precedes encoding and the returned parent owns its lease.
+ let context=pending[0].0.context.clone();let mut parents=Vec::with_capacity(pending.len());let mut parent_charge=0usize;let mut cache_charges=Vec::with_capacity(pending.len());
+ let mut combined=true;
+ for(owner,locators,children)in pending.iter_mut(){
+  children.sort();children.dedup();
+  if children.len()>4096{combined=false;break;}
+  let prepared_parent=(||->std::io::Result<_>{
+   let _scratch={let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());reserve_owner_scratch(&mut cache,1024*1024+locators.len().saturating_mul(256)+4096+owner.group.len().saturating_mul(4))?};
+   let bytes=encode_owner(&BorrowedOwnerMetadata{version:3,ordered_keys:&owner.expected,members:locators,header:owner.header.as_deref(),output:owner.output.as_deref(),prefetch:owner.prefetch.as_ref(),dependencies:children},false).map_err(|error|std::io::Error::new(std::io::ErrorKind::InvalidData,error.to_string()))?;
+   if let Some(barrier)=owner.output.as_ref().and_then(|output|output.physical.publication_barrier()){barrier.commit()?;}
+   let root=format!("owner-metadata:{:x}",Sha256::digest(&bytes));
+   // The encode scratch remains live until the exact parent lease is admitted,
+   // including the dependency copy and borrowed publication scaffolding.
+   let copy_charge=children.iter().fold(children.capacity().saturating_mul(std::mem::size_of::<Key>()).saturating_add(4096),|n,key|n.saturating_add(key.namespace.capacity()).saturating_add(key.name.capacity()).saturating_add(128));
+   let _copy=publication_account().try_reserve(copy_charge,LIMIT).ok_or_else(||std::io::Error::new(std::io::ErrorKind::Unsupported,"owner combined dependency scratch"))?;
+   context.prepare_publication(&owner.group,root,bytes,children.clone())
+  })();
+  match prepared_parent{
+   Ok(parent)=>{parent_charge=parent_charge.saturating_add(OwnerArtifactContext::publication_charge(&parent));if parent_charge>1024*1024{combined=false;break;}cache_charges.push(OwnerArtifactContext::publication_payload_bytes(&parent).saturating_mul(2));parents.push(parent);},
+   Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),
+   Err(_)=>{combined=false;break;},
+  }
+ }
+ let published=if combined{
+  match context.publish_member_cohort(parents,writer,stage){Ok(())=>true,Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner combined publication fallback: {error}");false}}
+ }else{drop(parents);false};
+ if !published{match writer.flush(){Ok(())=>{},Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort child publication fallback: {error}");pending.clear();prepared.clear();return Ok(());}}}
  let members=match member_source::MemberSet::finish_many(std::mem::take(prepared)){Ok(value)=>value,Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort retention fallback: {error}");pending.clear();return Ok(());}};
  if members.len()!=pending.len(){return Err("owner publication cohort extent mismatch".into());}
- for ((owner,locators,children),members)in std::mem::take(pending).into_iter().zip(members){publish_captured_owner(owner,stage,members,locators,children,adopter)?;}
+ for (at,((owner,locators,children),members))in std::mem::take(pending).into_iter().zip(members).enumerate(){
+  if published{
+   let PendingOwner{group,header,output,prefetch,..}=owner;
+   let charge=members.resident_bytes().saturating_add(cache_charges[at]);
+   let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());retain_group(&mut cache,group,Arc::new(members),header,output,prefetch,charge);
+  }else{publish_captured_owner(owner,stage,members,locators,children,adopter)?;}
+ }
  Ok(())
 }
 pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String>{

@@ -14,7 +14,7 @@ pub(crate) struct OwnerArtifactContext {
     store: Store,
     state: Mutex<State>,
 }
-struct QueuedOwner {group:String,root:String,bytes:Vec<u8>,children:Vec<Key>,_lease:AllocationReservation}
+pub(super) struct QueuedOwner {group:String,root:String,bytes:Vec<u8>,children:Vec<Key>,charge:usize,_lease:AllocationReservation}
 struct RememberedSelection {
     selector:dm_store::PackedReceiptIdentity,result:dm_store::PackedReceiptIdentity,
     _lease:AllocationReservation,charge:usize,
@@ -149,8 +149,37 @@ impl OwnerArtifactContext {
             return Err(io::Error::new(io::ErrorKind::Unsupported,"owner generation inventory bound"));
         }
         let lease=super::member_source::reserve_scratch(charge)?;
-        state.queued_bytes+=charge;state.queued.push(QueuedOwner{group:group.to_owned(),root,bytes,children,_lease:lease});
+        state.queued_bytes+=charge;state.queued.push(QueuedOwner{group:group.to_owned(),root,bytes,children,charge,_lease:lease});
         if state.queued.len()>=32{self.flush_queued(&mut state)?;}
+        Ok(())
+    }
+    /// A private parent row. Its reservation covers retained bytes and all
+    /// temporary cloned dependency inventories until combined Applied.
+    pub(super) fn prepare_publication(&self,group:&str,root:String,bytes:Vec<u8>,children:Vec<Key>)->io::Result<QueuedOwner>{
+        let charge=bytes.capacity().saturating_add(group.len().saturating_mul(8)).saturating_add(root.capacity().saturating_mul(8)).saturating_add(children.capacity().saturating_mul(std::mem::size_of::<Key>()).saturating_mul(4)).saturating_add(children.iter().fold(0usize,|n,key|n.saturating_add((key.namespace.capacity()+key.name.capacity()).saturating_mul(4)).saturating_add(256))).saturating_add(2048).saturating_add((group.len()+root.len()+192).saturating_mul(4));
+        if charge>1024*1024{return Err(io::Error::new(io::ErrorKind::Unsupported,"owner combined metadata row budget"));}
+        let lease=super::member_source::reserve_scratch(charge)?;
+        Ok(QueuedOwner{group:group.to_owned(),root,bytes,children,charge,_lease:lease})
+    }
+    pub(super) fn publication_charge(row:&QueuedOwner)->usize{row.charge}
+    pub(super) fn publication_payload_bytes(row:&QueuedOwner)->usize{row.bytes.len()}
+    pub(super) fn publish_member_cohort(&self,rows:Vec<QueuedOwner>,writer:&mut super::member_source::MemberCaptureWriter,stage:&Arc<ProducerStage>)->io::Result<()> {
+        if rows.len()>32||rows.iter().map(Self::publication_charge).try_fold(0usize,usize::checked_add).is_none_or(|n|n>1024*1024){return Err(io::Error::new(io::ErrorKind::Unsupported,"owner combined metadata cohort budget"));}
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        if !state.active||!state.complete||!Arc::ptr_eq(stage,&state.window){return Err(io::Error::new(io::ErrorKind::Unsupported,"owner combined generation unavailable"));}
+        // Earlier parents may be sealed, but do not rotate this exact stage
+        // while freshly authored member pages remain private in the writer.
+        self.flush_queued(&mut state)?;
+        if state.pending.len().saturating_add(rows.len())>32||state.records.saturating_add(state.pending.len()).saturating_add(rows.len())>65536{return Err(io::Error::new(io::ErrorKind::Unsupported,"owner combined generation inventory bound"));}
+        let borrowed=rows.iter().flat_map(|row|[(row.root.as_str(),row.bytes.as_slice()),(row.group.as_str(),row.root.as_bytes())]).collect::<Vec<_>>();
+        let mut edges=BTreeMap::new();let mut selectors=Vec::with_capacity(rows.len());
+        for row in &rows{let root=self.records.locator_key(&row.root);let selector=self.records.locator_key(&row.group);if edges.insert(root.clone(),row.children.clone()).is_some()||edges.insert(selector.clone(),vec![root]).is_some(){return Err(io::Error::new(io::ErrorKind::Unsupported,"owner combined duplicate row"));}selectors.push(selector);}
+        writer.flush_with_parents(&self.records,stage,&borrowed,&edges)?;
+        // Applied selectors remain mutable; only immutable results may later
+        // enter eligibility. No facade or selected row escapes before this.
+        stage.keep_written_members_mutable(&selectors)?;
+        drop(borrowed);drop(edges);drop(selectors);
+        for row in rows{let QueuedOwner{group,root,bytes,children,mut _lease,..}=row;let extra=group.len()+root.len()+192;drop(bytes);drop(children);_lease.resize(extra*4+1024);state.bytes+=extra;state.leases.push(_lease);state.selected.insert(group.clone(),root.clone());state.pending.push((group,root));}
         Ok(())
     }
     /// Cold selector readers must see the same already-authored publication
@@ -172,7 +201,7 @@ impl OwnerArtifactContext {
         drop(selectors);
         drop(rows);drop(edges);
         for row in state.queued.drain(..){
-            let QueuedOwner{group,root,bytes,children,mut _lease}=row;
+            let QueuedOwner{group,root,bytes,children,mut _lease,..}=row;
             let extra=group.len()+root.len()+192;
             drop(bytes);drop(children);_lease.resize(extra*4+1024);
             state.bytes+=extra;state.leases.push(_lease);state.selected.insert(group.clone(),root.clone());state.pending.push((group,root));

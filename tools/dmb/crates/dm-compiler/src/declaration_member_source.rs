@@ -112,6 +112,31 @@ impl MemberCaptureWriter {
   }
   Ok(())
  }
+ /// Publish fresh member pages and their complete parent rows atomically.
+ /// Carried pages still require their original exact accepted HEAD handoff.
+ pub(crate) fn flush_with_parents(&mut self,records:&PackedRecords,stage:&Arc<ProducerStage>,parents:&[(&str,&[u8])],edges:&BTreeMap<Key,Vec<Key>>)->io::Result<()> {
+  if !self.records.store().same_store(records.store())||self.records.locator_key("").namespace!=records.locator_key("").namespace||!Arc::ptr_eq(&self.stage,stage){return Err(invalid("owner combined publication source mismatch"));}
+  if parents.len()>64{return Err(pressure("owner combined parent row bound"));}
+  if !self.carried.is_empty(){
+   let rows:Vec<_>=self.carried.values().cloned().collect();
+   if self.stage.retain_named(&rows,None).map_err(dm_store::source_error::required)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member carry conflict"));}
+   self.carried.clear();
+  }
+  // Parent edge copies are admitted by their retained QueuedOwner leases;
+  // this charge covers the merged borrowed row array and empty page edges.
+  let slots=self.pending.len().checked_add(parents.len()).ok_or_else(||invalid("owner combined row overflow"))?;
+  let scratch=slots.checked_mul(1024).and_then(|n|n.checked_add(16*1024)).ok_or_else(||invalid("owner combined scratch overflow"))?;
+  let _scratch=Arc::new(AllocationAccount::default()).try_reserve(scratch,144*1024).ok_or_else(||pressure("owner combined row scratch"))?;
+  let mut rows=Vec::with_capacity(slots);
+  rows.extend(self.pending.iter().map(|(name,bytes)|(name.as_str(),bytes.as_slice())));
+  rows.extend_from_slice(parents);
+  let mut dependencies=edges.clone();
+  for(key,children)in &self.dependencies{if dependencies.insert(key.clone(),children.clone()).is_some(){return Err(invalid("owner combined duplicate authored key"));}}
+  if !rows.is_empty()&&self.records.write_many_borrowed_owned(&rows,&dependencies,&self.stage,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner combined publication conflict"));}
+  drop(rows);drop(dependencies);
+  self.pending.clear();self.dependencies.clear();self.bytes=0;
+  Ok(())
+ }
  fn carry(&mut self,witness:dm_store::ReadWitness)->io::Result<()>{
   if witness.value_digest.is_none(){return Err(invalid("owner member carried page missing"));}
   if self.carried.len()>=64&&!self.carried.contains_key(&witness.key){self.flush()?;}
