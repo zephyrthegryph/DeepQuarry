@@ -80,7 +80,9 @@ pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyI
  }
  Ok(())
 }
-struct OwnerObject {context:Option<Arc<declaration_operations::OwnerArtifactContext>>,key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
+// The admitted source envelope survives optional handoff eviction through
+// nested scopes and pending output. Publication reserves its own copies first.
+struct OwnerObject {_handoff_lease:Option<Arc<dm_work::retained_memory::AllocationReservation>>,context:Option<Arc<declaration_operations::OwnerArtifactContext>>,key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}
 thread_local! {static ACTIVE:RefCell<Option<Arc<OwnerObject>>>=const {RefCell::new(None)};}
 pub(super) struct OwnerScope(Option<Arc<OwnerObject>>);
 impl OwnerScope {
@@ -109,9 +111,9 @@ pub(super) fn activate(item:&Item,plan:&super::default_plans::OwnerDeclarationPl
   let mut keys=Vec::new();for(index,child)in item.children.iter().enumerate(){if declaration_operations::eligible(&child.header){keys_by_child[index]=Some(keys.len());keys.push(declaration_operations::key(item.header.trim(),&child.header));}}keys
  };
  let key=declaration_operations::owner_key(&expected);
- let (plans,members,header,output,closed_prefetch,grouped)=declaration_operations::owner_plans(&key,&expected,context.as_ref())?;
+ let (plans,members,header,output,closed_prefetch,grouped,handoff_lease)=declaration_operations::owner_plans(&key,&expected,context.as_ref())?;
  let expected_set=expected.iter().cloned().collect();
- let object=Arc::new(OwnerObject {context,key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,closed_prefetch,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
+ let object=Arc::new(OwnerObject {_handoff_lease:handoff_lease,context,key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,closed_prefetch,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
 }
 impl Drop for OwnerObject{fn drop(&mut self){declaration_operations::member_sources_released();}}
 impl OwnerObject {
