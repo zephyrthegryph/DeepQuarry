@@ -10,6 +10,47 @@ pub(crate) use field_types::OwnerFieldTypes;
 #[path="owner_binding_receipts.rs"] mod receipts;
 pub(crate) use receipts::{ClassBindingReceipt,BindingReceiptFrontier,NamedDirectory};
 pub(crate) use projection::NamedFieldRecipe;
+// Request-local read acceleration over one immutable assembly image. No
+// errors or cross-image validity are cached; pressure keeps scalar demand.
+struct OwnerInputWindow<'a,I:AssemblyImage> {
+ image:&'a I,start:usize,rows:Vec<byond_dmb::dmb::Class>,
+ account:Arc<dm_output::retained_memory::AllocationAccount>,
+ row_lease:Option<dm_output::retained_memory::AllocationReservation>,
+ parent_slots:Option<dm_output::retained_memory::AllocationReservation>,
+ parents:Vec<(usize,Arc<[u8]>,dm_output::retained_memory::AllocationReservation)>,
+}
+impl<'a,I:AssemblyImage> OwnerInputWindow<'a,I> {
+ fn new(image:&'a I)->Self {
+  let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
+  let row_lease=account.try_reserve(64*std::mem::size_of::<byond_dmb::dmb::Class>()*2+256,128*1024);
+  let parent_slots=account.try_reserve(64*std::mem::size_of::<(usize,Arc<[u8]>,dm_output::retained_memory::AllocationReservation)>()+256,128*1024);
+  let mut parents=Vec::new();if parent_slots.is_some(){parents.reserve_exact(64);}
+  Self{image,start:0,rows:Vec::new(),account,row_lease,parent_slots,parents}
+ }
+ fn class(&mut self,index:usize)->Result<byond_dmb::dmb::Class,String> {
+  if self.row_lease.is_none(){return self.image.class(index).map_err(|error|error.to_string());}
+  if index<self.start||index>=self.start+self.rows.len(){
+   self.rows=Vec::new();self.start=index/64*64;
+   let end=self.start.saturating_add(64).min(self.image.class_count());
+   self.rows=self.image.class_range(self.start,end).map_err(|error|error.to_string())?;
+   if self.rows.len()!=end-self.start{return Err("owner input class window extent mismatch".into());}
+  }
+  self.rows.get(index-self.start).cloned().ok_or_else(||"owner input class window index".into())
+ }
+ fn parent(&mut self,index:usize)->Result<Arc<[u8]>,String> {
+  if index>=self.image.class_count(){return Ok(Arc::from([]));}
+  if let Some((_,value,_))=self.parents.iter().find(|(id,_,_)|*id==index){return Ok(Arc::clone(value));}
+  let row=if index>=self.start&&index<self.start+self.rows.len(){self.rows[index-self.start].clone()}else{self.image.class(index).map_err(|error|error.to_string())?};
+  let value=self.image.string_value(row.path_string_id()).map_err(|error|error.to_string())?;
+  let bytes=value.as_deref().unwrap_or_default();
+  // Original demand allocates its returned parent. Admission precedes only
+  // optional cache ownership; denial preserves that same scalar result.
+  let lease=if self.parent_slots.is_some(){self.account.try_reserve(bytes.len().saturating_add(128),128*1024)}else{None};
+  let result:Arc<[u8]>=Arc::from(bytes);
+  if let Some(lease)=lease{if self.parents.len()==64{self.parents.remove(0);}self.parents.push((index,Arc::clone(&result),lease));}
+  Ok(result)
+ }
+}
 use super::*;
 use serde::{Serialize,Deserialize};
 use dm_codegen_byond::{AllocationCensus,CompactMap,CompactSet};
@@ -84,15 +125,16 @@ impl OwnerBindingQueries {
   let roster_account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
   let _roster_reservation=producer_inputs.as_ref().map(|rows|roster_account.reserve(rows.capacity()*std::mem::size_of::<Option<Arc<receipts::ProducerInput>>>()+64));
   let mut producer_hits=0usize;let mut physical_fallbacks=0usize;
+  let mut physical_inputs=OwnerInputWindow::new(dmb);
   for class_id in 0..dmb.class_count(){
    let produced=producer_inputs.as_ref().and_then(|rows|rows.get(class_id)).and_then(Option::as_deref);
-   let class=if produced.is_none(){physical_fallbacks+=1;Some(dmb.class(class_id).map_err(|error|error.to_string())?)}else{producer_hits+=1;None};
+   let class=if produced.is_none(){physical_fallbacks+=1;Some(physical_inputs.class(class_id)?)}else{producer_hits+=1;None};
    let owner_value=if let Some(class)=&class{dmb.string_value(class.path_string_id()).map_err(|e|e.to_string())?}else{None};
    let owner=if let Some(produced)=produced{produced.owner.as_ref()}else{
     let Some(owner)=owner_value.as_ref().and_then(|bytes|std::str::from_utf8(bytes.as_ref()).ok())else{continue};owner
    };
 
-   let parent=if let Some(produced)=produced{Arc::clone(&produced.parent)}else{let id=class.as_ref().unwrap().parent_class_id() as usize;let value=if id<dmb.class_count(){let row=dmb.class(id).map_err(|e|e.to_string())?;dmb.string_value(row.path_string_id()).map_err(|e|e.to_string())?}else{None};Arc::from(value.as_deref().unwrap_or_default())};
+   let parent=if let Some(produced)=produced{Arc::clone(&produced.parent)}else{physical_inputs.parent(class.as_ref().unwrap().parent_class_id() as usize)?};
 
    let receipt=if let Some(produced)=produced{Some(Arc::clone(&produced.receipt))}else{receipts.map(|frontier|frontier.lock().unwrap_or_else(|e|e.into_inner()).get(dmb,class_id as u32)).transpose()?.flatten()};
    let fields=if let Some(receipt)=&receipt{receipt.fields}else{projections.get(dmb,class.as_ref().unwrap().defining_variable_list_id(),false)?.digest};
@@ -114,6 +156,7 @@ impl OwnerBindingQueries {
    inputs_owned.push((Some(class_id),owner,key));
   }
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner input producer roster: immutable_handles={producer_hits} physical_fallbacks={physical_fallbacks} bounded_roster_bytes={}",producer_inputs.as_ref().map_or(0,|rows|rows.capacity()*std::mem::size_of::<Option<Arc<receipts::ProducerInput>>>()));}
+  drop(physical_inputs);
   // Pseudo owners such as /world have authored member procedures but no
   // physical class row. Their semantic namespace still needs an owner root.
   let physical:HashSet<_>=inputs_owned.iter().map(|(_,owner,_)|owner.as_ref()).collect();

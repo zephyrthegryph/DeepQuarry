@@ -299,6 +299,12 @@ fn handoff_owner(key:&str,members:&OwnerMemberBytes,header:&Option<Arc<dm_output
 fn discard_owner_handoff(){OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();let dropped=handoff.rows.len();handoff.pressure_drops+=dropped;handoff.rows=HashMap::new();handoff.bytes=0;});member_sources_released();}
 #[derive(Default)] struct PrefetchPhases{active:bool,seconds:[f64;11],calls:[u64;11]}
 thread_local!{static PREFETCH_PHASES:std::cell::RefCell<PrefetchPhases>=std::cell::RefCell::new(Default::default());}
+#[derive(Default)] struct OwnerFinishPhases{seconds:[f64;3],calls:[u64;3]}
+thread_local!{static OWNER_FINISH_PHASES:std::cell::RefCell<OwnerFinishPhases>=std::cell::RefCell::new(Default::default());}
+struct OwnerFinishPhase{kind:usize,start:Option<std::time::Instant>}
+impl OwnerFinishPhase{fn new(kind:usize)->Self{Self{kind,start:std::env::var_os("DM_BUILD_TRACE").is_some().then(std::time::Instant::now)}}}
+impl Drop for OwnerFinishPhase{fn drop(&mut self){if let Some(start)=self.start{OWNER_FINISH_PHASES.with(|p|{let mut p=p.borrow_mut();p.seconds[self.kind]+=start.elapsed().as_secs_f64();p.calls[self.kind]+=1;});}}}
+fn owner_finish_phase_report()->String{OWNER_FINISH_PHASES.with(|p|{let p=p.borrow();["finish_reserve","finish_encode","finish_commit"].iter().enumerate().map(|(i,name)|format!("{name}={:.3}s/{}",p.seconds[i],p.calls[i])).collect::<Vec<_>>().join(" ")})}
 struct PrefetchPhase{kind:usize,start:Option<std::time::Instant>}
 impl PrefetchPhase{fn new(kind:usize)->Self{Self{kind,start:PREFETCH_PHASES.with(|p|p.borrow().active.then(std::time::Instant::now))}}}
 impl Drop for PrefetchPhase{fn drop(&mut self){if let Some(start)=self.start{PREFETCH_PHASES.with(|p|{let mut p=p.borrow_mut();p.seconds[self.kind]+=start.elapsed().as_secs_f64();p.calls[self.kind]+=1;});}}}
@@ -351,7 +357,7 @@ pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>],context
  for batch in keys.chunks(4096){default_plans::read_named_stage(packed.as_ref(),&store,batch,64*1024,4*1024*1024,&mut |key,bytes|{if let Some(bytes)=bytes {if let Some(plan)=decode_plan(&bytes){retain(&mut cache,key.name.clone(),Arc::new(plan),bytes.len()*2+key.name.len()+128);return;}}if cache.missing.len()<16_384 {cache.missing.insert(key.name.clone());}});}
  if trace{OWNER_HANDOFF.with(|handoff|{let h=handoff.borrow();eprintln!("DM_BUILD_TRACE operation prefetch complete: owners={} groups={} elapsed={:.3}s handoff_hits={} handoff_misses={} handoff_declines_no_output={} handoff_declines_count={} handoff_declines_duplicate={} handoff_declines_store={} handoff_declines_bytes={} handoff_declines_admission={} handoff_pressure_drops={} handoff_window_drops={} handoff_miss_absent={} handoff_miss_authority={} durable_demand_reads={} durable_demand_hits={}",plans.len(),group_keys.len(),started.elapsed().as_secs_f64(),h.hits,h.misses,h.declines[0],h.declines[1],h.declines[2],h.declines[3],h.declines[4],h.declines[5],h.pressure_drops,h.window_drops,h.miss_absent,h.miss_authority,cache.group_demand_reads,cache.group_demand_hits);});}
  if trace{
-  eprintln!("DM_BUILD_TRACE operation prefetch subphases cumulative: {}",prefetch_phase_report());
+  eprintln!("DM_BUILD_TRACE operation prefetch subphases cumulative: {} {}",prefetch_phase_report(),owner_finish_phase_report());
   if let(Some(before),Some(context))=(packed_before,context){let after=context.records.read_stats();
    eprintln!("DM_BUILD_TRACE operation prefetch packed delta: calls={} records={} pages={} cached_pages={} decoded_hits={} decoded_bytes={} physical_bytes={} requested_bytes={} locator={:.3}s read={:.3}s verification={:.3}s",after.calls.saturating_sub(before.calls),after.records.saturating_sub(before.records),after.pages.saturating_sub(before.pages),after.cached_pages.saturating_sub(before.cached_pages),after.decoded_hits.saturating_sub(before.decoded_hits),after.decoded_bytes.saturating_sub(before.decoded_bytes),after.physical_bytes.saturating_sub(before.physical_bytes),after.requested_bytes.saturating_sub(before.requested_bytes),after.locator_ns.saturating_sub(before.locator_ns) as f64/1e9,after.read_ns.saturating_sub(before.read_ns) as f64/1e9,after.verification_ns.saturating_sub(before.verification_ns) as f64/1e9);
   }
@@ -746,16 +752,23 @@ fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,writer:&mut member_
  if roots.len()!=indices.len(){return Err("owner cohort payload adoption extent".into());}
  for(at,roots)in indices.into_iter().zip(roots){pending[at].2.extend(roots);}
  // Prepare every parent privately. The original queue owns source bytes;
- // per-row scratch precedes encoding and the returned parent owns its lease.
+ // cohort scratch precedes encoding and each returned parent owns its lease.
  let context=pending[0].0.context.clone();let mut parents=Vec::with_capacity(pending.len());let mut parent_charge=0usize;let mut cache_charges=Vec::with_capacity(pending.len());
- let mut combined=true;
+ // One reusable encode workspace covers the largest row in this bounded
+ // cohort. Each escaped parent gets its own exact lease before the next row.
+ let scratch_bound=pending.iter().map(|(owner,locators,_)|(1024usize*1024).saturating_add(locators.len().saturating_mul(256)).saturating_add(4096).saturating_add(owner.group.len().saturating_mul(4))).max().unwrap_or(0);
+ let scratch={let _phase=OwnerFinishPhase::new(0);let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());reserve_owner_scratch(&mut cache,scratch_bound)};
+ let scratch=match scratch{Ok(lease)=>Some(lease),Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(_)=>None};
+ let mut combined=scratch.is_some();
  for(owner,locators,children)in pending.iter_mut(){
+  if !combined{break;}
   children.sort();children.dedup();
   if children.len()>4096{combined=false;break;}
   let prepared_parent=(||->std::io::Result<_>{
-   let _scratch={let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());reserve_owner_scratch(&mut cache,1024*1024+locators.len().saturating_mul(256)+4096+owner.group.len().saturating_mul(4))?};
+   let encode_phase=OwnerFinishPhase::new(1);
    let bytes=encode_owner(&BorrowedOwnerMetadata{version:3,ordered_keys:&owner.expected,members:locators,header:owner.header.as_deref(),output:owner.output.as_deref(),prefetch:owner.prefetch.as_ref(),dependencies:children},false).map_err(|error|std::io::Error::new(std::io::ErrorKind::InvalidData,error.to_string()))?;
-   if let Some(barrier)=owner.output.as_ref().and_then(|output|output.physical.publication_barrier()){barrier.commit()?;}
+   drop(encode_phase);
+   if let Some(barrier)=owner.output.as_ref().and_then(|output|output.physical.publication_barrier()){let _phase=OwnerFinishPhase::new(2);barrier.commit()?;}
    let root=format!("owner-metadata:{:x}",Sha256::digest(&bytes));
    // The encode scratch remains live until the exact parent lease is admitted,
    // including the dependency copy and borrowed publication scaffolding.
@@ -769,7 +782,9 @@ fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,writer:&mut member_
    Err(_)=>{combined=false;break;},
   }
  }
+ drop(scratch);
  let published=if combined{
+  let _phase=OwnerFinishPhase::new(2);
   match context.publish_member_cohort(parents,writer,stage){Ok(())=>true,Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner combined publication fallback: {error}");false}}
  }else{drop(parents);false};
  if !published{match writer.flush(){Ok(())=>{},Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort child publication fallback: {error}");pending.clear();prepared.clear();return Ok(());}}}

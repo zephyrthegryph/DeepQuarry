@@ -115,6 +115,20 @@ impl VerifiedCodeHandle {
       if stage.write_named_owned(&[dm_store::Change::Put(key.clone(),bytes.to_vec())],&std::collections::BTreeMap::new(),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"code payload adoption conflict"));}
       self.source=Some(crate::typed_pages::PageSource{database:store.database_path().to_owned(),namespace:"owned-wire-list-object-v1".into(),store:Some(store.clone()),pin:None,stage:Some(stage.clone())});Ok(key)
     }
+    // A large valid projection recipe can exceed directory metadata limits.
+    // Publish its authenticated rendered bytes instead; the directory bounds stay fixed.
+    pub(crate) fn materialize_snapshot_payload(&self,store:&dm_store::Store,stage:&dm_store::ProducerStage,code:&CodeObjectStore)->io::Result<Self> {
+      if !self.valid()||self.projection.is_none(){return Err(invalid("snapshot materialization handle"));}
+      let account=Arc::new(AllocationAccount::default());
+      let allowance=(2+self.words*self.width).saturating_mul(4).saturating_add(store.database_path().as_os_str().len()*8+4096);
+      let _scratch=account.try_reserve(allowance,BUDGET).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"snapshot materialization workspace"))?;
+      let bytes=code.restore(self)?;
+      validate_bytes(self,&bytes)?;
+      let digest=format!("{:x}",Sha256::digest(&bytes));
+      let key=dm_store::Key::new("owned-wire-list-object-v1",&digest);
+      if stage.write_named_borrowed(&[(&key,bytes.as_ref())],&std::collections::BTreeMap::new(),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"snapshot materialization conflict"));}
+      Ok(Self{digest,words:self.words,width:self.width,projection:None,source:Some(crate::typed_pages::PageSource{database:store.database_path().to_owned(),namespace:"owned-wire-list-object-v1".into(),store:Some(store.clone()),pin:None,stage:Some(stage.clone())})})
+    }
     pub fn word_count(&self)->usize {self.words}
     pub fn object_width(&self)->usize {self.width}
     pub fn resident_bytes(&self)->usize {self.source.as_ref().map_or(0,|source|source.database.as_os_str().len()*4+source.namespace.capacity()+128)+self.digest.capacity()+self.projection.as_ref().map_or(0,|recipe|std::mem::size_of::<SparseCodeProjection>()+if recipe.source_lease.is_some(){64}else{0}+recipe.base_digest.capacity()+recipe.sites.capacity()*std::mem::size_of::<crate::wire_relocation::RelocationSite>()+(recipe.prefix.capacity()+recipe.suffix.capacity())*4+if recipe.source_lease.is_some(){64}else{0})}
