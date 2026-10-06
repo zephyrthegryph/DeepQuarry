@@ -288,3 +288,23 @@ Source publication now batches up to 64 roots, matching the existing atomic
 pin limit. The 128-parent-row queue, 2 MiB pending payload, stage and admission
 limits remain enforced; ownership is still acquired after Applied publication
 and before stage release. This change has not yet been built or measured.
+
+## Field observations and ownership cohort executable
+
+The f23aa28490 prototype executable built successfully in 5m47s. U stopped at
+295.412s without DMB/RSC. This executable's source-publication change invalidated
+the conservatively scoped semantic namespace, so U populated semantic caches;
+it retained preprocessing/resource caches and was not an all-empty cold run.
+Default prefetch completed at 148.444s. The first type window completed at
+174.804s (22.002s cumulative wire). At 254.024s, overlapping totals were wire
+98.814s, operation prefetch 0.269s, finalization 59.164s, capture 43.998s.
+The cold operation-prefetch result is not a cached-owner handoff measurement.
+Peak private memory was 1050324992 bytes; OS reads/writes were
+29210695327/22756694575 bytes. Same-executable V measures populated-cache reuse.
+
+Committed follow-on work, not yet built: member readers prepare privately and
+transfer at most 32 owners/64 page witnesses together before exposing facades;
+typed-identity memo invalidation skips finite windows on exact nonintersection;
+window traces expose nested group preparation, type emission and direct owner
+publication time. No runtime or Rust tests have been run. Full-output speed
+remains unverified and compilation is not yet working within the deadline.
