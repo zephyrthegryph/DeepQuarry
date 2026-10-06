@@ -252,3 +252,9 @@ Compared with the earlier fresh-cache stage probe (224.289720 s total, 206.70823
 Trace confirms 8377 piece rows in 334 child batches and 5611 metadata rows in 176 batches during initial persistence. Combined initial/reload store transactions fell from 29096 in profile A to 18274 in profile D. Nested transaction/checkpoint sums overlap and are not wall time. Logs: obvious-fixes-preprocess-profile-d.log.
 
 Revision 8d21852065 additionally makes the publisher honor the shared one-worker limit. Its performance is measured separately; no benefit is assumed. Production all-file recapture and full DMB/lowering performance remain unverified.
+
+## One configured publication worker: 8d21852065
+
+Cargo -j1 build succeeded in 33.18 s. Fresh-cache initial preprocessing: expansion 12.480408 s, persistence 101.160264 s, total 114.123830 s. Disk reload: expansion 19.808571 s, persistence 6.800157 s, total 27.240510 s. Combined 141.364368 s under the shared 300-second cap. Both had zero diagnostics and 5613 dependencies. Reload republished two paths.
+
+Cold total is 49.12% below original stage profile A; the five-second change versus two-writer profile D is not an isolated proof of a contention improvement. The global worker limit is now actually respected. Unit publication workers took 26.912 s summed/nested while total persistence was 101.160 s; preceding ordered-block/transition publication is the next measured area to inspect. No complete DMB timing is available.
