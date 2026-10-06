@@ -6584,13 +6584,7 @@ fn class_inherits<I:AssemblyImage>(dmb: &I, mut class: u32, path: &[u8]) -> Resu
 }
 
 pub(crate) fn mob_record_index(dmb:&impl AssemblyImage,class:u32)->Result<Option<usize>,String> {
-    for start in (0..dmb.mob_count()).step_by(1024) {
-        let end=(start+1024).min(dmb.mob_count());
-        let rows=dmb.mob_rows(start,end).map_err(|error|error.to_string())?;
-        if rows.len()!=end-start{return Err("incomplete mob descriptor window".into());}
-        if let Some(offset)=rows.iter().position(|row|row.class==class){return Ok(Some(start+offset));}
-    }
-    Ok(None)
+    dmb.first_mob_record(class).map_err(|error|error.to_string())
 }
 
 fn ensure_mob_record(dmb: &mut impl AssemblyImage, class: u32) -> Result<usize, String> {

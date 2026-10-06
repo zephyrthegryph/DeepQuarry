@@ -35,6 +35,7 @@ pub trait AssemblyImage {
     fn mobs(&self)->io::Result<&Vec<MobType>>;
     fn mobs_mut(&mut self)->io::Result<&mut Vec<MobType>>;
     fn mob_count(&self)->usize;
+    fn first_mob_record(&self,class:u32)->io::Result<Option<usize>>{linear_mob_record(self,class)}
     fn mob_rows(&self,start:usize,end:usize)->io::Result<Vec<MobType>>;
     fn mob_row(&self,index:usize)->io::Result<MobType>{self.mob_rows(index,index.checked_add(1).ok_or_else(||io::Error::other("mob index overflow"))?)?.pop().ok_or_else(||io::Error::other("mob missing"))}
     fn append_mob(&mut self,row:MobType)->io::Result<()>;
@@ -364,6 +365,7 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn mobs(&self)->io::Result<&Vec<MobType>>{self.mobs.resident_rows()}
     fn mobs_mut(&mut self)->io::Result<&mut Vec<MobType>>{let rows=self.mobs.materialize_mut()?;self.scalar_references.revoke(ScalarReferenceRole::Mob);Ok(rows)}
     fn mob_count(&self)->usize{self.mobs.len()}
+    fn first_mob_record(&self,class:u32)->io::Result<Option<usize>>{match self.indexed_mob_record(class)?{Some(value)=>Ok(value),None=>linear_mob_record(self,class)}}
     fn mob_rows(&self,start:usize,end:usize)->io::Result<Vec<MobType>>{self.mobs.rows(start,end)}
     fn append_mob(&mut self,row:MobType)->io::Result<()>{let start=self.mobs.len();self.mobs.append(row)?;self.record_scalar_append(ScalarReferenceRole::Mob,start);self.promote_object_ids();Ok(())}
     fn set_mob(&mut self,index:usize,row:MobType)->io::Result<()>{self.mobs.set(index,row)?;self.scalar_references.mutate(ScalarReferenceRole::Mob,index);Ok(())}
@@ -458,4 +460,11 @@ impl AssemblyImage for crate::wire_image::WireImageBuilder {
     fn validate_references_cached(&self,cache:&mut ReferenceValidationCache)->io::Result<()> {self.metadata.validate_physical_sources(&self.lists,self,cache)}
     fn append_code_handle(&mut self,handle:crate::wire_image::VerifiedCodeHandle)->io::Result<u32> {self.append_verified_code(handle)}
     fn relink_code_handle(&self,handle:&crate::wire_image::VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan)->io::Result<crate::wire_image::VerifiedCodeHandle> {self.relink_code(handle,plan)}
+}
+
+fn linear_mob_record<I:AssemblyImage+?Sized>(image:&I,class:u32)->io::Result<Option<usize>>{
+ for start in (0..image.mob_count()).step_by(1024){let end=(start+1024).min(image.mob_count());let rows=image.mob_rows(start,end)?;
+  if rows.len()!=end-start{return Err(io::Error::new(io::ErrorKind::InvalidData,"incomplete mob descriptor window"));}
+  if let Some(offset)=rows.iter().position(|row|row.class==class){return Ok(Some(start+offset));}
+ }Ok(None)
 }

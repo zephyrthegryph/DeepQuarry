@@ -188,3 +188,33 @@ is not a RAM limit. Benchmarks retain a2048MiB process cap.
 Selector lookup roots remain protected; historical selector-closure reclamation
 is not implemented by this lifecycle correction. Full-output success and new
 checkpoint-policy memory/time effects remain pending measurement.
+
+## Lifecycle measurements and mob lookup correction
+
+Executable from source `1f352ff116` built in 8m35s with Cargo -j1.
+Attempts N/O/P each used two workers, a 2048 MiB process limit, existing disk
+caches, and one overall 300-second deadline. All failed to finish output:
+
+| Attempt | Process seconds | Peak private bytes | Result |
+| --- | ---: | ---: | --- |
+| N, changed compiler fingerprint | 295.068 | 1031348224 | Type emission incomplete |
+| O, same executable retry | 295.120 | 1229967360 | Type emission incomplete |
+| P, same executable retry | 295.062 | 1155895296 | Type emission incomplete |
+
+N completed semantic preparation at 197.899s and started type emission at
+202.231s. O accumulated 150.392s in wire emission by its twelfth owner window;
+P accumulated 120.932s by a window logged at 227.115s. These are nested stage
+counters, not full compilation timings. In P, 1669 owner replays passed
+preflight while 32 capture calls were recorded at that window. Those are
+different counters and do not define a cache hit percentage. No DMB/RSC or
+minimal-edit measurements were produced. Receipts are in
+`.cache/bench-publication-20261005-{n,o,p}/iteration.json`.
+
+Code inspection found an independent quadratic path: `mob_record_index`
+linearly scanned the growing mob table for each ensure/parent refresh.
+The physical output builder now owns an optional first-ID index. It consumes
+the actual scalar mutation journal: appends extend the index, same-class
+updates preserve it, and changed classes or invalid provenance rebuild it.
+Snapshots start with an empty index. Admission pressure uses the exact old
+scan; source errors still propagate. This removes repeated full table scans
+in the normal admitted path. Its end-to-end effect is pending measurement.

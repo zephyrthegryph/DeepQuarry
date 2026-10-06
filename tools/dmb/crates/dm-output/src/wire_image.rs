@@ -1459,7 +1459,12 @@ pub struct BindingAppendDelta<'a> {
 }
 /// Mutable physical assembly. Actual list objects occupy every table slot;
 /// code handles never masquerade as empty logical lists.
-pub struct WireImageBuilder {native_windows:Option<Arc<crate::native_windows::NativeWindows>>,pub(crate) scalar_references:ScalarReferenceVersions,pub(crate) grid:crate::scalar_snapshot::Column<byond_dmb::dmb::GridRun>,pub(crate) mobs:crate::scalar_snapshot::Column<byond_dmb::dmb::MobType>,pub(crate) map_objects:crate::scalar_snapshot::Column<byond_dmb::dmb::MapObject>,pub(crate) resources:crate::scalar_snapshot::Column<byond_dmb::dmb::ResourceRef>,pub(crate) references:crate::scalar_snapshot::Column<u32>,pub(crate) instances:crate::scalar_snapshot::Column<byond_dmb::dmb::Instance>,named_procedures:crate::procedure_names::Producer,pub(crate) string_prefix:crate::typed_table::PrefixVersion,mutation_count:usize,attachments:VecDeque<OwnerAttachment>,pub(crate) metadata:Dmb,pub(crate) strings:crate::string_table::StringObjectTable,pub(crate) lists:ListObjectTable,pub(crate) classes:crate::typed_table::TypedTable<Class>,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
+#[derive(Default)]
+struct MobLookupIndex {
+ classes:Vec<u32>,first:HashMap<u32,usize>,checkpoint:Option<crate::typed_table::RowChangeCheckpoint>,
+ account:Arc<AllocationAccount>,lease:Option<AllocationReservation>,
+}
+pub struct WireImageBuilder {mob_lookup:Mutex<MobLookupIndex>,native_windows:Option<Arc<crate::native_windows::NativeWindows>>,pub(crate) scalar_references:ScalarReferenceVersions,pub(crate) grid:crate::scalar_snapshot::Column<byond_dmb::dmb::GridRun>,pub(crate) mobs:crate::scalar_snapshot::Column<byond_dmb::dmb::MobType>,pub(crate) map_objects:crate::scalar_snapshot::Column<byond_dmb::dmb::MapObject>,pub(crate) resources:crate::scalar_snapshot::Column<byond_dmb::dmb::ResourceRef>,pub(crate) references:crate::scalar_snapshot::Column<u32>,pub(crate) instances:crate::scalar_snapshot::Column<byond_dmb::dmb::Instance>,named_procedures:crate::procedure_names::Producer,pub(crate) string_prefix:crate::typed_table::PrefixVersion,mutation_count:usize,attachments:VecDeque<OwnerAttachment>,pub(crate) metadata:Dmb,pub(crate) strings:crate::string_table::StringObjectTable,pub(crate) lists:ListObjectTable,pub(crate) classes:crate::typed_table::TypedTable<Class>,pub(crate) procs:crate::typed_table::TypedTable<Proc>,pub(crate) variables:crate::typed_table::TypedTable<Variable>}
 impl WireImageBuilder {
     pub(crate) fn record_scalar_append(&mut self,role:byond_dmb::dmb::ScalarReferenceRole,start:usize){self.scalar_references.append(role,start,1);}
     pub(crate) fn append_scalar_reference(&mut self,row:u32)->io::Result<()>{let start=self.references.len();self.references.append(row)?;self.scalar_references.append(byond_dmb::dmb::ScalarReferenceRole::ProcedureReference,start,1);crate::assembly::AssemblyImage::promote_object_ids(self);Ok(())}
@@ -1476,7 +1481,7 @@ impl WireImageBuilder {
         let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_NAMES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_VALUES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
-        Self {native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
+        Self {mob_lookup:Default::default(),native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
     }
     pub(crate) fn record_owner_attachment(&mut self,event:OwnerAttachment) {self.mutation_count=self.mutation_count.saturating_add(1);self.attachments.push_back(event);while self.attachments.len()>4096 {self.attachments.pop_front();}}
     pub fn range_cursor(&self)->PhysicalRangeCursor {PhysicalRangeCursor {mutations:self.mutation_count,header_flags:self.metadata.header.flags,classes:self.classes.len(),procs:self.procs.len(),variables:self.variables.len(),lists:self.lists.len(),strings:self.strings.len(),references:self.references.len(),instances:self.instances.len()}}
@@ -1776,6 +1781,7 @@ impl WireImageBuilder {
     /// Consumers use the same ledger before charging optional shared effects,
     /// so their incremental allocation budget never exempts a different store.
     pub fn charge_backing_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger){
+        self.mob_lookup.lock().unwrap_or_else(|error|error.into_inner()).account.charge(ledger);
         ledger.add_shared(Arc::as_ptr(&self.lists.rows.identity),96);
         self.classes.charge_identity_retained(ledger);self.procs.charge_identity_retained(ledger);self.variables.charge_identity_retained(ledger);
         if let Some(source)=&self.native_windows{source.charge_retained(ledger);}
@@ -1790,8 +1796,9 @@ impl WireImageBuilder {
     }
     pub fn resident_bytes(&self)->usize {
         let metadata=&self.metadata;
+        let mob_lookup_bytes=self.mob_lookup.lock().unwrap_or_else(|error|error.into_inner()).account.live_bytes();
         self.native_windows.as_ref().map_or(0,|source|source.bytes())+self.scalar_references.bytes()+self.named_procedures.retained_bytes()+self.grid.bytes()+self.mobs.bytes()+self.map_objects.bytes()+self.resources.bytes()+self.references.bytes()+self.instances.bytes()+self.strings.resident_bytes()+std::mem::size_of::<Self>()+self.attachments.capacity()*std::mem::size_of::<OwnerAttachment>()+self.attachments.iter().filter_map(|event|event.before_identity.as_ref()).map(|identity|identity.digest.capacity()).sum::<usize>()+self.attachments.iter().filter_map(|event|event.tagged_value.as_ref()).map(|words|words.capacity()*4).sum::<usize>()+self.typed_resident_bytes()+self.lists.rows.retained_bytes()+self.lists.versions.bytes()
-        +metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
+        +mob_lookup_bytes+metadata.grid.capacity()*std::mem::size_of::<byond_dmb::dmb::GridRun>()
         +metadata.mobs.capacity()*std::mem::size_of::<byond_dmb::dmb::MobType>()+metadata.strings.capacity()*std::mem::size_of::<byond_dmb::dmb::DmString>()+metadata.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()
         +metadata.proc_references.capacity()*4+metadata.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()+metadata.map_objects.capacity()*std::mem::size_of::<byond_dmb::dmb::MapObject>()+metadata.resources.capacity()*std::mem::size_of::<byond_dmb::dmb::ResourceRef>()
         +metadata.header.version_line.capacity()+metadata.header.compatibility_line.capacity()+metadata.header.executor_line.as_ref().map_or(0,Vec::capacity)
@@ -1799,7 +1806,7 @@ impl WireImageBuilder {
     pub fn freeze_resident_lists(&mut self) {for chunk in &mut self.lists.rows.chunks{if chunk.source.is_some()||chunk.page.is_some(){continue;}if chunk.rows.iter().any(|row|matches!(row,ListObject::Resident(ListWords::Owned(_)))){self.lists.rows.origin=None;chunk.charge=Arc::new(Default::default());for row in Arc::make_mut(&mut chunk.rows){if let ListObject::Resident(words)=row{let old=std::mem::take(words);*words=match old{ListWords::Owned(value)=>ListWords::Shared(value.into()),other=>other};}}}}}
     pub fn snapshot(&self)->io::Result<Self> {
         let rows=self.lists.rows.clone();
-        Ok(Self {native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),grid:self.grid.clone(),mobs:self.mobs.clone(),map_objects:self.map_objects.clone(),resources:self.resources.clone(),references:self.references.clone(),instances:self.instances.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
+        Ok(Self {mob_lookup:Default::default(),native_windows:self.native_windows.clone(),scalar_references:self.scalar_references.clone(),grid:self.grid.clone(),mobs:self.mobs.clone(),map_objects:self.map_objects.clone(),resources:self.resources.clone(),references:self.references.clone(),instances:self.instances.clone(),named_procedures:self.named_procedures.clone(),string_prefix:self.string_prefix.clone(),mutation_count:self.mutation_count,attachments:self.attachments.clone(),metadata:self.metadata.clone(),strings:self.strings.clone(),lists:ListObjectTable {versions:self.lists.versions.clone(),rows,store:self.lists.store.clone()},classes:self.classes.shared_snapshot()?,procs:self.procs.shared_snapshot()?,variables:self.variables.shared_snapshot()?})
     }
     pub fn named_procedure_ids(&self)->io::Result<dm_store::AddressedMap<u32>>{self.named_procedures.current(self)}
     pub fn export_snapshot_addressed_strings(&mut self,store:&dm_store::Store)->io::Result<(PhysicalSnapshot,dm_store::ProducerStage)>{
@@ -1838,7 +1845,7 @@ impl WireImageBuilder {
         let procs=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(source_store,typed.procs,"wire-proc-v1",width)?,proc_store)?;
         let variables=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(source_store,typed.variables,"wire-variable-v1",width)?,variable_store)?;
         let mut list_table=ListObjectTable::new(Some(store));list_table.rows=ListChunkRows::from_reader(crate::list_snapshot::Reader::open(source_store,lists)?,list_table.store.clone())?;
-        let image=Self{native_windows:None,scalar_references:Default::default(),grid:crate::scalar_snapshot::Column::open(source_store,sections.grid,width)?,mobs:crate::scalar_snapshot::Column::open(source_store,sections.mobs,width)?,map_objects:crate::scalar_snapshot::Column::open(source_store,sections.map_objects,width)?,resources:crate::scalar_snapshot::Column::open(source_store,sections.resources,width)?,references:crate::scalar_snapshot::Column::open(source_store,scalars.references,width)?,instances:crate::scalar_snapshot::Column::open(source_store,scalars.instances,width)?,named_procedures:Default::default(),strings,string_prefix:Default::default(),mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists:list_table,classes,procs,variables};
+        let image=Self{mob_lookup:Default::default(),native_windows:None,scalar_references:Default::default(),grid:crate::scalar_snapshot::Column::open(source_store,sections.grid,width)?,mobs:crate::scalar_snapshot::Column::open(source_store,sections.mobs,width)?,map_objects:crate::scalar_snapshot::Column::open(source_store,sections.map_objects,width)?,resources:crate::scalar_snapshot::Column::open(source_store,sections.resources,width)?,references:crate::scalar_snapshot::Column::open(source_store,scalars.references,width)?,instances:crate::scalar_snapshot::Column::open(source_store,scalars.instances,width)?,named_procedures:Default::default(),strings,string_prefix:Default::default(),mutation_count:snapshot.mutation_count,attachments:VecDeque::new(),metadata:snapshot.metadata,lists:list_table,classes,procs,variables};
         if let Some(mut names)=snapshot.named_procedures{if names.procs!=image.procs.len()||names.strings!=image.strings.len()||names.map.len()>names.procs||names.occurrences.as_ref().is_some_and(|rows|rows.len()!=names.map.len()){return Err(invalid("named procedure snapshot extent"));}names.map.bind(source_store)?;if let Some(rows)=&mut names.occurrences{rows.bind(source_store)?;}image.named_procedures.install(&image,names.map,names.occurrences)?;}
         Ok(image)
     }
@@ -2167,4 +2174,48 @@ impl WireImageBuilder {
  pub fn append_list_segments(&mut self,segments:Vec<ListSourceSegment>)->io::Result<Range<usize>> {let range=self.lists.append_source_segments(segments)?;crate::assembly::AssemblyImage::promote_object_ids(self);Ok(range)}
  pub fn splice_list_segments(&mut self,range:Range<usize>,segments:Vec<ListSourceSegment>)->io::Result<Range<usize>> {let range=self.lists.splice_source_segments(range,segments)?;crate::assembly::AssemblyImage::promote_object_ids(self);Ok(range)}
  pub fn typed_resident_bytes(&self)->usize {self.classes.resident_bytes()+self.procs.resident_bytes()+self.variables.resident_bytes()}
+}
+
+impl WireImageBuilder {
+ // None means optional admission unavailable; Some(None) is exact absence.
+ pub(crate) fn indexed_mob_record(&self,class:u32)->io::Result<Option<Option<usize>>>{
+  let mut index=self.mob_lookup.lock().unwrap_or_else(|error|error.into_inner());
+  let versions=&self.scalar_references.0[ScalarReferenceVersions::index(byond_dmb::dmb::ScalarReferenceRole::Mob)];
+  let count=self.mobs.len();
+  let Some(_scratch)=index.account.try_reserve(128*1024,usize::MAX)else{return Ok(None);};
+  let changes=index.checkpoint.as_ref().and_then(|checkpoint|versions.changes_since(checkpoint));
+  let mut rebuild=index.checkpoint.is_none()||changes.is_none()||count<index.classes.len()||count>index.classes.capacity();
+  if !rebuild {
+   for range in changes.as_ref().expect("mob index journal accepted"){
+    let end=range.end.min(index.classes.len()).min(count);
+    for start in (range.start.min(end)..end).step_by(1024){
+     let until=(start+1024).min(end);let rows=self.mobs.rows(start,until)?;
+     if rows.len()!=until-start{return Err(invalid("incomplete mob index change window"));}
+     if rows.iter().enumerate().any(|(offset,row)|index.classes[start+offset]!=row.class){rebuild=true;break;}
+    }
+    if rebuild{break;}
+   }
+  }
+  if rebuild {
+   let capacity=count.max(16).checked_next_power_of_two().ok_or_else(||invalid("mob index capacity overflow"))?;
+   // Includes Vec classes, hash buckets, keys, journal/scaffolding and geometric
+   // capacities. Old index remains leased until its replacement is complete.
+   let bytes=capacity.checked_mul(128).and_then(|bytes|bytes.checked_add(4096)).ok_or_else(||invalid("mob index metadata overflow"))?;
+   let Some(lease)=index.account.try_reserve(bytes,usize::MAX)else{return Ok(None);};
+   let mut classes=Vec::with_capacity(capacity);let mut first=HashMap::with_capacity(capacity);
+   for start in (0..count).step_by(1024){let end=(start+1024).min(count);let rows=self.mobs.rows(start,end)?;
+    if rows.len()!=end-start{return Err(invalid("incomplete mob index source window"));}
+    for(offset,row)in rows.into_iter().enumerate(){classes.push(row.class);first.entry(row.class).or_insert(start+offset);}
+   }
+   index.classes=classes;index.first=first;index.lease=Some(lease);
+   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE mob lookup index rebuilt: rows={count} metadata_bytes={bytes}");}
+  }else{
+   let first_new=index.classes.len();
+   for start in (first_new..count).step_by(1024){let end=(start+1024).min(count);let rows=self.mobs.rows(start,end)?;
+    if rows.len()!=end-start{return Err(invalid("incomplete mob index append window"));}
+    for(offset,row)in rows.into_iter().enumerate(){index.classes.push(row.class);index.first.entry(row.class).or_insert(start+offset);}
+   }
+  }
+  index.checkpoint=Some(versions.checkpoint());Ok(Some(index.first.get(&class).copied()))
+ }
 }
