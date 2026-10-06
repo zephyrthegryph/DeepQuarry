@@ -308,3 +308,20 @@ typed-identity memo invalidation skips finite windows on exact nonintersection;
 window traces expose nested group preparation, type emission and direct owner
 publication time. No runtime or Rust tests have been run. Full-output speed
 remains unverified and compilation is not yet working within the deadline.
+
+V (same executable and cache) stopped at 295.048s without output. Default
+prefetch completed at 33.801s. The first owner prefetch took 8.225s versus
+11.704s in T, but the first wire window took 27.850s versus 20.110s. At
+242.007s, cumulative wire was 167.263s and operation prefetch 35.601s, with
+25.750s finalization and 18.215s capture. At the corresponding six-prefetch
+window in T, wire was 100.201s and prefetch 52.237s. These are sequential
+real-project attempts with evolving cache state, not isolated microbenchmarks.
+The whole result remains a regression, despite the smaller prefetch cost.
+Peak private memory was 1157165056 bytes; OS reads/writes were
+12040835888/16967602856 bytes. Edit cases did not run.
+
+The next frozen source includes the member cohort and typed memo fast gate,
+plus a source-validated resident pair projection that skips optional persistent
+facet publication for actual resident/staged lists. Owned disk handles keep
+the existing authenticated facet path. The existing field trace now counts
+actual variable-observation hits and misses. Build/measurements are pending.
