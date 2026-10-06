@@ -202,7 +202,16 @@ struct SourceGlobalSlot{name:String,identity:String}
 struct SourcePlanRow {path:String,identity:String,semantic:String,result:dm_store::QueryResultDescriptor}
 #[derive(Clone)]
 struct OwnerPlanRoute {shard:Arc<SourceShard>,slot:usize,occurrence:Option<usize>,read_lease:Option<Arc<SourceLease>>}
-impl OwnerPlanRoute {fn plan(&self)->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{self.shard.plan(self.slot)}}
+impl OwnerPlanRoute {
+ fn plan(&self)->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{self.shard.plan(self.slot)}
+ fn semantic_identity(&self,path:&str)->Result<String,String>{
+  let owned=self.shard.frontier_only.then(||self.shard.owned_source()).transpose()?;
+  let source=owned.as_deref().unwrap_or(self.shard.as_ref());
+  let(actual,_,semantic)=source.descriptor(self.slot).ok_or("source route absent")?;
+  if actual!=path{return Err("source route owner mismatch".into());}
+  Ok(semantic.to_owned())
+ }
+}
 // Group only genuinely requested routes by their captured producer. Pointer
 // equality selects a transport group; plans_many still authenticates every
 // exact current descriptor and preserves each requested slot.
@@ -1407,7 +1416,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let mut recipes=previous.map(|model|model.recipes.clone()).unwrap_or_default();
     let modified_shard=derive_shard(modified,shard_identity(modified),workers,previous,context.as_ref())?;
     if let Some(context)=context.as_ref(){context.finish_source_publication()?;}
-    let mut current:Vec<_>=shards.iter().cloned().chain(std::iter::once(modified_shard)).collect();
+    let current:Vec<_>=shards.iter().cloned().chain(std::iter::once(modified_shard)).collect();
     let old_index=previous.and_then(|model|model.source_index.as_ref());
     // Occurrence keys preserve repeated includes and source-order overrides.
     fn occurrences(shards:&[Arc<SourceShard>])->Vec<(String,usize)> {
@@ -1426,10 +1435,6 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     // routes and semantic recipes. Exact current source identities license an
     // unchanged model without reading every source's descriptor payload again.
     if old_order==new_order {if let Some(previous)=previous {return Ok(Arc::clone(previous));}}
-    // Changed composition still consumes complete descriptors through the
-    // established required source reader. Keep this demand after the exact
-    // unchanged-generation gate, rather than hydrating on every warm restore.
-    for shard in &mut current {if shard.frontier_only {*shard=shard.owned_source()?;}}
     let old_keys:BTreeSet<_>=old_order.iter().cloned().collect();let new_keys:BTreeSet<_>=new_order.iter().cloned().collect();
     let common_old:Vec<_>=old_order.iter().filter(|key|new_keys.contains(*key)).collect();
     let common_new:Vec<_>=new_order.iter().filter(|key|old_keys.contains(*key)).collect();
@@ -1471,8 +1476,6 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
             }}
             for &(ordinal,(shard,key)) in &added_sources{
                 if let Some(slots)=shard.owner_slots.get(path){for slot in slots{
-                    let(actual,_,_)=shard.descriptor(*slot).ok_or("new source roster slot absent")?;
-                    if actual!=path{return Err("new source roster owner mismatch".into());}
                     selected.push((ordinal,OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot,occurrence:Some(key.1),read_lease:None}));
                 }}
             }
@@ -1486,10 +1489,10 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
         let linear_work=current.iter().map(|shard|shard.len()).sum::<usize>();
         if indexed_work<linear_work {
             for path in &affected {for (ordinal,shard) in current.iter().enumerate() {if let Some(slots)=shard.owner_slots.get(path){
-                for slot in slots {if let Some((actual,_,_))=shard.descriptor(*slot).filter(|row|row.0==path){requested.entry(actual.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}}
+                for slot in slots {requested.entry(path.clone()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}
             }}}
         } else {
-            for (ordinal,shard) in current.iter().enumerate() {for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;if affected.contains(path){requested.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}}}
+            for (ordinal,shard) in current.iter().enumerate() {for(path,slots)in &shard.owner_slots{if affected.contains(path){for slot in slots{requested.entry(path.clone()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}}}}
         }
     }
     // Global contribution ordering deliberately excludes the synthetic modified
@@ -1538,17 +1541,17 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
         stored_routes.remove(path);
         let Some(plans)=requested.remove(path) else {groups.remove(path);continue;};
         let mut hash=Sha256::new();hash.update(b"symbolic-owner-input-v3\0");hash.update(identity.as_bytes());hash.update((path.len() as u64).to_le_bytes());hash.update(path.as_bytes());
-        for route in &plans {hash.update(route.shard.descriptor(route.slot).ok_or("source route absent")?.2.as_bytes());}
+        for route in &plans {hash.update(route.semantic_identity(path)?.as_bytes());}
         next.insert(path.clone(),format!("{:x}",hash.finalize()));groups.insert(path.clone(),Arc::new(plans));
     }
     for name in &affected_globals {
         if let Some(field)=selected_globals.remove(name) {authored.insert(name.clone(),field)?;} else {authored.remove(name)?;}
     }
-    // A restored frontier carries source occurrence/slot metadata, not decoded
-    // owner programs. Current parsed shards supply the authoritative plan index.
+    // The accepted complete source roster supplies ordered owner/slot routes;
+    // only affected semantic recipes above demand full source descriptors.
     if old_index.is_some_and(|index|!index.occurrence_routes) {
         let mut complete=BTreeMap::<String,Vec<OwnerPlanRoute>>::new();
-        for (ordinal,shard) in current.iter().enumerate(){for slot in 0..shard.len(){let(path,_,_)=shard.descriptor(slot).ok_or("source roster slot absent")?;complete.entry(path.to_owned()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}}
+        for (ordinal,shard) in current.iter().enumerate(){for(path,slots)in &shard.owner_slots{for slot in slots{complete.entry(path.clone()).or_default().push(OwnerPlanRoute{shard:Arc::clone(shard),slot:*slot,occurrence:Some(new_order[ordinal].1),read_lease:None});}}}
         groups=complete.into_iter().map(|(path,plans)|(path,Arc::new(plans))).collect();stored_routes.clear();
     }
     let source_index=Arc::new(SourceDeclarationIndex {context:context.clone(),positions:Arc::new(source_positions(&current)),shards:current,owners:groups.clone(),authored_globals:authored.clone(),global_routes,occurrence_routes:true,stored_routes,route_reader:old_index.and_then(|index|index.route_reader.clone())});
