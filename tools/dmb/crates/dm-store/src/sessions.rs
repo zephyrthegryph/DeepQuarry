@@ -28,7 +28,32 @@ const COMPATIBILITY_HANDOFF:Duration=Duration::from_secs(10);
 const COMMIT_WINDOW: usize = 512;
 const BYTE_WINDOW: usize = 8 * 1024 * 1024;
 const CHECKPOINT_AGE: Duration = Duration::from_secs(5);
-const CACHE_LIMIT: usize = 64 * 1024 * 1024;
+// Optional diagnostic changes only the shared connection-cache working set.
+// Actual permits, pressure eviction, transaction/source admission and process
+// memory watchdogs remain in force; this is not a total-memory allowance.
+fn cache_limit()->io::Result<usize>{
+    static POLICY:OnceLock<Result<usize,String>>=OnceLock::new();
+    match POLICY.get_or_init(||{
+        let mib=match std::env::var("DM_STORE_CACHE_POOL_MIB"){
+            Ok(value)=>{
+                if value.is_empty()||!value.bytes().all(|byte|byte.is_ascii_digit()){
+                    return Err("DM_STORE_CACHE_POOL_MIB must be an integer from 64 through 256".into());
+                }
+                match value.parse::<usize>(){
+                    Ok(mib)if (64..=256).contains(&mib)=>mib,
+                    _=>return Err("DM_STORE_CACHE_POOL_MIB must be an integer from 64 through 256".into()),
+                }
+            },
+            Err(std::env::VarError::NotPresent)=>64,
+            Err(std::env::VarError::NotUnicode(_))=>return Err("DM_STORE_CACHE_POOL_MIB must be an integer from 64 through 256".into()),
+        };
+        eprintln!("DM_STORE connection cache pool: budget_mib={mib} diagnostic=true");
+        Ok(mib*1024*1024)
+    }){
+        Ok(bytes)=>Ok(*bytes),
+        Err(message)=>Err(io::Error::new(io::ErrorKind::InvalidInput,message.clone())),
+    }
+}
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static SESSIONS: OnceLock<Mutex<BTreeMap<PathBuf,Weak<Session>>>> = OnceLock::new();
 // Diagnostic policy is fixed for the process. Disabling allocator snapshots
@@ -216,6 +241,7 @@ impl Session {
         })
     }
     fn access_lease<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&mut Lease)->io::Result<T>)->io::Result<T> {
+        let cache_limit=cache_limit()?;
         let started=Instant::now();
         let mut state=loop {
             if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {return Err(io::Error::new(io::ErrorKind::Interrupted,"store acquisition cancelled"));}
@@ -246,7 +272,7 @@ impl Session {
         if state.is_none() {
             let permit=loop {
                 let held=CACHE_BYTES.load(Ordering::Acquire);
-                if held<=CACHE_LIMIT.saturating_sub(store.cache_bytes)
+                if store.cache_bytes<=cache_limit && held<=cache_limit.saturating_sub(store.cache_bytes)
                     && CACHE_BYTES.compare_exchange_weak(held,held+store.cache_bytes,Ordering::AcqRel,Ordering::Acquire).is_ok() {crate::store_trace::cache_admitted(held+store.cache_bytes);break CachePermit(store.cache_bytes);}
                 if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)) {return Err(io::Error::new(io::ErrorKind::Interrupted,"store cache admission cancelled"));}
                 if started.elapsed()>=store.timeout {return Err(io::Error::new(io::ErrorKind::TimedOut,"store cache admission timed out"));}
