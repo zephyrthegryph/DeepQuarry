@@ -87,3 +87,16 @@ Type-default trace showed repeated immutable metadata conflicts. A payload-only
 metadata name does not account for differing exact owned dependency-group roots.
 Further metadata identity fix is under implementation. The store-level addressed
 map shard handoff batching committed after D is also not in that executable.
+
+RunE: full-output baseline failed at295.047s; no DMB/RSC, edit cases skipped. Workers=1. Peak private=994672640bytes. Receipt .cache/bench-publication-20261005-e/iteration.json.
+
+RunF: full-output baseline failed at295.058s; no DMB/RSC, edit cases skipped. Workers=1. Peak private=932159488bytes. Receipt .cache/bench-publication-20261005-f/iteration.json.
+
+RunG: full-output baseline failed at295.167s; no DMB/RSC, edit cases skipped. Workers=2. Peak private=1278115840bytes. Receipt .cache/bench-publication-20261005-g/iteration.json.
+
+G used two workers, same executable as F, with warmed disk artifacts. Its first
+1024-owner window took16.880s, streamed1165279proofbytes; E first window
+took38.027s and encoded135039203bytes. Different reuse and workers prevent an
+isolated attribution. At21windows G still had cumulative ownerplan demand44.374s,
+semantic plans17.805s, output emission119.209s. Full output remains unverified.
+A receipt-priority route fix plus cross-source owner-plan read batching is next.

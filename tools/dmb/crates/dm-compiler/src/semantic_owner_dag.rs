@@ -385,35 +385,46 @@ impl SourceShard {
   Self::decode_plan(wanted,&bytes)
  }
  fn plans_many(&self,slots:&[usize])->Result<Vec<Arc<default_plans::OwnerDeclarationPlan>>,String>{
+  if slots.len()>1024{return Err("source owner batch input exceeds1024".into());}
   if self.frontier_only{return self.owned_source()?.plans_many(slots);}
-  let _metadata=reserve_source(slots.len().saturating_mul(512)+4096).ok_or("source owner batch metadata exceeds admission")?;
-  let mut output=vec![None;slots.len()];let mut missing=Vec::new();
+  let Some(rows)=self.plan_rows.as_ref()else{return slots.iter().map(|slot|self.plan(*slot)).collect();};
+  let selected=slots.iter().map(|slot|rows.get(*slot).ok_or_else(||"source owner ordinal invalid".to_owned())).collect::<Result<Vec<_>,_>>()?;
+  let store=self.source_store.as_ref().ok_or("source owner store unavailable")?;
+  Self::read_plan_rows(store,&selected)
+ }
+ // Callers retain every issued shard/root throughout this shared transport.
+ // Only same-store current descriptors enter; decoding/admission remains the
+ // existing single source-plan producer cache, never a second answer cache.
+ fn read_plan_rows(store:&Store,rows:&[&SourcePlanRow])->Result<Vec<Arc<default_plans::OwnerDeclarationPlan>>,String>{
+  if rows.len()>1024{return Err("source owner batch input exceeds1024".into());}
+  let _metadata=reserve_source(rows.len().saturating_mul(512)+4096).ok_or("source owner batch metadata exceeds admission")?;
+  let mut output=vec![None;rows.len()];let mut missing=Vec::new();
   {let window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
-   for(at,slot)in slots.iter().enumerate(){
-    if let Some((_,plan))=self.owners.get(*slot){output[at]=Some(Arc::clone(plan));continue;}
-    let wanted=self.plan_rows.as_ref().and_then(|rows|rows.get(*slot)).ok_or("source owner ordinal invalid")?;
+   for(at,wanted)in rows.iter().enumerate(){
     if wanted.result.key()!=wanted.identity{return Err("source owner result key mismatch".into());}
-    if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}output[at]=Some(Arc::clone(plan));}else{missing.push((at,*slot));}
+    if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}output[at]=Some(Arc::clone(plan));}else{missing.push(at);}
    }
   }
   if !missing.is_empty(){
-   let store=self.source_store.clone().ok_or("source owner store unavailable")?;
-   let query=dm_store::QueryResults::new(store,source_plan_namespace()).map_err(|e|e.to_string())?;
+   let namespace=source_plan_namespace();
+   let query=dm_store::QueryResults::new(store.clone(),namespace.clone()).map_err(|e|e.to_string())?;
    let mut cursor=0;
    while cursor<missing.len(){
     let mut count=(missing.len()-cursor).min(8);
     let _transport=loop{
      let group=&missing[cursor..cursor+count];
-     let descriptor_bytes=group.iter().map(|(_,slot)|{let row=&self.plan_rows.as_ref().unwrap()[*slot];row.identity.len()*8+source_plan_namespace().len()*4+1024}).sum::<usize>();
+     let descriptor_bytes=group.iter().map(|at|rows[*at].identity.len()*8+namespace.len()*4+1024).sum::<usize>();
      if let Some(lease)=reserve_source(count*1024*1024+descriptor_bytes+4096){break lease;}
      if count==1{return Err("source owner batch transport exceeds working admission".into());}
      count=(count/2).max(1);
     };
     let group=&missing[cursor..cursor+count];
-    let descriptors=group.iter().map(|(_,slot)|self.plan_rows.as_ref().unwrap()[*slot].result.clone()).collect::<Vec<_>>();
+    let descriptors=group.iter().map(|at|rows[*at].result.clone()).collect::<Vec<_>>();
+    // Canonical locator reconstruction enforces this exact query namespace.
+    // A descriptor from another producer cannot redirect the common reader.
     let bytes=query.read_many(&descriptors,1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?;
     if bytes.len()!=group.len(){return Err("source owner batch extent mismatch".into());}
-    for((at,slot),bytes)in group.iter().zip(bytes){let bytes=bytes.ok_or("owned source owner payload absent")?;output[*at]=Some(Self::decode_plan(&self.plan_rows.as_ref().unwrap()[*slot],&bytes)?);}
+    for(at,bytes)in group.iter().zip(bytes){let bytes=bytes.ok_or("owned source owner payload absent")?;output[*at]=Some(Self::decode_plan(rows[*at],&bytes)?);}
     cursor+=count;
    }
   }
@@ -1488,10 +1499,43 @@ impl SourceDeclarationIndex {
         self.routes(path)?.map(|routes|routes.iter().map(OwnerPlanRoute::plan).collect()).transpose()
     }
     fn owner_route(&self,item:&Item)->Result<Option<OwnerPlanRoute>,String>{
-        let Some(selected)=self.routes(item.header.trim())?else{return Ok(None);};
+        // This receipt was issued from the live immutable AST and its accepted
+        // source output. Authenticate current membership/descriptor before
+        // demanding a persisted route page solely to rediscover the same row.
         if let Some(route)=produced_owner_route(item){
-            if selected.iter().any(|current|Arc::ptr_eq(&current.shard,&route.shard)&&current.slot==route.slot){return Ok(Some(route));}
+            if let Some(ordinal)=self.positions.get(&(route.shard.identity.clone(),0)){
+                if let Some(current)=self.shards.get(*ordinal){
+                    if !current.frontier_only
+                        &&self.context.as_ref().is_none_or(|context|context.accepts_shard(&route.shard)&&context.accepts_shard(current))
+                        &&current.owner_slots.get(item.header.trim()).is_some_and(|slots|slots.contains(&route.slot))
+                        &&current.descriptor(route.slot)==route.shard.descriptor(route.slot){
+                        return Ok(Some(OwnerPlanRoute{shard:Arc::clone(current),slot:route.slot,occurrence:None,read_lease:None}));
+                    }
+                    // A restored compact roster has no plan descriptors, but
+                    // its accepted source identity/slot inventory can match the
+                    // issued live source receipt. Require unique occurrence and
+                    // that receipt's actual head lease; a semantic key alone is
+                    // never an ownership capability.
+                    if current.frontier_only&&!route.shard.frontier_only
+                        &&!self.positions.contains_key(&(route.shard.identity.clone(),1))
+                        &&current.owner_slots.get(item.header.trim()).is_some_and(|slots|slots.contains(&route.slot)){
+                        if let Some(context)=self.context.as_ref(){
+                            if route.shard.source_store.as_ref().is_some_and(|store|context.store.same_store(store))
+                                &&current.source_store.as_ref().is_some_and(|store|context.store.same_store(store)){
+                                if let Some(packed)=context.packed.get(&shard_namespace()){
+                                    let head=packed.locator_key(&route.shard.identity);
+                                    let owned=route.shard.source_pin.as_ref().is_some_and(|pin|pin.database_path()==context.store.database_path()&&pin.root()==&head)
+                                        ||route.shard.source_stage.as_ref().is_some_and(|stage|stage.same_store(&context.store)&&stage.owns(&head))
+                                        ||route.shard.source_publication.as_ref().is_some_and(|publication|publication.store.same_store(&context.store)&&publication.owns(&head));
+                                    if owned{return Ok(Some(route));}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+        let Some(selected)=self.routes(item.header.trim())?else{return Ok(None);};
         let key=default_plans::owner_key(item);
         Ok(selected.iter().find(|route|route.shard.descriptor(route.slot).is_some_and(|row|row.1==key)).cloned())
     }
@@ -1499,14 +1543,31 @@ impl SourceDeclarationIndex {
     pub(super) fn owner_plans(&self,items:&[&Item])->Result<Vec<Option<Arc<default_plans::OwnerDeclarationPlan>>>,String>{
         if items.len()>1024{return Err("source owner input window exceeds bound".into());}
         let _scratch=reserve_source(items.len()*512+4096).ok_or("source owner routing window exceeds admission")?;
+        let routes=items.iter().map(|item|self.owner_route(item)).collect::<Result<Vec<_>,_>>()?;
+        let mut output=vec![None;items.len()];
+        if let Some(context)=self.context.as_ref().filter(|context|routes.iter().flatten().all(|route|
+            !route.shard.frontier_only&&route.shard.plan_rows.is_some()
+                &&route.shard.source_store.as_ref().is_some_and(|store|context.store.same_store(store)))){
+            // Keep `routes` alive through decode so every escaped source pin or
+            // Applied stage retains its actual leaf closure across shared reads.
+            let mut selected=Vec::new();let mut positions=Vec::new();
+            for(at,route)in routes.iter().enumerate(){if let Some(route)=route{
+                let row=route.shard.plan_rows.as_ref().and_then(|rows|rows.get(route.slot)).ok_or("source owner ordinal invalid")?;
+                selected.push(row);positions.push(at);
+            }}
+            let plans=SourceShard::read_plan_rows(&context.store,&selected)?;
+            for(at,plan)in positions.into_iter().zip(plans){output[at]=Some(plan);}
+            return Ok(output);
+        }
+        // Non-addressed or frontier-only sources preserve their existing owned
+        // demand adapter. First-occurrence grouping preserves error order.
         let mut positions=BTreeMap::<usize,usize>::new();
         let mut groups=Vec::<(Arc<SourceShard>,Vec<(usize,usize)>)>::new();
-        for(at,item)in items.iter().enumerate(){if let Some(route)=self.owner_route(item)?{
+        for(at,route)in routes.into_iter().enumerate(){if let Some(route)=route{
             let pointer=Arc::as_ptr(&route.shard)as usize;
             let index=*positions.entry(pointer).or_insert_with(||{let index=groups.len();groups.push((Arc::clone(&route.shard),Vec::new()));index});
             groups[index].1.push((at,route.slot));
         }}
-        let mut output=vec![None;items.len()];
         for(shard,rows)in groups{let slots=rows.iter().map(|(_,slot)|*slot).collect::<Vec<_>>();let plans=shard.plans_many(&slots)?;for((at,_),plan)in rows.into_iter().zip(plans){output[at]=Some(plan);}}
         Ok(output)
     }
