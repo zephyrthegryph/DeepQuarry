@@ -62,20 +62,62 @@ impl ProducerStage{
         let mut bytes=Vec::with_capacity(size);bytes.extend_from_slice(b"DMPGRP01");bytes.extend_from_slice(&(unique.len() as u32).to_le_bytes());
         for child in &unique{bytes.extend_from_slice(&(child.namespace.len() as u32).to_le_bytes());bytes.extend_from_slice(child.namespace.as_bytes());bytes.extend_from_slice(&(child.name.len() as u32).to_le_bytes());bytes.extend_from_slice(child.name.as_bytes());}
         let digest=format!("{:x}",Sha256::digest(&bytes));let key=Key::new("owned-payload-groups-v1",&digest);
-        let dependencies=BTreeMap::from([(key.clone(),unique.into_iter().cloned().collect())]);
-        // The live leaf already owns the complete child inventory. Author the
-        // immutable group directly into its receiving stage: group payload,
-        // child edges and receiving protection are one Applied transaction.
-        // Publishing into the leaf first would then repeat an exact group
-        // read and a second stage transaction solely to acquire this root.
-        if receiver.write_named_borrowed(&[(&key,bytes.as_slice())],&dependencies,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group handoff conflicted"));}
-        // The group is now in the receiver's actual written frontier. Its
-        // eligibility follows the receiver's eventual successful parent handoff;
-        // only the leaf's already-authored children become eligible below.
+        let child_keys=unique.into_iter().cloned().collect::<Vec<_>>();
+        let dependencies=BTreeMap::from([(key.clone(),child_keys.clone())]);
+        // Preadmit the worst case in which every bounded child is authored,
+        // before cloning writer/source witnesses or encoding marker keys.
+        let marker_charge=child_keys.iter().try_fold(64*1024usize,|sum,key|sum.checked_add((key.namespace.len()+key.name.len()).checked_mul(24)?).and_then(|n|n.checked_add(2048))).ok_or_else(||invalid_data("owned payload eligibility scratch overflow"))?;
+        let _eligibility_lease=account.try_reserve(marker_charge,METADATA).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"owned payload eligibility scratch pressure"))?;
+        // Snapshot the actual leaf capability and its writer receipts without
+        // holding both stage mutexes. Opposite-direction handoffs must not
+        // create a leaf/receiver lock inversion. The live self keeps its roots
+        // protected until the receiving transaction has completed.
+        let (mut observed,written)={
+            let state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+            if state.members.iter().any(|member|child_keys.binary_search(member).is_err())||child_keys.iter().any(|child|!state.members.contains(child)){
+                return Err(io::Error::new(io::ErrorKind::InvalidInput,"owned payload group must equal complete leaf inventory"));
+            }
+            let mut observed=state.buckets.clone();observed.push(state.witness.clone());
+            let written=state.written.iter().map(|(key,digest)|(key.clone(),*digest)).collect::<Vec<_>>();
+            (observed,written)
+        };
+        // These are the same actual child HEADs the backend must accept when
+        // installing the group edges. Authored children additionally match the
+        // leaf's exact successful writer frontier before issuing eligibility.
+        let child_heads=self.0.store.witness_many(&child_keys,2*1024*1024,None)?;
+        if child_heads.len()!=child_keys.len()||child_heads.iter().zip(&child_keys).any(|(head,key)|head.key!=*key||head.value_digest.is_none()){
+            return Err(invalid_data("owned payload group child source missing"));
+        }
+        for (key,digest) in &written{
+            let index=child_keys.binary_search(key).map_err(|_|invalid_data("owned payload writer outside complete group"))?;
+            if child_heads[index].value_digest.as_deref()!=Some(immutable_records::hex(digest.as_bytes()).as_str()){
+                return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group child writer changed"));
+            }
+        }
+        let mut changes=Vec::with_capacity(written.len()+1);
+        changes.push(PreparedChange{key:key.clone(),payload:AuthenticatedPayload::borrowed(&bytes)});
+        for (child,digest) in &written{
+            let witness=ReadWitness{key:child.clone(),value_digest:Some(immutable_records::hex(digest.as_bytes()))};
+            let payload=serde_json::to_vec(&witness).map_err(error)?;
+            if payload.len()>64*1024{return Err(invalid_data("owned payload eligibility marker exceeds bound"));}
+            changes.push(PreparedChange{key:root_ownership::marker(child)?,payload:AuthenticatedPayload::owned(payload)});
+        }
+        observed.extend(child_heads);
+        // Specialized handoff: complete live leaf ownership plus these exact
+        // witnesses authorizes children not already in the receiver inventory.
+        // Keep write_named_borrowed's ordinary owned-child guard unchanged.
+        // Group bytes/edges, receiving protection and actual child eligibility
+        // are one atomic publication. The group itself remains in the receiver
+        // writer frontier until that stage's eventual parent handoff.
+        if receiver.commit_owned(&self.0.store,&changes,None,&dependencies,&[],std::slice::from_ref(&key),&observed,None)?!=Commit::Applied{
+            return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group handoff conflicted"));
+        }
         GROUP_HANDOFFS.fetch_add(1,Ordering::Relaxed);
-        // Only Applied receiving ownership permits eligibility; failures retain
-        // the leaf writer's original live ownership and cannot retire children.
-        self.mark_complete_packed_members(None)?;
+        ELIGIBLE_ROOTS.fetch_add(written.len() as u64,Ordering::Relaxed);
+        let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+        for (key,digest) in written{
+            if state.written.get(&key)==Some(&digest){state.written.remove(&key);state.written_bytes=state.written_bytes.saturating_sub(key.namespace.len()+key.name.len()+128);}
+        }
         Ok(key)
     }
     /// Current flat ownership inventory size; no completeness or source proof.
