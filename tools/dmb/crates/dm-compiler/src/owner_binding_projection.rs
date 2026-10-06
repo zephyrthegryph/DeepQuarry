@@ -6,11 +6,35 @@ pub(super) struct Field {pub id:u32,pub flags:u32,pub name:Vec<u8>,pub present:b
 pub(super) struct Native {pub path:Vec<u8>,pub display:Vec<u8>,pub path_present:bool,pub display_present:bool}
 #[derive(Clone)]
 struct Witness {id:u32,identity:String,strings:Vec<(u32,Option<Vec<u8>>)>,license:Option<dm_output::typed_table::RowLicense>}
+trait OrderedCharge { fn nested_charge(&self)->usize; }
+impl OrderedCharge for Field {fn nested_charge(&self)->usize{self.name.capacity()}}
+impl OrderedCharge for Witness {fn nested_charge(&self)->usize{64+self.identity.capacity()+self.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+self.strings.iter().map(|(_,value)|value.as_ref().map_or(0,Vec::capacity)).sum::<usize>()}}
+struct OrderedSegment<T>{rows:Vec<T>,_lease:Arc<dm_output::retained_memory::AllocationReservation>}
+struct OrderedRoot<T>{segments:Vec<Arc<OrderedSegment<T>>>,len:usize,_lease:Arc<dm_output::retained_memory::AllocationReservation>}
+pub(super) struct OrderedRows<T>{resident:Vec<T>,root:Option<Arc<OrderedRoot<T>>>,pending:Vec<Arc<OrderedSegment<T>>>,lease:Option<Arc<dm_output::retained_memory::AllocationReservation>>,charge:usize}
+impl<T> Default for OrderedRows<T>{fn default()->Self{Self{resident:Vec::new(),root:None,pending:Vec::new(),lease:None,charge:0}}}
+impl<T:Clone> Clone for OrderedRows<T>{fn clone(&self)->Self{assert!(self.pending.is_empty()&&self.resident.is_empty(),"only sealed shared rows cloned");Self{resident:Vec::new(),root:self.root.clone(),pending:Vec::new(),lease:self.lease.clone(),charge:self.charge}}}
+pub(super) struct OrderedIter<'a,T>{rows:&'a OrderedRows<T>,segment:usize,offset:usize,at:usize}
+impl<'a,T> Iterator for OrderedIter<'a,T>{type Item=&'a T;fn next(&mut self)->Option<Self::Item>{if let Some(root)=&self.rows.root{while let Some(segment)=root.segments.get(self.segment){if let Some(value)=segment.rows.get(self.offset){self.offset+=1;self.at+=1;return Some(value);}self.segment+=1;self.offset=0;}}let value=self.rows.resident.get(self.offset)?;self.offset+=1;self.at+=1;Some(value)}fn size_hint(&self)->(usize,Option<usize>){let left=self.rows.len()-self.at;(left,Some(left))}}
+impl<T> OrderedRows<T>{
+ fn len(&self)->usize{self.root.as_ref().map_or(0,|root|root.len)+self.resident.len()}
+ fn is_empty(&self)->bool{self.len()==0}
+ fn get(&self,mut at:usize)->Option<&T>{if let Some(root)=&self.root{for segment in &root.segments{if at<segment.rows.len(){return segment.rows.get(at);}at-=segment.rows.len();}}self.resident.get(at)}
+ fn iter(&self)->OrderedIter<'_,T>{OrderedIter{rows:self,segment:0,offset:0,at:0}}
+ fn shared(&self)->bool{self.root.is_some()&&self.resident.is_empty()&&self.pending.is_empty()}
+ fn room(&self)->bool{self.root.as_ref().is_some_and(|root|root.segments.len()<32)}
+ fn index_bound()->usize{std::mem::size_of::<OrderedRoot<T>>()+std::mem::size_of::<OrderedSegment<T>>()+128+32*std::mem::size_of::<Arc<OrderedSegment<T>>>()}
+ fn append_with(&mut self,lease:&Arc<dm_output::retained_memory::AllocationReservation>,added:usize){if added==0{return;}assert!(self.room());self.pending=Vec::with_capacity(32);self.pending.extend(self.root.as_ref().unwrap().segments.iter().cloned());self.resident=Vec::with_capacity(added);self.lease=Some(Arc::clone(lease));self.charge=self.charge.saturating_add(Self::index_bound()+added*std::mem::size_of::<T>());}
+ fn seal(&mut self,lease:&Arc<dm_output::retained_memory::AllocationReservation>){if self.shared(){return;}let len=self.len();let rows=std::mem::take(&mut self.resident);let segment=Arc::new(OrderedSegment{rows,_lease:Arc::clone(lease)});if self.pending.is_empty(){self.pending=Vec::with_capacity(32);}self.pending.push(segment);self.root=Some(Arc::new(OrderedRoot{segments:std::mem::take(&mut self.pending),len,_lease:Arc::clone(lease)}));self.lease=Some(Arc::clone(lease));}
+}
+impl<T:OrderedCharge> OrderedRows<T>{fn push(&mut self,value:T){self.charge=self.charge.saturating_add(value.nested_charge());self.resident.push(value);}}
+impl<T> std::ops::Index<usize> for OrderedRows<T>{type Output=T;fn index(&self,at:usize)->&T{self.get(at).expect("ordered row index")}}
+impl<'a,T> IntoIterator for &'a OrderedRows<T>{type Item=&'a T;type IntoIter=OrderedIter<'a,T>;fn into_iter(self)->Self::IntoIter{self.iter()}}
 fn current_strings(image:&impl AssemblyImage,strings:&[(u32,Option<Vec<u8>>)]) -> Result<bool,String>{
  for(id,expected)in strings{let value=image.string_value(*id).map_err(|e|e.to_string())?;if value.as_deref()!=expected.as_deref(){return Ok(false);}}Ok(true)
 }
 #[derive(Clone,Default)]
-pub(super) struct Projection {pub fields:Vec<Field>,pub statics:Vec<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:Vec<Witness>,strings_license:Option<dm_output::typed_table::PrefixLicense>,binding_license:Option<dm_output::assembly::BindingPrefixLicense>,field_hash:Option<Sha256>,_append_lease:Option<Arc<dm_output::retained_memory::AllocationReservation>>}
+pub(super) struct Projection {pub fields:OrderedRows<Field>,pub statics:OrderedRows<Field>,pub native:Vec<Native>,pub digest:[u8;32],witnesses:OrderedRows<Witness>,strings_license:Option<dm_output::typed_table::PrefixLicense>,binding_license:Option<dm_output::assembly::BindingPrefixLicense>,field_hash:Option<Sha256>,_append_lease:Option<Arc<dm_output::retained_memory::AllocationReservation>>}
 fn hash_field(hash:&mut Sha256,field:&Field){hash.update([field.present as u8]);hash.update((field.name.len()as u64).to_le_bytes());hash.update(&field.name);hash.update(field.flags.to_le_bytes());hash.update([field.kind.is_some()as u8]);if let Some(kind)=field.kind{hash.update([kind]);}}
 fn projection_current(row:&Projection,image:&impl AssemblyImage)->Result<bool,String>{
  if row.binding_license.as_ref().is_some_and(|license|image.accepts_binding_prefix(license)){return Ok(true);}
@@ -64,7 +88,15 @@ impl NamedFieldRecipe{
   NamedFields::capture(Arc::new(source))
  }
 }
-impl Projection {fn charge(&self)->usize {256+std::mem::size_of::<Sha256>()+128+self.statics.capacity()*std::mem::size_of::<Field>()+self.statics.iter().map(|row|row.name.capacity()).sum::<usize>()+self.fields.capacity()*std::mem::size_of::<Field>()+self.fields.iter().map(|row|row.name.capacity()).sum::<usize>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()+self.witnesses.capacity()*std::mem::size_of::<Witness>()+self.witnesses.iter().map(|row|64+row.identity.capacity()+row.strings.capacity()*std::mem::size_of::<(u32,Option<Vec<u8>>)>()+row.strings.iter().map(|(_,bytes)|bytes.as_ref().map_or(0,Vec::capacity)).sum::<usize>()).sum::<usize>()}}
+impl Projection {
+ fn charge(&self)->usize{512+std::mem::size_of::<Sha256>()+self.fields.charge+self.statics.charge+self.witnesses.charge+self.fields.resident.capacity()*std::mem::size_of::<Field>()+self.statics.resident.capacity()*std::mem::size_of::<Field>()+self.witnesses.resident.capacity()*std::mem::size_of::<Witness>()+self.native.capacity()*std::mem::size_of::<Native>()+self.native.iter().map(|row|row.path.capacity()+row.display.capacity()).sum::<usize>()}
+ fn persistent(&self)->bool{self.fields.shared()&&self.statics.shared()&&self.witnesses.shared()}
+ fn room(&self)->bool{self.persistent()&&self.fields.room()&&self.statics.room()&&self.witnesses.room()}
+ fn index_bound()->usize{2*OrderedRows::<Field>::index_bound()+OrderedRows::<Witness>::index_bound()}
+ fn promote(&mut self,account:&Arc<dm_output::retained_memory::AllocationAccount>){if self.persistent()||!self.native.is_empty(){return;}let backing=self.fields.resident.capacity()*std::mem::size_of::<Field>()+self.statics.resident.capacity()*std::mem::size_of::<Field>()+self.witnesses.resident.capacity()*std::mem::size_of::<Witness>();let bound=self.charge().saturating_add(backing).saturating_add(Self::index_bound());let Some(lease)=account.try_reserve(bound,8*1024*1024)else{return;};let lease=Arc::new(lease);self.fields.charge+=self.fields.resident.capacity()*std::mem::size_of::<Field>()+OrderedRows::<Field>::index_bound();self.statics.charge+=self.statics.resident.capacity()*std::mem::size_of::<Field>()+OrderedRows::<Field>::index_bound();self.witnesses.charge+=self.witnesses.resident.capacity()*std::mem::size_of::<Witness>()+OrderedRows::<Witness>::index_bound();self.fields.seal(&lease);self.statics.seal(&lease);self.witnesses.seal(&lease);self._append_lease=Some(lease);}
+ fn append_with(&mut self,lease:Arc<dm_output::retained_memory::AllocationReservation>,added:usize,statics:usize){self.fields.append_with(&lease,added);self.statics.append_with(&lease,statics);self.witnesses.append_with(&lease,added);self._append_lease=Some(lease);}
+ fn seal_append(&mut self){if let Some(lease)=&self._append_lease{self.fields.seal(lease);self.statics.seal(lease);self.witnesses.seal(lease);}}
+}
 /// Guard for a producer-issued semantic result over the existing authenticated
 /// list/typed-row/string source path. No numeric cursor licenses this receipt.
 pub(super) struct DependencyGuard {id:u32,native:bool,identity:String,row:Arc<Projection>}
@@ -138,7 +170,7 @@ impl<'a> Build<'a> {
     }
     if !strings_green&&!current_strings(dmb,&witness.strings)?{valid=false;break;}
    }}
-   if valid{self.hits+=1;if self.current_bytes+payload_charge<=8*1024*1024{self.current_bytes+=payload_charge;self.current.insert((native,id),Arc::clone(&row));}return Ok(row);}
+   if valid{if !native{dmb.observe_variable_pair_projection(id).map_err(|error|error.to_string())?;}self.hits+=1;if self.current_bytes+payload_charge<=8*1024*1024{self.current_bytes+=payload_charge;self.current.insert((native,id),Arc::clone(&row));}return Ok(row);}
    if let Some(key)=&key{if let Some((_,charge))=self.cache.rows.remove(key){self.cache.bytes=self.cache.bytes.saturating_sub(charge);self.cache.order.retain(|old|old!=key);}}
   }
   self.derived+=1;let mut row=Projection::default();let mut cacheable=key.is_some();
@@ -150,18 +182,31 @@ impl<'a> Build<'a> {
     self.append_counts[0]+=1;
     let identity=parts.base_identity();let base_key=(false,format!("{}:{}:{}:{}",identity.kind as u8,identity.digest,identity.words,identity.width));
     if let Some(base)=self.cache.rows.get(&base_key).map(|(row,_)|Arc::clone(row)){
-     if dmb.accepts_list_row(parts.row_license())&&parts.suffix_pairs().len()<=32&&base.fields.len().checked_mul(2)==Some(identity.words)&&base.witnesses.len()==base.fields.len()&&base.field_hash.is_some()&&projection_current(&base,dmb)?{
-      // Bound new prefix copies and all suffix field/static/witness names
-      // before allocation. Larger names/optional pressure use the old path.
-      let bound=base.charge().saturating_mul(2).saturating_add(parts.suffix_pairs().len().saturating_mul(4*65536+4096)).saturating_add(8192);
-      if let Some(lease)=self.cache.projection_account.try_reserve(bound,8*1024*1024){
-       let mut admitted=true;for (at,pair) in parts.suffix_pairs().iter().enumerate(){let variable=self.cache.variable(dmb,pair[0])?;if variable.name.len()>65536{self.append_counts[5]+=1;admitted=false;break;}suffix_observations[at]=Some(variable);}
-       if admitted{
-      // Existing semantic fields/witnesses remain owned; derive only actual
-      // producer additions and continue the exact original SHA byte stream.
-        field_hash=base.field_hash.clone().expect("checked field hash");row=base.as_ref().clone();row._append_lease=Some(Arc::new(lease));append_parts=Some(parts);self.append_counts[1]+=1;
-       }
-      }else{self.append_counts[4]+=1;}
+     if dmb.accepts_list_row(parts.row_license())&&parts.suffix_pairs().len()<=32&&base.fields.len().checked_mul(2)==Some(identity.words)&&base.witnesses.len()==base.fields.len()&&base.field_hash.is_some()&&base.room()&&projection_current(&base,dmb)?{
+      // Obtain independently admitted immutable observations first. The fixed
+      // stack retains <=32 Arcs; no suffix Field/Witness payload is cloned yet.
+      let mut admitted=true;let mut bound=Projection::index_bound().saturating_add(8192);
+      for (at,pair) in parts.suffix_pairs().iter().enumerate(){
+       let variable=self.cache.variable(dmb,pair[0])?;
+       if variable._lease.is_none(){self.append_counts[4]+=1;admitted=false;break;}
+       if variable.name.len()>65536{self.append_counts[5]+=1;admitted=false;break;}
+       let static_row=usize::from(pair[1]&1!=0);
+       let fields=1+static_row;
+       // Field names, optional static duplicate, witness name and identity.
+       // Source capacities dominate the exact cloned Vec/String lengths.
+       let names=fields+usize::from(variable.identity.is_some()&&variable.present);
+       let payload=fields*std::mem::size_of::<Field>()+std::mem::size_of::<Witness>()
+        +names.saturating_mul(variable.name.capacity())
+        +variable.identity.as_ref().map_or(0,|identity|identity.capacity()+std::mem::size_of::<(u32,Option<Vec<u8>>)>()+256);
+       bound=bound.saturating_add(payload);suffix_observations[at]=Some(variable);
+      }
+      if admitted{
+       if let Some(lease)=self.cache.projection_account.try_reserve(bound,8*1024*1024){
+        // Share inherited roots only after actual suffix/index admission;
+        // hash continuation preserves the original semantic byte stream.
+        field_hash=base.field_hash.clone().expect("checked field hash");row=base.as_ref().clone();let statics=parts.suffix_pairs().iter().filter(|pair|pair[1]&1!=0).count();row.append_with(Arc::new(lease),parts.suffix_pairs().len(),statics);append_parts=Some(parts);self.append_counts[1]+=1;
+       }else{self.append_counts[4]+=1;}
+      }
      }else{self.append_counts[3]+=1;}
     }else{self.append_counts[2]+=1;}
    }else{self.append_counts[6]+=1;}
@@ -181,7 +226,8 @@ impl<'a> Build<'a> {
   }
   if !native&&cacheable&&row.strings_license.is_some(){row.binding_license=dmb.binding_prefix_license();}else{row.binding_license=None;}
   let mut hash=if native{Sha256::new()}else{row.field_hash=Some(field_hash.clone());field_hash};for native in &row.native{hash.update([native.path_present as u8,native.display_present as u8]);for bytes in [&native.path,&native.display]{hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);}}row.digest=hash.finalize().into();
-  let row=Arc::new(row);let payload_charge=row.charge();if cacheable{if let Some(key)=key{self.cache.admit(key,Arc::clone(&row),payload_charge);}}if self.current_bytes+payload_charge<=8*1024*1024{self.current_bytes+=payload_charge;self.current.insert((native,id),Arc::clone(&row));}Ok(row)
+  if append_parts.is_some(){row.seal_append();}else if !native&&cacheable{row.promote(&self.cache.projection_account);}
+  let row=Arc::new(row);let payload_charge=row.charge();if cacheable{if let Some(key)=key{self.cache.admit(key,Arc::clone(&row),payload_charge);}}if self.current_bytes+payload_charge<=8*1024*1024{self.current_bytes+=payload_charge;self.current.insert((native,id),Arc::clone(&row));}if !native{dmb.observe_variable_pair_projection(id).map_err(|error|error.to_string())?;}Ok(row)
  }
 }
 
