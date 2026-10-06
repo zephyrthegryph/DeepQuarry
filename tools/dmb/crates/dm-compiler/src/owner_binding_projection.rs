@@ -113,9 +113,9 @@ impl Cache {
  pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes.saturating_add(self.variables.capacity().saturating_mul(std::mem::size_of::<(u32,(Arc<VariableObservation>,usize))>()+16)).saturating_add(self.variable_order.capacity().saturating_mul(std::mem::size_of::<u32>()))}
  fn admit(&mut self,key:(bool,String),row:Arc<Projection>,payload_charge:usize){let charge=payload_charge+key.1.capacity()+128;if charge>8*1024*1024{return;}self.make_room(charge);if self.rows.contains_key(&key){return;}self.bytes+=charge;self.order.push_back(key.clone());self.rows.insert(key,(row,charge));}
 }
-pub(super) struct Build<'a> {cache:&'a mut Cache,validated:HashMap<(bool,u32),Option<String>>,current:HashMap<(bool,u32),Arc<Projection>>,current_bytes:usize,hits:usize,derived:usize,licensed_rows:usize,licensed_strings:usize}
+pub(super) struct Build<'a> {cache:&'a mut Cache,validated:HashMap<(bool,u32),Option<String>>,current:HashMap<(bool,u32),Arc<Projection>>,current_bytes:usize,hits:usize,derived:usize,licensed_rows:usize,licensed_strings:usize,append_counts:[usize;7]}
 impl<'a> Build<'a> {
- pub fn new(cache:&'a mut Cache)->Self{Self{cache,validated:HashMap::new(),current:HashMap::new(),current_bytes:0,hits:0,derived:0,licensed_rows:0,licensed_strings:0}}
+ pub fn new(cache:&'a mut Cache)->Self{Self{cache,validated:HashMap::new(),current:HashMap::new(),current_bytes:0,hits:0,derived:0,licensed_rows:0,licensed_strings:0,append_counts:[0;7]}}
  pub fn get(&mut self,dmb:&impl AssemblyImage,id:u32,native:bool)->Result<Arc<Projection>,String>{
   if id==0xffff{return Ok(Arc::new(Projection::default()));}
   if let Some(row)=self.current.get(&(native,id)){self.hits+=1;return Ok(Arc::clone(row));}
@@ -144,6 +144,7 @@ impl<'a> Build<'a> {
   let mut suffix_observations:[Option<Arc<VariableObservation>>;32]=std::array::from_fn(|_|None);
   if !native{
    if let Some(parts)=dmb.variable_pair_append_parts(id).map_err(|error|error.to_string())?{
+    self.append_counts[0]+=1;
     let identity=parts.base_identity();let base_key=(false,format!("{}:{}:{}:{}",identity.kind as u8,identity.digest,identity.words,identity.width));
     if let Some(base)=self.cache.rows.get(&base_key).map(|(row,_)|Arc::clone(row)){
      if dmb.accepts_list_row(parts.row_license())&&parts.suffix_pairs().len()<=32&&base.fields.len().checked_mul(2)==Some(identity.words)&&base.witnesses.len()==base.fields.len()&&base.field_hash.is_some()&&projection_current(&base,dmb)?{
@@ -151,16 +152,16 @@ impl<'a> Build<'a> {
       // before allocation. Larger names/optional pressure use the old path.
       let bound=base.charge().saturating_mul(2).saturating_add(parts.suffix_pairs().len().saturating_mul(4*65536+4096)).saturating_add(8192);
       if let Some(lease)=self.cache.projection_account.try_reserve(bound,8*1024*1024){
-       let mut admitted=true;for (at,pair) in parts.suffix_pairs().iter().enumerate(){let variable=self.cache.variable(dmb,pair[0])?;if variable.name.len()>65536{admitted=false;break;}suffix_observations[at]=Some(variable);}
+       let mut admitted=true;for (at,pair) in parts.suffix_pairs().iter().enumerate(){let variable=self.cache.variable(dmb,pair[0])?;if variable.name.len()>65536{self.append_counts[5]+=1;admitted=false;break;}suffix_observations[at]=Some(variable);}
        if admitted{
       // Existing semantic fields/witnesses remain owned; derive only actual
       // producer additions and continue the exact original SHA byte stream.
-        field_hash=base.field_hash.clone().expect("checked field hash");row=base.as_ref().clone();row._append_lease=Some(Arc::new(lease));append_parts=Some(parts);
+        field_hash=base.field_hash.clone().expect("checked field hash");row=base.as_ref().clone();row._append_lease=Some(Arc::new(lease));append_parts=Some(parts);self.append_counts[1]+=1;
        }
-      }
-     }
-    }
-   }
+      }else{self.append_counts[4]+=1;}
+     }else{self.append_counts[3]+=1;}
+    }else{self.append_counts[2]+=1;}
+   }else{self.append_counts[6]+=1;}
   }
   if native {let words=dmb.list_words(id).map_err(|error|error.to_string())?;for id in &words {let proc=dmb.proc(*id as usize).map_err(|error|error.to_string())?;
    let path_value=dmb.string_value(proc.strings[0]).map_err(|e|e.to_string())?;let display_value=dmb.string_value(proc.strings[1]).map_err(|e|e.to_string())?;
@@ -181,4 +182,4 @@ impl<'a> Build<'a> {
  }
 }
 
-impl Drop for Build<'_>{fn drop(&mut self){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE binding input projections: reused={} derived={} resident_bytes={} generation_bytes={} validated_rows={} licensed_rows={} licensed_strings={} variable_observation_hits={} variable_observation_misses={}",self.hits,self.derived,self.cache.bytes,self.current_bytes,self.validated.len(),self.licensed_rows,self.licensed_strings,self.cache.variable_hits,self.cache.variable_misses);}}}
+impl Drop for Build<'_>{fn drop(&mut self){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE binding input projections: reused={} derived={} resident_bytes={} generation_bytes={} validated_rows={} licensed_rows={} licensed_strings={} variable_observation_hits={} variable_observation_misses={} append_parts_offered={} append_parts_reused={} append_base_miss={} append_guard_invalid={} append_pressure={} append_suffix_fallback={} append_parts_unavailable={}",self.hits,self.derived,self.cache.bytes,self.current_bytes,self.validated.len(),self.licensed_rows,self.licensed_strings,self.cache.variable_hits,self.cache.variable_misses,self.append_counts[0],self.append_counts[1],self.append_counts[2],self.append_counts[3],self.append_counts[4],self.append_counts[5],self.append_counts[6]);}}}
