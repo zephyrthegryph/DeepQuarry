@@ -281,18 +281,18 @@ struct PrefetchedOwner {
 }
 #[derive(Default)] struct OwnerHandoff {context:Option<Arc<OwnerArtifactContext>>,rows:HashMap<String,PrefetchedOwner>,bytes:usize,hits:usize,misses:usize,declines:[usize;6],pressure_drops:usize,window_drops:usize,miss_absent:usize,miss_authority:usize}
 thread_local!{static OWNER_HANDOFF:std::cell::RefCell<OwnerHandoff>=std::cell::RefCell::new(Default::default());}
-fn handoff_owner(key:&str,members:&OwnerMemberBytes,header:&Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:&Option<Arc<declaration_objects::OwnerOutput>>,proof:&Option<ClosedPrefetch>,charge:usize){
+fn handoff_owner(key:&str,members:&OwnerMemberBytes,header:&Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:&mut Option<Arc<declaration_objects::OwnerOutput>>,proof:&Option<ClosedPrefetch>,charge:usize){
  OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();let Some(context)=handoff.context.clone()else{return;};
   let decline=if output.is_none(){Some(0)}else if handoff.rows.len()>=32{Some(1)}else if handoff.rows.contains_key(key){Some(2)}else if !members.bound_to(&context.records){Some(3)}else{None};
   if let Some(reason)=decline{handoff.declines[reason]+=1;return;}
   let charge=charge.saturating_add(proof.as_ref().map_or(0,ClosedPrefetch::charge)).saturating_add(header.as_ref().map_or(0,|row|row.resident_bytes())).saturating_add(output.as_ref().map_or(0,|row|queued_output_bytes(row,context.records.store()))).saturating_add(key.len()+512);
   if handoff.bytes.saturating_add(charge)>LIMIT{handoff.declines[4]+=1;return;}
   let Some(lease)=publication_account().try_reserve(charge,LIMIT)else{handoff.declines[5]+=1;return;};
-  let lease=Arc::new(lease);let mut output=output.clone();
-  // The already-admitted clone carries its metadata lease through activation
+  let lease=Arc::new(lease);
+  // Attach before sharing the fresh output Arc; its lease follows activation
   // and every escaped output; dropping the optional handoff cannot uncharge it.
   if let Some(row)=output.as_mut(){Arc::make_mut(row).publication_lease=Some(lease.clone());}
-  handoff.bytes+=charge;handoff.rows.insert(key.to_owned(),PrefetchedOwner{context,members:members.clone(),header:header.clone(),output,proof:proof.clone(),_lease:lease,charge});
+  handoff.bytes+=charge;handoff.rows.insert(key.to_owned(),PrefetchedOwner{context,members:members.clone(),header:header.clone(),output:output.clone(),proof:proof.clone(),_lease:lease,charge});
  });
 }
 fn discard_owner_handoff(){OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();let dropped=handoff.rows.len();handoff.pressure_drops+=dropped;handoff.rows=HashMap::new();handoff.bytes=0;});member_sources_released();}
@@ -382,8 +382,8 @@ fn finish_member_groups(cache:&mut Cache,pending:&mut Vec<PendingMemberGroup>,pa
  let _cache_phase=PrefetchPhase::new(9);
  for ((key,value,charge,_decode),members) in metadata.into_iter().zip(members){
   let charge=charge.saturating_add(members.resident_bytes());
-  let members=Arc::new(members);let header=value.header.map(Arc::new);let output=value.output.map(Arc::new);
-  handoff_owner(&key,&members,&header,&output,&value.prefetch,charge);
+  let members=Arc::new(members);let header=value.header.map(Arc::new);let mut output=value.output.map(Arc::new);
+  handoff_owner(&key,&members,&header,&mut output,&value.prefetch,charge);
   retain_group(cache,key,members,header,output,value.prefetch,charge);
  }
  *pages=0;Ok(())
@@ -561,13 +561,18 @@ fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option
 pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArtifactContext>>)->Result<(HashMap<String,Arc<Plan>>,OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<Arc<OwnedClosedPrefetch>>,bool),String> {
 
  if OWNER_PUBLICATIONS.with(|queue|queue.borrow().rows.iter().any(|row|row.group==group)){flush_owner_publications()?;}
- let handoff=OWNER_HANDOFF.with(|handoff|{let mut handoff=handoff.borrow_mut();let row=handoff.rows.remove(group);if let Some(row)=&row{handoff.bytes=handoff.bytes.saturating_sub(row.charge);}row});
- let absent=handoff.is_none();
- if let Some(row)=handoff{if context.is_some_and(|current|Arc::ptr_eq(current,&row.context))&&row.members.bound_to(&row.context.records)&&owner_key(keys)==group{
+ // Lookahead, virtual composition and ordinary emission can activate the same
+ // owner repeatedly. Keep its admitted source through this bounded window.
+ let (handoff,absent)=OWNER_HANDOFF.with(|handoff|{let handoff=handoff.borrow();let absent=!handoff.rows.contains_key(group);
+  let result=handoff.rows.get(group).filter(|row|context.is_some_and(|current|Arc::ptr_eq(current,&row.context))&&row.members.bound_to(&row.context.records)&&owner_key(keys)==group).map(|row|{
+   let receipt=row.proof.as_ref().and_then(|proof|OwnedClosedPrefetch::new(&row.members,proof));
+   (HashMap::new(),row.members.clone(),row.header.clone(),row.output.clone(),receipt,true)
+  });(result,absent)
+ });
+ if let Some(row)=handoff{
   OWNER_HANDOFF.with(|handoff|handoff.borrow_mut().hits+=1);
-  let receipt=row.proof.as_ref().and_then(|proof|OwnedClosedPrefetch::new(&row.members,proof));
-  return Ok((HashMap::new(),row.members,row.header,row.output,receipt,true));
- }}
+  return Ok(row);
+ }
  OWNER_HANDOFF.with(|handoff|{let mut h=handoff.borrow_mut();h.misses+=1;if absent{h.miss_absent+=1;}else{h.miss_authority+=1;}});
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
  // Prefetch is speculative and larger than the bounded resident envelope cache.
