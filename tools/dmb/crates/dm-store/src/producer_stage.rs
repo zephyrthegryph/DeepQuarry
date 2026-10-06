@@ -92,6 +92,18 @@ impl ProducerStage{
             for witness in expected{if state.written.remove(&witness.key).is_some(){state.written_bytes=state.written_bytes.saturating_sub(witness.key.namespace.len()+witness.key.name.len()+128);}}
         }Ok(())
     }
+    /// Explicit mutable-selector policy for actual Applied owned members.
+    /// Their complete child closure remains stage-owned, but these authored
+    /// receipts must not assert immutable representation eligibility. This does
+    /// not clear persisted eligibility; callers must migrate any wrongly marked
+    /// selector namespace. Call before completion, without concurrent completion.
+    pub fn keep_written_members_mutable(&self,keys:&[Key])->io::Result<()> {
+        if keys.len()>1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"mutable selector window exceeds bounds"));}
+        let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
+        if keys.iter().any(|key|!state.members.contains(key)){return Err(io::Error::new(io::ErrorKind::InvalidInput,"mutable selector is not an Applied owned member"));}
+        for key in keys{if state.written.remove(key).is_some(){state.written_bytes=state.written_bytes.saturating_sub(key.namespace.len()+key.name.len()+128);}}
+        Ok(())
+    }
     pub fn owns(&self,key:&Key)->bool{self.0.state.lock().unwrap_or_else(|e|e.into_inner()).members.contains(key)}
     /// Retain observed existing roots without copying their payloads. The exact
     /// witnesses and ownership edges are checked in the same write transaction.

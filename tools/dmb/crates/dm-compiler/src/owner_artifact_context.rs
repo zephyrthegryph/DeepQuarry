@@ -24,6 +24,8 @@ struct State {
     selected: BTreeMap<String, String>,
     pending: Vec<(String, String)>,
     pages: Vec<Key>,
+    page_leases:Vec<AllocationReservation>,
+    records:usize,
     leases: Vec<AllocationReservation>,
     bytes: usize,
     active: bool,
@@ -32,11 +34,11 @@ struct State {
 impl OwnerArtifactContext {
     pub(crate) fn open(root: &Path, scope: &str) -> io::Result<Arc<Self>> {
         let store = Store::open(root.join("declaration-operations.redb"))?;
-        let records = PackedRecords::new(store.clone(), "typed-owner-operations-v3")?;
+        let records = PackedRecords::new(store.clone(), "typed-owner-operations-v4")?;
         let publisher = ScopedRootPublisher::new(
             store.clone(),
             format!(
-                "declaration-owner-current-v1-{}",
+                "declaration-owner-current-v2-{}",
                 env!("DM_EMISSION_FINGERPRINT")
             ),
             scope,
@@ -52,7 +54,7 @@ impl OwnerArtifactContext {
                 window: Arc::new(store.begin_producer_stage(None)?),
                 selected: BTreeMap::new(),
                 pending: Vec::new(),
-                pages: Vec::new(),
+                pages: Vec::new(),page_leases:Vec::new(),records:0,
                 leases: Vec::new(),
                 bytes: 0,
                 active: false,
@@ -77,7 +79,7 @@ impl OwnerArtifactContext {
         state.queued.clear();state.queued_bytes=0;
         state.selected.clear();
         state.pending.clear();
-        state.pages.clear();
+        state.pages.clear();state.page_leases.clear();state.records=0;
         state.leases.clear();
         state.bytes = 0;
         state.active = true;
@@ -106,7 +108,7 @@ impl OwnerArtifactContext {
         let charge=bytes.capacity()+group.len()*8+root.capacity()*8+children.capacity()*std::mem::size_of::<Key>()*3+children.iter().map(|key|(key.namespace.capacity()+key.name.capacity())*3+128).sum::<usize>()+1024+(group.len()+root.len()+192)*4+1024;
         if charge>1024*1024{return Err(io::Error::new(io::ErrorKind::Unsupported,"owner publication row budget"));}
         if !state.queued.is_empty()&&(state.queued.len()>=32||state.queued.iter().any(|row|row.group==group)||state.queued_bytes.saturating_add(charge)>1024*1024){self.flush_queued(&mut state)?;}
-        if !state.selected.contains_key(group)&&state.selected.len().saturating_add(state.queued.len())>=65536 {
+        if !state.selected.contains_key(group)&&state.records.saturating_add(state.pending.len()).saturating_add(state.queued.len())>=65536 {
             state.complete=false;
             eprintln!("DM_STORE owner current generation retained prior root: selected owner bound");
             return Err(io::Error::new(io::ErrorKind::Unsupported,"owner generation inventory bound"));
@@ -121,6 +123,12 @@ impl OwnerArtifactContext {
         let rows=state.queued.iter().flat_map(|row|[(row.root.as_str(),row.bytes.as_slice()),(row.group.as_str(),row.root.as_bytes())]).collect::<Vec<_>>();
         let mut edges=BTreeMap::new();for row in &state.queued{let root=self.records.locator_key(&row.root);edges.insert(root.clone(),row.children.clone());edges.insert(self.records.locator_key(&row.group),vec![root]);}
         if self.records.write_many_borrowed_owned(&rows,&edges,&state.window,None)?!=Commit::Applied{return Err(io::Error::other("owner metadata batch publication conflicted"));}
+        // Selectors are mutable input addresses, not immutable result nodes.
+        // Applied packed publication retains their exact complete closure; only
+        // metadata/page results enter immutable eligibility at window completion.
+        let selectors=state.queued.iter().map(|row|self.records.locator_key(&row.group)).collect::<Vec<_>>();
+        state.window.keep_written_members_mutable(&selectors)?;
+        drop(selectors);
         drop(rows);drop(edges);
         for row in state.queued.drain(..){
             let QueuedOwner{group,root,bytes,children,mut _lease}=row;
@@ -150,7 +158,7 @@ impl OwnerArtifactContext {
             return Ok(());
         }
         let extra = group.len() + root.len() + 192;
-        let lease = if state.selected.len() < 65536 {
+        let lease = if state.records.saturating_add(state.pending.len()) < 65536 {
             super::member_source::reserve_scratch(extra.saturating_mul(4).saturating_add(1024)).ok()
         } else {
             None
@@ -199,12 +207,7 @@ impl OwnerArtifactContext {
         let mut children = state
             .pending
             .iter()
-            .flat_map(|(group, root)| {
-                [
-                    self.records.locator_key(group),
-                    self.records.locator_key(root),
-                ]
-            })
+            .map(|(_, root)| self.records.locator_key(root))
             .collect::<Vec<_>>();
         children.sort();
         children.dedup();
@@ -227,8 +230,18 @@ impl OwnerArtifactContext {
             return Err(io::Error::other("owner generation page retention conflict"));
         }
         state.window.mark_complete_packed_members(None)?;
-        state.pages.push(self.records.locator_key(&name));
+        let page=self.records.locator_key(&name);
+        // Transfer a small part of the already-admitted row workspace to the
+        // retained page inventory; the disk page now owns every immutable root.
+        let page_charge=page.namespace.capacity().saturating_add(page.name.capacity())
+            .saturating_add(std::mem::size_of::<Key>().saturating_mul(2))
+            .saturating_add(std::mem::size_of::<AllocationReservation>().saturating_mul(2)).saturating_add(64);
+        let page_lease=state.leases.iter_mut().find_map(|lease|lease.split_off(page_charge)).ok_or_else(||io::Error::other("owner generation page accounting transfer"))?;
+        state.page_leases.push(page_lease);
+        state.records=state.records.saturating_add(state.pending.len());
+        state.pages.push(page);
         state.pending.clear();
+        state.selected.clear();state.leases.clear();state.bytes=0;
         state.window = Arc::new(self.store.begin_producer_stage(None)?);
         Ok(())
     }
@@ -241,7 +254,7 @@ impl OwnerArtifactContext {
             state.active = false;
             state.queued.clear();state.queued_bytes=0;
             state.pending.clear();
-            state.pages.clear();
+            state.pages.clear();state.page_leases.clear();state.records=0;
             state.selected.clear();
             state.leases.clear();
             state.bytes = 0;
@@ -268,7 +281,7 @@ impl OwnerArtifactContext {
         }
         let mut buffer = dm_store::BoundedBytes::new(128 * 1024);
         serde::Serialize::serialize(
-            &(1u32, state.selected.len(), &state.pages),
+            &(2u32, state.records, &state.pages),
             &mut rmp_serde::Serializer::new(&mut buffer),
         )
         .map_err(|e| e.to_string())?;
@@ -303,7 +316,7 @@ impl OwnerArtifactContext {
         // lookup uses this construction roster after successful handoff.
         state.selected = BTreeMap::new();
         state.pending = Vec::new();
-        state.pages = Vec::new();
+        state.pages = Vec::new();state.page_leases=Vec::new();state.records=0;
         state.leases = Vec::new();
         state.bytes = 0;
         Ok(())
@@ -315,6 +328,8 @@ impl OwnerArtifactContext {
             + state.queued_bytes
             + state.queued.capacity()*std::mem::size_of::<QueuedOwner>()
             + state.pages.capacity() * std::mem::size_of::<Key>()
+            +state.pages.iter().map(|key|key.namespace.capacity()+key.name.capacity()).sum::<usize>()
+            +state.page_leases.capacity()*std::mem::size_of::<AllocationReservation>()
             + state.pending.capacity() * std::mem::size_of::<(String, String)>()
             + state.generation.retained_bytes()
             + state.window.retained_bytes()
