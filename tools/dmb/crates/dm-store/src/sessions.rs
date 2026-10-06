@@ -1,7 +1,10 @@
 //! Short shared connection leases amortize redb recovery/allocator publication.
 //! Derived cache commits are atomic but coalesce durable checkpoints over at
-//! most 128 commits, one MiB of logical writes, or one second (age-polled). This is not a
-//! physical-memory bound. Existing redb cache/admission limits remain in force.
+//! most 512 commits, eight MiB of logical writes, or five seconds (age-polled).
+//! These triggers are not physical-memory bounds or real-time deadlines. Existing
+//! redb cache/admission limits remain in force. Non-durable redb transactions
+//! retain freed-page bookkeeping until a durable checkpoint; larger windows can
+//! temporarily retain more backing pages even with the same page-cache budget.
 //! A crash may discard the uncheckpointed derived suffix; authoritative source
 //! and emitted output files do not use this write path. Every lease handoff
 //! checkpoints before releasing the advisory lock.
@@ -19,9 +22,9 @@ const OWNERSHIP: Duration = Duration::from_millis(250);
 // within the ordinary30s acquisition timeout. Current callers are observed
 // every250ms; they do not wait for this compatibility fallback.
 const COMPATIBILITY_HANDOFF:Duration=Duration::from_secs(10);
-const COMMIT_WINDOW: usize = 128;
-const BYTE_WINDOW: usize = 1024 * 1024;
-const CHECKPOINT_AGE: Duration = Duration::from_secs(1);
+const COMMIT_WINDOW: usize = 512;
+const BYTE_WINDOW: usize = 8 * 1024 * 1024;
+const CHECKPOINT_AGE: Duration = Duration::from_secs(5);
 const CACHE_LIMIT: usize = 64 * 1024 * 1024;
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static SESSIONS: OnceLock<Mutex<BTreeMap<PathBuf,Weak<Session>>>> = OnceLock::new();
