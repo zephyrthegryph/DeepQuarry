@@ -295,9 +295,23 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
    self.scopes=Some(scopes);
   }
   let scope=self.scopes.as_ref()?.get(&id)?.clone();
-  let row=self.image.variable(id as usize).ok()?;
-  let name=self.string(row.name)?;let value=self.value(row.kind,row.value)?;
-  let root=self.encode(&((WitnessSlice(&scope.0),scope.1),WitnessSlice(&name),WitnessSlice(&value)))?;
+  let cached=self.frontier.and_then(|frontier|frontier.lock().unwrap_or_else(|error|error.into_inner()).semantic_variable(id)).filter(|receipt|self.image.accepts_variable_row(&receipt.row)&&receipt.guards.valid(self.image,self.resources));
+  let components=if let Some(receipt)=cached{receipt}else{
+   let row=self.image.variable(id as usize).ok()?;
+   let mut isolated=IncomingWitness{image:self.image,resources:self.resources,directories:self.directories,frontier:self.frontier,guards:crate::declaration_queries::SemanticGuards{complete:true,..Default::default()},class:self.class,scopes:None,variables:HashMap::new(),bytes:0,rows:0};
+   let name=isolated.string(row.name)?;let value=isolated.value(row.kind,row.value)?;
+   if let Some(license)=self.image.variable_row_license(id as usize){if let Some(frontier)=self.frontier{frontier.lock().unwrap_or_else(|error|error.into_inner()).retain_semantic_variable(id,&name,&value,&isolated.guards,license,isolated.bytes,isolated.rows);}}
+   // A declined optional memo still consumes exactly the derived components.
+   self.bytes=self.bytes.saturating_add(isolated.bytes);self.rows=self.rows.saturating_add(isolated.rows);self.merge_list_guards(&isolated.guards);
+   if self.bytes>1024*1024||self.rows>65536{return None;}
+   let root=self.encode(&((WitnessSlice(&scope.0),scope.1),WitnessSlice(&name),WitnessSlice(&value)))?;
+   self.bytes=self.bytes.saturating_add(64+root.len());if self.bytes>1024*1024||self.variables.len()>=16384{return None;}
+   self.variables.insert(id,Arc::from(root.as_slice()));return Some(root);
+  };
+  // Retain the original logical work admission even though no payload is read.
+  self.bytes=self.bytes.saturating_add(components.bytes);self.rows=self.rows.saturating_add(components.rows);self.merge_list_guards(&components.guards);
+  if self.bytes>1024*1024||self.rows>65536{return None;}
+  let root=self.encode(&((WitnessSlice(&scope.0),scope.1),WitnessSlice(&components.name),WitnessSlice(&components.value)))?;
   self.bytes=self.bytes.saturating_add(64+root.len());if self.bytes>1024*1024||self.variables.len()>=16384{return None;}
   self.variables.insert(id,Arc::from(root.as_slice()));Some(root)
  }
