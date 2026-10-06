@@ -239,3 +239,16 @@ A subsequent verified-source snapshot replay completed in 34.255 seconds with ze
 Increasing checkpoint count from 32 to 128 reduced singleton publication checkpoints from 257 to 67, but the 8192-row run took 15.912 seconds versus 14.469 seconds previously. No total-time speedup is claimed from this single noisy measurement. True 32-row publication batching previously took 0.758 seconds; reducing transaction count remains the demonstrated lever.
 
 Production-style root-only verification was then replayed without weakening any SHA, macro, or dependency gate. Filesystem replay took 23.828 seconds; root-only verified replay took 25.389 seconds, with two dirty paths, two fresh captures, zero source/hash/child/dependency mismatches, and 0.212 seconds persistence. Combined run was 49.217 seconds under a 150-second hard watchdog. The partial frontier hypothesis does not reproduce the production all-file republishing failure. Production root cause remains unresolved; no full successful DMB or edit timing is claimed.
+
+
+## Cross-file child batching: 8207632b08
+
+Cargo -j1 built the preprocessing benchmark successfully in 52.07 seconds. The real DeepQuarry manifest used a new cache, a 2 GiB process guard, 1024 MiB retained-account budget, and one shared 300-second watchdog. No Rust/DM tests or DreamDaemon ran. At this revision the unit writer still used its existing two internal workers.
+
+Initial: expansion 12.564488 s, persistence 106.537836 s, total 119.510632 s; zero diagnostics, 5613 source dependencies. Disk reload: expansion 17.725299 s, persistence 5.130626 s, total 23.873051 s; two dirty paths and eight fresh captures. Combined 143.383711 s.
+
+Compared with the earlier fresh-cache stage probe (224.289720 s total, 206.708231 s persistence), total fell 46.72% and persistence 48.46%. These are sequential single-host stage measurements with changed compiler source, not isolated repeated full-compiler benchmarks.
+
+Trace confirms 8377 piece rows in 334 child batches and 5611 metadata rows in 176 batches during initial persistence. Combined initial/reload store transactions fell from 29096 in profile A to 18274 in profile D. Nested transaction/checkpoint sums overlap and are not wall time. Logs: obvious-fixes-preprocess-profile-d.log.
+
+Revision 8d21852065 additionally makes the publisher honor the shared one-worker limit. Its performance is measured separately; no benefit is assumed. Production all-file recapture and full DMB/lowering performance remain unverified.
