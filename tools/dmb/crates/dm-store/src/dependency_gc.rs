@@ -306,7 +306,7 @@ pub(super) fn publish(tx:&redb::WriteTransaction,updates:&[Update<'_>],heads:&re
         }
         let old_physical=if update.locator{current_locator_target(update.key,&update.source,heads,payloads)?}else{None};
         replace_batched(&mut edges,&counts,&mut deltas,&mut delta_bytes,&update.source,&update.targets,update.delete,old_physical.as_deref(),update.physical.as_deref())?;
-        if update.page{if update.delete{pages.remove(update.source.as_str()).map_err(error)?;}else{pages.insert(update.source.as_str(),update.size as u64).map_err(error)?;}}
+        if update.page{if update.delete{pages.remove(update.source.as_str()).map_err(error)?;}else{let size=update.size as u64;let unchanged=pages.get(update.source.as_str()).map_err(error)?.is_some_and(|old|old.value()==size);if !unchanged{pages.insert(update.source.as_str(),size).map_err(error)?;}}}
     }
     for (target,delta) in deltas {
         let next=delta.initial.checked_sub(delta.removed).and_then(|count|count.checked_add(delta.added)).ok_or_else(||invalid_data("named dependency count overflow/underflow"))?;
