@@ -148,22 +148,43 @@ impl OutlineSession {
             return Err(format!("{} declarations exceed the parse chunk limit of {limit} bytes", report.skipped_declarations));
         }
         let cache_root = self.cache_root.as_deref();
+        let limits=dm_work::WorkLimits::configured();
+        let estimate=|job:&(usize,usize,String,Option<Arc<ParsedChunk>>)|if job.3.is_some(){1}else{job.1.saturating_mul(16).saturating_add(4096)};
+        let window_cost=|window:&[(usize,usize,String,Option<Arc<ParsedChunk>>)]|window.iter().map(&estimate).fold(0usize,usize::saturating_add);
+        let mut windows=Vec::new();let mut start=0;
+        while start<jobs.len(){let mut end=start+1;let mut cost=estimate(&jobs[start]);
+            while end<jobs.len()&&end-start<16&&cost.saturating_add(estimate(&jobs[end])).saturating_add(24*1024*1024)<=limits.max_active_bytes{cost=cost.saturating_add(estimate(&jobs[end]));end+=1;}
+            windows.push(&jobs[start..end]);start=end;
+        }
         let results = dm_work::map_ordered(
-            &jobs,
-            dm_work::WorkLimits::configured(),
-            |job| if job.3.is_some() { 1 } else { job.1.saturating_mul(16).saturating_add(4096) },
-            |job| {
-                if let Some(cached) = &job.3 { return Ok(Arc::clone(cached)); }
-                let span=Span::new(job.0,job.0+job.1);
-                if !capture_bodies && !capture_ast {
+            &windows,
+            limits,
+            |window|{let cost=window_cost(window);if cost.saturating_add(24*1024*1024)<=limits.max_active_bytes{cost+24*1024*1024}else{cost}},
+            |window| {
+                let mut restored=vec![None;window.len()];
+                let batch_admitted=window_cost(window).saturating_add(24*1024*1024)<=limits.max_active_bytes;
+                if !capture_bodies && batch_admitted {
                     if let Some(root)=cache_root {
-                        if let Some(restored)=restore_fragment_segmented(source,span,&job.2,root) {return Ok(restored);}
+                        let requests=window.iter().enumerate().filter(|(_,job)|job.3.is_none()).map(|(index,job)|(index,job.2.clone(),job.1)).collect::<Vec<_>>();
+                        let names=requests.iter().map(|(_,digest,len)|(digest.clone(),*len)).collect::<Vec<_>>();
+                        if !names.is_empty(){
+                            if let Err(error)=artifacts::read_many(root,&names,|index,stored|{
+                                let original=requests[index].0;let job=&window[original];
+                                restored[original]=restore_stored_fragment_segmented(source,Span::new(job.0,job.0+job.1),&job.2,stored);
+                            }){if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE structural artifact batch miss: {error}");}}
+                        }
                     }
                 }
-                let text = source.try_slice(span)?;
-                parse_fragment(&text, &job.2, cache_root)
+                window.iter().enumerate().map(|(index,job)| {
+                    if let Some(cached)=&job.3{return Ok(Arc::clone(cached));}
+                    if let Some(cached)=restored[index].take(){return Ok(cached);}
+                    let span=Span::new(job.0,job.0+job.1);
+                    if !batch_admitted&&!capture_bodies&&!capture_ast{if let Some(root)=cache_root{if let Some(cached)=restore_fragment_segmented(source,span,&job.2,root){return Ok(cached);}}}
+                    let text=source.try_slice(span)?;
+                    parse_fragment(&text,&job.2,cache_root)
+                }).collect::<Vec<Result<Arc<ParsedChunk>,String>>>()
             },
-        ).map_err(|error| format!("frontend worker failure: {error:?}"))?;
+        ).map_err(|error| format!("frontend worker failure: {error:?}"))?.into_iter().flatten().collect::<Vec<_>>();
         let mut publication=structural_publication(self._syntax_artifacts.as_ref());
         let mut ordered = Vec::with_capacity(jobs.len());
         let mut literals = Vec::new();

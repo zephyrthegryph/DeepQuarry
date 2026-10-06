@@ -56,6 +56,41 @@ pub(super) fn read(root:&Path,digest:&str,len:usize)->io::Result<Option<StoredCh
  let stored:StoredChunk=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;
  Ok(Some(stored))
 }
+/// Restore a small selector window under one exact ownership handoff. Raw
+/// payload groups stay bounded even when an individual structural row is large.
+pub(super) fn read_many(root:&Path,requests:&[(String,usize)],mut visit:impl FnMut(usize,StoredChunk))->io::Result<()> {
+ if requests.len()>16{return Err(invalid("structural restoration selector window exceeds bound"));}
+ let account=std::sync::Arc::new(dm_work::retained_memory::AllocationAccount::default());
+ let _scratch=account.try_reserve(24*1024*1024,24*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"structural restoration workspace pressure"))?;
+ let store=open(root)?;let keys=requests.iter().map(|(digest,_)|selector(digest)).collect::<io::Result<Vec<_>>>()?;
+ let selected=store.read_many_bounded(&keys,HEAD_BYTES,16*HEAD_BYTES,None)?;
+ let witnesses=selected.witnesses.iter().zip(&selected.values).filter_map(|(witness,value)|value.as_ref().map(|_|witness.clone())).collect::<Vec<_>>();
+ let stage=store.begin_producer_stage(None)?;
+ if !witnesses.is_empty()&&stage.retain_named(&witnesses,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"structural restoration selector changed"));}
+ let mut headers=Vec::new();
+ for(index,((digest,len),bytes))in requests.iter().zip(selected.values).enumerate(){
+  let Some(bytes)=bytes else{continue;};let header:Header=rmp_serde::from_slice(&bytes).map_err(io::Error::other)?;
+  if header.version!=2||header.compiler!=env!("DM_EMISSION_FINGERPRINT")||header.source!=*digest||header.source_len!=*len||header.payload_len>MAX_BYTES||header.pieces.is_empty()||header.pieces.len()!=header.payload_len.div_ceil(PIECE){return Err(invalid("invalid structural result header"));}
+  for(ordinal,descriptor)in header.pieces.iter().enumerate(){if descriptor.key()!=format!("{digest}:{ordinal}"){return Err(invalid("structural result piece order changed"));}}
+  headers.push((index,header));
+ }
+ let results=QueryResults::new(store,RESULTS)?;let mut start=0;
+ while start<headers.len(){
+  let mut end=start;let mut bytes=0usize;
+  while end<headers.len()&&bytes.saturating_add(headers[end].1.payload_len)<=MAX_BYTES{bytes+=headers[end].1.payload_len;end+=1;}
+  if end==start{return Err(invalid("structural restoration payload window exceeds bound"));}
+  let descriptors=headers[start..end].iter().flat_map(|(_,header)|header.pieces.iter().cloned()).collect::<Vec<_>>();
+  let mut pieces=results.read_many(&descriptors,PIECE,MAX_BYTES,None)?.into_iter();
+  for(index,header)in &headers[start..end]{
+   let mut payload=Vec::with_capacity(header.payload_len);
+   for _ in &header.pieces{let bytes=pieces.next().flatten().ok_or_else(||invalid("structural result piece missing"))?;if bytes.len()!=PIECE.min(header.payload_len-payload.len()){return Err(invalid("structural result piece extent changed"));}payload.extend_from_slice(&bytes);}
+   let stored:StoredChunk=rmp_serde::from_slice(&payload).map_err(io::Error::other)?;visit(*index,stored);
+  }
+  start=end;
+ }
+ // stage remains live through every decode and exact source-bound validation.
+ Ok(())
+}
 /// Existing ordered frontend coordinator owns one bounded producer window.
 pub(super) struct Publication {
  store:Store,results:QueryResults,stage:Option<dm_store::ProducerStage>,

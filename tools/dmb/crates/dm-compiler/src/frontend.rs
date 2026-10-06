@@ -216,7 +216,12 @@ impl ParsedChunk {
 /// absent; neither requires hydrating an unchanged source chunk.
 fn restore_fragment_segmented(source: &dm_syntax::SegmentedSource, span: Span, digest: &str, root: &Path) -> Option<Arc<ParsedChunk>> {
     let len = span.end.checked_sub(span.start)?;
-    let mut stored = read_shard(root,digest,len).ok().flatten()?;
+    let stored = read_shard(root,digest,len).ok().flatten()?;
+    restore_stored_fragment_segmented(source,span,digest,stored)
+}
+fn restore_stored_fragment_segmented(source:&dm_syntax::SegmentedSource,span:Span,digest:&str,mut stored:StoredChunk)->Option<Arc<ParsedChunk>> {
+    let len=span.end.checked_sub(span.start)?;
+    if !valid_stored_chunk(&stored,digest,len){return None;}
     let boundary = |at: usize| at <= len && source.try_is_char_boundary(span.start+at).unwrap_or(false);
     let mut previous = 0;
     if !stored.descriptors.iter().all(|descriptor| {
