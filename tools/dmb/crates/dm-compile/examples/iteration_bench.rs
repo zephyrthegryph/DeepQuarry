@@ -576,11 +576,11 @@ fn run() -> io::Result<()> {
         }
     }
     if !(1..=4).contains(&workers)
-        || !(1..=3072).contains(&memory_mib)
-        || !(1..=300).contains(&timeout)
+        || !(0..=3072).contains(&memory_mib)
+        || !(1..=1200).contains(&timeout)
     {
         return Err(error(
-            "workers must be 1..4, memory-mib 1..3072, timeout-seconds 1..300 (overall run, including cleanup and receipts)",
+            "workers must be 1..4, memory-mib 0..3072 (0 disables the cap), timeout-seconds 1..1200 (overall run, including cleanup and receipts)",
         ));
     }
     let deadline = overall_started + Duration::from_secs(timeout);
