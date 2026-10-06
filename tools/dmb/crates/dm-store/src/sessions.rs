@@ -1,6 +1,9 @@
 //! Short shared connection leases amortize redb recovery/allocator publication.
-//! Derived cache commits are atomic but coalesce durable checkpoints over at
-//! most 512 commits, eight MiB of logical writes, or five seconds (age-polled).
+//! Derived cache commits are atomic but coalesce durable checkpoints at the
+//! 512-commit or eight-MiB logical-write trigger. A single committed transaction
+//! may cross the byte trigger. The age trigger is five
+//! seconds for compatible clients; cooperating managed clients adapt it from
+//! five to twenty seconds using the last successful checkpoint cost (age-polled).
 //! These triggers are not physical-memory bounds or real-time deadlines. Existing
 //! redb cache/admission limits remain in force. Non-durable redb transactions
 //! retain freed-page bookkeeping until a durable checkpoint; larger windows can
@@ -28,6 +31,13 @@ const COMPATIBILITY_HANDOFF:Duration=Duration::from_secs(10);
 const COMMIT_WINDOW: usize = 512;
 const BYTE_WINDOW: usize = 8 * 1024 * 1024;
 const CHECKPOINT_AGE: Duration = Duration::from_secs(5);
+const MANAGED_CHECKPOINT_AGE_MAX: Duration = Duration::from_secs(20);
+// Keep the existing count/byte windows: slow fsync/allocator checkpoints should
+// not repeatedly consume a five-second timer, but adapting age must not admit
+// more uncheckpointed transactions or logical bytes. This targets at most one
+// checkpoint cost per sixteen units of elapsed age, within the bounded age;
+// count, byte and ownership-boundary triggers can still checkpoint sooner.
+// It is a derived-cache loss/throughput policy, not a physical-memory bound.
 // Optional diagnostic changes only the shared connection-cache working set.
 // Actual permits, pressure eviction, transaction/source admission and process
 // memory watchdogs remain in force; this is not a total-memory allowance.
@@ -131,7 +141,7 @@ fn unwrap_transaction_abort(error:io::Error)->io::Error{
 }
 struct Lease {
     db:Option<Database>, lock:Option<Lock>, permit:CachePermit,
-    pending_commits:usize, pending_bytes:usize, checkpoint_at:Instant,
+    pending_commits:usize, pending_bytes:usize, checkpoint_at:Instant, managed_checkpoint_age:Duration,
     opened:Instant, touched:Instant, request_checked:Instant, request_gate:File, managed:bool, path:PathBuf, close_reason:&'static str,
 }
 impl std::fmt::Debug for Lease {
@@ -140,6 +150,9 @@ impl std::fmt::Debug for Lease {
 struct CachePermit(usize);
 impl Drop for CachePermit {fn drop(&mut self){CACHE_BYTES.fetch_sub(self.0,Ordering::AcqRel);}}
 impl Lease {
+    fn checkpoint_age_due(&self,managed:bool)->bool{
+        self.pending_commits>0&&self.checkpoint_at.elapsed()>=if managed{self.managed_checkpoint_age}else{CHECKPOINT_AGE}
+    }
     fn handoff_reason(&mut self,managed:bool)->Option<&'static str>{
         if !managed&&self.opened.elapsed()>=COMPATIBILITY_HANDOFF{return Some("compatibility-handoff");}
         if self.request_checked.elapsed()<OWNERSHIP{return None;}
@@ -160,8 +173,10 @@ impl Lease {
         tx.set_two_phase_commit(true);
         tx.set_quick_repair(quick_repair);
         tx.commit().map_err(error)?;
-        crate::store_trace::checkpoint(self.pending_commits,self.pending_bytes,started.elapsed());
-        if crate::store_trace::detailed(){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} commits={} logical_bytes={} elapsed={:.3}s",self.path.display(),self.pending_commits,self.pending_bytes,started.elapsed().as_secs_f64());}
+        let elapsed=started.elapsed();
+        self.managed_checkpoint_age=elapsed.saturating_mul(16).clamp(CHECKPOINT_AGE,MANAGED_CHECKPOINT_AGE_MAX);
+        crate::store_trace::checkpoint(self.pending_commits,self.pending_bytes,elapsed);
+        if crate::store_trace::detailed(){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} commits={} logical_bytes={} elapsed={:.3}s managed_age_ms={}",self.path.display(),self.pending_commits,self.pending_bytes,elapsed.as_secs_f64(),self.managed_checkpoint_age.as_millis());}
         self.pending_commits=0;self.pending_bytes=0;self.checkpoint_at=Instant::now();Ok(())
     }
 }
@@ -210,7 +225,7 @@ pub(super) fn session(path:&Path)->Arc<Session> {
             for session in sessions {
                 if let Ok(mut state)=session.state.try_lock() {
                     if let Some(lease)=state.as_mut(){
-                        if lease.pending_commits>0 && lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{
+                        if lease.checkpoint_age_due(session.request_managed(lease.managed)){
                             if let Err(failure)=lease.checkpoint(){eprintln!("DM_STORE background checkpoint failed: {failure}");continue;}
                         }
                     }
@@ -261,7 +276,7 @@ impl Session {
     /// window; durable flush and lock handoff remain unchanged.
     pub(super) fn transaction<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&redb::WriteTransaction)->io::Result<(Commit,T,usize)>)->io::Result<T> {
         self.access_lease(store,cancel,|lease|{
-            if lease.pending_commits>0 && lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{lease.checkpoint()?;}
+            if lease.checkpoint_age_due(self.request_managed(lease.managed)){lease.checkpoint()?;}
             let mut tx=lease.db.as_ref().unwrap().begin_write().map_err(error)?;
             tx.set_durability(redb::Durability::None);
             // Application guard/admission/cancellation exits drop this live
@@ -273,7 +288,7 @@ impl Session {
                 tx.commit().map_err(error)?;
                 if lease.pending_commits==0{lease.checkpoint_at=Instant::now();}
                 lease.pending_commits+=1;lease.pending_bytes=lease.pending_bytes.saturating_add(bytes);
-                if lease.pending_commits>=COMMIT_WINDOW || lease.pending_bytes>=BYTE_WINDOW || lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{lease.checkpoint()?;}
+                if lease.pending_commits>=COMMIT_WINDOW || lease.pending_bytes>=BYTE_WINDOW || lease.checkpoint_age_due(self.request_managed(lease.managed)){lease.checkpoint()?;}
             }
             Ok(value)
         })
@@ -328,7 +343,7 @@ impl Session {
                 }
             };
             let now=Instant::now();
-            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,pending_commits:0,pending_bytes:0,checkpoint_at:now,opened:now,touched:now,request_checked:now,request_gate,managed,path:store.path.clone(),close_reason:"last-owner"});
+            *state=Some(Lease {db:Some(db),lock:Some(lock),permit,pending_commits:0,pending_bytes:0,checkpoint_at:now,managed_checkpoint_age:CHECKPOINT_AGE,opened:now,touched:now,request_checked:now,request_gate,managed,path:store.path.clone(),close_reason:"last-owner"});
         }
         let lease=state.as_mut().unwrap();
         let result=f(lease);
