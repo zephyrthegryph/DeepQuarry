@@ -546,7 +546,7 @@ impl ProjectProcedureGraph {
     pub fn open(root: &Path, project_identity: &str) -> Self {
         let mut graph = Self::default();
         graph.configured_identity = Some(format!("{}\0{project_identity}", root.display()));
-        let Ok(store) = dm_store::Store::open(root.join("procedure-graph.redb")) else {
+        let Ok(store) = crate::cache_store::open(root.join("procedure-graph.redb")) else {
             return graph;
         };
         let identity = format!("{:x}", Sha256::digest(project_identity.as_bytes()));

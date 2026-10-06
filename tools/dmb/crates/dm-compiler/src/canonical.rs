@@ -260,7 +260,7 @@ impl InvocationFragments {
     const LIMIT: usize = 32 * 1024 * 1024;
     fn open(root: &Path) -> Self {
         let mut cache = Self::default();
-        cache.store = Store::open(root.join("declaration-fragments.redb")).ok();
+        cache.store = crate::cache_store::open(root.join("declaration-fragments.redb")).ok();
         cache.packed=cache.store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-fragments-packed-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         cache.disk_syntax_ready = cache.store.as_ref().and_then(|store|
             store.read_many(&[Key::new("declaration-fragment-ready", Self::namespace())],None).ok())
@@ -728,7 +728,7 @@ impl OwnerFrameQueries {
     }
     fn open(root: &Path) -> Self {
         let mut queries = Self::default();
-        queries.store = Store::open(root.join("declaration-fragments.redb")).ok();
+        queries.store = crate::cache_store::open(root.join("declaration-fragments.redb")).ok();
         queries
     }
     fn flush(&mut self) {

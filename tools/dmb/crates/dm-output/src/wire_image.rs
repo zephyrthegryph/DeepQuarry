@@ -279,10 +279,11 @@ impl CodePublicationBarrier {
 impl CodeObjectStore {
     pub fn charge_retained(&self,ledger:&mut crate::retained_memory::RetainedMemoryLedger) {self.account.charge(ledger);}
     pub fn allocation_account(&self)->Arc<AllocationAccount>{self.account.clone()}
-    pub fn open(root:&Path)->io::Result<Arc<Self>> {
+    pub fn open(root:&Path)->io::Result<Arc<Self>> {Self::open_with_factory(root,dm_store::CacheStoreFactory::compatible())}
+    pub fn open_with_factory(root:&Path,factory:dm_store::CacheStoreFactory)->io::Result<Arc<Self>> {
         let requested=root.join("wire-list-objects.redb");
         let backing_present=dm_store::Store::resolved_database_path(&requested)?.exists();
-        let store=dm_store::Store::open(&requested)?;
+        let store=factory.open(&requested)?;
         if !backing_present {
             let mut arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());
             arena.rows.retain(|(key,_),_|key.as_path()!=root);arena.order.retain(|(key,_)|key.as_path()!=root);
@@ -1705,9 +1706,9 @@ impl WireImageBuilder {
         let grid=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.grid));let mobs=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.mobs));let map_objects=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.map_objects));let resources=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.resources));let references=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.proc_references));let instances=crate::scalar_snapshot::Column::resident(std::mem::take(&mut image.instances));
         let strings=crate::string_table::StringObjectTable::from_rows(std::mem::take(&mut image.strings));
         let lists=std::mem::take(&mut image.lists);
-        let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
-        let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_NAMES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
-        let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_VALUES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
+        let classes=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.classes)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open_with_factory(&store.root,store.store.cache_factory(),"wire-class-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
+        let procs=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.procs)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open_with_factory(&store.root,store.store.cache_factory(),"wire-proc-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_NAMES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
+        let variables=crate::typed_table::TypedTable::from_rows(std::mem::take(&mut image.variables)).with_backing(store.as_ref().and_then(|store|crate::typed_pages::TypedPages::open_with_factory(&store.root,store.store.cache_factory(),"wire-variable-v1",1024*1024,|_|0).map(|pages|pages.with_projection(crate::typed_projection::PROCEDURE_VALUES)).ok()).map(|pages|Arc::new(Mutex::new(pages))));
         Self {inheritance_lookup:Default::default(),mob_lookup:Default::default(),native_windows:None,scalar_references:Default::default(),grid,mobs,map_objects,resources,references,instances,named_procedures:Default::default(),string_prefix:Default::default(),mutation_count:0,attachments:VecDeque::new(),strings,metadata:image,classes,procs,variables,lists:ListObjectTable {versions:Default::default(),append_prefix_versions:Default::default(),resident_width:None,append_sources:None,rows:lists.into_iter().map(ListObject::Resident).collect(),store}}
     }
     /// Capture the actual producer's append-only prefix provenance. Neither
@@ -2086,9 +2087,9 @@ impl WireImageBuilder {
         let lists=snapshot.addressed_lists.take().ok_or_else(||invalid("missing list directory"))?;
         let strings=crate::string_table::StringObjectTable::addressed(source_store.clone(),snapshot.addressed_strings.take().ok_or_else(||invalid("missing string directory"))?)?;
         let width=if snapshot.metadata.header.flags&0x4000_0000!=0{4}else{2};
-        let class_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-class-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)));
-        let proc_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_NAMES)));
-        let variable_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open(&store.root,"wire-variable-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_VALUES)));
+        let class_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open_with_factory(&store.root,store.store.cache_factory(),"wire-class-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::CLASS_VALUE_LISTS)));
+        let proc_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open_with_factory(&store.root,store.store.cache_factory(),"wire-proc-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_NAMES)));
+        let variable_store=Arc::new(Mutex::new(crate::typed_pages::TypedPages::open_with_factory(&store.root,store.store.cache_factory(),"wire-variable-v1",1024*1024,|_|0)?.with_projection(crate::typed_projection::PROCEDURE_VALUES)));
         let classes=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(source_store,typed.classes,"wire-class-v1",width)?,class_store)?;
         let procs=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(source_store,typed.procs,"wire-proc-v1",width)?,proc_store)?;
         let variables=crate::typed_table::TypedTable::restore_directory(crate::typed_snapshot::Reader::open(source_store,typed.variables,"wire-variable-v1",width)?,variable_store)?;

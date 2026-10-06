@@ -42,7 +42,7 @@ impl SemanticArtifactContext {
     }
 }
 pub(super) fn bind(root:&std::path::Path,scope:Option<&str>)->Option<Arc<SemanticArtifactContext>> {
-    let store=Store::open(root.join("resolved-declarations.redb")).ok()?;
+    let store=crate::cache_store::open(root.join("resolved-declarations.redb")).ok()?;
     let mut packed=BTreeMap::new();
     for namespace in [namespace(),shard_namespace(),frontier_namespace(),seeds_namespace()]{
         packed.insert(namespace.clone(),dm_store::PackedRecords::new(store.clone(),format!("{namespace}-packed-v1")).ok()?);

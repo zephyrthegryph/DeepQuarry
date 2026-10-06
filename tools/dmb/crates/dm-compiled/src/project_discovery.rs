@@ -206,7 +206,7 @@ impl DiscoveryCache {
     pub fn load_with_cache_root(root: &Path, cache_root: PathBuf) -> Self {
         let path = dm_compiler::preprocess_cache_path(root);
         Self {
-            expansions: PreprocessCache::load_incremental(&path),
+            expansions: PreprocessCache::load_incremental_with_factory(&path,dm_compiler::cache_store::factory()),
             path,
             sources: BTreeMap::new(),
             include_frontier: None,
@@ -214,7 +214,7 @@ impl DiscoveryCache {
             prepared_bytes: 0,
             released_context: None,
             released_proof: None,
-            resources: dm_resources::ResourceFingerprintCache::open(&cache_root),
+            resources: dm_resources::ResourceFingerprintCache::open_with_factory(&cache_root,dm_compiler::cache_store::factory()),
             store: crate::ContentStore::new(cache_root).ok(),
         }
     }
@@ -753,7 +753,7 @@ pub(crate) fn discover_consistent_project_with_proof(
     let cache_path = dm_compiler::preprocess_cache_path(root);
     let tracing = std::env::var_os("DM_BUILD_TRACE").is_some();
     let start = std::time::Instant::now();
-    let mut cache = PreprocessCache::load_incremental(&cache_path);
+    let mut cache = PreprocessCache::load_incremental_with_factory(&cache_path,dm_compiler::cache_store::factory());
     if tracing {
         eprintln!(
             "DM_BUILD_TRACE preprocess cache load {:.3}s: {} bytes resident",

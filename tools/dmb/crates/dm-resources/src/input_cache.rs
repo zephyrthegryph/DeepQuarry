@@ -153,9 +153,10 @@ impl ResourceFingerprintCache {
         self.latest_archive_inputs.as_ref().filter(|snapshot|snapshot.matches(requests)).cloned()
     }
 
-    pub fn open(root: &Path) -> Self {
+    pub fn open(root:&Path)->Self{Self::open_with_factory(root,dm_store::CacheStoreFactory::compatible())}
+    pub fn open_with_factory(root:&Path,factory:dm_store::CacheStoreFactory)->Self{
         Self {
-            store: Store::open(root.join("resource-inputs.redb")).ok(),
+            store: factory.open(root.join("resource-inputs.redb")).ok(),
             ..Self::default()
         }
     }

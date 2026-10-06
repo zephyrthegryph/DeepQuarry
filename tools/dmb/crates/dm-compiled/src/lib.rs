@@ -317,7 +317,7 @@ impl ContentStore {
     pub fn new(root: impl Into<PathBuf>) -> io::Result<Self> {
         let root = root.into();
         fs::create_dir_all(&root)?;
-        let metadata = dm_store::Store::open(root.join("metadata.redb"))?;
+        let metadata = dm_compiler::cache_store::open(root.join("metadata.redb"))?;
         Ok(Self {
             root,
             metadata,
@@ -1449,7 +1449,7 @@ impl Coordinator {
         let mut reused_archive = catalog.as_ref().and(archive_hint).cloned();
         let prepared_archive = if catalog.is_none() {
             Some(
-                dm_resources::prepare_archive(&self.blobs.root, prepared_resources)
+                dm_resources::prepare_archive_with_factory(&self.blobs.root, prepared_resources,dm_compiler::cache_store::factory())
                     .map_err(|error| error.to_string())?,
             )
         } else {
@@ -2153,7 +2153,7 @@ impl Coordinator {
         let project_root = key.project.parent().unwrap_or(&key.worktree);
         let inventory_key = asset_inventory_key(&key);
         let retained_assets = self.asset_inventory.get(&key).cloned().or_else(|| {
-            let store = dm_store::Store::open(self.blobs.root.join("asset-inventory.redb")).ok()?;
+            let store = dm_compiler::cache_store::open(self.blobs.root.join("asset-inventory.redb")).ok()?;
             let record = store
                 .read_many(
                     &[dm_store::Key::new("asset-inventory-v1", &inventory_key)],
@@ -2585,8 +2585,8 @@ impl Coordinator {
         if cached_pair.is_none() {
             let archive_started = Instant::now();
             let prepared_archive = snapshot.resource_archive_inputs.as_ref().map_or_else(
-                ||dm_resources::prepare_archive(&self.blobs.root,&snapshot.resource_requests),
-                |inputs|dm_resources::prepare_archive_with_inputs(&self.blobs.root,&snapshot.resource_requests,inputs));
+                ||dm_resources::prepare_archive_with_factory(&self.blobs.root,&snapshot.resource_requests,dm_compiler::cache_store::factory()),
+                |inputs|dm_resources::prepare_archive_with_inputs_and_factory(&self.blobs.root,&snapshot.resource_requests,inputs,dm_compiler::cache_store::factory()));
             let archive = match prepared_archive {
                 Ok(archive) => archive,
                 Err(error) => return failed_internal(error),
@@ -2830,7 +2830,7 @@ impl Coordinator {
             if let Ok(bytes) = serde_json::to_vec(assets.as_ref()) {
                 if bytes.len() <= 16 * 1024 * 1024 {
                     if let Ok(store) =
-                        dm_store::Store::open(self.blobs.root.join("asset-inventory.redb"))
+                        dm_compiler::cache_store::open(self.blobs.root.join("asset-inventory.redb"))
                     {
                         let _ = store.commit(
                             &[],

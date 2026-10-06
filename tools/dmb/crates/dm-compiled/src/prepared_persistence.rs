@@ -405,7 +405,7 @@ pub(super) fn load(store: &ContentStore, context: &str) -> io::Result<Option<Pre
     let mut foreign_pins=Vec::new();
     if !manifest.query_segments.is_empty(){
         let mut sources=expansion_segments.iter().map(|piece|dm_syntax::SourceSegment{text:Arc::clone(&piece.text),len:piece.content_len,digest:piece.digest,lines:Arc::clone(&piece.lines),non_boundaries:Arc::clone(&piece.non_boundaries),backing:None,layout:piece.layout.clone()}).collect::<Vec<_>>();
-        foreign_pins=dm_preprocess::restore_prepared_segments_owned(&manifest.query_segments,&mut sources).map_err(io::Error::other)?;
+        foreign_pins=dm_preprocess::restore_prepared_segments_owned_with_factory(&manifest.query_segments,&mut sources,dm_compiler::cache_store::factory()).map_err(io::Error::other)?;
         for(piece,source)in expansion_segments.iter_mut().zip(sources){if source.backing.is_some(){let piece=Arc::make_mut(piece);piece.provider=source.backing;piece.blob=None;}}
     }
     let expansion = Arc::new(SegmentedExpansion {

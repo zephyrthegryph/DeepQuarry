@@ -127,11 +127,11 @@ impl InvocationDirectory {
         if current.first().is_none_or(|row|row.key!=witness.key||row.value_digest!=witness.value_digest){return Err(invalid("invocation index HEAD changed during admission"));}
         Ok(Some((pin,bytes)))
     }
-    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(Store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v9-{}",env!("DM_EMISSION_FINGERPRINT")))}
+    fn records(root:&Path)->std::io::Result<PackedRecords> {PackedRecords::new(crate::cache_store::open(root.join("declaration-fragments.redb"))?,format!("addressed-invocations-v9-{}",env!("DM_EMISSION_FINGERPRINT")))}
     /// Publish projected outputs before their manifest. Failed
     /// publication leaves unreachable immutable pages, never an incomplete view.
     pub(in crate::bootstrap) fn publish(root:&Path,key:&str,plans:&[InvocationPlan],groups:&[(usize,usize,String)])->std::io::Result<Self> {
-        let started=std::time::Instant::now();let records=Self::records(root)?;let source_store=Store::open(root.join("declaration-fragments.redb"))?;let mut pages=Vec::new();let mut pending=Vec::new();let mut pending_bytes=0;let mut summary_pending=Vec::new();let mut summary_pending_bytes=0usize;let mut selectors_pending=Vec::new();let mut selector_dependencies=BTreeMap::new();let mut reused=0usize;let mut encoded=0usize;let mut encoded_bytes=0usize;let mut selector_seconds=0.0;
+        let started=std::time::Instant::now();let records=Self::records(root)?;let source_store=crate::cache_store::open(root.join("declaration-fragments.redb"))?;let mut pages=Vec::new();let mut pending=Vec::new();let mut pending_bytes=0;let mut summary_pending=Vec::new();let mut summary_pending_bytes=0usize;let mut selectors_pending=Vec::new();let mut selector_dependencies=BTreeMap::new();let mut reused=0usize;let mut encoded=0usize;let mut encoded_bytes=0usize;let mut selector_seconds=0.0;
         let ranges:Vec<_>=if groups.is_empty(){(0..plans.len()).step_by(ROWS).map(|start|(start,(start+ROWS).min(plans.len()))).collect()}else{groups.iter().map(|(start,end,_)|(*start,*end)).collect()};
         let mut cursor=0;for (start,end) in &ranges {if *start!=cursor||*end<=*start||*end-*start>ROWS||*end>plans.len(){return Err(invalid("invocation source group extent"));}cursor=*end;}if cursor!=plans.len(){return Err(invalid("invocation source groups incomplete"));}
         for window in ranges.chunks(128) {

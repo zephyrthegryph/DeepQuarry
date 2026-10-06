@@ -91,11 +91,12 @@ impl TypedPayloadAdopter {
 }
 fn valid_digest(digest:&str)->bool {digest.len()==64 && digest.bytes().all(|byte|byte.is_ascii_hexdigit())}
 impl<T:Serialize+DeserializeOwned> TypedPages<T> {
-    pub fn open(root:&Path,schema:&str,budget:usize,row_charge:fn(&T)->usize)->io::Result<Self> {
+    pub fn open(root:&Path,schema:&str,budget:usize,row_charge:fn(&T)->usize)->io::Result<Self> {Self::open_with_factory(root,dm_store::CacheStoreFactory::compatible(),schema,budget,row_charge)}
+    pub fn open_with_factory(root:&Path,factory:dm_store::CacheStoreFactory,schema:&str,budget:usize,row_charge:fn(&T)->usize)->io::Result<Self> {
         if schema.is_empty() || schema.len()>256 {return Err(invalid("invalid typed page schema"));}
         let schema=schema.to_owned();let account=Arc::new(AllocationAccount::default());
         let metadata=account.reserve(std::mem::size_of::<Self>()+64+schema.capacity());
-        let store=dm_store::Store::open(root.join("typed-output-pages.redb"))?;let ownership=store.begin_producer_stage(None)?;Ok(Self {store,ownership,schema,
+        let store=factory.open(root.join("typed-output-pages.redb"))?;let ownership=store.begin_producer_stage(None)?;Ok(Self {store,ownership,schema,
             budget,projection:None,decoded:AccountedMutex::new(DecodedPages{cache:BTreeMap::new(),lru:BTreeSet::new(),bytes:0,clock:0,budget},&account),pending:AccountedMutex::new(PendingPages::default(),&account),row_charge,account,_metadata:metadata})
     }
     pub fn with_projection(mut self,projection:crate::typed_projection::Projection<T>)->Self{self.projection=Some(projection);self}

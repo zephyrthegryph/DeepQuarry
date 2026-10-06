@@ -33,7 +33,7 @@ fn selector_in(namespace:&str,digest:&str)->io::Result<Key>{
  Ok(Key::new(namespace,format!("{}:{digest}",env!("DM_EMISSION_FINGERPRINT"))))
 }
 fn selector(digest:&str)->io::Result<Key>{selector_in(SELECTORS,digest)}
-pub(super) fn open(root:&Path)->io::Result<Store>{Store::open(root.join("frontend-artifacts.redb"))}
+pub(super) fn open(root:&Path)->io::Result<Store>{crate::cache_store::open(root.join("frontend-artifacts.redb"))}
 pub(super) fn read(root:&Path,digest:&str,len:usize)->io::Result<Option<StoredChunk>>{
  let store=open(root)?;let key=selector(digest)?;
  let selected=store.read_many_bounded(std::slice::from_ref(&key),HEAD_BYTES,HEAD_BYTES,None)?;

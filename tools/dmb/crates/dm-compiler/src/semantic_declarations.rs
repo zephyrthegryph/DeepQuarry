@@ -400,7 +400,7 @@ fn bind_values(root:&std::path::Path){
     if cache.root.as_deref()==Some(root) {return;}
     default_queries::reset();
     flush_values(&mut cache);
-    let store=dm_store::Store::open(root.join("resolved-declarations.redb")).ok();let packed=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("{}-packed-v1",value_namespace())).ok());
+    let store=crate::cache_store::open(root.join("resolved-declarations.redb")).ok();let packed=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("{}-packed-v1",value_namespace())).ok());
     let next=ValueArtifacts {root:Some(root.to_owned()),store,packed,..Default::default()};
     *cache=next;
 }

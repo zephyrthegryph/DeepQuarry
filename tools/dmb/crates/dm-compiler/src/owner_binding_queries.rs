@@ -31,7 +31,7 @@ impl OwnerBindingQueries {
  const LIMIT:usize=32*1024*1024;
  fn namespace()->String {format!("owner-binding-roots-v6-{}",env!("DM_EMISSION_FINGERPRINT"))}
  pub(super) fn bind(&mut self,root:&Path,producer:&str){
-  let store=Store::open(root.join("declaration-fragments.redb")).ok();
+  let store=crate::cache_store::open(root.join("declaration-fragments.redb")).ok();
   let producer=store.clone().and_then(|store|dm_store::ScopedRootPublisher::new(store,format!("owner-binding-current-v2-{}",env!("DM_EMISSION_FINGERPRINT")),producer).ok()).map(std::sync::Mutex::new);
   *self=Self {store,producer,..Default::default()};
  }

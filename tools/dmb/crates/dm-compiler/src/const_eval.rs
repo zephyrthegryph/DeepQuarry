@@ -43,7 +43,7 @@ pub(super) fn bind_cache(root: &std::path::Path) {
     }
     flush_locked(&mut cache);
     cache.root = Some(root.to_owned());
-    cache.store = dm_store::Store::open(root.join("constant-queries.redb")).ok();
+    cache.store = crate::cache_store::open(root.join("constant-queries.redb")).ok();
     let snapshot = cache.store.as_ref().and_then(|store| {
         store
             .snapshot_namespace(

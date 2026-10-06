@@ -15,6 +15,7 @@ impl RootPin{
  pub(crate) fn matches_source(&self,store:&Store,source:&ReadWitness)->bool{self.0.store.same_store(store)&&self.0.source==*source}
  /// Canonical store location for explicit cross-store lifetime handoffs only.
  pub fn database_path(&self)->&std::path::Path{self.0.store.database_path()}
+ pub fn cache_factory(&self)->crate::CacheStoreFactory{self.0.store.cache_factory()}
  /// Conservative inclusive metadata charge; clones share one backing owner.
  pub fn retained_bytes(&self)->usize{std::mem::size_of::<Pin>()+4096+self.0.source.key.namespace.capacity()+self.0.source.key.name.capacity()+self.0.source.value_digest.as_ref().map_or(0,String::capacity)+self.0._release.witnesses.iter().chain(&self.0._release.registrations).map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)+std::mem::size_of::<ReadWitness>()).sum::<usize>()+self.0._release.lifetime.retained_bytes()}
 }

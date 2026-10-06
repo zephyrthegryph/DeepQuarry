@@ -264,16 +264,18 @@ fn prepare_entry(
 /// return through a strong stamp proof. An asset edit creates only missing
 /// immutable entries, then streams the active entry sequence through 64KiB.
 pub fn prepare_archive(root:&Path,requests:&[ResourceRequest])->io::Result<PreparedArchive> {
-    prepare_archive_inner(root,requests,None)
+    prepare_archive_inner(root,requests,None,dm_store::CacheStoreFactory::compatible())
 }
 pub fn prepare_archive_with_inputs(root:&Path,requests:&[ResourceRequest],inputs:&ResourceArchiveInputs)->io::Result<PreparedArchive> {
-    prepare_archive_inner(root,requests,Some(inputs))
+    prepare_archive_inner(root,requests,Some(inputs),dm_store::CacheStoreFactory::compatible())
 }
-fn prepare_archive_inner(root:&Path,requests:&[ResourceRequest],prepared:Option<&ResourceArchiveInputs>)->io::Result<PreparedArchive> {
+pub fn prepare_archive_with_factory(root:&Path,requests:&[ResourceRequest],factory:dm_store::CacheStoreFactory)->io::Result<PreparedArchive>{prepare_archive_inner(root,requests,None,factory)}
+pub fn prepare_archive_with_inputs_and_factory(root:&Path,requests:&[ResourceRequest],inputs:&ResourceArchiveInputs,factory:dm_store::CacheStoreFactory)->io::Result<PreparedArchive>{prepare_archive_inner(root,requests,Some(inputs),factory)}
+fn prepare_archive_inner(root:&Path,requests:&[ResourceRequest],prepared:Option<&ResourceArchiveInputs>,factory:dm_store::CacheStoreFactory)->io::Result<PreparedArchive> {
     let started=std::time::Instant::now();
     let (catalog,inputs)=if let Some(prepared)=prepared.filter(|prepared|prepared.matches(requests)&&prepared.current()) {
         (prepared.catalog.clone(),prepared.inputs.clone())
-    } else {ResourceFingerprintCache::open(root).archive_inputs(requests)?};
+    } else {ResourceFingerprintCache::open_with_factory(root,factory).archive_inputs(requests)?};
     if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE archive fingerprint inputs: {} requests, {:.3}s",requests.len(),started.elapsed().as_secs_f64());}
     let lookup_started=std::time::Instant::now();
     let identity = catalog
@@ -281,7 +283,7 @@ fn prepare_archive_inner(root:&Path,requests:&[ResourceRequest],prepared:Option<
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    let store = Store::open(root.join("resource-archives.redb"))?;
+    let store = factory.open(root.join("resource-archives.redb"))?;
     let archive_key = Key::new("resource-archive-v1", &identity);
     let staging_path = root
         .join("resource-archives-v1")

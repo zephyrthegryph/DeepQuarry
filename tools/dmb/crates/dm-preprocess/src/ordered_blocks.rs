@@ -123,7 +123,7 @@ impl<P:SourceProvider> Context<'_,P>{
     pub(super) fn replay_block(&mut self,key:[u8;32],path:&Path,conditionals:&mut Vec<Conditional>,line:&mut usize)->bool{
         if let Some(cache)=self.cache.as_deref_mut(){
             if cache.ordered_blocks.candidates(&key).is_empty() && cache.ordered_blocks.attempted.len()<1024 && cache.ordered_blocks.attempted.insert(key){
-                if cache.disk_store.is_none(){if let Some((database,_))=&cache.disk{if let Ok(store)=dm_store::Store::open(database){cache.disk_store=Some((database.clone(),store));}}}
+                if cache.disk_store.is_none(){if let Some((database,_))=&cache.disk{if let Ok(store)=cache.cache_factory.open(database){cache.disk_store=Some((database.clone(),store));}}}
                 if let Some((_,store))=&cache.disk_store{
                     match ordered_blocks_disk::read(store,key,&self.project_dir){Ok(rows)=>{for row in rows{
                         if row.owner!=path.strip_prefix(&self.project_dir).unwrap_or(path){continue;}

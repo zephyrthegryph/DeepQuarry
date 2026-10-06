@@ -53,7 +53,7 @@ impl PreparedTransfer{
   for pin in previous{
    if pin.root().namespace!=TRANSFER_DIRECTORIES{continue;}
    if self.stores.iter().any(|store|store.pin.database_path()==pin.database_path())||self.clears.iter().any(|(_,old)|old.database_path()==pin.database_path()){continue;}
-   let store=dm_store::Store::open(pin.database_path()).map_err(|e|e.to_string())?;
+   let store=pin.cache_factory().open(pin.database_path()).map_err(|e|e.to_string())?;
    let publisher=dm_store::ScopedRootPublisher::new(store,TRANSFER_SCOPES,&self.scope).map_err(|e|e.to_string())?;
    let backing=if self.clears.len()==self.clears.capacity(){self.clears.capacity().max(4)*std::mem::size_of::<(dm_store::ScopedRootPublisher,dm_store::RootPin)>()}else{0};
    let added=publisher.retained_bytes()+pin.retained_bytes()+backing;
@@ -144,7 +144,8 @@ impl<'de> Deserialize<'de> for PreparedGroups{
 }
 fn prepared_key(key:&dm_store::Key,namespace:&str)->bool{key.namespace==namespace&&key.name.len()==64&&key.name.bytes().all(|byte|byte.is_ascii_hexdigit())}
 pub fn restore_prepared_segments(receipts:&[Option<PreparedPiece>],segments:&mut[dm_syntax::SourceSegment])->Result<(),String>{restore_prepared_segments_owned(receipts,segments).map(drop)}
-pub fn restore_prepared_segments_owned(receipts:&[Option<PreparedPiece>],segments:&mut[dm_syntax::SourceSegment])->Result<Vec<dm_store::RootPin>,String>{
+pub fn restore_prepared_segments_owned(receipts:&[Option<PreparedPiece>],segments:&mut[dm_syntax::SourceSegment])->Result<Vec<dm_store::RootPin>,String>{restore_prepared_segments_owned_with_factory(receipts,segments,dm_store::CacheStoreFactory::compatible())}
+pub fn restore_prepared_segments_owned_with_factory(receipts:&[Option<PreparedPiece>],segments:&mut[dm_syntax::SourceSegment],factory:dm_store::CacheStoreFactory)->Result<Vec<dm_store::RootPin>,String>{
  if receipts.len()!=segments.len()||receipts.len()>16384{return Err("prepared source receipt extent".into());}
  let mut roots:BTreeMap<(PathBuf,dm_store::Key),(dm_store::Store,dm_store::RootPin,Vec<dm_store::QueryResultDescriptor>)>=BTreeMap::new();
  let mut directories:BTreeMap<(PathBuf,dm_store::Key),(dm_store::Store,dm_store::RootPin,Vec<dm_store::Key>)>=BTreeMap::new();let mut metadata=0usize;
@@ -157,7 +158,7 @@ pub fn restore_prepared_segments_owned(receipts:&[Option<PreparedPiece>],segment
     let directory=receipt.directory.as_ref().unwrap();if !prepared_key(directory,TRANSFER_DIRECTORIES){return Err("prepared source directory identity".into());}
     let directory_identity=(receipt.database.clone(),directory.clone());
     if !directories.contains_key(&directory_identity){
-     let store=dm_store::Store::open(&receipt.database).map_err(|e|e.to_string())?;
+     let store=factory.open(&receipt.database).map_err(|e|e.to_string())?;
      let witnesses=store.witness_many(std::slice::from_ref(directory),64*1024,None).map_err(|e|e.to_string())?;
      // An old collectible directory may be gone: caller rejects this optional
      // prepared cache and executes current source preparation instead.
@@ -173,7 +174,7 @@ pub fn restore_prepared_segments_owned(receipts:&[Option<PreparedPiece>],segment
     }
     let(store,pin,groups)=&directories[&directory_identity];if !groups.contains(&receipt.root){return Err("prepared source group not owned".into());}(store.clone(),pin.clone())
    }else{
-    let store=dm_store::Store::open(&receipt.database).map_err(|e|e.to_string())?;let witnesses=store.witness_many(std::slice::from_ref(&receipt.root),64*1024,None).map_err(|e|e.to_string())?;
+    let store=factory.open(&receipt.database).map_err(|e|e.to_string())?;let witnesses=store.witness_many(std::slice::from_ref(&receipt.root),64*1024,None).map_err(|e|e.to_string())?;
     let pin=store.pin_named_root(&witnesses[0],None).map_err(|e|e.to_string())?;metadata=metadata.saturating_add(pin.retained_bytes());(store,pin)
    };
    let read=store.read_many_bounded(std::slice::from_ref(&receipt.root),1024*1024,1024*1024,None).map_err(|e|e.to_string())?;

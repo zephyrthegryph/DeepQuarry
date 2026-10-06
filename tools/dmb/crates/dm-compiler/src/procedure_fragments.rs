@@ -259,10 +259,10 @@ pub(super) struct ProcedureFragments {
 }
 impl ProcedureFragments {
     pub fn open(root: &std::path::Path, identity: &str) -> Self {
-        let store = dm_store::Store::open(root.join("output-fragments.redb")).ok();
+        let store = crate::cache_store::open(root.join("output-fragments.redb")).ok();
         let body_inventory=store.clone().and_then(|store|super::scoped_artifact_inventory::ScopeArtifactInventory::open(store,"procedure-body-current-v1",&format!("{}:{identity}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let range_inventory=store.clone().and_then(|store|super::scoped_artifact_inventory::ScopeArtifactInventory::open(store,"procedure-range-current-v1",&format!("{}:{identity}",env!("DM_EMISSION_FINGERPRINT"))).ok().map(std::sync::Mutex::new));
-        let code_store=dm_output::wire_image::CodeObjectStore::open(root).ok();
+        let code_store=dm_output::wire_image::CodeObjectStore::open_with_factory(root,crate::cache_store::factory()).ok();
         let packed=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("output-recipes-packed-v2-{}-{}",env!("DM_EMISSION_FINGERPRINT"),crate::source_outline::digest(identity.as_bytes()))).ok());
         Self { store, packed, code_store,body_inventory,range_inventory,
             ranges:format!("output-ranges-v2-{}-{}",env!("DM_EMISSION_FINGERPRINT"),crate::source_outline::digest(identity.as_bytes())), ..Self::default() }

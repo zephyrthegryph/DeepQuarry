@@ -253,7 +253,7 @@ impl ProcLoweringCache {
         let mut cache = Self::disabled();
         cache.root = root;
         if let Some(root) = &cache.root {
-            if let Ok(store) = dm_store::Store::open(root.join("symbolic.redb")) {
+            if let Ok(store) = crate::cache_store::open(root.join("symbolic.redb")) {
                 cache.disk_ready=store.read_many(&[dm_store::Key::new("symbolic-requested-ready",VERSION)],None).ok().is_some_and(|read|read.values.first().is_some_and(Option::is_some));
                 cache.store = Some(store);
             }

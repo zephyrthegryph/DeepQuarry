@@ -64,7 +64,7 @@ pub(super) fn bind_cache(root: &std::path::Path) {
     }
     let mut next = Cache {
         root: Some(root.to_owned()),
-        store: dm_store::Store::open(root.join("declaration-fragments.redb")).ok(),
+        store: crate::cache_store::open(root.join("declaration-fragments.redb")).ok(),
         ..Default::default()
     };
     next.packed=next.store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("{}-packed-v1",namespace())).ok());

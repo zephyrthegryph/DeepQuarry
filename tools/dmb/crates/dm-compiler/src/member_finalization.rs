@@ -21,7 +21,7 @@ struct Hot{key:String,owner:u32,list:RowLicense,strings:PrefixLicense,procs:Vec<
 struct Directory{version:u8,#[serde(deserialize_with="directory_pages")]pages:Vec<String>}
 impl MemberFinalization {
  pub fn open(root:&Path,scope:&str)->Self{
-  let disk=(||->std::io::Result<Disk>{let store=Store::open(root.join("member-finalization.redb"))?;Ok(Disk{results:QueryResults::new(store.clone(),RESULTS)?,index:PackedRecords::new(store.clone(),INDEX)?,publisher:ScopedRootPublisher::new(store.clone(),"member-order-scope-v1",scope)?,store,pin:None,selected:BTreeMap::new()})})();
+  let disk=(||->std::io::Result<Disk>{let store=crate::cache_store::open(root.join("member-finalization.redb"))?;Ok(Disk{results:QueryResults::new(store.clone(),RESULTS)?,index:PackedRecords::new(store.clone(),INDEX)?,publisher:ScopedRootPublisher::new(store.clone(),"member-order-scope-v1",scope)?,store,pin:None,selected:BTreeMap::new()})})();
   match disk{Ok(disk)=>Self{disk:Some(disk),..Self::default()},Err(error)=>{eprintln!("member finalization store unavailable: {error}");Self::default()}}
  }
  pub fn retained_bytes(&self)->usize{

@@ -51,7 +51,7 @@ struct State {
 }
 impl OwnerArtifactContext {
     pub(crate) fn open(root: &Path, scope: &str) -> io::Result<Arc<Self>> {
-        let store = Store::open(root.join("declaration-operations.redb"))?;
+        let store = crate::cache_store::open(root.join("declaration-operations.redb"))?;
         let records = PackedRecords::new(store.clone(), "typed-owner-operations-v4")?;
         let publisher = ScopedRootPublisher::new(
             store.clone(),

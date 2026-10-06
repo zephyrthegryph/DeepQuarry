@@ -100,7 +100,7 @@ impl Run{
   for &id in &plan.starts[ordinal]{let planned=&plan.nodes[id];if planned.end-planned.first==1{continue;}
    let key=key(context,path,planned,conditionals);
    if let Some(cache)=context.cache.as_deref_mut(){if !cache.transitions.entries.contains_key(&key)&&cache.transitions.attempted.len()<1024&&cache.transitions.attempted.insert(key){
-    if cache.disk_store.is_none(){if let Some((database,_))=&cache.disk{if let Ok(store)=dm_store::Store::open(database){cache.disk_store=Some((database.clone(),store));}}}
+    if cache.disk_store.is_none(){if let Some((database,_))=&cache.disk{if let Ok(store)=cache.cache_factory.open(database){cache.disk_store=Some((database.clone(),store));}}}
     if let Some((_,store))=&cache.disk_store{match ordered_transitions_disk::read(store,&context.project_dir,key,&mut cache.include_queries){Ok(rows)=>{for row in rows{cache.transitions.insert(key,row);}cache.transitions.dirty.remove(&key);},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE ordered transition rejected: {error}");}}}}
    }}let candidates=context.cache.as_ref().and_then(|cache|cache.transitions.entries.get(&key)).cloned().unwrap_or_default();
    for candidate in candidates{

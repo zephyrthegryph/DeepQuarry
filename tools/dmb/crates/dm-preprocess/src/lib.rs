@@ -25,7 +25,7 @@ mod literal_receipts;
 mod unit_emissions;
 mod piece_publication;
 mod unit_transport;
-pub use output_segments::{ProducerSegments,PreparedPiece,PreparedTransfer,begin_prepared_transfer,restore_prepared_segments,restore_prepared_segments_owned};
+pub use output_segments::{ProducerSegments,PreparedPiece,PreparedTransfer,begin_prepared_transfer,restore_prepared_segments,restore_prepared_segments_owned,restore_prepared_segments_owned_with_factory};
 use macro_environment::{MacroEnvironment, MacroLookup, MacroReads};
 mod unit_publication;
 mod unit_index_disk;
@@ -238,6 +238,7 @@ impl SourceProvider for FileSystem {
 /// origins and macro/FILE_DIR side effects rather than copying full macro maps.
 #[derive(Default)]
 pub struct PreprocessCache {
+    cache_factory:dm_store::CacheStoreFactory,
     child_rebindings:u64,
     admission_counts:AdmissionCounts,
     include_queries: include_queries::IncludeQueries,
@@ -626,10 +627,11 @@ impl PreprocessCache {
     pub fn accept_verified_frontier(&mut self,prior:SourceFrontier,contains:impl Fn(&Path)->bool)->Option<SourceFrontier>{self.include_queries.accept(prior,contains)}
     /// Load a small index, then decode expansion chunks only when their files
     /// are visited. Chunks are immutable SHA-256 addressed and shared by worktrees.
-    pub fn load_incremental(path: &Path) -> Self {
+    pub fn load_incremental(path:&Path)->Self{Self::load_incremental_with_factory(path,dm_store::CacheStoreFactory::compatible())}
+    pub fn load_incremental_with_factory(path:&Path,cache_factory:dm_store::CacheStoreFactory)->Self{
         let database=path.with_extension("parts.redb");
-        if let Ok(store)=dm_store::Store::open(&database){match unit_index_disk::restore(&store,path){Ok(Some((index,directories,pin)))=>return Self{disk:Some((database.clone(),index)),disk_store:Some((database,store)),disk_pin:Some(pin),disk_directories:directories,..Default::default()},Ok(None)=>{},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scoped unit index rejected: {error}");}}}}
-        Self::default()
+        if let Ok(store)=cache_factory.open(&database){match unit_index_disk::restore(&store,path){Ok(Some((index,directories,pin)))=>return Self{disk:Some((database.clone(),index)),disk_store:Some((database,store)),disk_pin:Some(pin),disk_directories:directories,cache_factory,..Default::default()},Ok(None)=>{},Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE scoped unit index rejected: {error}");}}}}
+        Self{cache_factory,..Default::default()}
     }
 
     fn load_unit(&mut self, path: &Path, project:&Path) {
@@ -649,7 +651,7 @@ impl PreprocessCache {
             }
             if self.disk_store.as_ref().is_none_or(|(bound,_)|bound!=database) {
                 self.disk_store=None;
-                if let Ok(store)=dm_store::Store::open(database) {self.disk_store=Some((database.clone(),store));}
+                if let Ok(store)=self.cache_factory.open(database) {self.disk_store=Some((database.clone(),store));}
             }
             let store=self.disk_store.as_ref().map(|(_,store)|store);
             let read = |names: &[String]| {
@@ -708,7 +710,7 @@ impl PreprocessCache {
         let encoding_ns=AtomicU64::new(0);
         let publication_ns=AtomicU64::new(0);
         let directory = path.with_extension("parts.redb");
-        let store = dm_store::Store::open(&directory).map_err(|error| error.to_string())?;
+        let store = self.cache_factory.open(&directory).map_err(|error| error.to_string())?;
         let ordered_started=std::time::Instant::now();
         self.ordered_blocks.publish_pending(&store)?;
         let ordered_elapsed=ordered_started.elapsed();

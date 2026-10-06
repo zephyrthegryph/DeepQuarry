@@ -13,7 +13,7 @@ use std::path::{Component, Path, PathBuf};
 
 mod archive;
 mod input_cache;
-pub use archive::{prepare_archive, prepare_archive_with_inputs, PreparedArchive, ArchiveLease};
+pub use archive::{prepare_archive, prepare_archive_with_inputs,prepare_archive_with_factory,prepare_archive_with_inputs_and_factory, PreparedArchive, ArchiveLease};
 pub use input_cache::{ResourceFingerprintCache, ResourceFingerprintStats, ResourceArchiveInputs};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

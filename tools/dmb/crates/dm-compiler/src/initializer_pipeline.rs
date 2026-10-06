@@ -77,7 +77,7 @@ impl InitializerSourceHandle{
 #[derive(Default)]
 pub(super) struct InitializerSources {store:Option<dm_store::Store>}
 impl InitializerSources {
-    pub(super) fn open(root:&Path)->Self {Self {store:dm_store::Store::open(root.join("declaration-fragments.redb")).ok()}}
+    pub(super) fn open(root:&Path)->Self {Self {store:crate::cache_store::open(root.join("declaration-fragments.redb")).ok()}}
     pub(super) fn available(&self)->bool {self.store.is_some()}
     /// Publish exact source bodies before discarding resident producer payloads.
     /// Failure retains every handle needed by the current generation and is

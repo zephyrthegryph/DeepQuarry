@@ -18,9 +18,9 @@ fn fingerprint(proc:&Proc,variables:&[Variable])->io::Result<[u8;32]> {crate::co
 impl PhysicalRowsDirectory {
  pub fn open(root:&Path,identity:&str)->Self {
   let disk=(||->io::Result<Disk> {let namespace=format!("physical-rows-v2-{:x}",Sha256::digest(format!("{}\0{}",identity,env!("DM_EMISSION_FINGERPRINT"))));
-   let store=dm_store::Store::open(root.join("physical-row-directory.redb"))?;
+   let store=crate::cache_store::open(root.join("physical-row-directory.redb"))?;
    Ok(Disk {records:dm_store::PackedRecords::new(store.clone(),namespace.clone())?,inventory:Mutex::new(crate::bootstrap::scoped_artifact_inventory::ScopeArtifactInventory::open(store.clone(),"physical-rows-current-v2",identity)?),store,base_namespace:namespace.clone(),selected_namespace:namespace,
-    procs:Arc::new(Mutex::new(TypedPages::open(root,"wire-proc-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_NAMES))),variables:Arc::new(Mutex::new(TypedPages::open(root,"wire-variable-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_VALUES)))})})();
+    procs:Arc::new(Mutex::new(TypedPages::open_with_factory(root,crate::cache_store::factory(),"wire-proc-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_NAMES))),variables:Arc::new(Mutex::new(TypedPages::open_with_factory(root,crate::cache_store::factory(),"wire-variable-v1",1024*1024,|_|0)?.with_projection(dm_output::typed_projection::PROCEDURE_VALUES)))})})();
   Self {disk:disk.ok(),..Default::default()}
  }
  /// Context is not a physical-row dependency. This directory only locates a

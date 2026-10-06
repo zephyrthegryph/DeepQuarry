@@ -133,6 +133,18 @@ pub struct Store {
     timeout: Duration,
     cache_bytes: usize,
     session: std::sync::Arc<sessions::Session>,
+    policy: std::sync::Arc<sessions::PolicyRegistration>,
+}
+/// Factory for caches whose clients all implement the Store request-lock protocol.
+/// Generic Store::open remains compatible with older/direct-redb clients.
+#[derive(Clone,Copy,Debug,Default)]
+pub struct CacheStoreFactory { managed:bool }
+impl CacheStoreFactory {
+    pub const fn compatible()->Self{Self{managed:false}}
+    /// All cooperating peers must use Store acquisition, including transport
+    /// reopens. Older direct-redb clients may wait for idle/pressure release.
+    pub const fn request_managed()->Self{Self{managed:true}}
+    pub fn open(&self,path:impl AsRef<Path>)->io::Result<Store>{Store::open_with_factory(path,*self)}
 }
 struct Lock(File);
 impl Drop for Lock {
@@ -146,6 +158,8 @@ impl Store {
     /// references. This never enters a semantic result or persisted key.
     /// Canonical database location for authenticated backing transport, not semantic identity.
     pub fn database_path(&self)->&Path {&self.path}
+    /// Preserve this handle's policy when opening related transport databases.
+    pub fn cache_factory(&self)->CacheStoreFactory{CacheStoreFactory{managed:self.policy.managed()}}
     pub fn same_store(&self,other:&Self)->bool {
         self.path==other.path&&std::sync::Arc::ptr_eq(&self.session,&other.session)
     }
@@ -160,7 +174,8 @@ impl Store {
     /// avoiding eviction solely from the ordinary multi-database working set.
     /// DM_STORE_CACHE_MIB optionally selects1..16MiB, once per process; explicit
     /// with_limits callers keep their existing independent configuration.
-    pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
+    pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {CacheStoreFactory::compatible().open(path)}
+    fn open_with_factory(path:impl AsRef<Path>,factory:CacheStoreFactory)->io::Result<Self>{
         static DEFAULT_CACHE:std::sync::OnceLock<Result<usize,String>>=std::sync::OnceLock::new();
         let cache_bytes=*DEFAULT_CACHE.get_or_init(||{
             match std::env::var("DM_STORE_CACHE_MIB"){
@@ -170,8 +185,10 @@ impl Store {
             }
         }).as_ref().map_err(|message|io::Error::new(io::ErrorKind::InvalidInput,message.clone()))?;
         let path = Self::resolved_database_path(path)?;
+        let session=sessions::session(&path);
+        let policy=session.register_policy(factory.managed)?;
         let store = Self {
-            session: sessions::session(&path),
+            session,policy,
             path,
             timeout: Duration::from_secs(30),
             cache_bytes,

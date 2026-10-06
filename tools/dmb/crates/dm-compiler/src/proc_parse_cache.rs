@@ -66,7 +66,7 @@ impl ProcParseCache {
             return cache;
         }
         if let Some(base) = cache_root {
-            if let Ok(store) = dm_store::Store::open(base.join("proc-parse.redb")) {
+            if let Ok(store) = crate::cache_store::open(base.join("proc-parse.redb")) {
                 cache.disk_ready=store.read_many(&[dm_store::Key::new("procedure-syntax-ready",Self::namespace())],None)
                     .ok().is_some_and(|read|read.values.first().is_some_and(Option::is_some));
                 cache.store = Some(store);

@@ -95,7 +95,26 @@ fn managed_leases()->io::Result<bool>{
     }
 }
 #[derive(Debug,Default)]
-pub(super) struct Session { state:Mutex<Option<Lease>>, open_failure:Mutex<Option<(Instant,String)>> }
+pub(super) struct Session { state:Mutex<Option<Lease>>, open_failure:Mutex<Option<(Instant,String)>>, compatible_owners:AtomicUsize, managed_owners:AtomicUsize }
+pub(super) struct PolicyRegistration {session:Weak<Session>,managed:bool,_lease:dm_work::retained_memory::AllocationReservation}
+impl std::fmt::Debug for PolicyRegistration{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{f.debug_struct("PolicyRegistration").field("managed",&self.managed).finish()}}
+impl PolicyRegistration {pub(super) fn managed(&self)->bool{self.managed}}
+impl Drop for PolicyRegistration {
+    fn drop(&mut self){if let Some(session)=self.session.upgrade(){let count=if self.managed{&session.managed_owners}else{&session.compatible_owners};count.fetch_sub(1,Ordering::AcqRel);}}
+}
+impl Session {
+    pub(super) fn register_policy(self:&Arc<Self>,managed:bool)->io::Result<Arc<PolicyRegistration>>{
+        let count=if managed{&self.managed_owners}else{&self.compatible_owners};
+        count.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|n.checked_add(1)).map_err(|_|io::Error::other("Store policy owner count overflow"))?;
+        // Fixed mandatory runtime bookkeeping is charged once per independent open; clones share it.
+        static ACCOUNT:OnceLock<Arc<dm_work::retained_memory::AllocationAccount>>=OnceLock::new();
+        let lease=ACCOUNT.get_or_init(||Arc::new(Default::default())).reserve(std::mem::size_of::<PolicyRegistration>()+32);
+        Ok(Arc::new(PolicyRegistration{session:Arc::downgrade(self),managed,_lease:lease}))
+    }
+    fn request_managed(&self,diagnostic:bool)->bool{
+        diagnostic||(self.compatible_owners.load(Ordering::Acquire)==0&&self.managed_owners.load(Ordering::Acquire)>0)
+    }
+}
 #[derive(Debug)]
 struct CleanTransactionAbort(io::Error);
 impl std::fmt::Display for CleanTransactionAbort{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{std::fmt::Display::fmt(&self.0,f)}}
@@ -121,8 +140,8 @@ impl std::fmt::Debug for Lease {
 struct CachePermit(usize);
 impl Drop for CachePermit {fn drop(&mut self){CACHE_BYTES.fetch_sub(self.0,Ordering::AcqRel);}}
 impl Lease {
-    fn handoff_reason(&mut self)->Option<&'static str>{
-        if !self.managed&&self.opened.elapsed()>=COMPATIBILITY_HANDOFF{return Some("compatibility-handoff");}
+    fn handoff_reason(&mut self,managed:bool)->Option<&'static str>{
+        if !managed&&self.opened.elapsed()>=COMPATIBILITY_HANDOFF{return Some("compatibility-handoff");}
         if self.request_checked.elapsed()<OWNERSHIP{return None;}
         self.request_checked=Instant::now();
         match self.request_gate.try_lock_exclusive(){
@@ -195,7 +214,7 @@ pub(super) fn session(path:&Path)->Arc<Session> {
                             if let Err(failure)=lease.checkpoint(){eprintln!("DM_STORE background checkpoint failed: {failure}");continue;}
                         }
                     }
-                    let reason=state.as_mut().and_then(|lease|if lease.touched.elapsed()>=IDLE{Some("idle")}else{lease.handoff_reason()});
+                    let reason=state.as_mut().and_then(|lease|if lease.touched.elapsed()>=IDLE{Some("idle")}else{lease.handoff_reason(session.request_managed(lease.managed))});
                     if let Some(reason)=reason{
                         if let Err(failure)=close_lease(&mut state,reason){eprintln!("DM_STORE lease checkpoint failed: {failure}");}
                     }
@@ -281,7 +300,7 @@ impl Session {
                 *failure=None;
             }
         }
-        let reason=state.as_mut().and_then(|lease|if lease.permit.0!=store.cache_bytes{Some("cache-configuration")}else{lease.handoff_reason()});
+        let reason=state.as_mut().and_then(|lease|if lease.permit.0!=store.cache_bytes{Some("cache-configuration")}else{lease.handoff_reason(self.request_managed(lease.managed))});
         if let Some(reason)=reason{
             close_lease(&mut state,reason)?;
             // Let the gate holder acquire the real DB lock before this process

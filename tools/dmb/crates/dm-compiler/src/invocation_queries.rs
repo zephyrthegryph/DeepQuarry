@@ -181,7 +181,7 @@ impl InvocationQueries {
     const WRITE_BATCH:usize=8*1024*1024;
     fn namespace()->String {format!("invocation-templates-v1-{}",env!("DM_EMISSION_FINGERPRINT"))}
     pub(crate) fn open(root:&Path,scope:&str)->Self {
-        let store=Store::open(root.join("declaration-fragments.redb")).ok();
+        let store=crate::cache_store::open(root.join("declaration-fragments.redb")).ok();
         let packed_metadata=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-metadata-packed-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_results=store.clone().and_then(|store|dm_store::QueryResults::new(store,format!("invocation-source-results-v1-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());
         let source_selectors=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("invocation-source-inputs-v5-{}",env!("DM_EMISSION_FINGERPRINT"))).ok());

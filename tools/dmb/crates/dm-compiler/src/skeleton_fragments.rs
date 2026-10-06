@@ -347,7 +347,7 @@ fn get_rows<T:serde::de::DeserializeOwned>(store:&Store,namespace:&'static str,g
 }
 pub(super) fn store(root:&Path,scope:&str,key:&str,value:&mut FrozenSkeleton,bindings:&OwnerBindingQueries)->Option<()> {
     let started=std::time::Instant::now();
-    let store=Store::open(root.join("declaration-fragments.redb")).ok()?;
+    let store=crate::cache_store::open(root.join("declaration-fragments.redb")).ok()?;
     let binding_descriptor=match bindings.publish_descriptor(){Ok(descriptor)=>descriptor,Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner binding descriptor fallback: {error}");}None}};
     let mut writes=Writes {store,pending:Vec::new(),bytes:0,written:0,pins:Vec::new(),pin_bytes:0,dependencies:BTreeMap::new(),group_roots:Vec::new()};
     let directory=if let Some(directory)=&value.invocation_directory{Some(Arc::clone(directory))}else{match value.publish_invocations(root,key) {Ok(directory)=>Some(Arc::new(directory)),Err(error)=>{if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE addressed invocation publication fallback: {error}");}None}}};
@@ -514,7 +514,7 @@ fn manifest_bytes(store:&Store,pin:&dm_store::RootPin,family:&str)->Option<Vec<u
 }
 /// Renew stable ownership on an in-memory hit without encoding its payload.
 pub(super) fn activate(root:&Path,scope:&str,input:&str,value:&FrozenSkeleton)->Option<()>{
-    let pin=value.manifest_pin.as_ref()?;let store=Store::open(root.join("declaration-fragments.redb")).ok()?;
+    let pin=value.manifest_pin.as_ref()?;let store=crate::cache_store::open(root.join("declaration-fragments.redb")).ok()?;
     let packed=dm_store::PackedRecords::new(store.clone(),CURRENT_MANIFESTS).ok()?;
     if packed.locator_key(&pin.root().name)!=*pin.root(){return None;}
     let witness=store.witness_many(std::slice::from_ref(pin.root()),128*1024,None).ok()?.pop()?;
@@ -523,7 +523,7 @@ pub(super) fn activate(root:&Path,scope:&str,input:&str,value:&FrozenSkeleton)->
     let _=publish_selector(&store,input,&witness);Some(())
 }
 pub(super) fn load(root:&Path,scope:Option<&str>,key:&str,code_store:Arc<dm_output::wire_image::CodeObjectStore>)->Option<FrozenSkeleton> {
-    let started=std::time::Instant::now();let current=Store::open(root.join("declaration-fragments.redb")).ok()?;
+    let started=std::time::Instant::now();let current=crate::cache_store::open(root.join("declaration-fragments.redb")).ok()?;
     let mut manifest_pin=None;let mut selected=None;
     if let Some(scope)=scope{
         let publisher=dm_store::ScopedRootPublisher::new(current.clone(),SCOPES,scope).ok()?;

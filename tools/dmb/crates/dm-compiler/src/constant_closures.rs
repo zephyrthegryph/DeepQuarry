@@ -13,7 +13,7 @@ pub(super) struct ConstantClosures {
 }
 impl ConstantClosures {
     pub(super) fn open(root: &Path) -> Self {
-        let packed = dm_store::Store::open(root.join("declaration-fragments.redb")).ok()
+        let packed = crate::cache_store::open(root.join("declaration-fragments.redb")).ok()
             .and_then(|store|dm_store::PackedRecords::new(store,"constant-list-sites-v3").ok());
         Self {packed,..Default::default()}
     }

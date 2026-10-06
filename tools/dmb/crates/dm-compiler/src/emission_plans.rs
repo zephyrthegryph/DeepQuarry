@@ -26,7 +26,7 @@ pub(super) struct EmissionPlans {
 }
 impl EmissionPlans {
     pub fn open(root: &std::path::Path, identity: &str) -> Self {
-        let Ok(store) = dm_store::Store::open(root.join("emission-plans.redb")) else { return Self::default(); };
+        let Ok(store) = crate::cache_store::open(root.join("emission-plans.redb")) else { return Self::default(); };
         let namespace = format!("emission-plans-v1-{}-{}", env!("DM_EMISSION_FINGERPRINT"),
             crate::source_outline::digest(identity.as_bytes()));
         let cache = Self { store: Some(store.clone()), namespace: namespace.clone(), ..Self::default() };

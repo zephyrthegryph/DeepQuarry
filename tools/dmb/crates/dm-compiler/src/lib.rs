@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub mod cache_store;
 pub mod frontend;
 pub mod lower_cache;
 pub use dm_work as work;
@@ -306,7 +307,7 @@ impl ProjectSession {
         }
         let files = CollectingFiles(RefCell::new(BTreeMap::new()));
         let cache_path = preprocess_cache_path(&root);
-        let mut cache = dm_preprocess::PreprocessCache::load_incremental(&cache_path);
+        let mut cache = dm_preprocess::PreprocessCache::load_incremental_with_factory(&cache_path,crate::cache_store::factory());
         let preprocessed =
             dm_preprocess::preprocess_project_cached(&root, &files, &defines, &mut cache);
         if cache.misses > 0 {

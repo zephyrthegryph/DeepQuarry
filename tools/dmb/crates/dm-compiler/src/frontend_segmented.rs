@@ -363,7 +363,7 @@ impl ResourceLiteralQueries {
             entries: HashMap::new(),
             bytes: 0,
             store: root
-                .and_then(|root| dm_store::Store::open(root.join("resource-literals.redb")).ok()),
+                .and_then(|root| crate::cache_store::open(root.join("resource-literals.redb")).ok()),
             dirty: Vec::new(),
             namespace: format!("resource-literals-v1-{}", env!("DM_EMISSION_FINGERPRINT")),
         }

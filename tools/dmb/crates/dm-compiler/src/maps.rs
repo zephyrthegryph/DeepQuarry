@@ -144,7 +144,7 @@ impl MapInitializerSession {
             ),
             structures: HashMap::new(),
             structure_bytes: 0,
-            structure_store: dm_store::Store::open(cache_root.join("map-structure.redb")).ok(),
+            structure_store: crate::cache_store::open(cache_root.join("map-structure.redb")).ok(),
             output_scope:format!("map-output/{project_identity}/{}",env!("DM_EMISSION_FINGERPRINT")),output:None,
         }
     }
