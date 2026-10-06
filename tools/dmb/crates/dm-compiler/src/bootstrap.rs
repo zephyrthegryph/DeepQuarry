@@ -7,9 +7,10 @@
 mod const_eval;
 #[path = "native_constants.rs"]
 mod native_constants;
-#[path = "default_plans.rs"]
+#[path = "declaration_source.rs"]
 mod declaration_source;
 use declaration_source::{collect_type_items,declared_variable_type,normalize_dynamic_expression};
+#[path = "default_plans.rs"]
 mod default_plans;
 #[path = "semantic_declarations.rs"]
 mod semantic_declarations;
