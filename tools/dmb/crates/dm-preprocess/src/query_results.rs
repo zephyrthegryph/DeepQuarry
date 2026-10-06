@@ -4,6 +4,22 @@ use dm_store::{Change,Key,Commit,QueryResults,QueryResultRecord,QueryResultDescr
 const MAGIC:&[u8]=b"DMPPQ01";
 const INPUTS:&str="preprocess-recorded-inputs-v1";
 const RESULTS:&str="preprocess-expansion-results-v1";
+// Descriptors issued here are private planning values until flush succeeds.
+pub(super) struct Pending {query:QueryResults,namespace:&'static str,rows:Vec<QueryResultRecord>,bytes:usize,_lease:dm_work::retained_memory::AllocationReservation}
+impl Pending {
+ pub fn new(store:&Store,namespace:&'static str)->Result<Self,PublicationError>{let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());let lease=account.try_reserve(1024*1024,1024*1024).ok_or("child publication workspace pressure")?;Ok(Self{query:QueryResults::new(store.clone(),namespace)?,namespace,rows:Vec::new(),bytes:0,_lease:lease})}
+ pub fn flush(&mut self,stage:&dm_store::ProducerStage)->Result<(),PublicationError>{if self.rows.is_empty(){return Ok(());}let published=self.query.publish_owned(&self.rows,stage,None)?;if published.len()!=self.rows.len(){return Err("child publication extent mismatch".into());}if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE preprocessing child publication batch: namespace={} rows={} retained_bytes={}",self.namespace,self.rows.len(),self.bytes);}self.rows.clear();self.bytes=0;Ok(())}
+ pub fn row(&mut self,row:QueryResultRecord,stage:&dm_store::ProducerStage)->Result<QueryResultDescriptor,PublicationError>{
+  let charge=row.payload.capacity().saturating_add(row.key.capacity()).saturating_add(256).saturating_add(row.dependencies.capacity()*std::mem::size_of::<Key>()).saturating_add(row.dependencies.iter().map(|key|key.namespace.capacity()+key.name.capacity()+64).sum::<usize>());
+  if self.rows.len()>=64||self.bytes.saturating_add(charge)>1024*1024{self.flush(stage)?;}
+  let descriptor=self.query.planned_descriptor(&row)?;
+  if charge>1024*1024{self.query.publish_owned(&[row],stage,None)?;return Ok(descriptor);}
+  if let Some(prior)=self.rows.iter().find(|prior|prior.key==row.key){if prior.payload!=row.payload||prior.dependencies!=row.dependencies{return Err("queued child identity mismatch".into());}return Ok(descriptor);}
+  self.bytes+=charge;self.rows.push(row);Ok(descriptor)
+ }
+ pub fn pending_key(&self,key:&Key)->bool{self.rows.iter().any(|row|self.query.planned_descriptor(row).is_ok_and(|descriptor|descriptor.locator()==*key))}
+ pub fn dependencies(&self)->impl Iterator<Item=&Key>{self.rows.iter().flat_map(|row|row.dependencies.iter())}
+}
 #[derive(Serialize,Deserialize)]
 struct ResultRoot {version:u8,digest:[u8;32],length:usize,#[serde(deserialize_with="result_chunks")] chunks:Vec<QueryResultDescriptor>}
 // The current envelope contains at most four 512 KiB metadata chunks.
@@ -64,12 +80,16 @@ pub(super) fn input_root_into(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm
  Ok(root)
 }
 pub(super) fn publish_owned(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8],stage:&dm_store::ProducerStage)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),PublicationError>{
+ let mut pending=Pending::new(store,RESULTS)?;let result=publish_pending(store,path,entry,bytes,stage,&mut pending)?;pending.flush(stage)?;Ok(result)
+}
+pub(super) fn metadata_pending(store:&Store)->Result<Pending,PublicationError>{Pending::new(store,RESULTS)}
+pub(super) fn publish_pending(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8],stage:&dm_store::ProducerStage,pending:&mut Pending)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),PublicationError>{
  if bytes.len()>PUBLICATION_BYTES{return Err("expansion result exceeds bound".into());}
  let input=input_root_into(store,path,entry,stage)?;
- let digest:[u8;32]=Sha256::digest(bytes).into();let name=format!("{:x}",Sha256::digest(bytes));let query=QueryResults::new(store.clone(),RESULTS).map_err(PublicationError::from)?;
+ let digest:[u8;32]=Sha256::digest(bytes).into();let name=format!("{:x}",Sha256::digest(bytes));
  let mut dependencies=vec![input];if let Some(recipe)=&entry.recipe_transport{dependencies.push(recipe.locator());}
  let records=bytes.chunks(512*1024).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{name}:{ordinal}"),payload:payload.to_vec(),dependencies:dependencies.clone()}).collect::<Vec<_>>();
- let chunks=query.publish_owned(&records,stage,None).map_err(PublicationError::from)?;let children=chunks.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();let mut header=MAGIC.to_vec();header.extend(serde_json::to_vec(&ResultRoot{version:1,digest,length:bytes.len(),chunks}).map_err(|e|e.to_string())?);if header.len()>32*1024{return Err("include result descriptor exceeds bound".into());}Ok((header,children.clone(),children))
+ let chunks=records.into_iter().map(|row|pending.row(row,stage)).collect::<Result<Vec<_>,_>>()?;let children=chunks.iter().map(QueryResultDescriptor::locator).collect::<Vec<_>>();let mut header=MAGIC.to_vec();header.extend(serde_json::to_vec(&ResultRoot{version:1,digest,length:bytes.len(),chunks}).map_err(|e|e.to_string())?);if header.len()>32*1024{return Err("include result descriptor exceeds bound".into());}Ok((header,children.clone(),children))
 }
 pub(super) fn read(store:&Store,bytes:&[u8])->Result<Vec<u8>,String>{
  if !bytes.starts_with(MAGIC){return Ok(bytes.to_vec());}

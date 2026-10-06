@@ -21,17 +21,17 @@ impl std::io::Write for Sink{
  fn flush(&mut self)->std::io::Result<()>{Ok(())}
 }
 fn encode<T:Serialize>(value:&T)->Result<Vec<u8>,String>{let mut sink=Sink(Vec::new());serde_json::to_writer(&mut sink,value).map_err(|e|e.to_string())?;Ok(sink.0)}
-pub(super) fn publish(store:&Store,file:&Path,entry:&CachedUnit,stage:&ProducerStage,encoding_ns:&AtomicU64)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),PublicationError>{
+pub(super) fn publish(store:&Store,file:&Path,entry:&CachedUnit,stage:&ProducerStage,encoding_ns:&AtomicU64,pieces:&mut query_results::Pending,metadata:&mut query_results::Pending)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),PublicationError>{
  if entry.output_extent>MAX_CACHED_LEAF_BYTES{return Err("unit output extent exceeds bound".into());}
  let mut disk=DiskEntry::from(entry);disk.output_text.clear();let mut complete=Vec::new();
  if !entry.child_recipes.is_empty(){let(root,rows)=child_results_disk::publish_owned(store,&entry.child_recipes,&entry.recipe_project,stage)?;disk.recipe_transport=root;complete.extend(rows);if let Some(node)=&entry.dependency_node{disk.dependencies=node.flatten(&entry.recipe_project,MAX_CACHED_PATHS).ok_or("unit recipe closure exceeds bound")?;}}
  let fallback;let segments=if entry.segments.is_empty()&&!entry.output_text.is_empty(){let text:Arc<str>=Arc::from(entry.output_text.as_ref());fallback=vec![output_segments::PieceLayout::from_text(&text).segment(text,None)];fallback.as_slice()}else{entry.segments.as_ref()};
- let published=piece_publication::publish_segments_into(store,segments,entry.output_extent,stage)?;
+ let published=piece_publication::publish_segments_pending(store,segments,entry.output_extent,stage,pieces)?;
  let mut children=published.descriptors.iter().map(|row|row.locator()).collect::<Vec<_>>();
 
  complete.extend(published.complete.iter().cloned());
  let started=std::time::Instant::now();let bytes=encode(&disk)?;encoding_ns.fetch_add(started.elapsed().as_nanos().min(u64::MAX as u128)as u64,Ordering::Relaxed);
- let(metadata,rows,new)=query_results::publish_owned(store,file,&disk,&bytes,stage)?;children.extend(rows);complete.extend(new);
+ let(metadata,rows,new)=query_results::publish_pending(store,file,&disk,&bytes,stage,metadata)?;children.extend(rows);complete.extend(new);
  if children.len()>1024{return Err("unit transport fanout exceeds bound".into());}
  let root=Transport{version:1,extent:entry.output_extent,metadata,pieces:published.layouts.into_iter().zip(published.descriptors).collect()};
  let mut bytes=MAGIC.to_vec();bytes.extend(encode(&root)?);if bytes.len()>PUBLICATION_BYTES{return Err("unit transport header exceeds bound".into());}Ok((bytes,children,complete))

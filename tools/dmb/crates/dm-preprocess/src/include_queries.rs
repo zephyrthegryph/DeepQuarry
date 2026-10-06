@@ -120,6 +120,42 @@ impl IncludeQueries {
   let input=ResultInput::new(&self.db,reads,result.effect,expected,expected);self.results.insert(result.key,input);Some(input)
  }
  pub fn refresh_result(&mut self,result:&Arc<child_results::ChildResult>){let _=self.result_input(result,0);}
+ /// A partial verified frontier is not evidence that an unlisted source is
+ /// missing. Observe only unknown leaves through the current provider before
+ /// retrying the unchanged tracked read tree and its exact macro license.
+ pub fn observe_missing_sources(&mut self,node:&Arc<dependency_reads::ReadNode>,mut fingerprint:impl FnMut(&Path)->Result<[u8;32],String>)->bool{
+  if !self.active{return false;}
+  const WORKSPACE:usize=2*1024*1024;
+  let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());
+  let Some(_scratch)=account.try_reserve(WORKSPACE,WORKSPACE)else{return false;};
+  fn gather(queries:&IncludeQueries,node:&dependency_reads::ReadNode,depth:usize,seen:&mut BTreeSet<[u8;32]>,paths:&mut BTreeSet<PathBuf>,bytes:&mut usize,work:&mut usize)->bool{
+   if depth>256||*work>=32768{return false;}*work+=1;
+   if seen.contains(&node.identity){return true;}
+   *bytes=bytes.saturating_add(128);if *bytes>WORKSPACE{return false;}seen.insert(node.identity);
+   fn source(queries:&IncludeQueries,path:&Path,paths:&mut BTreeSet<PathBuf>,bytes:&mut usize)->bool{
+    // A present digest was already observed in this expansion. Even if it
+    // differs from the old expected digest, keep it: Salsa must reject reuse.
+    if queries.sources.get(path).is_some_and(|leaf|leaf.digest(&queries.db).is_some()){return true;}
+    if paths.contains(path){return true;}
+    *bytes=bytes.saturating_add(path.as_os_str().len().saturating_mul(4)+256);
+    if paths.len()>=8192||*bytes>WORKSPACE{return false;}paths.insert(path.to_path_buf());true
+   }
+   for part in node.parts(){
+    *work+=1;if *work>32768{return false;}
+    match part{
+     dependency_reads::ReadPart::Source(path,_)=>if !source(queries,path,paths,bytes){return false;},
+     dependency_reads::ReadPart::Legacy(base,relative)=>for path in relative.keys(){*work+=1;if *work>32768||!source(queries,&normalize(base.join(path)),paths,bytes){return false;}},
+     dependency_reads::ReadPart::Child(child)=>if !gather(queries,child,depth+1,seen,paths,bytes,work){return false;},
+     dependency_reads::ReadPart::Result(result)=>if !gather(queries,&result.current(),depth+1,seen,paths,bytes,work){return false;},
+    }
+   }true
+  }
+  let mut paths=BTreeSet::new();let mut seen=BTreeSet::new();let mut bytes=0;let mut work=0;
+  if !gather(self,node,0,&mut seen,&mut paths,&mut bytes,&mut work){return false;}
+  let count=paths.len();
+  for path in paths{let Ok(digest)=fingerprint(&path)else{return false;};self.observe(path,digest);if !self.active{return false;}}
+  if count!=0&&std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE include partial frontier authenticated: sources={count} observations={work}");}true
+ }
  pub fn result_green(&mut self,result:&Arc<child_results::ChildResult>,current:[u8;32])->Option<bool>{
   if !self.active{return None;}let input=self.result_input(result,0)?;if *input.current_macro(&self.db)!=current{input.set_current_macro(&mut self.db).to(current);}Some(*current_result(&self.db,input)==Some(result.effect))
  }

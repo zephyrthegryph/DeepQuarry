@@ -76,7 +76,14 @@ impl<P:SourceProvider> Context<'_,P>{
             for change in &recipe.directories{match change{FileDirChange::Push(path,value)=>{output.file_dirs.push(path.clone());definitions.push(value.clone());},FileDirChange::Pop=>{output.file_dirs.pop();definitions.pop();}}}
             let license=recipe.result.license();
             let current=dependency_digest(license.names.as_deref(),&macros,macros.digest(),directory_identity(&self.project_dir,&output.file_dirs,&definitions));
-            if self.cache.as_deref_mut().and_then(|cache|cache.include_queries.result_green(&recipe.result,current))==Some(true){continue;}
+            let green=self.cache.as_deref_mut().and_then(|cache|cache.include_queries.result_green(&recipe.result,current));
+            if green==Some(true){continue;}
+            if green.is_none()&&license.expected==current{
+                let provider=self.provider;
+                let reads=recipe.result.current();
+                if self.cache.as_deref_mut().is_some_and(|cache|cache.include_queries.observe_missing_sources(&reads,|path|provider.fingerprint(path))
+                    &&cache.include_queries.result_green(&recipe.result,current)==Some(true)){continue;}
+            }
             let cache=self.cache.take();
             let mut fork=Context{provider:self.provider,cache,output,origin_builder:Some(SourceMapBuilder::default()),expanded:ExpansionWriter::default(),stack:self.stack.clone(),output_line:1,macros,macro_reads:MacroReads::default(),file_dir_changes:Vec::new(),file_dir_definitions:definitions,project_dir:self.project_dir.clone(),manifest_lines:Vec::new(),reads:Default::default(),macro_changes:Vec::new(),recipe_frames:Vec::new(),last_unit_outcome:None,literal_receipts:BTreeMap::new(),emissions:unit_emissions::Emissions::default()};
             // The wrapper deliberately has no parent frame: this demand cannot
