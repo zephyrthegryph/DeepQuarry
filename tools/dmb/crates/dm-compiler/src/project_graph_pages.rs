@@ -404,6 +404,17 @@ pub(super) fn visit_recorded_range_witnesses(
     visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>
 )->io::Result<usize>{visit_recorded_range_witnesses_inner(session,p,keys,visit,false)}
 
+// Bounded context for optional missing selectors and malformed observed
+// locators; preserve the original error provenance returned to the caller.
+fn recorded_source_diagnostic(key:&ProcKey,locator:Option<&Locator>){
+    static REPORTS:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);
+    if REPORTS.fetch_add(1,std::sync::atomic::Ordering::Relaxed)>=16{return;}
+    match locator{
+        Some(row)=>eprintln!("recorded range source locator: path={:.256} occurrence={} version={} page={:.128} slot={}",key.path,key.occurrence,row.version,row.page,row.slot),
+        None=>eprintln!("recorded range source capture deferred: path={:.256} occurrence={} selector absent; optional capture deferred",key.path,key.occurrence),
+    }
+}
+
 fn visit_recorded_range_witnesses_inner(
     session:&mut WitnessVisitSession,p:&Persistence,keys:&[ProcKey],
     mut visit:impl FnMut(&ProcKey,&ProcDescriptor,&str,&[RecordedWitnessIdentity<'_>],[u8;32],&dm_store::ReadWitness)->io::Result<()>,bounded:bool
@@ -414,11 +425,19 @@ fn visit_recorded_range_witnesses_inner(
         format!("{:x}",Sha256::digest(serde_json::to_vec(key).expect("procedure key"))))).collect();
     let (locators,_source_stage)=read_source_locators(p,&names)?;
     let mut requests:BTreeMap<String,Vec<(&ProcKey,u32,Option<[u8;32]>)>>=BTreeMap::new();
+    let mut missing=false;
     for (key,locator) in keys.iter().zip(locators) {
-        let locator=locator.ok_or_else(invalid)?;
-        if !matches!(locator.version,1|2)||locator.page.len()!=64||locator.slot>=1024{return Err(invalid());}
+        let Some(locator)=locator else{missing=true;recorded_source_diagnostic(key,None);continue;};
+        if !matches!(locator.version,1|2)||locator.page.len()!=64||locator.slot>=1024{recorded_source_diagnostic(key,Some(&locator));return Err(invalid());}
         requests.entry(locator.page).or_default().push((key,locator.slot,locator.witness));
     }
+    // Fresh certificates are queued until the ordinary graph publication is
+    // Applied. An absent selector is an incomplete optional range capture,
+    // never permission to read pending bytes as an authenticated source.
+    // Validate every observed locator above before declining the whole range;
+    // no page callback may install a partial readset. Completed context refresh
+    // retries these missing projections after the producer's ordinary flush.
+    if missing{return Ok(0);}
     let mut count=0;
     for (name,requested) in requests {
         if bounded{
