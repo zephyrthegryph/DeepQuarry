@@ -7,6 +7,20 @@ use std::{collections::{BTreeMap,HashMap,HashSet,VecDeque},io,ops::Range,path::{
 use crate::retained_memory::{AccountedMutex,AllocationAccount,AllocationReservation,RetainedSize};
 // Borrowed relocation identities retain payload and effect fields. Transport
 // Store/namespace ownership locators remain in manifests, outside this proof.
+fn validate_binding_source(source:&crate::typed_pages::PageSource,store:&dm_store::Store,typed:bool)->io::Result<()> {
+ if source.database!=store.database_path() || (!typed&&source.namespace!="owned-wire-list-object-v1") {return Err(crate::source_error::required(invalid("payload parent source binding")));}
+ if source.namespace.len()>128{return Err(crate::source_error::required(invalid("payload namespace bound")));}Ok(())
+}
+fn bind_payload_source_window(pending:&mut Vec<(&mut crate::typed_pages::PageSource,String)>,store:&dm_store::Store)->io::Result<()> {
+ if pending.is_empty(){return Ok(());}
+ if pending.iter().any(|(_,digest)|digest.len()!=64||!digest.bytes().all(|byte|byte.is_ascii_hexdigit())){return Err(crate::source_error::required(invalid("payload binding digest framing")));}
+ let mut keys:Vec<_>=pending.iter().map(|(source,digest)|source.key(digest)).collect();keys.sort();keys.dedup();
+ let observed=store.witness_many(&keys,BUDGET,None).map_err(crate::source_error::required)?;
+ if observed.len()!=keys.len()||observed.iter().zip(&keys).any(|(row,key)|row.key!=*key||row.value_digest.as_deref()!=Some(key.name.as_str())){return Err(crate::source_error::required(invalid("payload binding source SHA")));}
+ let pins=store.pin_named_roots(&observed,None).map_err(crate::source_error::required)?;
+ if pins.len()!=keys.len(){return Err(crate::source_error::required(invalid("payload binding pin count")));}
+ for (source,digest) in pending.drain(..){let index=keys.binary_search(&source.key(&digest)).map_err(|_|invalid("payload binding key missing"))?;source.pin=Some(pins[index].clone());source.store=Some(store.clone());}Ok(())
+}
 struct RelocationCode<'a>(&'a VerifiedCodeHandle);
 impl Serialize for RelocationCode<'_>{
  fn serialize<S:serde::Serializer>(&self,serializer:S)->Result<S::Ok,S::Error>{let row=self.0;(&row.digest,row.words,row.width,&row.projection).serialize(serializer)}
@@ -90,7 +104,7 @@ impl VerifiedCodeHandle {
     pub fn artifact_identity(&self)->CodeArtifactIdentity<'_> {if self.projection.as_ref().is_some_and(|recipe|matches!(recipe.version,2|3)){CodeArtifactIdentity::ProjectedPlanIdentity(&self.digest)}else{CodeArtifactIdentity::RawBytesSHA(&self.digest)}}
     pub fn byte_digest(&self)->Option<&str> {match self.artifact_identity(){CodeArtifactIdentity::RawBytesSHA(digest)=>Some(digest),CodeArtifactIdentity::ProjectedPlanIdentity(_)=>None}}
     pub(crate) fn attach_source_lease(&mut self,lease:Arc<AllocationReservation>){if let Some(recipe)=&mut self.projection{Arc::make_mut(recipe).source_lease=Some(lease);}}
-    pub fn bind_payload_source(&mut self,store:&dm_store::Store)->io::Result<()> {let digest=self.base_handle().digest;if let Some(source)=&mut self.source{if source.database!=store.database_path()||source.namespace!="owned-wire-list-object-v1"{return Err(invalid("code payload parent binding"));}let key=source.key(&digest);let witness=store.witness_many(std::slice::from_ref(&key),BUDGET,None).map_err(crate::source_error::required)?.pop().ok_or_else(||invalid("code source binding witness"))?;if witness.value_digest.as_deref()!=Some(digest.as_str()){return Err(invalid("code source binding SHA"));}source.pin=Some(store.pin_named_root(&witness,None).map_err(crate::source_error::required)?);source.store=Some(store.clone());}Ok(())}
+    pub fn bind_payload_source(&mut self,store:&dm_store::Store)->io::Result<()> {let account=Arc::new(AllocationAccount::default());let _scratch=account.try_reserve(1024*1024,1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"payload binding workspace"))?;let digest=self.base_handle().digest;if let Some(source)=&mut self.source{validate_binding_source(source,store,false)?;bind_payload_source_window(&mut vec![(source,digest)],store)?;}Ok(())}
     pub fn bind_payload_source_with_ownership(&mut self,store:&dm_store::Store,ownership:Arc<dm_store::ProducerStage>)->io::Result<()>{if self.source.is_none(){return Err(io::Error::new(io::ErrorKind::Unsupported,"unowned code artifact compatibility"));}self.bind_payload_source(store)?;if let Some(source)=&mut self.source{source.stage=Some(ownership.as_ref().clone());}Ok(())}
     pub(crate) fn bind_payload_source_pinned(&mut self,store:&dm_store::Store,pin:&dm_store::RootPin)->io::Result<()>{if let Some(source)=&mut self.source{if source.database!=store.database_path()||source.namespace!="owned-wire-list-object-v1"{return Err(invalid("code parent source policy"));}source.store=Some(store.clone());source.pin=Some(pin.clone());}Ok(())}
     pub fn adopt_payload(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage,code:Option<&CodeObjectStore>)->io::Result<dm_store::Key>{
@@ -1319,10 +1333,19 @@ impl PhysicalRange {
       Ok(keys.into_iter().collect())
     }
     /// Parent authentication supplies the only runtime Store authority.
-    pub fn bind_payload_source(&mut self,store:&dm_store::Store)->io::Result<()>{
-      for row in self.procs.iter_mut().chain(self.variables.iter_mut()){if let Some(source)=&mut row.page.source{if source.namespace.starts_with("owned-"){if source.database!=store.database_path(){return Err(invalid("typed range parent source binding"));}let key=source.key(&row.page.digest);let witness=store.witness_many(std::slice::from_ref(&key),BUDGET,None).map_err(crate::source_error::required)?.pop().ok_or_else(||invalid("typed range source witness"))?;if witness.value_digest.as_deref()!=Some(row.page.digest.as_str()){return Err(invalid("typed range source SHA"));}source.pin=Some(store.pin_named_root(&witness,None).map_err(crate::source_error::required)?);source.store=Some(store.clone());}}}
-      for row in &mut self.lists{if let SnapshotList::Addressed(handle)=row{handle.bind_payload_source(store)?;}}
-      for patch in &mut self.patches{if let Some(source)=&mut patch.before_source{source.bind_payload_source(store)?;}}Ok(())
+    pub fn bind_payload_source(&mut self,store:&dm_store::Store)->io::Result<()>{Self::bind_payload_sources_many(&mut [self],store)}
+    /// Authenticate only actual payload sources, in bounded windows. Accepted
+    /// parent ownership must remain live throughout this call.
+    pub fn bind_payload_sources_many(ranges:&mut [&mut Self],store:&dm_store::Store)->io::Result<()>{
+      let account=Arc::new(AllocationAccount::default());
+      let _scratch=account.try_reserve(1024*1024,1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"payload binding workspace"))?;
+      let mut pending=Vec::with_capacity(64);
+      for range in ranges {
+        for row in range.procs.iter_mut().chain(range.variables.iter_mut()) {if let Some(source)=&mut row.page.source {if source.namespace.starts_with("owned-"){validate_binding_source(source,store,true)?;pending.push((source,row.page.digest.clone()));if pending.len()==64{bind_payload_source_window(&mut pending,store)?;}}}}
+        for row in &mut range.lists {if let SnapshotList::Addressed(handle)=row {let digest=handle.base_handle().digest;if let Some(source)=&mut handle.source{validate_binding_source(source,store,false)?;pending.push((source,digest));if pending.len()==64{bind_payload_source_window(&mut pending,store)?;}}}}
+        for patch in &mut range.patches {if let Some(handle)=&mut patch.before_source {let digest=handle.base_handle().digest;if let Some(source)=&mut handle.source{validate_binding_source(source,store,false)?;pending.push((source,digest));if pending.len()==64{bind_payload_source_window(&mut pending,store)?;}}}}
+      }
+      bind_payload_source_window(&mut pending,store)
     }
 
  pub fn supports_virtual_declarations(&self)->bool{

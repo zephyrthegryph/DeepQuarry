@@ -3811,7 +3811,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut operation_prefetch_time=std::time::Duration::ZERO;
     let mut logical_groups=0usize;let mut logical_group_owners=0usize;let mut logical_group_reused=0usize;let composed_before=declaration_objects::composition_stats();let composed_rejections_before=declaration_objects::composition_rejections();
     if let Some(context)=session.owner_artifacts.as_ref(){context.begin_generation()?;}
-    for window in type_items.chunks(1024) {
+    // Keep prepared member payload/metadata close to consumption within the
+    // bounded member workspace; byte-pressure guards remain authoritative.
+    const OWNER_EMISSION_WINDOW:usize=32;
+    for window in type_items.chunks(OWNER_EMISSION_WINDOW) {
     let started=std::time::Instant::now();
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers)?;
     owner_plan_time+=started.elapsed();
@@ -6930,13 +6933,13 @@ fn prepare_independent_owner_group(
 }
 
 // Aggregate diagnostics only: timings nest inside whole owner/wire phases.
-const OWNER_PHASE_NAMES:[&str;11]=["group_prepare","group_composition","prepass","field_types","emit_total","window_flush","owner_finish","emit_setup","emit_members","emit_header_effects","emit_receipts"];
-thread_local!{static OWNER_PHASE_TOTALS:std::cell::RefCell<[(std::time::Duration,usize);11]>=const{std::cell::RefCell::new([(std::time::Duration::ZERO,0);11])};}
+const OWNER_PHASE_NAMES:[&str;13]=["group_prepare","group_composition","prepass","field_types","emit_total","window_flush","owner_finish","emit_setup","emit_members","emit_header_effects","emit_receipts","owner_admission","owner_activation"];
+thread_local!{static OWNER_PHASE_TOTALS:std::cell::RefCell<[(std::time::Duration,usize);13]>=const{std::cell::RefCell::new([(std::time::Duration::ZERO,0);13])};}
 struct OwnerPhaseTimer{phase:usize,start:std::time::Instant}
 impl Drop for OwnerPhaseTimer{fn drop(&mut self){OWNER_PHASE_TOTALS.with(|totals|{let mut totals=totals.borrow_mut();totals[self.phase].0+=self.start.elapsed();totals[self.phase].1+=1;});}}
 fn owner_phase_timer(phase:usize)->Option<OwnerPhaseTimer>{static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();(*ENABLED.get_or_init(||std::env::var_os("DM_BUILD_TRACE").is_some())).then(||OwnerPhaseTimer{phase,start:std::time::Instant::now()})}
-fn owner_phase_snapshot()->[(std::time::Duration,usize);11]{OWNER_PHASE_TOTALS.with(|totals|*totals.borrow())}
-fn owner_phase_report(before:&[(std::time::Duration,usize);11])->String{let now=owner_phase_snapshot();OWNER_PHASE_NAMES.iter().enumerate().filter_map(|(at,name)|{let calls=now[at].1.saturating_sub(before[at].1);(calls>0).then(||format!("{name}={:.3}s/{calls}",now[at].0.saturating_sub(before[at].0).as_secs_f64()))}).collect::<Vec<_>>().join(" ")}
+fn owner_phase_snapshot()->[(std::time::Duration,usize);13]{OWNER_PHASE_TOTALS.with(|totals|*totals.borrow())}
+fn owner_phase_report(before:&[(std::time::Duration,usize);13])->String{let now=owner_phase_snapshot();OWNER_PHASE_NAMES.iter().enumerate().filter_map(|(at,name)|{let calls=now[at].1.saturating_sub(before[at].1);(calls>0).then(||format!("{name}={:.3}s/{calls}",now[at].0.saturating_sub(before[at].0).as_secs_f64()))}).collect::<Vec<_>>().join(" ")}
 
 fn emit_type<'a>(
     item: &'a Item,
@@ -6954,8 +6957,8 @@ fn emit_type<'a>(
     let path = item.header.trim();
     let group_preapplied=classes.get(path)?.is_some_and(|class|metadata.group_preapplied.contains(&class));
     let has_owner_program=!owner_plan.operation_keys.is_empty();
-    declaration_objects::prepare_owner_admission(dmb)?;
-    let owner_object=if group_preapplied||!has_owner_program{None}else{Some(declaration_objects::activate(item,owner_plan,owner_artifacts)?)};
+    {let _admission_timer=owner_phase_timer(11);declaration_objects::prepare_owner_admission(dmb)?;}
+    let owner_object=if group_preapplied||!has_owner_program{None}else{let _activation_timer=owner_phase_timer(12);Some(declaration_objects::activate(item,owner_plan,owner_artifacts)?)};
     // Initializer diagnostics may be collected by the audit. Accepted source
     // finalization failures use the outer Result and always abort this request.
     let emitted=(||->Result<(),String>{
