@@ -49,6 +49,20 @@ fn quick_repair()->io::Result<bool>{
 }
 #[derive(Debug,Default)]
 pub(super) struct Session { state:Mutex<Option<Lease>>, open_failure:Mutex<Option<(Instant,String)>> }
+#[derive(Debug)]
+struct CleanTransactionAbort(io::Error);
+impl std::fmt::Display for CleanTransactionAbort{fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{std::fmt::Display::fmt(&self.0,f)}}
+impl std::error::Error for CleanTransactionAbort{fn source(&self)->Option<&(dyn std::error::Error+'static)>{Some(&self.0)}}
+fn clean_transaction_abort(error:io::Error)->io::Error{
+    if !crate::source_error::is_required_source_error(&error)&&matches!(error.kind(),io::ErrorKind::WouldBlock|io::ErrorKind::Unsupported|io::ErrorKind::Interrupted){
+        io::Error::new(error.kind(),CleanTransactionAbort(error))
+    }else{error}
+}
+fn unwrap_transaction_abort(error:io::Error)->io::Error{
+    if error.get_ref().is_some_and(|inner|inner.is::<CleanTransactionAbort>()){
+        error.into_inner().unwrap().downcast::<CleanTransactionAbort>().unwrap().0
+    }else{error}
+}
 struct Lease {
     db:Option<Database>, lock:Option<Lock>, permit:CachePermit,
     pending_commits:usize, pending_bytes:usize, checkpoint_at:Instant,
@@ -184,9 +198,12 @@ impl Session {
             if lease.pending_commits>0 && lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{lease.checkpoint()?;}
             let mut tx=lease.db.as_ref().unwrap().begin_write().map_err(error)?;
             tx.set_durability(redb::Durability::None);
-            let (result,value,bytes)=f(&tx)?;
+            // Application guard/admission/cancellation exits drop this live
+            // transaction without committing; they do not poison redb. Backend
+            // begin/commit/checkpoint failures never receive this marker.
+            let (result,value,bytes)=f(&tx).map_err(clean_transaction_abort)?;
             if matches!(result,Commit::Applied){
-                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));}
+                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(clean_transaction_abort(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled")));}
                 tx.commit().map_err(error)?;
                 if lease.pending_commits==0{lease.checkpoint_at=Instant::now();}
                 lease.pending_commits+=1;lease.pending_bytes=lease.pending_bytes.saturating_add(bytes);
@@ -250,10 +267,10 @@ impl Session {
         let result=f(lease);
         lease.touched=Instant::now();
         // Failed transactions must not keep a poisoned connection across calls.
-        if result.as_ref().is_err_and(|error| !matches!(error.kind(),io::ErrorKind::InvalidInput|io::ErrorKind::InvalidData|io::ErrorKind::NotFound)) {
+        if result.as_ref().is_err_and(|error| !error.get_ref().is_some_and(|inner|inner.is::<CleanTransactionAbort>())&&!matches!(error.kind(),io::ErrorKind::InvalidInput|io::ErrorKind::InvalidData|io::ErrorKind::NotFound)) {
             close_lease(&mut state,"access-error")?;
         }
-        result
+        result.map_err(unwrap_transaction_abort)
     }
 }
 
