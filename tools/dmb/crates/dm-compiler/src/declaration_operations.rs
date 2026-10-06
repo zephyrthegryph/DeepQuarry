@@ -319,6 +319,28 @@ fn owner_metadata_scaffolding(bytes:&[u8])->std::io::Result<usize>{
  fields.finish()?;
  Ok((ordered+members+dependencies).saturating_mul(128).saturating_add(4096))
 }
+struct PendingMemberGroup {
+ key:String,value:OwnerMetadata,prepared:member_source::PreparedMemberSet,charge:usize,
+ _decode:dm_work::retained_memory::AllocationReservation,
+}
+fn finish_member_groups(cache:&mut Cache,pending:&mut Vec<PendingMemberGroup>,pages:&mut usize)->Result<(),String>{
+ if pending.is_empty(){return Ok(());}
+ let mut metadata=Vec::with_capacity(pending.len());let mut prepared=Vec::with_capacity(pending.len());
+ for row in std::mem::take(pending){let PendingMemberGroup{key,value,prepared:source,charge,_decode}=row;metadata.push((key,value,charge,_decode));prepared.push(source);}
+ let members=match member_source::MemberSet::finish_many(prepared){Ok(members)=>members,Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{*pages=0;return Ok(());},Err(error)=>return Err(format!("owner member source: {error}"))};
+ if members.len()!=metadata.len(){return Err("owner member cohort extent mismatch".into());}
+ for ((key,value,charge,_decode),members) in metadata.into_iter().zip(members){
+  let charge=charge.saturating_add(members.resident_bytes());
+  retain_group(cache,key,Arc::new(members),value.header.map(Arc::new),value.output.map(Arc::new),value.prefetch,charge);
+ }
+ *pages=0;Ok(())
+}
+fn reserve_member_cohort_scratch(cache:&mut Cache,pending:&mut Vec<PendingMemberGroup>,pages:&mut usize,bytes:usize)->Result<Option<dm_work::retained_memory::AllocationReservation>,String>{
+ match reserve_owner_scratch(cache,bytes){Ok(lease)=>Ok(Some(lease)),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
+  finish_member_groups(cache,pending,pages)?;
+  match reserve_owner_scratch(cache,bytes){Ok(lease)=>Ok(Some(lease)),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>Ok(None),Err(error)=>Err(error.to_string())}
+ },Err(error)=>Err(error.to_string())}
+}
 fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,context:&Arc<OwnerArtifactContext>,keys:&[String])->Result<(),String> {
  let transport=match reserve_owner_scratch(cache,1024*1024){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>return Ok(()),Err(error)=>return Err(error.to_string())};
  let stage=Arc::new(records.store().begin_producer_stage(None).map_err(|e|e.to_string())?);
@@ -349,13 +371,14 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
   selections.push((key.as_str(),root.as_str(),selector,result));
  }
  context.select_many(&selections).map_err(|e|e.to_string())?;drop(selections);
+ let mut pending_members=Vec::new();let mut pending_pages=0usize;
  for ((key,root,_selector),row) in selected.into_iter().zip(metadata) {
   let Some((bytes,_receipt))=row else{return Err("owned owner metadata missing".into());};
   if format!("owner-metadata:{:x}",Sha256::digest(&bytes))!=root{return Err("owner metadata payload digest".into());}
   let allowance=owner_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("owner metadata framing unsupported")?;
   if allowance>4*1024*1024{continue;}
   let scaffolding=owner_metadata_scaffolding(&bytes).map_err(|e|e.to_string())?;
-  let _scratch=match reserve_owner_scratch(cache,allowance.saturating_add(scaffolding)){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>continue,Err(error)=>return Err(error.to_string())};
+  let Some(scratch)=reserve_member_cohort_scratch(cache,&mut pending_members,&mut pending_pages,allowance.saturating_add(scaffolding))?else{continue;};
   let mut value:OwnerMetadata=rmp_serde::from_slice(&bytes).map_err(|e|format!("owner metadata decode: {e}"))?;
   let expected=&value.ordered_keys;let member_keys:HashSet<_>=value.members.iter().map(|row|row.key()).collect();let expected_keys:HashSet<_>=expected.iter().map(String::as_str).collect();
   if value.version!=3||value.dependencies.len()>4096||value.dependencies.windows(2).any(|keys|keys[0]>=keys[1])||expected.len()>4096||member_keys!=expected_keys||member_keys.len()!=value.members.len()||owner_key(expected)!=*key
@@ -363,17 +386,19 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
    return Err("owner metadata source identity mismatch".into());
   }
   if let Some(output)=value.output.as_mut(){output.physical.bind_payload_source(records.store()).map_err(|e|format!("owner output payload source: {e}"))?;}
-  let future=match reserve_owner_scratch(cache,member_source::MemberSet::metadata_reservation_bound(&value.members).saturating_add(64*1024)){Ok(lease)=>lease,Err(error)if error.kind()==std::io::ErrorKind::Unsupported=>continue,Err(error)=>return Err(error.to_string())};
+  let Some(future)=reserve_member_cohort_scratch(cache,&mut pending_members,&mut pending_pages,member_source::MemberSet::metadata_reservation_bound(&value.members).saturating_add(64*1024))?else{continue;};
   // Transfer the whole admitted metadata/witness frontier into the escaped
   // source; no drop/reacquire gap and no second reservation during allocation.
-  let members=match member_source::MemberSet::open_admitted(records.clone(),Arc::clone(&stage),value.members,future) {
+  let prepared=match member_source::MemberSet::prepare_admitted(records.clone(),Arc::clone(&stage),std::mem::take(&mut value.members),future) {
    Ok(members)=>members,
    Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>continue,
    Err(error)=>return Err(format!("owner member source: {error}")),
   };
-  let charge=bytes.len().saturating_mul(2).saturating_add(members.resident_bytes());
-  retain_group(cache,key.clone(),Arc::new(members),value.header.map(Arc::new),value.output.map(Arc::new),value.prefetch,charge);
+  if pending_members.len()>=32||pending_pages.saturating_add(prepared.page_count())>64{finish_member_groups(cache,&mut pending_members,&mut pending_pages)?;}
+  pending_pages+=prepared.page_count();
+  pending_members.push(PendingMemberGroup{key:key.clone(),value,prepared,charge:bytes.len().saturating_mul(2),_decode:scratch});
  }
+ finish_member_groups(cache,&mut pending_members,&mut pending_pages)?;
  Ok(())
 }
 
