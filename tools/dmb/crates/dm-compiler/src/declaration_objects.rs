@@ -112,6 +112,7 @@ pub(super) fn activate(item:&Item,plan:&super::default_plans::OwnerDeclarationPl
  let expected_set=expected.iter().cloned().collect();
  let object=Arc::new(OwnerObject {context,key,expected,keys_by_child,closed_member_program:plan.closed_member_program,expected_set,encoded_bytes:Cell::new(0),plans:RefCell::new(plans),members,closed_prefetch,header:RefCell::new(header),header_dirty:Cell::new(false),output:RefCell::new(output),output_dirty:Cell::new(false),output_pending:Cell::new(false),encoded:RefCell::new(HashMap::new()),dirty:!grouped});Ok(OwnerScope(ACTIVE.with(|active|active.replace(Some(object)))))
 }
+impl Drop for OwnerObject{fn drop(&mut self){declaration_operations::member_sources_released();}}
 impl OwnerObject {
  fn plan(&self,key:&str)->Result<Option<Arc<declaration_operations::Plan>>,String> {
   if let Some(plan)=self.plans.borrow().get(key){return Ok(Some(Arc::clone(plan)));}

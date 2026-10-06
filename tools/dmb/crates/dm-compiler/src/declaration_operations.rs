@@ -231,7 +231,7 @@ struct BorrowedOwnerMetadata<'a> {
  dependencies:&'a [Key],
 }
 #[derive(Default)]
-struct Cache {groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<ClosedPrefetch>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_absent:HashSet<String>,group_demand_reads:usize,group_demand_hits:usize,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize}
+struct Cache {failed_member_trim:Option<(u64,usize,usize)>,member_trim_skips:usize,groups:HashMap<String,(OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<ClosedPrefetch>,usize)>,group_bytes:usize,group_order:VecDeque<String>,group_absent:HashSet<String>,group_demand_reads:usize,group_demand_hits:usize,root:Option<std::path::PathBuf>,store:Option<Store>,packed:Option<dm_store::PackedRecords>,rows:HashMap<String,(Arc<Plan>,usize)>,order:VecDeque<String>,missing:HashSet<String>,bytes:usize,pending:Vec<(String,Vec<u8>)>,pending_bytes:usize,hits:usize,misses:usize}
 #[derive(Clone,Serialize,Deserialize)]
 struct ClosedPrefetch {version:u8,root:String,#[serde(deserialize_with="prefetch_rows")] families:Vec<u8>,#[serde(deserialize_with="prefetch_rows")] resources:Vec<String>}
 fn prefetch_rows<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(decoder:D)->Result<Vec<T>,D::Error>{
@@ -307,7 +307,7 @@ fn read_owner_groups(cache:&mut Cache,context:&Arc<OwnerArtifactContext>,keys:&[
 fn reserve_owner_scratch(cache:&mut Cache,bytes:usize)->std::io::Result<dm_work::retained_memory::AllocationReservation>{
  loop{match member_source::reserve_scratch(bytes){Ok(lease)=>return Ok(lease),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
   let Some(key)=cache.group_order.pop_front()else{return Err(error);};
-  if let Some((_,_,_,_,charge))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+  if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(&key)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
  },Err(error)=>return Err(error)}}
 }
 fn owner_metadata_scaffolding(bytes:&[u8])->std::io::Result<usize>{
@@ -358,7 +358,7 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
  if rows.len()!=keys.len(){return Err("owner metadata source extent".into());}
  let mut selected=Vec::new();
  for (key,row) in keys.iter().zip(rows) {
-  let Some((bytes,receipt))=row else{if let Some((_,_,_,_,charge))=cache.groups.remove(key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}cache.group_absent.insert(key.clone());continue;};
+  let Some((bytes,receipt))=row else{if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(key)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}cache.group_absent.insert(key.clone());continue;};
   let root=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;
   if !root.strip_prefix("owner-metadata:").is_some_and(|sha|sha.len()==64&&sha.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))){return Err("owner metadata selector malformed".into());}
   selected.push((key,root.to_owned(),receipt));
@@ -499,9 +499,9 @@ pub(super) fn owner_key(keys:&[String])->String {let mut hash=Sha256::new();hash
 fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,prefetch:Option<ClosedPrefetch>,charge:usize) {
  let prefetch=prefetch.filter(|value|value.charge()<=64*1024);let charge=charge.saturating_add(prefetch.as_ref().map_or(0,ClosedPrefetch::charge));
  cache.group_absent.remove(&key);
- if charge>LIMIT {return;}if let Some((_,_,_,_,old))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(old);cache.group_order.retain(|old|old!=&key);}
- while cache.group_bytes.saturating_add(charge)>LIMIT {let Some(old)=cache.group_order.pop_front()else{break;};if let Some((_,_,_,_,charge))=cache.groups.remove(&old){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}}
- cache.group_bytes+=charge;cache.group_order.push_back(key.clone());cache.groups.insert(key,(plans,header,output,prefetch,charge));
+ if charge>LIMIT {return;}if let Some((_,_,_,_,old))={member_sources_released();cache.groups.remove(&key)}{cache.group_bytes=cache.group_bytes.saturating_sub(old);cache.group_order.retain(|old|old!=&key);}
+ while cache.group_bytes.saturating_add(charge)>LIMIT {let Some(old)=cache.group_order.pop_front()else{break;};if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(&old)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}}
+ cache.group_bytes+=charge;cache.group_order.push_back(key.clone());member_sources_released();cache.groups.insert(key,(plans,header,output,prefetch,charge));
 }
 pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArtifactContext>>)->Result<(HashMap<String,Arc<Plan>>,OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<Arc<OwnedClosedPrefetch>>,bool),String> {
 
@@ -513,13 +513,13 @@ pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArt
  // the existing retention budget remains authoritative for decoded envelopes.
  if !keys.is_empty()&&owner_key(keys)==group {
   if let Some(context)=context {
-   if !cache.groups.get(group).is_some_and(|(members,_,_,_,_)|members.bound_to(&context.records)){cache.groups.remove(group);}
+   if !cache.groups.get(group).is_some_and(|(members,_,_,_,_)|members.bound_to(&context.records)){{member_sources_released();cache.groups.remove(group)};}
    if !cache.groups.contains_key(group)&&!cache.group_absent.contains(group){
     cache.group_demand_reads=cache.group_demand_reads.saturating_add(1);
     read_owner_groups(&mut cache,context,&[group.to_owned()])?;
     if cache.groups.contains_key(group){cache.group_demand_hits=cache.group_demand_hits.saturating_add(1);}
    }
-  }else{cache.groups.remove(group);}
+  }else{{member_sources_released();cache.groups.remove(group)};}
  }
  if let Some((members,header,output,prefetch,_))=cache.groups.get(group) {let receipt=prefetch.as_ref().and_then(|proof|OwnedClosedPrefetch::new(members,proof));return Ok((HashMap::new(),Arc::clone(members),header.clone(),output.clone(),receipt,true));}
  Ok((keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),Arc::new(member_source::MemberSet::default()),None,None,None,false))
@@ -703,7 +703,7 @@ fn publish_owner_immediate(group:&str,expected:&[String],plans:&HashMap<String,A
      // keep their actual leases; deterministic partial writes remain stage-owned.
      let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
      let Some(key)=cache.group_order.pop_front()else{return Err(error.to_string());};
-     if let Some((_,_,_,_,charge))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+     if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(&key)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
     },
     Err(error)=>{if member_source::is_required_source_error(&error){required_failure=Some(error.to_string());}return Err(error.to_string());},
    }
@@ -846,27 +846,35 @@ pub(super) fn record(source:&str,class:u32,mut snapshot:Snapshot,dmb:&impl Assem
 }
 /// Drop only optional cache ownership before sealing a live producer cohort.
 /// Escaped page views and member facades retain their independently charged leases.
+static MEMBER_TRIM_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+pub(super) fn member_sources_released(){MEMBER_TRIM_EPOCH.fetch_add(1,Ordering::Relaxed);}
 pub(super) fn trim_cache_only_member_sources(target:usize)->usize {
  let mut live=member_source::workspace_bytes();
  if live<target{return live;}
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
- let count=cache.group_order.len();let mut retained=0usize;
+ let epoch=MEMBER_TRIM_EPOCH.load(Ordering::Relaxed);
+ // Other escaped source handles can disappear without changing allocated bytes.
+ // Periodically retry even when no explicit owner/cache release was observed.
+ if cache.failed_member_trim==Some((epoch,live,target))&&cache.member_trim_skips<15{cache.member_trim_skips+=1;return live;}
+ cache.member_trim_skips=0;
+ let before=live;let count=cache.group_order.len();let mut retained=0usize;
  for _ in 0..count {
   if live<target{break;}
   let Some(key)=cache.group_order.pop_front()else{break;};
   let removable=cache.groups.get(&key).is_some_and(|(members,_,_,_,_)|Arc::strong_count(members)==1);
   if removable {
-   if let Some((_,_,_,_,charge))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+   if let Some((_,_,_,_,charge))={member_sources_released();cache.groups.remove(&key)}{cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
    live=member_source::workspace_bytes();
   }else if cache.groups.contains_key(&key){cache.group_order.push_back(key);retained+=1;}
  }
  // Restore the relative LRU order of retained entries after a bounded scan.
  cache.group_order.rotate_right(retained);
+ cache.failed_member_trim=if live>=target&&live==before{Some((MEMBER_TRIM_EPOCH.load(Ordering::Relaxed),live,target))}else{None};
  live
 }
 pub(super) fn member_workspace_bytes()->usize{member_source::workspace_bytes()}
 pub(super) fn resident_bytes()->usize{let cache=cache().lock().unwrap_or_else(|error|error.into_inner());member_source::workspace_bytes()+{let mut stages=HashSet::new();cache.groups.values().filter_map(|(members,_,_,_,_)|members.ownership()).filter(|stage|stages.insert(Arc::as_ptr(stage) as usize)).map(|stage|stage.retained_bytes()).sum::<usize>()}+cache.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+cache.bytes+cache.pending_bytes+cache.group_bytes+cache.group_order.iter().map(|key|key.capacity()+32).sum::<usize>()+cache.order.iter().map(|key|key.capacity()+32).sum::<usize>()+cache.missing.iter().map(|key|key.len()+40).sum::<usize>()+cache.group_absent.iter().map(|key|key.capacity()+40).sum::<usize>()+cache.group_absent.capacity()*std::mem::size_of::<String>()}
-pub(super) fn trim(){let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);cache.rows.clear();cache.order.clear();cache.missing.clear();cache.bytes=0;cache.groups.clear();cache.group_order.clear();cache.group_absent.clear();cache.group_bytes=0;if let Some(store)=&cache.packed{store.clear_index_cache();}}
+pub(super) fn trim(){let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);cache.rows.clear();cache.order.clear();cache.missing.clear();cache.bytes=0;member_sources_released();cache.groups.clear();cache.group_order.clear();cache.group_absent.clear();cache.group_bytes=0;if let Some(store)=&cache.packed{store.clear_index_cache();}}
 
 pub(super) fn stats()->(usize,usize){let cache=cache().lock().unwrap_or_else(|error|error.into_inner());(cache.hits,cache.misses)}
 
