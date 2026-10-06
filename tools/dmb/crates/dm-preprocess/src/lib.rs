@@ -1140,6 +1140,13 @@ impl<P: SourceProvider> Context<'_, P> {
     }
 
     fn change_file_dir(&mut self, change: FileDirChange) {
+        // FILE_DIR is resolved against the project root in both fresh execution
+        // and receipt replay. Keep that same source identity before hashing any
+        // later unit's incoming search-path license.
+        let change=match change {
+            FileDirChange::Push(path,definition)=>FileDirChange::Push(normalize(self.project_dir.join(path)),definition),
+            FileDirChange::Pop=>FileDirChange::Pop,
+        };
         match &change {
             FileDirChange::Push(path, definition) => {
                 self.output.file_dirs.push(path.clone());
