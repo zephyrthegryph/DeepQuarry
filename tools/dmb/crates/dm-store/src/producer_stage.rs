@@ -26,7 +26,7 @@ pub struct ProducerStage(Arc<Stage>);
 struct Stage{store:Store,lifetime:Arc<crate::protection_registry::ProtectionLifetime>,state:Mutex<State>}
 #[derive(Debug)]
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,written:BTreeMap<Key,Digest256>,written_bytes:usize,bytes:usize}
-struct OwnershipDelta{reserialized:usize,witness_digest:Option<String>,buckets:Vec<(usize,ReadWitness)>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
+struct OwnershipDelta{publication_bytes:usize,reserialized:usize,witness_digest:Option<String>,buckets:Vec<(usize,ReadWitness)>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
 impl OwnershipDelta{fn apply(self,state:&mut State){if !self.additions.is_empty(){APPEND_COMMITS.fetch_add(1,Ordering::Relaxed);RESERIALIZED_KEYS.fetch_add(self.reserialized as u64,Ordering::Relaxed);ADMITTED_KEYS.fetch_add(self.additions.len() as u64,Ordering::Relaxed);}if let Some(digest)=self.witness_digest{DIRECTORY_WRITES.fetch_add(1,Ordering::Relaxed);state.witness.value_digest=Some(digest);}for(ordinal,witness)in self.buckets{if ordinal<state.buckets.len(){state.buckets[ordinal]=witness;}else{debug_assert_eq!(ordinal,state.buckets.len());state.buckets.push(witness);}}for key in self.additions{state.members.insert(key.clone());state.ordered.push(key);}state.bytes=self.bytes;for(key,digest)in self.written{state.written.insert(key,digest);}state.written_bytes=self.written_bytes;}}
 #[derive(Debug)]
 struct CapacityError(&'static str);
@@ -122,9 +122,8 @@ impl ProducerStage{
         for(witness,source)in roots{charge=charge.saturating_add(witness.key.namespace.len().saturating_add(witness.key.name.len()).saturating_mul(4)).saturating_add(witness.value_digest.as_ref().map_or(0,String::len));if charge>1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"matching ownership metadata exceeds bounds"));}if witness.value_digest.is_none()||!source.same_store(&self.0.store)||!source.owns(&witness.key){return Err(io::Error::new(io::ErrorKind::InvalidInput,"matching ownership requires live source-owned roots"));}}
         let keys=roots.iter().map(|(witness,_)|witness.key.clone()).collect::<Vec<_>>();
         let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
-        let(mask,delta)=self.0.store.access(cancel,|db|{
-            let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);
-            let current=crate::immutable_records::witness_write_transaction(&tx,&keys,1024*1024,MAX_RECORD,cancel)?;
+        let(mask,delta)=self.0.store.session.transaction(&self.0.store,cancel,|tx|{
+            let current=crate::immutable_records::witness_write_transaction(tx,&keys,1024*1024,MAX_RECORD,cancel)?;
             let mask=current.iter().zip(roots).map(|(actual,(expected,_))|actual==*expected).collect::<Vec<_>>();
             let matched=current.into_iter().zip(&mask).filter_map(|(row,accepted)|accepted.then_some(row)).collect::<Vec<_>>();
             let members=matched.iter().map(|row|row.key.clone()).collect::<Vec<_>>();
@@ -133,13 +132,14 @@ impl ProducerStage{
             // dropping this transaction also handles an all-false mask.
             if members.iter().all(|key|state.members.contains(key)){
                 if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));}
-                return Ok((mask,None));
+                return Ok((Commit::Conflict,(mask,None),0));
             }
             // Matched heads were checked in this exact write transaction; only
             // the accepted stage/group witnesses still need publication checks.
-            let(result,delta)=self.commit_owned_transaction(&self.0.store,&[],None,&BTreeMap::new(),&[],&members,&[],cancel,&state,Some(&tx))?;
+            let(result,delta)=self.commit_owned_transaction(&self.0.store,&[],None,&BTreeMap::new(),&[],&members,&[],cancel,&state,Some(tx))?;
             if !matches!(result,Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"matching ownership publication conflicted"));}
-            tx.commit().map_err(error)?;Ok((mask,delta))
+            let bytes=delta.as_ref().map_or(0,|delta|delta.publication_bytes);
+            Ok((Commit::Applied,(mask,delta),bytes))
         })?;
         if let Some(delta)=delta{delta.apply(&mut state);}Ok(mask)
     }
@@ -249,8 +249,14 @@ impl ProducerStage{
         if directory_changed{publication.push(PublicationChange::Prepared(&owner.key,&owner.payload));edges.insert(owner.key.clone(),bucket_keys);}
         let mut witnesses=Vec::with_capacity(bucket_changes.len()+1+observed.len());witnesses.push(state.witness.clone());witnesses.extend_from_slice(observed);
         witnesses.extend(changed_witnesses);witnesses.extend(registrations.iter().map(|row|row.absent.clone()));
+        // Conservative logical encoded accounting includes payload envelopes,
+        // named keys, complete dependency rows and transaction witnesses. This
+        // controls checkpoint cadence, not resident-memory admission.
+        let publication_bytes=if transaction.is_some(){publication.iter().fold(0usize,|sum,row|sum.saturating_add(row.key().namespace.len()).saturating_add(row.key().name.len()).saturating_add(row.payload().map_or(0,<[u8]>::len)).saturating_add(128))
+            .saturating_add(edges.iter().fold(0usize,|sum,(key,children)|sum.saturating_add(key.namespace.len()).saturating_add(key.name.len()).saturating_add(128).saturating_add(children.iter().fold(0usize,|sum,key|sum.saturating_add(key.namespace.len()).saturating_add(key.name.len()).saturating_add(128)))))
+            .saturating_add(witnesses.iter().fold(0usize,|sum,row|sum.saturating_add(row.key.namespace.len()).saturating_add(row.key.name.len()).saturating_add(128)))}else{0};
         let result=store.commit_admitted_publication_transaction(&witnesses,&publication,cancel,65_300,namespace,Some(&edges),None,admissions,transaction)?;
-        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{reserialized:if additions.is_empty(){0}else{state.ordered.len()%BUCKET},witness_digest:directory_changed.then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
+        let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{publication_bytes,reserialized:if additions.is_empty(){0}else{state.ordered.len()%BUCKET},witness_digest:directory_changed.then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
         Ok((result,delta))
     }
 }

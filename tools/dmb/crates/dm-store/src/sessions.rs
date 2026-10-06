@@ -151,18 +151,26 @@ impl Session {
     }
     pub(super) fn flush(&self,store:&Store)->io::Result<()> {self.access_lease(store,None,|lease|lease.checkpoint())}
     pub(super) fn commit(&self,store:&Store,cancel:Option<&AtomicBool>,bytes:usize,f:impl FnOnce(&redb::WriteTransaction)->io::Result<Commit>)->io::Result<Commit> {
+        self.transaction(store,cancel,|tx|f(tx).map(|result|(result,result,bytes)))
+    }
+    /// Return callback values only after an Applied write commits. Conflict
+    /// aborts the snapshot, including intentional read-only ownership checks.
+    /// Every committed write joins the same bounded derived-cache checkpoint
+    /// window; durable flush and lock handoff remain unchanged.
+    pub(super) fn transaction<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&redb::WriteTransaction)->io::Result<(Commit,T,usize)>)->io::Result<T> {
         self.access_lease(store,cancel,|lease|{
             if lease.pending_commits>0 && lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{lease.checkpoint()?;}
             let mut tx=lease.db.as_ref().unwrap().begin_write().map_err(error)?;
             tx.set_durability(redb::Durability::None);
-            let result=f(&tx)?;
+            let (result,value,bytes)=f(&tx)?;
             if matches!(result,Commit::Applied){
+                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));}
                 tx.commit().map_err(error)?;
                 if lease.pending_commits==0{lease.checkpoint_at=Instant::now();}
                 lease.pending_commits+=1;lease.pending_bytes=lease.pending_bytes.saturating_add(bytes);
                 if lease.pending_commits>=COMMIT_WINDOW || lease.pending_bytes>=BYTE_WINDOW || lease.checkpoint_at.elapsed()>=CHECKPOINT_AGE{lease.checkpoint()?;}
             }
-            Ok(result)
+            Ok(value)
         })
     }
     fn access_lease<T>(&self,store:&Store,cancel:Option<&AtomicBool>,f:impl FnOnce(&mut Lease)->io::Result<T>)->io::Result<T> {
