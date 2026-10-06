@@ -5,20 +5,40 @@ const MAGIC:&[u8]=b"DMPPQ01";
 const INPUTS:&str="preprocess-recorded-inputs-v1";
 const RESULTS:&str="preprocess-expansion-results-v1";
 // Descriptors issued here are private planning values until flush succeeds.
-pub(super) struct Pending {query:QueryResults,namespace:&'static str,rows:Vec<QueryResultRecord>,bytes:usize,_lease:dm_work::retained_memory::AllocationReservation}
+pub(super) struct Pending {query:QueryResults,namespace:&'static str,rows:Vec<QueryResultRecord>,inputs:Vec<Change>,input_edges:BTreeMap<Key,Vec<Key>>,bytes:usize,_lease:dm_work::retained_memory::AllocationReservation}
 impl Pending {
- pub fn new(store:&Store,namespace:&'static str)->Result<Self,PublicationError>{let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());let lease=account.try_reserve(1024*1024,1024*1024).ok_or("child publication workspace pressure")?;Ok(Self{query:QueryResults::new(store.clone(),namespace)?,namespace,rows:Vec::new(),bytes:0,_lease:lease})}
- pub fn flush(&mut self,stage:&dm_store::ProducerStage)->Result<(),PublicationError>{if self.rows.is_empty(){return Ok(());}let published=self.query.publish_owned(&self.rows,stage,None)?;if published.len()!=self.rows.len(){return Err("child publication extent mismatch".into());}if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE preprocessing child publication batch: namespace={} rows={} retained_bytes={}",self.namespace,self.rows.len(),self.bytes);}self.rows.clear();self.bytes=0;Ok(())}
+ pub fn new(store:&Store,namespace:&'static str)->Result<Self,PublicationError>{let account=Arc::new(dm_work::retained_memory::AllocationAccount::default());let lease=account.try_reserve(1024*1024,1024*1024).ok_or("child publication workspace pressure")?;Ok(Self{query:QueryResults::new(store.clone(),namespace)?,namespace,rows:Vec::new(),inputs:Vec::new(),input_edges:BTreeMap::new(),bytes:0,_lease:lease})}
+ pub fn flush(&mut self,stage:&dm_store::ProducerStage)->Result<(),PublicationError>{
+  // Input identities and fanout roots must be Applied before any result that
+  // names them. Queues remain intact after a partial commit for exact retry.
+  if !self.inputs.is_empty(){if stage.write_named_owned(&self.inputs,&self.input_edges,None)?!=Commit::Applied{return Err("input cohort publication conflict".into());}}
+  if !self.rows.is_empty(){let published=self.query.publish_owned(&self.rows,stage,None)?;if published.len()!=self.rows.len(){return Err("child publication extent mismatch".into());}}
+  if std::env::var_os("DM_BUILD_TRACE").is_some()&&(!self.rows.is_empty()||!self.inputs.is_empty()){eprintln!("DM_BUILD_TRACE preprocessing child publication batch: namespace={} rows={} input_objects={} retained_bytes={}",self.namespace,self.rows.len(),self.inputs.len(),self.bytes);}
+  self.rows.clear();self.inputs.clear();self.input_edges.clear();self.bytes=0;Ok(())
+ }
+ fn input(&mut self,changes:Vec<Change>,edges:BTreeMap<Key,Vec<Key>>,stage:&dm_store::ProducerStage)->Result<(),PublicationError>{
+  let charge=changes.iter().fold(0usize,|bytes,change|match change{Change::Put(key,payload)=>bytes.saturating_add(payload.capacity()).saturating_add(key.namespace.capacity()).saturating_add(key.name.capacity()).saturating_add(256),_=>bytes.saturating_add(256)})
+   .saturating_add(edges.iter().map(|(key,children)|key.namespace.capacity()+key.name.capacity()+children.capacity()*std::mem::size_of::<Key>()+children.iter().map(|key|key.namespace.capacity()+key.name.capacity()+64).sum::<usize>()+128).sum::<usize>());
+  if self.inputs.len().saturating_add(self.rows.len()).saturating_add(changes.len())>64||self.bytes.saturating_add(charge)>1024*1024{self.flush(stage)?;}
+  if changes.len()>64||charge>1024*1024{if stage.write_named_owned(&changes,&edges,None)?!=Commit::Applied{return Err("input closure publication conflict".into());}return Ok(());}
+  for change in changes{let Change::Put(key,payload)=change else{return Err("input publication mutation kind".into());};
+   if let Some(previous)=self.inputs.iter().find(|change|matches!(change,Change::Put(old,_)if old==&key)){
+    if !matches!(previous,Change::Put(_,old)if old==&payload)||self.input_edges.get(&key)!=edges.get(&key){return Err("queued input identity mismatch".into());}
+   }else{self.inputs.push(Change::Put(key,payload));}
+  }
+  for(key,children)in edges{self.input_edges.entry(key).or_insert(children);}
+  self.bytes=self.bytes.saturating_add(charge);Ok(())
+ }
  pub fn row(&mut self,row:QueryResultRecord,stage:&dm_store::ProducerStage)->Result<QueryResultDescriptor,PublicationError>{
   let charge=row.payload.capacity().saturating_add(row.key.capacity()).saturating_add(256).saturating_add(row.dependencies.capacity()*std::mem::size_of::<Key>()).saturating_add(row.dependencies.iter().map(|key|key.namespace.capacity()+key.name.capacity()+64).sum::<usize>());
-  if self.rows.len()>=64||self.bytes.saturating_add(charge)>1024*1024{self.flush(stage)?;}
+  if self.rows.len().saturating_add(self.inputs.len())>=64||self.bytes.saturating_add(charge)>1024*1024{self.flush(stage)?;}
   let descriptor=self.query.planned_descriptor(&row)?;
   if charge>1024*1024{self.query.publish_owned(&[row],stage,None)?;return Ok(descriptor);}
   if let Some(prior)=self.rows.iter().find(|prior|prior.key==row.key){if prior.payload!=row.payload||prior.dependencies!=row.dependencies{return Err("queued child identity mismatch".into());}return Ok(descriptor);}
   self.bytes+=charge;self.rows.push(row);Ok(descriptor)
  }
- pub fn pending_key(&self,key:&Key)->bool{self.rows.iter().any(|row|self.query.planned_descriptor(row).is_ok_and(|descriptor|descriptor.locator()==*key))}
- pub fn dependencies(&self)->impl Iterator<Item=&Key>{self.rows.iter().flat_map(|row|row.dependencies.iter())}
+ pub fn pending_key(&self,key:&Key)->bool{self.inputs.iter().any(|change|matches!(change,Change::Put(old,_)if old==key))||self.rows.iter().any(|row|self.query.planned_descriptor(row).is_ok_and(|descriptor|descriptor.locator()==*key))}
+ pub fn dependencies(&self)->impl Iterator<Item=&Key>{self.rows.iter().flat_map(|row|row.dependencies.iter()).chain(self.input_edges.values().flat_map(|children|children.iter()))}
 }
 #[derive(Serialize,Deserialize)]
 struct ResultRoot {version:u8,digest:[u8;32],length:usize,#[serde(deserialize_with="result_chunks")] chunks:Vec<QueryResultDescriptor>}
@@ -58,7 +78,8 @@ pub(super) fn input_root_owned(store:&Store,path:&Path,entry:&DiskEntry)->Result
 }
 /// Publish the common small input closure as one bounded transaction in the
 /// caller's stage. Larger source inventories keep the bounded fanout writer.
-pub(super) fn input_root_into(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm_store::ProducerStage)->Result<Key,PublicationError>{
+pub(super) fn input_root_into(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm_store::ProducerStage)->Result<Key,PublicationError>{input_root_into_pending(store,path,entry,stage,None)}
+fn input_root_into_pending(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm_store::ProducerStage,pending:Option<&mut Pending>)->Result<Key,PublicationError>{
  if entry.dependencies.len()>128{
   let input=input_root_owned(store,path,entry)?;let witnesses=store.witness_many(&[input.root.clone()],4096,None).map_err(|e|e.to_string())?;
   if stage.retain_named(&witnesses,None).map_err(PublicationError::from)?!=Commit::Applied{return Err("input root handoff conflict".into());}
@@ -76,7 +97,7 @@ pub(super) fn input_root_into(store:&Store,path:&Path,entry:&DiskEntry,stage:&dm
  // The worst allowed path spelling can exceed the small window. Preserve the
  // streaming fanout path instead of increasing its publication allowance.
  if bytes>2*1024*1024{let input=input_root_owned(store,path,entry)?;let witnesses=store.witness_many(&[input.root.clone()],4096,None).map_err(|e|e.to_string())?;if stage.retain_named(&witnesses,None).map_err(PublicationError::from)?!=Commit::Applied{return Err("input root handoff conflict".into());}let root=input.root.clone();input.parent_published(store)?;return Ok(root);}
- if stage.write_named_owned(&changes,&edges,None).map_err(PublicationError::from)?!=Commit::Applied{return Err("input closure publication conflict".into());}
+ if let Some(pending)=pending{pending.input(changes,edges,stage)?;}else{if stage.write_named_owned(&changes,&edges,None).map_err(PublicationError::from)?!=Commit::Applied{return Err("input closure publication conflict".into());}}
  Ok(root)
 }
 pub(super) fn publish_owned(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8],stage:&dm_store::ProducerStage)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),PublicationError>{
@@ -85,7 +106,7 @@ pub(super) fn publish_owned(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8]
 pub(super) fn metadata_pending(store:&Store)->Result<Pending,PublicationError>{Pending::new(store,RESULTS)}
 pub(super) fn publish_pending(store:&Store,path:&Path,entry:&DiskEntry,bytes:&[u8],stage:&dm_store::ProducerStage,pending:&mut Pending)->Result<(Vec<u8>,Vec<Key>,Vec<Key>),PublicationError>{
  if bytes.len()>PUBLICATION_BYTES{return Err("expansion result exceeds bound".into());}
- let input=input_root_into(store,path,entry,stage)?;
+ let input=input_root_into_pending(store,path,entry,stage,Some(&mut *pending))?;
  let digest:[u8;32]=Sha256::digest(bytes).into();let name=format!("{:x}",Sha256::digest(bytes));
  let mut dependencies=vec![input];if let Some(recipe)=&entry.recipe_transport{dependencies.push(recipe.locator());}
  let records=bytes.chunks(512*1024).enumerate().map(|(ordinal,payload)|QueryResultRecord{key:format!("{name}:{ordinal}"),payload:payload.to_vec(),dependencies:dependencies.clone()}).collect::<Vec<_>>();
