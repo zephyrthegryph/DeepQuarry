@@ -1147,6 +1147,7 @@ pub(crate) struct CanonicalSession {
     pub(super) physical_rows:crate::physical_rows::PhysicalRowsDirectory,
     pub(super) physical_projection:crate::physical_projection::Queries,
     pub(super) initializer_sources:initializer_pipeline::InitializerSources,
+    pub(super) pending_initializer_ranges:Option<initializer_pipeline::InitializerRangeCohort>,
     pub(super) member_finalization:super::member_finalization::MemberFinalization,
     pub(super) declaration_source_receipts:declaration_base::Receipts,
     pub(super) constant_closures:super::constant_closures::ConstantClosures,

@@ -3527,6 +3527,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     session: &mut canonical::CanonicalSession,
 ) -> Result<(dm_output::wire_image::WireImageBuilder, Vec<PhysicalEmittedProc>, Vec<u8>), String> {
     session.physical_projection.begin_generation();
+    initializer_pipeline::begin_initializer_range_publication(session);
     session.procedure_fragments.begin_range_generation();
     let build_started = std::time::Instant::now();
     let trace = |stage: &str| {
@@ -3927,6 +3928,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let owner_demand_after=declaration_operations::owner_demand_stats();trace(&format!("declaration owner durable demand: reads={} hits={}",owner_demand_after.0.saturating_sub(owner_demand_before.0),owner_demand_after.1.saturating_sub(owner_demand_before.1)));
     let owner_stats=declaration_objects::stats();trace(&format!("declaration owner objects: reused={} derived={}",owner_stats.0.saturating_sub(owner_object_stats_before.0),owner_stats.1.saturating_sub(owner_object_stats_before.1)));
     let header_stats=declaration_objects::header_stats();trace(&format!("declaration owner headers: reused={} missed={} recorded={}",header_stats.0.saturating_sub(owner_header_stats_before.0),header_stats.1.saturating_sub(owner_header_stats_before.1),header_stats.2.saturating_sub(owner_header_stats_before.2)));
+    initializer_pipeline::flush_initializer_range_publication(session)?;
     trace("type defaults complete");
     if std::env::var_os("DM_BUILD_TRACE").is_some() {
         let mut ledger=dm_output::retained_memory::RetainedMemoryLedger::new();
@@ -5948,6 +5950,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             trace(&format!("ordered composition: retained_reused={} admitted={} rejected={} resident_bytes={}",session.output_composition.reused,session.output_composition.admitted,session.output_composition.rejected,session.output_composition.resident_bytes()));
             session.emission_plans.finish(&session.active_keys);
             trace(&format!("procedure parent phases complete: prepare={parent_prepare_seconds:.3}s wait={parent_wait_seconds:.3}s section={parent_section_seconds:.3}s link={parent_link_seconds:.3}s records_helpers={parent_record_seconds:.3}s fragments={parent_fragment_seconds:.3}s"));
+            initializer_pipeline::flush_initializer_range_publication(session)?;
             session.procedure_fragments.finish(&session.active_keys).map_err(|error|error.to_string())?;
             trace(&format!("linked output objects: typed_rows_reused={} metadata_only_reused={} wire_relinked={} retained_projection_hits={} shared_projection_hits={} code_read_bytes={} code_hydration_seconds={:.3}",
                 session.procedure_fragments.stats.linked_rows_reused,session.procedure_fragments.stats.metadata_only_reused,session.procedure_fragments.stats.wire_relinked,session.procedure_fragments.stats.retained_projection_hits,session.procedure_fragments.stats.shared_projection_hits,session.procedure_fragments.stats.code_read_bytes,
@@ -6006,6 +6009,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                 row.initializer=id;
                 dmb.set_instance(instance,row).map_err(|error|error.to_string())?;
             }
+            initializer_pipeline::flush_initializer_range_publication(session)?;
             trace("dynamic initializers complete; worker finalization start");
             Ok(())
         },

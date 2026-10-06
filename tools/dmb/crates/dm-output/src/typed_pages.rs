@@ -153,7 +153,6 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
             if witnesses.iter().any(|witness|witness.value_digest.is_none()){return Err(invalid("typed facet source disappeared"));}
             if !matches!(stage.retain_named(&witnesses,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet source acquisition conflicted"));}
         }
-        let facet_witnesses:Vec<_>=records.iter().filter(|(key,_)|key.namespace!=namespace).map(|(key,bytes)|dm_store::ReadWitness{key:key.clone(),value_digest:Some(format!("{:x}",Sha256::digest(bytes)))}).collect();
         let changes:Vec<_>=records.into_iter().map(|(key,bytes)|dm_store::Change::Put(key,bytes)).collect();
         if !matches!(stage.write_named_owned(&changes,&dependencies,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet staged publication conflicted"));}
         let raw_keys=changes.iter().filter_map(|change|match change{dm_store::Change::Put(key,_)if key.namespace==namespace=>Some(key.clone()),_=>None}).collect::<Vec<_>>();if !raw_keys.is_empty(){let witnesses=self.store.witness_many(&raw_keys,8*1024*1024,None)?;if self.ownership.retain_named(&witnesses,None)?!=dm_store::Commit::Applied{return Err(invalid("typed writer lifetime handoff"));}}
@@ -161,7 +160,6 @@ impl<T:Serialize+DeserializeOwned> TypedPages<T> {
         // Reader snapshots return owned bytes, then owned projection vectors.
         // They never retain raw DB payload references; retirement after the
         // snapshot therefore needs no extra permanent facet reader root.
-        for witnesses in facet_witnesses.chunks(512){if !matches!(self.store.mark_retirable_roots(witnesses,None)?,dm_store::Commit::Applied){return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed facet eligibility conflicted"));}}
         drop(stage);Ok(())
     }
     pub fn flush(&mut self)->io::Result<()> {

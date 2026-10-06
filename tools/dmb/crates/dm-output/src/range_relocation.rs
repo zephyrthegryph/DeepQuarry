@@ -236,7 +236,13 @@ impl PhysicalRange {
  /// supplied separately by the compiler's authoritative relocation recorder.
  pub fn schema_sites<F>(&self,builder:&WireImageBuilder,mut external:F)->io::Result<Vec<RangeSite>>
  where F:FnMut(TableKind,u32)->io::Result<RangeOperand> {
-  let (procs,variables)=tables(builder,self)?;let mut sites=Vec::new();
+  let (procs,variables)=tables(builder,self)?;
+  self.schema_sites_with_tables(builder,&procs,&variables,external)
+ }
+ pub(crate) fn schema_sites_with_tables<F>(&self,builder:&WireImageBuilder,procs:&TypedTable<Proc>,variables:&TypedTable<Variable>,mut external:F)->io::Result<Vec<RangeSite>>
+ where F:FnMut(TableKind,u32)->io::Result<RangeOperand> {
+  if Some(procs.len())!=self.end.procs.checked_sub(self.start.procs)||Some(variables.len())!=self.end.variables.checked_sub(self.start.variables){return Err(invalid("range typed count mismatch"));}
+  let mut sites=Vec::new();
   let mut add=|target,table,id|->io::Result<()>{if sites.len()>=MAX_SITES{return Err(invalid("range schema site limit exceeded"));}sites.push(RangeSite{target,expected:id,operand:captured_operand(self,table,id,&mut external)?});Ok(())};
   let mut list_roles=HashSet::new();
   for start in (0..procs.len()).step_by(1024){let end=(start+1024).min(procs.len());for (relative,row) in procs.range(start,end)?.into_iter().enumerate(){let ordinal=u32::try_from(start+relative).map_err(io::Error::other)?;

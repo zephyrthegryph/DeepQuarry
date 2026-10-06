@@ -1356,6 +1356,10 @@ impl RangeCaptureToken {
         +self.range.strings.iter().map(|row|row.data.allocation().1).sum::<usize>()+self.range.references.capacity()*4+self.range.instances.capacity()*std::mem::size_of::<byond_dmb::dmb::Instance>()
         +self.procs.len()*std::mem::size_of::<Proc>()+self.variables.len()*std::mem::size_of::<Variable>()+256
     }
+    /// Unsealed current producer metadata; not a durable publication handle.
+    pub fn captured_range(&self)->&PhysicalRange{&self.range}
+    pub fn schema_sites<F>(&self,builder:&WireImageBuilder,external:F)->io::Result<Vec<crate::range_relocation::RangeSite>>
+    where F:FnMut(crate::range_relocation::TableKind,u32)->io::Result<crate::range_relocation::RangeOperand>{self.range.schema_sites_with_tables(builder,&self.procs,&self.variables,external)}
     pub fn finish_batch(tokens:Vec<Self>)->io::Result<Vec<PhysicalRange>> {
         let started=std::time::Instant::now();
         if tokens.len()>1024||tokens.iter().try_fold(0usize,|sum,token|sum.checked_add(token.resident_bytes())).ok_or_else(||invalid("range capture charge overflow"))?>BUDGET {return Err(invalid("range capture window exceeds budget"));}
