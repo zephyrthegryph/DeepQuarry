@@ -1358,6 +1358,30 @@ impl RangeCaptureToken {
     }
     /// Unsealed current producer metadata; not a durable publication handle.
     pub fn captured_range(&self)->&PhysicalRange{&self.range}
+    /// Conservative preallocation bound for schema traversal of this frozen
+    /// token. Reads only captured counts; no payload hydration or durable proof.
+    /// The caller supplies the maximum key length its external resolver emits.
+    pub fn schema_site_allocation_bound(&self,max_external_key_bytes:usize)->usize {
+        use crate::range_relocation::RangeSite;
+        let words=self.range.lists.iter().fold(0usize,|total,list|total.saturating_add(match list{SnapshotList::Resident(words)=>words.len(),SnapshotList::Addressed(handle)=>handle.word_count()}));
+        let patch_words=self.range.patches.iter().fold(0usize,|total,patch|total.saturating_add(patch.words.len()));
+        // Four procedure strings plus three list fields; each owned list can
+        // contribute locals, arguments and tagged initial-value references.
+        let sites=self.procs.len().saturating_mul(7)
+            .saturating_add(self.variables.len().saturating_mul(2))
+            .saturating_add(self.range.references.len())
+            .saturating_add(self.range.instances.len().saturating_mul(2))
+            .saturating_add(self.range.attachments.len().saturating_mul(5))
+            .saturating_add(self.range.patches.len())
+            .saturating_add(patch_words.saturating_mul(2))
+            .saturating_add(words.saturating_mul(3));
+        let key=max_external_key_bytes.max(10).max(self.range.strings.iter().map(|row|row.data.len()).max().unwrap_or(0));
+        sites.saturating_mul(std::mem::size_of::<RangeSite>().saturating_mul(2).saturating_add(key.saturating_mul(2)).saturating_add(128))
+            .saturating_add(words.saturating_add(patch_words).saturating_mul(24))
+            .saturating_add(self.procs.len().min(1024).saturating_mul(std::mem::size_of::<Proc>()))
+            .saturating_add(self.variables.len().min(1024).saturating_mul(std::mem::size_of::<Variable>()))
+            .saturating_add(4096)
+    }
     pub fn schema_sites<F>(&self,builder:&WireImageBuilder,external:F)->io::Result<Vec<crate::range_relocation::RangeSite>>
     where F:FnMut(crate::range_relocation::TableKind,u32)->io::Result<crate::range_relocation::RangeOperand>{self.range.schema_sites_with_tables(builder,&self.procs,&self.variables,external)}
     pub fn finish_batch(tokens:Vec<Self>)->io::Result<Vec<PhysicalRange>> {
