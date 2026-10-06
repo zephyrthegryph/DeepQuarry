@@ -4,6 +4,7 @@
 use super::*;
 use dm_output::assembly::AssemblyImage;
 use std::sync::{Mutex,OnceLock};
+use std::sync::atomic::Ordering;
 use std::collections::{VecDeque,BTreeSet};
 use sha2::{Digest,Sha256};
 use serde::{Serialize,Deserialize};
