@@ -305,6 +305,24 @@ impl CodeObjectStore {
         // Bounded raw facet, decoded rows, composed rows and serialized copies
         // are temporary but must remain charged before allocation/publication.
         let _scratch=self.account.reserve(BUDGET);
+        // Fresh current producer bytes already have exact source provenance.
+        // A transient pair projection need not create a second persisted facet
+        // for every appended owner list. Owned disk sources keep the facet path.
+        if schema==crate::list_projection::Schema::VariablePairValues&&handle.source.is_none(){
+            let base=handle.base_handle();
+            let resident={let arena=payload_arena().lock().unwrap_or_else(|error|error.into_inner());arena.rows.get(&(self.arena_root.clone(),base.digest.clone())).cloned()};
+            let resident=if resident.is_some(){resident}else{let pending=self.pending.lock().unwrap_or_else(|error|error.into_inner());pending.indices.get(&base.digest).and_then(|index|match pending.rows.get(*index){Some(dm_store::Change::Put(_,bytes))=>Some(Arc::<[u8]>::from(bytes.as_slice())),_=>None})};
+            if let Some(bytes)=resident {
+                validate_bytes(&base,&bytes).map_err(crate::source_error::required)?;
+                let output=if let Some(recipe)=&handle.projection{crate::wire_relocation::RelocationPlan::new(&base,recipe.sites.clone())?.apply(&base,&bytes)?}else{bytes.to_vec()};
+                let mut words=Vec::with_capacity(handle.words);
+                if let Some(recipe)=&handle.projection{if recipe.version==3{words.extend_from_slice(&recipe.prefix);}}
+                words.extend(output[2..].chunks_exact(handle.width).map(|bytes|if handle.width==2{u16::from_le_bytes(bytes.try_into().unwrap())as u32}else{u32::from_le_bytes(bytes.try_into().unwrap())}));
+                if let Some(recipe)=&handle.projection{if recipe.version==3{words.extend_from_slice(&recipe.suffix);}}
+                if words.len()!=handle.words{return Err(crate::source_error::required(invalid("resident pair projection extent")));}
+                return crate::list_projection::derive(&words,schema);
+            }
+        }
         let key=Self::facet_key(handle,schema)?;
         let staged=self.pending.lock().unwrap_or_else(|error|error.into_inner()).facets.iter().find(|row|row.key==key).map(|row|row.payload.clone());
         let bytes=if staged.is_some(){staged}else{self.store.read_many_bounded(std::slice::from_ref(&key),crate::list_projection::MAX_BYTES,crate::list_projection::MAX_BYTES,None)?.values.into_iter().next().flatten()};
