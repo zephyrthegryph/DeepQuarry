@@ -335,7 +335,7 @@ impl<I:dm_output::assembly::AssemblyImage> IncomingWitness<'_,I> {
   use byond_dmb::dmb::ClassReferenceSite as Site;
   let borrowed=self.image.list_words(id).ok()?;
   if borrowed.len()>65536{return None;}
-  proof_bytes(1,borrowed.len().saturating_mul(4));let words=borrowed.to_vec();drop(borrowed);
+  proof_bytes(1,borrowed.len().saturating_mul(4));let words=borrowed.as_slice();
   let mut members=Vec::new();
   match site {
    Site::Declarations=>{if words.len()%2!=0{return None;}for pair in words.chunks_exact(2){let variable=self.variable(pair[0])?;members.push(self.encode(&(WitnessSlice(&variable),pair[1]))?);}},
