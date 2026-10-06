@@ -430,3 +430,17 @@ AN's last completed window contained 43,072 declaration occurrences. Nested emis
 AO's last completed window contained 38,912 declaration occurrences at bootstrap 260.348 seconds. Nested totals were setup 46.091 seconds, owner activation 26.721 seconds, owner finish 0.140 seconds, and window flush 2.073 seconds. Cache reuse largely avoids publication, but decoding, source ownership, and replay validation remain substantial. Comparing these partial windows does not establish an end-to-end speed improvement.
 
 Subsequent committed changes reuse immutable projection capacity charges (2f6c9504ee), avoid duplicate exact-cursor string validation (6b000dbc81), reuse same-transaction verified delete HEADs within a bounded optional cache (ba7c3a4e37), and use producer class-row licenses for ancestry reads while retaining parent recursion (4b35152395). Their executable measurements are pending. No tests or runtime were run.
+
+## AP / AQ / AR: quiet runs and ownership frontier
+
+Source198f95b7e5 passed Cargo check in41.80 seconds and built in6m17s.9efb38033f added DM_BENCH_TRACE=0; the helper-only rebuild took4.94 seconds and does not change compiler fingerprints. AP and AQ disabled detailed tracing. Both used two workers,8MiB Store caches and the same2048MiB hard /1536MiB retained memory settings. The common executable and populated cache were then used by AR with Store aggregate tracing.
+
+| Run | Outcome/process seconds | Peak private bytes | OS read bytes | OS write bytes |
+| --- | --- | ---: | ---: | ---: |
+| AP | capped without output /296.326 |1156546560|41462956453|29746033612|
+| AQ | capped without output /295.035 |1163296768|32083600486|20848940635|
+| AR | capped without output /296.486 |1145376768|26668811881|18454521273|
+
+AR reached41,536 declaration occurrences at bootstrap263.976 seconds, still in type-default emission. Nested setup totaled55.073 seconds, activation19.952, owner finish11.459 and window flush5.271. Prefetch reports selector19.810, metadata9.715, selection21.405, decode35.893, and finish25.933 seconds. These are not disjoint: decode includes admission-triggered cohort finishing; finish includes binding6.730 and handoff19.011. Header-only handoff is active (23,338 hits,7,567 misses; zero no-output declines), but full output remains unachieved. No edit measurements or full compilation improvement is claimed.
+
+Store review identified a retention defect: fingerprinted scoped alias families permanently retain old generations, and ordinary eligible-head/page/payload collectors ran only through explicit maintenance.4ca0bd0d36 adds a bounded process-admitted startup maintenance step with persisted cursors, exact ownership guards and Session-accounted commits.81f36e87ae adds exact current-scope historical alias retirement after a successful replacement, preserving live pins. Compiler consumers are migrating to stable project/config aliases; result namespaces remain fingerprinted. These changes are not yet built or benchmarked. Physical redb file size is capacity, not proof of live-data size; ordinary GC makes pages reusable and does not promise file shrinkage.
