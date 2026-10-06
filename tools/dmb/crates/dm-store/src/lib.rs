@@ -24,6 +24,8 @@ mod root_ownership;
 pub use root_ownership::{RootPin,RootRetirementStats};
 mod producer_attachment;
 pub use producer_attachment::ProducerAttachment;
+mod protection_registry;
+pub use protection_registry::ProtectionReclamationStats;
 mod producer_stage;
 pub use producer_stage::ProducerStage;
 mod scoped_roots;

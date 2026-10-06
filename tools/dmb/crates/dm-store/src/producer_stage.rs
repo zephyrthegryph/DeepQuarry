@@ -1,6 +1,7 @@
 //! Transactional publication ownership. A stage protects newly published and
 //! reused immutable locators until a complete consumer root owns their DAG.
-//! Process crashes retain the stage conservatively; time never grants validity.
+//! Registered stages are crash-reclaimable only through an OS lifetime lock.
+//! Time and PID never grant validity; unregistered historical roots remain.
 use super::*;
 use std::sync::{Arc,Mutex,atomic::AtomicU64};
 const NAMESPACE:&str="producer-stage-roots-v1";
@@ -22,7 +23,7 @@ static NEXT:AtomicU64=AtomicU64::new(1);
 #[derive(Clone,Debug)]
 pub struct ProducerStage(Arc<Stage>);
 #[derive(Debug)]
-struct Stage{store:Store,state:Mutex<State>}
+struct Stage{store:Store,lifetime:Arc<crate::protection_registry::ProtectionLifetime>,state:Mutex<State>}
 #[derive(Debug)]
 struct State{witness:ReadWitness,buckets:Vec<ReadWitness>,members:std::collections::BTreeSet<Key>,ordered:Vec<Key>,written:BTreeMap<Key,Digest256>,written_bytes:usize,bytes:usize}
 struct OwnershipDelta{reserialized:usize,witness_digest:Option<String>,buckets:Vec<(usize,ReadWitness)>,additions:Vec<Key>,bytes:usize,written:Vec<(Key,Digest256)>,written_bytes:usize}
@@ -176,7 +177,7 @@ impl ProducerStage{
         let prepared=rows.iter().map(|&(key,bytes)|PreparedChange{key:key.clone(),payload:AuthenticatedPayload::borrowed(bytes)}).collect::<Vec<_>>();
         self.commit_owned(&self.0.store,&prepared,None,dependencies,&[],&keys.into_iter().collect::<Vec<_>>(),&[],cancel)
     }
-    pub fn retained_bytes(&self)->usize{let state=self.0.state.lock().unwrap_or_else(|e|e.into_inner());state.bytes+state.written_bytes+state.ordered.capacity()*std::mem::size_of::<Key>()+std::mem::size_of::<Stage>()+4096+state.buckets.capacity()*std::mem::size_of::<ReadWitness>()+state.buckets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()}
+    pub fn retained_bytes(&self)->usize{let state=self.0.state.lock().unwrap_or_else(|e|e.into_inner());state.bytes+state.written_bytes+state.ordered.capacity()*std::mem::size_of::<Key>()+std::mem::size_of::<Stage>()+4096+self.0.lifetime.retained_bytes()+state.buckets.capacity()*std::mem::size_of::<ReadWitness>()+state.buckets.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)).sum::<usize>()}
     pub(super) fn commit_packed(&self,store:&Store,changes:&[PreparedChange],namespace:&str,dependencies:&BTreeMap<Key,Vec<Key>>,admissions:&[dependency_gc::PackedAdmission],members:&[Key],cancel:Option<&AtomicBool>)->io::Result<Commit>{
         self.commit_owned(store,changes,Some(namespace),dependencies,admissions,members,&[],cancel)
     }
@@ -228,17 +229,25 @@ impl ProducerStage{
         let payload=if directory_changed{serde_json::to_vec(&bucket_keys).map_err(error)?}else{Vec::new()};
         if payload.len()>METADATA{return Err(io::Error::new(io::ErrorKind::InvalidInput,"producer stage payload exceeds bounds"));}
         let owner=PreparedChange{key:state.witness.key.clone(),payload:AuthenticatedPayload::borrowed(&payload)};
+        // Register only newly authored temporary roots, in the very same
+        // transaction as their ownership edges. Existing tail updates need no
+        // registry rewrite: abandonment is certified by the held OS lock.
+        let mut protection_keys=bucket_witnesses.iter().filter(|(ordinal,_)|*ordinal>=state.buckets.len()).map(|(_,w)|w.key.clone()).collect::<Vec<_>>();
+        if state.witness.value_digest.is_none()&&directory_changed{protection_keys.push(state.witness.key.clone());}
+        let registrations=self.0.lifetime.registrations(&protection_keys)?;
+        let registry_changes=registrations.iter().map(|r|match &r.change{Change::Put(key,payload)=>PreparedChange{key:key.clone(),payload:AuthenticatedPayload::borrowed(payload)},_=>unreachable!()}).collect::<Vec<_>>();
         let mut publication=changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)).collect::<Vec<_>>();
+        publication.extend(registry_changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)));
         publication.extend(bucket_changes.iter().map(|change|PublicationChange::Prepared(&change.key,&change.payload)));
         if directory_changed{publication.push(PublicationChange::Prepared(&owner.key,&owner.payload));edges.insert(owner.key.clone(),bucket_keys);}
         let mut witnesses=Vec::with_capacity(bucket_changes.len()+1+observed.len());witnesses.push(state.witness.clone());witnesses.extend_from_slice(observed);
-        witnesses.extend(changed_witnesses);
-        let result=store.commit_admitted_publication_transaction(&witnesses,&publication,cancel,65_042,namespace,Some(&edges),None,admissions,transaction)?;
+        witnesses.extend(changed_witnesses);witnesses.extend(registrations.iter().map(|row|row.absent.clone()));
+        let result=store.commit_admitted_publication_transaction(&witnesses,&publication,cancel,65_300,namespace,Some(&edges),None,admissions,transaction)?;
         let delta=matches!(result,Commit::Applied).then(||OwnershipDelta{reserialized:if additions.is_empty(){0}else{state.ordered.len()%BUCKET},witness_digest:directory_changed.then(||format!("{:x}",Sha256::digest(&payload))),buckets:bucket_witnesses,additions,bytes,written,written_bytes});
         Ok((result,delta))
     }
 }
-impl Drop for Stage{fn drop(&mut self){let state=self.state.get_mut().unwrap_or_else(|e|e.into_inner());if state.witness.value_digest.is_none(){return;}let mut witnesses=state.buckets.clone();witnesses.push(state.witness.clone());let changes=witnesses.iter().map(|witness|Change::Delete(witness.key.clone())).collect::<Vec<_>>();match self.store.commit(&witnesses,&changes,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE producer stage retained protection: root={:?} result={result:?}",state.witness.key)}}}
+impl Drop for Stage{fn drop(&mut self){let state=self.state.get_mut().unwrap_or_else(|e|e.into_inner());if state.witness.value_digest.is_none(){return;}let mut witnesses=state.buckets.clone();witnesses.push(state.witness.clone());let mut changes=witnesses.iter().map(|witness|Change::Delete(witness.key.clone())).collect::<Vec<_>>();let roots=witnesses.iter().map(|w|w.key.clone()).collect::<Vec<_>>();let registrations=match self.lifetime.registrations(&roots){Ok(rows)=>rows,Err(error)=>{eprintln!("DM_STORE producer protection cleanup retained: {error}");return;}};for row in &registrations{changes.push(Change::Delete(row.issued.key.clone()));witnesses.push(row.issued.clone());}match self.store.commit(&witnesses,&changes,None){Ok(Commit::Applied)=>{},result=>eprintln!("DM_STORE producer stage retained protection: root={:?} result={result:?}",state.witness.key)}}}
 impl Store{
     pub fn begin_producer_stage(&self,cancel:Option<&AtomicBool>)->io::Result<ProducerStage>{
         if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"producer stage creation cancelled"));}
@@ -250,6 +259,7 @@ impl Store{
         // Failed/unused stages therefore need neither an empty-root transaction
         // nor a retirement transaction; no published source is left unowned.
         let witness=ReadWitness{key,value_digest:None};
-        Ok(ProducerStage(Arc::new(Stage{store:self.clone(),state:Mutex::new(State{witness,buckets:Vec::new(),members:Default::default(),ordered:Vec::new(),written:Default::default(),written_bytes:0,bytes:0})})))
+        let lifetime=crate::protection_registry::ProtectionLifetime::for_store(self)?;
+        Ok(ProducerStage(Arc::new(Stage{store:self.clone(),lifetime,state:Mutex::new(State{witness,buckets:Vec::new(),members:Default::default(),ordered:Vec::new(),written:Default::default(),written_bytes:0,bytes:0})})))
     }
 }
