@@ -8,6 +8,8 @@ mod const_eval;
 #[path = "native_constants.rs"]
 mod native_constants;
 #[path = "default_plans.rs"]
+mod declaration_source;
+use declaration_source::{collect_type_items,declared_variable_type,normalize_dynamic_expression};
 mod default_plans;
 #[path = "semantic_declarations.rs"]
 mod semantic_declarations;
@@ -410,15 +412,6 @@ fn apply_mouse_proc_flags(
         dmb.class_mut(id).map_err(|error|error.to_string())?.flags |= inherited[&(id as u32)];
     }
     Ok(())
-}
-
-fn collect_type_items<'a>(items: &'a [Item], output: &mut Vec<&'a Item>) {
-    for item in items {
-        if item.kind == ItemKind::Type && item.header.trim() != "/world" {
-            output.push(item);
-            collect_type_items(&item.children, output);
-        }
-    }
 }
 
 /// A declaration's syntax stays local to its immutable source fragment. Only
@@ -1547,32 +1540,6 @@ fn inherited_return_annotation_error(shared:&SharedLowerBindings,owner:&str,name
         if parent_guard.row().known_procs.contains(name)||parent_guard.row().procs.contains_key(name){return Ok(true);}
         owner=parent.clone();
     }Ok(false)
-}
-
-fn declared_variable_type(header: &str) -> Option<(String, String)> {
-    let raw = header
-        .trim()
-        .strip_prefix("/var/")
-        .or_else(|| header.trim().strip_prefix("var/"))
-        .or_else(|| {
-            header
-                .trim()
-                .rsplit_once("/var/")
-                .map(|(_, variable)| variable)
-        })?;
-    let declaration = raw.split_once('=').map_or(raw, |(name, _)| name).trim();
-    let mut parts = declaration.split('/').collect::<Vec<_>>();
-    let raw_name = parts.pop()?.trim();
-    let name = raw_name.split('[').next()?;
-    if raw_name.contains('[') {
-        return Some((name.into(), "/list".into()));
-    }
-    let type_parts = parts
-        .into_iter()
-        .filter(|part| !matches!(*part, "global" | "static" | "const" | "tmp"))
-        .collect::<Vec<_>>();
-    (!name.is_empty() && !type_parts.is_empty())
-        .then(|| (name.to_owned(), format!("/{}", type_parts.join("/"))))
 }
 
 fn builtin_field_names(path: &str) -> &'static [&'static str] {
@@ -8141,49 +8108,6 @@ fn normalize_array_declaration(
         "{normalized} = new /list({})",
         dimensions.join(", ")
     )))
-}
-
-fn normalize_dynamic_expression(
-    value: &str,
-    type_parts: &[&str],
-    declaration: &str,
-) -> Result<String, String> {
-    let Some(arguments) = value.trim().strip_prefix("new") else {
-        return Ok(value.into());
-    };
-    let arguments = arguments.trim();
-    // An explicit constructor type remains unchanged. Only a missing type
-    // inherits the declaration's type, including constructors with arguments.
-    if !arguments.is_empty() && !arguments.starts_with('(') {
-        return Ok(value.into());
-    }
-    if type_parts.contains(&"list") && matches!(arguments, "" | "()") {
-        return Ok("list()".into());
-    }
-    let path: Vec<_> = type_parts
-        .iter()
-        .copied()
-        .filter(|part| !matches!(*part, "global" | "static" | "const" | "tmp"))
-        .collect();
-    if path.is_empty() {
-        return Err(format!(
-            "untyped new initializer is unsupported: {declaration}"
-        ));
-    }
-    // List element annotations describe elements, not the list constructor.
-    let path = if path.contains(&"list") {
-        "list".into()
-    } else {
-        path.join("/")
-    };
-    Ok(format!(
-        "new /{path}{}",
-        if arguments.is_empty() {
-            "()"
-        } else {
-            arguments
-        }
-    ))
 }
 
 fn append_list(dmb: &mut Dmb, values: Vec<u32>) -> u32 {

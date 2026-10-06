@@ -67,12 +67,13 @@ pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyI
  for pending in window.pending {tokens.push(pending.token);metadata.push((pending.object,pending.recipe,pending.input,pending.class,pending.strings,pending.resources,pending.dynamic,pending.sites,pending.string_reads,pending.statics,pending.prefix_lists,pending.variable_bindings,pending.binding_receipt,pending.declaration_reads,pending.named_fields,pending.schema_leases));}
  let ranges=dm_output::wire_image::RangeCaptureToken::finish_batch(tokens).map_err(|error|error.to_string())?;
  if ranges.len()!=metadata.len(){return Err("owner output capture batch length mismatch".into());}
+ let mut adopter=dm_output::wire_image::OutputPayloadAdopter::default();
  for (physical,(object,recipe,input,class,strings,resources,dynamic,sites,string_reads,statics,_prefix_lists,variable_bindings,binding_receipt,declaration_reads,mut named_fields,_schema_leases)) in ranges.into_iter().zip(metadata){
   let relocation=Some(dm_output::range_relocation::RangeRelocationRecipe::new(&physical,sites).map_err(|error|error.to_string())?);
   if let Some(names)=&mut named_fields{names.source=physical.relocation_identity().map_err(|error|error.to_string())?;}
   let output=Arc::new(OwnerOutput{physical,recipe,input,class,strings,resources,dynamic,relocation,string_reads,statics,variable_bindings,binding_receipt,declaration_reads,named_fields});
   *object.output.borrow_mut()=Some(output);object.output_dirty.set(true);object.output_pending.set(false);
-  declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone(),object.context.as_ref())?;
+  declaration_operations::publish_owner_with_adopter(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone(),object.context.as_ref(),&mut adopter)?;
   OUTPUT_RECORDED.fetch_add(1,Ordering::Relaxed);
  }
  Ok(())

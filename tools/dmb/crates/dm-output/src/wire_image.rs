@@ -122,6 +122,7 @@ impl VerifiedCodeHandle {
 pub struct CodePayloadAdopter{receipts:BTreeMap<String,(dm_store::Store,String,usize,usize)>,account:Arc<AllocationAccount>,leases:Vec<AllocationReservation>,pub(crate) adopted:usize,pub(crate) reused:usize,pub(crate) batches:usize}
 impl Default for CodePayloadAdopter{fn default()->Self{Self{receipts:Default::default(),account:Default::default(),leases:Vec::new(),adopted:0,reused:0,batches:0}}}
 impl CodePayloadAdopter{
+ pub(crate) fn with_account(account:Arc<AllocationAccount>)->Self{Self{account,..Default::default()}}
  pub fn adopt(&mut self,rows:&mut [VerifiedCodeHandle],target:&dm_store::Store,stage:&dm_store::ProducerStage,code:Option<&CodeObjectStore>)->io::Result<Vec<dm_store::Key>>{
   const LIMIT:usize=1024*1024;
   if rows.len()>64||rows.iter().any(|row|!row.valid()){return Err(invalid("code adoption window"));}
@@ -1239,9 +1240,29 @@ impl PreparedPhysicalRange {
  }
 
 }
+/// One explicit output flush owns these bounded receipts; no global validity cache.
+pub struct OutputPayloadAdopter {typed:crate::typed_pages::TypedPayloadAdopter,code:Vec<(dm_store::Store,String,VerifiedCodeHandle)>,account:Arc<AllocationAccount>,leases:Vec<AllocationReservation>}
+impl Default for OutputPayloadAdopter{fn default()->Self{let account=Arc::new(AllocationAccount::default());Self{typed:crate::typed_pages::TypedPayloadAdopter::with_account(account.clone()),code:Vec::new(),account,leases:Vec::new()}}}
+impl OutputPayloadAdopter {
+ fn clear_receipts(&mut self){self.typed.clear_receipts();self.code=Vec::new();self.leases=Vec::new();}
+ fn adopt_code(&mut self,rows:&mut [VerifiedCodeHandle],target:&dm_store::Store,stage:&dm_store::ProducerStage,code:Option<&CodeObjectStore>)->io::Result<Vec<dm_store::Key>> {
+  let charge=rows.iter().fold(64*2048usize,|sum,row|sum.saturating_add(row.resident_bytes().saturating_mul(3)));
+  let _scratch=match self.account.try_reserve(charge,8*1024*1024){Some(lease)=>lease,None=>{self.clear_receipts();self.account.try_reserve(charge,8*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"code cohort metadata pressure"))?}};
+  let mut origins=Vec::with_capacity(rows.len());
+  for row in rows.iter_mut(){let base=row.base_handle();let origin=if let Some(source)=&base.source{(source.store.as_ref().filter(|store|store.database_path()==source.database).ok_or_else(||crate::source_error::required(invalid("cohort code source")))?.clone(),source.namespace.clone())}else{(code.ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"cohort raw code source"))?.store.clone(),"raw-code-producer-v2".into())};
+   if let Some((_,_,old))=self.code.iter().find(|(store,namespace,old)|store.same_store(&origin.0)&&namespace==&origin.1&&old.base_handle().digest==base.digest&&old.base_handle().words==base.words&&old.width==base.width&&old.source.as_ref().is_some_and(|source|source.store.as_ref().is_some_and(|store|store.same_store(target)))){row.source=old.source.clone();}
+   origins.push(origin);
+  }
+  let mut producer=CodePayloadAdopter::with_account(self.account.clone());
+  let keys=match producer.adopt(rows,target,stage,code){Ok(keys)=>keys,Err(error)if error.kind()==io::ErrorKind::Unsupported&&!crate::source_error::is_required_source_error(&error)=>{drop(producer);self.clear_receipts();CodePayloadAdopter::with_account(self.account.clone()).adopt(rows,target,stage,code)?},Err(error)=>return Err(error)};
+  for (row,(origin,namespace)) in rows.iter().zip(origins){if self.code.len()>=2048{break;}if self.code.iter().any(|(store,kind,old)|store.same_store(&origin)&&kind==&namespace&&old.base_handle().digest==row.base_handle().digest&&old.base_handle().words==row.base_handle().words&&old.width==row.width){continue;}let charge=row.resident_bytes().saturating_add(namespace.capacity()+origin.database_path().as_os_str().len()*4+1024);if let Some(lease)=self.account.try_reserve(charge,8*1024*1024){self.code.push((origin,namespace,row.clone()));self.leases.push(lease);}}
+  Ok(keys)
+ }
+}
 impl PhysicalRange {
     /// Adopt actual payloads into the persisted parent's Store before serializing.
-    pub fn adopt_payloads(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<Vec<dm_store::Key>>{
+    pub fn adopt_payloads(&mut self,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<Vec<dm_store::Key>>{self.adopt_payloads_with(&mut OutputPayloadAdopter::default(),store,stage)}
+    pub fn adopt_payloads_with(&mut self,adopter:&mut OutputPayloadAdopter,store:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<Vec<dm_store::Key>>{
       // Keep the range publisher's frontier proportional to ownership groups,
       // not every raw payload in every range. Handles retain their actual leaf
       // stage until the complete persisted parent takes over its closure.
@@ -1253,7 +1274,7 @@ impl PhysicalRange {
       for rows in [&mut self.procs,&mut self.variables]{for rows in rows.chunks_mut(64){
         let leaf=store.begin_producer_stage(None)?;
         let mut children=std::collections::BTreeSet::new();
-        for row in rows{children.insert(crate::typed_pages::adopt_page(&mut row.page,store,&leaf)?);}
+        let mut pages=rows.iter().map(|row|row.page.clone()).collect::<Vec<_>>();children.extend(adopter.typed.adopt(&mut pages,store,&leaf)?);for(row,page)in rows.iter_mut().zip(pages){row.page=page;}
         if !children.is_empty(){keys.insert(leaf.handoff_owned_group(&children.into_iter().collect::<Vec<_>>(),stage)?);}
       }}
       let code=self.publication.as_ref().map(|barrier|barrier.store.as_ref());
@@ -1263,7 +1284,7 @@ impl PhysicalRange {
         let mut handles=rows.iter().filter_map(|row|match row{SnapshotList::Addressed(handle)=>Some(handle.clone()),_=>None}).collect::<Vec<_>>();
         if handles.is_empty(){continue;}
         let leaf=store.begin_producer_stage(None)?;
-        let children=CodePayloadAdopter::default().adopt(&mut handles,store,&leaf,code)?;
+        let children=adopter.adopt_code(&mut handles,store,&leaf,code)?;
         keys.insert(leaf.handoff_owned_group(&children,stage)?);
         let mut handles=handles.into_iter();for row in rows{if let SnapshotList::Addressed(handle)=row{*handle=handles.next().ok_or_else(||invalid("range adoption row correspondence"))?;}}
       }
@@ -1273,7 +1294,7 @@ impl PhysicalRange {
         let mut handles=rows.iter().filter_map(|row|row.before_source.clone()).collect::<Vec<_>>();
         if handles.is_empty(){continue;}
         let leaf=store.begin_producer_stage(None)?;
-        let children=CodePayloadAdopter::default().adopt(&mut handles,store,&leaf,code)?;
+        let children=adopter.adopt_code(&mut handles,store,&leaf,code)?;
         keys.insert(leaf.handoff_owned_group(&children,stage)?);
         let mut handles=handles.into_iter();for row in rows{if let Some(handle)=&mut row.before_source{*handle=handles.next().ok_or_else(||invalid("range patch adoption row correspondence"))?;}}
       }

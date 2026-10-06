@@ -56,6 +56,39 @@ pub(crate) fn adopt_page(page:&mut PageHandle,target:&dm_store::Store,stage:&dm_
  }
  page.source=Some(PageSource{database:target.database_path().to_owned(),namespace:key.namespace.clone(),store:Some(target.clone()),pin:None,stage:Some(stage.clone())});Ok(key)
 }
+/// Explicit output-cohort receipt set. Every entry owns its Applied target stage.
+#[derive(Default)]
+pub struct TypedPayloadAdopter {rows:Vec<(dm_store::Store,String,PageHandle)>,account:Arc<AllocationAccount>,leases:Vec<AllocationReservation>}
+impl TypedPayloadAdopter {
+ pub(crate) fn with_account(account:Arc<AllocationAccount>)->Self{Self{rows:Vec::new(),account,leases:Vec::new()}}
+ pub(crate) fn clear_receipts(&mut self){self.rows=Vec::new();self.leases=Vec::new();}
+ pub fn adopt(&mut self,pages:&mut [PageHandle],target:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<Vec<dm_store::Key>> {
+  if pages.len()>64{return Err(invalid("typed cohort window"));}
+  let metadata=pages.iter().fold(64*2048usize,|sum,page|sum.saturating_add(page.source.as_ref().map_or(0,PageSource::metadata_bytes).saturating_mul(4)));
+  let _scratch=match self.account.try_reserve(3*MAX_ENCODED+metadata,8*MAX_ENCODED){Some(lease)=>lease,None=>{self.clear_receipts();self.account.try_reserve(3*MAX_ENCODED+metadata,8*MAX_ENCODED).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"typed cohort workspace pressure"))?}};
+  let mut origins=Vec::with_capacity(pages.len());
+  for page in pages.iter_mut(){let source=page.source.as_ref().ok_or_else(||invalid("typed cohort source"))?;let origin=source.store.as_ref().filter(|store|store.database_path()==source.database).ok_or_else(||crate::source_error::required(invalid("typed cohort producer")))?.clone();let namespace=source.namespace.clone();
+   if let Some((_,_,old))=self.rows.iter().find(|(store,kind,old)|store.same_store(&origin)&&kind==&namespace&&old.digest==page.digest&&old.rows==page.rows&&old.encoded_bytes==page.encoded_bytes&&old.resident_bytes==page.resident_bytes&&old.source.as_ref().is_some_and(|source|source.store.as_ref().is_some_and(|store|store.same_store(target)))){page.source=old.source.clone();}
+   origins.push((origin,namespace));
+  }
+  let mut groups=Vec::<(dm_store::Store,String,Vec<usize>)>::new();
+  for (at,page) in pages.iter().enumerate(){let source=page.source.as_ref().expect("typed cohort source");let store=source.store.as_ref().expect("authenticated typed cohort producer");let group=groups.iter().position(|(old,namespace,_)|old.same_store(store)&&namespace==&source.namespace);if let Some(group)=group{groups[group].2.push(at);}else{groups.push((store.clone(),source.namespace.clone(),vec![at]));}}
+  for (source,namespace,indices) in groups {let target_namespace=if let Some(suffix)=namespace.strip_prefix("typed-page-stage-v2-").filter(|value|valid_digest(value)){format!("owned-typed-page-v1-{suffix}")}else if namespace.strip_prefix("owned-typed-page-v1-").is_some_and(valid_digest){namespace.clone()}else{return Err(crate::source_error::required(invalid("typed cohort namespace")));};
+   let mut at=0;while at<indices.len(){let mut end=at;let mut bytes=0usize;let mut unique=Vec::<usize>::new();while end<indices.len(){let index=indices[end];if let Some(&old)=unique.iter().find(|&&old|pages[old].digest==pages[index].digest){if pages[old].rows!=pages[index].rows||pages[old].encoded_bytes!=pages[index].encoded_bytes||pages[old].resident_bytes!=pages[index].resident_bytes{return Err(crate::source_error::required(invalid("typed duplicate extent")));}}else{if !unique.is_empty()&&bytes.saturating_add(pages[index].encoded_bytes)>MAX_ENCODED{break;}if pages[index].encoded_bytes>MAX_ENCODED{return Err(crate::source_error::required(invalid("typed payload extent")));}bytes+=pages[index].encoded_bytes;unique.push(index);}end+=1;}
+    let keys=unique.iter().map(|&index|dm_store::Key::new(&namespace,&pages[index].digest)).collect::<Vec<_>>();let witnesses=source.witness_many(&keys,MAX_ENCODED,None).map_err(crate::source_error::required)?;
+    if witnesses.len()!=keys.len()||witnesses.iter().zip(&keys).any(|(witness,key)|witness.key!=*key||witness.value_digest.as_deref()!=Some(key.name.as_str())){return Err(crate::source_error::required(invalid("typed cohort source SHA")));}
+    let _pins=source.pin_named_roots(&witnesses,None).map_err(crate::source_error::required)?;
+    if source.same_store(target)&&namespace==target_namespace{if stage.retain_named(&witnesses,None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed cohort handoff"));}}
+    else{let read=source.read_many_bounded(&keys,MAX_ENCODED,MAX_ENCODED,None).map_err(crate::source_error::required)?;if read.values.len()!=unique.len(){return Err(crate::source_error::required(invalid("typed cohort read count")));}let mut changes=Vec::with_capacity(unique.len());for(&index,value)in unique.iter().zip(read.values){let value=value.ok_or_else(||crate::source_error::required(invalid("typed cohort payload missing")))?;if value.len()!=pages[index].encoded_bytes||format!("{:x}",Sha256::digest(&value))!=pages[index].digest{return Err(crate::source_error::required(invalid("typed cohort payload SHA")));}changes.push(dm_store::Change::Put(dm_store::Key::new(&target_namespace,&pages[index].digest),value));}if stage.write_named_owned(&changes,&BTreeMap::new(),None)?!=dm_store::Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"typed cohort publication"));}}
+    for &index in &indices[at..end]{pages[index].source=Some(PageSource{database:target.database_path().to_owned(),namespace:target_namespace.clone(),store:Some(target.clone()),pin:None,stage:Some(stage.clone())});}at=end;
+   }
+  }
+  let mut keys=Vec::with_capacity(pages.len());
+  for(page,(origin,namespace))in pages.iter().zip(origins){let source=page.source.as_ref().expect("Applied typed source");keys.push(source.key(&page.digest));if self.rows.len()<2048&&!self.rows.iter().any(|(old,kind,cached)|old.same_store(&origin)&&kind==&namespace&&cached.digest==page.digest&&cached.rows==page.rows&&cached.encoded_bytes==page.encoded_bytes&&cached.resident_bytes==page.resident_bytes){let charge=1024+namespace.capacity()+page.digest.capacity()+source.metadata_bytes()+origin.database_path().as_os_str().len()*4;if let Some(lease)=self.account.try_reserve(charge,8*MAX_ENCODED){self.rows.push((origin,namespace,page.clone()));self.leases.push(lease);}}}
+
+  Ok(keys)
+ }
+}
 fn valid_digest(digest:&str)->bool {digest.len()==64 && digest.bytes().all(|byte|byte.is_ascii_hexdigit())}
 impl<T:Serialize+DeserializeOwned> TypedPages<T> {
     pub fn open(root:&Path,schema:&str,budget:usize,row_charge:fn(&T)->usize)->io::Result<Self> {

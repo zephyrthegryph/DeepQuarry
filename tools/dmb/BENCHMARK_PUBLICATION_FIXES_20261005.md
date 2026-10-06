@@ -232,3 +232,33 @@ tests have been run. Build and benchmark results for this change are pending.
 Emission fingerprint coverage now includes `dm-output`, whose output producer
 code had been omitted after migration. This deliberately invalidates affected
 disk results on output producer changes rather than trusting stale receipts.
+
+## Mob-only executable and next producer fixes
+
+Q (changed executable) stopped at 295.042s without output. It completed default
+plan prefetch at 202.470s and began type defaults at 207.122s. Peak private
+memory was 1008541696 bytes; OS reads/writes were 23708398095/18015617239 bytes.
+R (same executable) stopped at 295.454s without output. Snapshot completion was
+5.474s, default prefetch completed at 44.964s, and type emission started at
+49.767s. At the window logged at 184.195s, cumulative wire time was 110.006s,
+incoming proof time 12.533s, finalization 39.184s across eight flush calls, and
+capture 16.965s across 1650 calls. These counters overlap. Peak private memory
+was 1202204672 bytes; OS reads/writes were 16607198590/13711865176 bytes. Neither
+run produced DMB/RSC or edit timings. Receipts are in
+`.cache/bench-publication-20261005-{q,r}/iteration.json`.
+
+The source identity split extracts authored schemas and derivation helpers into
+`declaration_source.rs`. Source plans/rosters use a conservatively scoped
+semantic source fingerprint. Stable operation source addresses are separate
+from emission-specific physical cache namespaces. Frontend structural caches
+and resolved/builtin/physical recipes still use their existing emission
+fingerprint. This preserves authored plans across output-only changes without
+reusing old physical operation programs. Codegen changes remain conservative
+source invalidations. The new namespace needs an initial population.
+
+Inspection found repeated payload adoption around finalization: every sealed
+owner separately acquired shared typed pages. A flush now carries one explicit
+bounded output adopter. Exact source/target identities and page extents guard
+receipt reuse; misses transfer in bounded batches and each owner still acquires
+its own dependency closure. Typed and code receipt metadata share an 8 MiB
+account. Build and full-output measurements for these changes are pending.

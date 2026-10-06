@@ -9,7 +9,8 @@ use sha2::{Digest,Sha256};
 use serde::{Serialize,Deserialize};
 use dm_store::{Store,Key};
 use dm_output::object_directory::{AllocationCounts,AllocationMask,ObjectWitness,WitnessObservation,OwnedReference,OwnedTable};
-const NAMESPACE:&str="typed-declaration-operations-v6";
+// Source addresses are stable; physical operation payloads remain emitter-specific.
+const NAMESPACE:&str=concat!("typed-declaration-operations-v7-",env!("DM_EMISSION_FINGERPRINT"));
 const LIMIT:usize=4*1024*1024;
 #[derive(Serialize,Deserialize)]
 struct Witness {allocation:bool,defining_list:u32,variables:usize,lists:usize,footer:u32,list_lengths:Vec<(u32,usize)>,resource:Option<(String,u32)>,#[serde(default)] initial_values:Option<(u32,usize)>}
@@ -260,52 +261,10 @@ fn encode_owner<T:Serialize>(value:&T,named:bool)->Result<Vec<u8>,rmp_serde::enc
  Ok(sink.into_inner())
 }
 fn cache()->&'static Mutex<Cache>{static CACHE:OnceLock<Mutex<Cache>>=OnceLock::new();CACHE.get_or_init(||Mutex::new(Cache::default()))}
-pub(super) fn key(owner:&str,source:&str)->String {let mut hash=Sha256::new();hash.update(env!("DM_EMISSION_FINGERPRINT"));hash.update((owner.len() as u64).to_le_bytes());hash.update(owner);hash.update(source);format!("{:x}",hash.finalize())}
+pub(super) use super::declaration_source::operation_key as key;
 fn owner(dmb:&impl AssemblyImage,id:u32)->Option<String>{String::from_utf8(dmb.string_value(dmb.class(id as usize).ok()?.path_string_id()).ok()??.to_vec()).ok()}
 fn resource(source:&str,resources:&HashMap<String,u32>)->Option<(String,u32)>{let(name,value)=source.split_once('=')?;if name.trim()!="icon"&&!name.trim().starts_with("var/"){return None;}let path=value.trim().strip_prefix('\'')?.strip_suffix('\'')?.replace('\\',"/");Some((path.clone(),*resources.get(&path)?))}
-fn numeric(value:&str)->bool {value.bytes().any(|byte|byte.is_ascii_digit())&&value.bytes().all(|byte|byte.is_ascii_digit()||matches!(byte,b'.'|b'+'|b'-'|b'e'|b'E'))&&value.parse::<f32>().is_ok()}
-/// Purity is syntactic: no symbol lookup, calls, mutation, or type binding.
-/// Normal semantic evaluation still determines the value on the first build.
-fn closed_arithmetic(value:&str)->bool {
- if !value.bytes().any(|byte|byte.is_ascii_digit()){return false;}
- // Cheap rejection prevents parsing ordinary named defaults during prefetch.
- if !value.bytes().all(|byte|byte.is_ascii_digit()||byte.is_ascii_whitespace()||matches!(byte,b'.'|b'e'|b'E'|b'+'|b'-'|b'*'|b'/'|b'%'|b'&'|b'|'|b'^'|b'~'|b'!'|b'<'|b'>'|b'='|b'('|b')'|b'?'|b':')){return false;}
- fn closed(expr:&dm_syntax::Expr)->bool {use dm_syntax::ExprKind;match &expr.kind {
-  ExprKind::Literal(text)=>numeric(text),ExprKind::Group(value)=>closed(value),
-  ExprKind::Unary {op,value}=>matches!(op.as_str(),"+"|"-"|"~"|"!")&&closed(value),
-  ExprKind::Binary {op,lhs,rhs}=>matches!(op.as_str(),"+"|"-"|"*"|"/"|"%"|"**"|"&"|"|"|"^"|"<<"|">>"|"=="|"!="|"<"|">"|"<="|">="|"&&"|"||")&&closed(lhs)&&closed(rhs),
-  ExprKind::Conditional {condition,then_value,else_value}=>closed(condition)&&closed(then_value)&&closed(else_value),_=>false,
- }}
- const_eval::parsed_expression(value).is_some_and(|expr|closed(&expr))
-}
-fn closed_expression(source:&str)->bool {
- fn closed(expr:&dm_syntax::Expr,depth:usize)->bool {
-  if depth>64{return false;}use dm_syntax::ExprKind;
-  match &expr.kind {
-   ExprKind::Literal(value)=>literal_scalar(value),ExprKind::Ident(name)=>name=="null",
-   ExprKind::Group(value)=>closed(value,depth+1),
-   ExprKind::Unary {op,value}=>matches!(op.as_str(),"+"|"-"|"~"|"!")&&closed(value,depth+1),
-   ExprKind::Binary {op,lhs,rhs}=>matches!(op.as_str(),"="|"+"|"-"|"*"|"/"|"%"|"**"|"&"|"|"|"^"|"<<"|">>"|"=="|"!="|"<"|">"|"<="|">="|"&&"|"||")&&closed(lhs,depth+1)&&closed(rhs,depth+1),
-   ExprKind::Call {callee,args}=>matches!(&callee.kind,ExprKind::Ident(name) if name=="list")&&args.iter().all(|arg|closed(arg,depth+1)),_=>false,
-  }
- }
- const_eval::parsed_expression(source).is_some_and(|expr|closed(&expr,0))
-}
-fn closed_list(source:&str)->bool{source.trim_start().starts_with("list(")&&closed_expression(source)}
-fn closed_producer_source(source:&str)->bool{eligible(source)&&closed_expression(source.split_once('=').map_or("null",|(_,value)|value.trim()))}
-fn literal_scalar(value:&str)->bool {value=="null"||numeric(value)||(value.len()>=2&&value.starts_with('"')&&value.ends_with('"')&&!value[1..value.len()-1].contains(['[',']','\\','"']))||(value.len()>=2&&value.starts_with('\'')&&value.ends_with('\''))}
-fn literal(value:&str)->bool {value=="null"||numeric(value)||closed_arithmetic(value)||(value.len()>=2&&value.starts_with('"')&&value.ends_with('"')&&!value[1..value.len()-1].contains(['[',']','\\','"']))||(value.len()>=2&&value.starts_with('\'')&&value.ends_with('\''))}
-pub(super) fn eligible_variable(source:&str)->bool {let (name,value)=source.split_once('=').unwrap_or((source,"null"));name.trim().starts_with("var/")&&!name.contains(['[',']'])&&(literal(value.trim())||closed_list(value.trim()))}
-pub(super) fn eligible(source:&str)->bool {
- if eligible_variable(source){return true;}
- let Some((name,value))=source.split_once('=')else{return false;};let name=name.trim();let value=value.trim();
- match name {
-  "name"|"desc"|"icon_state"|"maptext"|"text"|"suffix"=>value=="null"||(value.len()>=2&&value.starts_with('"')&&value.ends_with('"')&&!value[1..value.len()-1].contains(['[',']','\\','"'])),
-  "icon"=>value=="null"||(value.len()>=2&&value.starts_with('\'')&&value.ends_with('\'')),
-  "density"|"opacity"|"layer"|"dir"|"maptext_width"|"maptext_height"|"maptext_x"|"maptext_y"|"mouse_opacity"|"animate_movement"=>numeric(value),
-  _=>false,
- }
-}
+pub(super) use super::declaration_source::{numeric,closed_arithmetic,closed_expression,closed_list,closed_producer_source,literal_scalar,literal,eligible_variable,eligible};
 fn flush_locked(cache:&mut Cache){if cache.pending.is_empty(){return;}if let Some(store)=&cache.packed {if !matches!(store.write_many(&cache.pending,None),Ok(dm_store::Commit::Applied)){return;}}cache.pending.clear();cache.pending_bytes=0;}
 pub(super) fn flush(){let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);}
 pub(super) fn bind(root:&Path){let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());if cache.root.as_deref()==Some(root){return;}flush_locked(&mut cache);let store=Store::open(root.join("declaration-operations.redb")).ok();let packed=store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("{NAMESPACE}-packed-v1")).ok());*cache=Cache {root:Some(root.to_owned()),store,packed,..Default::default()};}
@@ -525,6 +484,9 @@ pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArt
  Ok((keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),Arc::new(member_source::MemberSet::default()),None,None,None,false))
 }
 pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String> {
+ publish_owner_with_adopter(group,expected,plans,encoded,inherited,header,output,context,&mut Default::default())
+}
+pub(super) fn publish_owner_with_adopter(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String> {
  if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)&&!inherited.contains_key(key)){return Ok(());}
  let mut required_failure=None;
  let result=(||->Result<(),String>{
@@ -563,7 +525,7 @@ pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,
    reserve_owner_scratch(&mut cache,1024*1024+locators.len().saturating_mul(256)+4096+group.len().saturating_mul(4)).map_err(|e|e.to_string())?
   };
   let mut output=output;
-  if let Some(output)=output.as_mut(){children.extend(Arc::make_mut(output).physical.adopt_payloads(records.store(),&stage).map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?);}
+  if let Some(output)=output.as_mut(){children.extend(Arc::make_mut(output).physical.adopt_payloads_with(adopter,records.store(),&stage).map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?);}
   children.sort();children.dedup();
   if children.len()>4096{return Err("owner metadata dependency inventory bound".into());}
   let bytes=encode_owner(&BorrowedOwnerMetadata {version:3,ordered_keys:expected,members:&locators,header:header.as_deref(),output:output.as_deref(),prefetch:prefetch.as_ref(),dependencies:&children},false).map_err(|e|e.to_string())?;

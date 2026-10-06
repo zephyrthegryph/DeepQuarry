@@ -27,6 +27,7 @@ fn main() {
         ],
     );
     for (name, stage, files, lock) in [
+        ("DM_SEMANTIC_SOURCE_FINGERPRINT", "authored-semantic-source", &inputs.semantic_source, lock.as_bytes()),
         (
             "DM_PROC_PARSE_FINGERPRINT",
             "procedure-syntax",

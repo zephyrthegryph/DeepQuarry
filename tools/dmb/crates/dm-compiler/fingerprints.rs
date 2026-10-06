@@ -8,6 +8,7 @@ pub struct Inputs {
     pub parse: Vec<PathBuf>,
     pub lowering: Vec<PathBuf>,
     pub emission: Vec<PathBuf>,
+    pub semantic_source: Vec<PathBuf>,
 }
 
 fn collect_rs(directory: &Path, files: &mut Vec<PathBuf>) {
@@ -95,7 +96,20 @@ pub fn inputs(root: &Path) -> Inputs {
     ] {
         package(root, name, &mut emission);
     }
-    for files in [&mut parse, &mut lowering, &mut emission] {
+    // Authored symbolic plans do not depend on allocation or physical output
+    // producers. Shared classifiers/helpers must live in declaration_source;
+    // do not add bootstrap/output operational code here by accident.
+    let mut semantic_source=policy.to_vec();
+    for name in ["dm-syntax", "dm-semantics", "dm-analysis", "dm-codegen-byond", "dm-store", "dm-work", "dm-host"] {
+        package(root,name,&mut semantic_source);
+    }
+    for name in ["declaration_source.rs", "default_plans.rs", "semantic_owner_dag.rs",
+        "semantic_declarations.rs", "semantic_default_queries.rs", "analysis_model.rs",
+        "global_fields.rs", "const_eval.rs", "content_hash.rs", "project_graph_msgpack_budget.rs"] {
+        semantic_source.push(root.join("crates/dm-compiler/src").join(name));
+    }
+    semantic_source.extend([root.join("crates/dm-compiler/Cargo.toml"),root.join("Cargo.toml"),root.join("Cargo.lock")]);
+    for files in [&mut parse, &mut lowering, &mut emission, &mut semantic_source] {
         files.sort();
         files.dedup();
     }
@@ -103,6 +117,7 @@ pub fn inputs(root: &Path) -> Inputs {
         parse,
         lowering,
         emission,
+        semantic_source,
     }
 }
 

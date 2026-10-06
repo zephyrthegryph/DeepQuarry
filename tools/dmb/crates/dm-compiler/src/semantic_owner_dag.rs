@@ -353,7 +353,7 @@ struct SourceRoutePage {bytes:Vec<u8>,_lease:SourceLease}
 #[derive(Default)]
 struct SourcePlanWindow {rows:BTreeMap<String,Arc<default_plans::OwnerDeclarationPlan>>,route_pages:BTreeMap<String,Arc<SourceRoutePage>>,account:Arc<dm_output::retained_memory::AllocationAccount>}
 fn source_plan_window()->&'static Mutex<SourcePlanWindow>{static WINDOW:OnceLock<Mutex<SourcePlanWindow>>=OnceLock::new();WINDOW.get_or_init(||Mutex::new(SourcePlanWindow::default()))}
-fn source_plan_namespace()->String{format!("semantic-source-owner-plans-v1-{}",env!("DM_EMISSION_FINGERPRINT"))}
+fn source_plan_namespace()->String{format!("semantic-source-owner-plans-v2-{}",env!("DM_SEMANTIC_SOURCE_FINGERPRINT"))}
 impl SourceShard {
  fn global_len(&self)->usize{self.global_slots.as_ref().map_or(self.globals.len(),Vec::len)}
  fn global_names(&self)->impl Iterator<Item=&str>{self.global_slots.iter().flat_map(|rows|rows.iter().map(|row|row.name.as_str())).chain(self.globals.iter().map(|(name,_)|name.as_str()))}
@@ -509,7 +509,7 @@ fn source_shards()->&'static Mutex<SourceShards> {
     static SHARDS:OnceLock<Mutex<SourceShards>>=OnceLock::new();
     SHARDS.get_or_init(||Mutex::new(SourceShards::default()))
 }
-fn shard_namespace()->String {format!("semantic-source-declarations-v5-{}",env!("DM_EMISSION_FINGERPRINT"))}
+fn shard_namespace()->String {format!("semantic-source-declarations-v6-{}",env!("DM_SEMANTIC_SOURCE_FINGERPRINT"))}
 fn shard_identity(items:&[Item])->String {
     fn rows(hash:&mut Sha256,items:&[Item]) {
         let mut index=0u64;
