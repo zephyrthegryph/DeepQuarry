@@ -1368,7 +1368,7 @@ impl PhysicalRange {
               let source=code.as_ref().ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"range code producer unavailable"))?;
               if raw_source.as_ref().is_some_and(|old|!Arc::ptr_eq(old,source)){break;}
             }
-            let base=handle.base_handle();let extent=base.words.checked_mul(base.width).and_then(|n|n.checked_add(34)).ok_or_else(||invalid("code cohort extent overflow"))?;
+            let base_words=handle.projection.as_ref().filter(|recipe|recipe.version==3).map_or(handle.words,|recipe|recipe.base_words);let extent=base_words.checked_mul(handle.width).and_then(|n|n.checked_add(34)).ok_or_else(||invalid("code cohort extent overflow"))?;
             let next=bytes.checked_add(extent).ok_or_else(||invalid("code cohort extent overflow"))?;
             if !window.is_empty()&&(window.len()==64||next>LIMIT){break;}
             if handle.source.is_none(){raw_source=code.clone();}

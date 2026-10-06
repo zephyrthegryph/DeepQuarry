@@ -87,9 +87,9 @@ impl OutputFragment {
         } true
     }
     fn encode(&self) -> Option<Vec<u8>> {
-        let metadata = rmp_serde::to_vec(self).ok()?;
-        let mut result = Vec::with_capacity(12 + metadata.len() + self.words.len() * 4);
         if self.wire_code.is_none() {return None;}
+        let metadata = rmp_serde::to_vec(self).ok()?;
+        let mut result = Vec::with_capacity(12 + metadata.len());
         result.extend_from_slice(b"DMOUTF04");
         result.extend_from_slice(&u32::try_from(metadata.len()).ok()?.to_le_bytes());
         result.extend_from_slice(&metadata);
