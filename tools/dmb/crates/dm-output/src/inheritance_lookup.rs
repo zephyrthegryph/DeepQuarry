@@ -42,6 +42,7 @@ impl InheritanceLookup {
    let bytes=capacity.checked_mul(std::mem::size_of::<Node>()+48).and_then(|bytes|bytes.checked_add(128*1024)).ok_or_else(||io::Error::other("inheritance index allocation overflow"))?;
    let Some(lease)=self.account.try_reserve(bytes,LIMIT)else{return Ok(None)};
    self.nodes=Vec::with_capacity(capacity);self.nodes.resize(count,Node::default());self.lease=Some(lease);self.count=count;
+   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE inheritance lookup admitted: classes={count} metadata_bytes={bytes}");}
   }else{
    self.nodes.resize(count,Node::default());self.count=count;
    for range in changes.expect("accepted ancestry journal"){for at in range.start.min(count)..range.end.min(count){if at!=0xffff&&self.nodes[at].loaded{self.read_node(image,at)?;}}}
