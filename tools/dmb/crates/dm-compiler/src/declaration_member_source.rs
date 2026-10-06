@@ -61,6 +61,7 @@ struct Source {
     entries: BTreeMap<String, Entry>,
     records: Option<PackedRecords>,
     ownership: Option<Arc<ProducerStage>>,
+    child_closure:Option<dm_store::OwnedChildClosure>,
     account: Arc<AllocationAccount>,
     _metadata: AllocationReservation,
     witnesses: BTreeMap<String, dm_store::ReadWitness>,
@@ -72,11 +73,19 @@ struct Source {
 /// Private construction metadata; no payload reader exists before Applied handoff.
 pub(crate) struct PreparedMemberSet {
  records:PackedRecords,ownership:Arc<ProducerStage>,account:Arc<AllocationAccount>,
+ child_closure:Option<dm_store::OwnedChildClosure>,
  lease:AllocationReservation,wire_lease:AllocationReservation,projected:usize,metadata:usize,
  entries:BTreeMap<String,Entry>,pages:BTreeSet<String>,bindings:BTreeMap<String,Vec<(u16,usize,[u8;32])>>,
  page_summaries:BTreeMap<String,(usize,usize)>,
 }
-impl PreparedMemberSet {pub(crate) fn page_count(&self)->usize{self.pages.len()} pub(crate) fn source_store(&self)->&dm_store::Store{self.records.store()}}
+impl PreparedMemberSet {
+ pub(crate) fn with_parent(mut self,parent:&dm_store::OwnedPackedReceipt)->io::Result<Self>{
+  // The admitted witness workspace covers this bounded temporary key vector.
+  let keys=self.pages.iter().map(|page|self.records.locator_key(page)).collect::<Vec<_>>();
+  self.child_closure=self.records.owned_child_closure(parent,&keys,None).map_err(dm_store::source_error::required)?;
+  Ok(self)
+ }
+ pub(crate) fn page_count(&self)->usize{self.pages.len()} pub(crate) fn source_store(&self)->&dm_store::Store{self.records.store()}}
 /// Private bounded authoring frontier. No addressed facade is issued until
 /// both fresh pages and exact carried heads have been transferred Applied.
 pub(crate) struct MemberCaptureWriter {
@@ -119,7 +128,7 @@ impl MemberCaptureWriter {
 }
 #[derive(Clone)]
 pub(crate) struct MemberSet(Arc<Source>);
-impl Default for MemberSet { fn default() -> Self { static EMPTY:OnceLock<MemberSet>=OnceLock::new(); EMPTY.get_or_init(||{let account=account(); let metadata=account.reserve(std::mem::size_of::<Source>()+256); Self(Arc::new(Source{entries:Default::default(),records:None,ownership:None,account,_metadata:metadata,witnesses:Default::default(),metadata_bytes:0,bindings:Default::default(),page_summaries:Default::default(),cache:Default::default()}))}).clone() } }
+impl Default for MemberSet { fn default() -> Self { static EMPTY:OnceLock<MemberSet>=OnceLock::new(); EMPTY.get_or_init(||{let account=account(); let metadata=account.reserve(std::mem::size_of::<Source>()+256); Self(Arc::new(Source{entries:Default::default(),records:None,ownership:None,child_closure:None,account,_metadata:metadata,witnesses:Default::default(),metadata_bytes:0,bindings:Default::default(),page_summaries:Default::default(),cache:Default::default()}))}).clone() } }
 impl MemberSet {
     pub(crate) fn from_resident(rows: HashMap<String, Arc<[u8]>>) -> io::Result<Self> {
         let account = account();
@@ -130,11 +139,11 @@ impl MemberSet {
             let lease = metadata.split_off(bytes.len() + std::mem::size_of::<MemberBytes>() + 64).expect("precharged owner member row");
             (key, Entry::Resident(Arc::new(MemberBytes { backing:MemberBacking::Resident(bytes), _lease:lease })))
         }).collect();
-        Ok(Self(Arc::new(Source { entries, records: None, ownership: None, account, _metadata: metadata, witnesses:Default::default(),metadata_bytes:charge,bindings:Default::default(),page_summaries:Default::default(),cache: Default::default() })))
+        Ok(Self(Arc::new(Source { entries, records: None, ownership: None, child_closure:None, account, _metadata: metadata, witnesses:Default::default(),metadata_bytes:charge,bindings:Default::default(),page_summaries:Default::default(),cache: Default::default() })))
     }
     pub(crate) fn keys(&self) -> impl Iterator<Item = &String> { self.0.entries.keys() }
     pub(crate) fn contains_key(&self, key: &str) -> bool { self.0.entries.contains_key(key) }
-    pub(crate) fn resident_bytes(&self) -> usize { self.0.metadata_bytes }
+    pub(crate) fn resident_bytes(&self) -> usize { self.0.metadata_bytes.saturating_add(self.0.child_closure.as_ref().map_or(0,dm_store::OwnedChildClosure::retained_bytes)) }
     pub(crate) fn ownership(&self) -> Option<&Arc<ProducerStage>> { self.0.ownership.as_ref() }
     pub(crate) fn bound_to(&self,records:&PackedRecords)->bool {
         self.0.records.as_ref().is_some_and(|source|source.store().same_store(records.store()))
@@ -187,7 +196,7 @@ impl MemberSet {
             let minimum=6+count*4+rows.iter().map(|(_,length,_)|*length).sum::<usize>();
             if minimum>bytes||(rows.len()==count&&minimum!=bytes){return Err(invalid("owner member page framing summary"));}
         }}
-        Ok(PreparedMemberSet{records,ownership,account,lease,wire_lease,projected,metadata,entries,pages,bindings,page_summaries})
+        Ok(PreparedMemberSet{records,ownership,account,child_closure:None,lease,wire_lease,projected,metadata,entries,pages,bindings,page_summaries})
     }
     pub(crate) fn finish_many(prepared:Vec<PreparedMemberSet>)->io::Result<Vec<Self>>{
         if prepared.len()>32{return Err(pressure("owner member prepared cohort count"));}
@@ -200,7 +209,17 @@ impl MemberSet {
         let keys=keys.into_iter().collect::<Vec<_>>();
         let observed=first.records.store().witness_many(&keys,64*1024,None).map_err(dm_store::source_error::required)?;
         if observed.len()!=keys.len()||observed.iter().zip(&keys).any(|(row,key)|&row.key!=key||row.value_digest.is_none()){return Err(invalid("owner member source page missing or mismatched"));}
-        if !observed.is_empty()&&first.ownership.retain_named(&observed,None).map_err(dm_store::source_error::required)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member source retention conflict"));}
+        // A live immutable parent closure can own the page without another
+        // stage edge. Current page HEAD validation above remains mandatory.
+        let proof_scratch=if prepared.iter().any(|row|row.child_closure.is_some()){reserve_scratch(64*1024).ok()}else{None};
+        if let Some(scratch)=proof_scratch{
+            let uncovered=observed.iter().filter(|witness|prepared.iter().any(|row|
+                row.pages.contains(&witness.key.name)
+                && !row.child_closure.as_ref().is_some_and(|proof|proof.covers(row.records.store(),&row.ownership,&witness.key))
+            )).cloned().collect::<Vec<_>>();
+            if !uncovered.is_empty()&&first.ownership.retain_named(&uncovered,None).map_err(dm_store::source_error::required)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member source retention conflict"));}
+            drop(uncovered);drop(scratch);
+        }else if !observed.is_empty()&&first.ownership.retain_named(&observed,None).map_err(dm_store::source_error::required)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member source retention conflict"));}
         let mut result=Vec::with_capacity(prepared.len());let mut wire_leases=Vec::with_capacity(prepared.len());
         for row in prepared {
             let witnesses=row.pages.iter().map(|page|{let key=row.records.locator_key(page);let at=keys.binary_search(&key).map_err(|_|invalid("owner member cohort witness absent"))?;Ok(observed[at].clone())}).collect::<io::Result<Vec<_>>>()?;
@@ -209,7 +228,7 @@ impl MemberSet {
         drop(observed);drop(keys);drop(wire_leases);Ok(result)
     }
     fn finish_observed(prepared:PreparedMemberSet,observed:Vec<dm_store::ReadWitness>)->io::Result<(Self,AllocationReservation)>{
-        let PreparedMemberSet{records,ownership,account,mut lease,wire_lease,projected,mut metadata,entries,pages,bindings,page_summaries}=prepared;
+        let PreparedMemberSet{records,ownership,account,child_closure,mut lease,wire_lease,projected,mut metadata,entries,pages,bindings,page_summaries}=prepared;
         metadata=metadata.saturating_add(observed.iter().map(|row|row.key.namespace.capacity()+row.key.name.capacity()+row.value_digest.as_ref().map_or(0,String::capacity)+256).sum::<usize>());
         if metadata>projected{return Err(pressure("owner member metadata allowance"));}
         let witnesses:BTreeMap<String,dm_store::ReadWitness>=pages.into_iter().zip(observed).collect();
@@ -226,7 +245,7 @@ impl MemberSet {
         // The cohort keeps every wire lease until shared witness/key buffers
         // drop; this lease now charges only the retained facade metadata.
         lease.resize(retained);
-        Ok((Self(Arc::new(Source { entries, records: Some(records), ownership: Some(ownership), account, _metadata: lease, witnesses,metadata_bytes:retained,bindings,page_summaries,cache: Default::default() })),wire_lease))
+        Ok((Self(Arc::new(Source { entries, records: Some(records), ownership: Some(ownership), child_closure, account, _metadata: lease, witnesses,metadata_bytes:retained,bindings,page_summaries,cache: Default::default() })),wire_lease))
     }
     pub(crate) fn get(&self, key: &str) -> io::Result<Option<Arc<MemberBytes>>> {self.get_inner(key).map_err(required)}
     fn get_inner(&self, key: &str) -> io::Result<Option<Arc<MemberBytes>>> {

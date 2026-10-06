@@ -470,7 +470,7 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
  {let _phase=PrefetchPhase::new(3);context.select_many(&selections).map_err(|e|e.to_string())?;}drop(selections);
  let mut pending_members=Vec::new();let mut pending_pages=0usize;
  for ((key,_root,_selector),row) in selected.into_iter().zip(metadata) {
-  let Some((bytes,_receipt))=row else{return Err("owned owner metadata missing".into());};
+  let Some((bytes,receipt))=row else{return Err("owned owner metadata missing".into());};
   let decode_phase=PrefetchPhase::new(4);
   let (allowance,scaffolding)=owner_budget::owner_allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("owner metadata framing unsupported")?;
   if allowance>4*1024*1024{continue;}
@@ -487,7 +487,7 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
   // Transfer the whole admitted metadata/witness frontier into the escaped
   // source; no drop/reacquire gap and no second reservation during allocation.
   let prepared=match member_source::MemberSet::prepare_admitted(records.clone(),Arc::clone(&stage),std::mem::take(&mut value.members),future) {
-   Ok(members)=>members,
+   Ok(members)=>members.with_parent(&receipt).map_err(|error|format!("owner member parent source: {error}"))?,
    Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>continue,
    Err(error)=>return Err(format!("owner member source: {error}")),
   };
