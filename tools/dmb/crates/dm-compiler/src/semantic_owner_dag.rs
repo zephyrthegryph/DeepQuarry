@@ -356,9 +356,9 @@ impl SourceShard {
    let pin=match publication.and_then(|lease|lease.pin(&key)){Some(pin)=>pin,None=>packed.pin(&self.identity,None).map_err(|e|e.to_string())?.ok_or("owned prior source head absent")?};
    let _raw=reserve_source(8*1024*1024).ok_or("prior source read exceeds working admission")?;
    let bytes=packed.read_many(&[self.identity.clone()],8*1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?.pop().flatten().ok_or("owned prior source payload absent")?;
-   let allowance=source_budget::allocation_bound(&bytes).map_err(|e|e.to_string())?.ok_or("prior source framing unsupported")?;
+   let allowance=source_roster_allocation(&bytes)?;
    let _decoded=reserve_source(allowance).ok_or("prior source decode exceeds working admission")?;
-   let mut source=decode_source_roster(&bytes,&self.identity,&store)?;
+   let mut source=decode_source_roster_admitted(&bytes,&self.identity,&store)?;
    if source.owner_slots!=self.owner_slots||!source.global_names().eq(self.global_names()){return Err("prior source slot projection mismatch".into());}
    source.source_store=Some(store);source.source_pin=Some(pin);source.source_read_lease=Some(Arc::new(_decoded));Ok(source)
  }
@@ -566,10 +566,10 @@ impl SourceCarryWindow{
  }
  fn admit(&mut self,name:&str,bytes:&[u8],receipt:dm_store::OwnedPackedReceipt,stage:&Arc<dm_store::ProducerStage>,stage_lease:&Arc<SourceLease>,store:&Store)->Result<Option<Arc<SourceCarryRoster>>,String>{
   if let Some(row)=self.rosters.get(name){return Ok(Some(Arc::clone(row)));}
-  let allowance=source_budget::allocation_bound(bytes).map_err(|e|e.to_string())?.ok_or("unsupported carried source roster framing")?;
+  let allowance=source_roster_allocation(bytes)?;
   if self.rosters.len()>=64{if let Some(key)=self.rosters.keys().next().cloned(){self.rosters.remove(&key);}}
   let mut lease=match reserve_source(allowance){Some(lease)=>lease,None=>{self.rosters.clear();let Some(lease)=reserve_source(allowance)else{return Ok(None);};lease}};
-  let mut source=decode_source_roster(bytes,name,store)?;
+  let mut source=decode_source_roster_admitted(bytes,name,store)?;
   if source.plan_rows.is_none(){return Ok(None);}
   source.source_receipt=Some(receipt);source.source_stage=Some(Arc::clone(stage));source.source_store=Some(store.clone());
   let charge=shard_charge(&source)+name.len()+192;
@@ -768,6 +768,9 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  struct Wire<'a>{identity:&'a str,owners:&'a [(String,Arc<default_plans::OwnerDeclarationPlan>)],globals:&'a [(String,Field)],global_slots:&'a Option<Vec<SourceGlobalSlot>>,global_fields:&'a Option<GlobalFields>,owner_slots:&'a BTreeMap<String,Vec<usize>>,frontier_only:bool,plan_rows:&'a [SourcePlanRow]}
  let _wire_lease=reserve_source(8*1024*1024).ok_or("source roster encoding exceeds working admission")?;
  let bytes=bounded_encode(&Wire{identity:&shard.identity,owners:&[],globals:&shard.globals,global_slots:&shard.global_slots,global_fields:&global_fields,owner_slots:&shard.owner_slots,frontier_only:false,plan_rows:&roster},8*1024*1024)?;
+ // The writer and every restore/carry path share the exact same schema gate.
+ // Never persist a valid-looking accelerator its next process cannot admit.
+ source_roster_allocation(&bytes)?;
  // Preserve the common packed8MiB batch bound for an unusually large head.
  // Ordinary compact heads share the group transaction; oversized combined
  // windows retain the same topological two-step publication.
@@ -856,8 +859,88 @@ fn produced_owner_route(item:&Item)->Option<OwnerPlanRoute>{
  (shard.descriptor(slot)?.0==item.header.trim()).then_some(OwnerPlanRoute{shard,slot,occurrence:None,read_lease:None})
 }
 
+// The generic query scanner charges every scalar as a potential large enum.
+// A source roster has a fixed schema: digest bytes are stack scalars, plan rows
+// contain only strings/descriptors, and slot arrays contain usize values. Walk
+// its borrowed framing and charge those actual collection layouts before serde.
+fn source_roster_allocation(bytes:&[u8])->Result<usize,String>{
+ #[derive(Deserialize)]
+ struct KeyAdmission<'a>{namespace:&'a str,name:&'a str}
+ #[derive(Deserialize)]
+ struct ResultAdmission<'a>{key:&'a str,address:&'a str,#[serde(borrow)] locator:KeyAdmission<'a>,#[serde(rename="digest")] _digest:serde::de::IgnoredAny,#[serde(rename="dependencies")] _dependencies:serde::de::IgnoredAny}
+ #[derive(Deserialize)]
+ struct PlanAdmission<'a>{path:&'a str,identity:&'a str,semantic:&'a str,#[serde(borrow)] result:ResultAdmission<'a>}
+ #[derive(Deserialize)]
+ struct GlobalAdmission<'a>{name:&'a str,identity:&'a str}
+ fn text(bytes:&[u8])->Result<&str,String>{rmp_serde::from_slice(bytes).map_err(|e|format!("source roster text: {e}"))}
+ fn strings(values:&[&str])->Result<usize,String>{
+  if values.iter().any(|value|value.len()>16384){return Err("source roster string bound".into());}
+  Ok(values.iter().map(|value|value.len().saturating_mul(4)+64).sum())
+ }
+ if bytes.len()>8*1024*1024{return Err("source roster wire bound".into());}
+ if source_budget::allocation_bound(bytes).map_err(|e|e.to_string())?.is_none(){return Err("source roster framing/depth unsupported".into());}
+ let mut map=source_budget::Map::new(bytes,9).map_err(|e|e.to_string())?;
+ let mut charge=std::mem::size_of::<SourceShard>()+4096;let mut seen=0u16;
+ while let Some((key,value))=map.next().map_err(|e|e.to_string())?{
+  let name=text(key)?;
+  let bit=match name{"identity"=>1,"owners"=>2,"globals"=>4,"global_slots"=>8,"global_fields"=>16,"owner_slots"=>32,"frontier_only"=>64,"plan_rows"=>128,_=>return Err("unsupported source roster field".into())};
+  if seen&bit!=0{return Err("duplicate source roster field".into());}seen|=bit;
+  match name{
+   "identity"=>charge=charge.saturating_add(strings(&[text(value)?])?),
+   "owners"|"globals"=>{let rows=source_budget::Array::new(value,0).map_err(|e|e.to_string())?;rows.finish().map_err(|e|e.to_string())?;},
+   "frontier_only"=>{if rmp_serde::from_slice::<bool>(value).map_err(|e|e.to_string())?{return Err("source roster frontier-only payload".into());}},
+   "plan_rows"=>{
+    let mut rows=source_budget::Array::new(value,65536).map_err(|e|e.to_string())?;
+    charge=charge.saturating_add(rows.len().saturating_mul(2*std::mem::size_of::<SourcePlanRow>()+512));
+    while let Some(row)=rows.next().map_err(|e|e.to_string())?{
+     let row:PlanAdmission<'_>=rmp_serde::from_slice(row).map_err(|e|format!("source roster plan framing: {e}"))?;
+     charge=charge.saturating_add(strings(&[row.path,row.identity,row.semantic,row.result.key,row.result.address,row.result.locator.namespace,row.result.locator.name])?);
+    }rows.finish().map_err(|e|e.to_string())?;
+   },
+   "global_slots"=>{
+    let mut rows=source_budget::Array::new(value,65536).map_err(|e|e.to_string())?;
+    charge=charge.saturating_add(rows.len().saturating_mul(2*std::mem::size_of::<SourceGlobalSlot>()+128));
+    while let Some(row)=rows.next().map_err(|e|e.to_string())?{let row:GlobalAdmission<'_>=rmp_serde::from_slice(row).map_err(|e|e.to_string())?;charge=charge.saturating_add(strings(&[row.name,row.identity])?);}
+    rows.finish().map_err(|e|e.to_string())?;
+   },
+   "owner_slots"=>{
+    let mut owners=source_budget::Map::new(value,65536).map_err(|e|e.to_string())?;let mut total=0usize;
+    while let Some((name,slots))=owners.next().map_err(|e|e.to_string())?{
+     charge=charge.saturating_add(strings(&[text(name)?])?).saturating_add(256);
+     let mut slots=source_budget::Array::new(slots,65536).map_err(|e|e.to_string())?;total=total.saturating_add(slots.len());
+     if total>65536{return Err("source roster total slot bound".into());}
+     charge=charge.saturating_add(slots.len().saturating_mul(2*std::mem::size_of::<usize>()+2));
+     while let Some(slot)=slots.next().map_err(|e|e.to_string())?{rmp_serde::from_slice::<usize>(slot).map_err(|e|e.to_string())?;}
+     slots.finish().map_err(|e|e.to_string())?;
+    }owners.finish().map_err(|e|e.to_string())?;
+   },
+   "global_fields"=>{
+    charge=charge.saturating_add(32768);
+    let mut fields=source_budget::Map::new(value,2).map_err(|e|e.to_string())?;let mut field_seen=0u8;
+    while let Some((key,value))=fields.next().map_err(|e|e.to_string())?{match text(key)?{
+     "fields"=>{if field_seen&1!=0{return Err("duplicate source fields descriptor".into());}field_seen|=1;
+      charge=charge.saturating_add(source_budget::allocation_bound(value).map_err(|e|e.to_string())?.ok_or("source field descriptor framing")?);
+     },
+     "identities"=>{if field_seen&2!=0{return Err("duplicate source field identities".into());}field_seen|=2;
+      let mut identities=source_budget::Map::new(value,65536).map_err(|e|e.to_string())?;
+      while let Some((key,value))=identities.next().map_err(|e|e.to_string())?{charge=charge.saturating_add(strings(&[text(key)?,text(value)?])?).saturating_add(256);}
+      identities.finish().map_err(|e|e.to_string())?;
+     },_=>return Err("unsupported source fields member".into()),
+    }}fields.finish().map_err(|e|e.to_string())?;if field_seen!=3{return Err("incomplete source fields framing".into());}
+   },_=>unreachable!(),
+  }
+  if charge>LIMIT{return Err(format!("source roster allocation bound: wire={} decoded_allowance={charge} limit={LIMIT}",bytes.len()));}
+ }
+ map.finish().map_err(|e|e.to_string())?;
+ if seen!=255{return Err("incomplete source roster framing".into());}
+ Ok(charge)
+}
 fn decode_source_roster(bytes:&[u8],identity:&str,store:&Store)->Result<SourceShard,String>{
- if !source_budget::preflight(bytes,LIMIT).map_err(|e|e.to_string())?{return Err("source roster decode exceeds bound".into());}
+ let allowance=source_roster_allocation(bytes)?;
+ let _decode=reserve_source(allowance).ok_or("source roster concurrent decode exceeds working admission")?;
+ decode_source_roster_admitted(bytes,identity,store)
+}
+fn decode_source_roster_admitted(bytes:&[u8],identity:&str,store:&Store)->Result<SourceShard,String>{
  let mut shard:SourceShard=rmp_serde::from_slice(bytes).map_err(|e|format!("source roster: {e}"))?;
  if shard.identity!=identity||shard.frontier_only||!shard.owners.is_empty()||shard.plan_rows.is_none()||shard.global_slots.is_none()||shard.global_fields.is_none()||shard.len()>65536||shard.global_len()>65536{return Err("source roster identity/count mismatch".into());}
  if let Some(rows)=&shard.global_slots{

@@ -102,3 +102,25 @@ pub(super) fn bytes(bytes:&[u8],max:usize)->io::Result<Vec<u8>>{
     while let Some(value)=array.next()?{result.push(rmp_serde::from_slice::<u8>(value).map_err(|_|invalid("invalid source byte row"))?);}
     array.finish()?;Ok(result)
 }
+
+/// Borrowed current-schema map framing, with no collection allocation.
+pub(super) struct Map<'a>{scan:Scan<'a>,remaining:usize}
+impl<'a> Map<'a>{
+ pub(super) fn new(bytes:&'a [u8],max:usize)->io::Result<Self>{
+  let mut scan=Scan{bytes,at:0,charge:0,budget:usize::MAX,within:true};
+  let tag=scan.take(1)?[0];
+  let count=match tag{0x80..=0x8f=>usize::from(tag&15),0xde=>scan.size(2)?,0xdf=>scan.size(4)?,_=>return Err(invalid("expected MessagePack map"))};
+  if count>max{return Err(invalid("source map count bound"));}
+  if count>scan.bytes.len().saturating_sub(scan.at)/2{return Err(invalid("truncated source map"));}
+  Ok(Self{scan,remaining:count})
+ }
+ pub(super) fn next(&mut self)->io::Result<Option<(&'a [u8],&'a [u8])>>{
+  if self.remaining==0{return Ok(None);}
+  let key_start=self.scan.at;
+  if !self.scan.value(0)?{return Err(invalid("source map key nesting"));}
+  let value_start=self.scan.at;
+  if !self.scan.value(0)?{return Err(invalid("source map value nesting"));}
+  self.remaining-=1;Ok(Some((&self.scan.bytes[key_start..value_start],&self.scan.bytes[value_start..self.scan.at])))
+ }
+ pub(super) fn finish(self)->io::Result<()>{if self.remaining!=0||self.scan.at!=self.scan.bytes.len(){return Err(invalid("source map trailing framing"));}Ok(())}
+}
