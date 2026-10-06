@@ -63,10 +63,15 @@ impl ProducerStage{
         for child in &unique{bytes.extend_from_slice(&(child.namespace.len() as u32).to_le_bytes());bytes.extend_from_slice(child.namespace.as_bytes());bytes.extend_from_slice(&(child.name.len() as u32).to_le_bytes());bytes.extend_from_slice(child.name.as_bytes());}
         let digest=format!("{:x}",Sha256::digest(&bytes));let key=Key::new("owned-payload-groups-v1",&digest);
         let dependencies=BTreeMap::from([(key.clone(),unique.into_iter().cloned().collect())]);
-        if self.write_named_borrowed(&[(&key,bytes.as_slice())],&dependencies,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group publication conflicted"));}
-        let witnesses=self.0.store.witness_many(std::slice::from_ref(&key),64*1024,None)?;
-        if witnesses.len()!=1||witnesses[0].value_digest.as_deref()!=Some(digest.as_str()){return Err(invalid_data("owned payload group changed before handoff"));}
-        if receiver.retain_named(&witnesses,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group handoff conflicted"));}
+        // The live leaf already owns the complete child inventory. Author the
+        // immutable group directly into its receiving stage: group payload,
+        // child edges and receiving protection are one Applied transaction.
+        // Publishing into the leaf first would then repeat an exact group
+        // read and a second stage transaction solely to acquire this root.
+        if receiver.write_named_borrowed(&[(&key,bytes.as_slice())],&dependencies,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owned payload group handoff conflicted"));}
+        // The group is now in the receiver's actual written frontier. Its
+        // eligibility follows the receiver's eventual successful parent handoff;
+        // only the leaf's already-authored children become eligible below.
         GROUP_HANDOFFS.fetch_add(1,Ordering::Relaxed);
         // Only Applied receiving ownership permits eligibility; failures retain
         // the leaf writer's original live ownership and cannot retire children.
