@@ -365,6 +365,30 @@ fn read_owner_groups(cache:&mut Cache,context:&Arc<OwnerArtifactContext>,keys:&[
 }
 // Release only optional cache references on pressure. Escaped source/payload
 // leases remain charged and can still force the conservative derivation path.
+/// Release one optional lookahead facade only when its two Arc owners are
+/// exactly this cache entry and this handoff row. Escaped sources stay leased.
+fn release_one_handoff_source(cache:&mut Cache)->bool{
+ let count=cache.group_order.len();let mut retained=0usize;
+ for _ in 0..count{
+  let Some(key)=cache.group_order.pop_front()else{break;};
+  let released=cache.groups.get(&key).is_some_and(|(members,_,_,_,_)|{
+   if Arc::strong_count(members)!=2{return false;}
+   OWNER_HANDOFF.with(|handoff|{
+    let mut handoff=handoff.borrow_mut();
+    let exact=handoff.rows.get(&key).is_some_and(|row|Arc::ptr_eq(members,&row.members)&&members.bound_to(&row.context.records)&&handoff.context.as_ref().is_some_and(|context|Arc::ptr_eq(context,&row.context)));
+    if !exact{return false;}
+    let row=handoff.rows.remove(&key).expect("checked exact handoff source");
+    handoff.bytes=handoff.bytes.saturating_sub(row.charge);handoff.pressure_drops+=1;drop(row);true
+   })
+  });
+  if released{
+   if let Some((_,_,_,_,charge))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+   cache.group_order.rotate_right(retained);member_sources_released();return true;
+  }
+  if cache.groups.contains_key(&key){cache.group_order.push_back(key);retained+=1;}
+ }
+ cache.group_order.rotate_right(retained);false
+}
 fn reserve_owner_scratch(cache:&mut Cache,bytes:usize)->std::io::Result<dm_work::retained_memory::AllocationReservation>{
  loop{match member_source::reserve_scratch(bytes){Ok(lease)=>return Ok(lease),Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{
   // Preserve immediately consumable receipts while unrelated cache-only
@@ -380,6 +404,7 @@ fn reserve_owner_scratch(cache:&mut Cache,bytes:usize)->std::io::Result<dm_work:
   cache.group_order.rotate_right(retained);
   if evicted{continue;}
   if cache.reader_epoch.take().is_some(){continue;}
+  if release_one_handoff_source(cache){continue;}
   if OWNER_HANDOFF.with(|handoff|!handoff.borrow().rows.is_empty()){discard_owner_handoff();continue;}
   return Err(error);
  },Err(error)=>return Err(error)}}
