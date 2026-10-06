@@ -28,12 +28,18 @@ pub(crate) struct SemanticArtifactContext {
 }
 struct SourcePublication {
     store:Store,
+    query:dm_store::QueryResults,
+    packed:dm_store::PackedRecords,
     state:Mutex<SourcePublicationState>,
 }
 struct SourcePublicationState {
     stage:Option<Arc<dm_store::ProducerStage>>,
     roots:Vec<Key>,
     pins:Vec<dm_store::RootPin>,
+    plans:Vec<dm_store::QueryResultRecord>,
+    rows:Vec<(String,Vec<u8>)>,
+    edges:BTreeMap<Key,Vec<Key>>,
+    pending_bytes:usize,
     lease:SourceLease,
     bytes:usize,
 }
@@ -47,17 +53,73 @@ impl SourcePublication {
         state.stage.as_ref().is_some_and(|stage|stage.owns(key))||state.pins.iter().any(|pin|pin.root()==key)
     }
     fn pin(&self,key:&Key)->Option<dm_store::RootPin>{self.state.lock().unwrap_or_else(|e|e.into_inner()).pins.iter().find(|pin|pin.root()==key).cloned()}
-    fn record(&self,key:Key)->Result<(),String>{
-        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
-        if !state.roots.contains(&key){state.roots.push(key);}
-        let next=state.stage.as_ref().map_or(0,|stage|stage.retained_bytes())+state.roots.capacity()*std::mem::size_of::<Key>()+state.roots.iter().map(|key|key.namespace.capacity()+key.name.capacity()).sum::<usize>()+256;
+    // Planned descriptors are private construction metadata. No source handle
+    // is returned by shards_for until finish has applied leaves and parents.
+    fn refresh(state:&mut SourcePublicationState)->Result<(),String>{
+        let next=state.stage.as_ref().map_or(0,|stage|stage.retained_bytes())+state.pending_bytes
+            +state.roots.capacity()*std::mem::size_of::<Key>()+state.roots.iter().map(|key|key.namespace.capacity()+key.name.capacity()).sum::<usize>()+256;
         let old=state.bytes;
         if !resize_source(&mut state.lease,old,next){return Err("source publication window exceeds working admission".into());}
         state.bytes=next;Ok(())
     }
+    fn flush_locked(&self,state:&mut SourcePublicationState)->Result<(),String>{
+        let stage=state.stage.as_ref().ok_or("source publication window already closed")?;
+        // Keep all buffers and the live stage on failure. A later retry may
+        // reapply exact immutable leaves but cannot publish missing ownership.
+        if !state.plans.is_empty(){self.query.publish_owned(&state.plans,stage,None).map_err(|e|e.to_string())?;}
+        if !state.rows.is_empty()&&self.packed.write_many_owned(&state.rows,&state.edges,stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source cohort parent publication conflicted".into());}
+        if std::env::var_os("DM_BUILD_TRACE").is_some()&&(!state.plans.is_empty()||!state.rows.is_empty()){
+            eprintln!("DM_BUILD_TRACE source publication cohort: plans={} parents={} bytes={}",state.plans.len(),state.rows.len(),state.pending_bytes);
+        }
+        state.plans=Vec::new();state.rows=Vec::new();state.edges=BTreeMap::new();state.pending_bytes=0;
+        Self::refresh(state)
+    }
+    fn flush(&self)->Result<(),String>{let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());self.flush_locked(&mut state)}
+    fn publish_plans(&self,records:Vec<dm_store::QueryResultRecord>,defer:bool)->Result<Vec<dm_store::QueryResultDescriptor>,String>{
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        let charge=records.iter().map(|record|record.payload.capacity()+record.key.capacity()+512).sum::<usize>();
+        if !defer||charge>2*1024*1024{
+            self.flush_locked(&mut state)?;
+            return self.query.publish_owned(&records,state.stage.as_ref().ok_or("source publication window closed")?,None).map_err(|e|e.to_string());
+        }
+        if state.pending_bytes.saturating_add(charge)>2*1024*1024||state.plans.len()+records.len()>512{self.flush_locked(&mut state)?;}
+        let descriptors=records.iter().map(|record|self.query.planned_descriptor(record).map_err(|e|e.to_string())).collect::<Result<Vec<_>,_>>()?;
+        let old_pending=state.pending_bytes;state.pending_bytes=state.pending_bytes.saturating_add(charge);
+        if let Err(error)=Self::refresh(&mut state){state.pending_bytes=old_pending;return Err(error);}
+        for record in records{
+            if let Some(prior)=state.plans.iter().find(|prior|prior.key==record.key){
+                if prior.payload!=record.payload{return Err("current source owner identity produced different payloads".into());}
+            }else{state.plans.push(record);}
+        }
+        Ok(descriptors)
+    }
+    fn publish_parents(&self,rows:Vec<(String,Vec<u8>)>,edges:BTreeMap<Key,Vec<Key>>,defer:bool)->Result<(),String>{
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        let charge=rows.iter().map(|(name,bytes)|name.capacity()+bytes.capacity()+256).sum::<usize>()
+            +edges.iter().map(|(key,children)|key.namespace.capacity()+key.name.capacity()+256+children.capacity()*std::mem::size_of::<Key>()+children.iter().map(|key|key.namespace.capacity()+key.name.capacity()+64).sum::<usize>()).sum::<usize>();
+        if !defer||charge>2*1024*1024{
+            self.flush_locked(&mut state)?;
+            if self.packed.write_many_owned(&rows,&edges,state.stage.as_ref().ok_or("source publication window closed")?,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source shard publication conflicted".into());}return Ok(());
+        }
+        if state.pending_bytes.saturating_add(charge)>2*1024*1024||state.rows.len()+rows.len()>128{self.flush_locked(&mut state)?;}
+        let old_pending=state.pending_bytes;state.pending_bytes=state.pending_bytes.saturating_add(charge);
+        if let Err(error)=Self::refresh(&mut state){state.pending_bytes=old_pending;return Err(error);}
+        for row in rows{
+            if let Some(prior)=state.rows.iter().find(|prior|prior.0==row.0){if prior.1!=row.1{return Err("current source head identity produced different payloads".into());}}
+            else{state.rows.push(row);}
+        }
+        for(key,children)in edges{if let Some(prior)=state.edges.get(&key){if prior!=&children{return Err("current source parent dependency mismatch".into());}}else{state.edges.insert(key,children);}}
+        Ok(())
+    }
+    fn record(&self,key:Key)->Result<(),String>{
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        if !state.roots.contains(&key){state.roots.push(key);}
+        Self::refresh(&mut state)
+    }
     fn finish(&self)->Result<(),String>{
         let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
         let Some(stage)=state.stage.clone()else{return Ok(());};
+        self.flush_locked(&mut state)?;
         if state.roots.len()>32{return Err("source publication root window exceeds32".into());}
         let witnesses=self.store.witness_many(&state.roots,128*1024,None).map_err(|e|e.to_string())?;
         if witnesses.len()!=state.roots.len()||witnesses.iter().any(|row|row.value_digest.is_none()){return Err("published source window disappeared".into());}
@@ -98,7 +160,7 @@ impl SemanticArtifactContext {
         let stage=Arc::new(self.store.begin_producer_stage(None).map_err(|e|e.to_string())?);
         let bytes=stage.retained_bytes()+256;
         let lease=reserve_source(bytes).ok_or("source publication stage exceeds working admission")?;
-        let current=Arc::new(SourcePublication{store:self.store.clone(),state:Mutex::new(SourcePublicationState{stage:Some(stage),roots:Vec::new(),pins:Vec::new(),lease,bytes})});
+        let current=Arc::new(SourcePublication{store:self.store.clone(),query:dm_store::QueryResults::new(self.store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?,packed:self.packed.get(&shard_namespace()).cloned().ok_or("source packed publisher absent")?,state:Mutex::new(SourcePublicationState{stage:Some(stage),roots:Vec::new(),pins:Vec::new(),plans:Vec::new(),rows:Vec::new(),edges:BTreeMap::new(),pending_bytes:0,lease,bytes})});
         *writer=Some(Arc::clone(&current));Ok(current)
     }
     fn finish_source_publication(&self)->Result<(),String>{
@@ -591,6 +653,7 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  let _operation=context.source_publication_gate.lock().unwrap_or_else(|e|e.into_inner());
  let publication=context.source_publication()?;
  let stage=publication.stage()?;
+ if types.len()>128{publication.flush()?;}
  let mut stage_bytes=stage.retained_bytes()+128;
  let mut stage_lease=reserve_source(stage_bytes).ok_or("source ownership stage exceeds working admission")?;
  let query=dm_store::QueryResults::new(store.clone(),source_plan_namespace()).map_err(|e|e.to_string())?;
@@ -641,7 +704,8 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
      if !records.is_empty()&&next>3*1024*1024{break;}
      charge=next;records.push(dm_store::QueryResultRecord{key:plan.identity.clone(),payload,dependencies:Vec::new()});last+=1;
     }
-    let descriptors=query.publish_owned(&records,&leaf_stage,None).map_err(|e|e.to_string())?;
+    let descriptors=if Arc::ptr_eq(&leaf_stage,&stage){publication.publish_plans(records,true)?}
+     else{query.publish_owned(&records,&leaf_stage,None).map_err(|e|e.to_string())?};
     if descriptors.len()!=last-first{return Err("source plan publication extent mismatch".into());}
     published+=descriptors.len();
     for(local,result)in descriptors.into_iter().enumerate(){let plan=&plans[first+local];let index=missing[at+first+local].0;
@@ -709,20 +773,21 @@ fn publish_source_plans(shard:&mut SourceShard,types:&[&Item],workers:usize,prev
  // windows retain the same topological two-step publication.
  let combined=bytes.len().saturating_add(pending_groups.iter().map(|(name,payload)|name.len()+payload.len()+256).sum::<usize>()).saturating_add(256*1024);
  if !pending_groups.is_empty()&&combined>8*1024*1024 {
+  publication.flush()?;
   if packed.write_many_owned(&pending_groups,&pending_edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source plan group publication conflicted".into());}
   pending_groups.clear();pending_edges.clear();
  }
  pending_edges.insert(packed.locator_key(&shard.identity),children);
  pending_groups.push((shard.identity.clone(),bytes));
- if packed.write_many_owned(&pending_groups,&pending_edges,&stage,None).map_err(|e|e.to_string())?!=dm_store::Commit::Applied{return Err("source shard publication conflicted".into());}
- // Applied compact heads are owned by the stage already. Transfer that lease
+ publication.publish_parents(pending_groups,pending_edges,types.len()<=128)?;
+ // Pending compact heads remain private to the construction cohort. Transfer its lease
  // into the source handle before any optional retirement work, and release the
  // temporary generated payloads even when subsequent pin/eligibility fails.
  shard.plan_rows=Some(roster);shard.global_fields=global_fields;shard.source_store=Some(store);
  shard.source_publication=Some(Arc::clone(&publication));
  shard.owners.clear();shard.owners.shrink_to_fit();
  publication.record(packed.locator_key(&shard.identity))?;
- // The actual shared writer lease owns this immutable source immediately.
+ // The caller flushes this cohort before exposing any semantic plan demand.
  // Its bounded root window acquires exact pins before retirement/release.
  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE source owner plan publication: reused={reused} published={published} retained_resident_plans={}",shard.owners.len());}
  Ok(())
@@ -873,12 +938,16 @@ fn shards_for(asts:&[&Arc<dm_syntax::AstFile>],workers:usize,previous:Option<&Ar
                 let shard=if let Some(shard)=restored.get(&identity) {Arc::clone(shard)} else {
                     derive_prepared_shard(&ast.items,identity,workers,previous,context)?
                 };
-                retain_shard(ast,&shard);shard
+                shard
             };
             result.push(shard);
         }
     }
     if let Some(context)=context{context.finish_source_publication()?;}
+    // Global content-cache visibility starts only after the complete cohort
+    // owns Applied parents. Another session cannot observe planned descriptors
+    // whose leaves/head are still pending in this session's private writer.
+    for(ast,shard)in asts.iter().zip(&result){retain_shard(ast,shard);}
     Ok(result)
 }
 // A frontier is a directory over existing owner/shard query artifacts, not a

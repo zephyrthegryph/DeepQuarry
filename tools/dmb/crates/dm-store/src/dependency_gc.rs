@@ -330,7 +330,7 @@ impl Store{
     pub fn maintain_retirable_roots(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<crate::RootRetirementStats>{
         if max_rows==0||max_rows>1024||max_bytes==0||max_bytes>8*1024*1024{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid named retirement budget"));}
         let (keys,bytes,complete)=self.access(cancel,|db|{
-            let tx=db.begin_write().map_err(error)?;
+            let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);
             let mut state=tx.open_table(RETIRE_CURSOR).map_err(error)?;
             let cursor=state.get("cursor").map_err(error)?.map(|value|value.value().to_owned());
             let inventory=tx.open_table(IMMUTABLE).map_err(error)?;
@@ -363,7 +363,7 @@ impl Store{
     pub fn maintain_dependencies(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<DependencyGcStats>{
         if max_rows==0||max_rows>1024||max_bytes==0||max_bytes>MAX_RECORD{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid dependency GC budget"));}
         self.access(cancel,|db|{
-            let tx=db.begin_write().map_err(error)?;let mut state=load(&tx)?;let mut stats=DependencyGcStats::default();
+            let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);let mut state=load(&tx)?;let mut stats=DependencyGcStats::default();
                     {
                 let mut removals=Vec::new();let mut bytes=0usize;let mut exhausted=true;
                 let pages=tx.open_table(PAGES).map_err(error)?;let counts=tx.open_table(COUNTS).map_err(error)?;

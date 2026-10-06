@@ -109,7 +109,7 @@ impl ProducerStage{
         let keys=roots.iter().map(|(witness,_)|witness.key.clone()).collect::<Vec<_>>();
         let mut state=self.0.state.lock().map_err(|_|invalid_data("producer stage poisoned"))?;
         let(mask,delta)=self.0.store.access(cancel,|db|{
-            let tx=db.begin_write().map_err(error)?;
+            let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);
             let current=crate::immutable_records::witness_write_transaction(&tx,&keys,1024*1024,MAX_RECORD,cancel)?;
             let mask=current.iter().zip(roots).map(|(actual,(expected,_))|actual==*expected).collect::<Vec<_>>();
             let matched=current.into_iter().zip(&mask).filter_map(|(row,accepted)|accepted.then_some(row)).collect::<Vec<_>>();

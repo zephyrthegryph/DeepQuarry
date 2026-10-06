@@ -269,7 +269,7 @@ impl Store {
             Some(value) if value != SCHEMA => return Err(invalid_data("unsupported dm-store schema")),
             Some(_) => {},
             None => {
-                let tx=db.begin_write().map_err(error)?;
+                let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);
                 {let mut table=tx.open_table(METADATA).map_err(error)?;table.insert(SCHEMA_KEY,SCHEMA).map_err(error)?;}
                 tx.open_table(HEADS).map_err(error)?;tx.open_table(PAYLOADS).map_err(error)?;
                 payload_gc::initialize(&tx)?;

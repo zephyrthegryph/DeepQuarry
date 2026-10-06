@@ -48,7 +48,7 @@ impl Store {
     pub fn maintain_payloads(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<PayloadGcStats> {
         if max_rows==0||max_rows>1024||max_bytes==0||max_bytes>MAX_RECORD{return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid payload GC budget"));}
         self.access(cancel,|db|{
-            let tx=db.begin_write().map_err(error)?;let mut state=load(&tx)?;let mut stats=PayloadGcStats::default();
+            let mut tx=db.begin_write().map_err(error)?;tx.set_quick_repair(true);let mut state=load(&tx)?;let mut stats=PayloadGcStats::default();
             let mut counts=tx.open_table(COUNTS).map_err(error)?;
             {
                 let mut rows=Vec::new();let mut bytes=0usize;let mut exhausted=true;

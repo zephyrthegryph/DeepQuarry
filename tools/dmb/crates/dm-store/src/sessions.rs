@@ -51,7 +51,9 @@ impl Lease {
     fn checkpoint(&mut self)->io::Result<()> {
         if self.pending_commits==0{return Ok(());}
         let started=Instant::now();
-        let tx=self.db.as_ref().unwrap().begin_write().map_err(error)?;
+        let mut tx=self.db.as_ref().unwrap().begin_write().map_err(error)?;
+        // Durable allocator snapshot avoids a whole-database repair after crash.
+        tx.set_quick_repair(true);
         tx.commit().map_err(error)?;
         crate::store_trace::checkpoint(self.pending_commits,self.pending_bytes,started.elapsed());
         if crate::store_trace::detailed(){eprintln!("DM_BUILD_TRACE store durable checkpoint: {} commits={} logical_bytes={} elapsed={:.3}s",self.path.display(),self.pending_commits,self.pending_bytes,started.elapsed().as_secs_f64());}

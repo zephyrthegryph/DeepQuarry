@@ -88,7 +88,6 @@ fn charge(key: &str, plan: &DeclarationDefaultPlan) -> usize {
         }
 }
 pub(super) fn bind_cache(root: &std::path::Path) {
-    bind_owner_cache(root);
     let mut cache = cache().lock().unwrap_or_else(|e| e.into_inner());
     if cache.root.as_deref() == Some(root) {
         return;
@@ -104,7 +103,6 @@ pub(super) fn bind_cache(root: &std::path::Path) {
     *cache = next;
 }
 pub(super) fn flush_cache() {
-    flush_owner_cache();
     let mut cache = cache().lock().unwrap_or_else(|e| e.into_inner());
     let packed=cache.packed.clone();let mut pending=std::mem::take(&mut cache.pending);let mut bytes=cache.pending_bytes;flush_named(&mut pending,&mut bytes,packed);cache.pending=pending;cache.pending_bytes=bytes;
     if cache.pending.is_empty(){cache.disk_ready=true;}
@@ -290,25 +288,6 @@ pub(super) struct OwnerDeclarationPlan {
     #[serde(default)] pub field_types_root:[u8;32],
     #[serde(default)] pub field_types_bytes:usize,
 }
-#[derive(Default)]
-struct OwnerCache {
-    entries: BTreeMap<String, (Arc<OwnerDeclarationPlan>,usize)>,
-    bytes: usize,
-    root: Option<std::path::PathBuf>,
-    store: Option<dm_store::Store>,
-    packed:Option<dm_store::PackedRecords>,
-    pending: Vec<(String, Vec<u8>)>,
-    pending_bytes:usize,
-    disk_ready:bool,
-    missing:HashSet<String>,
-}
-fn owner_cache() -> &'static Mutex<OwnerCache> {
-    static CACHE: OnceLock<Mutex<OwnerCache>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(OwnerCache::default()))
-}
-fn owner_namespace() -> String {
-    format!("owner-declarations-v6-{}", env!("DM_EMISSION_FINGERPRINT"))
-}
 pub(super) fn declaration_members(item:&Item)->impl Iterator<Item=(usize,&Item)> {
     item.children.iter().enumerate().filter(|(_,child)|matches!(child.kind,ItemKind::Var|ItemKind::Unknown|ItemKind::Statement))
 }
@@ -337,10 +316,10 @@ pub(super) fn owner_derivation_reservation(item:&Item)->usize {
         bytes.saturating_add(2048).saturating_add(child.header.len().saturating_mul(32)))
 }
 
+// The semantic source DAG owns persisted owner plans. This is the pure miss
+// producer; a second JSON owner cache would read/write the same result again.
 pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
     let key=owner_key(item);
-    if let Some(plan) = owner_cache().lock().unwrap_or_else(|e|e.into_inner()).entries.get(&key).map(|(plan,_)|Arc::clone(plan)) { return plan; }
-    if let Some(plan)=restore_owner(&key) {return plan;}
     let mut plan = OwnerDeclarationPlan { source_lease:None,identity:key.clone(), semantic_identity:String::new(), expressions:Vec::new(), explicit_parent: None, const_member_ordinals: Vec::new(), operation_keys:Vec::new(), operation_members:Some(Vec::new()),closed_member_program:true, mutable_names: HashSet::new(), field_types: Default::default(),field_types_root:[0;32],field_types_bytes:0 };
     let mut member_ordinal=0;
     for child in &item.children {
@@ -387,40 +366,14 @@ pub(super) fn owner(item: &Item) -> Arc<OwnerDeclarationPlan> {
     let mut semantic=Sha256::new();
     semantic.update(serde_json::to_vec(&(&plan.explicit_parent,&plan.expressions)).unwrap_or_default());
     plan.semantic_identity=format!("{:x}",semantic.finalize());
-    let plan = Arc::new(plan);
-    if let Ok(bytes) = serde_json::to_vec(plan.as_ref()) {
-        let mut cache = owner_cache().lock().unwrap_or_else(|e|e.into_inner());
-        retain_owner(&mut cache,key.clone(),Arc::clone(&plan),bytes.len());
-        if bytes.len()<=1024*1024 {
-            let packed=cache.packed.clone();let OwnerCache{pending,pending_bytes,..}=&mut *cache;queue_named(pending,pending_bytes,packed,key,bytes);
-        }
-        let flush = cache.pending_bytes > 4 * 1024 * 1024;
-        drop(cache);
-        if flush { flush_owner_cache(); }
-    }
-    plan
+    Arc::new(plan)
 }
-pub(super) fn bind_owner_cache(root: &std::path::Path) {
-    let mut cache = owner_cache().lock().unwrap_or_else(|e|e.into_inner());
-    if cache.root.as_deref()==Some(root) {return;}
-    let mut next = OwnerCache { root:Some(root.to_owned()), store:dm_store::Store::open(root.join("declaration-fragments.redb")).ok(), ..Default::default() };
-    next.packed=next.store.clone().and_then(|store|dm_store::PackedRecords::new(store,format!("{}-packed-v1",owner_namespace())).ok());
-    next.disk_ready=packed_ready(next.packed.as_ref())||next.store.as_ref().and_then(|store|store.read_many(&[dm_store::Key::new("declaration-fragment-ready",owner_namespace())],None).ok())
-        .is_some_and(|read|read.values.first().is_some_and(Option::is_some));
-    *cache=next;
-}
-pub(super) fn flush_owner_cache() {
-    let mut cache=owner_cache().lock().unwrap_or_else(|e|e.into_inner());
-    let packed=cache.packed.clone();let mut pending=std::mem::take(&mut cache.pending);let mut bytes=cache.pending_bytes;flush_named(&mut pending,&mut bytes,packed);cache.pending=pending;cache.pending_bytes=bytes;
-    if cache.pending.is_empty(){cache.disk_ready=true;}
-}
-/// Consume the ordered results directly instead of warming a bounded cache and
-/// looking up/rebuilding all owners again after that cache has evicted them.
+/// Derive only the missing owners selected by the semantic source DAG. That
+/// caller publishes/reuses the result; this producer has no second owner cache.
 pub(super) fn owner_batch(items: &[&Item], workers:usize) -> Vec<Arc<OwnerDeclarationPlan>> {
     let limits=dm_work::WorkLimits {workers:workers.clamp(1,4),max_active_bytes:8*1024*1024};
     let mut output=Vec::with_capacity(items.len());
     for chunk in items.chunks(4096) {
-        hydrate_owners(chunk);
         let plans=dm_work::map_ordered(chunk,limits,|item|item.header.len()+item.children.iter().map(|child|child.header.len()+128).sum::<usize>(),|item|owner(item))
             .unwrap_or_else(|_|chunk.iter().map(|item|owner(item)).collect());
         output.extend(plans);
@@ -453,8 +406,8 @@ pub(super) fn read_named_stage(packed:Option<&dm_store::PackedRecords>,store:&dm
  for (key,row) in keys.iter().zip(rows){visit(key,row);}
 }
 fn read_named_one(packed:Option<&dm_store::PackedRecords>,store:&dm_store::Store,key:dm_store::Key,max_record:usize)->Option<Vec<u8>>{let mut row=None;read_named_stage(packed,store,&[key],max_record,max_record,&mut |_,value|row=value);row}
-pub(super) fn persistent_index_bytes()->usize{let defaults=cache().lock().unwrap_or_else(|e|e.into_inner());let owners=owner_cache().lock().unwrap_or_else(|e|e.into_inner());defaults.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+owners.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)}
-pub(super) fn trim_persistent_indexes(){if let Some(store)=cache().lock().unwrap_or_else(|e|e.into_inner()).packed.as_ref(){store.clear_index_cache();}if let Some(store)=owner_cache().lock().unwrap_or_else(|e|e.into_inner()).packed.as_ref(){store.clear_index_cache();}}
+pub(super) fn persistent_index_bytes()->usize{cache().lock().unwrap_or_else(|e|e.into_inner()).packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)}
+pub(super) fn trim_persistent_indexes(){if let Some(store)=cache().lock().unwrap_or_else(|e|e.into_inner()).packed.as_ref(){store.clear_index_cache();}}
 
 /// Semantic defaults contain no generation-local IDs. Constant query witnesses
 /// cover inherited/global names (including failed lookups); resource identity
@@ -536,33 +489,4 @@ fn restore_default(key:&str)->Option<Arc<DeclarationDefaultPlan>> {
     let bytes=read_named_one(cache.packed.as_ref(),cache.store.as_ref()?,dm_store::Key::new(namespace(),key),1024*1024)?;
     let plan=Arc::new(serde_json::from_slice::<DeclarationDefaultPlan>(&bytes).ok()?);
     retain_default(&mut cache,key.to_owned(),Arc::clone(&plan));Some(plan)
-}
-fn retain_owner(cache:&mut OwnerCache,key:String,plan:Arc<OwnerDeclarationPlan>,wire_size:usize) {
-    let size=wire_size.saturating_mul(3).saturating_add(key.len()+128);
-    if size>16*1024*1024 {return;}
-    if let Some((_,old_charge))=cache.entries.remove(&key) {cache.bytes=cache.bytes.saturating_sub(old_charge);}
-    while cache.bytes.saturating_add(size)>16*1024*1024 {
-        let Some(key)=cache.entries.keys().next().cloned() else {break;};
-        if let Some((_,old_charge))=cache.entries.remove(&key) {cache.bytes=cache.bytes.saturating_sub(old_charge);}
-    }
-    cache.bytes+=size;cache.entries.insert(key,(plan,size));
-}
-fn hydrate_owners(items:&[&Item]) {
-    let mut cache=owner_cache().lock().unwrap_or_else(|error|error.into_inner());
-    let Some(store)=cache.store.clone() else {return;};let packed=cache.packed.clone();
-    let keys:Vec<_>=items.iter().map(|item|owner_key(item)).collect::<BTreeSet<_>>().into_iter().filter(|key|!cache.entries.contains_key(key)&&!cache.missing.contains(key)).map(|key|dm_store::Key::new(owner_namespace(),key)).collect();
-    for keys in keys.chunks(4096) {
-        read_named_stage(packed.as_ref(),&store,keys,1024*1024,8*1024*1024,&mut |key,bytes| {
-            if let Some(bytes)=bytes {
-                if let Ok(plan)=serde_json::from_slice::<OwnerDeclarationPlan>(&bytes) {retain_owner(&mut cache,key.name.clone(),Arc::new(plan),bytes.len());}
-            } else if cache.missing.len()<128_000 {cache.missing.insert(key.name.clone());}
-        });
-    }
-}
-fn restore_owner(key:&str)->Option<Arc<OwnerDeclarationPlan>> {
-    let mut cache=owner_cache().lock().unwrap_or_else(|error|error.into_inner());
-    if !cache.disk_ready || cache.missing.contains(key) {return None;}
-    let bytes=read_named_one(cache.packed.as_ref(),cache.store.as_ref()?,dm_store::Key::new(owner_namespace(),key),1024*1024)?;
-    let plan=Arc::new(serde_json::from_slice::<OwnerDeclarationPlan>(&bytes).ok()?);
-    retain_owner(&mut cache,key.to_owned(),Arc::clone(&plan),bytes.len());Some(plan)
 }
