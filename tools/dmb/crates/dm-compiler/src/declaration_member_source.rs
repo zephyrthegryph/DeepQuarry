@@ -76,7 +76,47 @@ pub(crate) struct PreparedMemberSet {
  entries:BTreeMap<String,Entry>,pages:BTreeSet<String>,bindings:BTreeMap<String,Vec<(u16,usize,[u8;32])>>,
  page_summaries:BTreeMap<String,(usize,usize)>,
 }
-impl PreparedMemberSet {pub(crate) fn page_count(&self)->usize{self.pages.len()}}
+impl PreparedMemberSet {pub(crate) fn page_count(&self)->usize{self.pages.len()} pub(crate) fn source_store(&self)->&dm_store::Store{self.records.store()}}
+/// Private bounded authoring frontier. No addressed facade is issued until
+/// both fresh pages and exact carried heads have been transferred Applied.
+pub(crate) struct MemberCaptureWriter {
+ records:PackedRecords,stage:Arc<ProducerStage>,pending:Vec<(String,Vec<u8>)>,
+ dependencies:BTreeMap<Key,Vec<Key>>,carried:BTreeMap<Key,dm_store::ReadWitness>,bytes:usize,
+ _lease:AllocationReservation,
+}
+impl MemberCaptureWriter {
+ pub(crate) fn new(records:PackedRecords,stage:Arc<ProducerStage>)->io::Result<Self>{
+  let lease=Arc::new(AllocationAccount::default()).try_reserve(OWNER_BYTES+128*1024,OWNER_BYTES+128*1024).ok_or_else(||pressure("owner member writer workspace"))?;
+  Ok(Self{records,stage,pending:Vec::with_capacity(64),dependencies:BTreeMap::new(),carried:BTreeMap::new(),bytes:0,_lease:lease})
+ }
+ pub(crate) fn flush(&mut self)->io::Result<()>{
+  // Recheck accepted carried HEADs before publishing any overlapping fresh key.
+  // Packed exact admission then preserves existing identical immutable locators.
+  if !self.carried.is_empty(){
+   let rows:Vec<_>=self.carried.values().cloned().collect();
+   if self.stage.retain_named(&rows,None).map_err(dm_store::source_error::required)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member carry conflict"));}
+   self.carried.clear();
+  }
+  if !self.pending.is_empty(){
+   if self.records.write_many_owned(&self.pending,&self.dependencies,&self.stage,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member publication conflict"));}
+   self.pending.clear();self.dependencies.clear();self.bytes=0;
+  }
+  Ok(())
+ }
+ fn carry(&mut self,witness:dm_store::ReadWitness)->io::Result<()>{
+  if witness.value_digest.is_none(){return Err(invalid("owner member carried page missing"));}
+  if self.carried.len()>=64&&!self.carried.contains_key(&witness.key){self.flush()?;}
+  if let Some(old)=self.carried.get(&witness.key){if old!=&witness{return Err(invalid("owner member carried head diverged"));}}
+  self.carried.insert(witness.key.clone(),witness);Ok(())
+ }
+ fn push(&mut self,name:String,payload:Vec<u8>)->io::Result<()>{
+  if payload.len()>OWNER_BYTES{return Err(pressure("owner member page bytes"));}
+  if !self.pending.is_empty()&&(self.pending.len()>=64||self.bytes.saturating_add(payload.len())>OWNER_BYTES){self.flush()?;}
+  if let Some((_,old))=self.pending.iter().find(|(key,_)|key==&name){if old!=&payload{return Err(invalid("owner member duplicate page identity"));}return Ok(());}
+  self.bytes=self.bytes.checked_add(payload.len()).ok_or_else(||invalid("owner member publication byte overflow"))?;
+  self.dependencies.insert(self.records.locator_key(&name),Vec::new());self.pending.push((name,payload));Ok(())
+ }
+}
 #[derive(Clone)]
 pub(crate) struct MemberSet(Arc<Source>);
 impl Default for MemberSet { fn default() -> Self { static EMPTY:OnceLock<MemberSet>=OnceLock::new(); EMPTY.get_or_init(||{let account=account(); let metadata=account.reserve(std::mem::size_of::<Source>()+256); Self(Arc::new(Source{entries:Default::default(),records:None,ownership:None,account,_metadata:metadata,witnesses:Default::default(),metadata_bytes:0,bindings:Default::default(),page_summaries:Default::default(),cache:Default::default()}))}).clone() } }
@@ -245,9 +285,22 @@ impl MemberSet {
     /// Rebuild only affected bounded member blocks. Exact untouched page sources
     /// retain their immutable closure while the old parent stage remains live.
     pub(crate) fn capture_owned(records: &PackedRecords, stage: &Arc<ProducerStage>, expected: &[String], changed: &HashMap<String, Arc<[u8]>>, inherited: &Self) -> io::Result<(Self, Vec<MemberLocator>, Vec<Key>)> {
+        let mut writer=MemberCaptureWriter::new(records.clone(),stage.clone())?;
+        let (locators,children)=Self::capture_prepared(&mut writer,expected,changed,inherited)?;
+        writer.flush()?;drop(writer);
+        let source=Self::open(records.clone(),stage.clone(),locators.clone())?;
+        Ok((source,locators,children))
+    }
+    pub(crate) fn capture_prepared(writer:&mut MemberCaptureWriter,expected:&[String],changed:&HashMap<String,Arc<[u8]>>,inherited:&Self)->io::Result<(Vec<MemberLocator>,Vec<Key>)>{
+        let records=writer.records.clone();
         if expected.len() > MEMBERS { return Err(pressure("owner member count")); }
         let capture_account=account();
-        let allowance=OWNER_BYTES+expected.len()*256+64*1024+4096;
+        let payload_bound=expected.iter().try_fold(0usize,|total,key|{
+            let length=changed.get(key).map(|bytes|bytes.len()).or_else(||match inherited.0.entries.get(key){Some(Entry::Resident(bytes))=>Some(bytes.len()),Some(Entry::Addressed(row))=>Some(row.length),None=>None}).ok_or_else(||invalid("owner member producer missing"))?;
+            if length>MEMBER_BYTES{return Err(pressure("owner member bytes"));}
+            total.checked_add(length).filter(|sum|*sum<=OWNER_BYTES).ok_or_else(||pressure("owner member aggregate bytes"))
+        })?;
+        let allowance=payload_bound+expected.len()*260+64*1024+4096;
         let capture_lease=capture_account.try_reserve(allowance,LIVE_BYTES).ok_or_else(||pressure("owner member capture scratch budget"))?;
         let mut seen = BTreeSet::new(); let mut total = 0usize;
         for key in expected {
@@ -258,16 +311,6 @@ impl MemberSet {
             if total > OWNER_BYTES { return Err(pressure("owner member aggregate bytes")); }
         }
         let mut locators = Vec::with_capacity(expected.len()); let mut children = BTreeSet::new();
-        // One bounded owned write per page window, rather than one transaction
-        // per member block. Framing counts toward the aggregate transport cap.
-        let mut pending=Vec::<(String,Vec<u8>)>::with_capacity(64);
-        let mut pending_bytes=0usize;
-        let mut dependencies=BTreeMap::<Key,Vec<Key>>::new();
-        let flush=|pending:&mut Vec<(String,Vec<u8>)>,dependencies:&mut BTreeMap<Key,Vec<Key>>,pending_bytes:&mut usize|->io::Result<()>{
-            if pending.is_empty(){return Ok(());}
-            if records.write_many_owned(pending,dependencies,stage,None)?!=Commit::Applied{return Err(io::Error::new(io::ErrorKind::WouldBlock,"owner member publication conflict"));}
-            pending.clear();dependencies.clear();*pending_bytes=0;Ok(())
-        };
         for block in expected.chunks(64) {
             let carry = inherited.0.records.as_ref().is_some_and(|source| source.store().same_store(records.store()))
                 && inherited.0.ownership.is_some() && block.iter().all(|key| !changed.contains_key(key) && matches!(inherited.0.entries.get(key), Some(Entry::Addressed(_))))
@@ -275,14 +318,12 @@ impl MemberSet {
             if carry {
                 let rows = block.iter().map(|key| match &inherited.0.entries[key] { Entry::Addressed(row) => row.clone(), _ => unreachable!() }).collect::<Vec<_>>();
                 let key = records.locator_key(&rows[0].page);
-                let witnesses = vec![inherited.0.witnesses.get(&rows[0].page).ok_or_else(||invalid("owner member source witness absent"))?.clone()];
-                if witnesses.iter().any(|w| w.value_digest.is_none()) { return Err(invalid("owner member carried page missing")); }
-                if stage.retain_named(&witnesses, None).map_err(dm_store::source_error::required)? != Commit::Applied { return Err(io::Error::new(io::ErrorKind::WouldBlock, "owner member carry conflict")); }
+                let witness=inherited.0.witnesses.get(&rows[0].page).ok_or_else(||invalid("owner member source witness absent"))?.clone();
+                writer.carry(witness)?;
                 children.insert(key); locators.extend(rows); continue;
             }
             let projected=block.iter().try_fold(MAGIC.len()+2,|sum,key|{let length=changed.get(key).map_or_else(||match &inherited.0.entries[key]{Entry::Resident(bytes)=>bytes.len(),Entry::Addressed(row)=>row.length},|bytes|bytes.len());sum.checked_add(4+length).ok_or_else(||invalid("owner member page size overflow"))})?;
             if projected>OWNER_BYTES{return Err(pressure("owner member page bytes"));}
-            if !pending.is_empty()&&(pending.len()>=64||pending_bytes.saturating_add(projected)>OWNER_BYTES){flush(&mut pending,&mut dependencies,&mut pending_bytes)?;}
             let mut payload = Vec::with_capacity(projected); payload.extend_from_slice(MAGIC); payload.extend_from_slice(&(block.len() as u16).to_le_bytes());
             let mut rows = Vec::with_capacity(block.len());
             for (ordinal, key) in block.iter().enumerate() {
@@ -294,17 +335,11 @@ impl MemberSet {
             }
             let page_bytes=payload.len();
             let name = format!("member-page:{:x}", Sha256::digest(&payload)); let key = records.locator_key(&name);
-            if !pending.is_empty()&&(pending.len()>=64||pending_bytes.saturating_add(page_bytes)>OWNER_BYTES){flush(&mut pending,&mut dependencies,&mut pending_bytes)?;}
-            if let Some((_,accepted))=pending.iter().find(|(key,_)|key==&name){if accepted!=&payload{return Err(invalid("owner member duplicate page identity"));}}else{
-                pending_bytes=pending_bytes.checked_add(page_bytes).ok_or_else(||invalid("owner member publication byte overflow"))?;
-                dependencies.insert(key.clone(),Vec::new());pending.push((name.clone(),payload));
-            }
+            writer.push(name.clone(),payload)?;
             for row in &mut rows { row.page = name.clone();row.page_bytes=page_bytes; } children.insert(key); locators.extend(rows);
         }
         if children.len() > 64 { return Err(pressure("owner member page fanout")); }
-        flush(&mut pending,&mut dependencies,&mut pending_bytes)?;
-        let source = Self::open(records.clone(), stage.clone(), locators.clone())?;
         drop(capture_lease);
-        Ok((source, locators, children.into_iter().collect()))
+        Ok((locators,children.into_iter().collect()))
     }
 }

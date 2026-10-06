@@ -63,6 +63,7 @@ impl OwnerArtifactContext {
         }))
     }
     pub(crate) fn begin_generation(&self) -> Result<(), String> {
+        super::declaration_operations::flush_owner_publications()?;
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.previous = state
             .publisher
@@ -99,6 +100,15 @@ impl OwnerArtifactContext {
         }
         Ok(Some(Arc::clone(&state.window)))
     }
+    /// Reserve a complete 32-owner authoring cohort in one actual window.
+    /// Earlier selected rows must be handed off before deferred children use it.
+    pub(super) fn publication_cohort_stage(&self)->io::Result<Option<Arc<ProducerStage>>>{
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        if !state.active{return Err(io::Error::other("owner generation is not active"));}
+        if !state.complete{return Ok(None);}
+        if !state.pending.is_empty()||!state.queued.is_empty(){self.flush_page(&mut state)?;}
+        Ok(Some(state.window.clone()))
+    }
     /// Metadata is an optional accelerator; live member receipts already own
     /// their pages. Only an Applied batch may enter the complete generation.
     pub(super) fn queue_publication(&self,group:&str,root:String,bytes:Vec<u8>,children:Vec<Key>,stage:&Arc<ProducerStage>)->io::Result<()> {
@@ -117,6 +127,12 @@ impl OwnerArtifactContext {
         state.queued_bytes+=charge;state.queued.push(QueuedOwner{group:group.to_owned(),root,bytes,children,_lease:lease});
         if state.queued.len()>=32{self.flush_queued(&mut state)?;}
         Ok(())
+    }
+    /// Cold selector readers must see the same already-authored publication
+    /// frontier that a synchronous lookup would have observed.
+    pub(super) fn seal_publications(&self)->io::Result<()>{
+        let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
+        self.flush_queued(&mut state)
     }
     fn flush_queued(&self,state:&mut State)->io::Result<()> {
         if state.queued.is_empty(){return Ok(());}
@@ -277,6 +293,7 @@ impl OwnerArtifactContext {
         Ok(())
     }
     pub(crate) fn finish_generation(&self) -> Result<(), String> {
+        super::declaration_operations::flush_owner_publications()?;
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if !state.active {
             return Ok(());

@@ -46,7 +46,7 @@ struct OutputWindow {pending:Vec<PendingOutput>,bytes:usize}
 thread_local! {static OUTPUT_WINDOW:RefCell<OutputWindow>=RefCell::new(OutputWindow::default());}
 /// Each token freezes list history immediately; only typed page publication is
 /// deferred. A reopened owner cannot change an earlier fragment's list bytes.
-pub(super) fn discard_output_window(){OUTPUT_WINDOW.with(|window|*window.borrow_mut()=OutputWindow::default());}
+pub(super) fn discard_output_window(){OUTPUT_WINDOW.with(|window|*window.borrow_mut()=OutputWindow::default());declaration_operations::discard_owner_publications();}
 /// Seal deferred owners before admitting another member source. Pending
 /// OwnerObjects retain source leases even when the optional cache evicts them.
 /// Keep 2.5 MiB of the fixed 4 MiB workspace available for authoring scratch.
@@ -61,21 +61,22 @@ pub(super) fn prepare_owner_admission(image:&mut impl dm_output::assembly::Assem
 }
 pub(super) fn flush_output_window(image:&mut impl dm_output::assembly::AssemblyImage)->Result<(),String>{
  let _timing=timing(8);
+ declaration_operations::flush_owner_publications()?;
  let window=OUTPUT_WINDOW.with(|window|std::mem::take(&mut *window.borrow_mut()));
  if window.pending.is_empty(){return Ok(());}
  let mut metadata=Vec::with_capacity(window.pending.len());let mut tokens=Vec::with_capacity(window.pending.len());
  for pending in window.pending {tokens.push(pending.token);metadata.push((pending.object,pending.recipe,pending.input,pending.class,pending.strings,pending.resources,pending.dynamic,pending.sites,pending.string_reads,pending.statics,pending.prefix_lists,pending.variable_bindings,pending.binding_receipt,pending.declaration_reads,pending.named_fields,pending.schema_leases));}
  let ranges=dm_output::wire_image::RangeCaptureToken::finish_batch(tokens).map_err(|error|error.to_string())?;
  if ranges.len()!=metadata.len(){return Err("owner output capture batch length mismatch".into());}
- let mut adopter=dm_output::wire_image::OutputPayloadAdopter::default();
  for (physical,(object,recipe,input,class,strings,resources,dynamic,sites,string_reads,statics,_prefix_lists,variable_bindings,binding_receipt,declaration_reads,mut named_fields,_schema_leases)) in ranges.into_iter().zip(metadata){
   let relocation=Some(dm_output::range_relocation::RangeRelocationRecipe::new(&physical,sites).map_err(|error|error.to_string())?);
   if let Some(names)=&mut named_fields{names.source=physical.relocation_identity().map_err(|error|error.to_string())?;}
   let output=Arc::new(OwnerOutput{physical,recipe,input,class,strings,resources,dynamic,relocation,string_reads,statics,variable_bindings,binding_receipt,declaration_reads,named_fields});
   *object.output.borrow_mut()=Some(output);object.output_dirty.set(true);object.output_pending.set(false);
-  declaration_operations::publish_owner_with_adopter(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone(),object.context.as_ref(),&mut adopter)?;
+  declaration_operations::publish_owner(&object.key,&object.expected,&object.plans.borrow(),&object.encoded.borrow(),&object.members,object.header.borrow().clone(),object.output.borrow().clone(),object.context.as_ref())?;
   OUTPUT_RECORDED.fetch_add(1,Ordering::Relaxed);
  }
+ declaration_operations::flush_owner_publications()?;
  Ok(())
 }
 struct OwnerObject {context:Option<Arc<declaration_operations::OwnerArtifactContext>>,key:String,expected:Vec<String>,keys_by_child:Vec<Option<usize>>,closed_member_program:bool,expected_set:HashSet<String>,encoded_bytes:Cell<usize>,plans:RefCell<HashMap<String,Arc<declaration_operations::Plan>>>,members:declaration_operations::OwnerMemberBytes,closed_prefetch:Option<Arc<declaration_operations::OwnedClosedPrefetch>>,header:RefCell<Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>>,header_dirty:Cell<bool>,output:RefCell<Option<Arc<OwnerOutput>>>,output_dirty:Cell<bool>,output_pending:Cell<bool>,encoded:RefCell<HashMap<String,Vec<u8>>>,dirty:bool}

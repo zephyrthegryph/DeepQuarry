@@ -274,6 +274,7 @@ fn retain(cache:&mut Cache,key:String,plan:Arc<Plan>,size:usize){
  if !queued{cache.order.push_back(key.clone());}cache.bytes+=size;cache.missing.remove(&key);cache.rows.insert(key,(plan,size));
 }
 pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>],context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String> {
+ flush_owner_publications()?;
 
  let _timing=declaration_objects::timing(9);
  let trace=std::env::var_os("DM_BUILD_TRACE").is_some();let started=std::time::Instant::now();
@@ -297,6 +298,7 @@ pub(super) fn prefetch(plans:&[Arc<default_plans::OwnerDeclarationPlan>],context
  Ok(())
 }
 fn read_owner_groups(cache:&mut Cache,context:&Arc<OwnerArtifactContext>,keys:&[String])->Result<(),String> {
+ match context.seal_publications(){Ok(())=>{},Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>eprintln!("DM_STORE owner selector publication fallback: {error}")};
  // The existing1MiB transport guard recursively splits oversized cohorts.
  for batch in keys.chunks(32){read_modern_owner_window(cache,&context.records,context,batch)?;}Ok(())
 }
@@ -327,6 +329,8 @@ fn finish_member_groups(cache:&mut Cache,pending:&mut Vec<PendingMemberGroup>,pa
  if pending.is_empty(){return Ok(());}
  let mut metadata=Vec::with_capacity(pending.len());let mut prepared=Vec::with_capacity(pending.len());
  for row in std::mem::take(pending){let PendingMemberGroup{key,value,prepared:source,charge,_decode}=row;metadata.push((key,value,charge,_decode));prepared.push(source);}
+ let source_store=prepared.first().map(|source|source.source_store().clone());
+ if let Some(store)=source_store{let mut ranges:Vec<_>=metadata.iter_mut().filter_map(|(_,value,_,_)|value.output.as_mut().map(|output|&mut output.physical)).collect();match dm_output::wire_image::PhysicalRange::bind_payload_sources_many(&mut ranges,&store){Ok(())=>{},Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{*pages=0;return Ok(());},Err(error)=>return Err(format!("owner output payload sources: {error}"))};}
  let members=match member_source::MemberSet::finish_many(prepared){Ok(members)=>members,Err(error)if error.kind()==std::io::ErrorKind::Unsupported&&!member_source::is_required_source_error(&error)=>{*pages=0;return Ok(());},Err(error)=>return Err(format!("owner member source: {error}"))};
  if members.len()!=metadata.len(){return Err("owner member cohort extent mismatch".into());}
  for ((key,value,charge,_decode),members) in metadata.into_iter().zip(members){
@@ -385,7 +389,6 @@ fn read_modern_owner_window(cache:&mut Cache,records:&dm_store::PackedRecords,co
     ||value.header.as_ref().is_some_and(|row|!row.valid())||value.output.as_ref().is_some_and(|row|!row.recipe.valid()){
    return Err("owner metadata source identity mismatch".into());
   }
-  if let Some(output)=value.output.as_mut(){output.physical.bind_payload_source(records.store()).map_err(|e|format!("owner output payload source: {e}"))?;}
   let Some(future)=reserve_member_cohort_scratch(cache,&mut pending_members,&mut pending_pages,member_source::MemberSet::metadata_reservation_bound(&value.members).saturating_add(64*1024))?else{continue;};
   // Transfer the whole admitted metadata/witness frontier into the escaped
   // source; no drop/reacquire gap and no second reservation during allocation.
@@ -502,6 +505,7 @@ fn retain_group(cache:&mut Cache,key:String,plans:OwnerMemberBytes,header:Option
 }
 pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArtifactContext>>)->Result<(HashMap<String,Arc<Plan>>,OwnerMemberBytes,Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,Option<Arc<declaration_objects::OwnerOutput>>,Option<Arc<OwnedClosedPrefetch>>,bool),String> {
 
+ if OWNER_PUBLICATIONS.with(|queue|queue.borrow().rows.iter().any(|row|row.group==group)){flush_owner_publications()?;}
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
  // Prefetch is speculative and larger than the bounded resident envelope cache.
  // An evicted group is still a durable recipe, not a derivation miss. Restore it
@@ -520,10 +524,120 @@ pub(super) fn owner_plans(group:&str,keys:&[String],context:Option<&Arc<OwnerArt
  if let Some((members,header,output,prefetch,_))=cache.groups.get(group) {let receipt=prefetch.as_ref().and_then(|proof|OwnedClosedPrefetch::new(members,proof));return Ok((HashMap::new(),Arc::clone(members),header.clone(),output.clone(),receipt,true));}
  Ok((keys.iter().filter_map(|key|cache.rows.get(key).map(|(plan,_)|(key.clone(),plan.clone()))).collect(),Arc::new(member_source::MemberSet::default()),None,None,None,false))
 }
-pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String> {
- publish_owner_with_adopter(group,expected,plans,encoded,inherited,header,output,context,&mut Default::default())
+struct PendingOwner {
+ group:String,expected:Vec<String>,changed:HashMap<String,Arc<[u8]>>,inherited:OwnerMemberBytes,
+ header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,
+ prefetch:Option<ClosedPrefetch>,context:Arc<OwnerArtifactContext>,_lease:dm_work::retained_memory::AllocationReservation,
 }
-pub(super) fn publish_owner_with_adopter(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String> {
+#[derive(Default)] struct OwnerPublicationWindow{rows:Vec<PendingOwner>,bytes:usize}
+thread_local!{static OWNER_PUBLICATIONS:std::cell::RefCell<OwnerPublicationWindow>=std::cell::RefCell::new(Default::default());}
+pub(super) fn discard_owner_publications(){OWNER_PUBLICATIONS.with(|queue|*queue.borrow_mut()=Default::default());}
+fn publication_account()->Arc<dm_work::retained_memory::AllocationAccount>{static ACCOUNT:OnceLock<Arc<dm_work::retained_memory::AllocationAccount>>=OnceLock::new();ACCOUNT.get_or_init(||Arc::new(Default::default())).clone()}
+/// Drain before exposing matching groups or replacing the current generation.
+pub(super) fn flush_owner_publications()->Result<(),String>{
+ let window=OWNER_PUBLICATIONS.with(|queue|std::mem::take(&mut *queue.borrow_mut()));
+ if window.rows.is_empty(){return Ok(());}
+ let context=window.rows[0].context.clone();
+ let stage=match context.publication_cohort_stage(){Ok(Some(stage))=>stage,Ok(None)=>return Ok(()),Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort window fallback: {error}");return Ok(());}};
+ let mut writer=match member_source::MemberCaptureWriter::new(context.records.clone(),stage.clone()){Ok(value)=>value,Err(error)=>{eprintln!("DM_STORE owner cohort publication fallback: {error}");return Ok(());}};
+ let mut captures=Vec::with_capacity(window.rows.len());
+ for owner in window.rows{
+  let mut seen=HashSet::new();let unique:Vec<_>=owner.expected.iter().filter(|key|seen.insert(key.as_str())).cloned().collect();
+  match member_source::MemberSet::capture_prepared(&mut writer,&unique,&owner.changed,&owner.inherited){
+   Ok((locators,children))=>captures.push((owner,locators,children)),
+   Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),
+   Err(error)=>eprintln!("DM_STORE owner cohort capture fallback: {error}"),
+  }
+ }
+ match writer.flush(){Ok(())=>{},Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort child publication fallback: {error}");return Ok(());}}
+ drop(writer);
+ let mut adopter=dm_output::wire_image::OutputPayloadAdopter::default();
+ let mut pending=Vec::new();let mut prepared=Vec::new();let mut pages=0usize;
+ for (owner,locators,children) in captures{
+  if !pending.is_empty()&&(pending.len()>=32||pages.saturating_add(children.len())>64){finish_owner_captures(&stage,&mut pending,&mut prepared,&mut adopter)?;pages=0;}
+  let allowance=member_source::MemberSet::metadata_reservation_bound(&locators).saturating_add(64*1024);
+  let admission={let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());reserve_owner_scratch(&mut cache,allowance)};
+  let lease=match admission{Ok(lease)=>lease,Err(error)=>{eprintln!("DM_STORE owner cohort facade fallback: {error}");continue;}};
+  match member_source::MemberSet::prepare_admitted(context.records.clone(),stage.clone(),locators.clone(),lease){
+   Ok(source)=>{pages=pages.saturating_add(source.page_count());pending.push((owner,locators,children));prepared.push(source);},
+   Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),
+   Err(error)=>eprintln!("DM_STORE owner cohort facade fallback: {error}"),
+  }
+ }
+ finish_owner_captures(&stage,&mut pending,&mut prepared,&mut adopter)
+}
+fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,pending:&mut Vec<(PendingOwner,Vec<member_source::MemberLocator>,Vec<Key>)>,prepared:&mut Vec<member_source::PreparedMemberSet>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String>{
+ if pending.is_empty(){return Ok(());}
+ let members=match member_source::MemberSet::finish_many(std::mem::take(prepared)){Ok(value)=>value,Err(error)if member_source::is_required_source_error(&error)=>return Err(error.to_string()),Err(error)=>{eprintln!("DM_STORE owner cohort retention fallback: {error}");pending.clear();return Ok(());}};
+ if members.len()!=pending.len(){return Err("owner publication cohort extent mismatch".into());}
+ for ((owner,locators,children),members)in std::mem::take(pending).into_iter().zip(members){publish_captured_owner(owner,stage,members,locators,children,adopter)?;}
+ Ok(())
+}
+pub(super) fn publish_owner(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String>{
+ if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)&&!inherited.contains_key(key)){return Ok(());}
+ let Some(context)=context else{return Ok(());};
+ let charge=expected.iter().fold(4096usize,|sum,key|sum.saturating_add(key.capacity().saturating_mul(4)).saturating_add(4096)).saturating_add(encoded.values().map(|row|row.capacity()+128).sum::<usize>()).saturating_add(group.len()*4);
+ let flush=OWNER_PUBLICATIONS.with(|queue|{let queue=queue.borrow();queue.rows.len()>=32||queue.bytes.saturating_add(charge)>LIMIT||queue.rows.iter().any(|row|row.group==group||!Arc::ptr_eq(&row.context,context))});
+ if flush{flush_owner_publications()?;}
+ if charge>LIMIT{return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));}
+ let Some(lease)=publication_account().try_reserve(charge,LIMIT)else{flush_owner_publications()?;return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));};
+ let scratch={let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());match reserve_owner_scratch(&mut cache,1024*1024+expected.len().saturating_mul(256)+4096){Ok(value)=>value,Err(error)=>{eprintln!("DM_STORE owner publication prepare fallback: {error}");return Ok(());}}};
+ let mut changed=HashMap::new();let mut total=0usize;
+ for key in expected{
+  let bytes=if let Some(bytes)=encoded.get(key){Some(Arc::<[u8]>::from(bytes.as_slice()))}else if inherited.contains_key(key){None}else{Some(Arc::<[u8]>::from(match encode_owner(plans[key].as_ref(),true){Ok(bytes)=>bytes,Err(error)=>{eprintln!("DM_STORE owner publication encode fallback: {error}");return Ok(());}}))};
+  if let Some(bytes)=bytes{total=total.saturating_add(bytes.len()+key.len()+128);if total>1024*1024{return Ok(());}changed.insert(key.clone(),bytes);}
+ }
+ let prefetch=closed_prefetch(expected,plans).or_else(||if !encoded.is_empty()||!plans.is_empty(){None}else{cache().lock().unwrap_or_else(|e|e.into_inner()).groups.get(group).and_then(|(_,_,_,proof,_)|proof.clone())});
+ // Include newly encoded bytes before retaining them; the reservation precedes
+ // all queue copies. Oversize uses the synchronous existing publication path.
+ let full=charge.saturating_add(total);
+ if full>LIMIT{drop(changed);drop(scratch);drop(lease);return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));}
+ let mut lease=lease;
+ if full>charge{drop(lease);let Some(admitted)=publication_account().try_reserve(full,LIMIT)else{drop(changed);drop(scratch);flush_owner_publications()?;return publish_owner_singleton(group,expected,plans,encoded,inherited,header,output,Some(context));};lease=admitted;}
+ drop(scratch);
+ OWNER_PUBLICATIONS.with(|queue|{let mut queue=queue.borrow_mut();queue.bytes=queue.bytes.saturating_add(full);queue.rows.push(PendingOwner{group:group.to_owned(),expected:expected.to_vec(),changed,inherited:inherited.clone(),header,output,prefetch,context:context.clone(),_lease:lease});});
+ let full=OWNER_PUBLICATIONS.with(|queue|queue.borrow().rows.len()>=32);
+ if full{flush_owner_publications()?;}Ok(())
+}
+
+fn publish_captured_owner(owner:PendingOwner,stage:&Arc<dm_store::ProducerStage>,members:member_source::MemberSet,locators:Vec<member_source::MemberLocator>,mut children:Vec<Key>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String>{
+ let PendingOwner{group,expected,header,output,prefetch,context,_lease,..}=owner;
+ let records=context.records.clone();let group=group.as_str();let expected=expected.as_slice();
+ let mut required_failure=None;
+ let result=(||->Result<(),String>{
+  let _metadata_scratch={
+   let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
+   reserve_owner_scratch(&mut cache,1024*1024+locators.len().saturating_mul(256)+4096+group.len().saturating_mul(4)).map_err(|e|e.to_string())?
+  };
+  let mut output=output;
+  if let Some(output)=output.as_mut(){children.extend(Arc::make_mut(output).physical.adopt_payloads_with(adopter,records.store(),&stage).map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?);}
+  children.sort();children.dedup();
+  if children.len()>4096{return Err("owner metadata dependency inventory bound".into());}
+  let bytes=encode_owner(&BorrowedOwnerMetadata {version:3,ordered_keys:expected,members:&locators,header:header.as_deref(),output:output.as_deref(),prefetch:prefetch.as_ref(),dependencies:&children},false).map_err(|e|e.to_string())?;
+  let barrier=output.as_ref().and_then(|output|output.physical.publication_barrier());
+  if let Some(barrier)=&barrier{barrier.commit().map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?;}
+  // The canonical payload includes the exact sorted child inventory. Its SHA
+  // binds both metadata and immutable edges, including runtime adoption groups.
+  let root=format!("owner-metadata:{:x}",Sha256::digest(&bytes));
+  // Both authored rows become visible together. The selector owns the new
+  // immutable metadata, whose complete member/output closure is already staged.
+  // Borrow the payloads so batching adds no second metadata allocation.
+  let charge=bytes.len().saturating_mul(2).saturating_add(members.resident_bytes());
+  context.queue_publication(group,root,bytes,children,stage).map_err(|e|e.to_string())?;
+  // The context retains queued payloads and the actual member-owning stage.
+  // Generation selection occurs only after its bounded metadata batch Applied;
+  // no queued selector is treated as a persisted receipt.
+
+  let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());
+  retain_group(&mut cache,group.to_owned(),Arc::new(members),header,output,prefetch,charge);Ok(())
+ })();
+ if let Err(error)=result{eprintln!("DM_STORE owner metadata publication fallback: {error}");}
+ match required_failure{Some(error)=>Err(error),None=>Ok(())}
+}
+fn publish_owner_singleton(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>)->Result<(),String> {
+ publish_owner_immediate(group,expected,plans,encoded,inherited,header,output,context,&mut Default::default())
+}
+fn publish_owner_immediate(group:&str,expected:&[String],plans:&HashMap<String,Arc<Plan>>,encoded:&HashMap<String,Vec<u8>>,inherited:&OwnerMemberBytes,header:Option<Arc<dm_output::class_recipe::SymbolicClassRecipe>>,output:Option<Arc<declaration_objects::OwnerOutput>>,context:Option<&Arc<OwnerArtifactContext>>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String> {
  if expected.is_empty()||expected.iter().any(|key|!plans.contains_key(key)&&!inherited.contains_key(key)){return Ok(());}
  let mut required_failure=None;
  let result=(||->Result<(),String>{
@@ -567,7 +681,7 @@ pub(super) fn publish_owner_with_adopter(group:&str,expected:&[String],plans:&Ha
   if children.len()>4096{return Err("owner metadata dependency inventory bound".into());}
   let bytes=encode_owner(&BorrowedOwnerMetadata {version:3,ordered_keys:expected,members:&locators,header:header.as_deref(),output:output.as_deref(),prefetch:prefetch.as_ref(),dependencies:&children},false).map_err(|e|e.to_string())?;
   let barrier=output.as_ref().and_then(|output|output.physical.publication_barrier());
-  if let Some(barrier)=&barrier{barrier.commit().map_err(|e|e.to_string())?;}
+  if let Some(barrier)=&barrier{barrier.commit().map_err(|e|{if member_source::is_required_source_error(&e){required_failure=Some(e.to_string());}e.to_string()})?;}
   // The canonical payload includes the exact sorted child inventory. Its SHA
   // binds both metadata and immutable edges, including runtime adoption groups.
   let root=format!("owner-metadata:{:x}",Sha256::digest(&bytes));
