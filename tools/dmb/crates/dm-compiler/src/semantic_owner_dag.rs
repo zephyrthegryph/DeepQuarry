@@ -5,6 +5,9 @@ use dm_store::{Store,Key,Change};
 #[path="project_graph_msgpack_budget.rs"]
 mod source_budget;
 const LIMIT:usize=32*1024*1024;
+// Matches the common atomic pin window; two ordinary parent rows per source
+// still fit the existing128-row parent queue. Byte/stage guards rotate earlier.
+const SOURCE_ROOT_WINDOW:usize=64;
 #[derive(Default)]
 struct Artifacts {
     root:Option<std::path::PathBuf>,store:Option<Store>,packed:BTreeMap<String,dm_store::PackedRecords>,
@@ -120,7 +123,7 @@ impl SourcePublication {
         let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
         let Some(stage)=state.stage.clone()else{return Ok(());};
         self.flush_locked(&mut state)?;
-        if state.roots.len()>32{return Err("source publication root window exceeds32".into());}
+        if state.roots.len()>SOURCE_ROOT_WINDOW{return Err("source publication root window exceeds64".into());}
         let witnesses=self.store.witness_many(&state.roots,128*1024,None).map_err(|e|e.to_string())?;
         if witnesses.len()!=state.roots.len()||witnesses.iter().any(|row|row.value_digest.is_none()){return Err("published source window disappeared".into());}
         let next=state.bytes+state.roots.iter().map(|key|key.namespace.len()+key.name.len()+2048).sum::<usize>()+8192;
@@ -152,7 +155,7 @@ impl SemanticArtifactContext {
         let mut writer=self.source_writer.lock().unwrap_or_else(|e|e.into_inner());
         if let Some(current)=writer.as_ref(){
             let state=current.state.lock().unwrap_or_else(|e|e.into_inner());
-            let rotate=state.stage.is_none()||state.roots.len()>=32||state.stage.as_ref().is_some_and(|stage|stage.owned_member_count()>=2048||stage.retained_bytes()>=4*1024*1024);
+            let rotate=state.stage.is_none()||state.roots.len()>=SOURCE_ROOT_WINDOW||state.stage.as_ref().is_some_and(|stage|stage.owned_member_count()>=2048||stage.retained_bytes()>=4*1024*1024);
             drop(state);
             if !rotate{return Ok(Arc::clone(current));}
             current.finish()?;
