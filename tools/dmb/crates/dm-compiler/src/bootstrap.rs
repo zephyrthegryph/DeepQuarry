@@ -3804,7 +3804,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     wire_declarations::attach_producer(type_metadata.binding_receipts.as_ref().expect("initialized declaration producer"));
     type_metadata.class_receipts=Some(Arc::clone(&class_receipts));
     trace("type defaults start");
-    let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();let owner_output_stats_before=declaration_objects::output_stats();let owner_rejections_before=declaration_objects::rejection_stats();let owner_demand_before=declaration_operations::owner_demand_stats();let owner_timing_before=declaration_objects::timing_snapshot();
+    let operation_stats_before=declaration_operations::stats();let owner_object_stats_before=declaration_objects::stats();let owner_header_stats_before=declaration_objects::header_stats();let owner_output_stats_before=declaration_objects::output_stats();let owner_rejections_before=declaration_objects::rejection_stats();let owner_demand_before=declaration_operations::owner_demand_stats();let owner_timing_before=declaration_objects::timing_snapshot();let owner_phase_before=owner_phase_snapshot();
     let mut owner_plan_time=std::time::Duration::ZERO;
     let mut default_plan_time=std::time::Duration::ZERO;
     let mut default_wire_time=std::time::Duration::ZERO;
@@ -3827,15 +3827,20 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let mut group_start=0;
     while group_start<window.len(){
     let group_end=(group_start+64).min(window.len());
+    let group_timer=owner_phase_timer(0);
     let prepared_count=if audit.is_none(){prepare_independent_owner_group(&window[group_start..group_end],&owner_plans[group_start..group_end],&mut dmb,&class_paths,&mut type_metadata)?}else{0};
+    drop(group_timer);
     let group_len=prepared_count.max(1);
     let group=&window[group_start..group_start+group_len];let plans=&owner_plans[group_start..group_start+group_len];
     let prepared_group=prepared_count>0;
     if prepared_group{logical_groups+=1;logical_group_owners+=group.len();}
+    let composition_timer=owner_phase_timer(1);
     let composed=if prepared_group{declaration_objects::replay_independent_group(group,plans,&mut dmb,&mut strings,&resource_ids,&class_paths,&mut pending_dynamic,&mut type_metadata,session.owner_artifacts.clone())?}else{0};
+    drop(composition_timer);
     logical_group_reused+=composed;
     for (item,owner_plan) in group.iter().zip(plans) {
         if prepared_group&&!type_metadata.group_preapplied.contains(&class_paths.get(item.header.trim())?.ok_or("missing allocated type")?) {
+            let _prepass_timer=owner_phase_timer(2);
             let class=class_paths.get(item.header.trim())?.ok_or("missing allocated type")?;
             declaration_objects::prepare_owner_admission(&mut dmb)?;
             let scope=declaration_objects::activate(item,owner_plan,session.owner_artifacts.clone())?;
@@ -3844,12 +3849,13 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     type_metadata.group_preapplied.insert(class);logical_group_reused+=1;
                 }
             }
-            scope.finish()?;
+            {let _finish_timer=owner_phase_timer(6);scope.finish()?;}
         }
         // One requested owner fragment supplies both analysis annotations and
         // ordered emission; retain only this bounded source window.
-        class_field_types.append(item.header.trim(),owner_plan)?;
+        {let _field_timer=owner_phase_timer(3);class_field_types.append(item.header.trim(),owner_plan)?;}
         let pending_start=pending.len();
+        let emit_timer=owner_phase_timer(4);
         let result = emit_type(
             item,
             &mut dmb,
@@ -3863,6 +3869,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             session.owner_artifacts.clone(),
             audit.as_deref_mut(),
         )?;
+        drop(emit_timer);
         for proc in &mut pending[pending_start..] {proc.source_offset=declaration_type_offsets[&(*item as *const Item as usize)];}
         if let Err(error) = result {
             if let Some(audit) = audit.as_deref_mut() {
@@ -3874,9 +3881,10 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     group_start+=group_len;
     }
-    declaration_objects::flush_output_window(&mut dmb)?;
+    {let _flush_timer=owner_phase_timer(5);declaration_objects::flush_output_window(&mut dmb)?;}
     default_wire_time+=wire_started.elapsed();
     trace(&format!("type default window: owners={} cumulative_ownerplans={:.3}s cumulative_semanticplans={:.3}s cumulative_operation_prefetch={:.3}s cumulative_wire={:.3}s nested_owner_phases={}",window.len(),owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64(),declaration_objects::timing_report(&owner_timing_before)));
+    trace(&format!("type default window owner stages (nested cumulative): {}",owner_phase_report(&owner_phase_before)));
     }
     if let Some(context)=session.owner_artifacts.as_ref(){context.finish_generation()?;}
     {let(now_attempts,now_hits,now_owners)=declaration_objects::composition_stats();trace(&format!("declaration allocation compositions: attempts={} hits={} owners={} max_owners=64",now_attempts.saturating_sub(composed_before.0),now_hits.saturating_sub(composed_before.1),now_owners.saturating_sub(composed_before.2)));}
@@ -6921,6 +6929,15 @@ fn prepare_independent_owner_group(
     Ok(count)
 }
 
+// Aggregate diagnostics only: timings nest inside whole owner/wire phases.
+const OWNER_PHASE_NAMES:[&str;11]=["group_prepare","group_composition","prepass","field_types","emit_total","window_flush","owner_finish","emit_setup","emit_members","emit_header_effects","emit_receipts"];
+thread_local!{static OWNER_PHASE_TOTALS:std::cell::RefCell<[(std::time::Duration,usize);11]>=const{std::cell::RefCell::new([(std::time::Duration::ZERO,0);11])};}
+struct OwnerPhaseTimer{phase:usize,start:std::time::Instant}
+impl Drop for OwnerPhaseTimer{fn drop(&mut self){OWNER_PHASE_TOTALS.with(|totals|{let mut totals=totals.borrow_mut();totals[self.phase].0+=self.start.elapsed();totals[self.phase].1+=1;});}}
+fn owner_phase_timer(phase:usize)->Option<OwnerPhaseTimer>{static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();(*ENABLED.get_or_init(||std::env::var_os("DM_BUILD_TRACE").is_some())).then(||OwnerPhaseTimer{phase,start:std::time::Instant::now()})}
+fn owner_phase_snapshot()->[(std::time::Duration,usize);11]{OWNER_PHASE_TOTALS.with(|totals|*totals.borrow())}
+fn owner_phase_report(before:&[(std::time::Duration,usize);11])->String{let now=owner_phase_snapshot();OWNER_PHASE_NAMES.iter().enumerate().filter_map(|(at,name)|{let calls=now[at].1.saturating_sub(before[at].1);(calls>0).then(||format!("{name}={:.3}s/{calls}",now[at].0.saturating_sub(before[at].0).as_secs_f64()))}).collect::<Vec<_>>().join(" ")}
+
 fn emit_type<'a>(
     item: &'a Item,
     dmb: &mut impl AssemblyImage,
@@ -6942,6 +6959,7 @@ fn emit_type<'a>(
     // Initializer diagnostics may be collected by the audit. Accepted source
     // finalization failures use the outer Result and always abort this request.
     let emitted=(||->Result<(),String>{
+    let setup_timer=owner_phase_timer(7);
     if !path.starts_with('/') || path == "/" {
         return Err(format!("type path must be absolute: {path}"));
     }
@@ -7022,6 +7040,8 @@ fn emit_type<'a>(
     if !output_replayed&&has_owner_program&&audit.is_none(){header_input=declaration_objects::begin_header(item,class_id,dmb,metadata)?;}
     let output_capture=if output_replayed{None}else{header_input.as_ref().and_then(|input|declaration_objects::begin_output(input,dmb,pending_dynamic))};
     let owner_replayed=output_replayed||(has_owner_program&&declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?);
+    drop(setup_timer);
+    let member_timer=owner_phase_timer(8);
     let mut unresolved:Vec<_>=if owner_replayed{Vec::new()}else{
         // The immutable plan names declaration members; current AST positions
         // supply emission/diagnostic spans after proc/type insertions.
@@ -7139,6 +7159,8 @@ fn emit_type<'a>(
             }
         }
     }
+    drop(member_timer);
+    let header_effect_timer=owner_phase_timer(9);
     let member_row=if header_input.is_some(){Some(dmb.class(class_id as usize).map_err(|error|error.to_string())?)}else{None};
     let header_replayed=if output_replayed{true}else if owner_replayed {match header_input.as_ref(){Some(input)=>declaration_objects::replay_header(input,class_id,dmb,strings,resources,classes)?,None=>false}}else{false};
     if !header_replayed&&class_inherits(dmb, class_id, b"/atom")? {
@@ -7180,13 +7202,15 @@ fn emit_type<'a>(
             &authored,
         )?;
     }
+    drop(header_effect_timer);
+    let _receipt_timer=owner_phase_timer(10);
     if !header_replayed {if let (Some(input),Some(member_row))=(header_input.as_ref(),member_row.as_ref()){declaration_objects::record_header(input,class_id,member_row,dmb,resources)?;}}
     if !output_replayed {if let (Some(input),Some(capture))=(header_input.as_ref(),output_capture){declaration_objects::record_output(input,capture,class_id,dmb,resources,pending_dynamic,metadata)?;}}
     metadata.group_preapplied.remove(&class_id);
     declaration_objects::record_final_receipt(class_id,dmb,metadata)?;
     Ok(())
     })();
-    if emitted.is_ok(){if let Some(scope)=owner_object{scope.finish()?;}}
+    if emitted.is_ok(){if let Some(scope)=owner_object{let _finish_timer=owner_phase_timer(6);scope.finish()?;}}
     Ok(emitted)
 }
 
