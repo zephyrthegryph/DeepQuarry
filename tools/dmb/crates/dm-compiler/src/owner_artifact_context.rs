@@ -13,6 +13,7 @@ pub(crate) struct OwnerArtifactContext {
     pub(super) records: PackedRecords,
     store: Store,
     state: Mutex<State>,
+    output_adopter: Mutex<(u64, Option<dm_output::wire_image::OutputPayloadAdopter>)>,
 }
 pub(super) struct QueuedOwner {group:String,root:String,bytes:Vec<u8>,children:Vec<Key>,charge:usize,_lease:AllocationReservation}
 struct RememberedSelection {
@@ -63,6 +64,7 @@ impl OwnerArtifactContext {
         )?;
         Ok(Arc::new(Self {
             records,
+            output_adopter: Mutex::new((0, None)),
             store: store.clone(),
             state: Mutex::new(State {
                 private_pages:Vec::new(),private_page_bytes:0,
@@ -82,8 +84,27 @@ impl OwnerArtifactContext {
             }),
         }))
     }
+    // Take the optional receipts out before running publication: callbacks may
+    // acquire state, and no context mutex may span source IO or stage handoff.
+    pub(super) fn with_output_adopter<T>(&self, run:impl FnOnce(&mut dm_output::wire_image::OutputPayloadAdopter)->Result<T,String>)->Result<T,String> {
+        let (epoch,mut adopter)={let mut cached=self.output_adopter.lock().unwrap_or_else(|e|e.into_inner());(cached.0,cached.1.take().unwrap_or_default())};
+        let result=run(&mut adopter);
+        if result.is_ok(){
+            adopter.bound_retained_receipts();
+            let mut cached=self.output_adopter.lock().unwrap_or_else(|e|e.into_inner());
+            if cached.0==epoch&&cached.1.is_none(){cached.1=Some(adopter);}
+        }
+        // A failed publication drops optional receipts; actual source/stage
+        // ownership remains with escaped handles and existing parent barriers.
+        result
+    }
+    fn reset_output_adopter(&self){
+        let old={let mut cached=self.output_adopter.lock().unwrap_or_else(|e|e.into_inner());cached.0=cached.0.checked_add(1).expect("owner adopter epoch exhausted");cached.1.take()};
+        drop(old); // Stage/pin drops must run outside the adopter mutex.
+    }
     pub(crate) fn begin_generation(&self) -> Result<(), String> {
         super::declaration_operations::flush_owner_publications()?;
+        self.reset_output_adopter();
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.previous = state
             .publisher
@@ -374,6 +395,7 @@ impl OwnerArtifactContext {
     }
     pub(crate) fn finish_generation(&self) -> Result<(), String> {
         super::declaration_operations::flush_owner_publications()?;
+        self.reset_output_adopter();
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if !state.active {
             return Ok(());
@@ -467,8 +489,9 @@ impl OwnerArtifactContext {
         Ok(())
     }
     pub(crate) fn resident_bytes(&self) -> usize {
+        let adopter_bytes=self.output_adopter.lock().unwrap_or_else(|e|e.into_inner()).1.as_ref().map_or(0,dm_output::wire_image::OutputPayloadAdopter::retained_bytes);
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        std::mem::size_of::<Self>()
+        std::mem::size_of::<Self>() + adopter_bytes
             + state.bytes
             + state.private_page_bytes
             + state.recent.values().map(|entry|entry.charge).sum::<usize>()

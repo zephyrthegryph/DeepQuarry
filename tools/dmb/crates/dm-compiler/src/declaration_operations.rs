@@ -710,10 +710,10 @@ pub(super) fn flush_owner_publications()->Result<(),String>{
    Err(error)=>eprintln!("DM_STORE owner cohort capture fallback: {error}"),
   }
  }
- let mut adopter=dm_output::wire_image::OutputPayloadAdopter::default();
+ context.with_output_adopter(|adopter| {
  let mut pending=Vec::new();let mut prepared=Vec::new();let mut pages=0usize;
  for (owner,locators,children) in captures{
-  if !pending.is_empty()&&(pending.len()>=32||pages.saturating_add(children.len())>64){finish_owner_captures(&stage,&mut writer,&mut pending,&mut prepared,&mut adopter)?;pages=0;}
+  if !pending.is_empty()&&(pending.len()>=32||pages.saturating_add(children.len())>64){finish_owner_captures(&stage,&mut writer,&mut pending,&mut prepared,adopter)?;pages=0;}
   let allowance=member_source::MemberSet::metadata_reservation_bound(&locators).saturating_add(64*1024);
   let admission={let mut cache=cache().lock().unwrap_or_else(|e|e.into_inner());reserve_owner_scratch(&mut cache,allowance)};
   let lease=match admission{Ok(lease)=>lease,Err(error)=>{eprintln!("DM_STORE owner cohort facade fallback: {error}");continue;}};
@@ -723,7 +723,8 @@ pub(super) fn flush_owner_publications()->Result<(),String>{
    Err(error)=>eprintln!("DM_STORE owner cohort facade fallback: {error}"),
   }
  }
- finish_owner_captures(&stage,&mut writer,&mut pending,&mut prepared,&mut adopter)
+ finish_owner_captures(&stage,&mut writer,&mut pending,&mut prepared,adopter)
+ })
 }
 fn finish_owner_captures(stage:&Arc<dm_store::ProducerStage>,writer:&mut member_source::MemberCaptureWriter,pending:&mut Vec<(PendingOwner,Vec<member_source::MemberLocator>,Vec<Key>)>,prepared:&mut Vec<member_source::PreparedMemberSet>,adopter:&mut dm_output::wire_image::OutputPayloadAdopter)->Result<(),String>{
  if pending.is_empty(){return Ok(());}

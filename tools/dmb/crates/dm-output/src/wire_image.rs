@@ -1404,6 +1404,28 @@ impl PreparedPhysicalRange {
 pub struct OutputPayloadAdopter {typed:crate::typed_pages::TypedPayloadAdopter,code:Vec<(dm_store::Store,String,VerifiedCodeHandle)>,account:Arc<AllocationAccount>,leases:Vec<AllocationReservation>}
 impl Default for OutputPayloadAdopter{fn default()->Self{let account=Arc::new(AllocationAccount::default());Self{typed:crate::typed_pages::TypedPayloadAdopter::with_account(account.clone()),code:Vec::new(),account,leases:Vec::new()}}}
 impl OutputPayloadAdopter {
+ // Fixed stack census avoids allocating another optional ownership index.
+ // Existing stage leases own process admission; this is a local lifetime bound,
+ // not a second aggregate reservation for those already admitted allocations.
+ fn receipt_stage_bytes(&self)->Option<usize>{
+  let mut stages:[Option<&dm_store::ProducerStage>;64]=std::array::from_fn(|_|None);
+  let mut count=0usize;let mut bytes=0usize;
+  for source in self.typed.receipt_sources().chain(self.code.iter().filter_map(|(_,_,handle)|handle.source.as_ref())){
+   let Some(stage)=source.stage.as_ref()else{continue;};
+   if stages[..count].iter().flatten().any(|old|old.same_owner(stage)){continue;}
+   if count==stages.len(){return None;}
+   bytes=bytes.checked_add(stage.retained_bytes())?;
+   if bytes>1024*1024{return None;}
+   stages[count]=Some(stage);count+=1;
+  }
+  Some(bytes)
+ }
+ /// Bound optional receipts retained between publication drains. Any declined
+ /// reuse returns to the original authenticated adoption path next time.
+ pub fn bound_retained_receipts(&mut self){if self.receipt_stage_bytes().is_none(){self.clear_receipts();}}
+ pub fn retained_bytes(&self)->usize{
+  std::mem::size_of::<Self>().saturating_add(self.account.live_bytes()).saturating_add(self.receipt_stage_bytes().unwrap_or(1024*1024+1))
+ }
  fn clear_receipts(&mut self){self.typed.clear_receipts();self.code=Vec::new();self.leases=Vec::new();}
  fn adopt_code(&mut self,rows:&mut [VerifiedCodeHandle],target:&dm_store::Store,stage:&dm_store::ProducerStage,code:Option<&CodeObjectStore>)->io::Result<Vec<dm_store::Key>> {
   let charge=rows.iter().fold(64*2048usize,|sum,row|sum.saturating_add(row.resident_bytes().saturating_mul(3)));

@@ -60,6 +60,8 @@ pub(crate) fn adopt_page(page:&mut PageHandle,target:&dm_store::Store,stage:&dm_
 #[derive(Default)]
 pub struct TypedPayloadAdopter {rows:Vec<(dm_store::Store,String,PageHandle)>,account:Arc<AllocationAccount>,leases:Vec<AllocationReservation>}
 impl TypedPayloadAdopter {
+ pub(crate) fn receipt_sources(&self)->impl Iterator<Item=&PageSource>{self.rows.iter().filter_map(|(_,_,page)|page.source.as_ref())}
+
  pub(crate) fn with_account(account:Arc<AllocationAccount>)->Self{Self{rows:Vec::new(),account,leases:Vec::new()}}
  pub(crate) fn clear_receipts(&mut self){self.rows=Vec::new();self.leases=Vec::new();}
  pub fn adopt(&mut self,pages:&mut [PageHandle],target:&dm_store::Store,stage:&dm_store::ProducerStage)->io::Result<Vec<dm_store::Key>> {
