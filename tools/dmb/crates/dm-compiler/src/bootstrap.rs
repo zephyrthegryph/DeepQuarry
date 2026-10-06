@@ -3818,6 +3818,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let started=std::time::Instant::now();
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers)?;
     owner_plan_time+=started.elapsed();
+    // Prefetch only the next bounded consumption cohort. The outer window
+    // retains ordered source plans and the ordinary sealing cadence.
+    const OWNER_PREFETCH_WINDOW:usize=8;
+    for (window,owner_plans) in window.chunks(OWNER_PREFETCH_WINDOW).zip(owner_plans.chunks(OWNER_PREFETCH_WINDOW)) {
+    declaration_objects::prepare_owner_admission(&mut dmb)?;
     let started=std::time::Instant::now();
     declaration_operations::prefetch(&owner_plans,session.owner_artifacts.as_ref())?;
     let closed_candidates=declaration_operations::closed_prefetch_candidates(&owner_plans,&resource_ids);
@@ -3884,8 +3889,11 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     }
     group_start+=group_len;
     }
-    {let _flush_timer=owner_phase_timer(5);declaration_objects::flush_output_window(&mut dmb)?;}
     default_wire_time+=wire_started.elapsed();
+    }
+    let seal_started=std::time::Instant::now();
+    {let _flush_timer=owner_phase_timer(5);declaration_objects::flush_output_window(&mut dmb)?;}
+    default_wire_time+=seal_started.elapsed();
     trace(&format!("type default window: owners={} cumulative_ownerplans={:.3}s cumulative_semanticplans={:.3}s cumulative_operation_prefetch={:.3}s cumulative_wire={:.3}s nested_owner_phases={}",window.len(),owner_plan_time.as_secs_f64(),default_plan_time.as_secs_f64(),operation_prefetch_time.as_secs_f64(),default_wire_time.as_secs_f64(),declaration_objects::timing_report(&owner_timing_before)));
     trace(&format!("type default window owner stages (nested cumulative): {}",owner_phase_report(&owner_phase_before)));
     }
