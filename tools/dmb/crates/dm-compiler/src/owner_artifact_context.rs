@@ -55,10 +55,10 @@ impl OwnerArtifactContext {
         let records = PackedRecords::new(store.clone(), "typed-owner-operations-v4")?;
         let publisher = ScopedRootPublisher::new(
             store.clone(),
-            format!(
-                "declaration-owner-current-v2-{}",
-                env!("DM_EMISSION_FINGERPRINT")
-            ),
+            // Scope already binds the current project/configuration. Result
+            // keys retain their emission/schema guards; ownership must replace
+            // the prior generation across compiler revisions as well.
+            "declaration-owner-current-v3",
             scope,
         )?;
         Ok(Arc::new(Self {
@@ -416,6 +416,11 @@ impl OwnerArtifactContext {
             .publisher
             .publish(&witness, None)
             .map_err(|e| e.to_string())?;
+        // Only an Applied complete current generation permits witnessed
+        // migration of this exact scope's historical selector families.
+        if let Err(error)=state.publisher.retire_previous_namespaces(&["declaration-owner-current-v2-"],64,256*1024,None){
+            eprintln!("DM_STORE owner historical scoped aliases retained conservatively: {error}");
+        }
         state
             .generation
             .mark_complete_packed_members(None)

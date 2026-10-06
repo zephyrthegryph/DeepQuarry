@@ -48,7 +48,9 @@ pub(super) fn bind(root:&std::path::Path,scope:Option<&str>)->Option<Arc<Semanti
         packed.insert(namespace.clone(),dm_store::PackedRecords::new(store.clone(),format!("{namespace}-packed-v1")).ok()?);
     }
     let publisher=match scope {
-        Some(scope)=>Some(Arc::new(Mutex::new(dm_store::ScopedRootPublisher::new(store.clone(),format!("semantic-owner-current-v1-{}",env!("DM_EMISSION_FINGERPRINT")),scope).ok()?))),
+        // The exact project/config scope owns one current generation across
+        // revisions. Fingerprinted result namespaces still guard all reuse.
+        Some(scope)=>Some(Arc::new(Mutex::new(dm_store::ScopedRootPublisher::new(store.clone(),"semantic-owner-current-v2",scope).ok()?))),
         None=>None,
     };
     let context=Arc::new(SemanticArtifactContext{store:store.clone(),packed:packed.clone(),publisher,empty_fields:Mutex::new(None),empty_field_reuses:std::sync::atomic::AtomicUsize::new(0),source_writer:Mutex::new(None),source_publication_gate:Mutex::new(())});
@@ -1084,6 +1086,9 @@ fn persist_frontier(model:&SemanticDeclarations,authored_changed:&BTreeSet<Strin
         if packed.write_many_owned(&records,&dependencies,&stage,None).ok()?!=dm_store::Commit::Applied{return None;}
         let observed=store.read_many_bounded(&[key],36,36+32,None).ok()?;
         let pin=match publisher.lock().unwrap_or_else(|error|error.into_inner()).publish(observed.witnesses.first()?,None){Ok(pin)=>pin,Err(error)=>{eprintln!("DM_STORE semantic frontier scoped publication retained prior root: {error}");return None;}};
+        if let Err(error)=publisher.lock().unwrap_or_else(|error|error.into_inner()).retire_previous_namespaces(&["semantic-owner-current-v1-"],64,256*1024,None){
+            eprintln!("DM_STORE semantic historical scoped aliases retained conservatively: {error}");
+        }
         // Eligibility is maintenance, not semantic authority. Once the alias
         // accepted this root, the model must retain its pin even if marking an
         // optional retirement receipt fails conservatively.
