@@ -22,6 +22,7 @@ fn run() -> io::Result<()> {
     let reuse_only=match mode.as_deref(){None=>false,Some("--reuse-only"|"--root-only-verified")=>true,_=>return Err(io::Error::other("unknown mode; use --reuse-only or --root-only-verified for filesystem then verified snapshot reload"))};
     if !(1..=300).contains(&seconds){return Err(io::Error::other("seconds must be 1..300 for both phases combined"));}
     std::env::set_var("DM_MEMORY_LIMIT_MB","2048");
+    std::env::set_var("DM_COMPILER_WORKERS","1");
     let _memory_guard=dm_host::install_process_budget()?;
     // This isolated cache is disposable. Hard exit also bounds blocked store IO.
     // Raw trace preserves the last gate/phase before a timeout; no fixture edits.

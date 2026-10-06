@@ -723,8 +723,8 @@ impl PreprocessCache {
         } else {
             self.entries.keys().cloned().collect()
         };
-        // Two bounded workers encode immutable chunks and publish bounded
-        // database batches. Each retains at most two MiB of serialized values;
+        // Respect the shared worker limit: one worker avoids competing writers
+        // on the transactional store. At most two workers encode bounded chunks;
         // the deterministic index is committed after both workers succeed.
         let entries = &self.entries;
         type UnitPublication=(BTreeMap<PathBuf,Vec<String>>,BTreeMap<PathBuf,dm_store::Key>,Vec<dm_store::ProducerStage>,Arc<dm_work::retained_memory::AllocationReservation>);
@@ -790,7 +790,7 @@ impl PreprocessCache {
         };
         let mut directories=if current_disk{self.disk_directories.clone()}else{BTreeMap::new()};let mut pins=Vec::new();let mut publication_leases=Vec::new();
         let mut accept=|(published,new_directories,new_pins,lease):UnitPublication|{for file in published.keys(){directories.remove(file);}index.extend(published);directories.extend(new_directories);pins.extend(new_pins);publication_leases.push(lease);};
-        if paths.len()<32{accept(publish(&paths)?);}else{let(first,second)=paths.split_at(paths.len()/2);let published=std::thread::scope(|scope|{let worker=scope.spawn(||publish(first));let second=publish(second);let first=worker.join().map_err(|_|"preprocess unit publisher panicked".to_owned())?;Ok::<_,String>((first?,second?))})?;accept(published.0);accept(published.1);}
+        if paths.len()<32||dm_work::WorkLimits::configured().workers==1{accept(publish(&paths)?);}else{let(first,second)=paths.split_at(paths.len()/2);let published=std::thread::scope(|scope|{let worker=scope.spawn(||publish(first));let second=publish(second);let first=worker.join().map_err(|_|"preprocess unit publisher panicked".to_owned())?;Ok::<_,String>((first?,second?))})?;accept(published.0);accept(published.1);}
         while index.len() > MAX_CACHED_PATHS {
             index.pop_first();
         }
