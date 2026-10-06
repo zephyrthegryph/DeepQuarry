@@ -102,7 +102,7 @@ impl Cache {
   Ok(row)
  }
  pub fn clear(&mut self){*self=Self::default();}pub fn bytes(&self)->usize{self.bytes.saturating_add(self.variables.capacity().saturating_mul(std::mem::size_of::<(u32,(Arc<VariableObservation>,usize))>()+16)).saturating_add(self.variable_order.capacity().saturating_mul(std::mem::size_of::<u32>()))}
- fn admit(&mut self,key:(bool,String),row:Arc<Projection>){let charge=row.charge()+key.1.capacity()+128;if charge>8*1024*1024{return;}self.make_room(charge);if self.rows.contains_key(&key){return;}self.bytes+=charge;self.order.push_back(key.clone());self.rows.insert(key,(row,charge));}
+ fn admit(&mut self,key:(bool,String),row:Arc<Projection>,payload_charge:usize){let charge=payload_charge+key.1.capacity()+128;if charge>8*1024*1024{return;}self.make_room(charge);if self.rows.contains_key(&key){return;}self.bytes+=charge;self.order.push_back(key.clone());self.rows.insert(key,(row,charge));}
 }
 pub(super) struct Build<'a> {cache:&'a mut Cache,validated:HashMap<(bool,u32),Option<String>>,current:HashMap<(bool,u32),Arc<Projection>>,current_bytes:usize,hits:usize,derived:usize,licensed_rows:usize,licensed_strings:usize}
 impl<'a> Build<'a> {
@@ -112,7 +112,9 @@ impl<'a> Build<'a> {
   if let Some(row)=self.current.get(&(native,id)){self.hits+=1;return Ok(Arc::clone(row));}
   let identity=dmb.list_reference_identity(id).map_err(|error|error.to_string())?;
   let key=identity.map(|identity|(native,format!("{}:{}:{}:{}",identity.kind as u8,identity.digest,identity.words,identity.width)));
-  if let Some(row)=key.as_ref().and_then(|key|self.cache.rows.get(key)).map(|(row,_)|Arc::clone(row)){
+  // The immutable payload's exact capacity charge was captured on admission.
+  // Use the stored key's capacity, not this lookup key's independent allocation.
+  if let Some((row,payload_charge))=key.as_ref().and_then(|key|self.cache.rows.get_key_value(key)).map(|(stored,(row,charge))|(Arc::clone(row),charge-stored.1.capacity()-128)){
    let strings_green=row.strings_license.as_ref().is_some_and(|license|dmb.accepts_string_prefix(license));
    let mut valid=true;for witness in &row.witnesses{
     let row_green=witness.license.as_ref().is_some_and(|license|if native{dmb.accepts_proc_row(license)}else{dmb.accepts_variable_row(license)});
@@ -124,7 +126,7 @@ impl<'a> Build<'a> {
     }
     if !strings_green&&!current_strings(dmb,&witness.strings)?{valid=false;break;}
    }
-   if valid{self.hits+=1;if self.current_bytes+row.charge()<=8*1024*1024{self.current_bytes+=row.charge();self.current.insert((native,id),Arc::clone(&row));}return Ok(row);}
+   if valid{self.hits+=1;if self.current_bytes+payload_charge<=8*1024*1024{self.current_bytes+=payload_charge;self.current.insert((native,id),Arc::clone(&row));}return Ok(row);}
    if let Some(key)=&key{if let Some((_,charge))=self.cache.rows.remove(key){self.cache.bytes=self.cache.bytes.saturating_sub(charge);self.cache.order.retain(|old|old!=key);}}
   }
   self.derived+=1;let mut row=Projection::default();let mut cacheable=key.is_some();
@@ -142,7 +144,7 @@ impl<'a> Build<'a> {
    row.strings_license=dmb.string_prefix_license();
   }
   let mut hash=Sha256::new();if !native{hash.update(b"owner-field-projection-kind-v2");}for field in &row.fields{hash.update([field.present as u8]);hash.update((field.name.len() as u64).to_le_bytes());hash.update(&field.name);hash.update(field.flags.to_le_bytes());hash.update([field.kind.is_some() as u8]);if let Some(kind)=field.kind{hash.update([kind]);}}for native in &row.native{hash.update([native.path_present as u8,native.display_present as u8]);for bytes in [&native.path,&native.display]{hash.update((bytes.len() as u64).to_le_bytes());hash.update(bytes);}}row.digest=hash.finalize().into();
-  let row=Arc::new(row);if cacheable{if let Some(key)=key{self.cache.admit(key,Arc::clone(&row));}}if self.current_bytes+row.charge()<=8*1024*1024{self.current_bytes+=row.charge();self.current.insert((native,id),Arc::clone(&row));}Ok(row)
+  let row=Arc::new(row);let payload_charge=row.charge();if cacheable{if let Some(key)=key{self.cache.admit(key,Arc::clone(&row),payload_charge);}}if self.current_bytes+payload_charge<=8*1024*1024{self.current_bytes+=payload_charge;self.current.insert((native,id),Arc::clone(&row));}Ok(row)
  }
 }
 
