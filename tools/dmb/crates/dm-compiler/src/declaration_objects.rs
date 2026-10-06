@@ -51,7 +51,7 @@ pub(super) fn discard_output_window(){OUTPUT_WINDOW.with(|window|*window.borrow_
 /// OwnerObjects retain source leases even when the optional cache evicts them.
 /// Keep 2.5 MiB of the fixed 4 MiB workspace available for authoring scratch.
 pub(super) fn prepare_owner_admission(image:&mut impl dm_output::assembly::AssemblyImage)->Result<(),String>{
- let live=declaration_operations::member_workspace_bytes();
+ let live=declaration_operations::trim_cache_only_member_sources(1536*1024);
  let pending=OUTPUT_WINDOW.with(|window|window.borrow().pending.len());
  if pending>0&&live>=1536*1024 {
   if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE owner output admission seal: owners={pending} member_workspace_bytes={live}");}

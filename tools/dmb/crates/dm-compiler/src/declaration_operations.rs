@@ -693,6 +693,26 @@ pub(super) fn record(source:&str,class:u32,mut snapshot:Snapshot,dmb:&impl Assem
  let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());retain(&mut cache,key.clone(),plan,bytes.len()*2+key.len()+128);
  if cache.store.is_some(){let charge=bytes.len()+key.len()+64;if cache.pending_bytes.saturating_add(charge)>4*1024*1024{flush_locked(&mut cache);}if cache.pending_bytes.saturating_add(charge)>4*1024*1024 {cache.pending.clear();cache.pending_bytes=0;}cache.pending_bytes+=charge;cache.pending.push((key,bytes));}
 }
+/// Drop only optional cache ownership before sealing a live producer cohort.
+/// Escaped page views and member facades retain their independently charged leases.
+pub(super) fn trim_cache_only_member_sources(target:usize)->usize {
+ let mut live=member_source::workspace_bytes();
+ if live<target{return live;}
+ let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());
+ let count=cache.group_order.len();let mut retained=0usize;
+ for _ in 0..count {
+  if live<target{break;}
+  let Some(key)=cache.group_order.pop_front()else{break;};
+  let removable=cache.groups.get(&key).is_some_and(|(members,_,_,_,_)|Arc::strong_count(members)==1);
+  if removable {
+   if let Some((_,_,_,_,charge))=cache.groups.remove(&key){cache.group_bytes=cache.group_bytes.saturating_sub(charge);}
+   live=member_source::workspace_bytes();
+  }else if cache.groups.contains_key(&key){cache.group_order.push_back(key);retained+=1;}
+ }
+ // Restore the relative LRU order of retained entries after a bounded scan.
+ cache.group_order.rotate_right(retained);
+ live
+}
 pub(super) fn member_workspace_bytes()->usize{member_source::workspace_bytes()}
 pub(super) fn resident_bytes()->usize{let cache=cache().lock().unwrap_or_else(|error|error.into_inner());member_source::workspace_bytes()+{let mut stages=HashSet::new();cache.groups.values().filter_map(|(members,_,_,_,_)|members.ownership()).filter(|stage|stages.insert(Arc::as_ptr(stage) as usize)).map(|stage|stage.retained_bytes()).sum::<usize>()}+cache.packed.as_ref().map_or(0,dm_store::PackedRecords::retained_index_bytes)+cache.bytes+cache.pending_bytes+cache.group_bytes+cache.group_order.iter().map(|key|key.capacity()+32).sum::<usize>()+cache.order.iter().map(|key|key.capacity()+32).sum::<usize>()+cache.missing.iter().map(|key|key.len()+40).sum::<usize>()+cache.group_absent.iter().map(|key|key.capacity()+40).sum::<usize>()+cache.group_absent.capacity()*std::mem::size_of::<String>()}
 pub(super) fn trim(){let mut cache=cache().lock().unwrap_or_else(|error|error.into_inner());flush_locked(&mut cache);cache.rows.clear();cache.order.clear();cache.missing.clear();cache.bytes=0;cache.groups.clear();cache.group_order.clear();cache.group_absent.clear();cache.group_bytes=0;if let Some(store)=&cache.packed{store.clear_index_cache();}}
