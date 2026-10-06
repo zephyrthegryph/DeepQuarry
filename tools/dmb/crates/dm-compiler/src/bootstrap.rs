@@ -6946,13 +6946,13 @@ fn prepare_independent_owner_group(
 }
 
 // Aggregate diagnostics only: timings nest inside whole owner/wire phases.
-const OWNER_PHASE_NAMES:[&str;13]=["group_prepare","group_composition","prepass","field_types","emit_total","window_flush","owner_finish","emit_setup","emit_members","emit_header_effects","emit_receipts","owner_admission","owner_activation"];
-thread_local!{static OWNER_PHASE_TOTALS:std::cell::RefCell<[(std::time::Duration,usize);13]>=const{std::cell::RefCell::new([(std::time::Duration::ZERO,0);13])};}
+const OWNER_PHASE_NAMES:[&str;19]=["group_prepare","group_composition","prepass","field_types","emit_total","window_flush","owner_finish","emit_setup","emit_members","emit_header_effects","emit_receipts","owner_admission","owner_activation","setup_class_lookup","setup_class_refresh","setup_inherited_receipt","setup_header_capture","setup_output_replay","setup_member_replay"];
+thread_local!{static OWNER_PHASE_TOTALS:std::cell::RefCell<[(std::time::Duration,usize);19]>=const{std::cell::RefCell::new([(std::time::Duration::ZERO,0);19])};}
 struct OwnerPhaseTimer{phase:usize,start:std::time::Instant}
 impl Drop for OwnerPhaseTimer{fn drop(&mut self){OWNER_PHASE_TOTALS.with(|totals|{let mut totals=totals.borrow_mut();totals[self.phase].0+=self.start.elapsed();totals[self.phase].1+=1;});}}
 fn owner_phase_timer(phase:usize)->Option<OwnerPhaseTimer>{static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();(*ENABLED.get_or_init(||std::env::var_os("DM_BUILD_TRACE").is_some())).then(||OwnerPhaseTimer{phase,start:std::time::Instant::now()})}
-fn owner_phase_snapshot()->[(std::time::Duration,usize);13]{OWNER_PHASE_TOTALS.with(|totals|*totals.borrow())}
-fn owner_phase_report(before:&[(std::time::Duration,usize);13])->String{let now=owner_phase_snapshot();OWNER_PHASE_NAMES.iter().enumerate().filter_map(|(at,name)|{let calls=now[at].1.saturating_sub(before[at].1);(calls>0).then(||format!("{name}={:.3}s/{calls}",now[at].0.saturating_sub(before[at].0).as_secs_f64()))}).collect::<Vec<_>>().join(" ")}
+fn owner_phase_snapshot()->[(std::time::Duration,usize);19]{OWNER_PHASE_TOTALS.with(|totals|*totals.borrow())}
+fn owner_phase_report(before:&[(std::time::Duration,usize);19])->String{let now=owner_phase_snapshot();OWNER_PHASE_NAMES.iter().enumerate().filter_map(|(at,name)|{let calls=now[at].1.saturating_sub(before[at].1);(calls>0).then(||format!("{name}={:.3}s/{calls}",now[at].0.saturating_sub(before[at].0).as_secs_f64()))}).collect::<Vec<_>>().join(" ")}
 
 fn emit_type<'a>(
     item: &'a Item,
@@ -6976,6 +6976,7 @@ fn emit_type<'a>(
     // finalization failures use the outer Result and always abort this request.
     let emitted=(||->Result<(),String>{
     let setup_timer=owner_phase_timer(7);
+    let class_lookup_timer=owner_phase_timer(13);
     if !path.starts_with('/') || path == "/" {
         return Err(format!("type path must be absolute: {path}"));
     }
@@ -7016,6 +7017,8 @@ fn emit_type<'a>(
     let previous_builtin_header = ((class_id as usize) < metadata.first_generated_class)
         .then(|| dmb.class(class_id as usize))
         .transpose().map_err(|error|error.to_string())?;
+    drop(class_lookup_timer);
+    let class_refresh_timer=owner_phase_timer(14);
     let mut implicit_ancestors = Vec::new();
     let mut ancestor = parent;
     let mut visited = HashSet::new();
@@ -7039,6 +7042,7 @@ fn emit_type<'a>(
     if explicit_parent.is_some() {
         dmb.class_mut(class_id as usize).map_err(|error|error.to_string())?.initial_ids[1] = parent;
     }
+    drop(class_refresh_timer);
     let is_const = |child: &Item| {
         child.kind == ItemKind::Var && child.header.split('=').next()
             .is_some_and(|header| header.split('/').any(|part| part.trim() == "const"))
@@ -7047,15 +7051,16 @@ fn emit_type<'a>(
     // Empty/proc-only owners have no symbolic member template. Their current
     // parent facts are demand-derived later if a real member owner reads them.
     if !group_preapplied&&has_owner_program&&(class_id as usize)>=metadata.first_generated_class {
+        let _inherited_timer=owner_phase_timer(15);
         declaration_objects::prepare_inherited_receipt(class_id,parent,dmb,metadata)?;
     }
-    let mut header_input=if !group_preapplied&&has_owner_program&&audit.is_none(){declaration_objects::begin_output_header(class_id,dmb,metadata)?}else{None};
-    let output_replayed=group_preapplied||match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic,metadata)?,None=>false};
+    let mut header_input={let _header_timer=owner_phase_timer(16);if !group_preapplied&&has_owner_program&&audit.is_none(){declaration_objects::begin_output_header(class_id,dmb,metadata)?}else{None}};
+    let output_replayed={let _output_timer=owner_phase_timer(17);group_preapplied||match header_input.as_ref(){Some(input)=>declaration_objects::replay_output(input,class_id,dmb,strings,resources,classes,pending_dynamic,metadata)?,None=>false}};
     // Reconstruct the complete current input before any fallback derivation or
     // header capture; a partial receipt is only an output admission probe.
-    if !output_replayed&&has_owner_program&&audit.is_none(){header_input=declaration_objects::begin_header(item,class_id,dmb,metadata)?;}
-    let output_capture=if output_replayed{None}else{match header_input.as_ref(){Some(input)=>declaration_objects::begin_output(input,class_id,dmb,pending_dynamic)?,None=>None}};
-    let owner_replayed=output_replayed||(has_owner_program&&declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?);
+    if !output_replayed&&has_owner_program&&audit.is_none(){let _header_timer=owner_phase_timer(16);header_input=declaration_objects::begin_header(item,class_id,dmb,metadata)?;}
+    let output_capture={let _header_timer=owner_phase_timer(16);if output_replayed{None}else{match header_input.as_ref(){Some(input)=>declaration_objects::begin_output(input,class_id,dmb,pending_dynamic)?,None=>None}}};
+    let owner_replayed={let _member_replay_timer=owner_phase_timer(18);output_replayed||(has_owner_program&&declaration_objects::replay_members(item,owner_plan,class_id,dmb,strings,resources,metadata,pending_dynamic)?)};
     drop(setup_timer);
     let member_timer=owner_phase_timer(8);
     let mut unresolved:Vec<_>=if owner_replayed{Vec::new()}else{
