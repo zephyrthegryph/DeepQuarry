@@ -330,6 +330,25 @@ struct SourcePlanRow {path:String,identity:String,semantic:String,result:dm_stor
 #[derive(Clone)]
 struct OwnerPlanRoute {shard:Arc<SourceShard>,slot:usize,occurrence:Option<usize>,read_lease:Option<Arc<SourceLease>>}
 impl OwnerPlanRoute {fn plan(&self)->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{self.shard.plan(self.slot)}}
+// Group only genuinely requested routes by their captured producer. Pointer
+// equality selects a transport group; plans_many still authenticates every
+// exact current descriptor and preserves each requested slot.
+fn demanded_route_plans(routes:&[&OwnerPlanRoute])->Result<Option<Vec<Arc<default_plans::OwnerDeclarationPlan>>>,String>{
+    if routes.len()>64{return Err("changed owner route window exceeds64".into());}
+    let Some(_metadata)=reserve_source(routes.len().saturating_mul(1024).saturating_add(4096))else{return Ok(None);};
+    let mut output=vec![None;routes.len()];
+    let mut done=[false;64];
+    for first in 0..routes.len(){
+        if done[first]{continue;}
+        let shard=&routes[first].shard;
+        let mut positions=Vec::with_capacity(routes.len());let mut slots=Vec::with_capacity(routes.len());
+        for(at,route)in routes.iter().enumerate(){if !done[at]&&Arc::ptr_eq(shard,&route.shard){positions.push(at);slots.push(route.slot);done[at]=true;}}
+        let Some(plans)=shard.plans_many_optional(&slots)?else{return Ok(None);};
+        if plans.len()!=positions.len(){return Err("changed owner route batch extent mismatch".into());}
+        for(at,plan)in positions.into_iter().zip(plans){output[at]=Some(plan);}
+    }
+    output.into_iter().map(|plan|plan.ok_or_else(||"changed owner route batch incomplete".into())).collect::<Result<Vec<_>,_>>().map(Some)
+}
 struct SourceRoutePage {bytes:Vec<u8>,_lease:SourceLease}
 #[derive(Default)]
 struct SourcePlanWindow {rows:BTreeMap<String,Arc<default_plans::OwnerDeclarationPlan>>,route_pages:BTreeMap<String,Arc<SourceRoutePage>>,account:Arc<dm_output::retained_memory::AllocationAccount>}
@@ -392,12 +411,23 @@ impl SourceShard {
   let store=self.source_store.as_ref().ok_or("source owner store unavailable")?;
   Self::read_plan_rows(store,&selected)
  }
+ // Optional grouping may fall back to the original per-owner traversal when
+ // escaped decoded leases prevent simultaneous batch admission.
+ fn plans_many_optional(&self,slots:&[usize])->Result<Option<Vec<Arc<default_plans::OwnerDeclarationPlan>>>,String>{
+  if self.frontier_only{return self.owned_source()?.plans_many_optional(slots);}
+  let Some(rows)=self.plan_rows.as_ref()else{return self.plans_many(slots).map(Some);};
+  let selected=slots.iter().map(|slot|rows.get(*slot).ok_or_else(||"source owner ordinal invalid".to_owned())).collect::<Result<Vec<_>,_>>()?;
+  Self::read_plan_rows_inner(self.source_store.as_ref().ok_or("source owner store unavailable")?,&selected,true)
+ }
  // Callers retain every issued shard/root throughout this shared transport.
  // Only same-store current descriptors enter; decoding/admission remains the
  // existing single source-plan producer cache, never a second answer cache.
  fn read_plan_rows(store:&Store,rows:&[&SourcePlanRow])->Result<Vec<Arc<default_plans::OwnerDeclarationPlan>>,String>{
+  Self::read_plan_rows_inner(store,rows,false)?.ok_or_else(||"source owner batch unexpectedly deferred".into())
+ }
+ fn read_plan_rows_inner(store:&Store,rows:&[&SourcePlanRow],optional:bool)->Result<Option<Vec<Arc<default_plans::OwnerDeclarationPlan>>>,String>{
   if rows.len()>1024{return Err("source owner batch input exceeds1024".into());}
-  let _metadata=reserve_source(rows.len().saturating_mul(512)+4096).ok_or("source owner batch metadata exceeds admission")?;
+  let _metadata=match reserve_source(rows.len().saturating_mul(512)+4096){Some(lease)=>lease,None if optional=>return Ok(None),None=>return Err("source owner batch metadata exceeds admission".into())};
   let mut output=vec![None;rows.len()];let mut missing=Vec::new();
   {let window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
    for(at,wanted)in rows.iter().enumerate(){
@@ -415,7 +445,7 @@ impl SourceShard {
      let group=&missing[cursor..cursor+count];
      let descriptor_bytes=group.iter().map(|at|rows[*at].identity.len()*8+namespace.len()*4+1024).sum::<usize>();
      if let Some(lease)=reserve_source(count*1024*1024+descriptor_bytes+4096){break lease;}
-     if count==1{return Err("source owner batch transport exceeds working admission".into());}
+     if count==1{if optional{return Ok(None);}return Err("source owner batch transport exceeds working admission".into());}
      count=(count/2).max(1);
     };
     let group=&missing[cursor..cursor+count];
@@ -424,27 +454,40 @@ impl SourceShard {
     // A descriptor from another producer cannot redirect the common reader.
     let bytes=query.read_many(&descriptors,1024*1024,8*1024*1024,None).map_err(|e|e.to_string())?;
     if bytes.len()!=group.len(){return Err("source owner batch extent mismatch".into());}
-    for(at,bytes)in group.iter().zip(bytes){let bytes=bytes.ok_or("owned source owner payload absent")?;output[*at]=Some(Self::decode_plan(rows[*at],&bytes)?);}
+    if optional{
+     let allowance=bytes.iter().try_fold(0usize,|sum,bytes|->Result<usize,String>{
+      let bytes=bytes.as_ref().ok_or("owned source owner payload absent")?;
+      let bound=source_budget::allocation_bound(bytes).map_err(|e|e.to_string())?.ok_or("unsupported source owner allocation framing")?;
+      sum.checked_add(bound).ok_or_else(||"source owner batch allocation overflow".into())
+     })?;
+     let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
+     if window.account.live_bytes().saturating_add(allowance)>LIMIT{window.rows.clear();window.route_pages.clear();}
+     if window.account.live_bytes().saturating_add(allowance)>LIMIT{return Ok(None);}
+    }
+    for(at,bytes)in group.iter().zip(bytes){let bytes=bytes.ok_or("owned source owner payload absent")?;let Some(plan)=Self::decode_plan_inner(rows[*at],&bytes,optional)?else{return Ok(None);};output[*at]=Some(plan);}
     cursor+=count;
    }
   }
-  output.into_iter().map(|row|row.ok_or_else(||"source owner batch omitted row".into())).collect()
+  output.into_iter().map(|row|row.ok_or_else(||"source owner batch omitted row".into())).collect::<Result<Vec<_>,_>>().map(Some)
  }
  fn decode_plan(wanted:&SourcePlanRow,bytes:&[u8])->Result<Arc<default_plans::OwnerDeclarationPlan>,String>{
+  Self::decode_plan_inner(wanted,bytes,false)?.ok_or_else(||"source owner decode unexpectedly deferred".into())
+ }
+ fn decode_plan_inner(wanted:&SourcePlanRow,bytes:&[u8],optional:bool)->Result<Option<Arc<default_plans::OwnerDeclarationPlan>>,String>{
   let account=Arc::clone(&source_plan_window().lock().unwrap_or_else(|e|e.into_inner()).account);
   let allowance=source_budget::allocation_bound(bytes).map_err(|e|e.to_string())?.ok_or("unsupported source owner allocation framing")?;
   let mut reservation={let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
-   if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Arc::clone(plan));}
+   if let Some(plan)=window.rows.get(&wanted.identity){if plan.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Some(Arc::clone(plan)));}
    if account.live_bytes().saturating_add(allowance)>LIMIT||window.rows.len()>=64{window.rows.clear();window.route_pages.clear();}
-   account.try_reserve(allowance,LIMIT).ok_or("source owner concurrent decode exceeds retained bound")?};
+   match account.try_reserve(allowance,LIMIT){Some(lease)=>lease,None if optional=>return Ok(None),None=>return Err("source owner concurrent decode exceeds retained bound".into())}};
   let mut plan:default_plans::OwnerDeclarationPlan=rmp_serde::from_slice(bytes).map_err(|e|format!("source owner payload: {e}"))?;
   if plan.identity!=wanted.identity||plan.semantic_identity!=wanted.semantic{return Err("source owner payload identity mismatch".into());}
   let charge=plan_charge(&plan)+wanted.identity.len()+128;
   let mut window=source_plan_window().lock().unwrap_or_else(|e|e.into_inner());
-  if let Some(existing)=window.rows.get(&wanted.identity){if existing.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Arc::clone(existing));}
+  if let Some(existing)=window.rows.get(&wanted.identity){if existing.semantic_identity!=wanted.semantic{return Err("cached source owner semantic mismatch".into());}return Ok(Some(Arc::clone(existing)));}
   if charge>allowance{return Err("source owner decoded allocation exceeds admitted bound".into());}
   reservation.resize(charge);plan.source_lease=Some(Arc::new(reservation));let plan=Arc::new(plan);
-  window.rows.insert(wanted.identity.clone(),Arc::clone(&plan));Ok(plan)
+  window.rows.insert(wanted.identity.clone(),Arc::clone(&plan));Ok(Some(plan))
 
  }
 
@@ -1752,16 +1795,48 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
     let changed_paths:BTreeSet<_>=next.iter().filter(|(path,identity)|recipes.get(*path)!=Some(*identity)).map(|(path,_)|path.clone()).chain(removed.iter().cloned()).collect();
     let _owners_changed=!changed.is_empty()||!removed.is_empty();
     for path in removed {recipes.remove(&path);if let Some(base)=builtins.owners.get(&path) {owners.insert(path,Arc::clone(base));} else {owners.remove(&path);}}
-    let mut reused=0;let mut rebuilt=0;
-    for (path,recipe) in next {
-        if recipes.get(&path)==Some(&recipe) {reused+=1;continue;}
-        // The complete current source routes minted this recipe. An exact
-        // content-addressed owner already restored above needs no plan payloads.
-        let owner=if let Some(owner)=load_owner(&recipe){owner}else{
-            let plans=groups[&path].iter().map(OwnerPlanRoute::plan).collect::<Result<Vec<_>,_>>()?;
-            owner_fragment(&recipe,builtins.owners.get(&path),&path,&plans)
+    let mut reused=0;let mut rebuilt=0;let mut demand_batches=0usize;let mut batched_routes=0usize;let mut scalar_owners=0usize;
+    let mut next=next.into_iter().peekable();
+    while next.peek().is_some(){
+        // Bounded compact owner window; no AST or speculative neighboring plans
+        // are retained. A large single owner keeps the existing scalar fallback.
+        let Some(_window)=reserve_source(64*1024)else{
+            let(path,recipe)=next.next().expect("changed owner peeked");
+            if recipes.get(&path)==Some(&recipe){reused+=1;continue;}
+            let owner=if let Some(owner)=load_owner(&recipe){owner}else{
+                scalar_owners+=1;
+                let plans=groups[&path].iter().map(OwnerPlanRoute::plan).collect::<Result<Vec<_>,_>>()?;
+                owner_fragment(&recipe,builtins.owners.get(&path),&path,&plans)
+            };
+            owners.insert(path.clone(),owner);recipes.insert(path,recipe);rebuilt+=1;continue;
         };
-        owners.insert(path.clone(),owner);recipes.insert(path,recipe);rebuilt+=1;
+        let mut pending=Vec::with_capacity(32);let mut route_count=0usize;
+        while let Some((path,recipe))=next.peek(){
+            if recipes.get(path)==Some(recipe){reused+=1;next.next();continue;}
+            let count=groups[path].len();
+            if !pending.is_empty()&&(pending.len()>=32||route_count.saturating_add(count)>64){break;}
+            let(path,recipe)=next.next().expect("changed owner peeked");
+            // The complete current source routes minted this recipe. A restored
+            // exact owner needs no plan demand at all.
+            let cached=load_owner(&recipe);
+            if cached.is_none(){route_count=route_count.saturating_add(count);}
+            pending.push((path,recipe,cached));
+            if route_count>64{break;}
+        }
+        let mut routes=Vec::with_capacity(route_count.min(64));
+        if route_count<=64{for(path,_,cached)in &pending{if cached.is_none(){routes.extend(groups[path].iter());}}}
+        let batch=if route_count<=64{demanded_route_plans(&routes)?}else{None};
+        let batched=batch.is_some();if batched&&route_count>0{demand_batches+=1;batched_routes+=route_count;}let mut demanded=batch.unwrap_or_default().into_iter();
+        for(path,recipe,cached)in pending{
+            let owner=if let Some(owner)=cached{owner}else{
+                let plans=if batched{
+                    demanded.by_ref().take(groups[&path].len()).collect::<Vec<_>>()
+                }else{scalar_owners+=1;groups[&path].iter().map(OwnerPlanRoute::plan).collect::<Result<Vec<_>,_>>()?};
+                if plans.len()!=groups[&path].len(){return Err("changed owner demanded plan extent mismatch".into());}
+                owner_fragment(&recipe,builtins.owners.get(&path),&path,&plans)
+            };
+            owners.insert(path.clone(),owner);recipes.insert(path,recipe);rebuilt+=1;
+        }
     }
     let mut changed_globals=BTreeSet::new();
     for name in &affected_globals {
@@ -1784,7 +1859,7 @@ fn compose_shards(shards:&[Arc<SourceShard>],modified:&[Item],builtin:&Dmb,built
         model.frontier_pin=Some(pin);model.frontier_directory=Some(directory);
     }else{model.frontier_directory=None;}
     let model=Arc::new(model);
-    if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE symbolic owner DAG: {reused} unchanged, {rebuilt} changed/imported cached shard recipes in {:.3}s",started.elapsed().as_secs_f64());}
+    if std::env::var_os("DM_BUILD_TRACE").is_some() {eprintln!("DM_BUILD_TRACE symbolic owner DAG: {reused} unchanged, {rebuilt} changed/imported cached shard recipes in {:.3}s demanded_batches={demand_batches} batched_routes={batched_routes} scalar_owners={scalar_owners}",started.elapsed().as_secs_f64());}
     Ok(model)
 }
 pub(super) fn resident_bytes()->usize {
