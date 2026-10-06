@@ -80,6 +80,57 @@ impl ScopedRootPublisher{
             Commit::Conflict=>Err(io::Error::new(io::ErrorKind::WouldBlock,"producer aliases changed during window publication")),
         }
     }
+    /// Explicit migration of known fingerprinted producer aliases for this
+    /// exact scope. A complete current stable alias/root must already be Applied
+    /// and pinned; both current witnesses guard every legacy deletion. This is
+    /// never a generic namespace/age-based eviction capability.
+    pub fn retire_previous_namespaces(&self,prefixes:&[&str],max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>)->io::Result<RootRetirementStats>{
+        const CURSOR:TableDefinition<&str,&str>=TableDefinition::new("scoped_alias_migration_cursor_v1");
+        if max_rows==0||max_rows>64||max_bytes==0||max_bytes>256*1024||prefixes.is_empty()||prefixes.len()>2{return Err(io::Error::new(io::ErrorKind::InvalidInput,"scoped alias migration bounds"));}
+        let permitted=match self.alias.namespace.as_str(){"semantic-owner-current-v2"=>"semantic-owner-current-v1-","declaration-owner-current-v3"=>"declaration-owner-current-v2-",_=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"unknown stable producer alias family"))};
+        if prefixes.iter().any(|prefix|*prefix!=permitted){return Err(io::Error::new(io::ErrorKind::InvalidInput,"unknown previous producer alias family"));}
+        let (current_alias,current_root)=self.read_alias(cancel)?;
+        let root=current_root.ok_or_else(||io::Error::new(io::ErrorKind::WouldBlock,"stable producer alias has no current root"))?;
+        if !self.current.as_ref().is_some_and(|pin|pin.matches_source(&self.store,&root)){return Err(io::Error::new(io::ErrorKind::WouldBlock,"stable producer alias is not the pinned Applied generation"));}
+        let account=std::sync::Arc::new(dm_work::retained_memory::AllocationAccount::default());
+        let _lease=account.try_reserve(max_bytes.saturating_mul(4).saturating_add(64*1024),2*1024*1024).ok_or_else(||io::Error::new(io::ErrorKind::Unsupported,"scoped alias migration scratch pressure"))?;
+        let range_prefix=format!("{{\"namespace\":\"{permitted}");
+        let cursor_name=format!("{:x}",Sha256::digest(self.alias.encode()?.as_bytes()));
+        let (old,scanned,bytes,complete)=self.store.session.transaction(&self.store,cancel,|tx|{
+            let mut state=tx.open_table(CURSOR).map_err(error)?;
+            let previous=state.get(cursor_name.as_str()).map_err(error)?.map(|value|{let value=value.value();if value.len()>max_bytes||!value.starts_with(&range_prefix){return Err(invalid_data("invalid scoped alias migration cursor"));}Ok(value.to_owned())}).transpose()?;
+            let heads=tx.open_table(HEADS).map_err(error)?;
+            let mut old=Vec::new();let mut scanned=0usize;let mut bytes=0usize;let mut last=None;let mut complete=true;
+            for row in heads.range(previous.as_deref().unwrap_or(&range_prefix)..).map_err(error)?{
+                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"scoped alias migration cancelled"));}
+                let (name,head)=row.map_err(error)?;let name=name.value();
+                if !name.starts_with(&range_prefix){break;}
+                if previous.as_deref()==Some(name){continue;}
+                let cost=name.len().saturating_add(head.value().len()).saturating_add(256);
+                if scanned==max_rows||cost>max_bytes.saturating_sub(bytes){if scanned==0{return Err(io::Error::new(io::ErrorKind::InvalidInput,"scoped alias migration row exceeds budget"));}complete=false;break;}
+                scanned+=1;bytes+=cost;last=Some(name.to_owned());
+                let key:Key=serde_json::from_str(name).map_err(error)?;
+                let suffix=key.namespace.strip_prefix(permitted).unwrap_or("");
+                if key.name==self.alias.name&&suffix.len()==64&&suffix.bytes().all(|byte|byte.is_ascii_hexdigit()){
+                    old.push(ReadWitness{key,value_digest:Some(immutable_records::decode_head(head.value())?.0)});
+                }
+            }
+            drop(heads);
+            let next=if complete{None}else{last.or_else(||previous.clone())};let changed=next!=previous;
+            if changed{if let Some(next)=&next{state.insert(cursor_name.as_str(),next.as_str()).map_err(error)?;}else{state.remove(cursor_name.as_str()).map_err(error)?;}}
+            drop(state);
+            Ok((if changed{Commit::Applied}else{Commit::Conflict},(old,scanned,bytes,complete),next.as_ref().map_or(256,|value|value.len()+256)))
+        })?;
+        let mut stats=RootRetirementStats{scanned,metadata_bytes:bytes,complete_pass:complete,..Default::default()};
+        if old.is_empty(){return Ok(stats);}
+        let changes=old.iter().map(|row|Change::Delete(row.key.clone())).collect::<Vec<_>>();
+        let mut witnesses=old;witnesses.push(current_alias);witnesses.push(root);
+        match self.store.commit(&witnesses,&changes,cancel){
+            Ok(Commit::Applied)=>stats.deleted=changes.len(),Ok(Commit::Conflict)=>stats.conflicts=changes.len(),
+            Err(error)if error.kind()==io::ErrorKind::WouldBlock=>stats.protected=changes.len(),Err(error)=>return Err(error),
+        }
+        Ok(stats)
+    }
     /// Explicitly release this scope's persistent ownership. Live reader pins
     /// continue to protect their immutable generations independently.
     pub fn clear(&mut self,cancel:Option<&AtomicBool>)->io::Result<()>{
