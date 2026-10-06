@@ -128,6 +128,13 @@ impl ProducerStage{
             let mask=current.iter().zip(roots).map(|(actual,(expected,_))|actual==*expected).collect::<Vec<_>>();
             let matched=current.into_iter().zip(&mask).filter_map(|(row,accepted)|accepted.then_some(row)).collect::<Vec<_>>();
             let members=matched.iter().map(|row|row.key.clone()).collect::<Vec<_>>();
+            // Exact current heads are validated while both source stages and
+            // target ownership remain live. Existing ownership needs no write;
+            // dropping this transaction also handles an all-false mask.
+            if members.iter().all(|key|state.members.contains(key)){
+                if cancel.is_some_and(|flag|flag.load(Ordering::Relaxed)){return Err(io::Error::new(io::ErrorKind::Interrupted,"store publication cancelled"));}
+                return Ok((mask,None));
+            }
             // Matched heads were checked in this exact write transaction; only
             // the accepted stage/group witnesses still need publication checks.
             let(result,delta)=self.commit_owned_transaction(&self.0.store,&[],None,&BTreeMap::new(),&[],&members,&[],cancel,&state,Some(&tx))?;
