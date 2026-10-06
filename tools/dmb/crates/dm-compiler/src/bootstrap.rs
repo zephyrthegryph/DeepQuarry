@@ -3813,7 +3813,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     if let Some(context)=session.owner_artifacts.as_ref(){context.begin_generation()?;}
     // Keep prepared member payload/metadata close to consumption within the
     // bounded member workspace; byte-pressure guards remain authoritative.
-    const OWNER_EMISSION_WINDOW:usize=32;
+    const OWNER_EMISSION_WINDOW:usize=64;
     for window in type_items.chunks(OWNER_EMISSION_WINDOW) {
     let started=std::time::Instant::now();
     let owner_plans=semantic_declarations.authored_owner_plans(window,workers)?;

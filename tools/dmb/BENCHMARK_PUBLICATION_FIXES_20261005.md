@@ -366,3 +366,11 @@ SHA witnesses and grouped pins are authenticated before attaching authority.
 Direct-publication batching also groups actual member-page writes before
 facades and parent metadata; its final review/build are pending. These changes
 are not yet measured, and no successful output is claimed.
+
+## Y: bounded owner publication and payload binding
+
+Compiler source 0b6d539bbe built successfully with Cargo -j1 in 5m27s after repairing a private-field accounting accessor. Y ran the resulting executable (SHA b0a901c47fe3208235ab2cc30dc96ba12f2baab69a3bd74da545678b07950b77) with two workers, 2048 MiB process limit and 1536 MiB retained budget. It stopped at 295.071 s without DMB/RSC output. Peak private memory was 1384251392 bytes; OS read/write counts were 27589556812/19947401218 bytes. No edit cases ran.
+
+Declaration snapshot completed at 20.018 s; type defaults began at 82.411 s. At 262.201 s, 23520 owners had been emitted with cumulative wire time 147.986 s. Nested counters: window_flush 94.173 s/735, emit_total 52.345 s, owner_finish 7.892 s, owner_admission 7.627 s, owner_activation 2.082 s. These counters overlap and are not a partition. Storage publication remains dominant; this is not a successful end-to-end benchmark.
+
+The next source change raises the scheduling window from 32 to 64 while retaining byte-pressure guards and internal 32-owner storage cohorts. A separate unsuccessful-trim watermark retries on cache mutations, owner cleanup and at least every sixteen unchanged calls. Neither change is included in Y. Z uses the exact same executable as Y to measure warmed-cache behavior before rebuilding again.
