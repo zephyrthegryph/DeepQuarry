@@ -17,18 +17,22 @@ fn publish_inner(store:&Store,recipes:&[child_results::Recipe],project:&Path,sta
  let query=QueryResults::new(store.clone(),NAMESPACE)?;
  let mut readsets=readset_transport::Session::with_parent(store,project,stage);
  let mut pages=Vec::new();let mut rows=Vec::new();let mut bytes=0usize;let mut total=0usize;
- let flush=|rows:&mut Vec<Row>,pages:&mut Vec<QueryResultDescriptor>|->Result<(),PublicationError>{
+ let flush=|rows:&mut Vec<Row>,pages:&mut Vec<QueryResultDescriptor>,readsets:&mut readset_transport::Session<'_>|->Result<(),PublicationError>{
   let payload=serde_json::to_vec(rows).map_err(|e|e.to_string())?;if payload.len()>1024*1024{return Err("recipe page payload bound".into());}
+  // Every planned read root and its descendants become Applied in this same
+  // stage before the recipe page exposes their dependency edges.
+  readsets.flush()?;
   let dependencies=rows.iter().map(|row|row.reads.locator()).collect();pages.push(addressed(&query,payload,dependencies,stage)?);rows.clear();Ok(())
  };
  for recipe in recipes{
-  let descriptor=readsets.publish(&recipe.result.current())?;
+  if rows.len()>=64{flush(&mut rows,&mut pages,&mut readsets)?;bytes=0;}
+  let descriptor=readsets.prepare(&recipe.result.current())?;
   let row=Row{path:recipe.path.strip_prefix(project).unwrap_or(&recipe.path).to_path_buf(),writes:recipe.writes.clone(),directories:recipe.directories.iter().map(|change|match change{FileDirChange::Push(path,value)=>FileDirChange::Push(path.strip_prefix(project).unwrap_or(path).to_path_buf(),value.clone()),FileDirChange::Pop=>FileDirChange::Pop}).collect(),effect:recipe.result.effect,reads:descriptor,license:recipe.result.license()};
   let size=serde_json::to_vec(&row).map_err(|e|e.to_string())?.len();total=total.saturating_add(size+2);if total>LIMIT{return Err("recipe transport exceeds2MiB".into());}
-  if !rows.is_empty()&&(rows.len()>=64||bytes.saturating_add(size)>512*1024){flush(&mut rows,&mut pages)?;bytes=0;}
+  if !rows.is_empty()&&bytes.saturating_add(size)>512*1024{flush(&mut rows,&mut pages,&mut readsets)?;bytes=0;}
   bytes+=size;rows.push(row);
  }
- if !rows.is_empty(){flush(&mut rows,&mut pages)?;}
+ if !rows.is_empty(){flush(&mut rows,&mut pages,&mut readsets)?;}
  if pages.len()>1023{return Err("recipe root fanout bound".into());}
  let payload=serde_json::to_vec(&Root{version:1,pages:pages.clone()}).map_err(|e|e.to_string())?;
  if payload.len()>32*1024{return Err("recipe root metadata bound".into());}

@@ -18,17 +18,23 @@ impl<'a> Session<'a>{
   self.writer=Some(Writer{query:QueryResults::new(self.store.clone(),NAMESPACE)?,stage:self.stage.clone(),project:self.project,memo:BTreeMap::new(),bytes:0,rows:0,pending:Vec::new(),pending_bytes:0});Ok(())
  }
  pub fn publish(&mut self,node:&Arc<ReadNode>)->Result<QueryResultDescriptor,PublicationError>{
+  let descriptor=self.prepare(node)?;self.flush()?;Ok(descriptor)
+ }
+ /// Private planning only: parents must call flush before publishing edges to
+ /// these descriptors. Rotation also flushes earlier issued dependencies.
+ pub fn prepare(&mut self,node:&Arc<ReadNode>)->Result<QueryResultDescriptor,PublicationError>{
   if self.writer.is_none(){self.reset()?;}
   let result=self.writer.as_mut().unwrap().node(node,0);
   let descriptor=match result{
    Ok(value)=>value,
    Err(PublicationError::Message(error)) if error=="readset transport byte bound"||error=="readset transport node bound"=>{
-    self.reset()?;self.writer.as_mut().unwrap().node(node,0)?
+    self.flush()?;self.reset()?;self.writer.as_mut().unwrap().node(node,0)?
    },
    Err(error)=>return Err(error),
   };
-  self.writer.as_mut().unwrap().flush()?;Ok(descriptor)
+  Ok(descriptor)
  }
+ pub fn flush(&mut self)->Result<(),PublicationError>{if let Some(writer)=self.writer.as_mut(){writer.flush()?;}Ok(())}
 }
 pub(super) fn publish_owned(store:&Store,node:&Arc<ReadNode>,project:&Path,stage:&ProducerStage)->Result<QueryResultDescriptor,PublicationError>{
  Session::with_parent(store,project,stage).publish(node)
