@@ -28,3 +28,26 @@ impl Store {
         result.map(|_|())
     }
 }
+
+#[derive(Debug,Default)]
+pub(super) struct CooperativeMaintenanceStats {pub candidates:usize,pub reclaimed:usize,pub deferred:usize,pub declined:bool}
+impl Store {
+    /// One round-robin phase per due producer lifetime; all selection/deletion
+    /// authority stays in the exact collectors. No sessions or namespace guesses.
+    pub(super) fn cooperative_maintenance_step(&self,phase:usize,deadline:Instant,cancel:Option<&AtomicBool>)->io::Result<CooperativeMaintenanceStats>{
+        if Instant::now()>=deadline{return Ok(CooperativeMaintenanceStats{declined:true,..Default::default()});}
+        // Protection owns its existing <=8MiB admission. The other sequential
+        // phases use the same16MiB maintenance workspace as startup cleanup.
+        if phase==0 {
+            return self.reclaim_abandoned_protection_until(128,1024*1024,cancel,Some(deadline)).map(|stats|CooperativeMaintenanceStats{candidates:stats.scanned,reclaimed:stats.reclaimed,deferred:stats.deferred,declined:false});
+        }
+        let account=std::sync::Arc::new(dm_work::retained_memory::AllocationAccount::default());
+        let Some(_lease)=account.try_reserve(16*1024*1024,16*1024*1024)else{return Ok(CooperativeMaintenanceStats{declined:true,..Default::default()});};
+        match phase {
+            1=>self.maintain_retirable_roots_until(128,1024*1024,cancel,Some(deadline)).map(|stats|CooperativeMaintenanceStats{candidates:stats.scanned,reclaimed:stats.deleted,deferred:0,declined:false}),
+            2=>self.maintain_dependencies_until(256,4*1024*1024,cancel,Some(deadline)).map(|stats|CooperativeMaintenanceStats{candidates:stats.scanned,reclaimed:stats.pages_deleted,deferred:0,declined:false}),
+            3=>self.maintain_payloads_until(256,4*1024*1024,cancel,Some(deadline)).map(|stats|CooperativeMaintenanceStats{candidates:stats.payloads_scanned.saturating_add(stats.heads_scanned),reclaimed:stats.payloads_deleted,deferred:0,declined:false}),
+            _=>Err(io::Error::new(io::ErrorKind::InvalidInput,"cooperative maintenance phase")),
+        }
+    }
+}

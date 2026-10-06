@@ -1873,7 +1873,7 @@ fn persist_procedure_range(
     capture:ProcedureRangeCapture,link_context:&str,keys:&[crate::ProcKey],
     graph:&mut crate::ProjectProcedureGraph,fragments:&mut procedure_fragments::ProcedureFragments,
     image:&mut dm_output::wire_image::WireImageBuilder,emitted:&ordered_rows::OrderedRows<PhysicalEmittedProc>,argument_sources:usize,
-    strings:&StringIndex,resources:&HashMap<String,u32>,globals:&Globals,prefix:&mut range_recipe::PrefixProcedures,
+    strings:&StringIndex,resources:&HashMap<String,u32>,globals:&Globals,reverse_globals:&mut range_recipe::ReverseGlobals<'_>,prefix:&mut range_recipe::PrefixProcedures,
     composition:&mut output_composition::OutputComposition,physical_queries:&mut crate::physical_projection::Queries,physical_domains:&[crate::physical_projection::DomainReceipt],
 ) ->Result<(),String> {
     if argument_sources!=capture.argument_sources||emitted.len().checked_sub(capture.emitted_start)!=Some(capture.end-capture.start) {return Ok(());}
@@ -1921,7 +1921,7 @@ fn persist_procedure_range(
     let mut observation_seconds=0.0;
     if let Some(portable_proof)=validated_semantic.as_deref()
         .and_then(|semantic|range_recipe::proof(semantic,&capture.debug)) {
-        match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,strings,prefix,keys) {
+        match range_recipe::finish(capture.portable,&row.physical,image,portable_proof.clone(),proof,&row.emitted,resources,globals,reverse_globals,strings,prefix,keys) {
             Ok(portable)=>{
                 portable_finish_seconds=phase_started.elapsed().as_secs_f64();
                 let phase_started=std::time::Instant::now();
@@ -1944,7 +1944,15 @@ fn persist_procedure_range(
     fragments.stats.range_capture_seconds+=started.elapsed().as_secs_f64();
     if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE procedure range persistence: start={} end={} export_seconds={export_seconds:.6} physical_seconds={physical_seconds:.6} portable_finish_seconds={portable_finish_seconds:.6} portable_publication_seconds={portable_publication_seconds:.6} observation_seconds={observation_seconds:.6} elapsed_seconds={:.6}",capture.start,capture.end,started.elapsed().as_secs_f64());}
     composition.finalize_object(&row.proof)?;
-    if let Err(error)=composition.publish_completed_prefix(fragments){if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}static PREFIX_DECLINES:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);if PREFIX_DECLINES.fetch_add(1,std::sync::atomic::Ordering::Relaxed)<16{eprintln!("DM_STORE completed output prefix publication fallback: {error}");}}
+    checkpoint_completed_output_prefix(composition,fragments)?;
+    Ok(())
+}
+fn checkpoint_completed_output_prefix(composition:&mut output_composition::OutputComposition,fragments:&mut procedure_fragments::ProcedureFragments)->Result<(),String>{
+    if let Err(error)=composition.publish_completed_prefix(fragments){
+        if dm_output::source_error::is_required_source_error(&error){return Err(error.to_string());}
+        static PREFIX_DECLINES:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);
+        if PREFIX_DECLINES.fetch_add(1,std::sync::atomic::Ordering::Relaxed)<16{eprintln!("DM_STORE completed output prefix publication fallback: {error}");}
+    }
     Ok(())
 }
 /// Recompose a cached authored node using only its explicit output dependencies.
@@ -2067,7 +2075,7 @@ fn replay_procedure_fragment<I:AssemblyImage>(
             }
             let projection=dm_output::wire_relocation::RelocationPlan::new(handle,sites).map_err(|error|error.to_string())?;
             let relocated=projection.changed()||scratch.strings.iter().any(|(old,current)|old!=current);
-            let handle=match dmb.relink_code_handle(handle,&projection) {Ok(handle)=>handle,Err(_)=>return Ok(None)};
+            let handle=match dmb.relink_code_handle(handle,&projection) {Ok(handle)=>handle,Err(error)if dm_output::source_error::is_required_source_error(&error)=>return Err(error.to_string()),Err(_)=>return Ok(None)};
             wire_projection=Some((handle,relocated));
         }
     }
@@ -4689,6 +4697,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
     let prepared_member_globals = PreparedMemberGlobals::new(Arc::clone(&shared_bindings));
     let mut emitted = ordered_rows::OrderedRows::<PhysicalEmittedProc>::default();
     let mut prefix_procedures=range_recipe::PrefixProcedures::default();
+    let mut reverse_globals=range_recipe::ReverseGlobals::new(initializer_globals);
     let mut pending_argument_sources = Vec::new();
     let mut argument_source_indices: HashMap<String, usize> = HashMap::new();
     let worker_modified=Arc::new(ModifiedTypes { aliases:modified.aliases.clone(),declarations:Vec::new(),parents:HashMap::new() });
@@ -4943,7 +4952,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                     let capture=range_capture.take().unwrap();
                     if progress_ordinal==capture.end&&strings.range_identity().is_some() {
                         if let Some(context)=&range_link_context {persist_procedure_range(capture,context,&procedure_keys,
-                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition,&mut session.physical_projection,&physical_domains)?;}
+                            &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut reverse_globals,&mut prefix_procedures,&mut session.output_composition,&mut session.physical_projection,&physical_domains)?;}
                     }
                 }
                 // A manifest hit composes a complete immutable physical range;
@@ -4997,6 +5006,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         if let Some(locator)=certified.as_ref(){session.output_composition.certify_linked_locator(&row,locator);}
                                         if let Some(key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[child.start..child.end]).map(crate::content_hash::text){session.output_composition.record(key,child.semantic_override.clone().unwrap(),row.proof.clone(),&child.debug,child.incoming_strings,context,row.clone(),&mut dmb);session.output_composition.finalize_object(&row.proof)?;}
                                         emitted.append_shared(sidecars);
+                                        checkpoint_completed_output_prefix(&mut session.output_composition,&mut session.procedure_fragments)?;
                                     }
                                     for index in progress_ordinal..hit.end{session.active_keys.insert(procedure_keys[index].clone());pending.next();}
                                     let procedures=hit.end-progress_ordinal;session.procedure_fragments.stats.ranges_reused+=child_count;session.procedure_fragments.stats.range_procedures_reused+=procedures;session.procedure_fragments.stats.reused+=procedures;session.emission_stats.authored_prepared_reused+=procedures;
@@ -5092,6 +5102,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
 
                                                 if let Some(key)=crate::content_hash::compact(b"dm-ordered-procedure-block-v1",&procedure_keys[child.start..child.end]).map(crate::content_hash::text){session.output_composition.record(key,semantic,row.proof.clone(),&child.debug,child.incoming_strings,context,row.clone(),&mut dmb);session.output_composition.finalize_object(&row.proof)?;}
                                                 emitted.append_shared(sidecars);
+                                                checkpoint_completed_output_prefix(&mut session.output_composition,&mut session.procedure_fragments)?;
                                             }
                                             for index in progress_ordinal..next_ordinal{session.active_keys.insert(procedure_keys[index].clone());pending.next();}
                                             let procedures=next_ordinal-progress_ordinal;
@@ -5372,6 +5383,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
                                         pending.next();
                                     }
                                     emitted.append_shared(sidecars.clone());session.output_composition.record_sidecars(&saved.proof,sidecars);session.output_composition.finalize_object(&saved.proof)?;
+                                    checkpoint_completed_output_prefix(&mut session.output_composition,&mut session.procedure_fragments)?;
                                     session.procedure_fragments.stats.ranges_reused+=1;
                                     session.procedure_fragments.stats.range_procedures_reused+=end-start;
                                     session.procedure_fragments.stats.reused+=end-start;
@@ -5991,7 +6003,7 @@ fn emit_global_procs_mode_with_frontend_catalog_inner(
             pool.cancel_prefetch();
             if let (Some(capture),Some(context))=(range_capture.take(),range_link_context.as_ref()) {
                 if capture.end==procedure_count&&strings.range_identity().is_some() {persist_procedure_range(capture,context,&procedure_keys,
-                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut prefix_procedures,&mut session.output_composition,&mut session.physical_projection,&physical_domains)?;}
+                    &mut session.graph,&mut session.procedure_fragments,&mut dmb,&emitted,pending_argument_sources.len(),&strings,&resource_ids,initializer_globals,&mut reverse_globals,&mut prefix_procedures,&mut session.output_composition,&mut session.physical_projection,&physical_domains)?;}
             }
             let ranges=&session.procedure_fragments.stats;
             trace(&format!("procedure physical ranges: ranges={} procedures={} attempts={} semantic_misses={} disk_misses={} shape_misses={} membership_misses={} capture_failures={} proof_seconds={:.3} debug_seconds={:.3} capture_seconds={:.3}",ranges.ranges_reused,ranges.range_procedures_reused,ranges.range_attempts,ranges.range_semantic_misses,ranges.range_disk_misses,ranges.range_shape_misses,ranges.range_membership_misses,ranges.range_capture_failures,ranges.range_proof_seconds,ranges.range_debug_seconds,ranges.range_capture_seconds));

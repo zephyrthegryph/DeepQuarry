@@ -51,6 +51,9 @@ impl RelocationPlan {
  }
  /// Only the code store calls this after comparing against its authenticated
  /// bounded render; a symbolic identity alone is never byte authentication.
+ pub(crate) fn validate_after_source_authentication(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<()> {
+  self.validate_layout(source)?;self.validate_operands(bytes)
+ }
  pub(crate) fn apply_after_source_authentication(&self,source:&VerifiedCodeHandle,bytes:&[u8])->io::Result<Vec<u8>> {
   self.validate_layout(source)?;self.validate_operands(bytes)?;self.render(bytes)
  }

@@ -67,7 +67,7 @@ fn decode_regions<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<RegionLocator
 }
 #[derive(Default)]
 pub(super) struct OutputComposition {
- directory:Option<CompositionDirectory>,regions:Vec<Region>,prefix_regions:Vec<Region>,prefix_checkpoint:Option<Checkpoint>,prefix_authored:Vec<(RegionLocator,CompositionRoot)>,prefix_extent:usize,prefix_restore_error:Option<ProducerError>,prefix_lease:Option<dm_output::retained_memory::AllocationReservation>,current_sequence:Option<CompositionSequence>,checkpoint:Option<Checkpoint>,
+ directory:Option<CompositionDirectory>,regions:Vec<Region>,prefix_regions:Vec<Region>,prefix_checkpoint:Option<Checkpoint>,prefix_authored:Vec<(RegionLocator,CompositionRoot)>,prefix_extent:usize,prefix_declines:u8,prefix_restore_error:Option<ProducerError>,prefix_lease:Option<dm_output::retained_memory::AllocationReservation>,current_sequence:Option<CompositionSequence>,checkpoint:Option<Checkpoint>,
  current:Vec<CurrentObject>,mutable_ordinals:std::collections::BTreeSet<usize>,current_immutable_account:Arc<dm_output::retained_memory::AllocationAccount>,finalized:Vec<bool>,finalized_count:usize,source_shared_locators:usize,region_starts:std::collections::BTreeSet<usize>,current_receipts:Vec<Option<ObjectLocator>>,ready:Vec<usize>,producer_error:Option<ProducerError>,certified_locator:Option<ObjectLocator>,
  current_by_proof:HashMap<String,Vec<usize>>,current_proof_payload_bytes:usize,
  parent_code_store:Option<std::sync::Weak<dm_output::wire_image::CodeObjectStore>>,
@@ -291,7 +291,7 @@ impl OutputComposition {
   let physical=record.children.iter().map(|child|child.physical.clone()).collect::<Vec<_>>();if let Err(error)=fragments.retain_coarse_range(super::output_coarse::Record::locator(plan.probe),record.as_ref(),&physical){eprintln!("DM_STORE coarse ownership publication fallback: {error}");}
   self.coarse_records.insert(plan.probe,record);if self.coarse_records.len()>512||self.coarse_bytes()>1024*1024{self.coarse_records.clear();}
  }
- pub fn begin(&mut self){self.prefix_authored.clear();self.prefix_extent=0;for region in &mut self.regions{region.edits=region.source.edits();}self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.proof_is_live(proof)).cloned().collect();self.current.clear();self.mutable_ordinals.clear();self.finalized.clear();self.finalized_count=0;self.source_shared_locators=0;self.region_starts.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=self.prefix_restore_error.clone();self.certified_locator=None;self.current_by_proof.clear();self.current_proof_payload_bytes=0;self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();self.begin_sequence();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_objects={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.committed_objects(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
+ pub fn begin(&mut self){self.prefix_authored.clear();self.prefix_extent=0;self.prefix_declines=0;for region in &mut self.regions{region.edits=region.source.edits();}self.coarse_pending=None;self.aggregate_children.clear();self.aggregate_provenance.clear();self.aggregate_context=None;self.aggregate_end=None;self.enforce_retention();self.protected_preparations=self.prepared.keys().filter(|proof|self.proof_is_live(proof)).cloned().collect();self.current.clear();self.mutable_ordinals.clear();self.finalized.clear();self.finalized_count=0;self.source_shared_locators=0;self.region_starts.clear();self.current_receipts.clear();self.ready.clear();self.producer_error=self.prefix_restore_error.clone();self.certified_locator=None;self.current_by_proof.clear();self.current_proof_payload_bytes=0;self.reused=0;self.admitted=0;self.rejected=0;*self.selection.get_mut().unwrap_or_else(|error|error.into_inner())=SelectionStats::default();self.replay_start=dm_output::wire_image::prepared_replay_stats();self.begin_sequence();if std::env::var_os("DM_BUILD_TRACE").is_some(){let components=self.preparation_components();eprintln!("DM_BUILD_TRACE ordered composition generation begin: committed_objects={} retained_entries={} protected={} physical_bytes={} lookup_bytes={} sidecar_bytes={}",self.committed_objects(),self.prepared.len(),self.protected_preparations.len(),components[0],components[1],components[2]);}}
  fn observe_selection(&self,update:impl FnOnce(&mut SelectionStats)){update(&mut self.selection.lock().unwrap_or_else(|error|error.into_inner()));}
  fn charge_preparations(&self,ledger:&mut dm_output::retained_memory::RetainedMemoryLedger)->[usize;3] {
   let initial=ledger.bytes();
@@ -484,14 +484,24 @@ impl OutputComposition {
  /// region remains strictly contiguous; there is no proof for skipped helpers.
  /// Publish only completed immutable objects under a separate partial selector.
  /// This never replaces or claims the complete generation forest.
+ // At most one diagnostic per decline class and generation; no per-object log.
+ fn trace_prefix_decline(&mut self,bit:u8,reason:&str,extent:usize,requested_bytes:usize){
+  if self.prefix_declines&bit!=0{return;}self.prefix_declines|=bit;
+  if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE completed output prefix declined: reason={reason} extent={extent} published={} current={} finalized={} ready={} first_unfinalized={:?} requested_bytes={requested_bytes} metadata_limit={} region_bytes={}",self.prefix_extent,self.current.len(),self.finalized_count,self.ready.len(),self.finalized.iter().position(|done|!*done),8*1024*1024,std::mem::size_of::<Region>());}
+ }
  pub fn publish_completed_prefix(&mut self,fragments:&mut super::procedure_fragments::ProcedureFragments)->std::io::Result<()> {
+  if self.prefix_checkpoint.is_none(){self.trace_prefix_decline(1,"checkpoint-unbound",0,0);return Ok(());}
+  // Fresh receipts become immutable only after their directory batch Applied.
+  // Seal a bounded eight-row prefix here; ordinary finalization retains its
+  // existing32-row/8MiB maximum when no prefix publication is requested.
+  if self.ready.len()>=8{self.flush_ready()?;}
   let extent=self.finalized.iter().take_while(|done|**done).count();
-  if extent.saturating_sub(self.prefix_extent)<32||self.prefix_checkpoint.is_none(){return Ok(());}
+  if extent.saturating_sub(self.prefix_extent)<8{if self.current.len().saturating_sub(self.prefix_extent)>=8{self.trace_prefix_decline(2,"contiguous-finalized-prefix",extent,0);}return Ok(());}
   if extent>BLOCK_LIMIT{return Err(std::io::Error::new(std::io::ErrorKind::Unsupported,"partial output object bound"));}
   let account=Arc::new(dm_output::retained_memory::AllocationAccount::default());
   let scratch_bytes=self.current[..extent].iter().flat_map(|row|&row.pages().typed_manifests).fold(128*1024+extent*2048,|bytes,(_,name)|bytes.saturating_add(name.len().saturating_mul(4)+2048));
-  let Some(_scratch)=account.try_reserve(scratch_bytes,8*1024*1024)else{return Ok(());};
-  if self.prefix_lease.is_none(){let Some(lease)=account.try_reserve(BLOCK_LIMIT*std::mem::size_of::<Region>()*2+4096,8*1024*1024)else{return Ok(());};self.prefix_lease=Some(lease);}
+  let Some(_scratch)=account.try_reserve(scratch_bytes,8*1024*1024)else{self.trace_prefix_decline(4,"scratch-admission",extent,scratch_bytes);return Ok(());};
+  if self.prefix_lease.is_none(){let bytes=BLOCK_LIMIT*std::mem::size_of::<Region>()*2+4096;let Some(lease)=account.try_reserve(bytes,8*1024*1024)else{self.trace_prefix_decline(8,"forest-metadata-admission",extent,bytes);return Ok(());};self.prefix_lease=Some(lease);}
   fragments.flush_checked()?;
   let directory=self.directory.as_ref().ok_or_else(||std::io::Error::other("partial output directory unbound"))?;
   let publication=directory.begin_publication()?;

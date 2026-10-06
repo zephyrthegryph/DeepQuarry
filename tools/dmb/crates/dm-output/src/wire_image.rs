@@ -530,7 +530,16 @@ impl CodeObjectStore {
     /// Capture a typed plan without hydrating its immutable base. Every old
     /// operand witness is checked when bounded consumption renders the object.
     pub fn stage_deferred_projection(&self,source:&VerifiedCodeHandle,plan:&crate::wire_relocation::RelocationPlan)->io::Result<VerifiedCodeHandle> {
-        if !source.valid(){return Err(invalid("invalid deferred projection source"));}plan.validate_layout(source)?;if source.projection.as_ref().is_some_and(|recipe|recipe.version==3){if let Some(output)=self.project_extension(source,plan)?{return Ok(output);}let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
+        if !source.valid(){return Err(invalid("invalid deferred projection source"));}plan.validate_layout(source)?;
+        if !plan.changed(){
+            // Preserve the original owned handle only after authenticating its
+            // rendered bytes and every expected operand. A no-op plan is not
+            // itself evidence that its linked witness matches this payload.
+            let bytes=self.restore(source)?;
+            plan.validate_after_source_authentication(source,&bytes)?;
+            return Ok(source.clone());
+        }
+        if source.projection.as_ref().is_some_and(|recipe|recipe.version==3){if let Some(output)=self.project_extension(source,plan)?{return Ok(output);}let bytes=self.restore(source)?;return self.stage_projection(source,plan,&bytes);}
         // Legacy v1 binds an encoded-output SHA. Authenticate that historical
         // obligation once before replacing it with a structural v2 recipe.
         let mut sites=std::collections::BTreeMap::new();

@@ -53,12 +53,17 @@ impl Lifetimes {
         true
     }
 }
+struct MaintenanceClock {
+    last:Instant, phase:usize, steps:u64, declines:u64, candidates:u64, reclaimed:u64,
+}
+impl Default for MaintenanceClock {fn default()->Self{Self{last:Instant::now(),phase:0,steps:0,declines:0,candidates:0,reclaimed:0}}}
 pub(super) struct ProtectionLifetime {
     token: String,
     path: PathBuf,
     _lock: Lock,
     _lease: Reservation,
     recovered: OnceLock<()>,
+    maintenance:Mutex<MaintenanceClock>,
 }
 impl std::fmt::Debug for ProtectionLifetime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -151,6 +156,7 @@ impl ProtectionLifetime {
             _lock: Lock(file),
             _lease: lease,
             recovered: OnceLock::new(),
+            maintenance:Mutex::new(MaintenanceClock::default()),
         });
         live.weak.insert(
             store.path.clone(),
@@ -178,6 +184,19 @@ impl ProtectionLifetime {
             if result.is_ok(){if let Err(error)=store.automatic_maintenance(None){eprintln!("DM_STORE automatic cache maintenance retained remaining roots: {}: {error}",store.database_path().display());}}
             if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE protection startup recovery: {} elapsed={:.3}s result={result:?}",store.database_path().display(),started.elapsed().as_secs_f64());}
         });
+        // LIVE is never held here. The try-lock makes maintenance cooperative:
+        // concurrent producers keep their original access path, with no wait.
+        let Ok(mut clock)=self.maintenance.try_lock()else{return;};
+        if clock.last.elapsed()<Duration::from_secs(5){return;}
+        clock.last=Instant::now();let phase=clock.phase;clock.phase=(phase+1)%4;
+        clock.steps=clock.steps.saturating_add(1);
+        let started=Instant::now();
+        let result=store.cooperative_maintenance_step(phase,started+Duration::from_millis(100),None);
+        match &result{
+            Ok(stats)=>{clock.candidates=clock.candidates.saturating_add(stats.candidates as u64);clock.reclaimed=clock.reclaimed.saturating_add(stats.reclaimed as u64);if stats.declined{clock.declines=clock.declines.saturating_add(1);}},
+            Err(error)=>{clock.declines=clock.declines.saturating_add(1);eprintln!("DM_STORE cooperative maintenance retained remaining roots: {} phase={phase}: {error}",store.database_path().display());}
+        }
+        if std::env::var_os("DM_BUILD_TRACE").is_some(){eprintln!("DM_BUILD_TRACE cooperative maintenance: {} phase={phase} elapsed={:.3}s steps={} declines={} candidates={} reclaimed={} result={result:?}",store.database_path().display(),started.elapsed().as_secs_f64(),clock.steps,clock.declines,clock.candidates,clock.reclaimed);}
     }
     pub(super) fn retained_bytes(&self) -> usize {
         std::mem::size_of::<Self>() + self.token.capacity() + self.path.as_os_str().len() * 4 + 256
@@ -264,6 +283,10 @@ impl ProtectionLifetime {
 #[derive(Debug, Default)]
 pub struct ProtectionReclamationStats {
     pub scanned: usize,
+    /// Selected rows whose exact reclamation checks ran in this step.
+    pub processed: usize,
+    /// Selected rows postponed by the cooperative deadline.
+    pub deferred: usize,
     pub live: usize,
     pub reclaimed: usize,
     pub conflicts: usize,
@@ -279,6 +302,9 @@ impl Store {
         max_bytes: usize,
         cancel: Option<&AtomicBool>,
     ) -> io::Result<ProtectionReclamationStats> {
+        self.reclaim_abandoned_protection_until(max_rows,max_bytes,cancel,None)
+    }
+    pub(super) fn reclaim_abandoned_protection_until(&self,max_rows:usize,max_bytes:usize,cancel:Option<&AtomicBool>,deadline:Option<Instant>)->io::Result<ProtectionReclamationStats>{
         if max_rows == 0 || max_rows > 128 || max_bytes == 0 || max_bytes > 1024 * 1024 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -299,9 +325,7 @@ impl Store {
             serde_json::to_string(NAMESPACE).map_err(error)?
         );
         let upper = format!("{prefix}~");
-        let (keys, complete) = self.access(cancel, |db| {
-            let mut tx = db.begin_write().map_err(error)?;
-            tx.set_quick_repair(true);
+        let (keys, complete) = self.session.transaction(self, cancel, |tx| {
             let mut cursor = tx.open_table(CURSOR).map_err(error)?;
             let old = cursor
                 .get("cursor")
@@ -316,6 +340,7 @@ impl Store {
                 .range(old.as_deref().unwrap_or(&prefix)..upper.as_str())
                 .map_err(error)?
             {
+                if !keys.is_empty() && deadline.is_some_and(|end|Instant::now()>=end){complete=false;break;}
                 let (key, head) = row.map_err(error)?;
                 if old.as_deref() == Some(key.value()) {
                     continue;
@@ -340,14 +365,18 @@ impl Store {
                 last = Some(key.value().to_owned());
             }
             drop(heads);
-            if complete {
-                cursor.remove("cursor").map_err(error)?;
-            } else if let Some(last) = last {
-                cursor.insert("cursor", last.as_str()).map_err(error)?;
+            let next = if complete { None } else { last.or_else(|| old.clone()) };
+            let changed = next != old;
+            if changed {
+                if let Some(next) = &next {
+                    cursor.insert("cursor", next.as_str()).map_err(error)?;
+                } else {
+                    cursor.remove("cursor").map_err(error)?;
+                }
             }
             drop(cursor);
-            tx.commit().map_err(error)?;
-            Ok((keys, complete))
+            Ok((if changed { Commit::Applied } else { Commit::Conflict },
+                (keys, complete), next.as_ref().map_or(128, |value| value.len() + 128)))
         })?;
         let batch = self.read_many_bounded(&keys, 64 * 1024, max_bytes, cancel)?;
         let mut stats = ProtectionReclamationStats {
@@ -356,6 +385,12 @@ impl Store {
             ..Default::default()
         };
         for ((key, raw), observed) in keys.iter().zip(batch.values).zip(batch.witnesses) {
+            // Selection already advances the exact cursor. Unprocessed rows
+            // remain protected and are reconsidered on its next complete pass.
+            // Once selected and admitted, check at least one row even if IO consumed
+            // the deadline. One bounded read/commit can overrun the time target.
+            if stats.processed != 0 && deadline.is_some_and(|end|Instant::now()>=end){stats.complete_pass=false;stats.deferred=keys.len().saturating_sub(stats.processed);break;}
+            stats.processed += 1;
             let Some(raw) = raw else { continue };
             let row: Registration = serde_json::from_slice(&raw).map_err(error)?;
             if row.token.len() != 64
