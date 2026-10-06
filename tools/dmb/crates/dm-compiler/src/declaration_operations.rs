@@ -533,9 +533,7 @@ fn queued_output_bytes(output:&declaration_objects::OwnerOutput,target:&dm_store
  let mut bytes=std::mem::size_of::<declaration_objects::OwnerOutput>()+64+output.physical.own_resident_bytes()+output.recipe.resident_bytes()+output.input.capacity();
  // Runtime source metadata is independently leased; this allowance includes
  // owned descriptor strings rewritten during adoption before metadata publish.
- let target_path=target.database_path().as_os_str().len().saturating_mul(4);
- bytes=bytes.saturating_add(output.physical.procs.iter().chain(&output.physical.variables).map(|row|row.page.source.as_ref().map_or(0,|source|source.database.capacity().saturating_mul(4).saturating_add(source.namespace.capacity())).saturating_add(target_path).saturating_add(512)).sum::<usize>());
- bytes=bytes.saturating_add((output.physical.lists.len()+output.physical.patches.len()).saturating_mul(target_path.saturating_add(512)));
+ bytes=bytes.saturating_add(output.physical.payload_adoption_metadata_bytes(target));
  bytes=bytes.saturating_add(output.strings.capacity()*std::mem::size_of::<(Vec<u8>,u32)>()+output.strings.iter().map(|(value,_)|value.capacity()).sum::<usize>());
  bytes=bytes.saturating_add(output.resources.capacity()*std::mem::size_of::<(String,u32)>()+output.resources.iter().map(|(name,_)|name.capacity()).sum::<usize>());
  bytes=bytes.saturating_add(output.dynamic.capacity()*std::mem::size_of::<crate::bootstrap::PendingDynamic>()+output.dynamic.iter().map(|value|value.name.capacity()+value.expression.capacity()).sum::<usize>());

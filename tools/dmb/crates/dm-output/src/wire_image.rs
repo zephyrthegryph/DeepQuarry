@@ -1332,6 +1332,13 @@ impl PhysicalRange {
       }
       Ok(keys.into_iter().collect())
     }
+    /// Capacity allowance for source descriptor replacement during adoption.
+    /// Payload and shared ownership leases are charged by their producers.
+    pub fn payload_adoption_metadata_bytes(&self,target:&dm_store::Store)->usize {
+      let target_path=target.database_path().as_os_str().len().saturating_mul(4);
+      let typed=self.procs.iter().chain(&self.variables).fold(0usize,|bytes,row|bytes.saturating_add(row.page.source.as_ref().map_or(0,|source|source.database.capacity().saturating_mul(4).saturating_add(source.namespace.capacity()))).saturating_add(target_path).saturating_add(512));
+      typed.saturating_add(self.lists.len().saturating_add(self.patches.len()).saturating_mul(target_path.saturating_add(512)))
+    }
     /// Parent authentication supplies the only runtime Store authority.
     pub fn bind_payload_source(&mut self,store:&dm_store::Store)->io::Result<()>{Self::bind_payload_sources_many(&mut [self],store)}
     /// Authenticate only actual payload sources, in bounded windows. Accepted
