@@ -49,7 +49,8 @@ fn main() {
     ] {
         println!(
             "cargo:rustc-env={name}={}",
-            fingerprints::fingerprint(&root, stage, files, lock)
+            fingerprints::fingerprint_with_contract(&root, stage, files, lock,
+                if stage=="authored-semantic-source"{fingerprints::SEMANTIC_STORAGE_CONTRACT}else{&[]})
         );
     }
 }

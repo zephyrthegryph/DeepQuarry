@@ -4,6 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+// The semantic producer's Store ABI, rather than GC/pinning/transaction code.
+// Bump this contract whenever persisted decoding, canonical addressing, digest
+// framing or source ownership acceptance changes incompatibly. SourcePlan and
+// SourceShard codecs/validators remain source-hashed in semantic_owner_dag.
+// Operational batching, memory admission and eligibility scheduling do not
+// change this ABI; runtime readers still authenticate exact HEADs and payloads.
+pub const SEMANTIC_STORAGE_CONTRACT:&[u8]=b"semantic-storage-contract-v1\0dm-store-v8-current-heads\0semantic-source-owner-plans-v2\0semantic-source-declarations-v6\0source-shard-packed-v1\0DMPACK01\0DMPKLZ01\0packed-pages-v2\0packed-locators-v4:page,slot\0query-descriptor:key,digest,dependencies,address,locator\0dm-query-result-v1\0dm-query-dependencies-v1\0addressed-map-root-and-address-v1\0digest256-serde-bytes32\0key-serde:namespace,name";
+
 pub struct Inputs {
     pub parse: Vec<PathBuf>,
     pub lowering: Vec<PathBuf>,
@@ -100,7 +108,7 @@ pub fn inputs(root: &Path) -> Inputs {
     // producers. Shared classifiers/helpers must live in declaration_source;
     // do not add bootstrap/output operational code here by accident.
     let mut semantic_source=policy.to_vec();
-    for name in ["dm-syntax", "dm-semantics", "dm-analysis", "dm-codegen-byond", "dm-store", "dm-work", "dm-host"] {
+    for name in ["dm-syntax", "dm-semantics", "dm-analysis", "dm-codegen-byond", "dm-work", "dm-host"] {
         package(root,name,&mut semantic_source);
     }
     for name in ["declaration_source.rs", "default_plans.rs", "semantic_owner_dag.rs",
@@ -197,9 +205,13 @@ pub fn lock_closure(lock: &str, seeds: &[&str]) -> Vec<u8> {
     output
 }
 pub fn fingerprint(root: &Path, stage: &str, files: &[PathBuf], lock: &[u8]) -> String {
+    fingerprint_with_contract(root,stage,files,lock,&[])
+}
+pub fn fingerprint_with_contract(root:&Path,stage:&str,files:&[PathBuf],lock:&[u8],contract:&[u8])->String {
     let mut hash = Sha256::new();
     hash.update(b"dm-stage-implementation-v2\0");
     hash.update(stage.as_bytes());
+    if !contract.is_empty(){hash.update(b"persisted-producer-contract\0");hash.update((contract.len() as u64).to_le_bytes());hash.update(contract);}
     for path in files {
         let bytes = fs::read(path)
             .unwrap_or_else(|error| panic!("cannot fingerprint {}: {error}", path.display()));
